@@ -220,7 +220,7 @@ def demo_config_payload() -> dict[str, Any]:
                 "command": job.title,
                 "scheduled": job.scheduled,
                 "sync_step": job.sync_step,
-                "options": [option.as_dict() for option in job.options],
+                "options": [option.as_dict(config) for option in job.options],
                 "defaults": option_defaults(job, config),
             }
             for job in JOBS

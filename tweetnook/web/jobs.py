@@ -123,7 +123,7 @@ def jobs_payload(
                 "last_snapshot": snapshot,
                 "next": next_info,
                 "queue": queue_info,
-                "options": [option.as_dict() for option in job.options],
+                "options": [option.as_dict(config) for option in job.options],
                 "defaults": option_defaults(job, config),
             }
         )

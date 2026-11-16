@@ -20,7 +20,18 @@ def command_title(cli: Sequence[str]) -> str:
     return " ".join(("tweetnook", *cli))
 
 
-OptionKind = Literal["flag", "negflag", "level", "int", "text", "archive"]
+OptionKind = Literal["flag", "negflag", "level", "int", "text", "archive", "choice"]
+
+
+@dataclass(frozen=True, slots=True)
+class JobChoice:
+    """One answer to a ``choice`` option; ``flag`` is what picking it adds, if anything."""
+
+    value: str
+    label: str
+    help: str
+    flag: str | None = None
+    danger: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +40,8 @@ class JobOption:
 
     ``flag`` adds the flag when on; ``negflag`` adds it when off (``--no-enrich``);
     ``level`` passes 0 or 1; ``int`` and ``text`` pass their value; ``archive`` is the
-    staged upload, passed as the positional argument. ``disabled_when`` lists
+    staged upload, passed as the positional argument; ``choice`` picks one of ``choices``,
+    the first being the default, for flags that exclude each other. ``disabled_when`` lists
     ``(other key, value)`` pairs that make the option inapplicable.
     """
 
@@ -44,13 +56,20 @@ class JobOption:
     placeholder: str = ""
     danger: bool = False
     disabled_when: tuple[tuple[str, Any], ...] = ()
+    choices: tuple[JobChoice, ...] = ()
     # The CLI's own default when it comes from config rather than the flag's off state.
     config_default: Callable[[AppConfig], Any] | None = None
+    # Why config leaves the flag nothing to change, if it does; the option is then ignored.
+    unavailable: Callable[[AppConfig], str | None] | None = None
 
-    def as_dict(self) -> dict[str, Any]:
+    def unavailable_reason(self, config: AppConfig) -> str | None:
+        return self.unavailable(config) if self.unavailable is not None else None
+
+    def as_dict(self, config: AppConfig) -> dict[str, Any]:
         """The option as the Web jobs list describes it."""
         payload = asdict(self)
         payload.pop("config_default")
+        payload["unavailable"] = self.unavailable_reason(config)
         return payload
 
 
@@ -81,6 +100,103 @@ JOBS: tuple[JobSpec, ...] = (
         "Bookmarks, likes and your posts",
         ("sync",),
         scheduled=True,
+        options=(
+            JobOption(
+                "mode",
+                "choice",
+                None,
+                "Mode",
+                "Where this sync starts and how far back it goes.",
+                choices=(
+                    JobChoice("normal", "Normal", "Fetch new posts, then continue any backfill."),
+                    JobChoice(
+                        "head_only",
+                        "Newest posts only",
+                        "Clear any unfinished backfill and fetch only new posts.",
+                        "--head-only",
+                    ),
+                    JobChoice(
+                        "backfill",
+                        "Fetch older history",
+                        "Keep going past saved posts, resuming an unfinished backfill.",
+                        "--backfill",
+                    ),
+                    JobChoice(
+                        "catch_up",
+                        "Catch up after an import",
+                        "Likes stop after two pages of posts the archive already had.",
+                        "--catch-up",
+                    ),
+                    JobChoice(
+                        "full",
+                        "Start over",
+                        "Drop saved sync progress and refetch everything. Posts stay saved.",
+                        "--full",
+                        danger=True,
+                    ),
+                ),
+            ),
+            JobOption(
+                "limit",
+                "int",
+                "--limit",
+                "Page limit",
+                "Most pages to fetch this run. Leave empty for no limit.",
+                unit="pages",
+                minimum=1,
+            ),
+            JobOption(
+                "threads",
+                "negflag",
+                "--skip-threads",
+                "Expand conversations",
+                "Replies and quotes for saved posts.",
+            ),
+            JobOption(
+                "reply_linked_depth",
+                "level",
+                "--reply-linked-depth",
+                "Include links in replies",
+                "Also follow quotes and links in other people's replies, one hop.",
+                disabled_when=(("threads", False),),
+                config_default=lambda config: bool(config.sync.reply_linked_depth),
+            ),
+            JobOption(
+                "max_linked_depth",
+                "int",
+                "--max-linked-depth",
+                "Follow depth",
+                "How far to follow quoted and linked posts. 0 turns this off.",
+                unit="hops",
+                minimum=0,
+                disabled_when=(("threads", False),),
+                config_default=lambda config: config.sync.max_linked_depth,
+            ),
+            JobOption(
+                "resurrection",
+                "negflag",
+                "--skip-resurrection",
+                "Recheck unavailable posts",
+                "Only runs while the availability check is off or FxTwitter is disabled.",
+            ),
+            JobOption(
+                "articles",
+                "negflag",
+                "--skip-articles",
+                "Refresh articles",
+                "Article text and covers.",
+            ),
+            JobOption(
+                "media", "negflag", "--skip-media", "Download media", "Photos, GIFs and videos."
+            ),
+            JobOption(
+                "unfurl",
+                "negflag",
+                "--skip-unfurl",
+                "Link previews",
+                "Titles and cards for saved links.",
+            ),
+        ),
     ),
     JobSpec(
         "check",
@@ -88,6 +204,44 @@ JOBS: tuple[JobSpec, ...] = (
         "Are saved posts still on X?",
         ("check",),
         scheduled=True,
+        options=(
+            JobOption(
+                "saves",
+                "negflag",
+                "--skip-saves",
+                "Saved posts",
+                "Every saved post and the post it quotes.",
+            ),
+            JobOption(
+                "context",
+                "negflag",
+                "--skip-context",
+                "Context posts",
+                "A rolling share of thread and quote context.",
+                # The CLI can skip context checks but not turn them on.
+                config_default=lambda config: config.check.context_enabled,
+                unavailable=lambda config: (
+                    None if config.check.context_enabled else "Turned off in Settings."
+                ),
+            ),
+            JobOption(
+                "unavailable",
+                "negflag",
+                "--skip-unavailable",
+                "Unavailable posts",
+                "Recheck posts that may have come back.",
+            ),
+            JobOption(
+                "detail_budget",
+                "int",
+                "--detail-budget",
+                "Login lookups",
+                "Most posts to look up with your login after FxTwitter. 0 skips them.",
+                unit="posts",
+                minimum=0,
+                config_default=lambda config: config.check.detail_budget,
+            ),
+        ),
     ),
     JobSpec(
         "threads",
@@ -286,6 +440,8 @@ def option_defaults(job: JobSpec, config: AppConfig) -> dict[str, Any]:
     for option in job.options:
         if option.config_default is not None:
             defaults[option.key] = option.config_default(config)
+        elif option.kind == "choice":
+            defaults[option.key] = option.choices[0].value
         elif option.kind in {"flag", "level"}:
             defaults[option.key] = False
         elif option.kind == "negflag":
@@ -296,6 +452,10 @@ def option_defaults(job: JobSpec, config: AppConfig) -> dict[str, Any]:
 
 
 def _option_value(option: JobOption, value: Any) -> Any:
+    if option.kind == "choice":
+        if value not in {choice.value for choice in option.choices}:
+            raise JobOptionsError(f"{option.label} must be one of its choices.")
+        return value
     if option.kind in {"flag", "negflag", "level"}:
         if not isinstance(value, bool):
             raise JobOptionsError(f"{option.label} must be on or off.")
@@ -346,7 +506,9 @@ def job_cli_args(
     positional: list[str] = []
     for option in job.options:
         value = values[option.key]
-        if any(values.get(other) == wanted for other, wanted in option.disabled_when):
+        if option.unavailable_reason(config) or any(
+            values.get(other) == wanted for other, wanted in option.disabled_when
+        ):
             continue
         if option.kind == "archive":
             if not staged_archive:
@@ -355,7 +517,11 @@ def job_cli_args(
             continue
         if value == defaults[option.key] or value is None:
             continue
-        if option.kind == "flag" and value:
+        if option.kind == "choice":
+            flag = next(choice.flag for choice in option.choices if choice.value == value)
+            if flag:
+                args.append(flag)
+        elif option.kind == "flag" and value:
             args.append(str(option.flag))
         elif option.kind == "negflag" and not value:
             args.append(str(option.flag))

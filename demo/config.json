@@ -519,8 +519,200 @@
       "command": "tweetnook sync",
       "scheduled": true,
       "sync_step": null,
-      "options": [],
-      "defaults": {}
+      "options": [
+        {
+          "key": "mode",
+          "kind": "choice",
+          "flag": null,
+          "label": "Mode",
+          "help": "Where this sync starts and how far back it goes.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [
+            {
+              "value": "normal",
+              "label": "Normal",
+              "help": "Fetch new posts, then continue any backfill.",
+              "flag": null,
+              "danger": false
+            },
+            {
+              "value": "head_only",
+              "label": "Newest posts only",
+              "help": "Clear any unfinished backfill and fetch only new posts.",
+              "flag": "--head-only",
+              "danger": false
+            },
+            {
+              "value": "backfill",
+              "label": "Fetch older history",
+              "help": "Keep going past saved posts, resuming an unfinished backfill.",
+              "flag": "--backfill",
+              "danger": false
+            },
+            {
+              "value": "catch_up",
+              "label": "Catch up after an import",
+              "help": "Likes stop after two pages of posts the archive already had.",
+              "flag": "--catch-up",
+              "danger": false
+            },
+            {
+              "value": "full",
+              "label": "Start over",
+              "help": "Drop saved sync progress and refetch everything. Posts stay saved.",
+              "flag": "--full",
+              "danger": true
+            }
+          ],
+          "unavailable": null
+        },
+        {
+          "key": "limit",
+          "kind": "int",
+          "flag": "--limit",
+          "label": "Page limit",
+          "help": "Most pages to fetch this run. Leave empty for no limit.",
+          "unit": "pages",
+          "minimum": 1,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "threads",
+          "kind": "negflag",
+          "flag": "--skip-threads",
+          "label": "Expand conversations",
+          "help": "Replies and quotes for saved posts.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "reply_linked_depth",
+          "kind": "level",
+          "flag": "--reply-linked-depth",
+          "label": "Include links in replies",
+          "help": "Also follow quotes and links in other people's replies, one hop.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [
+            [
+              "threads",
+              false
+            ]
+          ],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "max_linked_depth",
+          "kind": "int",
+          "flag": "--max-linked-depth",
+          "label": "Follow depth",
+          "help": "How far to follow quoted and linked posts. 0 turns this off.",
+          "unit": "hops",
+          "minimum": 0,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [
+            [
+              "threads",
+              false
+            ]
+          ],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "resurrection",
+          "kind": "negflag",
+          "flag": "--skip-resurrection",
+          "label": "Recheck unavailable posts",
+          "help": "Only runs while the availability check is off or FxTwitter is disabled.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "articles",
+          "kind": "negflag",
+          "flag": "--skip-articles",
+          "label": "Refresh articles",
+          "help": "Article text and covers.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "media",
+          "kind": "negflag",
+          "flag": "--skip-media",
+          "label": "Download media",
+          "help": "Photos, GIFs and videos.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "unfurl",
+          "kind": "negflag",
+          "flag": "--skip-unfurl",
+          "label": "Link previews",
+          "help": "Titles and cards for saved links.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        }
+      ],
+      "defaults": {
+        "mode": "normal",
+        "limit": null,
+        "threads": true,
+        "reply_linked_depth": false,
+        "max_linked_depth": 50,
+        "resurrection": true,
+        "articles": true,
+        "media": true,
+        "unfurl": true
+      }
     },
     {
       "key": "check",
@@ -529,8 +721,74 @@
       "command": "tweetnook check",
       "scheduled": true,
       "sync_step": null,
-      "options": [],
-      "defaults": {}
+      "options": [
+        {
+          "key": "saves",
+          "kind": "negflag",
+          "flag": "--skip-saves",
+          "label": "Saved posts",
+          "help": "Every saved post and the post it quotes.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "context",
+          "kind": "negflag",
+          "flag": "--skip-context",
+          "label": "Context posts",
+          "help": "A rolling share of thread and quote context.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": "Turned off in Settings."
+        },
+        {
+          "key": "unavailable",
+          "kind": "negflag",
+          "flag": "--skip-unavailable",
+          "label": "Unavailable posts",
+          "help": "Recheck posts that may have come back.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "detail_budget",
+          "kind": "int",
+          "flag": "--detail-budget",
+          "label": "Login lookups",
+          "help": "Most posts to look up with your login after FxTwitter. 0 skips them.",
+          "unit": "posts",
+          "minimum": 0,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        }
+      ],
+      "defaults": {
+        "saves": true,
+        "context": false,
+        "unavailable": true,
+        "detail_budget": 200
+      }
     },
     {
       "key": "threads",
@@ -551,7 +809,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "max_linked_depth",
@@ -564,7 +824,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "limit",
@@ -577,7 +839,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -605,7 +869,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "limit",
@@ -618,7 +884,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -645,7 +913,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "retry_failed",
@@ -658,7 +928,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "limit",
@@ -671,7 +943,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -699,7 +973,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "limit",
@@ -712,7 +988,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -739,7 +1017,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "enrich",
@@ -757,7 +1037,9 @@
               "offline",
               true
             ]
-          ]
+          ],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "detail_lookups",
@@ -779,7 +1061,9 @@
               "enrich",
               false
             ]
-          ]
+          ],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "offline",
@@ -792,7 +1076,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         },
         {
           "key": "regen",
@@ -805,7 +1091,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": true,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -835,7 +1123,9 @@
           "maximum": null,
           "placeholder": "",
           "danger": false,
-          "disabled_when": []
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {

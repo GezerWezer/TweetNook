@@ -171,7 +171,7 @@
 /* Jobs list: Scheduled rows focus the top block; On demand rows open their run options. */
 .cs-jobs { padding: 4px 0; border-top: 1px solid var(--border-color); }
 .cs-jobs > .cs-menu { padding: 0; }
-.cs-section { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 64px 4px 16px; font-size: 15px; font-weight: 700; }
+.cs-section { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 92px 4px 16px; font-size: 15px; font-weight: 700; }
 .cs-section-q { color: var(--text-secondary); font-size: 13px; font-weight: 400; }
 .cs-job { position: relative; display: flex; align-items: center; gap: 4px; padding-right: 12px; }
 .cs-job:hover { background: var(--hover-bg); }
@@ -203,6 +203,11 @@
 .cs-opt-label { font-size: 15px; line-height: 20px; }
 .cs-opt.is-danger .cs-opt-label { color: var(--destructive-color); }
 .cs-opt-input { flex: none; width: 132px; }
+/* A choice's answers sit in one box, styled like the fields, so they read as the
+   answers to the label above rather than as more options. */
+.cs-choices { margin: 0; padding: 0; overflow: hidden; list-style: none; border: 1px solid var(--input-border); border-radius: min(4px, var(--radius-md)); }
+.cs-choices > li + li { border-top: 1px solid var(--border-color); }
+.cs-choice { padding: 10px 12px; }
 .cs-opt-file { display: flex; align-items: center; gap: 12px; }
 .cs-opt-file-name { flex: 1; min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .cs-cli { margin: 8px 16px 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-secondary); }

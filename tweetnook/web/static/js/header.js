@@ -750,8 +750,19 @@ function nookSyncPanel() {
       this.$nextTick(() => this.$refs.optionsBack?.focus());
     },
     optValue(option) { return this.optValues[option.key]; },
-    optDisabled(option) { return (option.disabled_when || []).some(([other, value]) => this.optValues[other] === value); },
+    optDisabled(option) { return Boolean(option.unavailable) || (option.disabled_when || []).some(([other, value]) => this.optValues[other] === value); },
     optToggle(option) { this.optValues[option.key] = !this.optValues[option.key]; },
+    optChoose(option, value) { this.optValues[option.key] = value; },
+    // Arrow keys move the pick within a choice, as in a native radio group.
+    optChoiceKey(event, option) {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const values = option.choices.map(choice => choice.value), count = values.length;
+      const next = values[(values.indexOf(this.optValue(option)) + step + count) % count];
+      this.optChoose(option, next);
+      this.$nextTick(() => event.target.closest('.cs-choices')?.querySelector('[aria-checked="true"]')?.focus());
+    },
     optSet(option, raw) {
       const text = String(raw ?? '').trim();
       this.optValues[option.key] = text === '' ? null : option.kind === 'int' ? Number(text) : text;
@@ -776,7 +787,8 @@ function nookSyncPanel() {
         if (option.kind === 'archive') { positional.push(this.archiveInfo?.filename || 'archive.zip'); continue; }
         if (!(option.key in changes)) continue;
         const value = changes[option.key];
-        if (option.kind === 'flag') parts.push(option.flag);
+        if (option.kind === 'choice') { const flag = option.choices.find(choice => choice.value === value)?.flag; if (flag) parts.push(flag); }
+        else if (option.kind === 'flag') parts.push(option.flag);
         else if (option.kind === 'negflag') parts.push(option.flag);
         else if (option.kind === 'level') parts.push(`${option.flag} ${value ? 1 : 0}`);
         else if (!option.flag) positional.push(/\s/.test(value) ? `"${value}"` : value);
@@ -794,7 +806,7 @@ function nookSyncPanel() {
     optRunLabel() { const job = this.optJob(); return job?.state === 'in_sync' ? 'Running in Sync' : job?.state === 'queued' ? 'Queued' : this.activity ? 'Queue run' : 'Run'; },
     optRunDisabled() {
       const job = this.optJob();
-      if (!job || this.jobBusy || this.uploadPct !== null || ['in_sync', 'queued', 'running'].includes(job.state)) return true;
+      if (!job || !job.available || this.jobBusy || this.uploadPct !== null || ['in_sync', 'queued', 'running'].includes(job.state)) return true;
       if (this.archiveReady === false && job.key !== 'import') return true;
       return job.key === 'import' && !this.archiveInfo?.uploaded;
     },

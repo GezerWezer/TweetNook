@@ -50,6 +50,7 @@
                                         <span class="cs-grow cs-two"><span x-text="job.name"></span><span class="cs-sub" x-text="jobSub(job)" :title="jobSub(job)"></span></span>
                                         <span class="cs-job-next" x-text="jobNext(job)"></span>
                                     </button>
+                                    <button type="button" class="nook-icon-button is-sm is-quiet" :aria-label="'Run options for ' + job.name" :title="'Run options for ' + job.name" @click="openOptions(job.key)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="NOOK_JOB_ICONS.options"/></svg></button>
                                     <button type="button" class="nook-icon-button is-sm is-quiet" :class="job.state === 'running' && 'is-danger'" :aria-label="jobActionLabel(job)" :title="jobActionLabel(job)" :disabled="jobActionDisabled(job)" @click="jobAction(job)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="jobActionGlyph(job)"/></svg></button>
                                 </li>
                             </template>
@@ -114,8 +115,8 @@
                     <div class="cs-subhead"><button type="button" class="nook-icon-button is-sm" @click="back()" aria-label="Back" x-ref="optionsBack"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="m12.41 6-5 5H20v2H7.41l5 5L11 19.41 3.59 12 11 4.59z" /></svg></button><span class="cs-two"><strong x-text="optJob()?.name"></strong><span class="cs-sub" x-text="optJob()?.description"></span></span></div>
                     <div class="cs-opts">
                         <template x-for="option in optJob()?.options || []" :key="optKey + option.key">
-                            <div class="cs-opt" :class="{ 'is-danger': option.danger, 'is-off': optDisabled(option), 'is-stack': ['text', 'archive'].includes(option.kind) }">
-                                <span class="cs-opt-copy"><span class="cs-opt-label" :id="'cs-opt-' + option.key" x-text="option.label"></span><span class="cs-sub" x-text="option.help"></span></span>
+                            <div class="cs-opt" :class="{ 'is-danger': option.danger, 'is-off': optDisabled(option), 'is-stack': ['text', 'archive', 'choice'].includes(option.kind) }">
+                                <span class="cs-opt-copy"><span class="cs-opt-label" :id="'cs-opt-' + option.key" x-text="option.label"></span><span class="cs-sub" x-text="option.unavailable || option.help"></span></span>
                                 <template x-if="['flag', 'negflag', 'level'].includes(option.kind)">
                                     <button type="button" role="switch" class="nook-switch-button" :aria-checked="String(Boolean(optValue(option)))" :aria-labelledby="'cs-opt-' + option.key" :disabled="optDisabled(option)" @click="optToggle(option)"><span class="nook-switch"></span></button>
                                 </template>
@@ -124,6 +125,13 @@
                                 </template>
                                 <template x-if="option.kind === 'text'">
                                     <label class="nook-input is-block"><input type="text" spellcheck="false" autocomplete="off" :value="optValue(option) ?? ''" :placeholder="option.placeholder" :aria-labelledby="'cs-opt-' + option.key" @input="optSet(option, $event.target.value)"></label>
+                                </template>
+                                <template x-if="option.kind === 'choice'">
+                                    <ul class="cs-choices" role="radiogroup" :aria-labelledby="'cs-opt-' + option.key">
+                                        <template x-for="choice in option.choices" :key="choice.value">
+                                            <li><button type="button" role="radio" class="cs-row cs-check cs-choice" :class="choice.danger && 'is-danger'" :aria-checked="String(optValue(option) === choice.value)" :tabindex="optValue(option) === choice.value ? 0 : -1" @click="optChoose(option, choice.value)" @keydown="optChoiceKey($event, option)"><span class="cs-grow"><span class="cs-two"><span x-text="choice.label"></span><span class="cs-sub" x-text="choice.help"></span></span></span><span class="nook-tick" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span></button></li>
+                                        </template>
+                                    </ul>
                                 </template>
                                 <template x-if="option.kind === 'archive'">
                                     <div class="cs-opt-file"><span class="cs-opt-file-name" x-text="archiveLabel()"></span><button type="button" class="nook-button" :disabled="uploadPct !== null" @click="$refs.archiveInput.click()" x-text="archiveInfo?.uploaded ? 'Change' : 'Choose…'"></button><input type="file" accept=".zip,application/zip" hidden x-ref="archiveInput" @change="uploadArchive($event.target.files[0]); $event.target.value = ''"></div>

@@ -7,7 +7,13 @@ import pytest
 from rich.console import Console
 
 from tweetnook.config import AppConfig, AuthConfig, CheckConfig, ScheduleConfig, XDGPaths
-from tweetnook.jobs.catalog import JOBS, JOBS_BY_KEY, JobOptionsError, job_cli_args
+from tweetnook.jobs.catalog import (
+    JOBS,
+    JOBS_BY_KEY,
+    JobOptionsError,
+    job_cli_args,
+    option_defaults,
+)
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.jobs.scheduler import ScheduleManager
 from tweetnook.jobs.supervisor import JobConflictError, JobSupervisor
@@ -64,9 +70,10 @@ def test_every_job_names_a_real_command_and_its_flags(job):
         command = command.commands[word]
     flags = {opt for param in command.params for opt in (*param.opts, *param.secondary_opts)}
     for option in job.options:
-        if option.flag is not None:
-            assert option.flag in flags, f"{job.title} has no {option.flag}"
-    if any(option.flag is None for option in job.options):
+        for flag in (option.flag, *(choice.flag for choice in option.choices)):
+            if flag is not None:
+                assert flag in flags, f"{job.title} has no {flag}"
+    if any(option.flag is None and option.kind != "choice" for option in job.options):
         assert any(isinstance(param, click.Argument) for param in command.params), job.title
 
 
@@ -105,6 +112,65 @@ def test_run_options_become_the_same_cli_flags() -> None:
         job_cli_args(JOBS_BY_KEY["tagging"], {"model": "--debug"}, config)
     with pytest.raises(JobOptionsError, match="Choose an archive"):
         job_cli_args(JOBS_BY_KEY["import"], {}, config)
+
+
+def test_scheduled_job_options_become_their_cli_flags() -> None:
+    config = AppConfig(check=CheckConfig(detail_budget=75, context_enabled=True))
+    sync, check = JOBS_BY_KEY["sync"], JOBS_BY_KEY["check"]
+
+    assert job_cli_args(sync, {}, config) == ["sync"]
+    assert job_cli_args(sync, {"mode": "normal"}, config) == ["sync"]
+    assert job_cli_args(
+        sync,
+        {"mode": "backfill", "limit": 5, "media": False, "unfurl": False, "max_linked_depth": 3},
+        config,
+    ) == [
+        "sync",
+        "--backfill",
+        "--limit",
+        "5",
+        "--max-linked-depth",
+        "3",
+        "--skip-media",
+        "--skip-unfurl",
+    ]
+    # One mode at a time, so the CLI's mutually exclusive mode flags can't be combined.
+    for mode, flag in (
+        ("head_only", "--head-only"),
+        ("catch_up", "--catch-up"),
+        ("full", "--full"),
+    ):
+        assert job_cli_args(sync, {"mode": mode}, config) == ["sync", flag]
+    with pytest.raises(JobOptionsError):
+        job_cli_args(sync, {"mode": "--debug"}, config)
+    # Depth options don't apply without thread expansion.
+    assert job_cli_args(sync, {"threads": False, "reply_linked_depth": True}, config) == [
+        "sync",
+        "--skip-threads",
+    ]
+
+    assert job_cli_args(check, {"detail_budget": 75}, config) == ["check"]
+    assert job_cli_args(check, {"saves": False, "context": False, "detail_budget": 0}, config) == [
+        "check",
+        "--skip-saves",
+        "--skip-context",
+        "--detail-budget",
+        "0",
+    ]
+
+
+def test_check_context_option_follows_the_context_setting() -> None:
+    check = JOBS_BY_KEY["check"]
+    context = next(option for option in check.options if option.key == "context")
+    on, off = (AppConfig(check=CheckConfig(context_enabled=value)) for value in (True, False))
+
+    assert context.as_dict(on)["unavailable"] is None
+    assert context.as_dict(off)["unavailable"] == "Turned off in Settings."
+    assert option_defaults(check, on)["context"] is True
+    assert option_defaults(check, off)["context"] is False
+    # With context checks off there is nothing to skip, whatever the request says.
+    assert job_cli_args(check, {"context": False}, off) == ["check"]
+    assert job_cli_args(check, {"context": True}, off) == ["check"]
 
 
 def test_jobs_wait_in_a_queue_behind_the_running_one(tmp_path) -> None:
