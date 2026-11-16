@@ -111,13 +111,25 @@
 .cs-line2 { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 6px; min-width: 0; margin-top: 2px; }
 .cs-subline { flex: 1 1 auto; min-width: 0; height: 16px; margin: 0; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .cs-eta { flex: none; color: var(--text-secondary); font-size: 13px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Every step reserves the same bar, count row and three-line status area. */
-.cs-detail-host { height: 116px; margin-top: 12px; }
+/* Every step reserves the same height for the bar, the stats and a status area pinned to
+   the bottom. One row of stats leaves three status lines; the two-row grid leaves one,
+   which is all a running step's status uses. */
+.cs-detail-host { display: flex; flex-direction: column; height: 116px; margin-top: 12px; }
 .cs-details-heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .bd-bar { height: 8px; }
-.bd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; height: 36px; margin: 12px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
-.bd-stat { min-width: 0; }
-.bd-stat.is-placeholder { grid-column: 1 / -1; }
+/* Shares add up to the full width before the gaps between them, so let segments give
+   back the gaps' room rather than push the last ones (often failures) past the end. */
+.bd-bar > .nook-meter-part { flex-shrink: 1; }
+/* A taller hover strip around the thin bar, reaching halfway to the stats below. */
+.bd-bar-hit { flex: none; margin: -8px 0 -6px; padding: 8px 0 6px; }
+/* Each stat takes the width its label needs and only shrinks to an ellipsis when all of
+   them cannot fit, so two or three stats never truncate inside a quarter-width column. */
+.bd-stats { display: flex; flex: none; gap: 0 16px; height: 36px; margin: 12px 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.bd-stats.is-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; height: auto; margin-top: 10px; }
+.bd-stats.is-grid .bd-value { line-height: 18px; }
+.bd-stats.is-grid .bd-label { font-size: 12px; line-height: 14px; }
+.bd-stat { flex: 0 1 auto; min-width: 0; }
+.bd-stat.is-placeholder { flex: 1 1 auto; }
 .bd-value { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 15px; font-weight: 700; line-height: 20px; white-space: nowrap; }
 .bd-value > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bd-label { display: block; overflow: hidden; color: var(--text-secondary); font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -127,9 +139,18 @@
 .is-failed > .bd-dot { background: var(--destructive-color); }
 .is-rest > .bd-dot { box-shadow: inset 0 0 0 1.5px var(--text-secondary); }
 .is-plain > .bd-dot { display: none; }
-.cs-status { display: flex; align-items: flex-start; gap: 8px; height: 48px; margin: 12px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 16px; }
+/* Grey outcomes step lighter so each keeps its own bar segment and matching dot. */
+.is-tone-1 { --tone-mix: 72%; }
+.is-tone-2 { --tone-mix: 50%; }
+.is-tone-3 { --tone-mix: 32%; }
+.bd-bar > .is-neutral:is(.is-tone-1, .is-tone-2, .is-tone-3), .bd-label.is-neutral:is(.is-tone-1, .is-tone-2, .is-tone-3) > .bd-dot { background: color-mix(in srgb, var(--text-secondary) var(--tone-mix), transparent); }
+/* Pointing at a stat or a bar segment lifts both and dims the rest. */
+.bd-stats.has-hot > .bd-stat:not(.is-hot) { opacity: .45; }
+.bd-bar.has-hot > :is(.nook-meter-part, .nook-meter-cell):not(.is-hot) { opacity: .3; }
+.cs-status { display: flex; flex: 1 1 0; align-items: flex-start; gap: 8px; min-height: 0; margin: 12px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 16px; }
 .cs-status.is-failed { color: var(--text-primary); }
-.cs-status-text { flex: 1; min-width: 0; max-height: 48px; overflow-y: auto; overflow-wrap: anywhere; }
+.bd-stats.is-grid + .cs-status { margin-top: 10px; }
+.cs-status-text { flex: 1; align-self: stretch; min-width: 0; overflow-y: auto; overflow-wrap: anywhere; }
 .cs-status-text:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .cs-status.is-active .cs-status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-glyph { display: flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; color: var(--text-secondary); }
@@ -159,6 +180,7 @@
 .cs-l { font-weight: 400; }
 /* Counts share one left edge; each legend dot sits beside its quiet label. */
 .bd-label .bd-dot { display: inline-block; width: 6px; height: 6px; margin-right: 4px; vertical-align: 1px; }
+.bd-label.is-plain .bd-dot { display: none; }
 .cs-tab-arrow { position: absolute; top: 0; bottom: 0; z-index: 2; display: none; align-items: center; width: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--text-primary); cursor: pointer; }
 .cs-tab-arrow.is-start { left: 0; justify-content: flex-start; background: linear-gradient(to right, var(--tabs-surface, var(--bg-primary)) 55%, transparent); }
 .cs-tab-arrow.is-end { right: 0; justify-content: flex-end; background: linear-gradient(to left, var(--tabs-surface, var(--bg-primary)) 55%, transparent); }
@@ -175,8 +197,13 @@
 .cs-section-q { color: var(--text-secondary); font-size: 13px; font-weight: 400; }
 .cs-job { position: relative; display: flex; align-items: center; gap: 4px; padding-right: 12px; }
 .cs-job:hover { background: var(--hover-bg); }
-.cs-job.is-sel { background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
-.cs-job.is-sel::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 3px; background: var(--accent-color); }
+/* The row the top block is showing: tinted like selected tag rows, with the icon and
+   name in the accent and a bar on the leading edge, so it reads as selected. */
+.cs-job.is-sel { background: color-mix(in srgb, var(--accent-color) 12%, transparent); }
+.cs-job.is-sel:hover { background: color-mix(in srgb, var(--accent-color) 18%, transparent); }
+.cs-job.is-sel::before { content: ''; position: absolute; top: 6px; bottom: 6px; left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent-color); }
+.cs-job.is-sel .cs-job-ic, .cs-job.is-sel .cs-two > span:first-child { color: var(--accent-color); }
+.cs-job.is-sel .cs-two > span:first-child { font-weight: 700; }
 .cs-job-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px 6px 16px; border: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .cs-job-body:focus-visible, .cs-more:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
 .cs-job-body .cs-two > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

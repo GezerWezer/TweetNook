@@ -42,15 +42,8 @@ class ThreadExpandResult:
     failed: int = 0
 
 
-def _pipeline_outcomes(result: ThreadExpandResult, *, final: bool = False) -> str:
-    parts: list[str] = []
-    if final or result.expanded:
-        parts.append(f"{result.expanded} expanded")
-    if result.skipped:
-        parts.append(f"{result.skipped} skipped")
-    if result.failed:
-        parts.append(f"{result.failed} failed")
-    return " · ".join(parts)
+def _pipeline_outcomes(result: ThreadExpandResult) -> str:
+    return f"{result.expanded} expanded · {result.skipped} skipped · {result.failed} failed"
 
 
 def normalize_thread_target(value: str) -> str:
@@ -509,7 +502,7 @@ async def expand_threads(
         )
         pipeline.complete_step(
             step_key,
-            _pipeline_outcomes(result, final=True),
+            _pipeline_outcomes(result),
             metrics={
                 "expanded": result.expanded,
                 "already_known": result.skipped,

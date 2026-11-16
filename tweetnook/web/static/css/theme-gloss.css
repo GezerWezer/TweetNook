@@ -456,6 +456,11 @@
 [data-edge="gloss"] .nook-dialog.is-floating {
     box-shadow: inset 0 1px 0 #ffffff, var(--popover-shadow);
 }
+/* The taller meter needs four extra pixels so two rows of stats still
+   leave room for one full status line. */
+[data-edge="gloss"] .cs-detail-host {
+    height: 120px;
+}
 [data-edge="gloss"] .cs-row {
     border-radius: 12px;
 }
@@ -597,11 +602,11 @@
 }
 [data-edge="gloss"] :is(.nook-meter-fill, .nook-meter-part.is-done, .nook-meter-part.is-neutral, .nook-meter-part.is-failed, .nook-meter-part.is-indeterminate) {
     --gloss-meter: var(--meter-fill, #6cc51f);
-    border-radius: 9999px;
     background:
         linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, .15) 55%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .25)),
         var(--gloss-meter);
 }
+[data-edge="gloss"] .nook-meter-part.is-indeterminate { border-radius: 9999px; }
 [data-edge="gloss"] .nook-meter-part.is-neutral { --gloss-meter: #9fb8c6; }
 [data-edge="gloss"] .nook-meter-part.is-failed { --gloss-meter: var(--destructive-color); }
 /* The Jobs bar's legend dots are beads in the same colours as its parts. */
@@ -612,6 +617,9 @@
 [data-edge="gloss"] .is-done > .bd-dot { --gloss-meter: #6cc51f; }
 [data-edge="gloss"] .is-neutral > .bd-dot { --gloss-meter: #9fb8c6; }
 [data-edge="gloss"] .is-failed > .bd-dot { --gloss-meter: var(--destructive-color); }
+[data-edge="gloss"] :is(.nook-meter-part.is-neutral.is-tone-1, .is-neutral.is-tone-1 > .bd-dot) { --gloss-meter: #c2d3dc; }
+[data-edge="gloss"] :is(.nook-meter-part.is-neutral.is-tone-2, .is-neutral.is-tone-2 > .bd-dot) { --gloss-meter: #d6e2e9; }
+[data-edge="gloss"] :is(.nook-meter-part.is-neutral.is-tone-3, .is-neutral.is-tone-3 > .bd-dot) { --gloss-meter: #e8eff3; }
 
 /* ── Scrollbars ─────────────────────────────────────────────────────────
    A slim glass channel holding a pearl capsule that turns aqua under the

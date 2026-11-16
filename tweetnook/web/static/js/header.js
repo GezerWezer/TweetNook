@@ -181,25 +181,54 @@ function nookSyncStats(text) {
     return { value: num === null ? raw : num.toLocaleString(), label, num };
   }).filter(Boolean);
 }
+// Up to four stats share one row; five or six take the panel's two-row grid. A stopped
+// step keeps one row so its status line has room for the reason.
+const NOOK_SYNC_SLOTS = 6;
 function nookSyncBreakdown(model) {
   const counts = model.stats.filter(stat => stat.num !== null), plain = model.stats.filter(stat => stat.num === null);
-  const aggregate = counts.length > 2 ? counts.find(stat => Math.abs(counts.filter(other => other !== stat).reduce((sum, other) => sum + other.num, 0) - stat.num) <= 1) : null;
+  // "Checked" counts what the others sort, and so does a count that equals their sum.
+  // Large counts may be one off while an item is in flight; small ones must match, or
+  // "2 still unavailable" beside 0, 0 and 1 would pass for a total.
+  const aggregate = counts.length > 1 && counts.find(stat => stat.label === 'checked') || counts.length > 2 && counts.find(stat => Math.abs(counts.filter(other => other !== stat).reduce((sum, other) => sum + other.num, 0) - stat.num) <= (stat.num >= 10 ? 1 : 0)) || null;
   const rank = { done: 0, neutral: 1, failed: 2, rest: 3, plain: 4 };
-  const kindOf = label => /fail|error|cancel/i.test(label) ? 'failed' : /not run/i.test(label) ? 'rest' : /known|unavailable|skip|transient/i.test(label) ? 'neutral' : 'done';
-  let slots, bars = [], doneSeen = false;
-  if (!(model.total > 0)) slots = counts.filter(stat => stat !== aggregate).concat(plain).map(stat => ({ ...stat, kind: 'plain' })).slice(0, 4);
+  // Conversations counts posts it skipped as already known apart from its candidates, so
+  // they get a stat but no share of the bar.
+  const kindOf = label => model.key === 'threads' && label === 'skipped' ? 'plain' : /fail|error|cancel/i.test(label) ? 'failed' : /not run/i.test(label) ? 'rest' : /known|unavailable|skip|transient/i.test(label) ? 'neutral' : 'done';
+  const limit = ['failed', 'paused', 'cancelled'].includes(model.state) ? 4 : NOOK_SYNC_SLOTS;
+  let slots, parts = [], bars = [], doneSeen = false;
+  if (!(model.total > 0)) slots = counts.filter(stat => stat !== aggregate).concat(plain).map(stat => ({ ...stat, kind: 'plain' })).slice(0, limit);
   else {
-    const parts = counts.filter(stat => stat !== aggregate).map(stat => {
+    parts = counts.filter(stat => stat !== aggregate).map(stat => {
       let kind = kindOf(stat.label);
       if (kind === 'done') { if (doneSeen) kind = 'neutral'; doneSeen = true; }
       return { ...stat, kind };
     }).sort((a, b) => rank[a.kind] - rank[b.kind]);
+    const aside = parts.filter(stat => stat.kind === 'plain');
+    parts = parts.filter(stat => stat.kind !== 'plain');
     const sum = parts.reduce((total, stat) => total + stat.num, 0), base = Math.max(model.total, sum), rest = base - sum;
-    bars = parts.filter(stat => stat.kind !== 'rest' && stat.num > 0).map(stat => ({ kind: stat.kind, width: stat.num / base * 100 }));
     slots = [...parts];
     if (parts.length && rest > 0 && model.state !== 'complete') slots.push({ value: rest.toLocaleString(), label: 'remaining', num: rest, kind: 'rest' });
-    slots.push(...plain.map(stat => ({ ...stat, kind: 'plain' })));
-    while (slots.length > 4) { const zero = slots.findIndex(stat => stat.num === 0 && stat.kind !== 'done'); slots.splice(zero >= 0 ? zero : slots.length - 1, 1); }
+    slots.push(...aside, ...plain.map(stat => ({ ...stat, kind: 'plain' })));
+    // Every outcome keeps its stat, zero included. Past the limit "remaining" goes first,
+    // since the bar's empty end already shows it; then the smallest grey outcomes fold
+    // into one "other" stat, so their share of the bar keeps a label.
+    if (slots.length > limit) slots = slots.filter(stat => stat.kind !== 'rest');
+    const neutral = slots.filter(stat => stat.kind === 'neutral');
+    if (slots.length > limit && neutral.length >= slots.length - limit + 1) {
+      const folded = [...neutral].sort((a, b) => a.num - b.num).slice(0, slots.length - limit + 1);
+      const num = folded.reduce((total, stat) => total + stat.num, 0);
+      const other = { value: num.toLocaleString(), label: 'other', num, kind: 'neutral', members: folded, title: neutral.filter(stat => folded.includes(stat)).map(stat => `${stat.value} ${stat.label}`).join(', ') };
+      slots.splice(slots.indexOf(neutral.at(-1)) + 1, 0, other);
+      slots = slots.filter(stat => !folded.includes(stat));
+    }
+    slots.splice(limit);
+    // Grey outcomes step through lighter shades so each keeps its own bar segment.
+    let tone = 0;
+    slots.forEach((slot, index) => { slot.slot = index; if (slot.kind === 'neutral') slot.tone = Math.min(3, tone++); });
+    const owner = stat => slots.find(slot => slot === stat || slot.members?.includes(stat));
+    bars = parts.filter(stat => stat.kind !== 'rest' && stat.num > 0).map(stat => ({ kind: stat.kind, width: stat.num / base * 100, slot: owner(stat)?.slot ?? null, tone: owner(stat)?.tone ?? 0 }));
+    // Only a stat with a segment on the bar can be highlighted; zeros and asides have none.
+    slots.forEach(slot => { slot.lit = bars.some(bar => bar.slot === slot.slot); });
   }
   if (!bars.length && model.state === 'complete') bars = [{ kind: 'done', width: 100 }];
   if (!bars.length && model.state === 'active') bars = [{ kind: 'done is-indeterminate', width: 30 }];
@@ -215,16 +244,16 @@ function nookSyncBreakdown(model) {
 // indeterminate bar marks every block 'sweep' and the stylesheet lights them in turn.
 const NOOK_SYNC_CELLS = 32;
 function nookSyncCells(bars) {
-  if (bars.some(bar => bar.kind.includes('is-indeterminate'))) return Array(NOOK_SYNC_CELLS).fill('sweep');
+  if (bars.some(bar => bar.kind.includes('is-indeterminate'))) return Array.from({ length: NOOK_SYNC_CELLS }, () => ({ kind: 'sweep', slot: null }));
   const cells = [];
   let total = 0;
   bars.forEach((bar, index) => {
     total += bar.width;
     const reserved = bars.length - index - 1;
     const end = Math.min(NOOK_SYNC_CELLS - reserved, Math.max(cells.length + 1, Math.round(total / 100 * NOOK_SYNC_CELLS)));
-    while (cells.length < end) cells.push(bar.kind);
+    while (cells.length < end) cells.push({ kind: bar.kind, slot: bar.slot ?? null, tone: bar.tone ?? 0 });
   });
-  while (cells.length < NOOK_SYNC_CELLS) cells.push('empty');
+  while (cells.length < NOOK_SYNC_CELLS) cells.push({ kind: 'empty', slot: null });
   return cells;
 }
 // Jobs list: every job the CLI can run. The server (/api/jobs) owns state and option specs;
@@ -423,6 +452,10 @@ function nookSyncPanel() {
     jobs: [], jobsRunning: null, jobsWeekRuns: 0, jobsTimer: null, focusKey: null, moreOpen: false,
     optKey: null, optValues: {}, jobError: '', jobBusy: false, archiveInfo: null, uploadPct: null,
     history: [], historyLoaded: false,
+    // The stat or bar segment under the pointer; both of its views highlight together.
+    // Leaving one clears it only after a moment, so crossing the gap to the next one
+    // doesn't flash every stat back on.
+    hotSlot: null, hotTimer: null,
     // The top block shows the focused job: the one tapped below, else whatever
     // runs, else a failed one, else the most recent run.
     get displayActivity() {
@@ -520,7 +553,34 @@ function nookSyncPanel() {
       nav.scrollTo({ left, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       this.updateTabFades();
     },
-    pick(index) { this.selected = index; this.$nextTick(() => this.revealStepTab()); },
+    pick(index) { this.selected = index; this.hover(null); this.$nextTick(() => this.revealStepTab()); },
+    hover(slot) { clearTimeout(this.hotTimer); this.hotSlot = slot ?? null; },
+    unhover() { clearTimeout(this.hotTimer); this.hotTimer = setTimeout(() => { this.hotSlot = null; }, 150); },
+    // The bar is a few pixels tall, so a taller strip around it picks the segment nearest
+    // the pointer across; over the empty track nothing is picked.
+    hoverBar(event) {
+      let hit = null, best = 3;
+      for (const el of event.currentTarget.querySelectorAll('.nook-meter-part, .nook-meter-cell')) {
+        const box = el.getBoundingClientRect();
+        if (!box.width) continue;
+        const gap = Math.max(box.left - event.clientX, event.clientX - box.right, 0);
+        if (gap < best) { best = gap; hit = el; }
+      }
+      this.hover(hit?.dataset.slot ? Number(hit.dataset.slot) : null);
+    },
+    // Stats are picked by the item nearest the pointer, so crossing the gap between two
+    // never drops the highlight. A stat with no bar segment clears it.
+    hoverStats(event) {
+      let hit = null, best = 17;
+      for (const el of event.currentTarget.children) {
+        if (el.tagName !== 'LI') continue;
+        const box = el.getBoundingClientRect();
+        const gap = Math.hypot(Math.max(box.left - event.clientX, event.clientX - box.right, 0), Math.max(box.top - event.clientY, event.clientY - box.bottom, 0));
+        if (gap < best) { best = gap; hit = el; }
+      }
+      if (hit) this.hover(hit.dataset.slot ? Number(hit.dataset.slot) : null);
+      else this.unhover();
+    },
     segKey(event, index) {
       const pages = this.tabPages(), current = pages.indexOf(index), count = pages.length;
       if (event.key === 'Escape' && this.selected !== null) {
@@ -554,7 +614,6 @@ function nookSyncPanel() {
       const count = value => Number(value || 0).toLocaleString();
       const pageCounts = counters.match(/^([\d,]+) pages? · ([\d,]+) tweets? saved$/), pageActivity = activity.match(/page\s+([\d,]+)/i);
       let detail = state === 'complete' ? summary || counters : counters;
-      if (state === 'complete') detail = detail.split(' · ').filter(part => !/^0\s/.test(part)).join(' · ');
       if (pageCounts) detail = `${pageCounts[2]} posts saved · ${pageCounts[1]} pages`;
       const model = { left: copy.title, sub: copy.explanation, right: '', detail, status: '', detailLabel: state === 'complete' ? 'Result' : 'Progress' };
       if (state === 'active') return { ...model, right: pageActivity ? `Page ${count(pageActivity[1].replace(/,/g, ''))}` : pageCounts ? `${pageCounts[2]} posts` : this.indeterminate(step) ? 'Working' : `${count(step.completed)} / ${count(step.total)}`, status: activity.replace(/^Fetching live details for tweet\b.*$/i, 'Fetching live post details').replace(/^Fetching thread context$/i, 'Fetching conversation context').replace(/^Downloading animated gif$/i, 'Downloading GIF') || 'Working…' };
@@ -586,7 +645,7 @@ function nookSyncPanel() {
       const issues = this.activityIssueCount();
       const tally = {};
       this.steps().forEach(item => { const state = this.stepState(item); tally[state] = (tally[state] || 0) + 1; });
-      const detail = [['complete', 'complete'], ['skipped', 'skipped'], ['failed', 'failed'], ['cancelled', 'canceled'], ['paused', 'paused'], ['pending', 'not run']].filter(([key]) => tally[key]).map(([key, label]) => `${tally[key]} ${label}`).join(' · ');
+      const detail = [['complete', 'complete'], ['skipped', 'skipped'], ['failed', 'failed'], ['cancelled', 'canceled'], ['paused', 'paused'], ['pending', 'not run']].filter(([key]) => tally[key] || ['complete', 'skipped', 'failed'].includes(key)).map(([key, label]) => `${tally[key] || 0} ${label}`).join(' · ');
       const stopped = this.displayActivity.stopped || this.displayActivity.success !== true;
       const job = this.jobs.find(item => item.command === this.displayActivity.title);
       if (job && !job.scheduled) {
@@ -608,7 +667,7 @@ function nookSyncPanel() {
       const total = step ? step.show_progress === false ? 0 : Math.max(0, Number(step.total) || 0) : caption.detailLabel === 'Run result' ? this.steps().length : 0;
       const stats = nookSyncStats(caption.detail);
       if (!stats.length && step && total > 1 && !['pending', 'skipped'].includes(state)) stats.push({ value: Number(step.completed || 0).toLocaleString(), label: 'processed', num: Number(step.completed || 0) });
-      return nookSyncBreakdown({ state, total, stats, status: caption.status || '', heading: caption.detailLabel || 'Details' });
+      return nookSyncBreakdown({ key: step?.key || '', state, total, stats, status: caption.status || '', heading: caption.detailLabel || 'Details' });
     },
     detailGlyph() {
       const paths = {

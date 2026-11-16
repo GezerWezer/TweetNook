@@ -60,13 +60,11 @@ class ResurrectionResult:
 
 
 def _pipeline_outcomes(result: ResurrectionResult, *, final: bool = False) -> str:
-    parts: list[str] = []
-    if final or result.resurrected:
-        parts.append(f"{result.resurrected} restored")
-    if result.still_unavailable:
-        parts.append(f"{result.still_unavailable} still unavailable")
-    if result.transient_failures:
-        parts.append(f"{result.transient_failures} retry later")
+    parts = [
+        f"{result.resurrected} restored",
+        f"{result.still_unavailable} still unavailable",
+        f"{result.transient_failures} retry later",
+    ]
     if result.account_probes:
         parts.append(f"{result.account_probes} account probes")
     if final and result.remaining_due:

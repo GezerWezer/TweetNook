@@ -23,17 +23,19 @@
                         <p class="cs-caption"><span class="cs-l" x-text="caption().left" :title="caption().left"></span><span class="cs-r" :class="caption().danger && 'is-danger'" x-text="caption().right"></span><span class="cs-line2"><span class="cs-subline" x-text="caption().sub" :title="caption().sub"></span><span class="cs-eta" x-show="eta()" x-text="eta()"></span></span></p>
                         <section class="cs-detail-host" aria-labelledby="sync-details-heading">
                             <h3 id="sync-details-heading" class="cs-details-heading" x-text="detail().heading"></h3>
-                            <div class="nook-meter bd-bar" role="img" :aria-label="detail().label">
+                            <div class="bd-bar-hit" @mousemove="hoverBar($event)" @mouseleave="unhover()">
+                            <div class="nook-meter bd-bar" role="img" :aria-label="detail().label" :class="{ 'has-hot': hotSlot !== null }">
                                 <template x-for="(part, partIndex) in detail().bars" :key="partIndex">
-                                    <span class="nook-meter-part" :class="'is-' + part.kind" :style="`width:${part.width}%`"></span>
+                                    <span class="nook-meter-part" :class="`is-${part.kind} is-tone-${part.tone || 0}${part.slot != null && hotSlot === part.slot ? ' is-hot' : ''}`" :style="`width:${part.width}%`" :data-slot="part.slot == null ? '' : String(part.slot)"></span>
                                 </template>
                                 <template x-for="(cell, cellIndex) in detail().cells" :key="'cell' + cellIndex">
-                                    <span class="nook-meter-cell" :class="'is-' + cell" :style="`--i:${cellIndex}`"></span>
+                                    <span class="nook-meter-cell" :class="`is-${cell.kind} is-tone-${cell.tone || 0}${cell.slot != null && hotSlot === cell.slot ? ' is-hot' : ''}`" :style="`--i:${cellIndex}`" :data-slot="cell.slot == null ? '' : String(cell.slot)"></span>
                                 </template>
                             </div>
-                            <ul class="bd-stats">
+                            </div>
+                            <ul class="bd-stats" :class="{ 'is-grid': detail().slots.length > 4, 'has-hot': hotSlot !== null }" @mousemove="hoverStats($event)" @mouseleave="unhover()">
                                 <template x-for="(slot, slotIndex) in detail().slots" :key="slotIndex">
-                                    <li class="bd-stat" :class="detail().slots.length === 1 && 'is-placeholder'"><span class="bd-value"><span x-text="slot.value"></span></span><span class="bd-label" :class="'is-' + slot.kind" :title="slot.label"><span class="bd-dot" aria-hidden="true"></span><span x-text="slot.label"></span></span></li>
+                                    <li class="bd-stat" :class="{ 'is-placeholder': detail().slots.length === 1, 'is-hot': slot.lit && hotSlot === slot.slot }" :data-slot="slot.lit ? String(slot.slot) : ''"><span class="bd-value"><span x-text="slot.value"></span></span><span class="bd-label" :class="`is-${slot.kind} is-tone-${slot.tone || 0}`" :title="slot.title || slot.label"><span class="bd-dot" aria-hidden="true"></span><span x-text="slot.label"></span></span></li>
                                 </template>
                             </ul>
                             <p class="cs-status" :class="'is-' + detail().state"><span class="cs-glyph" :class="'is-' + detail().state" x-show="detail().state !== 'active'" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" :d="detailGlyph()"/></svg></span><span class="cs-status-text" tabindex="0" x-text="detail().status" :title="detail().status"></span></p>

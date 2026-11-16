@@ -652,7 +652,7 @@ test('sync panel labels unknown progress without fabricated fractions and animat
     const html = pageHtml();
     const css = fs.readFileSync(path.join(ROOT, 'tweetnook', 'web', 'static', 'css', 'controls.css'), 'utf8');
     assert.match(html, /class="nook-tab is-sm cs-step-tab"[^\n]*stepState\(steps\(\)\[index\]\)/);
-    assert.match(html, /class="nook-meter-part" :class="'is-' \+ part.kind" :style="`width:\$\{part.width\}%`"/);
+    assert.match(html, /class="nook-meter-part" :class="`is-\$\{part.kind\}[^"]*" :style="`width:\$\{part.width\}%`"/);
     assert.match(css, /\.nook-meter-part\.is-indeterminate \{[^}]*animation:nook-meter-bounce[^}]*infinite alternate/);
     assert.match(css, /@keyframes nook-meter-bounce \{[^\n]*translateX\(233\.333333%\)/);
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[^\n]*\.nook-meter-part\.is-indeterminate \{ animation:none;/);
@@ -660,7 +660,7 @@ test('sync panel labels unknown progress without fabricated fractions and animat
 
 test('segmented sync bar fills whole cells and keeps a block for small counts', () => {
     const { nookSyncBreakdown } = loadScripts(browserContext(), ['header.js'], '({nookSyncBreakdown})');
-    const cellsFor = model => Array.from(nookSyncBreakdown(model).cells);
+    const cellsFor = model => Array.from(nookSyncBreakdown(model).cells, cell => cell.kind);
     const runs = cells => cells.reduce((out, kind) => {
         if (out.length && out[out.length - 1][0] === kind) out[out.length - 1][1] += 1;
         else out.push([kind, 1]);
@@ -680,7 +680,108 @@ test('segmented sync bar fills whole cells and keeps a block for small counts', 
     assert.deepEqual(runs(cellsFor({ state: 'active', stats: [], total: 0 })), [['sweep', 32]]);
     assert.deepEqual(runs(cellsFor({ state: 'pending', stats: [], total: 0 })), [['empty', 32]]);
 
-    assert.match(pageHtml(), /class="nook-meter-cell" :class="'is-' \+ cell" :style="`--i:\$\{cellIndex\}`"/);
+    assert.match(pageHtml(), /class="nook-meter-cell" :class="`is-\$\{cell.kind\}[^"]*" :style="`--i:\$\{cellIndex\}`"/);
+});
+
+test('sync breakdown gives each outcome its own stat and folds only what cannot fit', () => {
+    const { nookSyncBreakdown } = loadScripts(browserContext(), ['header.js'], '({nookSyncBreakdown})');
+    const check = (state, counts) => nookSyncBreakdown({ state, total: 113, stats: Object.entries(counts).map(([label, num]) => ({ value: num.toLocaleString(), label, num })) });
+    const labels = breakdown => Array.from(breakdown.slots, slot => slot.label);
+    const barSlots = breakdown => Array.from(breakdown.bars, bar => breakdown.slots[bar.slot]?.label ?? null);
+
+    // Six outcomes, the empty "to recheck" included, and 40 still to check: "remaining"
+    // gives way, since the bar's empty end already shows it.
+    const running = check('active', { 'still on X': 61, restored: 1, unavailable: 8, 'to recheck': 0, protected: 2, failed: 1 });
+    assert.deepEqual(labels(running), ['Still on X', 'Restored', 'Unavailable', 'To recheck', 'Protected', 'Failed']);
+    assert.equal(running.slots[3].value, '0');
+    assert.deepEqual(Array.from(running.slots, slot => slot.tone ?? null), [null, 0, 1, 2, 3, null]);
+    assert.deepEqual(barSlots(running), ['Still on X', 'Restored', 'Unavailable', 'Protected', 'Failed']);
+    assert.deepEqual(Array.from(running.bars, bar => bar.tone), [0, 0, 1, 3, 0]);
+
+    // Room to spare keeps "remaining".
+    const early = check('active', { 'still on X': 20, unavailable: 2, failed: 0 });
+    assert.deepEqual(labels(early), ['Still on X', 'Unavailable', 'Failed', 'Remaining']);
+    assert.equal(early.slots[3].value, '91');
+
+    // Four grey outcomes each get their own shade, so neighbouring segments stay apart.
+    const finished = check('complete', { 'still on X': 98, restored: 1, unavailable: 9, 'to recheck': 1, protected: 3, failed: 1 });
+    assert.deepEqual(labels(finished), ['Still on X', 'Restored', 'Unavailable', 'To recheck', 'Protected', 'Failed']);
+    assert.deepEqual(Array.from(finished.bars, bar => bar.tone), [0, 0, 1, 2, 3, 0]);
+
+    // Seven outcomes: the two smallest grey ones share one "other" stat and its tooltip
+    // names them; both of their bar segments point at it.
+    const crowded = check('active', { 'still on X': 61, restored: 1, unavailable: 8, 'to recheck': 3, protected: 2, skipped: 5, failed: 1 });
+    assert.deepEqual(labels(crowded), ['Still on X', 'Unavailable', 'To recheck', 'Skipped', 'Other', 'Failed']);
+    assert.equal(crowded.slots[4].value, '3');
+    assert.equal(crowded.slots[4].title, '1 restored, 2 protected');
+    assert.deepEqual(barSlots(crowded), ['Still on X', 'Other', 'Unavailable', 'To recheck', 'Other', 'Skipped', 'Failed']);
+
+    // A stopped step keeps one row of four so its reason has room.
+    const stopped = check('failed', { 'still on X': 61, unavailable: 8, 'to recheck': 3, protected: 2, failed: 1 });
+    assert.deepEqual(labels(stopped), ['Still on X', 'Unavailable', 'Other', 'Failed']);
+    assert.equal(stopped.slots[2].title, '3 to recheck, 2 protected');
+
+    // Conversations skips already-known posts outside its 7 candidates: they get a stat
+    // but no bar segment, so the 7 expanded fill the bar.
+    const threads = nookSyncBreakdown({ key: 'threads', state: 'complete', total: 7, stats: [{ value: '7', label: 'expanded', num: 7 }, { value: '150', label: 'skipped', num: 150 }, { value: '0', label: 'failed', num: 0 }] });
+    assert.deepEqual(labels(threads), ['Expanded', 'Failed', 'Skipped']);
+    assert.deepEqual(Array.from(threads.bars, bar => [bar.kind, bar.width]), [['done', 100]]);
+    // Only stats with a bar segment light up: not the zero failures, not the skipped aside.
+    assert.deepEqual(Array.from(threads.slots, slot => slot.lit), [true, false, false]);
+
+    const html = pageHtml();
+    assert.match(html, /class="bd-stats" :class="\{ 'is-grid': detail\(\)\.slots\.length > 4,/);
+    assert.match(html, /class="bd-stats".*@mousemove="hoverStats\(\$event\)" @mouseleave="unhover\(\)"/);
+    // Alpine writes the number 0 as an empty attribute, which would leave the first stat and
+    // its segment unpickable, so slots are bound as strings.
+    assert.match(html, /class="bd-stat"[^>]*:data-slot="slot\.lit \? String\(slot\.slot\) : ''"/);
+    assert.match(html, /class="bd-bar-hit" @mousemove="hoverBar\(\$event\)" @mouseleave="unhover\(\)"/);
+    assert.match(html, /class="nook-meter-part"[^>]*:data-slot="part\.slot == null \? '' : String\(part\.slot\)"/);
+    assert.match(html, /class="nook-meter-cell"[^>]*:data-slot="cell\.slot == null \? '' : String\(cell\.slot\)"/);
+
+    // 2 still unavailable beside 0 restored, 0 to retry and 1 still due is an outcome, not
+    // a total that happens to be one off.
+    const retry = nookSyncBreakdown({ state: 'complete', total: 2, stats: [['restored', 0], ['still unavailable', 2], ['retry later', 0], ['still due', 1]].map(([label, num]) => ({ value: String(num), label, num })) });
+    assert.deepEqual(labels(retry), ['Restored', 'Still unavailable', 'Retry later', 'Still due']);
+    // X login lookups count 2 checked beside 1 still due, which they never looked up.
+    const lookups = nookSyncBreakdown({ state: 'complete', total: 2, stats: [['checked', 2], ['restored', 0], ['still unavailable', 2], ['retry later', 0], ['still due', 1]].map(([label, num]) => ({ value: String(num), label, num })) });
+    assert.deepEqual(labels(lookups), ['Restored', 'Still unavailable', 'Retry later', 'Still due']);
+    // A large count one off the rest is still their total.
+    const checked = nookSyncBreakdown({ state: 'complete', total: 120, stats: [['checked', 120], ['enriched', 100], ['unavailable', 19]].map(([label, num]) => ({ value: String(num), label, num })) });
+    assert.deepEqual(labels(checked), ['Enriched', 'Unavailable']);
+});
+
+test('stat highlight survives the gap between items and the bar picks the nearest segment', () => {
+    const context = browserContext(), timers = [];
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    context.setTimeout = callback => timers.push(callback);
+    context.clearTimeout = id => { if (id) timers[id - 1] = null; };
+    const flush = () => timers.splice(0).forEach(callback => callback?.());
+    const panel = nookMergeScope(immediateComponent(tweetApp()), nookSyncPanel());
+
+    panel.hover(2);
+    panel.unhover();
+    assert.equal(panel.hotSlot, 2);
+    panel.hover(3);
+    flush();
+    assert.equal(panel.hotSlot, 3);
+    panel.unhover();
+    flush();
+    assert.equal(panel.hotSlot, null);
+
+    // Segments at 0-50 and 52-80 px, then an empty stretch with no stat.
+    const part = (left, right, slot) => ({ dataset: { slot }, getBoundingClientRect: () => ({ left, right, width: right - left }) });
+    const bar = { querySelectorAll: () => [part(0, 50, '0'), part(52, 80, '1'), part(80, 100, ''), part(0, 0, '4')] };
+    const at = clientX => { panel.hoverBar({ currentTarget: bar, clientX }); return panel.hotSlot; };
+    assert.deepEqual([at(51), at(60), at(90), at(150)], [0, 1, null, null]);
+
+    // Stats at 0-60 and 76-130 px on one row; the second has no bar segment.
+    const stat = (left, right, slot) => ({ tagName: 'LI', dataset: { slot }, getBoundingClientRect: () => ({ left, right, top: 0, bottom: 36 }) });
+    const stats = { children: [stat(0, 60, '0'), stat(76, 130, '')] };
+    const over = (clientX, clientY = 10) => { panel.hover(5); panel.hoverStats({ currentTarget: stats, clientX, clientY }); flush(); return panel.hotSlot; };
+    // The gap goes to the nearer stat, a stat with no segment clears, and far past the last
+    // stat the highlight is let go.
+    assert.deepEqual([over(30), over(67), over(100), over(200)], [0, 0, null, null]);
 });
 
 run();

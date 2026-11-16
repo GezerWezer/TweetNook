@@ -55,12 +55,8 @@ class MediaDownloadResult:
     avatars_failed: int = 0
 
 
-def _pipeline_outcomes(result: MediaDownloadResult, *, final: bool = False) -> str:
-    parts: list[str] = []
-    if final or result.downloaded:
-        parts.append(f"{result.downloaded} downloaded")
-    if result.failed:
-        parts.append(f"{result.failed} failed")
+def _pipeline_outcomes(result: MediaDownloadResult) -> str:
+    parts = [f"{result.downloaded} downloaded", f"{result.failed} failed"]
     if result.avatars_downloaded:
         parts.append(f"{result.avatars_downloaded} avatars")
     if result.avatars_failed:
@@ -403,7 +399,7 @@ async def download_media(
                             progress(index, total)
         pipeline.complete_step(
             step_key,
-            _pipeline_outcomes(result, final=True),
+            _pipeline_outcomes(result),
             metrics={
                 "downloaded": result.downloaded,
                 "downloaded_bytes": result.downloaded_bytes,

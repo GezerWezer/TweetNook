@@ -34,13 +34,8 @@ class ArticleRefreshResult:
     failed: int = 0
 
 
-def _pipeline_outcomes(result: ArticleRefreshResult, *, final: bool = False) -> str:
-    parts: list[str] = []
-    if final or result.updated:
-        parts.append(f"{result.updated} refreshed")
-    if result.failed:
-        parts.append(f"{result.failed} failed")
-    return " · ".join(parts)
+def _pipeline_outcomes(result: ArticleRefreshResult) -> str:
+    return f"{result.updated} refreshed · {result.failed} failed"
 
 
 def normalize_article_target(value: str) -> str:
@@ -172,7 +167,7 @@ async def refresh_articles(
             await requester.client.aclose()
         pipeline.complete_step(
             step_key,
-            _pipeline_outcomes(result, final=True),
+            _pipeline_outcomes(result),
             metrics={
                 "refreshed": result.updated,
                 "failed": result.failed,

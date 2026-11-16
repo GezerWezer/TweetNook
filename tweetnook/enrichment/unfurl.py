@@ -38,13 +38,8 @@ class UrlUnfurlResult:
     failed: int = 0
 
 
-def _pipeline_outcomes(result: UrlUnfurlResult, *, final: bool = False) -> str:
-    parts: list[str] = []
-    if final or result.updated:
-        parts.append(f"{result.updated} updated")
-    if result.failed:
-        parts.append(f"{result.failed} failed")
-    return " · ".join(parts)
+def _pipeline_outcomes(result: UrlUnfurlResult) -> str:
+    return f"{result.updated} updated · {result.failed} failed"
 
 
 def _url_host(url: object) -> str:
@@ -377,7 +372,7 @@ async def unfurl_urls(
 
         pipeline.complete_step(
             step_key,
-            _pipeline_outcomes(result, final=True),
+            _pipeline_outcomes(result),
             metrics={
                 "updated": result.updated,
                 "failed": result.failed,
