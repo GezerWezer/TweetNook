@@ -822,12 +822,13 @@ test('historical activity on first load does not announce fresh content in demos
             assert.equal(feeds, 0);
             await app.fetchActivityStatus();
             assert.equal(app.feedUpdateAvailable, false);
-            // A different completed run detected later still updates the feed.
+            // Only a live archive gains content when a different run completes.
             snapshot = {...history, run_id: 'new-sync'};
             await app.fetchActivityStatus();
-            assert.equal(app.feedUpdateAvailable, true);
-            assert.equal(app.feedContentRevision, 1);
-            assert.equal(feeds, feedLoaded ? 0 : 1);
+            assert.equal(app.lastActivity.run_id, 'new-sync');
+            assert.equal(app.feedUpdateAvailable, !isDemo);
+            assert.equal(app.feedContentRevision, isDemo ? 0 : 1);
+            assert.equal(feeds, isDemo || feedLoaded ? 0 : 1);
         }
     }
 });

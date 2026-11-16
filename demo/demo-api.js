@@ -247,7 +247,6 @@
                 {key: 'check', command: 'tweetnook check', scheduled: true},
             ],
             schedule: scheduleStatus,
-            collections: () => runtime.config?.values.sync.collections || ['bookmarks', 'likes'],
             seedLastActivity: options.seedLastActivity,
         });
         const replayResponse = (result, successStatus = 200) => result.error

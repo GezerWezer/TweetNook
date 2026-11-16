@@ -2,144 +2,211 @@
 (function installDemoJobs(global) {
     'use strict';
     const copy = value => JSON.parse(JSON.stringify(value));
-    const notice = 'DEMO REPLAY: representative sample runs; timings adjusted for playback. No Twitter/X or model requests.';
-    const durations = {sync: 152, check: 30};
+    const notice = 'DEMO REPLAY: representative sample runs at their recorded timing. No Twitter/X or model requests.';
     const command = key => `tweetnook ${key}`;
-    const countText = metrics => Object.entries(metrics).map(([key, value]) =>
-        `${value.toLocaleString('en-US')} ${{still_available: 'still on X', still_unavailable: 'still unavailable', retry_later: 'to recheck', already_known: 'skipped', remaining_due: 'still due', downloaded_bytes: 'bytes'}[key] || key.replaceAll('_', ' ')}`).join(' · ');
+    const MiB = 1048576;
+    const countText = (metrics, names = {}) => Object.entries(metrics).map(([key, value]) =>
+        `${value.toLocaleString('en-US')} ${names[key] || {still_available: 'still on X', still_unavailable: 'still unavailable', retry_later: 'to recheck', already_known: 'skipped', remaining_due: 'still due'}[key] || key.replaceAll('_', ' ')}`).join(' · ');
 
-    function phase(key, title, start, end, total, unit, metrics, activity, extra = {}) {
-        return {key, title, start, end, total, unit, metrics, activity, ...extra};
+    // A step is a list of timed frames on the run's elapsed clock. Each frame changes some
+    // of the step's activity, total, count and metrics; later polls see the latest frame,
+    // and the log lists every frame up to now, so a short transition is never lost. A
+    // frame's note goes to the log only, where the panel won't read it as a count.
+    function step(key, title, start, end, unit, frames, extra = {}) {
+        return {key, title, start, end, unit, frames, ...extra};
+    }
+    function frameAt(step, elapsed) {
+        const state = {activity: '', total: 0, completed: 0, metrics: {}};
+        for (const [at, {note, ...change}] of step.frames) if (at <= elapsed) Object.assign(state, change);
+        return state;
     }
 
-    function syncPhases(collections) {
-        const selected = collections.filter(key => ['bookmarks', 'likes', 'tweets'].includes(key));
-        const collectionSeconds = {bookmarks: 1, likes: 0, tweets: 1};
-        let collectionStart = 1;
-        const collectionSteps = selected.map(key => {
-            const start = collectionStart;
-            collectionStart += collectionSeconds[key];
-            return phase(`sync:${key}:head`, {bookmarks: 'Bookmarks', likes: 'Likes', tweets: 'Tweets'}[key],
-                start, collectionStart, 20, 'tweets', {pages: 1, tweets_seen: 20, new_tweets: 0},
-                'Fetching page 1 · head pass · stop at saved archive history',
-                {summary: '1 pages · 20 tweets · archive is up to date', progress: false});
-        });
-        const threadsEnd = collectionStart + 148, mediaEnd = threadsEnd + 2;
-        return [
-            phase(`preflight:${selected.join(',')}`, 'Prepare', 0, 1, 3 + selected.length, 'checks', {},
-                'Connecting to Twitter/X', {summary: `Connected · ${selected.length}/${selected.length} collections ready`}),
-            ...collectionSteps,
-            phase('threads', 'Threads', collectionStart, threadsEnd, 7, 'candidates', {expanded: 7, already_known: 150, failed: 0},
-                'Expanding replies and quotes', {summary: '7 expanded · 150 skipped', loading: 20}),
-            phase('resurrection', 'Unavailable tweets', threadsEnd, threadsEnd, 0, 'tweets', {}, '', {skip: 'no due retryable unavailable tweets'}),
-            phase('articles', 'Articles', threadsEnd, threadsEnd, 0, 'articles', {}, '', {skip: 'no article rows requiring refresh'}),
-            phase('media', 'Media', threadsEnd, mediaEnd, 21, 'items', {downloaded: 21, downloaded_bytes: 14260634, failed: 0},
-                'Downloading photo', {summary: '21 downloaded · 13.6 MiB'}),
-            phase('urls', 'Link previews', mediaEnd, mediaEnd, 0, 'URLs', {}, '', {skip: 'no saved URLs requiring metadata'}),
-        ];
-    }
-
-    function checkPhases() {
-        return [
-            phase('check:saves', 'Saved tweets', 0, 18, 113, 'tweets',
-                {still_available: 98, restored: 1, unavailable: 9, retry_later: 1, protected: 3, failed: 1},
-                'Checking through FxTwitter', {scenes: [
-                    [0, 0, 0, 0, 0, 0, 0, 0],
-                    [0.1, 11, 11, 0, 0, 0, 0, 0],
-                    [0.2, 22, 21, 0, 0, 0, 1, 0],
-                    [0.4, 45, 40, 1, 2, 0, 1, 1],
-                    [0.6, 68, 59, 1, 5, 0, 2, 1],
-                    [0.8, 90, 76, 1, 9, 1, 2, 1],
-                    [1, 113, 98, 1, 9, 1, 3, 1],
-                ]}),
-            phase('check:unavailable', 'Unavailable tweets', 18, 20, 3, 'tweets',
-                {still_available: 0, restored: 1, unavailable: 1, retry_later: 0, protected: 1, failed: 0},
-                'Checking through FxTwitter', {scenes: [
-                    [0, 0, 0, 0, 0, 0, 0, 0],
-                    [0.3, 1, 0, 0, 1, 0, 0, 0],
-                    [0.65, 2, 0, 0, 1, 0, 1, 0],
-                    [1, 3, 0, 1, 1, 0, 1, 0],
-                ]}),
-            phase('resurrection', 'Unavailable tweets', 20, 30, 2, 'tweets',
-                {restored: 0, still_unavailable: 2, remaining_due: 1},
-                'Checking an unavailable tweet', {summary: '0 restored · 2 still unavailable · 1 still due'}),
-        ];
-    }
-
-    function sceneFor(step, elapsed) {
-        const duration = step.end - step.start;
-        const loading = step.loading || 0;
-        const ratio = Math.max(0, Math.min(1, (elapsed - step.start - loading) / (duration - loading || 1)));
-        const completed = Math.floor(step.total * ratio);
-        let metrics;
-        if (step.scenes) {
-            const index = Math.min(step.scenes.length - 2, step.scenes.findLastIndex(row => row[0] <= ratio));
-            const from = step.scenes[index], to = step.scenes[index + 1];
-            const blend = (ratio - from[0]) / (to[0] - from[0]);
-            metrics = Object.fromEntries(Object.keys(step.metrics).map((key, i) => [key, Math.floor(from[i + 2] + (to[i + 2] - from[i + 2]) * blend)]));
-            // The buckets are exhaustive; rounding must not leave uncounted checked posts.
-            return {metrics, completed: Object.values(metrics).reduce((sum, n) => sum + n, 0)};
+    // Items finish one at a time. Between two recorded (elapsed, count) readings each item
+    // lands at its own evenly spaced moment, so a count never jumps by a chunk.
+    function arrivals(readings) {
+        const times = [];
+        for (let i = 1; i < readings.length; i++) {
+            const [t0, c0] = readings[i - 1], [t1, c1] = readings[i];
+            for (let k = c0 + 1; k <= c1; k++) times.push(t0 + (t1 - t0) * (k - c0) / (c1 - c0));
         }
-        metrics = Object.fromEntries(Object.entries(step.metrics).map(([key, value]) => [key,
-            key === 'already_known' ? value : key === 'remaining_due' ? (ratio === 1 ? value : 0) : Math.floor(value * ratio)]));
-        return {completed, metrics};
+        return times;
+    }
+    // Outcomes in a fixed pseudo-random order, so every replay mixes them the same way.
+    function shuffled(counts, seed) {
+        const list = Object.entries(counts).flatMap(([key, n]) => Array(n).fill(key));
+        for (let i = list.length - 1, state = seed; i > 0; i--) {
+            state = (state * 1103515245 + 12345) % 2147483648;
+            const j = state % (i + 1);
+            [list[i], list[j]] = [list[j], list[i]];
+        }
+        return list;
     }
 
-    function createReplay({now, specs, schedule, collections, seedLastActivity = false}) {
+    const syncSteps = () => {
+        const collection = (key, title, start, saving, end, added) => step(`sync:${key}:head`, title, start, end, 'tweets', [
+            [start, {activity: 'Fetching page 1', total: 20}],
+            [saving, {activity: 'Saving 20 tweets from page 1', completed: 20, metrics: {pages: 1, tweets_seen: 20, new_tweets: added}}],
+        ], {total: 20, progress: false, summary: `1 page · 20 seen · ${added} new · reached saved history`,
+            counters: state => `${state.completed ? 1 : 0} pages · ${state.completed} tweets saved`});
+        const expanded = (at, count, failed = 0) => [at, {completed: count, metrics: {expanded: count - failed, already_known: 15936, failed}}];
+        // 33 media items, three of which fail, then two avatars. Sizes vary per item.
+        const mediaTimes = arrivals([[35.67, 0], [36.11, 4], [36.22, 7], [36.68, 11], [36.82, 14], [37.03, 18], [37.17, 21],
+            [37.41, 25], [37.73, 28], [37.89, 32], [37.95, 33], [38.01, 35]]);
+        const MEDIA_FAILS = new Set([9, 20, 27]);
+        const rawSizes = shuffled({a: 11, b: 11, c: 11}, 7).map((size, index) => ({a: 0.25, b: 0.6, c: 1.25}[size] * (1 + (index % 5) / 10)));
+        const scale = 21.4 * MiB / rawSizes.reduce((sum, size, index) => sum + (MEDIA_FAILS.has(index + 1) ? 0 : size), 0);
+        const mediaSizes = rawSizes.map(size => size * scale);
+        const mediaFrames = [], tally = {downloaded: 0, avatars: 0, downloaded_bytes: 0, failed: 0};
+        mediaTimes.forEach((at, index) => {
+            const item = index + 1;
+            if (item > 33) tally.avatars += 1;
+            else if (MEDIA_FAILS.has(item)) tally.failed += 1;
+            else { tally.downloaded += 1; tally.downloaded_bytes += Math.round(mediaSizes[index]); }
+            const change = {completed: item, metrics: {...tally}};
+            if (item === 33) change.activity = 'Downloading avatars';
+            if (MEDIA_FAILS.has(item)) change.note = `Media item ${item}/35 failed · HTTP 404 from media host`;
+            mediaFrames.push([at, change]);
+        });
+        const mediaMiB = (tally.downloaded_bytes / MiB).toFixed(1);
+        return [
+            step('preflight:bookmarks,likes', 'Prepare', 0, 0.61, 'checks', [
+                [0, {activity: 'Connecting to X', total: 5}],
+                [0.003, {activity: 'Checking archive ownership'}],
+                [0.007, {activity: 'Preparing X requests'}],
+                [0.01, {activity: 'Checking Bookmarks', completed: 3}],
+                [0.38, {activity: 'Checking Likes', completed: 4, note: '1/2 collections ready'}],
+            ], {total: 5, summary: 'Connected · 2/2 collections ready'}),
+            collection('bookmarks', 'Bookmarks', 0.62, 1.20, 1.37, 0),
+            collection('likes', 'Likes', 1.39, 1.70, 1.92, 4),
+            step('threads', 'Threads', 1.925, 29.89, 'candidates', [
+                [1.925, {activity: 'Loading archived thread expansion state'}],
+                [3.58, {activity: 'Scanning saved tweets for expansion candidates'}],
+                [4.89, {activity: 'Loading known tweet IDs'}],
+                [5.23, {activity: 'Loading archived URL references'}],
+                [5.58, {activity: 'Walking saved conversations and quote links'}],
+                [8.08, {activity: 'Resolving TweetDetail query ID', total: 7, metrics: {expanded: 0, already_known: 0, failed: 0}, note: '0/7 candidates · 4 saved tweets · 3 quotes'}],
+                [8.73, {activity: 'Expanding conversations'}],
+                expanded(8.73, 1), expanded(12.18, 2), expanded(15.94, 3), expanded(19.44, 4),
+                [22.88, {...expanded(22.88, 5, 1)[1], note: 'Conversation 5/7 failed · TweetDetail returned no thread'}],
+                expanded(26.33, 6, 1), expanded(29.88, 7, 1),
+            ], {total: 7, rateFrom: 8.08, issues: true, summary: '6 expanded · 15,936 skipped · 1 failed',
+                counters: state => state.total ? countText(state.metrics) : ''}),
+            step('articles', 'Articles', 29.89, 29.99, 'articles', [[29.89, {activity: 'Checking for articles to refresh'}]],
+                {skip: 'no article rows requiring refresh'}),
+            step('media', 'Media', 29.99, 38.02, 'items', [
+                [29.99, {activity: 'Checking saved link-card images'}],
+                [31.88, {activity: 'Loading pending media'}],
+                [33.78, {activity: 'Checking avatars for saved and quoted posts'}],
+                [35.67, {activity: 'Downloading media', total: 35, metrics: {downloaded: 0, avatars: 0, downloaded_bytes: 0, failed: 0}}],
+                ...mediaFrames,
+            ], {total: 35, rateFrom: 35.67, issues: true, summary: `${tally.downloaded} downloaded · ${tally.failed} failed · ${tally.avatars} avatars · ${mediaMiB} MiB`,
+                logAt: [35.67, 36.11, 36.22, 36.68, 36.82, 37.03, 37.17, 37.41, 37.73, 37.89, 37.95, 38.01],
+                counters: state => state.total ? `${state.metrics.downloaded} downloaded · ${state.metrics.failed} failed · ${(state.metrics.downloaded_bytes / MiB).toFixed(1)} MiB` : ''}),
+            step('urls', 'Link previews', 38.13, 41.11, 'URLs', [
+                [38.13, {activity: 'Fetching link previews', total: 3, metrics: {updated: 0, failed: 0}}],
+                ...[38.49, 40.19, 41.10].map((at, index) => [at, {completed: index + 1, metrics: {updated: index + 1, failed: 0}}]),
+            ], {total: 3, rateFrom: 38.13, summary: '3 updated · 0 failed'}),
+        ];
+    };
+
+    // FxTwitter results arrive concurrently, one at a time, at these recorded readings of
+    // the count; the outcomes come in a fixed mixed order.
+    const FX_READINGS = [[0.29, 0], [0.56, 1], [2.8, 25], [5.3, 50], [7.7, 75], [10.0, 100], [11.43, 116]];
+    const FX_OUTCOMES = {still_available: 92, restored: 2, unavailable: 10, retry_later: 1, protected: 4, failed: 7};
+    function fxFrames() {
+        const order = shuffled(FX_OUTCOMES, 11), metrics = Object.fromEntries(Object.keys(FX_OUTCOMES).map(key => [key, 0]));
+        return arrivals(FX_READINGS).map((at, index) => {
+            metrics[order[index]] += 1;
+            const change = {completed: index + 1, metrics: {...metrics}};
+            if (order[index] === 'failed') change.note = `Tweet ${index + 1}/116 failed · FxTwitter returned HTTP 500`;
+            return [at, change];
+        });
+    }
+
+    // The FxTwitter pass covers saved and unavailable tweets together, under the saves
+    // step's key, which the panel's run caption reads its missing and restored counts from.
+    const checkSteps = () => [
+        step('check:prepare', 'Prepare', 0, 0.29, 'tweets', [[0, {activity: 'Opening archive and selecting tweets to check'}]],
+            {progress: false, summary: '113 saved · 3 unavailable selected'}),
+        step('check:saves', 'FxTwitter', 0.29, 11.43, 'tweets', [[0.29, {activity: 'Checking through FxTwitter', total: 116, metrics: Object.fromEntries(Object.keys(FX_OUTCOMES).map(key => [key, 0]))}], ...fxFrames()],
+            {total: 116, rateFrom: 0.29, issues: true, logAt: FX_READINGS.map(([t]) => t),
+                summary: `116 checked · ${countText(FX_OUTCOMES)}`,
+                counters: state => `${state.completed} checked · ${countText(state.metrics)}`}),
+        step('resurrection', 'X login', 11.43, 14.90, 'tweets', [
+            [11.43, {activity: 'Finalizing FxTwitter results'}],
+            [11.47, {activity: 'Preparing X login lookups', note: '2 due selected'}],
+            [11.51, {activity: 'Checking an unavailable tweet', total: 2, metrics: {restored: 0, still_unavailable: 0, retry_later: 0}}],
+            [11.83, {activity: 'Waiting for the next X lookup', completed: 1, metrics: {restored: 0, still_unavailable: 1, retry_later: 0}}],
+            [14.52, {activity: 'Checking an unavailable tweet'}],
+            [14.90, {completed: 2, metrics: {restored: 0, still_unavailable: 2, retry_later: 0, remaining_due: 1}}],
+        ], {total: 2, summary: '2 checked · 0 restored · 2 still unavailable · 0 retry later · 1 still due',
+            counters: state => (state.total ? `${state.completed} checked · ${countText(state.metrics, {retry_later: 'retry later'})}` : '')}),
+    ];
+    const RUNS = {
+        sync: {steps: syncSteps, summary: '4 new likes · 6 threads expanded · 32 items downloaded · 3 link previews updated'},
+        check: {steps: checkSteps, summary: '116 checked through FxTwitter · 2 restored · X login: 2 checked, 0 restored'},
+    };
+    const durations = Object.fromEntries(Object.entries(RUNS).map(([key, run]) => [key, run.steps().at(-1).end]));
+
+    function createReplay({now, specs, schedule, seedLastActivity = false}) {
         let active = null, lastActivity = null, serial = 0;
-        const queue = [], history = [], logs = new Map();
+        const queue = [], history = [], made = new Map();
         const specFor = key => specs.find(job => job.key === key);
-        const phasesFor = key => key === 'check' ? checkPhases() : syncPhases(collections());
 
         function makeRun(key, startedAt, runId) {
-            const phases = phasesFor(key);
-            return {key, runId, startedAt, phases, duration: phases.at(-1).end, stoppedAt: null};
+            const phases = RUNS[key].steps();
+            const run = {key, runId, startedAt, phases, duration: phases.at(-1).end, stoppedAt: null};
+            made.set(runId, run);
+            return run;
         }
+        const elapsedOf = (run, at) => Math.max(0, Math.min(run.duration, (run.stoppedAt ?? at) - run.startedAt));
 
         function snapshot(run, at) {
-            const elapsed = Math.max(0, Math.min(run.duration, (run.stoppedAt ?? at) - run.startedAt));
+            const elapsed = elapsedOf(run, at);
             const stopped = run.stoppedAt !== null;
             const complete = elapsed >= run.duration || stopped;
             const steps = run.phases.map(step => {
-                const began = elapsed >= step.start;
-                const state = step.skip ? (began || complete ? 'skipped' : 'pending')
-                    : elapsed >= step.end ? 'complete' : began ? (stopped ? 'failed' : 'active') : stopped ? 'skipped' : 'pending';
+                const began = elapsed >= step.start, ended = elapsed >= step.end;
+                const state = !began ? (stopped ? 'skipped' : 'pending')
+                    : step.skip && (ended || complete) ? 'skipped'
+                    : ended ? 'complete' : stopped ? 'failed' : 'active';
                 const seconds = Math.max(0, Math.min(step.end - step.start, elapsed - step.start));
-                const scene = sceneFor(step, elapsed);
-                const completed = ['pending', 'skipped'].includes(state) ? 0 : state === 'complete' ? step.total : scene.completed;
-                const metrics = ['pending', 'skipped'].includes(state) ? {} : state === 'complete' ? copy(step.metrics) : scene.metrics;
-                const rate = state === 'active' && completed > 0 && seconds > 0 && step.progress !== false ? completed / seconds : null;
-                const counters = step.key.startsWith('sync:') ? `${completed ? 1 : 0} pages · ${completed} tweets saved`
-                    : step.key.startsWith('preflight:') ? `${completed}/${step.total} checks`
-                    : step.key === 'media' ? `${metrics.downloaded || 0} downloaded · ${((metrics.downloaded_bytes || 0) / 1048576).toFixed(1)} MiB`
-                    : countText(metrics);
-                const activity = step.key === 'threads' && seconds < step.loading ? 'Loading archived thread expansion state…' : step.activity;
+                const frame = frameAt(step, elapsed);
+                const done = state === 'complete', idle = ['pending', 'skipped'].includes(state);
+                const total = done ? step.total || 0 : idle ? 0 : frame.total;
+                const completed = done ? total : idle ? 0 : frame.completed;
+                const metrics = idle ? {} : copy(done ? frameAt(step, step.end).metrics : frame.metrics);
+                // Rate counts from when items started finishing, not from the step's setup.
+                const counting = elapsed - (step.rateFrom ?? step.start);
+                const rate = state === 'active' && completed > 0 && counting > 0 && step.progress !== false ? completed / counting : null;
+                const counters = step.counters ? step.counters(frame) : countText(frame.metrics);
                 const skipReason = step.skip && began ? step.skip : 'an earlier failure stopped the command';
                 return {
-                    key: step.key, title: step.title, state, completed, total: step.total, unit: step.unit,
-                    activity: state === 'active' ? activity : '',
-                    summary: state === 'complete' ? (step.summary || countText(metrics)) : state === 'failed' ? 'Stopped by user'
+                    key: step.key, title: step.title, state, completed, total, unit: step.unit,
+                    activity: state === 'active' ? frame.activity : '',
+                    summary: done ? step.summary : state === 'failed' ? 'Stopped by user'
                         : state === 'skipped' ? `skipped due to ${skipReason}` : '',
                     metrics, counters: state === 'active' ? counters : '',
                     reason: state === 'skipped' ? skipReason : null,
-                    detail: 'Demo replay · representative sample run · adjusted playback timing',
+                    detail: 'Demo replay · representative sample run',
                     elapsed_seconds: seconds, rate, rate_unit: `${step.unit}/s`,
-                    eta_seconds: rate ? Math.max(0, (step.total - completed) / rate) : null,
+                    eta_seconds: rate && total ? Math.max(0, (total - completed) / rate) : null,
                     show_progress: step.progress !== false, paused: false,
                 };
             });
-            const summary = run.key === 'check'
-                ? 'checked 116 tweets · 2 restored · 4 protected · 1 failed · login lookups: 2 checked, 0 restored'
-                : run.phases.filter(step => step.key.startsWith('sync:')).map(step => `${step.title.toLowerCase()}: 1 pages, 20 tweets`).join('; ');
             const failedStep = steps.find(step => step.state === 'failed');
             return {
                 version: 1, run_id: run.runId, origin: 'demo', pid: 1, title: command(run.key),
                 running: !complete, success: complete ? !stopped : null, stopped,
-                summary: stopped ? 'Stopped by user' : complete ? summary : '',
+                summary: stopped ? 'Stopped by user' : complete ? RUNS[run.key].summary : '',
                 started_at: run.startedAt, updated_at: run.startedAt + elapsed,
                 completed_at: complete ? run.startedAt + elapsed : null, elapsed_seconds: elapsed,
                 active_step: steps.find(step => step.state === 'active')?.key || null, steps,
-                issues: stopped ? [{level: 'error', message: 'Stopped by user', count: 1, step: failedStep?.key || null}] : [],
+                issues: [
+                    ...run.phases.map((phase, index) => [phase, steps[index].metrics.failed]).filter(([phase, failed]) => phase.issues && failed > 0)
+                        .map(([phase, failed]) => ({level: 'warning', message: `${phase.title}: ${failed} failed`, count: failed, step: phase.key})),
+                    ...stopped ? [{level: 'error', message: 'Stopped by user', count: 1, step: failedStep?.key || null}] : [],
+                ],
             };
         }
 
@@ -150,19 +217,30 @@
                 exit_code: snapshot.running ? null : snapshot.stopped ? 1 : 0, summary: snapshot.summary};
         }
 
-        function log(snapshot) {
-            const lines = logs.get(snapshot.run_id) || [], seen = new Set(lines);
-            const append = line => { if (!seen.has(line)) { lines.push(line); seen.add(line); } };
-            append(notice); append(`${snapshot.title}: started`);
-            for (const step of snapshot.steps) {
-                if (step.state === 'pending') continue;
-                if (step.state === 'skipped') { append(`${step.title}: ${step.summary}`); continue; }
-                append(`${step.title}: starting · total=${step.total} ${step.unit}`);
-                if (step.state === 'active') append(`${step.title}: progress · ${step.completed}/${step.total} ${step.unit} · ${step.activity}${step.counters ? ' · ' + step.counters : ''}`);
-                else append(`${step.title}: ${step.state} · ${step.summary} · elapsed ${step.elapsed_seconds.toFixed(0)}s`);
+        // The log is rebuilt from the timeline on each read. Entries only ever join at the
+        // end as the clock moves, so a reader's byte offset stays valid.
+        function log(run, at) {
+            const elapsed = elapsedOf(run, at), stopped = run.stoppedAt !== null;
+            const stamp = t => `[${t.toFixed(2).padStart(6)}s]`;
+            const lines = [notice, `${stamp(0)} ${command(run.key)}: started`];
+            for (const step of run.phases) {
+                if (step.start > elapsed) { if (stopped) lines.push(`${stamp(elapsed)} ${step.title}: skipped due to an earlier failure stopped the command`); continue; }
+                lines.push(`${stamp(step.start)} ${step.title}: starting`);
+                let last = '';
+                const noted = step.frames.filter(([, change]) => change.note).map(([t]) => t);
+                const points = [...new Set([...(step.logAt ? step.frames.filter(([t]) => t < step.logAt[0] + 1e-9).map(([t]) => t).concat(step.logAt) : step.frames.map(([t]) => t)), ...noted])]
+                    .sort((a, b) => a - b).filter(t => t <= elapsed && t < step.end);
+                for (const t of points) {
+                    const frame = frameAt(step, t), counters = step.counters ? step.counters(frame) : countText(frame.metrics);
+                    const line = [frame.activity, frame.total ? `${frame.completed}/${frame.total} ${step.unit}` : '', counters].filter(Boolean).join(' · ');
+                    if (line !== last) lines.push(`${stamp(t)} ${step.title}: ${line}`);
+                    last = line;
+                    for (const [at, change] of step.frames) if (at === t && change.note) lines.push(`${stamp(t)} ${step.title}: ${change.note}`);
+                }
+                if (elapsed >= step.end) lines.push(`${stamp(step.end)} ${step.title}: ${step.skip ? `skipped due to ${step.skip}` : `complete · ${step.summary}`}`);
+                else if (stopped) lines.push(`${stamp(elapsed)} ${step.title}: Stopped by user`);
             }
-            if (!snapshot.running) append(`${snapshot.title}: ${snapshot.stopped ? 'stopped' : 'complete'} · ${snapshot.summary}`);
-            logs.set(snapshot.run_id, lines);
+            if (elapsed >= run.duration || stopped) lines.push(`${stamp(elapsed)} ${command(run.key)}: ${stopped ? 'stopped' : `complete · ${RUNS[run.key].summary}`}`);
             return lines.join('\n') + '\n';
         }
 
@@ -170,7 +248,6 @@
         function advance() {
             while (active) {
                 const current = snapshot(active, now());
-                log(current);
                 if (current.running) return current;
                 history.unshift(current); lastActivity = current; active = null;
                 if (queue.length) active = makeRun(queue.shift(), current.completed_at, `demo-${++serial}-${current.completed_at}`);
@@ -179,10 +256,9 @@
         }
 
         const seedEnd = now() - 600;
-        const syncSeed = snapshot(makeRun('sync', seedEnd - durations.sync, 'demo-archive-replay'), seedEnd);
-        const checkSeed = snapshot(makeRun('check', seedEnd - durations.sync - 600 - durations.check, 'demo-check-replay'), seedEnd);
+        const syncSeed = snapshot(makeRun('sync', seedEnd - durations.sync, 'demo-archive-replay'), now());
+        const checkSeed = snapshot(makeRun('check', seedEnd - durations.sync - 600 - durations.check, 'demo-check-replay'), now());
         history.push(syncSeed, checkSeed);
-        history.forEach(log);
         if (seedLastActivity) lastActivity = syncSeed;
 
         function status() {
@@ -246,7 +322,7 @@
         function findRun(runId) {
             const current = advance();
             const found = current?.run_id === runId ? current : history.find(run => run.run_id === runId);
-            return found ? {run: {...record(found), snapshot: copy(found)}, log: log(found)} : null;
+            return found ? {run: {...record(found), snapshot: copy(found)}, log: log(made.get(runId), now())} : null;
         }
 
         return {status, jobs, start, stop, unqueue, runs, findRun};

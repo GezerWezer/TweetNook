@@ -37,10 +37,9 @@ function activityMethods() {
                 .filter(step => step.state === 'complete')
                 .map(step => `${this.displayActivity.run_id}:${step.key}`));
             // A completed run returned on startup is history, not a new
-            // change to the feed being loaded. Still catch active tasks
-            // and tasks requested before the first status response.
-            const checkForNewContent = activityStatusLoaded || data.active
-                || Boolean(this.activity) || this.activityStartPending;
+            // change to the feed being loaded. Demo jobs only replay progress.
+            const checkForNewContent = !this.isDemo && (activityStatusLoaded || data.active
+                || Boolean(this.activity) || this.activityStartPending);
             activityStatusLoaded = true;
             this.activityNowSeconds = Math.floor(Date.now() / 1000);
             this.activitySchedule = reconcileActivityValue(this.activitySchedule, data.schedule || this.activitySchedule);
@@ -198,7 +197,9 @@ function activityMethods() {
             clearTimeout(this.activityPollTimer);
             this.activityPollTimer = null;
             if (!activityPollingEnabled || document.hidden || activityStreamReady) return;
-            const delay = this.activity || this.activityStartPending ? 1000 : 5000;
+            // The demo has no event stream, and its polls are local calls, so while a job
+            // runs it polls about as often as the stream would push and counts move by one.
+            const delay = this.activity || this.activityStartPending ? (this.isDemo ? 100 : 1000) : 5000;
             this.activityPollTimer = setTimeout(() => this.fetchActivityStatus(), delay);
         },
 
