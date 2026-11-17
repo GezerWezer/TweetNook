@@ -523,6 +523,9 @@ def slim_raw_tweet(raw: Any) -> Any:
     if not isinstance(raw, dict):
         return raw
     slim = _pick(raw, _TWEET_FIELDS)
+    expandable = _pick(raw.get("note_tweet"), ("is_expandable",))
+    if expandable:
+        slim["note_tweet"] = expandable
     views = raw.get("views")
     if isinstance(views, dict) and "count" in views:
         slim["views"] = {"count": views["count"]}

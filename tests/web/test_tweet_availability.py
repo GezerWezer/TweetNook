@@ -445,9 +445,10 @@ def test_slim_raw_tweet_keeps_note_tweet_links_for_the_full_text() -> None:
         "rest_id": "1",
         "legacy": {"full_text": "short", "entities": {"urls": [legacy_url]}},
         "note_tweet": {
+            "is_expandable": True,
             "note_tweet_results": {
                 "result": {"text": "long", "entity_set": {"urls": [dict(legacy_url), note_url]}}
-            }
+            },
         },
     }
 
@@ -455,7 +456,7 @@ def test_slim_raw_tweet_keeps_note_tweet_links_for_the_full_text() -> None:
         {"url": "https://t.co/a", "expanded_url": "https://a.example"},
         note_url,
     ]
-    assert "note_tweet" not in slim_raw_tweet(raw)
+    assert slim_raw_tweet(raw)["note_tweet"] == {"is_expandable": True}
 
 
 def test_lists_abbreviate_raw_json_and_raw_endpoint_returns_stored_documents(tmp_path) -> None:

@@ -24,13 +24,12 @@ function feedCardMethods() {
 
             const quoteId = this.getTweetId(quote);
             const quoteReplyTo = this.getReplyRecipients({ raw_json: quote });
-            // A compact quote's text is clamped by CSS, so it is rendered without Show more.
             const compact = this.isMediaQuotingMedia(tweet);
             return String(html`${[
                 html`<div class="quote-card mt-3 border border-[var(--border-color)] rounded-xl p-3 hover-bg transition cursor-pointer${compact ? ' quote-compact' : ''}"${quoteId ? html` data-thread-id="${quoteId}"` : ''} data-action="quote">`,
-                rawHTML(this.renderQuoteByline(quote)),
+                rawHTML(this.renderQuoteByline(quote, compact ? 'w-4 h-4' : undefined)),
                 quoteReplyTo.length ? rawHTML(this.renderReplyRecipients({ raw_json: quote }, 'quote-reply ')) : '',
-                html`<div class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" data-action="text">${rawHTML(this.formatText(quote, compact, highlightSearch))}</div>`,
+                html`<div dir="auto" class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" data-action="text">${rawHTML(this.formatText(quote, true, highlightSearch))}</div>`,
                 compact
                     ? part(this.renderQuoteThumbnail(tweet.qt_media), ' class="quote-media"')
                     : part(this.renderMediaGrid(tweet.qt_media, 'quote', quote), ' class="quote-media" data-action="stop"'),
@@ -94,7 +93,7 @@ function feedCardMethods() {
                 html`<div class="flex-1 min-w-0">`,
                 byline,
                 replyTo.length ? replyLine(tweet) : '',
-                html`<div class="tweet-text text-[15px] whitespace-pre-wrap break-words" data-action="text">${rawHTML(text)}</div>`,
+                html`<div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" data-action="text">${rawHTML(text)}</div>`,
                 part(this.renderMediaGrid(tweet.media, 'feed', retweet || tweet, { indicator: !text.replace(/<[^>]*>/g, '').trim() }), ' data-action="media"'),
                 part(this.renderCard(tweet), ' data-action="stop"'),
                 rawHTML(quoteBlock),
@@ -402,7 +401,7 @@ function feedCardMethods() {
             return tweet?.tweet_id || tweet?.rest_id || tweet?.id_str || null;
         },
 
-        // X shows a quote's avatar at 24px and a nested quote's at 20px.
+        // Compact and nested quotes have less room for the avatar.
         renderQuoteByline(quote, avatarSize = 'w-6 h-6') {
             const author = this.getQuoteAuthor(quote);
             return String(html`${[
@@ -432,7 +431,7 @@ function feedCardMethods() {
                 rawHTML(this.renderQuoteByline(nested, 'w-5 h-5')),
                 rawHTML(this.renderArticle(nested)),
                 media.length ? html`<div class="quote-media">${rawHTML(this.renderQuoteThumbnail(media))}</div>` : '',
-                html`<div class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" data-action="text">${rawHTML(this.formatText(nested, true, highlightSearch))}</div>`,
+                html`<div dir="auto" class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" data-action="text">${rawHTML(this.formatText(nested, true, highlightSearch))}</div>`,
                 html`</div>`,
             ]}`);
         },

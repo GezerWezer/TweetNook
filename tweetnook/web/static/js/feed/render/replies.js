@@ -39,7 +39,7 @@ function threadReplyMethods() {
                 html`<span class="roll-item text-[var(--accent-color)] text-[13px] font-medium">${this.formatSyncDate(tweet)}</span>`,
                 html`</div></div></div>`,
                 showRecipients ? rawHTML(this.renderReplyRecipients(tweet)) : '',
-                html`<div class="tweet-text text-[15px] whitespace-pre-wrap break-words" data-action="text">${rawHTML(this.formatText(tweet))}</div>`,
+                html`<div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" data-action="text">${rawHTML(this.formatText(tweet))}</div>`,
                 part(this.renderCard(tweet), ' data-action="stop"'),
                 part(this.renderMediaGrid(tweet.media, 'feed', tweet), ' data-action="media"'),
                 rawHTML(this.renderQuoteCard(tweet, { highlightSearch: false })),

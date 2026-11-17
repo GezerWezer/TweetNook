@@ -19,7 +19,7 @@ const {
     pageCss,
 } = require('./web_harness.cjs');
 
-test('tweet counts use compact detail precision and whole feed units', () => {
+test('tweet counts use grouped detail views and compact action counts', () => {
     const context = browserContext();
     const app = loadScripts(context, appScripts(), 'tweetApp')();
     const cases = [
@@ -64,6 +64,11 @@ test('tweet counts use compact detail precision and whole feed units', () => {
     assert.equal(app.formatCompactCount(853200), '853.2K');
     assert.equal(app.formatCompactCount(859320), '859.3K');
     assert.equal(app.formatCompactCount(0), '');
+    assert.equal(app.formatViewsCount(1938), '1,938');
+    assert.equal(app.formatViewsCount('9999'), '9,999');
+    assert.equal(app.formatViewsCount(10000), '10K');
+    assert.equal(app.formatViewsCount(12490), '12.4K');
+    assert.equal(app.formatViewsCount(0), '');
     const html = app.renderActionBar({
         tweet_id: '123',
         text: 'Archived tweet',
@@ -89,7 +94,7 @@ test('tweet counts use compact detail precision and whole feed units', () => {
         const timestamp = page.slice(at, end);
         const count = prefix === 'panelThreadData.main'
             ? 'panelThreadData?.main?.raw_json?.views?.count' : 'threadData.main.raw_json.views.count';
-        assert.ok(timestamp.includes(`formatCompactCount(${count})`));
+        assert.ok(timestamp.includes(`formatViewsCount(${count})`));
         assert.match(timestamp, /<span>Views<\/span>/);
         assert.match(timestamp, /tweet-timestamp-meta[\s\S]*?roll-wrapper[\s\S]*?tweet-detail-views/);
         assert.match(timestamp, /tweet-detail-quotes/);
@@ -844,7 +849,7 @@ test('desktop list and post layouts follow X web: strips, page dashes, quotes, S
     assert.match(css, /^\.media-carousel-feed \.media-carousel-item,\n\.media-carousel-detail \.media-carousel-item \{\s*height: var\(--gallery-height-app, var\(--gallery-height\)\);/m);
     assert.match(block, /\.media-carousel-dots \{\s*display: flex;/);
     assert.match(block, /opacity: calc\(0\.35 \+ 0\.65 \* var\(--dot-active, 0\)\);/);
-    assert.match(block, /\.quote-card:not\(\.quote-compact\) > \.quote-text \{[^}]*-webkit-line-clamp: 5;/);
+    assert.match(css, /\.quote-card > \.quote-text \{[^}]*-webkit-line-clamp: 5;/);
     assert.match(block, /\.quote-card:not\(\.quote-compact\) > \.quote-media:empty \{\s*margin-bottom: 0;/);
     assert.match(block, /\.quote-media:has\(> \.media-carousel\) \{\s*margin-top: 16px;/);
     assert.match(block, /\[data-action="media"\]:has\(> \.media-single\) \+ \.quote-card,[^{]*\{\s*margin-top: 4px;/);
@@ -853,7 +858,47 @@ test('desktop list and post layouts follow X web: strips, page dashes, quotes, S
 
     const long = app.formatText({tweet_id: 'long-show-more', text: 'word '.repeat(80)});
     assert.doesNotMatch(long, /\.\.\.|…/);
-    assert.match(long, /class="text-\[var\(--accent-color\)\] hover:underline cursor-pointer block expand-tweet"/);
+    assert.match(long, /word <button type="button" class="expand-tweet" data-id="long-show-more">Show more<\/button>$/);
+});
+
+test('collapsed web notes use the captured preview and leave links in the prose', () => {
+    const context = browserContext();
+    const app = loadScripts(context, appScripts(), 'tweetApp')();
+    const url = 'https://t.co/story';
+    const preview = `An archived preview 🙂 See ${url} for the original.`;
+    const tweet = {
+        tweet_id: '123',
+        text: `${preview}\n\nThe saved continuation.\n\n${url}`,
+        raw_json: {
+            note_tweet: {is_expandable: true},
+            card: {url},
+            legacy: {
+                full_text: `${preview} ${url}`,
+                display_text_range: [0, preview.length],
+                entities: {urls: [{url, expanded_url: 'https://example.com/story', display_url: 'example.com/story'}]},
+            },
+        },
+    };
+    const collapsed = app.formatText(tweet);
+    assert.match(collapsed, /<\/a> for the original\. <button/);
+    assert.doesNotMatch(collapsed, /continuation/);
+    const detail = app.formatText(tweet, true);
+    assert.match(detail, /<\/a> for the original\.\n\nThe saved continuation\.$/);
+    assert.equal((detail.match(/<a /g) || []).length, 1);
+    assert.doesNotMatch(detail, /Show more/);
+
+    const sparse = app.formatText({tweet_id: '456', text: 'x'.repeat(279) + '🙂 and more'});
+    assert.match(sparse, /^x{279} <button/);
+});
+
+test('phone previews allow more lines for short posts without attachments', () => {
+    const context = browserContext();
+    const app = loadScripts(context, appScripts(), 'tweetApp')();
+    app.isPhoneLayout = () => true;
+    const plain = {tweet_id: '123', text: 'Short post'};
+    assert.match(app.formatText(plain, false, false, true), /data-lines="15"/);
+    assert.match(app.formatText({...plain, media: [{}]}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, text: 'long '.repeat(80)}, false, false, true), /data-lines="9"/);
 });
 
 run();

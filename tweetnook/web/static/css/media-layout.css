@@ -150,13 +150,6 @@
         background: var(--text-secondary);
         opacity: calc(0.35 + 0.65 * var(--dot-active, 0));
     }
-    .quote-card:not(.quote-compact) > .quote-text {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 5;
-        line-clamp: 5;
-        overflow: hidden;
-    }
     /* An empty media slot keeps a text-only quote's bottom padding. */
     .quote-card:not(.quote-compact) > .quote-media:empty {
         margin-bottom: 0;

@@ -6,9 +6,9 @@
    (link card, note) follow at full width. */
 .quote-compact {
     display: grid;
-    grid-template-columns: calc((100% + 12px) / 5) minmax(0, 1fr);
+    grid-template-columns: 96px minmax(0, 1fr);
     grid-template-rows: auto auto 1fr;
-    column-gap: 12px;
+    column-gap: 8px;
     align-items: start;
 }
 .quote-compact > * {
@@ -27,10 +27,12 @@
 .quote-compact > .quote-text {
     grid-column: 2;
     grid-row: 3;
+}
+.quote-card > .quote-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
     overflow: hidden;
 }
 .quote-compact:not(:has(> .quote-reply)) > .quote-text {

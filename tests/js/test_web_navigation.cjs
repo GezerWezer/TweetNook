@@ -51,7 +51,7 @@ test('split-panel view counts tolerate conversation teardown during resize', () 
         const expression = html.match(new RegExp(`${attribute}="([^"]*panelThreadData\\?\\.main\\?\\.raw_json\\?\\.views\\?\\.count[^"]*)"`))[1];
         assert.doesNotThrow(() => vm.runInNewContext(expression, {
             panelThreadData: null,
-            formatCompactCount: value => String(value || 0),
+            formatViewsCount: value => String(value || 0),
         }));
     }
 });
@@ -591,20 +591,23 @@ test('thread parents render shared quotes with the right layout, interactions, a
     assert.match(regular, /class="quote-card[^\"]*"[^>]*data-thread-id="quoted-parent" data-action="quote"/);
     assert.doesNotMatch(regular, /quote-compact|quote-thumbnail/);
     assert.match(regular, /media-video-player/);
-    assert.match(regular, /expand-tweet/);
+    assert.doesNotMatch(regular, /expand-tweet/);
     assert.match(regular, /community-note-quote/);
     assert.ok(regular.indexOf('class="quote-media"') < regular.indexOf('community-note-quote'));
     const regularRoot = parseFakeHTML(regular)[0];
     assert.equal(regularRoot.querySelector('.quote-media').parentElement, regularRoot);
     assert.equal(regularRoot.querySelector('.quote-reply').parentElement, regularRoot);
+    assert.equal(regularRoot.querySelector('.quote-text').getAttribute('dir'), 'auto');
+    assert.match(regularRoot.querySelector('.quote-text').textContent, /(?:word ){79}word$/);
     const regularWrapper = parseFakeHTML(`<div>${regular}</div>`)[0];
+    let opened;
+    app.openThread = id => { opened = id; };
     app.handleThreadParentQuoteClick({
-        target: regularWrapper.querySelector('.expand-tweet'),
+        target: regularWrapper.querySelector('.quote-text'),
         currentTarget: regularWrapper,
         stopPropagation() {},
     }, standaloneParent);
-    assert.equal(regularWrapper.querySelector('.expand-tweet'), null);
-    assert.equal(regularWrapper.querySelector('.quote-text').querySelectorAll('strong').length, 0);
+    assert.equal(opened, 'quoted-parent');
 
     const compact = app.renderQuoteCard(mediaParent);
     assert.match(compact, /quote-card[^\"]*quote-compact/);
@@ -618,8 +621,7 @@ test('thread parents render shared quotes with the right layout, interactions, a
 
     // The same data-action delegation used by feed quotes opens a parent quote and
     // routes reply mentions to profile cards.
-    let opened;
-    app.openThread = id => { opened = id; };
+    opened = null;
     const wrapper = parseFakeHTML(`<div>${compact}</div>`)[0];
     app.handleThreadParentQuoteClick({
         target: wrapper.querySelector('.quote-thumbnail img'), currentTarget: wrapper, stopPropagation() {},

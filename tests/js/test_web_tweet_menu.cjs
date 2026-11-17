@@ -236,9 +236,10 @@ test('feed Show more expands text in place and tag edits keep the card', () => {
     const text = card.querySelector('[data-action="text"]');
     const quotedText = quoting.querySelector('[data-action="quote"] [data-action="text"]');
     const media = card.querySelector('img.cursor-pointer');
-    const [shortText, shortQuote] = [text.textContent.length, quotedText.textContent.length];
+    const shortText = text.textContent.length;
     assert.ok(text.querySelector('.expand-tweet'));
-    assert.ok(quotedText.querySelector('.expand-tweet'));
+    assert.equal(quotedText.querySelector('.expand-tweet'), null);
+    assert.equal(quotedText.textContent, 'long '.repeat(80).trim());
 
     const event = dispatchFeed(list, 'click', text.querySelector('.expand-tweet'));
     assert.equal(event.propagationStopped, true);
@@ -248,9 +249,8 @@ test('feed Show more expands text in place and tag edits keep the card', () => {
     assert.equal(card.querySelector('[data-action="text"]'), text);
     assert.equal(text.querySelector('.expand-tweet'), null);
     assert.ok(text.textContent.length > shortText);
-    // Every copy of the tweet in the list expands, as the reactive template did.
-    assert.equal(quotedText.querySelector('.expand-tweet'), null);
-    assert.ok(quotedText.textContent.length > shortQuote);
+    // Only the standalone card expands; the quote still uses its CSS line clamp.
+    assert.equal(quotedText.textContent, 'long '.repeat(80).trim());
 
     // Cards do not display tags: an edit updates the data the menu and long press
     // read, and leaves the card (and any playing media) in place.

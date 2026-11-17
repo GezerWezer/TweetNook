@@ -263,6 +263,26 @@ body {
     line-height: 20px;
 }
 
+.tweet-text,
+.quote-text,
+.tweet-text-detail {
+    overflow-wrap: anywhere;
+}
+
+.expand-tweet {
+    display: inline-block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--accent-color);
+    font: inherit;
+    cursor: pointer;
+}
+
+.expand-tweet:hover {
+    text-decoration: underline;
+}
+
 .tweet-byline {
     margin-bottom: 2px;
 }
@@ -390,13 +410,13 @@ body {
 }
 
 .tweet-actions-main {
-    height: 48px;
+    height: 40px;
     padding: 0 4px;
 }
 
 .tweet-actions-main .tweet-icon {
-    width: 22.5px;
-    height: 22.5px;
+    width: 20px;
+    height: 20px;
 }
 
 @media (max-width: 360px) {

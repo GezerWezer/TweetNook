@@ -72,8 +72,8 @@ function tweetTextMethods() {
             window.TweetNookArticles?.focus(this, tweet);
         },
 
-        // appClamp: list cards on phones clamp long posts to 9 lines, as X's apps do,
-        // instead of cutting at 280 characters.
+        // The phone feed clamps the full body by lines. Web previews use the
+        // short body X sent when the archive has both versions.
         formatText(tweet, forceFull = false, highlightSearch = false, appClamp = false) {
             if (!tweet || this.articleForTweet(tweet)) return '';
             if (this.isPlaceholderTweet(tweet)) return this.renderTweetPlaceholder(tweet);
@@ -99,51 +99,62 @@ function tweetTextMethods() {
                 // Keep the historical behavior for archives without valid bounds.
                 sourceText = sourceText.replace(/^(@\w+\s+)+/, '');
             }
-            let text = this.decodeTweetText(sourceText);
             if (this.isTextPlaceholderTweet(tweet)) {
                 return this.renderContentPlaceholder(
                     'Tweet text was not captured in the local archive.',
                     'text_not_archived',
                 );
             }
-            
+            const entities = rawLegacy.entities?.urls || [];
+            const cardUrl = raw.card?.legacy?.url || raw.card?.url;
+            const attachmentUrls = new Set([
+                ...(rawLegacy.entities?.media || []).map(media => media.url),
+                ...(rawLegacy.extended_entities?.media || []).map(media => media.url),
+                rawLegacy.quoted_status_permalink?.url,
+                cardUrl,
+                ...entities.filter(entity => cardUrl && entity.expanded_url === cardUrl).map(entity => entity.url),
+            ].filter(Boolean));
+            const visibleBody = body => {
+                // A matching link in the prose still belongs to the author.
+                let text = body.trimEnd();
+                if (attachmentUrls.size) {
+                    for (let tail; (tail = /(?:^|\s)(\S+)$/u.exec(text)) && attachmentUrls.has(tail[1]);) {
+                        text = text.slice(0, tail.index).trimEnd();
+                    }
+                }
+                return this.decodeTweetText(text);
+            };
+            let text = visibleBody(sourceText);
+            const tweetId = tweet.tweet_id || raw.rest_id;
+            const collapsed = tweetId && !forceFull && !this.expandedTweets[tweetId];
+            const expandable = raw.note_tweet?.is_expandable;
+            const clampLines = collapsed && appClamp && this.isPhoneLayout() && text.trim();
+            const hasAttachment = tweet.media?.length || tweet.qt_media?.length || tweet.quoted_tweet
+                || raw.card || rawLegacy.quoted_status_permalink || rawLegacy.entities?.media?.length;
             let isTruncated = false;
-            let tweetId = tweet.tweet_id || (raw && raw.rest_id);
-            const clampLines = appClamp && !forceFull && text.length > 280 && tweetId
-                && !this.expandedTweets[tweetId] && this.isPhoneLayout();
-
-            if (!clampLines && !forceFull && text.length > 280 && tweetId && !this.expandedTweets[tweetId]) {
-                let truncated = text.substring(0, 280);
-                let lastSpace = truncated.lastIndexOf(' ');
-                if (lastSpace > 200) {
-                    truncated = truncated.substring(0, lastSpace);
+            if (collapsed && !clampLines && expandable !== false) {
+                const shortBody = validDisplayRange
+                    ? visibleBody(rawSourceText.slice(isReply ? displayRange[0] : 0, displayRange[1]))
+                    : '';
+                const capturedPreview = shortBody && shortBody.length < text.length
+                    && (expandable === true || rawSourceText !== sourceText && text.startsWith(shortBody));
+                if (capturedPreview) {
+                    text = shortBody;
+                    isTruncated = true;
+                } else if (text.length > 280) {
+                    const prefix = text.slice(0, 280).replace(/[\uD800-\uDBFF]$/u, '');
+                    const lastSpace = prefix.search(/\s+\S*$/u);
+                    text = lastSpace > 200 ? prefix.slice(0, lastSpace) : prefix.trimEnd();
+                    isTruncated = true;
                 }
-                text = truncated;
-                isTruncated = true;
             }
-            
-            let urlMap = Object.create(null);
-            if (raw && raw.legacy) {
-                const urlsToRemove = [];
-                if (raw.legacy.entities?.media) urlsToRemove.push(...raw.legacy.entities.media.map(m => m.url));
-                if (raw.legacy.extended_entities?.media) urlsToRemove.push(...raw.legacy.extended_entities.media.map(m => m.url));
-                if (raw.legacy.quoted_status_permalink?.url) urlsToRemove.push(raw.legacy.quoted_status_permalink.url);
-                
-                if (raw.card && raw.card.legacy && raw.card.legacy.url) urlsToRemove.push(raw.card.legacy.url);
-                if (raw.card && raw.card.url) urlsToRemove.push(raw.card.url);
-                
-                urlsToRemove.filter(Boolean).forEach(u => {
-                    text = text.split(u).join('');
-                });
-                
-                if (raw.legacy.entities?.urls) {
-                    raw.legacy.entities.urls.forEach(u => {
-                        if (u.url && !urlsToRemove.includes(u.url)) {
-                            const displayUrl = rawHTML(this.highlightSearchText(u.display_url || u.expanded_url || '', highlightSearch));
-                            urlMap[u.url] = html`<a href="${httpURL(u.expanded_url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
-                        }
-                    });
-                }
+
+            const urlMap = Object.create(null);
+            for (const entity of entities) {
+                if (!entity.url) continue;
+                const label = entity.display_url || entity.expanded_url || entity.url;
+                const displayUrl = rawHTML(this.highlightSearchText(label, highlightSearch));
+                urlMap[entity.url] = html`<a href="${httpURL(entity.expanded_url || entity.url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
             }
             
             // Render source text once. Query matches never touch generated markup,
@@ -167,24 +178,20 @@ function tweetTextMethods() {
             }
             text = String(html`${parts}${highlighted(text.slice(offset), offset)}`);
             
-            if (isTruncated) {
-                text += String(html`<span class="text-[var(--accent-color)] hover:underline cursor-pointer block expand-tweet" data-id="${tweetId}">Show more</span>`);
-            }
-            if (clampLines) {
-                // Show more covers the end of the ninth line, once measuring finds overflow.
-                return String(html`<span class="tweet-text-clamp">${rawHTML(text.trim())}</span>`
-                    + html`<span class="tweet-text-more expand-tweet" data-id="${tweetId}">Show more</span>`);
-            }
-
-            return text.trim();
+            text = text.trim();
+            if (!isTruncated && !clampLines) return text;
+            const showMore = html`<button type="button" class="expand-tweet" data-id="${tweetId}">Show more</button>`;
+            if (isTruncated) return String(html`${rawHTML(text)} ${showMore}`);
+            const limit = hasAttachment || expandable === true || sourceText.length > 280 ? 9 : 15;
+            return String(html`<span class="tweet-text-clamp" data-lines="${limit}">${rawHTML(text)}</span><span class="tweet-text-more">… ${showMore}</span>`);
         },
 
         // Returns whether the click hit a mention, hashtag, or Show more. Delegated
         // callers pass the text element, which anchors the profile card as the
         // handler's currentTarget does for an element's own listener.
         handleTextClick(e, textElement = e.currentTarget) {
-            const target = e.target.closest?.('span.mention, span.hashtag, span.expand-tweet') || e.target;
-            if (target.tagName !== 'SPAN' || !textElement?.contains(target)) return false;
+            const target = e.target.closest?.('span.mention, span.hashtag, .expand-tweet') || e.target;
+            if (!textElement?.contains(target)) return false;
             if (target.classList.contains('mention')) {
                 e.stopPropagation();
                 const username = target.dataset.user;

@@ -119,8 +119,8 @@
 }
 .link-card-summary .link-card-image {
     position: relative;
-    width: 96px;
-    min-height: 96px;
+    width: 90px;
+    min-height: 90px;
     flex-shrink: 0;
     aspect-ratio: auto;
     border-bottom: 0;
@@ -134,6 +134,59 @@
 .link-card-text {
     flex: 1;
     min-width: 0;
+}
+
+.link-card-summary .link-card-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+}
+
+.link-card-domain,
+.link-card-title,
+.link-card-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+.link-card-domain,
+.link-card-description {
+    font-size: 13px;
+    line-height: 16px;
+}
+
+.link-card-domain {
+    -webkit-line-clamp: 1;
+}
+
+.link-card:not(.link-card-summary) .link-card-domain,
+.link-card:not(.link-card-summary) .link-card-title {
+    margin-bottom: 4px;
+}
+
+.link-card-summary .link-card-title {
+    font-weight: 400;
+    line-height: 20px;
+}
+
+.link-card-summary:has(.link-card-image, .link-card-domain, .link-card-title) .link-card-description {
+    display: none;
+}
+
+@media (min-width: 512px) {
+    .link-card-summary .link-card-image {
+        width: 130px;
+        min-height: 130px;
+    }
+    .link-card-summary .link-card-title {
+        -webkit-line-clamp: 1;
+    }
+    .link-card-summary:has(.link-card-image, .link-card-domain, .link-card-title) .link-card-description {
+        display: -webkit-box;
+    }
 }
 
 /* Large link cards: X shows the image with the headline over it and the site
@@ -166,7 +219,7 @@
     bottom: 12px;
     width: fit-content;
     max-width: calc(100% - 24px);
-    padding: 0 4px;
+    padding: 0 8px;
     border-radius: 4px;
     background: rgba(0, 0, 0, 0.77);
     color: #fff;
@@ -184,12 +237,54 @@
     font-size: 13px;
     line-height: 16px;
 }
+
+.tweet-poll {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tweet-poll-choice {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+}
+
+.tweet-poll-bar {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    border-radius: inherit;
+}
+
+.tweet-poll-label {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 8px 16px;
+    font-size: 15px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+
+.tweet-poll-total {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 16px;
+    color: var(--text-secondary);
+}
 @media (min-width: 641px) {
     .link-card-large:has(.link-card-image) > .link-card-from {
         padding-left: 0;
     }
 }
 
+.tweet-text-more,
 .date-app {
     display: none;
 }
@@ -217,12 +312,12 @@
     .tweet-text,
     .tweet-byline,
     .tweet-reply-context {
-        font-size: 15.7px;
-        line-height: 20.5px;
+        font-size: 15.5px;
+        line-height: calc(62px / 3);
     }
     .tweet-byline .roll-wrapper,
     .tweet-byline .roll-item {
-        height: 20.5px;
+        height: calc(62px / 3);
     }
     .tweet-byline-name {
         flex-shrink: 0;
@@ -241,19 +336,28 @@
         position: relative;
     }
     .tweet-text-clamp {
+        --clamp-lines: 9;
         display: block;
-        max-height: calc(9 * 20.5px);
+        max-height: calc(var(--clamp-lines) * 1lh);
         overflow: hidden;
     }
+    .tweet-text-clamp[data-lines="15"] {
+        --clamp-lines: 15;
+    }
+    /* Give the last visible line room for the expansion control. */
+    .tweet-text-clamp.is-clamped::before {
+        content: '';
+        float: inline-end;
+        width: 7em;
+        height: calc(var(--clamp-lines) * 1lh);
+        shape-outside: inset(calc((var(--clamp-lines) - 1) * 1lh) 0 0);
+    }
     .tweet-text-more {
-        display: none;
         position: absolute;
-        right: 0;
+        inset-inline-end: 0;
         bottom: 0;
-        padding-left: 6px;
+        padding-inline-start: 4px;
         background: var(--bg-primary);
-        color: var(--accent-color);
-        cursor: pointer;
     }
     .tweet-text-clamp.is-clamped + .tweet-text-more {
         display: block;
@@ -261,11 +365,12 @@
     .tweet-text-detail {
         margin-top: 21px;
         margin-bottom: 3px;
-        font-size: 17.8px;
-        line-height: 24.5px;
+        font-size: 17px;
+        line-height: 23px;
     }
     [data-thread-main].thread-row {
         padding-top: 13px;
+        padding-inline: 12px;
     }
     [data-thread-main] > div > .mt-3 {
         margin-top: 22px;
@@ -284,6 +389,10 @@
     .tweet-actions-main {
         height: 38px;
         border-top-width: 0;
+    }
+    .tweet-actions-main .tweet-icon {
+        width: 18px;
+        height: 18px;
     }
     .thread-row:not([data-thread-main]) > .flex-1 {
         margin-top: -3.5px;
@@ -317,16 +426,13 @@
         aspect-ratio: var(--media-source-aspect, var(--media-frame-aspect));
     }
 
-    .quote-compact {
-        grid-template-columns: 100px minmax(0, 1fr);
-    }
-
     .media-carousel {
         --gallery-left: 65px;
         --gallery-right: 9px;
     }
     .media-carousel-detail {
-        --gallery-left: 9px;
+        --gallery-left: 12px;
+        --gallery-right: 12px;
     }
     .media-carousel-track {
         scroll-snap-type: none;

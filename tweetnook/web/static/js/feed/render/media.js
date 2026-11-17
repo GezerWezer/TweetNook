@@ -30,38 +30,33 @@ function tweetMediaMethods() {
                     const choice = binding[`choice${i}_label`];
                     const count = binding[`choice${i}_count`];
                     if (choice && choice.string_value) {
-                        choices.push({
-                            label: choice.string_value,
-                            count: count ? parseInt(count.string_value) : 0
-                        });
+                        const votes = Number.parseInt(count?.string_value, 10);
+                        choices.push({label: choice.string_value, count: Math.max(0, votes || 0)});
                     }
                 }
                 if (choices.length > 0) {
-                    const total = choices.reduce((s, c) => s + c.count, 0) || 1;
-                    const trueTotal = choices.reduce((s, c) => s + c.count, 0);
+                    const total = choices.reduce((sum, choice) => sum + choice.count, 0);
                     const maxCount = Math.max(...choices.map(c => c.count));
                     const isFinal = binding.counts_are_final?.boolean_value === true;
                     
-                    parts.push(html`<div class="mt-3 flex flex-col space-y-[6px]">`);
+                    parts.push(html`<div class="tweet-poll mt-3">`);
                     choices.forEach(c => {
-                        const pct = Math.round((c.count / total) * 100);
+                        const pct = total ? Math.round((c.count / total) * 100) : 0;
                         const isWinner = c.count === maxCount && maxCount > 0;
                         const weightClass = isWinner ? 'font-bold' : 'font-normal';
                         const barColor = isWinner ? 'bg-[var(--accent-color)] opacity-[0.4]' : 'bg-[var(--border-color)] opacity-[0.6]';
                         const label = c.label;
                         
-                        parts.push(html`<div class="relative w-full h-[32px] rounded flex items-center overflow-hidden">
-                                    <div class="absolute left-0 top-0 bottom-0 ${barColor} rounded" style="width: ${pct}%"></div>
-                                    <span class="relative z-10 text-[15px] ${weightClass} text-[var(--text-primary)] w-full flex justify-between px-3">
-                                        <span class="truncate pr-4" title="${label}">${label}</span>
+                        parts.push(html`<div class="tweet-poll-choice">
+                                    <div class="tweet-poll-bar ${barColor}" style="width: ${pct}%"></div>
+                                    <span class="tweet-poll-label ${weightClass}">
+                                        <span dir="auto">${label}</span>
                                         <span>${pct}%</span>
                                     </span>
                                  </div>`);
                     });
-                    
-                    const statusText = isFinal ? 'Final results' : '';
-                    const dot = isFinal ? ' · ' : '';
-                    parts.push(html`<div class="text-[14px] text-[var(--text-secondary)] mt-2">${trueTotal} votes${dot}${statusText}</div></div>`);
+                    const votes = total === 1 ? 'vote' : 'votes';
+                    parts.push(html`<div class="tweet-poll-total">${total.toLocaleString('en-US')} ${votes}${isFinal ? ' · Final results' : ''}</div></div>`);
                 }
             } else if (name === 'summary' || name === 'summary_large_image') {
                 const title = binding.title?.string_value || '';
@@ -94,9 +89,9 @@ function tweetMediaMethods() {
                     parts.push(html`<a href="${expandedUrl}" target="_blank" rel="noopener noreferrer" class="link-card${name === 'summary' ? ' link-card-summary' : ''}${large ? ' link-card-large' : ''} mt-3 block border border-[var(--border-color)] rounded-xl overflow-hidden hover-bg transition cursor-pointer">
                                 ${imageHtml}
                                 <div class="link-card-text p-3">
-                                    <div class="text-[13px] text-[var(--text-secondary)] mb-1">${vanityUrl}</div>
-                                    <div class="text-[15px] text-[var(--text-primary)] font-bold leading-tight mb-1" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${title}</div>
-                                    <div class="text-[14px] text-[var(--text-secondary)]" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${desc}</div>
+                                    ${vanityUrl ? html`<div class="link-card-domain text-[var(--text-secondary)]">${vanityUrl}</div>` : ''}
+                                    ${title ? html`<div dir="auto" class="link-card-title text-[15px] text-[var(--text-primary)] font-bold leading-tight">${title}</div>` : ''}
+                                    ${desc ? html`<div dir="auto" class="link-card-description text-[var(--text-secondary)]">${desc}</div>` : ''}
                                 </div>
                                 ${large && vanityUrl ? html`<div class="link-card-from">From ${vanityUrl}</div>` : ''}
                              </a>`);

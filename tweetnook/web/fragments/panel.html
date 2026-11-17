@@ -50,7 +50,7 @@
                                 <template x-if="getReplyRecipients(parent).length">
                                     <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent(parent)" @click="handleReplyRecipientClick($event)"></div>
                                 </template>
-                                <div class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(parent)" @click="handleTextClick($event)"></div>
+                                <div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(parent)" @click="handleTextClick($event)"></div>
                                 <div x-html="renderCard(parent)" @click.stop></div>
                                 <div x-html="renderMediaGrid(parent.media, 'feed', parent)" @click="stopMediaClick($event)"></div>
                                 <div x-html="renderQuoteCard(parent)" @click.stop="handleThreadParentQuoteClick($event, parent)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
@@ -126,7 +126,7 @@
                         <template x-if="getReplyRecipients(panelThreadData.main).length && panelThreadData.parents.length === 0">
                             <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-2" x-html="renderReplyRecipientContent(panelThreadData.main)" @click="handleReplyRecipientClick($event)"></div>
                         </template>
-                        <div class="tweet-text-detail text-[17px] whitespace-pre-wrap break-words" x-html="formatText(panelThreadData.main, true)" @click="handleTextClick($event)"></div>
+                        <div dir="auto" class="tweet-text-detail text-[17px] whitespace-pre-wrap break-words" x-html="formatText(panelThreadData.main, true)" @click="handleTextClick($event)"></div>
                         <div x-html="renderCard(panelThreadData.main, 'detail')" @click.stop></div>
                         <div x-html="renderMediaGrid(panelThreadData.main.media, 'detail', panelThreadData.main)" @click="stopMediaClick($event)"></div>
 
@@ -152,7 +152,7 @@
                                         <template x-if="getReplyRecipients({raw_json: getQuoteTweet(panelThreadData?.main)}).length">
                                             <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent({raw_json: getQuoteTweet(panelThreadData?.main)})" @click="handleReplyRecipientClick($event)"></div>
                                         </template>
-                                        <div class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" x-html="formatText(getQuoteTweet(panelThreadData?.main))" @click="handleTextClick($event)"></div>
+                                        <div dir="auto" class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" x-html="formatText(getQuoteTweet(panelThreadData?.main), true)" @click="handleTextClick($event)"></div>
                                         <div x-html="renderCard({raw_json: getQuoteTweet(panelThreadData?.main)})" @click.stop></div>
                                         <div class="quote-media" x-html="renderMediaGrid(panelThreadData?.main?.qt_media, (panelThreadData.main.media || []).length ? 'quote-detail-expanded' : 'quote-detail', getQuoteTweet(panelThreadData.main))" @click="stopMediaClick($event)"></div>
                                         <div x-html="renderNestedQuote(getQuoteTweet(panelThreadData?.main))" @click="openNestedQuote($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
@@ -172,7 +172,7 @@
                                     </div>
                                 </div>
                                 <template x-if="Number(panelThreadData?.main?.raw_json?.views?.count) > 0">
-                                    <span class="tweet-detail-views"><span>·</span> <span class="tweet-detail-views-count" x-text="formatCompactCount(panelThreadData?.main?.raw_json?.views?.count)"></span> <span>Views</span></span>
+                                    <span class="tweet-detail-views"><span>·</span> <span class="tweet-detail-views-count" x-text="formatViewsCount(panelThreadData?.main?.raw_json?.views?.count)"></span> <span>Views</span></span>
                                 </template>
                             </div>
                             <template x-if="panelThreadData.main.local_quote_count > 0">
@@ -228,7 +228,7 @@
                                         <span class="text-[var(--text-secondary)] hover:underline tweet-byline-detail" x-text="formatDate(panelThreadData.main.created_at)"></span>
                                     </div>
                                 </div>
-                                <div class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(panelThreadData.main)" @click="handleTextClick($event)"></div>
+                                <div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(panelThreadData.main)" @click="handleTextClick($event)"></div>
                                 <div x-html="renderMediaGrid(panelThreadData.main.media, 'feed', panelThreadData.main)" @click="stopMediaClick($event)"></div>
                             </div>
                         </div>
@@ -251,7 +251,7 @@
                             <template x-if="getReplyRecipients(tweet).length">
                                 <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent(tweet)" @click="handleReplyRecipientClick($event)"></div>
                             </template>
-                            <div class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(tweet)" @click="handleTextClick($event)"></div>
+                            <div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(tweet)" @click="handleTextClick($event)"></div>
                             <div x-html="renderCard(tweet)" @click.stop></div>
                             <div x-html="renderMediaGrid(tweet.media, 'feed', tweet)" @click="stopMediaClick($event)"></div>
                             <div x-html="renderCommunityNote(tweet.raw_json)" @click.stop></div>

@@ -33,7 +33,8 @@ function tweetMetaMethods() {
             }
             const now = new Date();
             const diff = (now - d) / 1000;
-            if (diff < 60) return 'Just now';
+            if (diff <= 0) return 'Now';
+            if (diff < 60) return Math.floor(diff) + 's';
             if (diff < 3600) return Math.floor(diff/60) + 'm';
             if (diff < 86400) return Math.floor(diff/3600) + 'h';
             return formatDateParts(d, d.getFullYear() !== now.getFullYear() ? SHORT_DAY_YEAR : SHORT_DAY);
@@ -103,6 +104,12 @@ function tweetMetaMethods() {
 
         formatCompactCount(num) {
             return this.formatCount(num);
+        },
+
+        formatViewsCount(num) {
+            const amount = Number(num);
+            if (!Number.isFinite(amount) || amount <= 0) return '';
+            return amount < 10000 ? amount.toLocaleString('en-US') : this.formatCompactCount(amount);
         },
 
         formatActionCount(num) {

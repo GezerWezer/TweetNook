@@ -207,13 +207,14 @@ test('media quoting media is compact in lists and flush in the detail view', () 
     assert.match(compact, /<div class="quote-reply tweet-reply-context text-\[15px\][^"]*">Replying to <span[^>]*data-username="frank">@frank<\/span>/);
     assert.match(compact, /<div class="quote-media"><div class="quote-thumbnail"><img src="\/media\/q\.jpg" loading="lazy" decoding="async" alt=""><span class="quote-thumbnail-badge quote-thumbnail-duration">0:21<\/span><\/div><\/div>/);
     assert.match(compact, /class="quote-text text-\[15px\]/);
+    assert.match(compact, /class="avatar w-4 h-4/);
     assert.doesNotMatch(compact, /media-video-player|expand-tweet/);
 
     // A quote under a tweet without media keeps the full media grid.
     const regular = app.renderFeedCard({ ...doubleMedia, tweet_id: '4', media: [] });
     assert.doesNotMatch(regular, /quote-compact|quote-thumbnail/);
     assert.match(regular, /media-video-player/);
-    assert.match(regular, /expand-tweet/);
+    assert.doesNotMatch(regular, /expand-tweet/);
 
     // The thumbnail has no controls, so a click opens the quoted tweet.
     app.tweets = [doubleMedia];
@@ -258,8 +259,8 @@ test('media quoting media is compact in lists and flush in the detail view', () 
     }
     assert.equal((html.match(/renderMediaGrid\((?:threadData|panelThreadData)\.main\.media, 'detail', (?:threadData|panelThreadData)\.main\)/g) || []).length, 2);
     const css = pageCss();
-    assert.match(css, /\.quote-compact > \.quote-text \{[^}]*-webkit-line-clamp: 4;/);
-    assert.match(css, /\.quote-compact \{[^}]*grid-template-columns: calc\(\(100% \+ 12px\) \/ 5\) minmax\(0, 1fr\);/);
+    assert.match(css, /\.quote-card > \.quote-text \{[^}]*-webkit-line-clamp: 5;/);
+    assert.match(css, /\.quote-compact \{[^}]*grid-template-columns: 96px minmax\(0, 1fr\);[^}]*column-gap: 8px;/);
     assert.match(css, /\.quote-compact > \.quote-media \{[^}]*margin-top: 4px;/);
     assert.match(css, /\.quote-compact:not\(:has\(> \.quote-reply\)\) > \.quote-text \{[^}]*margin-top: 8px;/);
     assert.match(css, /\.quote-compact \.quote-thumbnail \{[^}]*width: 100%;[^}]*aspect-ratio: 1;[^}]*border-radius: var\(--radius-xl\);/);
