@@ -4,6 +4,187 @@
  * gallery style.
  */
 
+const FAVICON_EYE_PATH = 'M14 19A2 2 0 0 1 18 19A2 2 0 0 0 22 19A6 6 0 0 0 10 19A2 2 0 0 0 14 19Z';
+
+const FAVICON_EASING = {
+    in: t => t * t,
+    out: t => 1 - (1 - t) ** 3,
+    smooth: t => t * t * (3 - 2 * t),
+};
+
+// Tracks use [time in ms, easing into the pose, ...values]. The eye values
+// are rise, lean and lift. The ear uses lift and the smile uses degrees.
+const FAVICON_EXPRESSIONS = [
+    {
+        // Blink quickly and let the arch rebound as it opens.
+        eye: [
+            [0, null, 4, 0, 0], [90, 'in', 0, 0, 0], [142, null, 0, 0, 0],
+            [256, 'out', 4.27, 0, .17], [385, 'out', 4, 0, 0],
+        ],
+    },
+    {
+        // Hear something, look over, then check back before settling.
+        eye: [
+            [0, null, 4, 0, 0], [110, 'in', 3.18, .42, -.15], [215, 'out', 4.15, -2.35, .23],
+            [470, null, 4.15, -2.35, .23], [575, 'out', 3.8, 1.9, .18], [730, null, 3.8, 1.9, .18],
+            [850, 'out', 4.1, -.85, .12], [980, null, 4.1, -.85, .12], [1220, 'smooth', 4, 0, 0],
+        ],
+        ear: [
+            [0, null, 0], [145, null, 0], [236, 'out', 1.35], [325, 'out', .95], [465, null, .95],
+            [602, 'out', .3], [735, null, .3], [840, 'out', .72], [1050, 'smooth', 0],
+        ],
+    },
+    {
+        // Drift toward sleep in two dips, then catch it with a quick wake-up.
+        eye: [
+            [0, null, 4, 0, 0], [390, 'smooth', 2.6, -.23, -.15], [540, null, 2.6, -.23, -.15],
+            [920, 'in', .42, -.1, -.2], [1060, null, .42, -.1, -.2],
+            [1210, 'out', 4.3, 0, .26], [1400, 'out', 4, 0, 0],
+        ],
+        smile: [
+            [0, null, 0], [235, null, 0], [923, 'smooth', -9], [1090, null, -9],
+            [1280, 'out', 6], [1510, 'smooth', 0],
+        ],
+    },
+    {
+        // The second blink arrives before the first has fully opened.
+        eye: [
+            [0, null, 4, 0, 0], [80, 'in', 0, 0, 0], [125, null, 0, 0, 0],
+            [230, 'out', 3.7, -.32, .05], [312, 'in', 0, 0, 0], [367, null, 0, 0, 0],
+            [480, 'out', 4.36, .7, .23], [570, null, 4.36, .7, .23], [805, 'smooth', 4, 0, 0],
+        ],
+        ear: [[0, null, 0], [365, null, 0], [463, 'out', .92], [591, 'out', .25], [741, 'smooth', 0]],
+        smile: [[0, null, 0], [421, null, 0], [560, 'out', 13], [686, 'out', 10], [865, 'smooth', 0]],
+    },
+];
+
+function faviconTrackAt(track, elapsed) {
+    if (!track) return null;
+    for (let i = 1; i < track.length; i++) {
+        const [end, easing, ...next] = track[i];
+        if (elapsed >= end) continue;
+        const [start, , ...previous] = track[i - 1];
+        const progress = FAVICON_EASING[easing ?? 'smooth']((elapsed - start) / (end - start));
+        return next.map((value, part) => previous[part] + (value - previous[part]) * progress);
+    }
+    return null;
+}
+
+function faviconPoseAt(expression, elapsed) {
+    const eye = faviconTrackAt(expression.eye, elapsed);
+    const ear = faviconTrackAt(expression.ear, elapsed);
+    const smile = faviconTrackAt(expression.smile, elapsed);
+    if (!eye && !ear && !smile) return null;
+    return [...(eye ?? [4, 0, 0]), ear?.[0], smile?.[0]];
+}
+
+function faviconEyeShape(rise = 4, lean = 0, lift = 0) {
+    if (rise === 4 && lean === 0 && lift === 0) return { path: FAVICON_EYE_PATH, stroked: false };
+
+    // Bend the centerline of the arch. The round caps at x=12 and x=20
+    // keep the outline 12 units wide even when the arch lies flat.
+    const baseline = 19 - lift;
+    const peakX = 16 + lean;
+    const peakY = baseline - rise;
+    const leftY = baseline + .55 * Math.min(lean, 0);
+    const rightY = baseline - .55 * Math.max(lean, 0);
+    const leftSpan = peakX - 12;
+    const rightSpan = 20 - peakX;
+    const circleHandle = .55228475;
+    const flatten = .25 * Math.max(0, 1 - rise / 4);
+    const point = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+    const path = `M${point(12, leftY)}`
+        + `C${point(12 + flatten * leftSpan, leftY + (peakY - leftY) * circleHandle)} `
+        + `${point(peakX - leftSpan * circleHandle, peakY)} ${point(peakX, peakY)}`
+        + `C${point(peakX + rightSpan * circleHandle, peakY)} `
+        + `${point(20 - flatten * rightSpan, rightY + (peakY - rightY) * circleHandle)} ${point(20, rightY)}`;
+    return { path, stroked: true };
+}
+
+function faviconFolderPath(earLift = 0, smileTurn = 0) {
+    const earY = y => earLift ? (y - earLift).toFixed(3) : y;
+    // The smile tip travels around the curl's center at (20, 19).
+    // Both arcs keep their original radii, so the stroke stays even.
+    const angle = (130 + smileTurn) * Math.PI / 180;
+    const tip = radius => `${(20 + radius * Math.cos(angle)).toFixed(3)} ${(19 + radius * Math.sin(angle)).toFixed(3)}`;
+    return `M8 25L8 ${earY(9)}A1 1 0 0 1 9 ${earY(8)}L12 ${earY(8)}`
+        + `A2 2 0 0 0 12 ${earY(4)}L9 ${earY(4)}A5 5 0 0 0 4 ${earY(9)}L4 25A2 2 0 0 0 8 25Z`
+        + `M10.586 ${earY(7.414)}L13.586 10.414A2 2 0 0 0 16.414 7.586L13.414 ${earY(4.586)}`
+        + `A2 2 0 0 0 10.586 ${earY(7.414)}Z`
+        + `M15 11L23 11A1 1 0 0 1 24 12L24 19A4 4 0 0 1 ${smileTurn ? tip(4) : '17.429 22.064'}`
+        + `A2 2 0 0 0 ${smileTurn ? tip(8) : '14.858 25.128'}A8 8 0 0 0 28 19`
+        + 'L28 12A5 5 0 0 0 23 7L15 7A2 2 0 0 0 15 11Z';
+}
+
+function faviconUpdater() {
+    let link, reducedMotion, timer, frame, colors;
+    let expressionIndex = 0;
+
+    function show(rise, lean, eyeLift, earLift, smileTurn) {
+        const { bg, text, accent } = colors;
+        const { path, stroked } = faviconEyeShape(rise, lean, eyeLift);
+        const eyePaint = stroked ? `fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"`
+            : `fill="${accent}"`;
+        // The neutral frame matches favicon.svg. Its outlined paths snap to
+        // the 32-unit grid so the straight edges stay crisp at 16px.
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+            + `<rect width="32" height="32" rx="7.5" fill="${bg}"/>`
+            + `<path fill="${text}" d="${faviconFolderPath(earLift, smileTurn)}"/>`
+            + `<path ${eyePaint} d="${path}"/>`
+            + '</svg>';
+        const href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+        if (link.href !== href) link.href = href;
+    }
+
+    function rest(delay) {
+        clearTimeout(timer);
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        frame = undefined;
+        show();
+        if (!document.hidden && !reducedMotion.matches) timer = setTimeout(play, delay);
+    }
+
+    // Swap SVG frames because browsers can freeze animations inside the favicon image.
+    function play() {
+        const expression = FAVICON_EXPRESSIONS[expressionIndex];
+        expressionIndex = (expressionIndex + 1) % FAVICON_EXPRESSIONS.length;
+        let start, lastPaint = -Infinity;
+        function step(now) {
+            start ??= now;
+            const pose = faviconPoseAt(expression, now - start);
+            if (!pose) {
+                rest(10000);
+                return;
+            }
+            // Sample the easing at roughly 30 fps to cap tab icon updates.
+            if (now - lastPaint >= 32) {
+                show(...pose);
+                lastPaint = now;
+            }
+            frame = requestAnimationFrame(step);
+        }
+        frame = requestAnimationFrame(step);
+    }
+
+    return function updateFavicon() {
+        if (!link) {
+            link = document.querySelector('link[rel="icon"]');
+            if (!link) return;
+            reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const resume = () => rest(4500);
+            document.addEventListener('visibilitychange', resume);
+            reducedMotion.addEventListener('change', resume);
+        }
+        const style = document.documentElement.style;
+        colors = {
+            bg: style.getPropertyValue('--bg-primary') || '#ffffff',
+            text: style.getPropertyValue('--text-primary') || '#0f1419',
+            accent: style.getPropertyValue('--accent-color') || '#1d9bf0',
+        };
+        rest(4500);
+    };
+}
+
 function appearanceMethods() {
     return {
         darkMode: true,
@@ -99,22 +280,7 @@ function appearanceMethods() {
             this.updateFavicon();
         },
 
-        // Redraws the tab icon in the active theme: corner in the accent,
-        // bookmark in the text color, on a tile of the page background.
-        updateFavicon() {
-            const link = document.querySelector('link[rel="icon"]');
-            if (!link) return;
-            const style = document.documentElement.style;
-            const bg = style.getPropertyValue('--bg-primary') || '#ffffff';
-            const text = style.getPropertyValue('--text-primary') || '#0f1419';
-            const accent = style.getPropertyValue('--accent-color') || '#1d9bf0';
-            const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-                + `<rect width="32" height="32" rx="7.5" fill="${bg}"/>`
-                + `<path d="M8 8v12a4 4 0 0 0 4 4h12" fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>`
-                + `<path d="M14 7.5A1.5 1.5 0 0 1 15.5 6h7A1.5 1.5 0 0 1 24 7.5V18l-5-3-5 3z" fill="${text}"/>`
-                + '</svg>';
-            link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
-        },
+        updateFavicon: faviconUpdater(),
 
         canDiscoverFonts() {
             return window.isSecureContext && typeof window.queryLocalFonts === 'function';
