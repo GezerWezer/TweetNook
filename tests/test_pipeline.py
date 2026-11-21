@@ -414,6 +414,36 @@ def test_reporter_atomically_publishes_web_lifecycle_snapshot(tmp_path) -> None:
     assert list(tmp_path.glob(".*.tmp")) == []
 
 
+def test_step_snapshot_records_when_progress_last_moved(tmp_path) -> None:
+    state_path = tmp_path / "activity-status.json"
+    reporter = PipelineReporter(
+        _console(StringIO()),
+        "tweetnook sync",
+        interactive=False,
+        state_path=state_path,
+    )
+
+    def step() -> dict:
+        return json.loads(state_path.read_text(encoding="utf-8"))["steps"][0]
+
+    with reporter:
+        reporter.add_step("threads", "Threads", total=6, unit="candidates")
+        reporter.start_step("threads", activity="Fetching thread context")
+        assert step()["progress_at"] is None
+
+        before = time.time()
+        reporter.update_step("threads", completed=2)
+        moved = step()["progress_at"]
+        assert before <= moved <= time.time()
+
+        # Activity alone, or a repeat of the same count, is not progress.
+        reporter.update_step(
+            "threads", completed=2, activity="Fetching reply chain", important=True
+        )
+        assert step()["progress_at"] == moved
+        assert step()["activity"] == "Fetching reply chain"
+
+
 def test_stopped_pipeline_snapshot_preserves_the_active_steps_progress(tmp_path) -> None:
     state_path = tmp_path / "activity-status.json"
     reporter = PipelineReporter(

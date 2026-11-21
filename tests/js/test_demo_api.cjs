@@ -583,6 +583,8 @@ async function main() {
         if (offset === 37) {
             // Items land one at a time between readings of 14 at 36.82 s and 18 at 37.03 s.
             assert.equal(step.completed, 17);
+            // The 17th item lands a quarter of the way from 36.82 s to 37.03 s.
+            close(step.progress_at - startedAt, 36.82 + 0.21 * 3 / 4);
             assert.ok(step.rate > 0 && step.eta_seconds > 0);
             assert.equal((await jobs()).body.jobs.find(job => job.key === 'media').state, 'in_sync');
         }

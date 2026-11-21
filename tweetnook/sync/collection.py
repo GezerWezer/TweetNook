@@ -378,6 +378,13 @@ def _stop_summary(reason: str) -> str:
     }.get(reason, reason)
 
 
+def _sync_metrics(
+    store: ArchiveStore, collection: str, count_before: int, *, pages: int, tweets: int
+) -> dict[str, int]:
+    new_tweets = store.count_export_rows(COLLECTION_TO_STORAGE[collection]) - count_before
+    return {"new_tweets": max(new_tweets, 0), "tweets_seen": tweets, "pages": pages}
+
+
 class PassResult(NamedTuple):
     pages: int
     tweets: int
@@ -401,12 +408,15 @@ async def _run_pass(
     prior_backfill_cursor: str | None,
     prior_backfill_incomplete: bool,
     initial_seen_ids: set[str],
+    collection_count_before: int,
     is_head_pass: bool,
     console: Console,
     sleep: Callable[[float], Awaitable[None]],
     client: httpx.AsyncClient,
     imported_like_ids: frozenset[str] = frozenset(),
     pipeline_step_key: str,
+    pages_before: int = 0,
+    tweets_before: int = 0,
 ) -> PassResult:
     pages_fetched = 0
     tweets_seen = 0
@@ -531,6 +541,14 @@ async def _run_pass(
                 ),
                 counters=f"{pages_fetched} pages · {tweets_seen} tweets saved",
                 detail=detail,
+                # Live counts let the Jobs panel show each page and its new posts as they land.
+                metrics=_sync_metrics(
+                    store,
+                    collection,
+                    collection_count_before,
+                    pages=pages_before + pages_fetched,
+                    tweets=tweets_before + tweets_seen,
+                ),
                 important=True,
             )
         else:
@@ -687,6 +705,7 @@ async def _sync_collection_ready(
                 prior_backfill_cursor=prior_backfill_cursor,
                 prior_backfill_incomplete=prior_backfill_incomplete,
                 initial_seen_ids=seen_ids,
+                collection_count_before=initial_collection_count,
                 is_head_pass=True,
                 console=console,
                 sleep=sleep,
@@ -736,25 +755,26 @@ async def _sync_collection_ready(
                     prior_backfill_cursor=prior_backfill_cursor,
                     prior_backfill_incomplete=prior_backfill_incomplete,
                     initial_seen_ids=seen_ids,
+                    collection_count_before=initial_collection_count,
                     is_head_pass=False,
                     console=console,
                     sleep=sleep,
                     client=client,
                     pipeline_step_key=head_step,
+                    pages_before=head.pages,
+                    tweets_before=head.tweets,
                 )
                 pages_total += older.pages
                 tweets_total += older.tweets
                 stop_reason = older.stop_reason
             if pipeline.active:
-                metrics = {
-                    "new_tweets": max(
-                        store.count_export_rows(COLLECTION_TO_STORAGE[collection])
-                        - initial_collection_count,
-                        0,
-                    ),
-                    "tweets_seen": tweets_total,
-                    "pages": pages_total,
-                }
+                metrics = _sync_metrics(
+                    store,
+                    collection,
+                    initial_collection_count,
+                    pages=pages_total,
+                    tweets=tweets_total,
+                )
                 if older is not None:
                     pipeline.complete_step(
                         head_step,

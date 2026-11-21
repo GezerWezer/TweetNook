@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from io import StringIO
+from unittest.mock import patch
 
 import httpx
 import pytest
@@ -395,7 +396,15 @@ async def test_sync_user_tweets_end_to_end_and_resume(
 
     console = Console(file=StringIO(), force_terminal=False, color_system=None)
     reporter = PipelineReporter(console, "sync", interactive=False)
-    with reporter:
+    live_metrics: list[dict[str, int]] = []
+    update_step = PipelineReporter.update_step
+
+    def record_update(self: PipelineReporter, key: str, **kwargs) -> None:
+        update_step(self, key, **kwargs)
+        if kwargs.get("metrics") is not None:
+            live_metrics.append(dict(self._step_by_key[key].metrics))
+
+    with patch.object(PipelineReporter, "update_step", record_update), reporter:
         second = await sync_collection(
             "tweets",
             full=False,
@@ -415,6 +424,12 @@ async def test_sync_user_tweets_end_to_end_and_resume(
     head_step = reporter._step_by_key["sync:tweets:head"]
     assert head_step.summary.startswith("1 head pages · 2 tweets · 2 older pages · 2 tweets")
     assert head_step.metrics == {"new_tweets": 3, "tweets_seen": 4, "pages": 3}
+    # Each saved page reports the step's running totals, the older pass carrying on from the head.
+    assert live_metrics == [
+        {"new_tweets": 1, "tweets_seen": 2, "pages": 1},
+        {"new_tweets": 2, "tweets_seen": 3, "pages": 2},
+        {"new_tweets": 3, "tweets_seen": 4, "pages": 3},
+    ]
     assert [item for item in seen if item[2] == 20][:2] == [
         ("UserTweets", None, 20),
         ("UserTweets", "c1", 20),

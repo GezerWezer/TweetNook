@@ -20,6 +20,15 @@
         for (const [at, {note, ...change}] of step.frames) if (at <= elapsed) Object.assign(state, change);
         return state;
     }
+    // When the count last changed, like the server's progress_at, on the run's elapsed clock.
+    function progressAt(step, elapsed) {
+        let completed = 0, moved = null;
+        for (const [at, change] of step.frames) {
+            if (at > elapsed) continue;
+            if (change.completed !== undefined && change.completed !== completed) [completed, moved] = [change.completed, at];
+        }
+        return moved;
+    }
 
     // Items finish one at a time. Between two recorded (elapsed, count) readings each item
     // lands at its own evenly spaced moment, so a count never jumps by a chunk.
@@ -175,6 +184,7 @@
                 const done = state === 'complete', idle = ['pending', 'skipped'].includes(state);
                 const total = done ? step.total || 0 : idle ? 0 : frame.total;
                 const completed = done ? total : idle ? 0 : frame.completed;
+                const moved = idle ? null : progressAt(step, elapsed);
                 const metrics = idle ? {} : copy(done ? frameAt(step, step.end).metrics : frame.metrics);
                 // Rate counts from when items started finishing, not from the step's setup.
                 const counting = elapsed - (step.rateFrom ?? step.start);
@@ -191,6 +201,7 @@
                     detail: 'Demo replay · representative sample run',
                     elapsed_seconds: seconds, rate, rate_unit: `${step.unit}/s`,
                     eta_seconds: rate && total ? Math.max(0, (total - completed) / rate) : null,
+                    progress_at: moved === null ? null : run.startedAt + moved,
                     show_progress: step.progress !== false, paused: false,
                 };
             });

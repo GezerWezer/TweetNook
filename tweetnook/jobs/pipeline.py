@@ -256,6 +256,8 @@ class PipelineStep:
     metrics: dict[str, int] = field(default_factory=dict)
     started_at: float | None = None
     finished_at: float | None = None
+    # Wall-clock time `completed` last changed, so a viewer can tell a fresh item from a stall.
+    progress_at: float | None = None
     last_log_at: float = 0.0
     last_log_bucket: int = -1
 
@@ -577,6 +579,7 @@ class PipelineReporter:
         activity: str | None = None,
         counters: str | None = None,
         detail: str | None = None,
+        metrics: dict[str, int] | None = None,
         important: bool = False,
     ) -> None:
         step = self._step_by_key[key]
@@ -590,13 +593,18 @@ class PipelineReporter:
         if total is not None:
             step.total = max(total, 1)
         if completed is not None:
-            step.completed = max(min(completed, step.total), 0)
+            completed = max(min(completed, step.total), 0)
+            if completed != step.completed:
+                step.completed = completed
+                step.progress_at = time.time()
         if activity is not None:
             step.activity = activity
         if counters is not None:
             step.counters = counters
         if detail is not None:
             step.detail = detail
+        if metrics is not None:
+            step.metrics = {name: max(int(value), 0) for name, value in metrics.items()}
         if self._should_log_progress(step, important=important):
             fields = (
                 [f"{step.completed:,}/{step.total:,} {step.unit}"] if step.show_progress else []
@@ -975,6 +983,7 @@ class PipelineReporter:
                     "rate": step.rate,
                     "rate_unit": step.rate_unit or f"{step.unit}/s",
                     "eta_seconds": step.eta,
+                    "progress_at": step.progress_at,
                     "show_progress": step.show_progress,
                 }
                 for step in self.steps
