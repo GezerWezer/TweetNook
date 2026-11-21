@@ -1,10 +1,10 @@
 /**
- * The setup dialog (x-data="setupDialog()"): the steps' forms (archive upload and import,
- * X connection, schedule, appearance, password), the replay source and the help panel.
+ * The setup dialog (x-data="setupDialog()"): the welcome page, the steps' forms (archive
+ * upload and import, X connection, schedule, password), the replay source and the help panel.
  */
 
-// Archive, Connect, Schedule, Appearance, Password.
-const SETUP_STEP_COUNT = 5;
+// Archive, Connect, Schedule, Password.
+const SETUP_STEP_COUNT = 4;
 
 function setupDialog() {
     return {
@@ -33,6 +33,45 @@ function setupDialog() {
         setupHelpOpen: false,
         setupHelpBrowser: 0,
         setupHelpError: '',
+        setupWelcomeDismissed: false,
+        setupWelcomeLeaving: false,
+        setupSealing: false,
+
+        init() {
+            nookSetupWatch(this);
+        },
+
+        // Changes whenever a completion stage changes state, so Nook can follow the jobs.
+        get nookSetupStageKey() {
+            if (!this.setupCompletionVisible) return '';
+            return this.setupCompletion.stages.map(stage => `${stage.key}:${stage.state}`).join(',');
+        },
+
+        // A first run opens on a welcome page before the counted steps. Rerunning Setup, or
+        // returning to a first run that's already under way, goes straight to the steps.
+        get setupWelcomeVisible() {
+            const data = this.setupData;
+            return !this.setupWelcomeDismissed && !!data && !data.completed && !this.setupRerun
+                && !this.setupCompletionVisible && this.setupFlowStep === 1
+                && !data.archive?.uploaded && !data.archive?.initialization_mode;
+        },
+
+        get setupStepsVisible() {
+            return !this.setupWelcomeVisible && !this.setupCompletionVisible
+                && (this.setupForced || this.setupRerun || !this.setupData?.completed);
+        },
+
+        // Nook runs off the welcome page and back in to the first step's spot.
+        startSetupSteps() {
+            if (this.setupWelcomeLeaving) return;
+            this.setupWelcomeLeaving = true;
+            nookSetupLeaveWelcome(() => {
+                this.setupWelcomeLeaving = false;
+                this.setupWelcomeDismissed = true;
+                this.setupDirection = 'forward';
+                this.$nextTick?.(() => document.getElementById('setup-step-title-1')?.focus({ preventScroll: true }));
+            });
+        },
 
         closeSetup() {
             if (this.setupHelpOpen) {
@@ -59,6 +98,7 @@ function setupDialog() {
             this.setupDirection = next < this.setupFlowStep ? 'back' : 'forward';
             this.setupFlowStep = next;
             this.setupError = '';
+            this.setupPollError = '';
             // Move focus to the new step's title so keyboard and screen-reader users follow along.
             this.$nextTick?.(() => document.getElementById(`setup-step-title-${next}`)?.focus({ preventScroll: true }));
         },
@@ -219,6 +259,7 @@ function setupDialog() {
         chooseSetupArchive(choice) {
             this.setupArchiveError = '';
             this.setupArchiveChoice = this.setupArchiveChoice === choice ? null : choice;
+            if (choice === 'empty') nookSetupCue(this.setupArchiveChoice ? 'archive-empty' : 'archive-unchosen');
         },
 
         get setupAuthNeedsTest() {
@@ -261,7 +302,7 @@ function setupDialog() {
                     this.setupHelpError = 'The instructions could not be loaded.';
                 }
             }
-            this.$nextTick?.(() => document.querySelector('.setup-help-sheet .nook-sheet-header button')?.focus());
+            this.$nextTick?.(() => document.querySelector('.setup-help-header button')?.focus());
         },
 
         closeSetupHelp() {
@@ -383,6 +424,7 @@ function setupDialog() {
         },
 
         skipSetupAuth() {
+            nookSetupCue('auth-skip');
             this.setupSkipAuth = true;
             this.goToSetupStep(3);
         },
@@ -407,14 +449,23 @@ function setupDialog() {
         },
 
         async finishSetup() {
-            if (!this.setupCanFinish) return;
-            if (this.setupNoPassword && !await this.askSetupConfirm({
-                title: 'Continue without a password?',
-                body: this.setupNoPasswordWarning,
-                confirmLabel: 'Continue',
-            })) return;
+            if (!this.setupCanFinish || this.setupSealing) return;
+            if (this.setupNoPassword) {
+                nookSetupCue('password-none');
+                if (!await this.askSetupConfirm({
+                    title: 'Continue without a password?',
+                    body: this.setupNoPasswordWarning,
+                    confirmLabel: 'Continue',
+                })) return;
+            } else if (this.setupPassword) {
+                // Nook locks the padlock before finishing starts.
+                this.setupSealing = true;
+                try { await nookSetupWait('password-lock'); }
+                finally { this.setupSealing = false; }
+            }
             this.setupFinishing = true;
             this.setupError = '';
+            this.setupPollError = '';
             try {
                 // The empty-archive choice is applied only now, so it could be changed until here.
                 if (this.setupArchiveChoice === 'empty' && !this.setupData?.archive?.initialization_mode) {

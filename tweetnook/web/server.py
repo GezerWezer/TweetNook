@@ -397,10 +397,12 @@ app.add_middleware(WebSessionMiddleware)
 
 WEB_ROOT = Path(__file__).parent
 static_dir = WEB_ROOT / "static"
-_STATIC_REFERENCE = re.compile(r'((?:href|src)="/static/([^"?]+))(")')
+_STATIC_REFERENCE = re.compile(r'((?:href|src|content)="/static/([^"?]+))(")')
 _IMMUTABLE = "public, max-age=31536000, immutable"
 _index_lock = threading.Lock()
-_index_cache: tuple[tuple[tuple[Path, int], ...], bytes, str, dict[str, str]] | None = None
+_index_cache: (
+    tuple[tuple[tuple[Path, int], ...], bytes, str, dict[str, str], tuple[Path, Path]] | None
+) = None
 
 
 def _versioned_index() -> tuple[bytes, str, dict[str, str]]:
@@ -411,16 +413,18 @@ def _versioned_index() -> tuple[bytes, str, dict[str, str]]:
     """
     global _index_cache
     with _index_lock:
+        roots = (WEB_ROOT, static_dir)
         cached = _index_cache
-        if cached is not None and _unchanged(cached[0]):
+        if cached is not None and cached[4] == roots and _unchanged(cached[0]):
             return cached[1], cached[2], cached[3]
-        page, stamps = assemble_page(WEB_ROOT)
-        page = bundle_assets(page, WEB_ROOT, stamps)
+        web_root, assets_dir = roots
+        page, stamps = assemble_page(web_root)
+        page = bundle_assets(page, web_root, stamps)
         versions: dict[str, str] = {}
 
         def version(match: re.Match[str]) -> str:
             asset = match.group(2)
-            path = static_dir / asset
+            path = assets_dir / asset
             try:
                 stamp = path.stat().st_mtime_ns
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
@@ -432,7 +436,7 @@ def _versioned_index() -> tuple[bytes, str, dict[str, str]]:
 
         body = _STATIC_REFERENCE.sub(version, page).encode()
         etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
-        _index_cache = (tuple(stamps), body, etag, versions)
+        _index_cache = (tuple(stamps), body, etag, versions, roots)
         return body, etag, versions
 
 

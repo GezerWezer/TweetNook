@@ -18,6 +18,11 @@ const block = /^[ \t]*<!-- bundle -->\n([\s\S]*?)^[ \t]*<!-- \/bundle -->\n/m.ex
 if (!block) throw new Error('index.html has no <!-- bundle --> block');
 const scripts = [...block[1].matchAll(/^[ \t]*<script src="\/static\/(js\/[^"]+)"><\/script>$/gm)].map(m => m[1]);
 const styles = [...block[1].matchAll(/^[ \t]*<link rel="stylesheet" href="\/static\/(css\/[^"]+)">$/gm)].map(m => m[1]);
+const nookAnims = fs.readdirSync(path.join(staticRoot, 'js/nook/anims'))
+    .filter(name => name.endsWith('.js'))
+    .sort()
+    .map(name => `js/nook/anims/${name}`);
+const nookScripts = ['js/nook/rig.js', 'js/nook/player.js', 'js/nook/svg.js', ...nookAnims];
 const read = name => fs.readFileSync(path.join(staticRoot, name));
 
 // Must match tweetnook.web.page.sources_digest.
@@ -35,6 +40,7 @@ function minify(source, loader, out) {
 
 // Each classic script ends its own statement list; a newline and semicolon keep them apart.
 minify(scripts.map(name => `/* ${name} */\n${read(name)}\n;`).join('\n'), 'js', path.join(staticRoot, 'js/bundle.min.js'));
+minify(nookScripts.map(name => `/* ${name} */\n${read(name)}\n;`).join('\n'), 'js', path.join(staticRoot, 'js/nook.min.js'));
 minify(styles.map(name => read(name).toString()).join('\n'), 'css', path.join(staticRoot, 'css/bundle.min.css'));
-fs.writeFileSync(path.join(staticRoot, 'bundle.json'), `${JSON.stringify({ js: digest(scripts), css: digest(styles) })}\n`);
-console.log(`${scripts.length} scripts, ${styles.length} stylesheets`);
+fs.writeFileSync(path.join(staticRoot, 'bundle.json'), `${JSON.stringify({ js: digest(scripts), css: digest(styles), nook: digest(nookScripts) })}\n`);
+console.log(`${scripts.length} scripts, ${styles.length} stylesheets, ${nookScripts.length} nook scripts`);

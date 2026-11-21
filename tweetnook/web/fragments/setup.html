@@ -5,7 +5,7 @@
              x-cloak
              @click.self="closeSetup()">
             <div class="nook-dialog is-fullscreen-mobile setup-modal-shell w-full h-full flex flex-col overflow-hidden relative"
-                 :class="{ 'is-complete': setupCompletionVisible, 'is-appearance': setupFlowStep === 4 && !setupCompletionVisible }"
+                 :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen }"
                  @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)"
                  role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
@@ -15,20 +15,21 @@
                         </button>
                         <h1 id="setup-modal-title" class="setup-modal-heading">Setup</h1>
                         <span x-show="setupReplayConnected" x-cloak class="nook-demo-badge setup-replay-badge">Replay mode</span>
-                        <span class="setup-modal-step" x-show="!setupCompletionVisible && (setupForced || setupRerun || !setupData?.completed)" x-text="`Step ${setupFlowStep} of ${SETUP_STEP_COUNT}`"></span>
+                        <span class="setup-modal-step" x-show="setupStepsVisible" x-text="`Step ${setupFlowStep} of ${SETUP_STEP_COUNT}`"></span>
                     </div>
                     <div class="setup-desktop-required" role="note">
-                        <div class="setup-desktop-required-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.5 3A3.5 3.5 0 0 1 22 6.5v9h1.5v2A3.5 3.5 0 0 1 20 21H4a3.5 3.5 0 0 1-3.5-3.5v-2H2v-9A3.5 3.5 0 0 1 5.5 3zm-16 14.5c0 .83.67 1.5 1.5 1.5h16c.83 0 1.5-.67 1.5-1.5h-6.26l-1 .5H9.76l-1-.5zM5.5 5C4.67 5 4 5.67 4 6.5v9h5.24l1 .5h3.52l1-.5H20v-9c0-.83-.67-1.5-1.5-1.5z" /></svg>
+                        <div class="setup-desktop-required-nook" aria-hidden="true">
+                            <svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMountDesktop($el, showSetupModal)"></svg>
                         </div>
                         <h2>Continue setup on desktop</h2>
                         <p>Open TweetNook on a desktop computer to import your archive, connect Twitter/X, and finish setup.</p>
                     </div>
-                    <div class="setup-modal-progress" x-show="showSetupModal && !setupCompletionVisible && (setupForced || setupRerun || !setupData?.completed)" aria-hidden="true">
+                    <div class="setup-modal-progress" x-show="showSetupModal && setupStepsVisible" aria-hidden="true">
                         <template x-for="step in SETUP_STEP_COUNT" :key="step">
                             <span :class="setupFlowStep >= step ? 'is-complete' : ''"></span>
                         </template>
                     </div>
+                    <p class="setup-flow-error" x-show="showSetupModal && setupError" x-text="setupError" role="alert"></p>
                     <div class="setup-modal-content flex-1 overflow-y-auto" x-show="showSetupModal">
                         <template x-if="!setupData || !setupAuth">
                             <div class="flex flex-col items-center justify-center p-12 gap-3">
@@ -38,16 +39,21 @@
                         </template>
                         <template x-if="setupData && setupAuth">
                             <div class="setup-modal-inner">
-                                <p class="setup-flow-error" x-show="setupError" x-text="setupError" role="alert"></p>
-                                <div x-show="!setupCompletionVisible && (setupForced || setupRerun || !setupData.completed)">
+                                <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
+                                <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
+                                <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
+                                <section class="setup-welcome" x-show="setupWelcomeVisible" aria-labelledby="setup-welcome-title">
+                                    <h2 id="setup-welcome-title" tabindex="-1">Welcome to TweetNook</h2>
+                                    <p class="setup-welcome-lede">Let's set up your archive. It takes about two minutes.</p>
+                                </section>
                                 <!-- ── Step 1 · Twitter/X Archive Import ─────────────────────── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupFlowStep === 1"
+                                <div class="setup-step setup-flow-panel" x-show="setupStepsVisible && setupFlowStep === 1"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-step-title-1" class="setup-modal-title" tabindex="-1">Bring your archive with you</h2>
+                                                <h2 id="setup-step-title-1" class="setup-modal-title" tabindex="-1"><span>Bring your archive with <span class="setup-title-kicked">you</span></span></h2>
                                                 <p class="setup-modal-description">
                                                     Start with your official Twitter/X archive for the most complete history.
                                                     <a href="https://help.x.com/en/managing-your-account/how-to-download-your-x-archive" target="_blank" rel="noopener noreferrer" class="setup-link">How to download your Twitter/X archive</a>
@@ -176,7 +182,7 @@
                                     </div>
                                 </div>
                                 <!-- ── Step 2 · Authentication ──────────────────────── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupFlowStep === 2"
+                                <div class="setup-step setup-flow-panel" x-show="setupStepsVisible && setupFlowStep === 2"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
@@ -199,7 +205,7 @@
                                             <span>Saved cookies were found. Test the connection to continue.</span>
                                         </div>
 
-                                        <div class="setup-fields">
+                                        <div class="setup-fields" @focusin="nookSetupSecretMood($event)" @focusout="nookSetupSecretMood($event)" @click="nookSetupSecretMood($event)">
                                             <template x-for="field in [
                                                 {key: 'auth_token', id: 'setup-auth-token', label: 'auth_token'},
                                                 {key: 'ct0', id: 'setup-ct0', label: 'ct0'},
@@ -207,7 +213,7 @@
                                                 <div class="nook-field" x-data="{ shown: false }">
                                                     <div class="nook-field-body">
                                                         <label class="nook-field-label" :for="field.id" x-text="field.label"></label>
-                                                        <input :id="field.id" :type="shown ? 'text' : 'password'" x-model="setupAuth[field.key]" @input="editSetupAuth()"
+                                                        <input :id="field.id" :type="shown ? 'text' : 'password'" x-model="setupAuth[field.key]" @input="editSetupAuth()" data-nook-secret
                                                                autocomplete="off" spellcheck="false" placeholder="Paste cookie value">
                                                     </div>
                                                     <button type="button" class="nook-icon-button is-quiet" x-show="setupAuth[field.key] !== '********'"
@@ -249,7 +255,7 @@
                                 </div>
 
                                 <!-- ── Step 3 · Schedule: on or off and what to sync; Settings has the rest ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupFlowStep === 3"
+                                <div class="setup-step setup-flow-panel" x-show="setupStepsVisible && setupFlowStep === 3"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
@@ -288,60 +294,14 @@
                                     </div>
                                 </div>
 
-                                <!-- ── Step 4 · Appearance ──────────────────────── -->
-                                <div class="setup-step setup-flow-panel setup-appearance" x-show="setupFlowStep === 4"
+                                <!-- ── Step 4 · Web password ──────────────────────── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupStepsVisible && setupFlowStep === 4"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-step-title-4" class="setup-modal-title" tabindex="-1">Choose a theme</h2>
-                                            </div>
-                                        </div>
-                                        <template x-for="group in nookThemeGroups()" :key="group.label">
-                                            <div class="nook-theme-group">
-                                                <h4 :id="'setup-theme-group-' + group.label" x-text="group.label"></h4>
-                                                <div class="nook-theme-grid" role="radiogroup" :aria-labelledby="'setup-theme-group-' + group.label">
-                                                    <template x-for="item in group.themes" :key="item.key">
-                                                        <button type="button" role="radio" class="nook-theme-tile" :aria-checked="currentTheme === item.key" :aria-label="item.theme._name"
-                                                                :style="nookThemeTileStyle(item.key, item.theme, $data)" @click="applyTheme(item.key)">
-                                                            <span class="nook-theme-sample" aria-hidden="true">
-                                                                <span class="cts-post">
-                                                                    <span class="cts-avatar"></span>
-                                                                    <span class="cts-body">
-                                                                        <span class="cts-identity"><i class="cts-name"></i><i class="cts-handle"></i></span>
-                                                                        <i class="cts-text"></i>
-                                                                        <span class="cts-identity"><i class="cts-text is-short"></i><i class="cts-link"></i></span>
-                                                                        <span class="cts-actions"><i></i><i></i><i class="is-like"></i><i></i></span>
-                                                                    </span>
-                                                                </span>
-                                                            </span>
-                                                            <span class="nook-theme-label"><span x-text="item.theme._name"></span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span></span>
-                                                        </button>
-                                                    </template>
-                                                </div>
-                                            </div>
-                                        </template>
-                                        <section class="setup-accent-section" x-show="THEMES[currentTheme]?._accents?.length">
-                                            <div class="nook-section-title"><h3 id="setup-accent-label">Accent color</h3><span x-text="THEMES[currentTheme]?._accents?.find(a => a.color === currentAccent)?.name"></span></div>
-                                            <div class="nook-accent-choices" role="radiogroup" aria-labelledby="setup-accent-label">
-                                                <template x-for="a in THEMES[currentTheme]._accents || []" :key="currentTheme + a.color">
-                                                    <button type="button" role="radio" :aria-label="a.name" :aria-checked="currentAccent === a.color" @click="setAccent(a)" class="nook-accent-choice" :style="'--swatch:' + a.color + ';--swatch-text:' + a.text"><span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span></button>
-                                                </template>
-                                            </div>
-                                        </section>
-                                        <p class="setup-help">Text size, fonts and layout are in Settings → Appearance.</p>
-                                    </div>
-                                </div>
-
-                                <!-- ── Step 5 · Web password ──────────────────────── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupFlowStep === 5"
-                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
-                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body">
-                                        <div class="setup-step-header">
-                                            <div class="flex-1 min-w-0">
-                                                <h2 id="setup-step-title-5" class="setup-modal-title" tabindex="-1">Protect your archive</h2>
+                                                <h2 id="setup-step-title-4" class="setup-modal-title" tabindex="-1">Protect your archive</h2>
                                                 <p class="setup-modal-description">Your browser asks for this password whenever it opens TweetNook.</p>
                                             </div>
                                         </div>
@@ -353,11 +313,11 @@
 
                                         <form @submit.prevent="finishSetup()" id="setup-password-form">
                                             <!-- Disabled rather than hidden when no password is chosen, so nothing moves -->
-                                            <fieldset class="setup-fields setup-password-fields" :disabled="setupNoPassword">
+                                            <fieldset class="setup-fields setup-password-fields" :disabled="setupNoPassword" @focusin="nookSetupSecretMood($event)" @focusout="nookSetupSecretMood($event, setupPasswordMismatch)" @click="nookSetupSecretMood($event)">
                                             <div class="nook-field" x-data="{ shown: false }">
                                                 <div class="nook-field-body">
                                                     <label class="nook-field-label" for="setup-password" x-text="setupPasswordRequired ? 'Web password' : 'New web password'"></label>
-                                                    <input id="setup-password" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="setupPassword">
+                                                    <input id="setup-password" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="setupPassword" data-nook-secret>
                                                 </div>
                                                 <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide password' : 'Show password'" :aria-pressed="shown" @click="shown = !shown">
                                                     <svg x-show="!shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5" /><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0" /></svg>
@@ -368,7 +328,7 @@
                                                 <div class="nook-field" :class="setupPasswordMismatch ? 'is-invalid' : ''">
                                                     <div class="nook-field-body">
                                                         <label class="nook-field-label" for="setup-password-confirm">Confirm password</label>
-                                                        <input id="setup-password-confirm" type="password" autocomplete="new-password" x-model="setupPasswordConfirm"
+                                                        <input id="setup-password-confirm" type="password" autocomplete="new-password" x-model="setupPasswordConfirm" data-nook-secret
                                                                :aria-invalid="setupPasswordMismatch" aria-describedby="setup-password-mismatch">
                                                     </div>
                                                 </div>
@@ -387,7 +347,6 @@
                                         </section>
                                     </div>
                                 </div>
-                                </div>
 
                                 <section class="setup-completion" x-show="setupCompletionVisible" aria-labelledby="setup-completion-title">
                                     <h2 id="setup-completion-title" tabindex="-1">Setup complete</h2>
@@ -404,7 +363,7 @@
                                                     </span>
                                                 </div>
                                                 <p x-text="stage.description"></p>
-                                                <svg class="setup-completion-connector" data-icon="arrow-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v12.59l5-5L19.41 13 12 20.41 4.59 13 6 11.59l5 5z"/></svg>
+                                                <div class="setup-completion-meter" x-show="stage.state === 'active'" aria-hidden="true"></div>
                                             </article>
                                         </template>
                                     </div>
@@ -425,7 +384,10 @@
                     </div>
 
                     <!-- One footer for every step: Back on the left, the step's commit action on the right -->
-                    <div class="setup-modal-footer" x-show="setupData && setupAuth && !setupCompletionVisible && (setupForced || setupRerun || !setupData?.completed)">
+                    <div class="setup-modal-footer setup-welcome-footer" x-show="setupData && setupAuth && setupWelcomeVisible">
+                        <button type="button" class="nook-button is-primary is-lg" :disabled="setupWelcomeLeaving" @click="startSetupSteps()">Get started</button>
+                    </div>
+                    <div class="setup-modal-footer" x-show="setupData && setupAuth && setupStepsVisible">
                         <button type="button" class="nook-button" x-show="setupFlowStep > 1" :disabled="setupSavingAuth || setupAuthSuccessPending || setupFinishing" @click="goToSetupStep(setupFlowStep - 1)">Back</button>
                         <button type="button" class="nook-button is-primary" x-show="setupFlowStep === 1"
                                 :disabled="setupArchiveAction.disabled" @click="setupArchiveAction.run()">
@@ -443,9 +405,8 @@
                             <span class="setup-btn-spinner" x-show="scheduleSaving" aria-hidden="true"></span>
                             <span x-text="scheduleSaving ? 'Saving…' : 'Continue'"></span>
                         </button>
-                        <button type="button" class="nook-button is-primary" x-show="setupFlowStep === 4" @click="goToSetupStep(5)">Continue</button>
-                        <button type="submit" form="setup-password-form" class="nook-button is-primary" x-show="setupFlowStep === 5"
-                                :disabled="!setupCanFinish" x-text="setupFinishing ? 'Finishing…' : 'Finish setup'"></button>
+                        <button type="submit" form="setup-password-form" class="nook-button is-primary" x-show="setupFlowStep === 4"
+                                :disabled="!setupCanFinish || setupSealing" x-text="setupFinishing || setupSealing ? 'Finishing…' : 'Finish setup'"></button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">
@@ -453,15 +414,19 @@
                         <button type="button" class="nook-button is-primary" @click="setupCompletionAction()" x-text="setupCompletion.needsConnection ? 'Connect X' : 'View activity'"></button>
                     </div>
 
-                    <!-- Cookie instructions, generated from docs/getting-started.md -->
-                    <div class="nook-backdrop nook-sheet-backdrop" x-cloak x-show="setupHelpOpen" @click.self="closeSetupHelp()">
-                        <div class="nook-dialog nook-sheet setup-help-sheet" role="dialog" aria-modal="true" aria-labelledby="setup-help-title" @keydown.tab="nookTrapFocus($event, $event.currentTarget)">
-                            <div class="nook-sheet-header">
-                                <button type="button" class="nook-icon-button setup-modal-close" aria-label="Close instructions" @click="closeSetupHelp()">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
-                                </button>
-                                <h3 id="setup-help-title">Find your cookies</h3>
-                            </div>
+                    <!-- Cookie instructions, generated from docs/getting-started.md. A panel over the
+                         step rather than a separate popup, so Nook stays in view searching beside it. -->
+                    <div class="setup-help-panel" x-cloak x-show="setupHelpOpen" role="dialog" aria-modal="true" aria-labelledby="setup-help-title"
+                         x-transition:enter="setup-help-enter" x-transition:enter-start="setup-help-enter-start" x-transition:enter-end="setup-help-enter-end"
+                         @keydown.tab="nookTrapFocus($event, $event.currentTarget)">
+                        <div class="setup-help-header">
+                            <button type="button" class="nook-icon-button" aria-label="Close instructions" @click="closeSetupHelp()">
+                                <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
+                            </button>
+                            <h3 id="setup-help-title">Find your cookies</h3>
+                        </div>
+                        <div class="setup-help-scroll">
+                            <p class="setup-help-lede">Copy two cookies, <code>auth_token</code> and <code>ct0</code>, from a browser where you're signed in to Twitter/X, then paste them into Setup.</p>
                             <p class="setup-field-error setup-help-error" x-show="setupHelpError" x-text="setupHelpError" role="alert"></p>
                             <template x-if="setupHelp">
                                 <div>
@@ -477,10 +442,6 @@
                                         </template>
                                     </div>
                                     <div id="setup-help-panel" class="setup-help-body" role="tabpanel" :aria-labelledby="`setup-help-tab-${setupHelpBrowser}`" x-data="{ browser: null }" x-effect="browser = setupHelp.browsers[setupHelpBrowser]">
-                                        <p class="setup-help-caution" role="note">
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4m0-6.45c.8 0 1.4.7 1.29 1.48L12.75 14h-1.5l-.54-3.77A1.3 1.3 0 0 1 12 8.75"/><path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zm3.47 1a1 1 0 0 0-1.74 0L3.34 18a1 1 0 0 0 .87 1.5h15.58a1 1 0 0 0 .87-1.5z"/></svg>
-                                            <span><template x-for="(part, partIndex) in setupHelp.caution" :key="partIndex"><span :class="`setup-help-${part.t}`" x-text="part.v"></span></template></span>
-                                        </p>
                                         <template x-if="browser">
                                             <div>
                                                 <p class="setup-help-also" x-show="setupHelpAlsoFor(browser)" x-text="setupHelpAlsoFor(browser)"></p>
@@ -506,9 +467,13 @@
                                                         </li>
                                                     </template>
                                                 </ol>
-                                                <a class="setup-link setup-help-source" :href="`https://github.com/gezerwezer/tweetnook/blob/main/${setupHelp.source}`" target="_blank" rel="noopener">Open the full guide</a>
                                             </div>
                                         </template>
+                                        <p class="setup-help-caution" role="note">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12.5c.83 0 1.5.67 1.5 1.5 0 .55-.3 1.03-.75 1.3V17h-1.5v-1.7A1.5 1.5 0 0 1 12 12.5"/><path d="M12 2a5 5 0 0 1 5 5v2.04c.6.05 1.1.14 1.55.37a3.5 3.5 0 0 1 1.53 1.53c.22.43.3.89.34 1.37q.05.7.04 1.72v2.94q.01 1.02-.04 1.72a4 4 0 0 1-.34 1.37 3.5 3.5 0 0 1-1.53 1.53c-.43.22-.89.3-1.37.34q-.7.05-1.72.04H8.54q-1.02.01-1.72-.04a4 4 0 0 1-1.37-.34 3.5 3.5 0 0 1-1.53-1.53 4 4 0 0 1-.34-1.37Q3.53 18 3.54 16.97v-2.94q-.01-1.02.04-1.72c.04-.48.12-.94.34-1.37a3.5 3.5 0 0 1 1.53-1.53c.45-.23.95-.32 1.55-.37V7a5 5 0 0 1 5-5m-3.46 9h-.04c-.72 0-1.2 0-1.56.03s-.52.08-.62.13q-.43.23-.66.66c-.05.1-.1.26-.13.62-.03.37-.03.84-.03 1.56v3c0 .72 0 1.2.03 1.56s.08.52.13.62q.23.43.66.66c.1.05.26.1.62.13.37.03.84.03 1.56.03h7c.72 0 1.2 0 1.56-.03s.52-.08.62-.13q.43-.23.66-.66c.05-.1.1-.26.13-.62.03-.37.03-.84.03-1.56v-3c0-.72 0-1.2-.03-1.56s-.08-.52-.13-.62a1.5 1.5 0 0 0-.66-.66c-.1-.05-.26-.1-.62-.13C16.7 11 16.22 11 15.5 11zM12 4a3 3 0 0 0-3 3v2h6V7a3 3 0 0 0-3-3"/></svg>
+                                            <span><template x-for="(part, partIndex) in setupHelp.caution" :key="partIndex"><span :class="`setup-help-${part.t}`" x-text="part.v"></span></template></span>
+                                        </p>
+                                        <a class="setup-link setup-help-source" :href="`https://github.com/gezerwezer/tweetnook/blob/main/${setupHelp.source}`" target="_blank" rel="noopener">Open the full guide</a>
                                     </div>
                                 </div>
                             </template>

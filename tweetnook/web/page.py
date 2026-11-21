@@ -65,6 +65,19 @@ def sources_digest(static_root: Path, names: list[str]) -> str:
     return digest.hexdigest()
 
 
+def _nook_scripts(static_root: Path) -> list[str]:
+    anims_dir = static_root / "js" / "nook" / "anims"
+    if not anims_dir.is_dir():
+        return []
+    anims = sorted(path.name for path in anims_dir.glob("*.js"))
+    return [
+        "js/nook/rig.js",
+        "js/nook/player.js",
+        "js/nook/svg.js",
+        *(f"js/nook/anims/{name}" for name in anims),
+    ]
+
+
 def bundle_assets(page: str, web_root: Path, sources: list[tuple[Path, int]]) -> str:
     """Serve the bundled script and stylesheet in place of the listed ones while current.
 
@@ -78,23 +91,43 @@ def bundle_assets(page: str, web_root: Path, sources: list[tuple[Path, int]]) ->
     static_root = web_root / "static"
     scripts = _BUNDLED_SCRIPT.findall(block)
     styles = _BUNDLED_STYLE.findall(block)
+    nook_scripts = _nook_scripts(static_root)
     manifest = static_root / "bundle.json"
     try:
         for name in ("bundle.json", *scripts, *styles):
             sources.append((static_root / name, (static_root / name).stat().st_mtime_ns))
         recorded = json.loads(manifest.read_text(encoding="utf-8"))
-        current = recorded == {
-            "js": sources_digest(static_root, scripts),
-            "css": sources_digest(static_root, styles),
-        }
+        if not isinstance(recorded, dict):
+            recorded = {}
+        current = recorded.get("js") == sources_digest(static_root, scripts) and recorded.get(
+            "css"
+        ) == sources_digest(static_root, styles)
     except (OSError, ValueError):
+        recorded = {}
         current = False
+    nook_current = False
+    if nook_scripts:
+        nook_bundle = static_root / "js" / "nook.min.js"
+        try:
+            for name in nook_scripts:
+                sources.append((static_root / name, (static_root / name).stat().st_mtime_ns))
+            if nook_bundle.is_file():
+                sources.append((nook_bundle, nook_bundle.stat().st_mtime_ns))
+                nook_current = recorded.get("nook") == sources_digest(static_root, nook_scripts)
+        except OSError:
+            nook_current = False
+    nook_meta = (
+        f'{indent}<meta name="nook-bundle" content="/static/js/nook.min.js">\n'
+        if nook_current
+        else ""
+    )
     if not current:
-        return page[: match.start()] + block + page[match.end() :]
+        return page[: match.start()] + block + nook_meta + page[match.end() :]
     kept = _BUNDLED_STYLE.sub("", _BUNDLED_SCRIPT.sub("", block))
     bundled = (
         f'{indent}<link rel="stylesheet" href="/static/css/bundle.min.css">\n'
         f"{kept}"
         f'{indent}<script src="/static/js/bundle.min.js"></script>\n'
+        f"{nook_meta}"
     )
     return page[: match.start()] + bundled + page[match.end() :]

@@ -172,3 +172,42 @@ def test_stale_or_missing_bundle_serves_the_listed_assets(tmp_path: Path, change
 
     assert "<!-- bundle -->" not in served and "bundle.min" not in served
     assert served.count("<script") == 3 and '/static/css/a.css"' in served
+
+
+def test_nook_bundle_meta_tracks_nook_sources_and_bundle_file(tmp_path: Path) -> None:
+    web_root = _bundle_root(tmp_path)
+    (web_root / "static" / "js" / "nook" / "anims").mkdir(parents=True)
+    nook_files = {
+        "js/nook/rig.js": "rig",
+        "js/nook/player.js": "player",
+        "js/nook/svg.js": "svg",
+        "js/nook/anims/wave.js": "wave",
+    }
+    for name, text in nook_files.items():
+        (web_root / "static" / name).write_text(text)
+    (web_root / "static" / "js" / "nook.min.js").write_text("minified")
+
+    hash_ = hashlib.sha256()
+    for name, text in nook_files.items():
+        hash_.update(f"{name}\0{text}\0".encode())
+    manifest = json.loads((web_root / "static" / "bundle.json").read_text())
+    manifest["nook"] = hash_.hexdigest()
+    (web_root / "static" / "bundle.json").write_text(json.dumps(manifest))
+
+    page, sources = assemble_page(web_root)
+    served = bundle_assets(page, web_root, sources)
+    assert '    <meta name="nook-bundle" content="/static/js/nook.min.js">\n' in served
+    assert {path.name for path, _ in sources} >= {
+        "rig.js",
+        "player.js",
+        "svg.js",
+        "wave.js",
+        "nook.min.js",
+    }
+
+    (web_root / "static" / "js" / "nook" / "anims" / "wave.js").write_text("edited")
+    assert '<meta name="nook-bundle"' not in bundle_assets(page, web_root, [])
+
+    (web_root / "static" / "js" / "nook" / "anims" / "wave.js").write_text("wave")
+    (web_root / "static" / "js" / "nook.min.js").unlink()
+    assert '<meta name="nook-bundle"' not in bundle_assets(page, web_root, [])

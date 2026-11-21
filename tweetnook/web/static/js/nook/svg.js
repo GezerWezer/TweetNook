@@ -1,0 +1,279 @@
+'use strict';
+
+// NookSvg: renders NookPlayer frame mixes into a persistent inline <svg> by updating
+// attributes and caching serialized overlay/underlay slots instead of re-parsing an SVG string.
+(function (root, factory) {
+    if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+    else root.NookSvg = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const wrapOp = (markup, op) => (op >= 0.999 ? markup : `<g opacity="${op.toFixed(3)}">${markup}</g>`);
+    const serialize = list => (list.length ? list.map(([s, op]) => wrapOp(s, op)).join('') : '');
+
+    function svgNode(doc, tag, attrs = {}) {
+        const el = doc.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        return el;
+    }
+
+    function create(svgEl, {
+        rig = typeof globalThis !== 'undefined' ? globalThis.NookRig : null,
+        sky = 14,
+        trail = { behind: 48, ahead: 14 },
+        idPrefix = 'nook-setup',
+        onUnframed = null,
+    } = {}) {
+        const doc = svgEl?.ownerDocument || document;
+        const clipId = `${idPrefix}-clip`;
+        const fadeId = `${idPrefix}-trail-fade`;
+        const trailId = `${idPrefix}-trail`;
+        let nodes = null;
+        let domCache = null;
+
+        function ensureSvgDom() {
+            if (!svgEl || nodes) return nodes;
+            const { behind, ahead } = trail;
+            const x = -behind;
+            const y = -sky;
+            const w = 32 + behind + ahead;
+            const h = 32 + sky;
+            const at = frameX => ((frameX - x) / w).toFixed(3);
+            const defs = svgNode(doc, 'defs');
+            const clip = svgNode(doc, 'clipPath', { id: clipId });
+            clip.appendChild(svgNode(doc, 'rect', { width: '32', height: '32', rx: '7.5' }));
+            const grad = svgNode(doc, 'linearGradient', {
+                id: fadeId,
+                gradientUnits: 'userSpaceOnUse',
+                x1: String(x),
+                x2: String(x + w),
+                y1: '0',
+                y2: '0',
+            });
+            for (const [frameX, shade] of [[x, '#000'], [-22, '#555'], [2, '#fff'], [32, '#fff'], [x + w, '#000']]) {
+                grad.appendChild(svgNode(doc, 'stop', { offset: at(frameX), 'stop-color': shade }));
+            }
+            const mask = svgNode(doc, 'mask', {
+                id: trailId,
+                maskUnits: 'userSpaceOnUse',
+                x: String(x),
+                y: String(y),
+                width: String(w),
+                height: String(h),
+            });
+            mask.appendChild(svgNode(doc, 'rect', {
+                x: String(x), y: String(y), width: String(w), height: String(h), fill: `url(#${fadeId})`,
+            }));
+            defs.append(clip, grad, mask);
+
+            const bg = svgNode(doc, 'rect', { width: '32', height: '32', rx: '7.5' });
+            const skyLayer = svgNode(doc, 'g');
+            const stage = svgNode(doc, 'g', { 'clip-path': `url(#${clipId})` });
+            const shadow = svgNode(doc, 'ellipse', { display: 'none' });
+            const under = svgNode(doc, 'g');
+            const body = svgNode(doc, 'g');
+            const folder = svgNode(doc, 'path', {
+                fill: 'none',
+                'stroke-width': '4',
+                'stroke-linecap': 'round',
+                'stroke-linejoin': 'round',
+            });
+            const eyePath = svgNode(doc, 'path', {
+                fill: 'none',
+                'stroke-width': '4',
+                'stroke-linecap': 'round',
+            });
+            const eyeCustom = svgNode(doc, 'g', { display: 'none' });
+            body.append(folder, eyePath, eyeCustom);
+            const over = svgNode(doc, 'g');
+            stage.append(shadow, under, body, over);
+
+            const neutral = svgNode(doc, 'g', { display: 'none' });
+            const neutralFolder = svgNode(doc, 'path', { d: rig.NEUTRAL_FOLDER_PATH });
+            const neutralEye = svgNode(doc, 'path', { d: rig.NEUTRAL_EYE_PATH });
+            neutral.append(neutralFolder, neutralEye);
+
+            const opaque = svgNode(doc, 'g');
+            svgEl.replaceChildren(defs, bg, skyLayer, stage, neutral, opaque);
+            nodes = {
+                bg, sky: skyLayer, stage, shadow, under, body, folder, eyePath, eyeCustom,
+                over, neutral, neutralFolder, neutralEye, opaque,
+            };
+            domCache = {
+                unframed: null,
+                maskMode: 'clip',
+                bgShown: true,
+                neutral: null,
+                stageShown: true,
+                bg: '',
+                neutralText: '',
+                neutralAccent: '',
+                folderStroke: '',
+                folderFill: 'none',
+                bodyTr: '',
+                folderD: '',
+                eyeD: '',
+                eyeStroke: '',
+                eyeSingle: null,
+                eyeCustom: '',
+                shadowShown: false,
+                shadow: '',
+                sky: '',
+                under: '',
+                over: '',
+                opaque: '',
+            };
+            return nodes;
+        }
+
+        function setLayer(el, key, markup) {
+            if (markup !== domCache[key]) {
+                el.innerHTML = markup;
+                domCache[key] = markup;
+            }
+        }
+
+        function apply(m, colors = {}, unframed = false) {
+            const n = ensureSvgDom();
+            if (!n) return;
+            const bg = colors.bg || '#ffffff';
+            const text = colors.text || '#0f1419';
+            const accent = colors.accent || '#1d9bf0';
+
+            if (unframed !== domCache.unframed) {
+                const { behind, ahead } = trail;
+                svgEl.setAttribute('viewBox', unframed
+                    ? `${-behind} ${-sky} ${32 + behind + ahead} ${32 + sky}`
+                    : `0 -${sky} 32 ${32 + sky}`);
+                onUnframed?.(unframed);
+                domCache.unframed = unframed;
+            }
+
+            const opaqueOnly = m.opaque.length === 1 && m.opaque[0][1] >= 0.999
+                && !m.over.length && !m.under.length && !m.sky.length;
+            const opaqueMarkup = m.opaque.length
+                ? m.opaque.map(([s, op]) => wrapOp(s.replace('<svg ', '<svg width="32" height="32" '), op)).join('')
+                : '';
+            setLayer(n.opaque, 'opaque', opaqueMarkup);
+
+            const showBg = !opaqueOnly && !unframed;
+            if (showBg !== domCache.bgShown) {
+                if (showBg) n.bg.removeAttribute('display');
+                else n.bg.setAttribute('display', 'none');
+                domCache.bgShown = showBg;
+            }
+            if (showBg && bg !== domCache.bg) {
+                n.bg.setAttribute('fill', bg);
+                domCache.bg = bg;
+            }
+
+            if (opaqueOnly) {
+                if (domCache.neutral !== false) { n.neutral.setAttribute('display', 'none'); domCache.neutral = false; }
+                if (domCache.stageShown !== false) { n.stage.setAttribute('display', 'none'); domCache.stageShown = false; }
+                setLayer(n.sky, 'sky', '');
+                return;
+            }
+
+            const useNeutral = Boolean(m.neutral && !unframed);
+            if (useNeutral) {
+                if (domCache.neutral !== true) { n.neutral.removeAttribute('display'); domCache.neutral = true; }
+                if (domCache.stageShown !== false) { n.stage.setAttribute('display', 'none'); domCache.stageShown = false; }
+                setLayer(n.sky, 'sky', '');
+                if (text !== domCache.neutralText) { n.neutralFolder.setAttribute('fill', text); domCache.neutralText = text; }
+                if (accent !== domCache.neutralAccent) { n.neutralEye.setAttribute('fill', accent); domCache.neutralAccent = accent; }
+                return;
+            }
+
+            if (domCache.neutral !== false) { n.neutral.setAttribute('display', 'none'); domCache.neutral = false; }
+            if (domCache.stageShown !== true) { n.stage.removeAttribute('display'); domCache.stageShown = true; }
+
+            const maskMode = unframed ? 'trail' : 'clip';
+            if (maskMode !== domCache.maskMode) {
+                if (unframed) {
+                    n.stage.removeAttribute('clip-path');
+                    n.stage.setAttribute('mask', `url(#${trailId})`);
+                } else {
+                    n.stage.removeAttribute('mask');
+                    n.stage.setAttribute('clip-path', `url(#${clipId})`);
+                }
+                domCache.maskMode = maskMode;
+            }
+
+            setLayer(n.sky, 'sky', serialize(m.sky));
+            setLayer(n.under, 'under', serialize(m.under));
+            setLayer(n.over, 'over', serialize(m.over));
+
+            const sh = m.shadow && m.shadow.opacity > 0.005 ? m.shadow : null;
+            if (!sh) {
+                if (domCache.shadowShown !== false) { n.shadow.setAttribute('display', 'none'); domCache.shadowShown = false; }
+            } else {
+                if (domCache.shadowShown !== true) { n.shadow.removeAttribute('display'); domCache.shadowShown = true; }
+                const cx = (sh.cx ?? 16).toFixed(2);
+                const cy = (sh.cy ?? 28.2).toFixed(2);
+                const rx = (sh.rx ?? 7.5).toFixed(2);
+                const ry = (sh.ry ?? 1.2).toFixed(2);
+                const op = Math.max(0, Math.min(1, sh.opacity)).toFixed(3);
+                const shKey = `${cx},${cy},${rx},${ry},${text},${op}`;
+                if (shKey !== domCache.shadow) {
+                    n.shadow.setAttribute('cx', cx);
+                    n.shadow.setAttribute('cy', cy);
+                    n.shadow.setAttribute('rx', rx);
+                    n.shadow.setAttribute('ry', ry);
+                    n.shadow.setAttribute('fill', text);
+                    n.shadow.setAttribute('opacity', op);
+                    domCache.shadow = shKey;
+                }
+            }
+
+            let bodyTr = m.body ? rig.bodyTransform(m.body) : '';
+            if (m.repl?.length) {
+                let tag = bodyTr ? `<g transform="${bodyTr}">` : '<g>';
+                for (const [from, to] of m.repl) tag = tag.replace(from, to);
+                bodyTr = /transform="([^"]*)"/.exec(tag)?.[1] || '';
+            }
+            if (bodyTr !== domCache.bodyTr) {
+                if (bodyTr) n.body.setAttribute('transform', bodyTr);
+                else n.body.removeAttribute('transform');
+                domCache.bodyTr = bodyTr;
+            }
+
+            const folderD = rig.folderPath(m.face || {});
+            const folderFill = unframed ? bg : 'none';
+            if (folderD !== domCache.folderD) { n.folder.setAttribute('d', folderD); domCache.folderD = folderD; }
+            if (text !== domCache.folderStroke) { n.folder.setAttribute('stroke', text); domCache.folderStroke = text; }
+            if (folderFill !== domCache.folderFill) { n.folder.setAttribute('fill', folderFill); domCache.folderFill = folderFill; }
+
+            const singleArch = m.eyes.length === 1 && m.eyes[0].arch && m.eyes[0].op >= 0.999;
+            if (singleArch) {
+                if (domCache.eyeSingle !== true) {
+                    n.eyePath.removeAttribute('display');
+                    n.eyeCustom.setAttribute('display', 'none');
+                    if (domCache.eyeCustom) { n.eyeCustom.innerHTML = ''; domCache.eyeCustom = ''; }
+                    domCache.eyeSingle = true;
+                }
+                const eyeD = rig.eyeArchPath(m.eyes[0].arch);
+                if (eyeD !== domCache.eyeD) { n.eyePath.setAttribute('d', eyeD); domCache.eyeD = eyeD; }
+                if (accent !== domCache.eyeStroke) { n.eyePath.setAttribute('stroke', accent); domCache.eyeStroke = accent; }
+            } else {
+                if (domCache.eyeSingle !== false) {
+                    n.eyePath.setAttribute('display', 'none');
+                    n.eyeCustom.removeAttribute('display');
+                    domCache.eyeSingle = false;
+                }
+                const custom = m.eyes.map(e => wrapOp(
+                    e.arch
+                        ? `<path fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round" d="${rig.eyeArchPath(e.arch)}"/>`
+                        : e.markup,
+                    Math.min(1, e.op),
+                )).join('');
+                if (custom !== domCache.eyeCustom) {
+                    n.eyeCustom.innerHTML = custom;
+                    domCache.eyeCustom = custom;
+                }
+            }
+        }
+
+        return { apply };
+    }
+
+    return { create };
+});

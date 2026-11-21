@@ -325,11 +325,9 @@ test('setup schedule step saves through Setup before the scheduler starts', asyn
     assert.equal(app.setupFlowStep, 4);
     assert.equal(app.scheduleHasChanges(), false);
 
-    // Setup has five steps.
+    // Setup has four steps.
     app.goToSetupStep(5);
-    assert.equal(app.setupFlowStep, 5);
-    app.goToSetupStep(6);
-    assert.equal(app.setupFlowStep, 5);
+    assert.equal(app.setupFlowStep, 4);
 });
 
 test('setup replay source connects, toggles placeholder media, and disconnects', async () => {
@@ -516,6 +514,9 @@ test('setup uses a dedicated responsive X-style modal shell', () => {
     assert.match(settingsMarkup, /@click="rerunSetup\(\)"/);
     assert.match(setupMarkup, /x-show="showSetupModal"/);
     assert.match(setupMarkup, /class="setup-desktop-required" role="note"/);
+    assert.match(setupMarkup, /class="setup-desktop-required-nook"[\s\S]*?x-init="nookSetupMountDesktop\(\$el, showSetupModal\)"/);
+    assert.match(setupMarkup, /x-show="setupStepsVisible && setupFlowStep === 1"\s*:class="setupDirection === 'back' \? 'slide-back' : 'slide-forward'"\s*x-transition:enter="setup-flow-enter"/);
+    assert.doesNotMatch(setupMarkup, /class="setup-desktop-required-icon"/);
     assert.match(setupMarkup, /@click="clearSetupArchive\(\)"/);
     assert.match(setupMarkup, /@click="goToSetupStep\(setupFlowStep - 1\)"/);
     assert.match(setupMarkup, /class="setup-modal-footer"/);
@@ -706,6 +707,42 @@ test('failed setup completion neither reloads nor queues the explanation', async
     assert.equal(context.sessionStorage.getItem('tweetnook.setup-completion'), null);
 });
 
+test('transient setup poll errors clear on recovery without wiping finish errors or misaligning Nook', async () => {
+    const context = browserContext();
+    let mode = 'offline';
+    const status = {
+        required: false,
+        completed: true,
+        web: { password_configured: true },
+        auth: { configured: true, verified: true, values: { auth_token: '', ct0: '', user_id: '' } },
+        archive: { ready: true },
+    };
+    context.fetch = async () => {
+        if (mode === 'offline') throw new TypeError('Failed to fetch');
+        if (mode === 'http') return { ok: false, status: 500, json: async () => ({}) };
+        return { ok: true, json: async () => status };
+    };
+    const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
+    app.archiveResourcesLoaded = true;
+    await app.fetchSetup();
+    assert.equal(app.setupError, 'Failed to fetch');
+    mode = 'ok';
+    await app.fetchSetup();
+    assert.equal(app.setupError, '', 'network failure should clear once polling succeeds');
+    mode = 'http';
+    await app.fetchSetup();
+    assert.equal(app.setupError, 'Could not load setup');
+    mode = 'ok';
+    await app.fetchSetup();
+    assert.equal(app.setupError, '', 'HTTP failure should clear once polling succeeds');
+    app.setupError = 'Cannot finish';
+    await app.fetchSetup();
+    assert.equal(app.setupError, 'Cannot finish', 'successful poll must not clear an unrelated error');
+    const html = pageHtml();
+    assert.ok(html.indexOf('class="setup-flow-error"') < html.indexOf('class="setup-modal-content'),
+        'setup-flow-error must sit outside .setup-modal-inner so it cannot shift titles away from .setup-nook');
+});
+
 test('setup still shows completion before reloading when browser storage is disabled', async () => {
     const context = browserContext();
     context.sessionStorage.setItem = () => { throw new Error('Storage disabled'); };
@@ -855,6 +892,138 @@ test('enrichment status waits for setup and tolerates the archive attachment rac
     assert.equal(calls, 1);
     assert.equal(errors, 0);
     assert.equal(app.archiveEnrichmentRefreshing, false);
+});
+
+test('Nook player frameMix and idle tracking drive single-bundle or fallback loading', async () => {
+    const context = browserContext();
+    const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
+        context,
+        ['nook/rig.js', 'nook/player.js', 'nook/anims/shy-wave-simple.js', 'nook/anims/setup-desktop.js', 'nook/anims/working-turbo.js', 'nook/anims/sad-lonely.js'],
+        '({ NookRig, NookPlayer, NOOK_ANIMS })',
+    );
+    const player = NookPlayer.create({ rig: NookRig, anims: NOOK_ANIMS });
+    assert.equal(player.isIdle(), true);
+    assert.equal(player.frameMix(0).neutral, true);
+
+    player.play('shy-wave-simple', { now: 0, from: 'start', blend: 0 });
+    assert.equal(player.isIdle(), false);
+    assert.ok(player.remainingMs(100) > 0);
+    const midMix = player.frameMix(300, player.colors);
+    assert.equal(NookPlayer.renderMix(midMix, player.colors, NookRig), player.frame(300, player.colors));
+    player.frameMix(NOOK_ANIMS['shy-wave-simple'].duration + 10);
+    assert.equal(player.isIdle(), true);
+    assert.equal(player.remainingMs(NOOK_ANIMS['shy-wave-simple'].duration + 10), 0);
+
+    const desktopAnim = NOOK_ANIMS['setup-desktop'];
+    const desktopNeutral = NookRig.composeSvg({ colors: player.colors, clipId: 'c-setup-desktop' });
+    assert.equal(desktopAnim.render(0, player.colors, NookRig), desktopNeutral);
+    assert.equal(desktopAnim.render(desktopAnim.duration, player.colors, NookRig), desktopNeutral);
+    assert.equal(desktopAnim.render(660, player.colors, NookRig), desktopAnim.render(4260, player.colors, NookRig));
+
+    player.play('sad-lonely', { now: 0, from: 'start', blend: 0 });
+    const sadMix = player.frameMix(950, player.colors);
+    assert.ok(sadMix.repl.length > 0);
+
+    player.play('working-turbo', { now: 0, loop: true, from: 'start', blend: 0 });
+    player.frameMix(10000);
+    assert.equal(player.isIdle(), false);
+    assert.equal(player.remainingMs(10000), 0);
+
+    const testLoad = async metaContent => {
+        const ctx = browserContext();
+        const appended = [];
+        const baseQuerySelector = ctx.document.querySelector.bind(ctx.document);
+        ctx.document.querySelector = selector => (
+            selector === 'meta[name="nook-bundle"]' && metaContent ? { content: metaContent } : baseQuerySelector(selector)
+        );
+        ctx.document.head.appendChild = node => {
+            appended.push(node.src);
+            node.onload();
+        };
+        const { nookSetupLoadScripts } = loadScripts(ctx, ['features/setup-nook.js'], '({ nookSetupLoadScripts })');
+        await nookSetupLoadScripts();
+        return appended;
+    };
+    assert.deepEqual(await testLoad('/static/js/nook.min.js?v=0123456789abcdef'), ['/static/js/nook.min.js?v=0123456789abcdef']);
+    const fallback = await testLoad(null);
+    assert.equal(fallback.length, 37);
+    assert.deepEqual(fallback.slice(0, 3), ['/static/js/nook/rig.js', '/static/js/nook/player.js', '/static/js/nook/svg.js']);
+});
+
+test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile setup plays setup-desktop', async () => {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    app.setupData = { completed: false, required: true, web: { password_configured: false }, auth: { verified: false, values: {} }, archive: {} };
+    app.setupForced = true;
+    app.setupFlowStep = 1;
+    assert.equal(app.setupWelcomeVisible, true);
+    assert.equal(app.setupStepsVisible, false);
+    app.setupWelcomeDismissed = true;
+    assert.equal(app.setupWelcomeVisible, false);
+    assert.equal(app.setupStepsVisible, true);
+
+    const makeNookContext = mobileMatches => {
+        const ctx = browserContext();
+        const listeners = {};
+        const makeSvg = () => ({
+            attributes: {},
+            parentElement: { classList: { toggle() {}, remove() {}, add() {} } },
+            ownerDocument: null,
+            setAttribute(k, v) { this.attributes[k] = v; },
+            removeAttribute(k) { delete this.attributes[k]; },
+            replaceChildren(...children) { this.children = children; },
+        });
+        const svgNode = tag => ({
+            tag,
+            attributes: {},
+            children: [],
+            setAttribute(k, v) { this.attributes[k] = v; },
+            removeAttribute(k) { delete this.attributes[k]; },
+            appendChild(c) { this.children.push(c); return c; },
+            append(...cs) { this.children.push(...cs); },
+            set innerHTML(v) { this._html = v; },
+        });
+        ctx.performance = { now: () => 100 };
+        ctx.getComputedStyle = () => ({ getPropertyValue: name => ({ '--dialog-bg': '#000', '--text-primary': '#fff', '--accent-color': '#1d9bf0' }[name] || '') });
+        ctx.window.matchMedia = query => ({
+            matches: query === '(max-width: 767px)' ? mobileMatches : false,
+            addEventListener(type, fn) { (listeners[query] ||= []).push(fn); },
+        });
+        ctx.document.createElementNS = (_, tag) => svgNode(tag);
+        ctx.document.head.appendChild = node => node.onload();
+        const loaded = loadScripts(
+            ctx,
+            ['nook/rig.js', 'nook/player.js', 'nook/svg.js', 'nook/anims/idle-snappy-blink.js', 'nook/anims/shy-wave-simple.js', 'nook/anims/setup-desktop.js', 'features/setup-nook.js'],
+            '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
+        );
+        Object.assign(ctx.window, {
+            NookRig: loaded.NookRig,
+            NookPlayer: loaded.NookPlayer,
+            NookSvg: loaded.NookSvg,
+            NOOK_ANIMS: loaded.NOOK_ANIMS,
+        });
+        const mainSvg = makeSvg();
+        const desktopSvg = makeSvg();
+        mainSvg.ownerDocument = desktopSvg.ownerDocument = ctx.document;
+        return { ...loaded, mainSvg, desktopSvg };
+    };
+
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+
+    const desktopView = makeNookContext(false);
+    desktopView.nookSetupMountDesktop(desktopView.desktopSvg, false);
+    desktopView.nookSetupMount(desktopView.mainSvg, true);
+    desktopView.nookSetupCue('open');
+    await flush();
+    assert.equal(desktopView.nookSetup.describe(), 'shy-wave-simple');
+
+    const mobileView = makeNookContext(true);
+    mobileView.nookSetupMountDesktop(mobileView.desktopSvg, true);
+    mobileView.nookSetupCue('open');
+    await flush();
+    assert.equal(mobileView.nookSetup.describe(), 'setup-desktop (loop)');
+    assert.equal(mobileView.desktopSvg.attributes.viewBox, '0 -14 32 46');
 });
 
 run();

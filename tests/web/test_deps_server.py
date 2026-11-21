@@ -481,8 +481,11 @@ def test_document_versions_assets_and_revalidates_with_etag() -> None:
     with TestClient(server.app) as client:
         root = client.get("/")
         version = re.search(r'src="/static/js/bundle\.min\.js\?v=([0-9a-f]{16})"', root.text)
+        nook_version = re.search(r'content="/static/js/nook\.min\.js\?v=([0-9a-f]{16})"', root.text)
         assert version is not None
+        assert nook_version is not None
         current = client.get(f"/static/js/bundle.min.js?v={version.group(1)}")
+        nook_current = client.get(f"/static/js/nook.min.js?v={nook_version.group(1)}")
         unversioned = client.get("/static/js/bundle.min.js")
         stale = client.get("/static/js/bundle.min.js?v=0000000000000000")
         revalidated = client.get("/", headers={"If-None-Match": root.headers["etag"]})
@@ -490,6 +493,8 @@ def test_document_versions_assets_and_revalidates_with_etag() -> None:
     assert root.headers["cache-control"] == "no-cache"
     assert 'href="/static/css/bundle.min.css?v=' in root.text
     assert current.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert nook_current.status_code == 200
+    assert nook_current.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert unversioned.headers["cache-control"] == "no-cache"
     assert stale.headers["cache-control"] == "no-cache"
     assert current.content == unversioned.content

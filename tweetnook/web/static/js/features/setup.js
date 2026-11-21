@@ -20,6 +20,7 @@ function setupMethods() {
         setupDirection: 'forward',
         setupFinishing: false,
         setupError: '',
+        setupPollError: '',
         setupPolling: false,
 
         setupAuth: null,
@@ -116,8 +117,9 @@ function setupMethods() {
                 const response = await fetch('/api/setup');
                 if (!response.ok) throw new Error(SETUP_LOAD_ERROR);
                 const data = await response.json();
-                // A transient polling failure should not outlive the next successful poll.
-                if (this.setupError === SETUP_LOAD_ERROR) this.setupError = '';
+                // A transient polling failure (HTTP or network error) should not outlive the next successful poll.
+                if (this.setupPollError && this.setupError === this.setupPollError) this.setupError = '';
+                this.setupPollError = '';
                 // Polling every few seconds; keep unchanged parts so their bindings stay put.
                 this.setupData = this.setupData ? reconcileActivityValue(this.setupData, data) : data;
                 if (!this.setupAuth) this.setupAuth = JSON.parse(JSON.stringify(data.auth.values));
@@ -145,7 +147,9 @@ function setupMethods() {
                     await this.loadArchiveResources();
                 }
             } catch (error) {
-                this.setupError = error.message;
+                const message = error.message || SETUP_LOAD_ERROR;
+                this.setupPollError = message;
+                this.setupError = message;
             } finally {
                 this.setupPolling = false;
             }
