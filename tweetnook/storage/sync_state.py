@@ -175,6 +175,21 @@ class SyncStateMixin(RecordsMixin):
                 imported.update(archive_like_ids(items))
         return frozenset(imported & self.get_collection_tweet_ids("like"))
 
+    def first_archived_at(self) -> str | None:
+        """When this archive first saved anything: its first X capture or archive import.
+
+        Stands in for the Setup completion time on installs that finished Setup before it
+        was recorded.
+        """
+
+        row = self.conn.execute(
+            "SELECT min(at) FROM ("
+            "SELECT min(captured_at) AS at FROM archive WHERE record_type = ? "
+            "UNION ALL SELECT min(import_started_at) FROM archive WHERE record_type = ?)",
+            (RecordType.RAW_CAPTURE, RecordType.IMPORT_MANIFEST),
+        ).fetchone()
+        return row[0] if row else None
+
     def has_completed_archive_import(self) -> bool:
         """Return whether at least one official archive import completed successfully."""
 

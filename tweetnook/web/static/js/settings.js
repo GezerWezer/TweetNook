@@ -10,7 +10,7 @@ function nookSettingsRestoreFocus() {
 function nookSettingsTitle(key) {
   return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
     'automated-tagging':'Automated tagging',notifications:'Notifications',
-    setup:'Setup',config:'Configuration',logs:'Logs'}[key] || 'Settings';
+    setup:'Setup',config:'Configuration',logs:'Logs',about:'About'}[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
   if (app.nookSettingsDetail || window.matchMedia('(min-width:800px)').matches)
@@ -28,6 +28,7 @@ function nookSettingsNavigate(app, key) {
   if (key === 'notifications') app.fetchNotices();
   if (key === 'config') app.fetchConfig();
   if (key === 'logs') app.fetchActivityRuns();
+  if (key === 'about') app.fetchAbout();
   app.$nextTick(() => {
     document.querySelectorAll('.nook-setting-body').forEach(body => { body.scrollTop = 0; });
     if (window.matchMedia('(max-width:799px)').matches) app.$refs.nookSettingsHeading?.focus();
@@ -47,7 +48,7 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','automated-tagging','notifications','config','logs','setup'].includes(requested))
+  if (['appearance','schedule','tags','automated-tagging','notifications','config','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
 }
 function nookSettingsTrap(event, shell) {

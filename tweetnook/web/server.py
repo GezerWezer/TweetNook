@@ -43,6 +43,7 @@ from tweetnook.web.deps import (
 from tweetnook.web.notices import NoticeStore
 from tweetnook.web.page import assemble_page, bundle_assets
 from tweetnook.web.processes import forget_web_process, record_web_process
+from tweetnook.web.routes.about import router as about_router
 from tweetnook.web.routes.activity import router as activity_router
 from tweetnook.web.routes.automated_tagging import router as automated_tagging_router
 from tweetnook.web.routes.avatars import router as avatars_router
@@ -283,6 +284,7 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/"))
+        or path == "/api/about"
         or path == "/api/setup"
         or path.startswith("/api/setup/")
         or path == "/api/notices"
@@ -329,6 +331,7 @@ app.include_router(setup_router)
 app.include_router(notices_router)
 app.include_router(dev_replay_router)
 app.include_router(fonts_router)
+app.include_router(about_router)
 
 app.include_router(automated_tagging_router)
 

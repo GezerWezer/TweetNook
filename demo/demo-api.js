@@ -805,6 +805,15 @@
                 return jsonResponse({values: clone(runtime.config.values), explicit: clone(runtime.config.explicit)});
             }
 
+            // The demo has no server: About shows the release the page was built from and the
+            // sample archive's first sync as its archiving date.
+            if (path.endsWith('/api/about') && method === 'GET') {
+                const synced = currentTweets().map(tweet => tweet.synced_at).filter(Boolean).sort();
+                return jsonResponse({
+                    version: String(window.TWEETNOOK_DEMO_VERSION || 'demo'),
+                    archiving_since: synced[0] || null,
+                });
+            }
             if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
             if (path.endsWith('/api/notices/dismiss-all') && method === 'POST') {
                 const unread = runtime.notices.filter(item => !item.dismissed);

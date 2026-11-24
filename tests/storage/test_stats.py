@@ -443,3 +443,32 @@ def test_archive_stats_parses_each_date_once_and_only_when_requested(paths, monk
         assert calls == []
     finally:
         store.close()
+
+
+def test_first_archived_at_is_the_earlier_of_the_first_capture_and_first_import(paths) -> None:
+    store = open_archive_store(paths, create=True)
+    assert store.first_archived_at() is None
+
+    store.append_raw_capture("Likes", None, None, 200, {"data": {}})
+    store.append_raw_capture("Likes", "cursor", None, 200, {"data": {}})
+    captures = [
+        row[0]
+        for row in store.conn.execute(
+            "SELECT row_key FROM archive WHERE record_type = 'raw_capture'"
+        )
+    ]
+    for row_key, at in zip(
+        captures, ["2026-02-10T09:00:00+00:00", "2026-02-03T09:00:00+00:00"], strict=True
+    ):
+        store.conn.execute("UPDATE archive SET captured_at = ? WHERE row_key = ?", (at, row_key))
+    store.conn.commit()
+    assert store.first_archived_at() == "2026-02-03T09:00:00+00:00"
+
+    # An official-archive import that started before the first sync comes first.
+    store.set_import_manifest(
+        "digest",
+        archive_generation_date=None,
+        status="completed",
+        import_started_at="2026-01-20T08:00:00+00:00",
+    )
+    assert store.first_archived_at() == "2026-01-20T08:00:00+00:00"

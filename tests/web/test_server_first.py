@@ -121,6 +121,7 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
             assert detail.content == root.content
             assert "text/html" in detail.headers["content-type"]
         assert client.get("/api/activity/status").status_code == 200
+        assert client.get("/api/about").status_code == 200
         assert client.get("/api/tweets").json()["detail"]["code"] == "setup_required"
         assert client.get("/post/not-a-number").json()["detail"]["code"] == "setup_required"
         assert client.post("/api/setup/complete", json={"skip_auth": True}).status_code == 409
@@ -458,6 +459,22 @@ def test_replay_import_waits_for_both_cookies_then_starts_first_sync(coordinator
     assert jobs.calls[-1]["cli_args"] == ["import", "enrich"]
     coord.reconcile()
     assert len(jobs.calls) == 2
+
+
+def test_completing_setup_records_when_it_first_finished(coordinator, monkeypatch):
+    coord, _, store = coordinator
+    server_state["store"] = store
+    times = iter(["2026-03-01T12:00:00+00:00", "2026-04-01T12:00:00+00:00"])
+    monkeypatch.setattr("tweetnook.web.setup_coordinator.utc_now", lambda: next(times))
+
+    coord.complete_walkthrough(skip_auth=True)
+    assert coord.state.completed_at == "2026-03-01T12:00:00+00:00"
+    saved = json.loads(coord.paths.setup_state_file.read_text())
+    assert saved["completed_at"] == "2026-03-01T12:00:00+00:00"
+
+    # Finishing the walkthrough again keeps the first completion time.
+    coord.complete_walkthrough(skip_auth=True)
+    assert coord.state.completed_at == "2026-03-01T12:00:00+00:00"
 
 
 def test_restart_completed_import_waits_for_verified_auth(coordinator):

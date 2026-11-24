@@ -426,6 +426,7 @@ function tweetApp() {
         activityMethods(),
         profileCardMethods(),
         appearanceMethods(),
+        aboutMethods(),
         lightboxMethods(),
         threadMethods(),
         threadReplyMethods(),

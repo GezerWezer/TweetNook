@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from tweetnook.core.exceptions import ARCHIVE_UPGRADE_NOTICE, ArchiveUpgradeError
 from tweetnook.core.fileio import atomic_write_json
+from tweetnook.core.utils import utc_now
 from tweetnook.jobs.activity_history import latest_finished_snapshot, new_run_id, read_run
 from tweetnook.jobs.catalog import JOBS_BY_KEY, command_title
 from tweetnook.jobs.context import archive_job
@@ -25,6 +26,9 @@ logger = logging.getLogger(__name__)
 class SetupState(BaseModel):
     version: Literal[1] = 1
     completed: bool = False
+    # When the walkthrough finished; installs that finished Setup before this was recorded
+    # have none.
+    completed_at: str | None = None
     initialization_mode: Literal["import", "migration", "empty"] | None = None
     archive_init_run_id: str | None = None
     initialization_result: Literal["complete", "failed", "interrupted"] | None = None
@@ -459,7 +463,11 @@ class SetupCoordinator:
                     raise ValueError("Choose an archive initialization option first.")
                 if not self.state.auth_verified and not skip_auth:
                     raise ValueError("Connect Twitter/X or explicitly continue without connecting.")
-            self._commit(auth_skipped=skip_auth and not self.state.auth_verified, completed=True)
+            self._commit(
+                auth_skipped=skip_auth and not self.state.auth_verified,
+                completed=True,
+                completed_at=self.state.completed_at or utc_now(),
+            )
 
     def pending_jobs(self):
         """Job keys Setup will start on its own, in order, for the Web jobs list."""

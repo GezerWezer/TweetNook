@@ -624,7 +624,7 @@ test('settings for later menus are requested after the first feed page', async (
 test('Settings tabs use the requested order and Appearance is the default', () => {
     const html = pageHtml();
     const js = readScripts(pageScripts());
-    const keys = ['appearance', 'schedule', 'tags', 'automated-tagging', 'notifications', 'config', 'logs', 'setup'];
+    const keys = ['appearance', 'schedule', 'tags', 'automated-tagging', 'notifications', 'config', 'logs', 'setup', 'about'];
     const positions = keys.map(key => html.indexOf(`id="nook-nav-${key}"`));
     assert.ok(positions.every(index => index >= 0));
     assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
@@ -805,6 +805,105 @@ test('all media layout preferences restore after initialization, with a safe def
         app.initApp();
         assert.equal(app.mediaGallery, ['grid', 'carousel', 'date'].includes(saved) ? saved : 'date');
     }
+});
+
+test('About loads the version once and reports a failed request', async () => {
+    const html = pageHtml();
+    assert.match(html, /x-show="settingsTab === 'about'"/);
+    assert.match(html, /aboutData\.version/);
+    assert.doesNotMatch(html, /Copy details/);
+    assert.doesNotMatch(html, /rrika/);
+
+    const context = browserContext();
+    const requests = [];
+    let reply = { ok: false, status: 500, json: async () => ({}) };
+    context.fetch = async url => { requests.push(url); return reply; };
+    const { aboutMethods, nookAboutSince } = loadScripts(context, ['features/about.js'], '({aboutMethods, nookAboutSince})');
+    const about = aboutMethods();
+
+    await about.fetchAbout();
+    assert.equal(about.aboutError, true);
+    assert.equal(about.aboutData, null);
+
+    reply = { ok: true, json: async () => ({ version: '1.5.0', python: '3.12.13' }) };
+    await about.fetchAbout();
+    await about.fetchAbout();
+    assert.equal(about.aboutError, false);
+    assert.equal(about.aboutData.version, '1.5.0');
+    assert.deepEqual(requests.filter(url => url === '/api/about'), ['/api/about', '/api/about']);
+
+    // The archive counts load until a snapshot arrives, then stay.
+    reply = { ok: true, json: async () => ({ summary: { unique_posts: 3, oldest_post: 'Mar 05, 2009' } }) };
+    await about.fetchAboutSummary();
+    assert.equal(about.aboutSummary.unique_posts, 3);
+    about.aboutCollage = '<div></div>';
+    requests.length = 0;
+    await about.fetchAbout();
+    assert.deepEqual(requests, []);
+
+    // The banner asks for random tweets from every collection and lays them out as one
+    // strip; three cards make a single column holding every card, in order.
+    context.nookAboutDecorativeCard = markup => markup;
+    reply = { ok: true, json: async () => ({ tweets: [{ tweet_id: 'a' }, { tweet_id: 'b' }, { tweet_id: 'c' }] }) };
+    about.renderFeedCard = tweet => `[${tweet.tweet_id}]`;
+    about.aboutCollage = '';
+    requests.length = 0;
+    await about.fetchAboutCollage();
+    assert.match(requests[0], /^\/api\/tweets\?collection=all&sort=random&random_seed=\d+&limit=30$/);
+    assert.equal(about.aboutCollage.split('<div class="nook-about-strip">').length - 1, 1);
+    assert.equal(about.aboutCollage.split('<div class="nook-about-column"').length - 1, 1);
+    assert.deepEqual([...about.aboutCollage.matchAll(/\[(\w)\]/g)].map(match => match[1]), ['a', 'b', 'c']);
+
+    // Cards are dealt round-robin into ceil(n / 3) columns. Column widths come from random():
+    // 3 + floor(r * 3) units of 92px plus 8px gaps, scaled from the 560px card.
+    // r = 0 → 3 units (292px, 292/560); r = 0.99 → 5 units (492px, 492/560).
+    const { nookAboutStrip } = loadScripts(browserContext(), ['features/about.js'], '({nookAboutStrip})');
+    const narrow = nookAboutStrip(['p', 'q', 'r', 's'], () => 0);
+    const columns = narrow.split('<div class="nook-about-column"').slice(1);
+    assert.equal(columns.length, 2);
+    assert.match(columns[0], /^ style="width:292px;--about-scale:0\.5214">/);
+    assert.deepEqual(columns.map(column => [...column.matchAll(/tile-card">(\w)</g)].map(match => match[1])), [['p', 'r'], ['q', 's']]);
+    assert.match(nookAboutStrip(['x'], () => 0.99), /width:492px;--about-scale:0\.8786/);
+
+    // A short column is topped up with copies of the pool's cards until its tiles reach the
+    // strip's height, and both strips get the same copies so the loop stays seamless. Here a
+    // 100px strip has one 30px tile; copies of the 20px and then the 30px tile follow, with
+    // 8px gaps: 38 + 28 + 38 = 104 ≥ 100.
+    const tile = (name, offsetHeight) => ({ name, offsetHeight, cloneNode: () => tile(name, offsetHeight) });
+    const column = () => {
+        const children = [];
+        return { children, get lastElementChild() { return children.at(-1); }, appendChild: child => children.push(child) };
+    };
+    const strip = () => {
+        const only = column();
+        only.appendChild(tile('one', 30));
+        return { clientHeight: 100, children: [only], querySelectorAll: () => [tile('one', 30), tile('two', 20)] };
+    };
+    const track = { children: [strip(), strip()] };
+    about.aboutTopUpStrips(track);
+    for (const copy of track.children) {
+        assert.deepEqual(copy.children[0].children.map(child => child.name), ['one', 'two', 'one']);
+    }
+
+    // No archive (Setup unfinished) leaves the plain cover.
+    reply = { ok: false, status: 409, json: async () => ({}) };
+    about.aboutCollage = '';
+    await about.fetchAboutCollage();
+    assert.equal(about.aboutCollage, '');
+
+    // The month and year are read in UTC, so a late-evening timestamp keeps its UTC month.
+    assert.equal(nookAboutSince('2026-03-05T12:00:00+00:00'), 'March 2026');
+    assert.equal(nookAboutSince('2015-12-31T23:59:59.123456+00:00'), 'December 2015');
+    assert.equal(nookAboutSince('not a date'), '');
+    assert.equal(nookAboutSince(null), '');
+    assert.match(html, /nookAboutSince\(aboutData\?\.archiving_since\)/);
+
+    const { nookSettingsNavigate } = loadScripts(context, ['settings.js'], '({nookSettingsNavigate})');
+    let fetched = 0;
+    const app = { fetchAbout: () => { fetched += 1; }, $nextTick: () => {} };
+    nookSettingsNavigate(app, 'about');
+    assert.equal(app.settingsTab, 'about');
+    assert.equal(fetched, 1);
 });
 
 run();
