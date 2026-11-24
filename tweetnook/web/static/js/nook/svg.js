@@ -20,6 +20,10 @@
         rig = typeof globalThis !== 'undefined' ? globalThis.NookRig : null,
         sky = 14,
         trail = { behind: 48, ahead: 14 },
+        // Units past the tile's sides that a framed Nook may draw into. A host with no visible
+        // tile (the jobs panel) widens the clip to the whole viewBox, so a hop or a lean isn't
+        // cut at an edge nobody can see; the default keeps the tile's rounded clip.
+        side = null,
         idPrefix = 'nook-setup',
         onUnframed = null,
     } = {}) {
@@ -29,6 +33,9 @@
         const trailId = `${idPrefix}-trail`;
         let nodes = null;
         let domCache = null;
+        // How far above the tile and past its sides a widened clip reaches (see setClip).
+        let clipTop = sky;
+        let clipSide = side;
 
         function ensureSvgDom() {
             if (!svgEl || nodes) return nodes;
@@ -40,7 +47,10 @@
             const at = frameX => ((frameX - x) / w).toFixed(3);
             const defs = svgNode(doc, 'defs');
             const clip = svgNode(doc, 'clipPath', { id: clipId });
-            clip.appendChild(svgNode(doc, 'rect', { width: '32', height: '32', rx: '7.5' }));
+            const clipRect = svgNode(doc, 'rect', side == null
+                ? { width: '32', height: '32', rx: '7.5' }
+                : { x: String(-clipSide), y: String(-clipTop), width: String(32 + 2 * clipSide), height: String(32 + clipTop) });
+            clip.appendChild(clipRect);
             const grad = svgNode(doc, 'linearGradient', {
                 id: fadeId,
                 gradientUnits: 'userSpaceOnUse',
@@ -96,7 +106,7 @@
             svgEl.replaceChildren(defs, bg, skyLayer, stage, neutral, opaque);
             nodes = {
                 bg, sky: skyLayer, stage, shadow, under, body, folder, eyePath, eyeCustom,
-                over, neutral, neutralFolder, neutralEye, opaque,
+                over, neutral, neutralFolder, neutralEye, opaque, clipRect,
             };
             domCache = {
                 unframed: null,
@@ -143,7 +153,7 @@
                 const { behind, ahead } = trail;
                 svgEl.setAttribute('viewBox', unframed
                     ? `${-behind} ${-sky} ${32 + behind + ahead} ${32 + sky}`
-                    : `0 -${sky} 32 ${32 + sky}`);
+                    : `${-(side || 0)} -${sky} ${32 + 2 * (side || 0)} ${32 + sky}`);
                 onUnframed?.(unframed);
                 domCache.unframed = unframed;
             }
@@ -272,7 +282,26 @@
             }
         }
 
-        return { apply };
+        // A widened clip (side) reaches into the sky and past the sides by default. Some clips rely
+        // on the tile's edges instead, and the host clips there while they play: a companion tile
+        // drawn above the frame owns everything past y = 0, where Nook's paired clips cut their
+        // half of a crossing prop (a thread, a spool), so setClip({ top: 0 }); an animation that
+        // leaves the tile on purpose has to vanish at its side, so setClip({ side: 0 }).
+        function setClip({ top = sky, side: sideRoom = side } = {}) {
+            if (side == null || (top === clipTop && sideRoom === clipSide)) return;
+            clipTop = top;
+            clipSide = sideRoom;
+            if (nodes) setClipRect();
+        }
+
+        function setClipRect() {
+            nodes.clipRect.setAttribute('x', String(-clipSide));
+            nodes.clipRect.setAttribute('y', String(-clipTop));
+            nodes.clipRect.setAttribute('width', String(32 + 2 * clipSide));
+            nodes.clipRect.setAttribute('height', String(32 + clipTop));
+        }
+
+        return { apply, setClip };
     }
 
     return { create };

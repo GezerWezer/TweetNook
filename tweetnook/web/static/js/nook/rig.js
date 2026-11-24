@@ -40,6 +40,10 @@
             ox: 12, oy: 12, span: 20,
             d: 'M6.5 2A3.5 3.5 0 0 0 3 5.5v13A3.5 3.5 0 0 0 6.5 22h11a3.5 3.5 0 0 0 3.5-3.5v-13A3.5 3.5 0 0 0 17.5 2zM16 14H8v-2h8zm0-4H8V8h8z',
         },
+        replyFill: {
+            ox: 12, oy: 11.4, span: 20.5,
+            d: 'M14.12 2a8.13 8.13 0 0 1 3.93 15.24L10 21.7V18h-.07a8 8 0 1 1-.18-16z',
+        },
         search: {
             ox: 11.8, oy: 11.8, span: 21,
             d: 'M10.75 1.5a9.25 9.25 0 0 1 7.36 14.85l4.27 4.27-1.76 1.76-4.27-4.27a9.25 9.25 0 1 1-5.6-16.61m0 2.5a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5',
@@ -122,6 +126,30 @@
             ox: 12, oy: 12, span: 23,
             d: 'M18.5 3A3.5 3.5 0 0 1 22 6.5v9h1.5v2A3.5 3.5 0 0 1 20 21H4a3.5 3.5 0 0 1-3.5-3.5v-2H2v-9A3.5 3.5 0 0 1 5.5 3zm-16 14.5c0 .83.67 1.5 1.5 1.5h16c.83 0 1.5-.67 1.5-1.5h-6.26l-1 .5H9.76l-1-.5zM5.5 5C4.67 5 4 5.67 4 6.5v9h5.24l1 .5h3.52l1-.5H20v-9c0-.83-.67-1.5-1.5-1.5z',
             backingD: 'M18.5 3A3.5 3.5 0 0 1 22 6.5v9h1.5v2A3.5 3.5 0 0 1 20 21H4a3.5 3.5 0 0 1-3.5-3.5v-2H2v-9A3.5 3.5 0 0 1 5.5 3z',
+        },
+        articles: {
+            ox: 13.0, oy: 12.5, span: 21,
+            d: 'M18.93 12.69a2.39 2.39 0 1 1 3.38 3.38l-5.57 5.57a4 4 0 0 1-2.46 1.15L12 23l.2-2.28a4 4 0 0 1 1.16-2.46zM15.5 2q1.02-.01 1.72.04c.48.04.94.12 1.37.34.66.34 1.2.87 1.53 1.53.22.43.3.89.34 1.37q.05.7.04 1.72v3a4.4 4.4 0 0 0-2.98 1.28l-5.57 5.56a6 6 0 0 0-1.74 3.7L10.08 22H8.5q-1.03.01-1.72-.04a4 4 0 0 1-1.37-.34 3.5 3.5 0 0 1-1.53-1.53 4 4 0 0 1-.34-1.37q-.05-.7-.04-1.72V7q-.01-1.03.04-1.72c.04-.48.12-.94.34-1.37a3.5 3.5 0 0 1 1.53-1.53c.43-.22.89-.3 1.37-.34q.7-.05 1.72-.04zM8 12h5v-2H8zm0-4h8V6H8z',
+        },
+        newsCard: {
+            ox: 12, oy: 12, span: 20,
+            d: 'M10 11H8V9h2zM17 3q1.02-.01 1.72.04c.48.04.94.12 1.37.34.66.34 1.2.87 1.53 1.53.22.43.3.89.34 1.37q.05.7.04 1.72v8q.01 1.02-.04 1.72a4 4 0 0 1-.34 1.37 3.5 3.5 0 0 1-1.53 1.53c-.43.22-.89.3-1.37.34q-.7.05-1.72.04H7q-1.03.01-1.72-.04a4 4 0 0 1-1.37-.34 3.5 3.5 0 0 1-1.53-1.53 4 4 0 0 1-.34-1.37Q1.99 17.02 2 16V8q-.01-1.03.04-1.72c.04-.48.12-.94.34-1.37a3.5 3.5 0 0 1 1.53-1.53c.43-.22.89-.3 1.37-.34Q5.98 2.99 7 3zM6 15v2h12v-2zm0-2h6V7H6zm8 0h4v-2h-4zm0-4h4V7h-4z',
+        },
+        cardsFill: {
+            ox: 12, oy: 11.75, span: 20,
+            d: 'M18.5 6A3.5 3.5 0 0 1 22 9.5v8a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17.5v-8A3.5 3.5 0 0 1 5.5 6zM7 16h4v-1.8H7zm6-5v5h4v-5zm-6 1.8h4V11H7zM17 2.5a2 2 0 0 1 2 2H5c0-1.1.9-2 2-2z',
+        },
+        link: {
+            ox: 12, oy: 12, span: 22,
+            d: 'M1 12a7 7 0 0 1 7-7h2v2H8a5 5 0 1 0 0 10h2v2H8a7 7 0 0 1-7-7m20 0a5 5 0 0 0-5-5h-2V5h2a7 7 0 1 1 0 14h-2v-2h2a5 5 0 0 0 5-5m-4-1v2H7v-2z',
+        },
+        linkTilt: {
+            ox: 12, oy: 12, span: 20,
+            d: 'm7.05 9.88-1.42 1.41a5 5 0 0 0 7.07 7.07l1.42-1.41 1.41 1.41-1.41 1.42a7 7 0 0 1-9.9-9.9l1.41-1.42zm9.2-.71-7.08 7.07-1.41-1.41 7.07-7.07zM9.87 4.22a7 7 0 0 1 9.9 9.9l-1.42 1.42-1.41-1.42 1.41-1.41a5 5 0 1 0-7.07-7.07l-1.4 1.41-1.42-1.41z',
+        },
+        globe: {
+            ox: 12, oy: 12, span: 20,
+            d: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m-.26 2a8 8 0 0 0-6.5 3.72l2.37 1.35.98 3.42v3.41l1.95 1.47 1.22-5.15 1.7-1.68L8.6 9.07l.49-2.44 1.95-.48zm3.68 4.1 1.46 2.92v2.93l2.32 1.55a8 8 0 0 0-1.02-8.58z',
         },
     };
 
@@ -996,6 +1024,19 @@
         return points.map(([x, y, scale = 1]) => [x, y, x + dx * scale, y + dy * scale]);
     }
 
+    // Opaque bg mask matching Nook's hollow folder interior; append after underlay items so
+    // tucked or collected props occlude cleanly at full size behind Nook's brow line.
+    function pocketMaskMarkup(body = {}, face = {}, colors = {}) {
+        const brow = face?.brow || 0;
+        const topY = 9 - brow;
+        const rc = 12 - brow;
+        const tr = bodyTransform(body);
+        const trAttr = tr ? ` transform="${tr}"` : '';
+        const bg = colors.bg || '#ffffff';
+        const d = `M6 ${topY.toFixed(2)}L23 ${topY.toFixed(2)}A3 3 0 0 1 26 ${rc.toFixed(2)}L26 26L6 26Z`;
+        return `<path fill="${bg}"${trAttr} d="${d}"/>`;
+    }
+
     function composeSvg({
         colors = {},
         pose = null,
@@ -1087,7 +1128,7 @@
         bodyTransform, folderPath, eyeArchPath, xdsIcon,
         eyeXMarkup, eyeRingMarkup, eyeHeartMarkup, eyeStarMarkup, eyeCheckMarkup, eyeSpiralMarkup, eyeSignalMarkup,
         eyeMorphX, eyeMorphArc, eyeMorphCheck, eyeMorphSignal, eyeMorphPadlock, eyeMorphEyeOff, eyeMorphSpinnerDot,
-        sparkleMarkup, zzzMarkup, dropletMarkup, leafMarkup, cupMarkup, angerMarkup, loupeMarkup, composeSvg,
+        sparkleMarkup, zzzMarkup, dropletMarkup, leafMarkup, cupMarkup, angerMarkup, loupeMarkup, pocketMaskMarkup, composeSvg,
         actionLines, burstLines, streakLines,
     };
 });

@@ -66,7 +66,9 @@
         // Setup flow loops: exact phase wraps with seam: 0 (no props mid-flight at seam).
         'setup-privacy-cover': { loop: [560, 26960], mode: 'wrap', seam: 0, marks: { cover: 560 } },
         'setup-privacy-avert': { loop: [620, 2920], mode: 'wrap', seam: 0, marks: { avert: 620 } },
-        'setup-connect-test': { loop: [500, 2180], mode: 'wrap', seam: 0, marks: { signal: 500, ok: 2180 } },
+        // The checkmark has folded in and finished its bounce by `checked`; the rest of the ending
+        // only unfolds it back to neutral, so a hand-over to the next step can start there.
+        'setup-connect-test': { loop: [500, 2180], mode: 'wrap', seam: 0, marks: { signal: 500, ok: 2180, checked: 2860 } },
         'setup-finishing': { loop: [500, 2000], mode: 'wrap', seam: 0, marks: { spin: 500 } },
         'setup-media-fetch': { loop: [600, 3120], mode: 'wrap', seam: 0, marks: { fetch: 600 } },
         'setup-desktop': { loop: [660, 4260], mode: 'wrap', seam: 0, marks: { show: 660, tuck: 4260 } },
@@ -74,6 +76,77 @@
         // Syncing spinner loops: exact 2-revolution wraps with seam: 0, sharing the same loop pose.
         'syncing-spinner': { loop: [710, 2350], mode: 'wrap', seam: 0, marks: { spin: 710, exit: 2350 } },
         'syncing-spinner-dizzy': { loop: [710, 2350], mode: 'wrap', seam: 0, marks: { spin: 710, exit: 2350 } },
+        // Dynamic pages-sync pile: catalog/NookPlayer replays a scripted 4-page burst loop with seam: 0;
+        // live app callers drive the same simulation via `NOOK_ANIMS['syncing-pages-pile'].createController()`.
+        'syncing-pages-pile': { loop: [320, 3920], mode: 'wrap', seam: 0, marks: { pile: 320, done: 3920 } },
+        // Conveyor loops: all 6 share one byte-identical seam (460ms), with the 3 normal variants in
+        // the shuffle pool and the rejections (swat, spit) and the overwhelmed burst swappable on
+        // demand at any cycle boundary. `mid` is a second seam halfway through the steady loop.
+        'syncing-conveyor-loop': {
+            loop: [460, 2260],
+            mode: 'wrap',
+            seam: 0,
+            marks: { belt: 460, mid: 1360, done: 2260 },
+            variants: ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook'],
+        },
+        'syncing-conveyor-loop-snag': { loop: [460, 2660], mode: 'wrap', seam: 0, marks: { belt: 460, done: 2660 } },
+        'syncing-conveyor-loop-nolook': { loop: [460, 2460], mode: 'wrap', seam: 0, marks: { belt: 460, done: 2460 } },
+        'syncing-conveyor-reject-swat': { loop: [460, 2160], mode: 'wrap', seam: 0, marks: { belt: 460, done: 2160 } },
+        'syncing-conveyor-reject-spit': { loop: [460, 2760], mode: 'wrap', seam: 0, marks: { belt: 460, done: 2760 } },
+        'syncing-conveyor': { loop: [460, 9100], mode: 'wrap', seam: 0, marks: { belt: 460, done: 9100 } },
+        // Thread expansion loops: all 5 bottom variants share one byte-identical seam (680ms),
+        // with the 3 active-pull variants in the shuffle pool and snap (fail) / wait (rate-limit)
+        // swappable on demand at any cycle boundary. Companion -top clips mirror the exact timings;
+        // they have no pool of their own, since a caller keeps them in step with the clip below.
+        'threads-pull': {
+            loop: [680, 4440],
+            mode: 'wrap',
+            seam: 0,
+            marks: { pull: 680, done: 4440 },
+            variants: ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle'],
+        },
+        'threads-pull-twirl': { loop: [680, 4440], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4440 } },
+        'threads-pull-untangle': { loop: [680, 4640], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4640 } },
+        'threads-pull-snap': { loop: [680, 4540], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4540 } },
+        'threads-pull-wait': { loop: [680, 3080], mode: 'wrap', seam: 0, marks: { wait: 680, done: 3080 } },
+        'threads-pull-top': {
+            loop: [680, 4440],
+            mode: 'wrap',
+            seam: 0,
+            marks: { pull: 680, done: 4440 },
+        },
+        'threads-pull-twirl-top': { loop: [680, 4440], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4440 } },
+        'threads-pull-untangle-top': { loop: [680, 4640], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4640 } },
+        'threads-pull-snap-top': { loop: [680, 4540], mode: 'wrap', seam: 0, marks: { pull: 680, done: 4540 } },
+        'threads-pull-wait-top': { loop: [680, 3080], mode: 'wrap', seam: 0, marks: { wait: 680, done: 3080 } },
+        // Articles refresh loops: all 5 variants share one byte-identical seam (540ms),
+        // with the 3 active-read variants in the shuffle pool and rate-limit / fail
+        // swappable on demand at any cycle boundary.
+        'articles-unroll': {
+            loop: [540, 3940],
+            mode: 'wrap',
+            seam: 0,
+            marks: { read: 540, done: 3940 },
+            variants: ['articles-unroll', 'articles-deep-read', 'articles-page-flip'],
+        },
+        'articles-deep-read': { loop: [540, 4240], mode: 'wrap', seam: 0, marks: { read: 540, done: 4240 } },
+        'articles-page-flip': { loop: [540, 4140], mode: 'wrap', seam: 0, marks: { read: 540, done: 4140 } },
+        'articles-rate-limit': { loop: [540, 3240], mode: 'wrap', seam: 0, marks: { wait: 540, done: 3240 } },
+        'articles-fail': { loop: [540, 3940], mode: 'wrap', seam: 0, marks: { read: 540, done: 3940 } },
+        // Unfurls (link preview refresh) loops: all 5 variants share one byte-identical seam (540ms),
+        // with the 3 active-unfurl variants in the shuffle pool and wait / dead-link
+        // swappable on demand at any cycle boundary.
+        'unfurls-bloom': {
+            loop: [540, 3940],
+            mode: 'wrap',
+            seam: 0,
+            marks: { unfurl: 540, done: 3940 },
+            variants: ['unfurls-bloom', 'unfurls-redirect', 'unfurls-globe-fetch'],
+        },
+        'unfurls-redirect': { loop: [540, 4240], mode: 'wrap', seam: 0, marks: { unfurl: 540, done: 4240 } },
+        'unfurls-globe-fetch': { loop: [540, 4140], mode: 'wrap', seam: 0, marks: { unfurl: 540, done: 4140 } },
+        'unfurls-wait': { loop: [540, 3540], mode: 'wrap', seam: 0, marks: { wait: 540, done: 3540 } },
+        'unfurls-dead-link': { loop: [540, 4040], mode: 'wrap', seam: 0, marks: { unfurl: 540, done: 4040 } },
     };
 
     const smoothstep = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -337,11 +410,15 @@
             let steps = 0;
             while (steps++ < 32) {
                 const v = voices[voices.length - 1];
-                if (!v || !v.loop || !v.variants || v.variants.pool.length <= 1) return;
+                if (!v || !v.loop || !v.variants || (!v.variants.choose && v.variants.pool.length <= 1)) return;
                 const raw = rawTime(v, now);
                 if (raw < v.cycleEnd) return;
                 const overshoot = raw - v.cycleEnd;
-                const nextId = nextFromBag(v.variants.pool, v.variants.bag, v.id, rng);
+                const choice = v.variants.choose ? v.variants.choose(v.id) : nextFromBag(v.variants.pool, v.variants.bag, v.id, rng);
+                const picked = typeof choice === 'object' && choice ? choice.id : choice;
+                const rate = typeof choice === 'object' && choice?.rate > 0 ? choice.rate : v.rate;
+                // A choice that isn't a loop keeps the current one, so the seam still moves on.
+                const nextId = anims[picked] && loopFor(picked)?.loop ? picked : v.id;
                 const nextAnim = anims[nextId];
                 const nextLoop = loopFor(nextId);
                 if (!nextAnim || !nextLoop || !nextLoop.loop) return;
@@ -352,8 +429,9 @@
                     loop: nextLoop,
                     from: nextA,
                     entry: null,
+                    // The overshoot is real time since the seam, which the new rate then plays on from.
                     start: now - overshoot / v.rate,
-                    rate: v.rate,
+                    rate,
                     blend: v.variants.blend,
                     cycleEnd: firstCycleEnd(nextLoop, nextA),
                     variants: v.variants,
@@ -411,7 +489,11 @@
             colors: { bg: '#ffffff', text: '#0f1419', accent: '#1d9bf0' },
             // Switch to `id`. Options: loop (true, or {loop:[a,b], mode, seam}), from (ms, mark
             // name, 'loop', 'match'), blend (ms of pose crossfade), rate, variants (array or false),
-            // variantBlend (ms, default 0 for exact seams), onEnd, then (id or fn).
+            // variantBlend (ms, default 0 for exact seams), choose (fn), onEnd, then (id or fn).
+            // choose(currentId) replaces the shuffle: it is called at each cycle seam and returns the
+            // loop to play next, or { id, rate } to also set its speed, for a caller that picks
+            // variants itself (or drives two players in lockstep, as the Jobs panel does for the
+            // thread queue above Nook).
             play(id, opts = {}) {
                 const now = opts.now ?? lastNow;
                 const anim = anims[id];
@@ -420,7 +502,8 @@
                 const loop = opts.loop === true ? loopFor(id) : (opts.loop && opts.loop.loop ? opts.loop : null);
                 const mark = typeof opts.from === 'string' && (clip.marks || {})[opts.from];
                 const from = resolveFrom(id, opts.from, now, api.colors);
-                const entry = mark && typeof mark === 'object' && mark.rate && mark.until > from ? { rate: mark.rate, until: mark.until } : null;
+                const entered = opts.entry || (mark && typeof mark === 'object' && mark.rate ? mark : null);
+                const entry = entered && entered.until > from ? { rate: entered.rate, until: entered.until } : null;
                 let rawPool = null;
                 if (loop && opts.variants !== false && opts.variants !== null) {
                     if (Array.isArray(opts.variants)) rawPool = opts.variants;
@@ -428,7 +511,12 @@
                     else if (opts.loop && Array.isArray(opts.loop.variants)) rawPool = opts.loop.variants;
                 }
                 const pool = rawPool ? [...new Set(rawPool)].filter(vid => anims[vid] && loopFor(vid)?.loop) : [];
-                const variants = pool.length > 1 ? {
+                const variants = loop && opts.choose ? {
+                    pool: [id],
+                    bag: [],
+                    blend: opts.variantBlend ?? clip.variantBlend ?? 0,
+                    choose: opts.choose,
+                } : pool.length > 1 ? {
                     pool,
                     bag: shuffle(pool.filter(vid => vid !== id), rng),
                     blend: opts.variantBlend ?? clip.variantBlend ?? 0,
@@ -441,8 +529,23 @@
                     cycleEnd: variants ? firstCycleEnd(loop, from) : Infinity,
                     variants,
                     onEnd: opts.onEnd, then: opts.then, ended: false,
+                    endAt: Math.min(opts.endAt ?? anim.duration, anim.duration),
                 };
                 voices.push(voice);
+                return api;
+            },
+            // Change the newest voice's speed from now on. Its pose carries on from where it is, so a
+            // loop can be hurried or held back towards its seam without a jump.
+            setRate(rate, opts = {}) {
+                const now = opts.now ?? lastNow;
+                const v = voices[voices.length - 1];
+                if (!v || !(rate > 0)) return api;
+                // Fold the time so far into `from` rather than moving `start`, which also times the
+                // voice's blend in.
+                const raw = rawTime(v, now);
+                v.entry = null;
+                v.rate = rate;
+                v.from = raw - Math.max(0, now - v.start) * rate;
                 return api;
             },
             // Queue a specific variant from the active loop's pool to swap in at the next cycle seam.
@@ -455,12 +558,18 @@
                 return api;
             },
             // End the current loop: play on from the current pose through the rest of the animation.
+            // `hurry` plays the rest of the current lap at that speed; `until` (a mark or a local
+            // time) ends the animation early there, firing onEnd while the pose holds.
             release(opts = {}) {
                 const now = opts.now ?? lastNow;
                 const v = voices[voices.length - 1];
                 if (!v || !v.loop) return api;
                 const { t } = voiceTime(v, now);
-                return api.play(v.id, { now, from: t, blend: opts.blend ?? 140, onEnd: opts.onEnd ?? v.onEnd, then: opts.then ?? v.then, rate: v.rate });
+                const mark = typeof opts.until === 'string' ? (clipFor(v.id).marks || {})[opts.until] : opts.until;
+                const endAt = typeof mark === 'object' && mark ? mark.at : mark;
+                const lapEnd = v.loop.loop[1];
+                const entry = opts.hurry > 0 && t < lapEnd ? { rate: opts.hurry, until: lapEnd } : null;
+                return api.play(v.id, { now, from: t, entry, endAt, blend: opts.blend ?? 140, onEnd: opts.onEnd ?? v.onEnd, then: opts.then ?? v.then, rate: v.rate });
             },
             frameMix(now, colors = api.colors) {
                 lastNow = now;
@@ -471,7 +580,7 @@
                 const top = voices[voices.length - 1];
                 if (voices.length > 1 && now - top.start >= top.blend) voices = [top];
                 const m = currentMix(now, colors);
-                if (!top.loop && !top.ended && voiceTime(top, now).t >= top.anim.duration) {
+                if (!top.loop && !top.ended && voiceTime(top, now).t >= top.endAt) {
                     top.ended = true;
                     if (top.onEnd) top.onEnd(top.id);
                     if (typeof top.then === 'string') api.play(top.then, { now, blend: 160 });
@@ -489,7 +598,7 @@
             remainingMs(now = lastNow) {
                 const top = voices[voices.length - 1];
                 if (!top || top.loop || top.ended) return 0;
-                return Math.max(0, (top.anim.duration - voiceTime(top, now).t) / (top.rate || 1));
+                return Math.max(0, (top.endAt - voiceTime(top, now).t) / (top.rate || 1));
             },
             state(now = lastNow) {
                 return voices.map(v => {
@@ -502,6 +611,9 @@
                         mode: v.loop && v.loop.mode,
                         dir: vt.dir,
                         variants: v.variants ? v.variants.pool.slice() : null,
+                        rate: v.rate,
+                        // Loop time (ms at speed 1) left before the voice's next seam, if it swaps there.
+                        seamIn: v.variants && Number.isFinite(v.cycleEnd) ? Math.max(0, v.cycleEnd - rawTime(v, now)) : null,
                         nextVariant: v.variants && v.variants.bag.length ? v.variants.bag[0] : null,
                     };
                 });

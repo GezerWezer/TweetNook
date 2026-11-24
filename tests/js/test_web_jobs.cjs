@@ -453,6 +453,20 @@ test('Jobs keeps stage details and tab selection together through live stage gap
             assertStep(index, 'complete');
         }
     }
+    // The header names the live stage and carries only what its hidden caption row held.
+    const timed = snapshot(1, 'active');
+    timed.steps[1].eta_seconds = 300;
+    apply({active: true, snapshot: timed});
+    assert.equal(panel.headTitle(), 'Expand conversations');
+    assert.equal(panel.headLine(), 'Finding replies and quotes for saved posts.');
+    assert.equal(panel.headEta(), '~5m left');
+    assert.equal(panel.captionShown(), false);
+    // Another tab gets its own caption; the header stays on the live stage.
+    panel.pick(0);
+    assert.equal(panel.captionShown(), true);
+    assert.equal(panel.headTitle(), 'Expand conversations');
+    panel.pick(null);
+    show(3, 'complete');
     // Inspecting another stage persists across the gap, then follows newly active work.
     panel.pick(0);
     show(3, 'complete');
@@ -474,6 +488,9 @@ test('Jobs keeps stage details and tab selection together through live stage gap
         assert.equal(panel.focusIndex(), null);
         assert.equal(panel.selectedStep(), null);
         assert.equal(panel.caption().detailLabel, 'Run result');
+        assert.equal(panel.headLine(), '');
+        assert.equal(panel.headEta(), '');
+        assert.equal(panel.captionShown(), true);
         panel.pick(2);
         assertStep(2, 'complete');
         panel.pick(null);

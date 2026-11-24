@@ -466,6 +466,8 @@ function nookSyncPanel() {
       // Once the jobs are known, a job that never ran shows as not run yet.
       return this.jobs.length ? null : this.lastActivity;
     },
+    // Nook (sync-nook.js) reacts when this changes: a step starts, or a run ends.
+    get nookSyncMoodKey() { return nookSyncMoodKey(nookSyncMood(this)); },
     jobBy(key) { return this.jobs.find(job => job.key === key) || null; },
     jobSnapshot(job) {
       const saved = job.last_snapshot || null, latest = this.lastActivity;
@@ -494,9 +496,20 @@ function nookSyncPanel() {
     running() { return this.live() || (this.activityStartPending && !this.focusKey); },
     steps() { return this.activitySteps(); },
     escape(text) { return String(text ?? ''); },
+    // The step a live run is on, whichever tab is selected. The header names it, so its
+    // caption row would only repeat the header while that step's tab is the one shown.
+    liveStep() {
+      if (!this.live()) return null;
+      return this.steps()[this.activeIndex()] || null;
+    },
+    captionShown() {
+      const step = this.liveStep();
+      return !step || this.selectedStep() !== step;
+    },
     headTitle() {
       if (this.activityStartPending && !this.activity && !this.focusKey) return 'Starting…';
-      const check = this.activityIsCheck();
+      const check = this.activityIsCheck(), step = this.liveStep();
+      if (step) return this.describe(step).left;
       if (this.live()) return NOOK_JOB_VERBS[this.runningKey()] || (check ? 'Checking' : 'Syncing');
       const last = this.displayActivity;
       const job = this.jobBy(this.shownKey());
@@ -509,6 +522,16 @@ function nookSyncPanel() {
       if (last.success === false) return check ? 'Check failed' : 'Sync failed';
       if (last.success === true) return check ? 'Checked' : 'Synced';
       return check ? 'Check interrupted' : 'Sync interrupted';
+    },
+    // Only what the hidden caption row carried and nothing below repeats: the step's
+    // explanation and its time left. Counts are already in the breakdown.
+    headLine() {
+      const step = this.liveStep();
+      return step ? this.describe(step).sub : '';
+    },
+    headEta() {
+      const step = this.liveStep();
+      return step ? this.eta(step) : '';
     },
     headTime() {
       if (this.live() && this.activity?.started_at) return this.formatActivityDuration(this.activityNowSeconds - this.activity.started_at);
@@ -533,6 +556,9 @@ function nookSyncPanel() {
     focusIndex() {
       if (this.selected !== null && this.steps()[this.selected]) return this.selected;
       if (!this.running()) return null;
+      return this.activeIndex();
+    },
+    activeIndex() {
       const active = this.steps().findIndex(step => step.state === 'active');
       // Stage completion and the next stage's start arrive as separate updates.
       // Keep the finished stage visible through that gap while the run continues.
@@ -599,8 +625,8 @@ function nookSyncPanel() {
       const index = this.focusIndex();
       return index === null ? null : this.steps()[index] || null;
     },
-    eta() {
-      const step = this.selectedStep(), seconds = Number(step?.eta_seconds);
+    eta(step = this.selectedStep()) {
+      const seconds = Number(step?.eta_seconds);
       if (!step || this.stepState(step) !== 'active' || step.eta_seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '';
       if (seconds < 60) return '<1m left';
       const minutes = Math.round(seconds / 60);
@@ -975,6 +1001,7 @@ function nookSyncPanel() {
         this.$nextTick(() => this.updateTabFades());
       });
       this.$watch('view', view => { if (view === 'main') this.$nextTick(() => this.revealStepTab()); });
+      nookSyncWatch(this);
       this.$nextTick(() => {
         this.tabsResizeObserver = new ResizeObserver(() => this.revealStepTab());
         this.tabsResizeObserver.observe(this.$refs.stepTabs);

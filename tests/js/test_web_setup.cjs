@@ -946,7 +946,7 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     };
     assert.deepEqual(await testLoad('/static/js/nook.min.js?v=0123456789abcdef'), ['/static/js/nook.min.js?v=0123456789abcdef']);
     const fallback = await testLoad(null);
-    assert.equal(fallback.length, 37);
+    assert.equal(fallback.length, 39);
     assert.deepEqual(fallback.slice(0, 3), ['/static/js/nook/rig.js', '/static/js/nook/player.js', '/static/js/nook/svg.js']);
 });
 

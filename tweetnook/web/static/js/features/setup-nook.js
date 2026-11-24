@@ -22,7 +22,8 @@ const NOOK_SETUP_ANIMS = [
     'setup-cookies-rejected', 'setup-connect-offline', 'sad-lonely',
     'setup-password-lock', 'setup-password-mismatch', 'setup-password-open', 'setup-finishing',
     'setup-title-run', 'setup-title-stomp', 'setup-title-kick',
-    'celebrating-groove', 'setup-media-fetch', 'working-turbo', 'syncing-stamped', 'celebrating-proud',
+    'celebrating-groove', 'working-turbo', 'syncing-stamped', 'celebrating-proud',
+    'syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook',
 ];
 // Fidgets while nothing happens; the blink is listed twice so it comes up most often.
 const NOOK_SETUP_IDLE = ['idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'idle-snappy-blink'];
@@ -74,7 +75,10 @@ const NOOK_SETUP_SULK_HOLD = 2600;
 // Room above Nook's 32-unit frame, in frame units; setup.css sizes the image to match.
 const NOOK_SETUP_SKY = 14;
 // What Nook does while each completion stage runs, and when it finishes.
-const NOOK_SETUP_STAGE_LOOP = { import: 'importing-sort', media: 'setup-media-fetch', sync: 'working-turbo' };
+const NOOK_SETUP_STAGE_LOOP = { import: 'importing-sort', media: 'syncing-conveyor-loop', sync: 'syncing-conveyor-loop' };
+// The item on the conveyor (colors.icon). The first sync stage covers enrichment too and doesn't
+// say which collection it is on, so it shows posts.
+const NOOK_SETUP_STAGE_ICON = { media: 'photo', sync: 'post' };
 const NOOK_SETUP_STAGE_DONE = { import: 'importing-done' };
 
 // The public demo build refuses files named like credentials, so this one is renamed.
@@ -120,7 +124,7 @@ const nookSetup = (() => {
     // fidget: that one-shot is only an idle fidget, which anything may interrupt.
     // sulkUntil: when a sulk that came with its own step change (skipping the connection) ends.
     // unframed: Nook is crossing the dialog, drawn without its frame (trail mask, filled folder).
-    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false };
+    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, icon: null };
     let privacyTimer = 0;
     let sulkTimer = 0;
     const pending = [];
@@ -268,7 +272,14 @@ const nookSetup = (() => {
         const failed = stages.find(stage => stage.state === 'attention' && was[stage.key] !== 'attention');
         const active = stages.find(stage => stage.state === 'active');
         const next = () => {
-            if (active) ambient(NOOK_SETUP_STAGE_LOOP[active.key] || 'working-turbo', { from: 'start' });
+            if (active) {
+                // Media and the first sync share the conveyor, so a new icon restarts it rather
+                // than swapping the item mid-belt.
+                const icon = NOOK_SETUP_STAGE_ICON[active.key] || null;
+                if (icon !== state.icon) state.ambient = null;
+                state.icon = icon;
+                ambient(NOOK_SETUP_STAGE_LOOP[active.key] || 'working-turbo', { from: 'start' });
+            }
             else if (stages.every(stage => stage.state === 'done')) react('celebrating-proud', { from: 'start' });
             else if (stages.some(stage => stage.state === 'connection')) react('idle-head-cock', { after: () => ambient(null) });
             else ambient(null);
@@ -279,7 +290,7 @@ const nookSetup = (() => {
         } else if (finished) {
             state.ambient = null;
             react(NOOK_SETUP_STAGE_DONE[finished.key] || 'syncing-stamped', { blend: 240, after: next });
-        } else if (!previous || (active && state.ambient !== NOOK_SETUP_STAGE_LOOP[active.key])) {
+        } else if (!previous || (active && (state.ambient !== NOOK_SETUP_STAGE_LOOP[active.key] || state.icon !== (NOOK_SETUP_STAGE_ICON[active.key] || null)))) {
             next();
         }
     }
@@ -396,7 +407,7 @@ const nookSetup = (() => {
         const unframed = !desktopOnly && state.unframed;
         const c = colors || (colors = readColors());
         // `open` lets an animation draw past the frame, such as the sprint's longer speed lines.
-        const frameColors = unframed ? { ...c, open: true } : c;
+        const frameColors = unframed ? { ...c, open: true } : state.icon ? { ...c, icon: state.icon } : c;
         let m = player.frameMix(t, frameColors);
         if (reducedMotion?.matches) {
             // A still that reads: each animation's fourth keyframe, swapped as the state changes.

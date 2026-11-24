@@ -89,8 +89,27 @@
 .nook-sync-panel { position: fixed; z-index: 70; top: var(--nook-activity-top, 64px); right: var(--nook-activity-right, 16px); width: min(380px, calc(100vw - 16px)); max-height: calc(100dvh - var(--nook-activity-top, 64px) - 16px); overflow-y: auto; animation: nook-activity-open 140ms ease-out; }
 @keyframes nook-activity-open { from { opacity: 0; transform: translateY(-4px); } }
 .cs-top { padding: 16px 16px 14px; }
-.cs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.cs-head strong { font-size: 17px; line-height: 22px; font-weight: 800; }
+.cs-head { display: flex; align-items: center; gap: 14px; }
+.cs-head-text { flex: 1; min-width: 0; }
+.cs-head-row { display: flex; align-items: baseline; gap: 10px; }
+.cs-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: 17px; line-height: 22px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+/* The explanation wraps onto a second line rather than giving way to the time left, which
+   keeps its own slot; the live header has room for both lines beside Nook. */
+.cs-head-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; margin: 2px 0 0; }
+.cs-head-line .cs-subline { display: -webkit-box; height: auto; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+/* Nook sits at the start of the headline (sync-nook.js). Its SVG reaches 20/32 of its size above
+   the dock (NOOK_SYNC_SKY) and 6/32 past each side (NOOK_SYNC_SIDE): transparent room where a
+   thrown post, a hop or the conversation queue stays in view. The panel clips what overflows it,
+   so each size's top margin plus the panel's 16px padding holds the whole sky, and the side
+   margin keeps the left reach inside the panel. While a job runs Nook grows and the text drops
+   beside its feet, so the pile and the queue read at a glance; between runs it shrinks back. */
+.cs-nook { position: relative; flex: none; width: 44px; height: 44px; margin: 12px 0 0; transition: width 280ms ease, height 280ms ease, margin 280ms ease; }
+.cs-head.is-live { align-items: flex-end; }
+.cs-head.is-live .cs-nook { width: 68px; height: 68px; margin-top: 27px; }
+/* Room for the title and two lines of explanation, so the title stays put when the explanation
+   wraps or the time left appears: 22px + 2px + 2 x 16px, plus the padding. */
+.cs-head.is-live .cs-head-text { min-height: 62px; padding-bottom: 6px; }
+.cs-nook > svg { position: absolute; left: calc(-100% * 6 / 32); bottom: 0; display: block; width: calc(100% * 44 / 32); height: calc(100% * 52 / 32); overflow: hidden; pointer-events: none; }
 .cs-time { color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 /* Header strip: the collection tabs fill the bar under the title. */
 .nook-header > .nook-tabs-frame { z-index: 1; border-bottom: 1px solid var(--border-color); transition: transform 200ms ease, opacity 200ms ease; }
@@ -274,7 +293,7 @@
 @keyframes cs-push { from { transform: translateX(40%); opacity: 0; } }
 @keyframes cs-pop { from { transform: translateX(-30%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .nook-sync-panel, .cs-view { animation: none !important; } .nook-sync-panel.cs-leave, .nook-sync-panel.cs-settling, .cs-more-n svg { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .nook-sync-panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nook-sync-panel { animation: none; } .cs-nook { transition: none; } }
 
 @media (prefers-reduced-motion: reduce) { .nook-activity-spinner { animation: none; border-color: var(--accent-color); opacity: .6; } }
 /* Like the search bar, the tabs get out of the way while reading: they tuck under the title row on scroll down and return on scroll up. */

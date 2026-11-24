@@ -1,0 +1,471 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+
+const THREADS = ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap'];
+const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook', 'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor'];
+
+function threadsPlayers() {
+    const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
+        browserContext(),
+        ['nook/rig.js', 'nook/player.js', ...THREADS.flatMap(id => [`nook/anims/${id}.js`, `nook/anims/${id}-top.js`])],
+        '({ NookRig, NookPlayer, NOOK_ANIMS })',
+    );
+    const make = () => NookPlayer.create({ rig: NookRig, anims: NOOK_ANIMS });
+    return { bottom: make(), top: make() };
+}
+
+// Step a 16ms clock, drawing the bottom player before the top one as the panel does, and note
+// each change of animation with the time it happened and the local time it entered at.
+function watch(players, until) {
+    const swaps = players.map(() => []);
+    const last = players.map(player => player.state(0).at(-1).id);
+    for (let t = 0; t <= until; t += 16) {
+        players.forEach((player, index) => {
+            player.frameMix(t);
+            const top = player.state(t).at(-1);
+            if (top.id !== last[index]) swaps[index].push([t, top.id, top.t]);
+            last[index] = top.id;
+        });
+    }
+    return swaps;
+}
+
+test('a chooser picks each loop at the seam, and a second player follows the same pick', () => {
+    const { bottom, top } = threadsPlayers();
+    const picks = ['threads-pull-wait', 'threads-pull-wait', 'threads-pull-snap', 'threads-pull-twirl'];
+    let topNext = null;
+    const choose = () => {
+        const next = picks.shift() || 'threads-pull';
+        topNext = `${next}-top`;
+        return next;
+    };
+    bottom.play('threads-pull', { now: 0, loop: true, from: 'start', blend: 0, choose });
+    top.play('threads-pull-top', { now: 0, loop: true, from: 'start', blend: 0, choose: () => topNext });
+    const [below, above] = watch([bottom, top], 16800);
+    // Loop ranges from the clips: threads-pull 680..4440 (3760ms), wait 680..3080 (2400ms), snap
+    // 680..4540 (3860ms). Seams fall at 4440, then two waits (6840, 9240), then the snap (13100).
+    // The second wait continues the same loop, so it shows as no change.
+    assert.deepEqual(below.map(([, id]) => id), ['threads-pull-wait', 'threads-pull-snap', 'threads-pull-twirl']);
+    const expected = [4440, 9240, 13100];
+    below.forEach(([at], index) => assert.ok(at >= expected[index] && at < expected[index] + 16, `swap ${index} at ${at}`));
+    for (const [, , local] of below) assert.ok(local >= 680 && local < 680 + 16, `entered at local ${local}`);
+    assert.deepEqual(above.map(([at, id]) => [at, id]), below.map(([at, id]) => [at, `${id}-top`]));
+});
+
+test('a chooser that returns something other than a loop keeps the current one', () => {
+    const { bottom } = threadsPlayers();
+    let calls = 0;
+    bottom.play('threads-pull', { now: 0, loop: true, from: 'start', blend: 0, choose: () => { calls += 1; return undefined; } });
+    const [swaps] = watch([bottom], 9000);
+    assert.equal(swaps.length, 0);
+    // One call per seam (4440 and 8200), not one per frame after the first.
+    assert.equal(calls, 2);
+});
+
+test('setRate changes speed from the current pose, and a chooser can set the next loop speed', () => {
+    const { bottom } = threadsPlayers();
+    let picks = 0;
+    bottom.play('threads-pull-wait', { now: 0, loop: true, from: 'start', blend: 0, choose: () => (++picks === 1 ? { id: 'threads-pull', rate: 2 } : 'threads-pull') });
+    bottom.frameMix(1000);
+    const before = bottom.state(1000).at(-1);
+    // threads-pull-wait loops 680..3080, so at 1000ms it is 2080ms short of its first seam.
+    assert.equal(before.t, 1000);
+    assert.equal(before.seamIn, 2080);
+    bottom.setRate(2, { now: 1000 });
+    assert.equal(bottom.state(1000).at(-1).t, 1000, 'no jump when the speed changes');
+    assert.equal(bottom.state(1500).at(-1).t, 2000);
+    // At double speed the remaining 2080ms of loop take 1040ms: the seam lands at 2040.
+    const [swaps] = watch([bottom], 2200);
+    assert.equal(swaps.length, 1);
+    assert.ok(swaps[0][0] >= 2040 && swaps[0][0] < 2040 + 16, `seam at ${swaps[0][0]}`);
+    const next = bottom.state(2200).at(-1);
+    assert.equal(next.id, 'threads-pull');
+    assert.equal(next.rate, 2);
+});
+
+test('family loops speed up or slow down only within their pace range', () => {
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncPace })');
+    // A 3760ms loop meeting an item due in 3200ms plays at 3760 / 3200.
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 3200, wait: false }), 3760 / 3200);
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 4500, wait: false }), 3760 / 4500);
+    // Due sooner than 1.5x can reach: as fast as allowed. Much later than 0.75x can stretch to:
+    // normal speed, then a wait.
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 1000, wait: false }), 1.5);
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 9000, wait: false }), 1);
+    // Overdue: the slowest speed, to give it time. No estimate yet: normal speed.
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: -200, wait: false }), 0.75);
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: null, wait: false }), 1);
+    // An item already finished hurries the loop to its seam; a wait loop hurries more.
+    assert.equal(nookSyncPace({ seamIn: 3760, ready: true, due: null, wait: false }), 1.5);
+    assert.equal(nookSyncPace({ seamIn: 2400, ready: true, due: null, wait: true }), 2.5);
+    // Items every 335ms against an 1800ms loop: overdue between updates, but one is always ready
+    // by the seam, so the loop runs fast. At 900ms (exactly two per loop) too; at 1000ms an
+    // overdue item still slows it.
+    assert.equal(nookSyncPace({ seamIn: 1200, ready: false, due: -300, wait: false, cycle: 1800, perItem: 335 }), 1.5);
+    assert.equal(nookSyncPace({ seamIn: 1200, ready: false, due: -300, wait: false, cycle: 1800, perItem: 900 }), 1.5);
+    assert.equal(nookSyncPace({ seamIn: 1200, ready: false, due: -300, wait: false, cycle: 1800, perItem: 1000 }), 0.75);
+    // A wait loop is still paced to the next item.
+    assert.equal(nookSyncPace({ seamIn: 1200, ready: false, due: -300, wait: true, cycle: 1800, perItem: 335 }), 1);
+});
+
+test('a wait loop aims the seam nearest normal speed at just after the next item', () => {
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncPace })');
+    const wait = (seamIn, due) => nookSyncPace({ seamIn, ready: false, due, wait: true, cycle: 2400 });
+    // Due in 2000ms, so the seam should come at 2300ms: this seam, 2400ms away, plays a little fast.
+    assert.equal(wait(2400, 2000), 2400 / 2300);
+    // Due in 5000ms (seam at 5300ms): the seams come at 1000, 3400 and 5800ms. 3400 would need
+    // 0.64x, below the range; 5800 needs 5800 / 5300.
+    assert.equal(wait(1000, 5000), 5800 / 5300);
+    // Seams at 100 and 2500ms against 1300ms: neither is reachable, so normal speed.
+    assert.equal(wait(100, 1000), 1);
+    // This seam can't come soon enough: as fast as allowed.
+    assert.equal(wait(2400, 500), 1.5);
+    // Overdue, or no estimate yet: normal speed.
+    assert.equal(wait(2400, -400), 1);
+    assert.equal(wait(2400, null), 1);
+});
+
+// The Jobs panel's Nook on a simulated clock: frames run every 16ms, and the step's progress
+// arrives as moods at chosen times, the way status updates would. `starting` opens on the
+// connection check instead of the threads step; `opening` opens on any other mood.
+async function pacedNook({ starting = false, opening = null } = {}) {
+    const ctx = browserContext();
+    let clock = 0;
+    let frame = null;
+    const node = tag => ({
+        tag, attributes: {}, children: [],
+        setAttribute(k, v) { this.attributes[k] = v; },
+        removeAttribute(k) { delete this.attributes[k]; },
+        appendChild(c) { this.children.push(c); return c; },
+        append(...cs) { this.children.push(...cs); },
+        set innerHTML(v) { this._html = v; },
+    });
+    const svg = { ...node('svg'), ownerDocument: ctx.document, replaceChildren(...cs) { this.children = cs; }, insertBefore(c) { this.children.unshift(c); }, get firstChild() { return this.children[0]; } };
+    ctx.performance = { now: () => clock };
+    ctx.requestAnimationFrame = ctx.window.requestAnimationFrame = cb => { frame = cb; return 1; };
+    ctx.cancelAnimationFrame = ctx.window.cancelAnimationFrame = () => { frame = null; };
+    ctx.getComputedStyle = () => ({ getPropertyValue: () => '' });
+    ctx.document.createElementNS = (_, tag) => node(tag);
+    ctx.document.head.appendChild = script => script.onload();
+    const loaded = loadScripts(
+        ctx,
+        ['nook/rig.js', 'nook/player.js', 'nook/svg.js', ...THREADS.flatMap(id => [`nook/anims/${id}.js`, `nook/anims/${id}-top.js`]), 'nook/anims/idle-snappy-blink.js', 'nook/anims/setup-connect-test.js', 'nook/anims/syncing-pages-pile.js', 'nook/anims/syncing-spinner.js', 'nook/anims/celebrating-groove.js', ...CONVEYOR.map(id => `nook/anims/${id}.js`), 'nook/anims/grumpy-taptap.js', 'features/setup-nook.js', 'features/sync-nook.js'],
+        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSync })',
+    );
+    Object.assign(ctx.window, { NookRig: loaded.NookRig, NookPlayer: loaded.NookPlayer, NookSvg: loaded.NookSvg, NOOK_ANIMS: loaded.NOOK_ANIMS });
+    const { nookSync } = loaded;
+    const mood = (done, extra = {}) => ({ phase: 'running', run: 'r1', step: 'threads', waiting: false, failed: 0, done, rate: null, left: 20 - done, outcome: '', endedAt: null, ...extra });
+    nookSync.mount(svg);
+    nookSync.follow(opening || (starting ? { phase: 'starting', run: 'r1' } : mood(0, { left: null })));
+    await nookSync.setActive(true);
+    // Run frames until `until`, delivering each [time, mood] on its frame, and record each loop
+    // that starts: [time, id, speed, queue tile id], and the pages on the pile at each frame.
+    const loops = [];
+    const piles = [];
+    const frames = [];
+    let last = '';
+    const runTo = (until, moods = []) => {
+        const pending = [...moods];
+        while (clock < until) {
+            clock += 16;
+            while (pending.length && pending[0][0] <= clock) nookSync.follow(pending.shift()[1]);
+            const cb = frame;
+            frame = null;
+            cb?.(clock);
+            const text = nookSync.describe();
+            frames.push([clock, text]);
+            const [, id, speed = '1', tile = null] = /^(\S+) \(loop\)(?: ×([\d.]+))?(?: \+ (\S+))?/.exec(text) || [];
+            if (id && id !== last) loops.push([clock, id, Number(speed), tile]);
+            const piled = / (\d+) in pile(, filing)?/.exec(text);
+            if (piled) piles.push([clock, Number(piled[1]), Boolean(piled[2])]);
+            last = id || last;
+        }
+    };
+    // The clip on Nook's stage, from the SVG the renderer built.
+    const clip = () => {
+        const find = n => (n.tag === 'clipPath' ? n : n.children?.map(find).find(Boolean));
+        return find(svg)?.children[0].attributes;
+    };
+    const clipTop = () => clip()?.y;
+    const clipLeft = () => clip()?.x;
+    return { runTo, mood, loops, piles, frames, clipTop, clipLeft, perItem: () => Number(/ (\d+)ms\/item/.exec(nookSync.describe())?.[1]) };
+}
+
+test('thread loops wait for progress, play one loop per update, and pace to the next item', async () => {
+    const { runTo, mood, loops } = await pacedNook();
+    // Walking saved posts: nothing finished yet, so only the wait loop plays.
+    runTo(6000);
+    assert.ok(loops.every(([, id]) => id === 'threads-pull-wait'), JSON.stringify(loops));
+    // Items finish every 3500ms from 6000. The wait hurries to its seam, then each item gets a work loop.
+    const steady = [6000, 9500, 13000, 16500, 20000, 23500].map((t, i) => [t, mood(i + 1)]);
+    loops.length = 0;
+    runTo(26000, steady);
+    const work = loops.filter(([, id]) => id !== 'threads-pull-wait');
+    assert.ok(work.length >= 5 && work.length <= 6, JSON.stringify(loops));
+    assert.ok(work[0][0] - 6000 < 1400, `first work loop ${work[0][0] - 6000}ms after the first item`);
+    for (const [, id, speed, tile] of loops) {
+        assert.equal(tile, `${id}-top`, 'the queue tile follows the same loop');
+        assert.ok(speed >= 0.75 && speed <= 2.5, `speed ${speed}`);
+    }
+    // Once the pace is learned (from the second gap on), a 3760ms loop meets 3500ms items by
+    // playing a little fast, so the work loops run back to back without a wait between.
+    const settled = loops.filter(([t]) => t > 13500);
+    assert.ok(settled.every(([, id]) => id !== 'threads-pull-wait'), JSON.stringify(settled));
+    assert.ok(settled.some(([, , speed]) => speed > 1 && speed < 1.5), JSON.stringify(settled));
+});
+
+test('the connection check hurries to its tick and hands over once the checkmark shows', async () => {
+    const { runTo, mood, loops } = await pacedNook({ starting: true });
+    // The check finishes 800ms in. Its loop (500..2180ms) plays the remaining 1380ms at 2.5x
+    // (552ms), then the ending up to the settled checkmark at 2860ms (680ms): the threads step
+    // takes over at about 2032ms. At normal speed through the whole ending it would be 3780ms.
+    runTo(5000, [[800, mood(0, { left: null })]]);
+    const start = loops.find(([, id]) => id === 'threads-pull-wait')?.[0];
+    assert.ok(start >= 2032 - 16 && start <= 2032 + 32, `threads step started at ${start}`);
+});
+
+test('a wait loop between slow items hands over soon after each one arrives', async () => {
+    const { runTo, mood, loops } = await pacedNook();
+    runTo(4000);
+    // Items arrive every 7000ms, slower than any loop, so Nook waits between them.
+    const arrivals = Array.from({ length: 8 }, (_, i) => 6000 + 7000 * i);
+    runTo(arrivals.at(-1) + 4000, arrivals.map((t, i) => [t, mood(i + 1)]));
+    // Once the pace is learned (two gaps), each work loop starts within 400ms of its item, where
+    // a wait loop at normal speed reaches its seam up to its whole 2400ms later.
+    for (const t of arrivals.slice(3)) {
+        const start = loops.find(([at, id]) => at >= t && id !== 'threads-pull-wait')?.[0];
+        assert.ok(start - t < 400, `work loop ${start - t}ms after the item at ${t}`);
+    }
+});
+
+test('items are timed from when the step finished them, not when the update arrived', async () => {
+    const { runTo, mood, perItem } = await pacedNook();
+    runTo(6000);
+    // Items finish every 3500ms, but updates reach the page up to a second late. Each carries how
+    // long ago its item finished, so every measured gap is exactly 3500ms.
+    const late = [0, 1000, 200, 900, 0, 1000, 300, 800];
+    const updates = late.map((delay, i) => [6000 + 3500 * i + delay, mood(i + 1, { age: delay })]);
+    runTo(updates[0][0] + 16, [updates[0]]);
+    for (const update of updates.slice(1)) {
+        runTo(update[0] + 16, [update]);
+        // Frames land every 16ms, so an update is seen up to 16ms after it was sent.
+        assert.ok(Math.abs(perItem() - 3500) <= 16, `${perItem()}ms per item after item ${update[1].done}`);
+    }
+});
+
+test('a burst of items plays one loop, and a long gap falls back to waiting', async () => {
+    const { runTo, mood, loops } = await pacedNook();
+    runTo(3000);
+    loops.length = 0;
+    // Three items in one update: one work loop, not three.
+    runTo(12000, [[3000, mood(3)]]);
+    const work = loops.filter(([, id]) => id !== 'threads-pull-wait');
+    assert.equal(work.length, 1, JSON.stringify(loops));
+    assert.equal(loops.at(-1)[1], 'threads-pull-wait', 'waits once that loop ends');
+    // A failure in the next update plays the snapped thread.
+    loops.length = 0;
+    runTo(20000, [[12000, mood(4, { failed: 1 })]]);
+    assert.ok(loops.some(([, id]) => id === 'threads-pull-snap'), JSON.stringify(loops));
+});
+
+test('a loop plays out its lap and ending before the next step or the run\'s ending, when that fits', async () => {
+    const { runTo, mood, frames, clipTop } = await pacedNook();
+    runTo(3000);
+    runTo(4000, [[3000, mood(1)]]);
+    const working = frames.at(-1)[1];
+    // The queue tile owns the sky while it shows, so the thread clips are cut at the frame's top.
+    assert.equal(clipTop(), '0');
+    assert.match(working, /^threads-pull\S* \(loop\).* \+ threads-pull\S*-top/);
+    // The run moves to a step with a loop of its own partway through the thread loop's lap.
+    frames.length = 0;
+    runTo(9000, [[4000, mood(1, { step: 'other', left: null })]]);
+    const spinner = frames.find(([, text]) => text.startsWith('syncing-spinner'))?.[0];
+    const out = frames.filter(([t]) => t < spinner);
+    // Until then the thread loop plays out (no longer looping) with the queue tile still up, and
+    // the rest of the lap plus its 660ms ending fits in the 2500ms allowed.
+    assert.ok(out.length && out.every(([, text]) => /^threads-pull\S*(?: ×[\d.]+)? \+ threads-pull\S*-top/.test(text)), JSON.stringify(out.slice(0, 3)));
+    assert.ok(spinner - 4000 > 660 && spinner - 4000 <= 2500 + 32, `next loop ${spinner - 4000}ms after the step changed`);
+    // With the queue gone, Nook may draw up into the sky again.
+    assert.equal(clipTop(), '-20');
+    // The run then ends: the spinner plays out its lap (1640ms at most) and 1010ms ending at up
+    // to 2x before the celebration.
+    frames.length = 0;
+    const ended = { phase: 'idle', run: 'r1', step: '', waiting: false, failed: 0, done: 0, left: null, outcome: 'new', endedAt: null };
+    runTo(14000, [[10000, ended]]);
+    const groove = frames.find(([, text]) => text.startsWith('celebrating-groove'))?.[0];
+    assert.ok(frames.filter(([t]) => t > 10000 && t < groove).every(([, text]) => text.startsWith('syncing-spinner') && !text.includes('(loop)')));
+    assert.ok(groove - 10000 > 1010 && groove - 10000 <= 2500 + 32, `celebration ${groove - 10000}ms after the run ended`);
+});
+
+test('the conveyor tosses in finished media, rejects each failure in turn, and keeps one icon per step', async () => {
+    const { runTo, mood, loops, frames, clipLeft } = await pacedNook();
+    const media = (done, extra = {}) => mood(done, { step: 'media', left: 60 - done, ...extra });
+    runTo(4000, [[100, media(0)]]);
+    // Three items finish each second, faster than any loop, though updates come once a second,
+    // so work loops follow one another.
+    const updates = Array.from({ length: 12 }, (_, i) => [4000 + 1000 * i, media(3 * (i + 1))]);
+    loops.length = 0;
+    runTo(16000, updates);
+    const ids = loops.map(([, id]) => id);
+    assert.ok(ids.every(id => CONVEYOR.slice(0, 3).includes(id)), JSON.stringify(ids));
+    // Once timed, the belt runs at its fastest: there is always another item by the seam.
+    assert.ok(loops.filter(([t]) => t > 6000).every(([, , speed]) => speed === 1.5), JSON.stringify(loops));
+    // The belt's speed eases, even across seams, rather than jumping from one loop to the next.
+    const speeds = frames.filter(([, text]) => text.startsWith('syncing-conveyor-loop')).map(([t, text]) => [t, Number(/ ×([\d.]+)/.exec(text)?.[1] || 1)]);
+    const jumps = speeds.slice(1).filter(([, v], i) => Math.abs(v - speeds[i][1]) > 0.21);
+    assert.deepEqual(jumps, [], 'speed jumps');
+    assert.ok(new Set(ids).size > 1, 'the work loops are shuffled');
+    assert.ok(frames.filter(([t]) => t > 4100).every(([, text]) => text.endsWith(' · photo')), frames.at(-1)[1]);
+    // Items appear just past the frame's right side, so the stage is clipped there.
+    assert.equal(clipLeft(), '0');
+    // Two failures while items keep coming: a swat, then a spit, but neither at once. A failure
+    // waits a loop, and a rejection has two work loops after it before the next. (Failures that
+    // come before the rejection shows count as one, like items before a work loop.)
+    loops.length = 0;
+    const failing = Array.from({ length: 10 }, (_, i) => [16000 + 1000 * i, media(39 + 3 * i, { failed: i < 4 ? 1 : 2 })]);
+    runTo(26000, failing);
+    const after = loops.filter(([t]) => t > 16000).map(([, id]) => id);
+    const rejectAt = after.map((id, i) => (id.includes('reject') ? i : -1)).filter(i => i >= 0);
+    assert.deepEqual(rejectAt.map(i => after[i]), ['syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit'], JSON.stringify(after));
+    assert.ok(rejectAt[0] >= 1, `first rejection is loop ${rejectAt[0]} after the failure`);
+    assert.ok(rejectAt[1] - rejectAt[0] >= 3, `rejections ${rejectAt[1] - rejectAt[0]} loops apart`);
+    // Enrich uses the same belt for posts: the new step starts its own conveyor.
+    loops.length = 0;
+    frames.length = 0;
+    runTo(32000, [[26000, mood(0, { step: 'archive-enrich', left: 40 })], [28000, mood(1, { step: 'archive-enrich', left: 39 })]]);
+    assert.ok(frames.at(-1)[1].endsWith(' · post'), frames.at(-1)[1]);
+    assert.ok(loops.some(([, id]) => id === 'syncing-conveyor-loop'), JSON.stringify(loops));
+});
+
+test('a cooldown on the conveyor plays the overwhelmed burst once, then foot-taps until it ends', async () => {
+    const { runTo, mood, loops, frames, clipLeft } = await pacedNook();
+    const media = (done, extra = {}) => mood(done, { step: 'media', left: 60 - done, ...extra });
+    const nookShows = id => frames.at(-1)[1].split(' ')[0] === id;
+    // Items finish fast and one fails, so the belt runs hurried with a rejection in it when the
+    // cooldown starts.
+    runTo(5000, [[100, media(0)], ...Array.from({ length: 12 }, (_, i) => [1000 + 300 * i, media(i + 1, { failed: i > 6 ? 1 : 0 })])]);
+    loops.length = 0;
+    frames.length = 0;
+    const cooling = { activity: 'rate limited repeatedly, cooling down for 60.0s', waiting: true };
+    // The burst pushes Nook out of the frame's side, where it vanishes.
+    runTo(12000, [[5000, media(12, { ...cooling, failed: 1 })]]);
+    assert.ok(nookShows('syncing-conveyor'), frames.at(-1)[1]);
+    assert.equal(clipLeft(), '0');
+    runTo(30000, [[15000, media(12, { ...cooling, failed: 1 })], [25000, media(12, { ...cooling, failed: 1 })]]);
+    // The burst starts at the next seam, within a lap (at most 2660ms at the slowest pace).
+    const burst = frames.find(([, text]) => text.startsWith('syncing-conveyor ') || text.startsWith('syncing-conveyor ('))?.[0];
+    assert.ok(burst && burst - 5000 <= 2660 / 0.75 + 32, `burst at ${burst}`);
+    assert.equal(clipLeft(), '-6', 'Nook may draw past the frame\'s sides while foot-tapping');
+    // It plays through its 9.8s once rather than looping, then Nook foot-taps for the rest.
+    const tap = frames.find(([, text]) => text.startsWith('grumpy-taptap'))?.[0];
+    assert.ok(tap - burst > 9000 && tap - burst < 10300, `foot-tap ${tap - burst}ms after the burst began`);
+    assert.equal(frames.filter(([t, text]) => t > tap && text.startsWith('syncing-conveyor')).length, 0);
+    // The cooldown ends: the belt starts again.
+    loops.length = 0;
+    runTo(36000, [[30000, media(13, { failed: 1 })]]);
+    assert.equal(clipLeft(), '0', 'the belt is clipped at the frame\'s sides again');
+    assert.ok(loops.some(([, id]) => id.startsWith('syncing-conveyor-loop')), JSON.stringify(loops));
+});
+
+// A collection step's mood, with the run's pages for the pile so far (saved pages plus new posts).
+const collecting = (step, piled, extra = {}) => ({ phase: 'running', run: 'r1', step, waiting: false, failed: 0, done: 0, rate: null, left: null, piled, outcome: '', endedAt: null, ...extra });
+const threadsMood = (done, piled) => ({ phase: 'running', run: 'r1', step: 'threads', waiting: false, failed: 0, done, rate: null, left: 20 - done, piled, outcome: '', endedAt: null });
+
+test('pages drop onto the pile as the run counts them, and the pile carries over between collections', async () => {
+    const { runTo, loops, piles } = await pacedNook({ opening: collecting('sync:likes:head', 0) });
+    // Likes saves a page with 4 new posts (5 pages), then Bookmarks saves a page with nothing new.
+    runTo(3000, [
+        [1000, collecting('sync:likes:head', 5)],
+        [1100, collecting('sync:bookmarks:head', 5)],
+        [1150, collecting('sync:bookmarks:head', 6)],
+    ]);
+    assert.equal(Math.max(...piles.map(([, n]) => n)), 6, JSON.stringify(piles.filter(([t]) => t >= 1000 && t <= 1300)));
+    assert.deepEqual(loops.map(([, id]) => id), ['syncing-pages-pile'], 'one pile for both collections');
+    // Pages already counted aren't counted again by a repeated update.
+    const before = piles.at(-1)[1];
+    runTo(3100, [[3050, collecting('sync:bookmarks:head', 6)]]);
+    assert.ok(piles.at(-1)[1] <= before);
+});
+
+test('a panel opened partway through the collections counts only the pages after', async () => {
+    const { runTo, piles } = await pacedNook({ opening: collecting('sync:bookmarks:head', 40) });
+    runTo(1500, [[1000, collecting('sync:bookmarks:head', 42)]]);
+    assert.equal(Math.max(...piles.map(([, n]) => n)), 2);
+});
+
+test('pages from a collection that finished between updates still fill the next step\'s wait', async () => {
+    // The connection check sees no collection step at all: the next update already shows the
+    // threads step, with Likes' 5 pages counted.
+    const { runTo, loops, piles } = await pacedNook({ starting: true });
+    runTo(9000, [[800, threadsMood(0, 5)]]);
+    assert.deepEqual(loops.map(([, id]) => id), ['setup-connect-test', 'syncing-pages-pile', 'threads-pull-wait'], JSON.stringify(loops));
+    assert.equal(Math.max(...piles.map(([, n]) => n)), 5);
+});
+
+test('the step after the collections waits for the pile to empty, sooner once it has an item', async () => {
+    const handOver = async threads => {
+        const { runTo, loops, piles } = await pacedNook({ opening: collecting('sync:likes:head', 0) });
+        runTo(16000, [[500, collecting('sync:likes:head', 6)], [800, threads]]);
+        const start = loops.find(([, id]) => id.startsWith('threads-pull'))?.[0];
+        const emptied = piles.find(([t, n]) => t > 800 && n === 0)?.[0];
+        assert.ok(start && emptied, JSON.stringify({ loops, start, emptied }));
+        // The pile files while the step waits: no thread loop until it is empty.
+        assert.ok(piles.filter(([t]) => t > 800 && t < start).every(([, , filing]) => filing));
+        assert.ok(start >= emptied, `threads started at ${start}, pile empty at ${emptied}`);
+        return start;
+    };
+    const waiting = await handOver(threadsMood(0, 6));
+    const ready = await handOver(threadsMood(1, 6));
+    // Six pages take a few seconds to file at normal speed; a finished item doubles the pace.
+    assert.ok(waiting > 2500, `waiting hand-over at ${waiting}`);
+    assert.ok(waiting - 800 > 1.6 * (ready - 800), `hand-over ${waiting} while waiting vs ${ready} with an item ready`);
+});
+
+test('the Jobs panel mood reads the active step, its cooldown and its live failure count', () => {
+    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
+    const app = {
+        activity: {
+            run_id: 'r1',
+            steps: [
+                { key: 'preflight:auth', state: 'complete' },
+                { key: 'urls', state: 'active', activity: 'Fetching link preview', counters: '1,204 updated · 1,031 failed' },
+            ],
+        },
+    };
+    const mood = nookSyncMood(app);
+    assert.equal(mood.step, 'urls');
+    assert.equal(mood.failed, 1031);
+    assert.equal(mood.done, 0);
+    assert.equal(mood.left, null);
+    app.activity.steps[1].total = 7;
+    app.activity.steps[1].completed = 5;
+    assert.equal(nookSyncMood(app).left, 2);
+    assert.equal(nookSyncMood(app).done, 5);
+    assert.equal(nookSyncMood(app).age, 0);
+    Object.assign(app.activity, { updated_at: 1000.75 });
+    app.activity.steps[1].progress_at = 1000.5;
+    assert.equal(nookSyncMood(app).age, 250);
+    assert.equal(mood.waiting, false);
+    app.activity.steps[1].activity = 'rate limited repeatedly, cooling down for 60.0s';
+    assert.equal(nookSyncMood(app).waiting, true);
+    app.activity.steps[1].counters = '';
+    assert.equal(nookSyncMood(app).failed, 0);
+    // The pile's count: pages plus new posts over every collection step, finished ones included.
+    assert.equal(mood.piled, 0);
+    app.activity.steps.push(
+        { key: 'sync:likes:head', state: 'complete', metrics: { pages: 3, new_tweets: 41, tweets_seen: 60 } },
+        { key: 'sync:bookmarks:head', state: 'active', metrics: { pages: 1, new_tweets: 0, tweets_seen: 20 } },
+        { key: 'media', state: 'pending', metrics: { downloaded: 9 } },
+    );
+    assert.equal(nookSyncMood(app).piled, 45);
+
+    assert.equal(nookSyncLoopFor('threads'), 'threads-pull');
+    assert.equal(nookSyncLoopFor('articles'), 'articles-unroll');
+    assert.equal(nookSyncLoopFor('urls'), 'unfurls-bloom');
+    assert.equal(nookSyncLoopFor('sync:likes:head'), 'syncing-pages-pile');
+    assert.equal(nookSyncLoopFor('something-new'), 'syncing-spinner');
+});
+
+run();
