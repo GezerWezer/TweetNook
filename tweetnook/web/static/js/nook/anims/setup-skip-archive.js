@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2900;
 
     // Step 1 -> Skip uploading an archive (Start with an empty archive):
@@ -76,6 +76,8 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'setup-skip-archive',
         family: 'Setup',
@@ -84,20 +86,17 @@
         description: 'Hangs its head forward as its smile bends into a pouty frown with downcast eyes, takes one slow heavy sigh-blink that deepens the droop, then gives a small resigned nod back to neutral.',
         duration: DURATION,
         keyTimes: [0, 130, 540, 1560, 1880, 2290, 2490, 2720, DURATION],
+        // The sulk: the frown's deepest part, swayed gently back and forth while a host holds it.
+        loop: [1480, 2020],
+        loopMode: 'pingpong',
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift, frown] = rig.trackAt(FACE_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift, frown },
+                    body,
+                    face,
                     eye,
                 },
                 shadow: null,

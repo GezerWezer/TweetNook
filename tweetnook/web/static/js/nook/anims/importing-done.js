@@ -1,9 +1,11 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const importing = node ? require('./families/importing.js') : root.NookFamilies['importing'];
+    rig.defineAnim(factory(rig, importing), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, importing) {
+    const { zipMarkup } = importing;
     const DURATION = 3150;
     const FLICK_T = 990;
     const GONE_T = 1400;
@@ -79,80 +81,15 @@
         [FLICK_T, 'smooth', -3.5, -8],
     ];
 
-    function poseAt(t, rig) {
-        const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, t) || [0, 0, 0, 0, 0];
-        const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, t) || [0, 0, 0, 0, 0, 0];
-        return {
-            body: { hop, shiftX, stretch, lean, tilt },
-            face: { ear, earShift, brow, cheek, smile, footLift },
-            eye: rig.trackAt(EYE_TRACK, t) || [4, 0, 0, 0, 1],
-        };
-    }
-
-    // Same matrix as rig.bodyTransform, for pinning props to a point on the body.
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
-    // The archive .zip is the app's own zip-file icon (the one on the setup page's file row),
-    // its 24-unit artwork copied verbatim and scaled so the 19-unit rounded square stands 7.6
-    // tall. A background-colour backing and halo separate it from Nook's strokes, and a thin
-    // accent stroke thickens it just enough to keep the teeth distinct at 78px.
-    // The two paths share one element; the teeth sit wholly inside the outline's hole, so they
-    // fill the same as they do apart.
-    // `open` (0..1) parts it down the zipper column: the two halves are clipped copies of the
-    // same icon that swing apart about the bottom centre. `crack` instead clips it along a
-    // jagged line through the teeth, and gives each half its own offset and turn about the same
-    // pivot (artwork units).
-    const ZIP_TEETH = 'M12 16h-2v-2h2zm2-2h-2v-2h2zm-2-2h-2v-2h2zm2-2h-2V8h2zm-2-2h-2V6h2z';
-    const ZIP_BODY = 'M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05H14V6h-2V4.5z';
-    const ZIP_SCALE = 0.4;
-    const ZIP_CRACK = 'L12.9 -12L12.9 2L10.8 6.4L13.3 10.2L10.9 14.6L12.7 18.6L12.2 36';
-    function zipMarkup({ cx, cy, angle = 0, sx = 1, sy = 1, open = 0, crack = null, opacity = 1 }, colors, uid) {
-        if (opacity <= 0.01 || sx <= 0.02 || sy <= 0.02) return '';
-        const n = v => v.toFixed(2);
-        const piece = `<rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="${colors.bg}" stroke="${colors.bg}" stroke-width="2.8"/>`
-            + `<path fill="${colors.accent}" stroke="${colors.accent}" stroke-width="0.6" stroke-linejoin="round" d="${ZIP_BODY}${ZIP_TEETH}"/>`;
-        const half = (side, tr) => `<g transform="${tr}"><g clip-path="url(#${uid}-${side})">${piece}</g></g>`;
-        let inner = piece;
-        if (crack) {
-            inner = `<defs><clipPath id="${uid}-l"><path d="M-12 -12${ZIP_CRACK}L-12 36Z"/></clipPath>`
-                + `<clipPath id="${uid}-r"><path d="M36 -12${ZIP_CRACK}L36 36Z"/></clipPath></defs>`
-                + crack.map((h, i) => half(i ? 'r' : 'l', `translate(${n(h.dx)} ${n(h.dy)}) rotate(${n(h.rot)} 12 21.5)`)).join('');
-        } else if (open > 0.005) {
-            const a = 12 * Math.min(1, open);
-            inner = `<defs><clipPath id="${uid}-l"><rect x="-12" y="-12" width="24" height="48"/></clipPath>`
-                + `<clipPath id="${uid}-r"><rect x="12" y="-12" width="24" height="48"/></clipPath></defs>`
-                + half('l', `rotate(${n(-a)} 12 21.5)`) + half('r', `rotate(${n(a)} 12 21.5)`);
-        }
-        const tr = `translate(${n(cx)} ${n(cy)})` + (angle ? ` rotate(${n(angle)})` : '')
-            + ` scale(${(ZIP_SCALE * sx).toFixed(3)} ${(ZIP_SCALE * sy).toFixed(3)}) translate(-12 -12)`;
-        const op = opacity < 1 ? ` opacity="${Math.min(1, opacity).toFixed(3)}"` : '';
-        return `<g transform="${tr}"${op}>${inner}</g>`;
-    }
+    const poseAt = t => rig.poseAt(t, { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK });
 
     // Emptied and slack: fully unzipped and squashed short.
     const EMPTY = { sx: 1.04, sy: 0.8, open: 0.5 };
 
     function slotZip(t, rig) {
-        const { body, face } = poseAt(t, rig);
+        const { body, face } = poseAt(t);
         const [dy, angle] = rig.trackAt(ZIP_TRACK, t) || ZIP_TRACK[ZIP_TRACK.length - 1].slice(2);
-        const [cx, cy] = worldPoint(body, 19.6, 9 - face.brow + dy);
+        const [cx, cy] = rig.worldPoint(body, 19.6, 9 - face.brow + dy);
         return { cx, cy, angle: body.tilt + angle, ...EMPTY };
     }
 
@@ -180,17 +117,14 @@
         description: 'With the archive saved, Nook spits the emptied .zip up out of its slot, eyes it, winds up and flicks it spinning off past the corner, then bounces up in a happy little hop and settles into a beaming, swaying squint.',
         duration: DURATION,
         keyTimes: [0, 330, 600, 950, 1060, 1250, 1660, 2250, DURATION],
-        render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const { body, face, eye } = poseAt(elapsed, rig);
+        render(elapsed, colors, rig, { clipId }) {
+            const { body, face, eye } = poseAt(elapsed);
             const zip = zipState(elapsed, rig);
 
             let underlay = '';
             let overlay = '';
             if (zip) {
-                underlay = zipMarkup(zip, colors, 'zc-importing-done');
+                underlay = zipMarkup(zip, colors, clipId + '-zip');
                 // The folder's interior, filled with the background, hides the zip's lower half.
                 const bodyTr = rig.bodyTransform(body);
                 underlay += `${bodyTr ? `<g transform="${bodyTr}">` : '<g>'}`
@@ -207,7 +141,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

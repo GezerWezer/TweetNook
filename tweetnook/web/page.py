@@ -70,10 +70,13 @@ def _nook_scripts(static_root: Path) -> list[str]:
     if not anims_dir.is_dir():
         return []
     anims = sorted(path.name for path in anims_dir.glob("*.js"))
+    # Family files run before the modules that read them; dev/web/bundle.cjs keeps the same order.
+    families = sorted(path.name for path in (anims_dir / "families").glob("*.js"))
     return [
         "js/nook/rig.js",
         "js/nook/player.js",
         "js/nook/svg.js",
+        *(f"js/nook/anims/families/{name}" for name in families),
         *(f"js/nook/anims/{name}" for name in anims),
     ]
 

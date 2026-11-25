@@ -1,38 +1,20 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const articles = node ? require('./families/articles.js') : root.NookFamilies['articles'];
+    rig.defineAnim(factory(rig, articles), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, articles) {
     // Articles 4 — Wait Filler (Adaptive Pacing / Rate-Limit Pause):
     // Truthful waiting state: no fake article arrives while TweetDetail pacing cools down.
     // Nook leans eagerly right to check the horizon, lets out an expressive drooped-ear blink
     // & sigh, taps its planted foot 1-2-3 with synchronized ear/body rhythm readable at 28px,
     // and perks right back onto the exact shared Articles BASE seam.
-    const LOOP_START = 540;
+    const { LOOP_START, BASE_BODY, BASE_FACE, BASE_EYE } = articles;
     const PERIOD = 2700;
     const LOOP_END = LOOP_START + PERIOD; // 3240
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4140
-
-    const BASE_BODY = [-2.05, -0.5, -0.115, -0.15, -0.8];
-    const BASE_FACE = [0.60, 0.10, 0.15, 0.35, 4, 0, 0];
-    const BASE_EYE = [4.26, 0.95, 0.78, -0.06, 0.97];
-
-    const INTRO_BODY = [
-        [0, null, 0, 0, 0, 0, 0],
-        [240, 'out', -2.18, -0.35, -0.125, -0.25, -1.3],
-        [LOOP_START, 'smooth', ...BASE_BODY],
-    ];
-    const INTRO_FACE = [
-        [0, null, 0, 0, 0, 0, 0, 0, 0],
-        [255, 'out', 0.80, 0.16, 0.24, 0.30, 3, 0, 0],
-        [LOOP_START, 'smooth', ...BASE_FACE],
-    ];
-    const INTRO_EYE = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [240, 'out', 4.32, 0.72, 0.75, -0.04, 0.97],
-        [LOOP_START, 'smooth', ...BASE_EYE],
-    ];
 
     // Local loop clock p in [0..2700ms]:
     //   0..640:    eager lean-right peek checking empty sky
@@ -98,11 +80,10 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
+    const TRACKS = articles.poseTracks(
+        { body: CYCLE_BODY, face: CYCLE_FACE, eye: CYCLE_EYE },
+        { body: OUTRO_BODY, face: OUTRO_FACE, eye: OUTRO_EYE },
+    );
 
     return {
         id: 'articles-rate-limit',
@@ -111,23 +92,14 @@
         order: 243,
         description: 'Truthful rate-limit pause: no fake article arrives while pacing cools down. Nook leans right to peek, lets out a drooped-ear blink, taps its foot 1-2-3 with rhythm, and perks back ready.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 540, 960, 1520, 2025, 2310, 2595, 3240, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { wait: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot, fFrown] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot, frown: fFrown };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 shadow: null,
             });

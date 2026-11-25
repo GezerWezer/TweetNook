@@ -7,8 +7,8 @@
  *
  * Nook follows state, not clicks: nookSyncPanel() calls nookSyncWatch(this), which turns the
  * activity stream (activity, lastActivity, activityStartPending) into a mood key and cues
- * Nook when it changes. The animations load the first time the panel opens, through the same
- * scripts Setup uses (static/js/nook/, or nook.min.js when bundled).
+ * Nook when it changes. The animations load the first time the panel opens, through
+ * nookLoadScripts, as Setup's do.
  */
 
 const NOOK_SYNC_ANIMS = [
@@ -23,9 +23,8 @@ const NOOK_SYNC_ANIMS = [
     'unfurls-bloom', 'unfurls-redirect', 'unfurls-globe-fetch', 'unfurls-wait', 'unfurls-dead-link',
     'thinking-puzzle', 'importing-sort', 'grumpy-taptap', 'setup-skip-archive',
     'celebrating-groove', 'celebrating-proud', 'syncing-stamped', 'confused-question', 'sad-lonely',
-    'setup-cookies-rejected', 'setup-connect-offline', 'error-bonk', 'error-flatline',
+    'setup-auth-rejected', 'setup-connect-offline', 'error-bonk', 'error-flatline',
 ];
-const NOOK_SYNC_FILES = { 'setup-cookies-rejected': 'setup-auth-rejected' };
 const NOOK_SYNC_IDLE = ['idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'idle-snappy-blink'];
 // The loop for each kind of step. Keys match the pipeline's step keys; a prefix ends in ':'.
 const NOOK_SYNC_STEP_LOOP = {
@@ -41,7 +40,7 @@ const NOOK_SYNC_STEP_LOOP = {
     import: 'importing-sort',
 };
 // Steps with a family of loops that share one seam pose, paced by the step's own progress: each
-// item the step finishes earns one work loop (the next of NookPlayer.CLIPS[id].variants, shuffled,
+// item the step finishes earns one work loop (the next of the module's variants, shuffled,
 // or the fail loop if the step's failure count rose), and Nook plays the family's wait loop while
 // nothing new has finished, through a cooldown, and while the step is still finding its items.
 // There is no backlog: a work loop stands for everything finished since the last one. Loops
@@ -88,11 +87,9 @@ const NOOK_SYNC_PILE_HURRY = 2;
 // How each ending looks. 'sulk' holds the frown for a moment, then shrugs it off.
 const NOOK_SYNC_ENDING = {
     new: 'celebrating-groove', nothing: 'syncing-stamped', checked: 'celebrating-proud',
-    issues: 'confused-question', auth: 'setup-cookies-rejected', offline: 'setup-connect-offline',
+    issues: 'confused-question', auth: 'setup-auth-rejected', offline: 'setup-connect-offline',
     ratelimit: 'grumpy-taptap', failed: 'error-bonk', interrupted: 'error-flatline', stopped: 'sulk',
 };
-// Same sulk range as Setup's: the frown's deepest part, swayed gently.
-const NOOK_SYNC_CLIPS = { 'setup-skip-archive': { loop: [1480, 2020], mode: 'pingpong' } };
 const NOOK_SYNC_SULK = 1800;
 // How recent a run's end must be for Nook to react to it (s), so the panel opened just after a run
 // still gets its reaction, but an old result, or one loaded with the page, only gets a greeting.
@@ -151,21 +148,6 @@ function nookSyncPace({ seamIn, ready, due, wait, cycle, perItem = null }) {
     const rate = seamIn / due;
     if (rate > fast) return fast;
     return rate < slow ? 1 : rate;
-}
-
-function nookSyncLoadScripts() {
-    if (document.querySelector('meta[name="nook-bundle"]')) return nookSetupLoadScripts();
-    const base = ['rig', 'player', 'svg'].filter(name => !{ rig: window.NookRig, player: window.NookPlayer, svg: window.NookSvg }[name]);
-    const anims = NOOK_SYNC_ANIMS.filter(id => !window.NOOK_ANIMS?.[id]).map(id => `anims/${NOOK_SYNC_FILES[id] || id}`);
-    const load = src => new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = `/static/js/nook/${src}.js`;
-        script.onload = resolve;
-        script.onerror = () => reject(new Error(`Nook could not load ${src}`));
-        document.head.appendChild(script);
-    });
-    // The animations register through the rig's globals, so the rig goes first.
-    return Promise.all(base.map(load)).then(() => Promise.all(anims.map(load)));
 }
 
 // What a finished run comes to, for Nook's reaction and the mock panel's readout.
@@ -249,9 +231,9 @@ const nookSync = (() => {
     // posts left in the queue above Nook (held for a whole loop, so the queue moves only at seams),
     // and the top tile chosen for the next loop.
     let fam = null;
-    // The family's colour options (the queue's count, the conveyor's icon) while a family loop
+    // The family's live inputs (the queue's count, the conveyor's icon) while a family loop
     // plays out its ending after Nook has left the family.
-    let heldColors = null;
+    let heldOpts = null;
     // The run and step whose cooldown has had its burst, so the rest of that cooldown foot-taps.
     let burstFor = '';
     let lastPace = 0;
@@ -279,13 +261,10 @@ const nookSync = (() => {
         // A seam can move the queue on, and the clip below reads the count too, so a frame that
         // crosses one draws again with the new count.
         const queued = fam?.remaining;
-        let m = player.frameMix(t, withQueue(c));
-        if (fam && fam.remaining !== queued) m = player.frameMix(t, withQueue(c));
-        if (reducedMotion?.matches) {
-            // A still that reads: each animation's fourth keyframe, swapped as the state changes.
-            const anim = window.NOOK_ANIMS[player.current()];
-            if (anim) m = window.NookPlayer.captureFrame(anim, anim.keyTimes[3], withQueue(c), rig);
-        }
+        let m = player.frameMix(t, c, familyOpts());
+        if (fam && fam.remaining !== queued) m = player.frameMix(t, c, familyOpts());
+        // Reduced motion swaps one still per state instead; the pile's is its scripted burst.
+        if (reducedMotion?.matches && player.current()) m = player.stillMix(c, familyOpts(), window.NOOK_ANIMS[player.current()]);
         renderer ||= window.NookSvg.create(svgEl, { rig, sky: NOOK_SYNC_SKY, side: NOOK_SYNC_SIDE, trail: { behind: NOOK_SYNC_SIDE, ahead: NOOK_SYNC_SIDE }, idPrefix: 'nook-sync' });
         // While the queue tile is up it owns the sky: the thread clips cut their half of the
         // thread at the frame's top, where the tile's half takes over. The conveyor clips rely on
@@ -297,17 +276,13 @@ const nookSync = (() => {
         renderTop(t, c);
     }
 
-    function familyColors() {
-        if (!fam) return heldColors;
-        const extra = {};
-        if (fam.def.top) extra.remaining = fam.remaining;
-        if (fam.icon) extra.icon = fam.icon;
-        return extra;
-    }
-
-    function withQueue(c) {
-        const extra = familyColors();
-        return extra ? { ...c, ...extra } : c;
+    // The live inputs the family's clips read: the queue's count and the conveyor's icon.
+    function familyOpts() {
+        if (!fam) return heldOpts || {};
+        const opts = {};
+        if (fam.def.top) opts.remaining = fam.remaining;
+        if (fam.icon) opts.icon = fam.icon;
+        return opts;
     }
 
     // The queue tile is 32 units square and sits on top of Nook's frame; the panel shows its bottom,
@@ -319,12 +294,9 @@ const nookSync = (() => {
             svgEl.insertBefore(topLayer, svgEl.firstChild);
             topMarkup = '';
         }
-        const tc = { ...c, remaining: familyColors()?.remaining ?? 1, transparent: true };
-        let tiles = topPlayer.frameMix(t, tc).opaque;
-        if (reducedMotion?.matches) {
-            const anim = window.NOOK_ANIMS[topPlayer.current()];
-            tiles = anim && !topPlayer.isIdle() ? [[anim.render(anim.keyTimes[3], tc, window.NookRig), 1]] : [];
-        }
+        const opts = { remaining: familyOpts().remaining ?? 1, transparent: true };
+        let tiles = topPlayer.frameMix(t, c, opts).opaque;
+        if (reducedMotion?.matches) tiles = topPlayer.isIdle() ? [] : topPlayer.stillMix(c, opts).opaque;
         const markup = tiles.map(([tile, op]) => {
             const sized = tile.replace('<svg ', '<svg width="32" height="32" ');
             return op >= 0.999 ? sized : `<g opacity="${op.toFixed(3)}">${sized}</g>`;
@@ -393,7 +365,7 @@ const nookSync = (() => {
         }
         // Items finished before Nook got here aren't shown; the first loop waits for the next one.
         const done = seen ?? (state.mood?.done || 0);
-        heldColors = null;
+        heldOpts = null;
         const step = state.mood?.step || '';
         fam = {
             def, base: id, step, icon: def.burst ? NOOK_SYNC_ICON[step] || 'post' : null, bag: [], fails: 0, failPending: false,
@@ -428,7 +400,7 @@ const nookSync = (() => {
             next = Array.isArray(def.fail) ? def.fail[fam.fails++ % def.fail.length] : def.fail;
         } else {
             if (!fam.bag.length) {
-                const work = window.NookPlayer.CLIPS[fam.base]?.variants || [fam.base];
+                const work = window.NOOK_ANIMS[fam.base]?.variants || [fam.base];
                 fam.bag = work.map(id => [Math.random(), id]).sort((a, b) => a[0] - b[0]).map(([, id]) => id);
                 // A fresh shuffle doesn't start with the loop that just played.
                 if (fam.bag.length > 1 && fam.bag[0] === current) fam.bag.push(fam.bag.shift());
@@ -519,7 +491,7 @@ const nookSync = (() => {
     }
 
     function leaveFamily(release) {
-        heldColors = release ? familyColors() : null;
+        heldOpts = release ? familyOpts() : null;
         fam = null;
         releaseTop(release);
     }
@@ -528,7 +500,7 @@ const nookSync = (() => {
     function livePile() {
         const anim = window.NOOK_ANIMS[NOOK_SYNC_PILE];
         const [a, b] = anim.loop;
-        return { ...anim, render: (t, c, rig) => (t >= a && t < b ? pile.render(c, rig) : anim.render(t, c, rig)) };
+        return { ...anim, render: (t, c, rig, opts) => (t >= a && t < b ? pile.render(c, rig) : anim.render(t, c, rig, opts)) };
     }
 
     function pileShowing() {
@@ -766,7 +738,7 @@ const nookSync = (() => {
 
     async function load() {
         try {
-            await nookSyncLoadScripts();
+            await nookLoadScripts(NOOK_SYNC_ANIMS);
         } catch (error) {
             console.warn(error.message);
             return false;
@@ -775,9 +747,9 @@ const nookSync = (() => {
             reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
             reducedMotion?.addEventListener?.('change', () => running && wake());
         }
-        player ||= window.NookPlayer.create({ rig: window.NookRig, anims: { ...window.NOOK_ANIMS, [NOOK_SYNC_PILE]: livePile() }, clips: { ...window.NookPlayer.CLIPS, ...NOOK_SYNC_CLIPS } });
-        topPlayer ||= window.NookPlayer.create({ rig: window.NookRig, anims: window.NOOK_ANIMS });
-        pile ||= window.NOOK_ANIMS[NOOK_SYNC_PILE].createController({ id: 'nook-sync-pile' });
+        player ||= window.NookPlayer.create({ anims: { ...window.NOOK_ANIMS, [NOOK_SYNC_PILE]: livePile() }, clipId: 'nook-sync-player' });
+        topPlayer ||= window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-sync-top' });
+        pile ||= window.NOOK_ANIMS[NOOK_SYNC_PILE].createController({ clipId: 'c-nook-sync-pile' });
         return true;
     }
 

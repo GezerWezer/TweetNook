@@ -1,15 +1,16 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Done -> Media stage: official XDS photo (backed & thickened) and playCircle icons glide in
     // calmly from left and right, pause briefly as Nook tracks them, and drop cleanly into its slot.
     const LOOP_START = 600;
     const HALF = 1260;
     const PERIOD = HALF * 2;
     const LOOP_END = LOOP_START + PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 840;
 
     // Crouches slightly (hop: -1.15) to give incoming XDS media icons clean upper sky space.
@@ -91,31 +92,6 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
-
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     function activeMediaItem(elapsed, body, face, rig) {
         if (elapsed < LOOP_START || elapsed >= LOOP_END) return null;
         const p = (elapsed - LOOP_START) % PERIOD;
@@ -126,7 +102,7 @@
         const tDrop = 1000;
         if (local <= tEnter || local >= tDrop) return null;
 
-        const [tx, ty] = worldPoint(body, 19.0, 9 - face.brow + 4.4);
+        const [tx, ty] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.4);
         const startX = isVideo ? 34.5 : -2.5;
         const hoverX = isVideo ? 20.4 : 17.8;
         const hoverY = 5.4;
@@ -148,6 +124,12 @@
         return { icon: isVideo ? 'playCircle' : 'photo', cx, cy, angle, scale };
     }
 
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO_BODY],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO_FACE],
+        eye: [INTRO_EYE, CYCLE_EYE, OUTRO_EYE],
+    };
+
     return {
         id: 'setup-media-fetch',
         family: 'Setup',
@@ -156,15 +138,10 @@
         description: 'Official XDS photo and video play icons glide in calmly from left and right, pause briefly as Nook tracks them, and drop cleanly into Nook’s top slot in an exact seamless loop.',
         duration: DURATION,
         keyTimes: [0, 300, 960, 1280, 1580, 2240, 2560, 2860, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { fetch: LOOP_START },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop, shiftX, stretch, lean, tilt };
-            const face = { ear, earShift, brow, cheek, smile, footLift };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let underlay = '';
             const item = activeMediaItem(elapsed, body, face, rig);
@@ -190,7 +167,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 shadow: null,

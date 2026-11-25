@@ -259,6 +259,13 @@ function pageCss() {
         .join('\n');
 }
 
+// The Nook engine, every family file and the named animation modules, in the order a page
+// runs them (modules read the rig and their family file as they load).
+function nookScripts(ids) {
+    const families = fs.readdirSync(path.join(JS_DIR, 'nook', 'anims', 'families')).filter(name => name.endsWith('.js')).sort();
+    return ['nook/rig.js', 'nook/player.js', 'nook/svg.js', ...families.map(name => `nook/anims/families/${name}`), ...ids.map(id => `nook/anims/${id}.js`)];
+}
+
 function loadScripts(context, names, exportExpression) {
     const source = names
         .map(name => fs.readFileSync(path.join(JS_DIR, name), 'utf8'))
@@ -558,6 +565,7 @@ module.exports = {
     immediateComponent,
     loadScripts,
     mountTagDialog,
+    nookScripts,
     nookMergeScope,
     parseFakeHTML,
     selectorMatcher,

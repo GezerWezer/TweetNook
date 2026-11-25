@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2540;
 
     // Clear, readable "nope, don't match!" head-shake (idle-paced ~110ms onset & ~250ms turns)
@@ -55,6 +55,8 @@
     const SHAKE_L = [[4.2, 11.4, 1.8, 10.6], [3.8, 16.4, 1.4, 16.4]];
     const SHAKE_R = [[27.8, 11.4, 30.2, 10.6], [28.2, 16.4, 30.6, 16.4]];
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK };
+
     return {
         id: 'setup-password-mismatch',
         family: 'Setup',
@@ -64,11 +66,7 @@
         duration: DURATION,
         keyTimes: [0, 120, 365, 625, 885, 1320, 1720, 2120, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
+            const { body, face } = rig.poseAt(elapsed, POSE);
             const [morph, cx, cy, size, angle] = rig.trackAt(EYE_MORPH_TRACK, elapsed);
 
             const eyeCustom = rig.eyeMorphX({
@@ -87,10 +85,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye: [4, 0, 0, 0, 1],
                 },
                 eyeCustom,

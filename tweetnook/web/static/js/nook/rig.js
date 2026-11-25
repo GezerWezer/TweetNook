@@ -1,11 +1,11 @@
 'use strict';
 
+// NookRig draws Nook from a pose and holds every helper the animation modules share: tracks and
+// easing, pose normalising, the body transform, the folder and eye geometry, custom-eye morphs,
+// canonical icons and props, action lines, and `defineAnim`, which registers a module.
 (function (root, factory) {
-    if (typeof module !== 'undefined' && module.exports) {
-        module.exports = factory();
-    } else {
-        root.NookRig = factory();
-    }
+    if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+    else root.NookRig = factory();
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     const NEUTRAL_FOLDER_PATH = 'M8 25L8 9A1 1 0 0 1 9 8L12 8A2 2 0 0 0 12 4L9 4A5 5 0 0 0 4 9L4 25A2 2 0 0 0 8 25Z'
         + 'M10.586 7.414L13.586 10.414A2 2 0 0 0 16.414 7.586L13.414 4.586A2 2 0 0 0 10.586 7.414Z'
@@ -151,7 +151,15 @@
             ox: 12, oy: 12, span: 20,
             d: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m-.26 2a8 8 0 0 0-6.5 3.72l2.37 1.35.98 3.42v3.41l1.95 1.47 1.22-5.15 1.7-1.68L8.6 9.07l.49-2.44 1.95-.48zm3.68 4.1 1.46 2.92v2.93l2.32 1.55a8 8 0 0 0-1.02-8.58z',
         },
+        // icon-zip.svg: outline then teeth, which sit wholly inside the outline's hole.
+        zip: {
+            ox: 12, oy: 12, span: 19,
+            d: 'M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05H14V6h-2V4.5z'
+                + 'M12 16h-2v-2h2zm2-2h-2v-2h2zm-2-2h-2v-2h2zm2-2h-2V8h2zm-2-2h-2V6h2z',
+        },
     };
+
+    // --- Math, easing and SVG formatting ---
 
     const EASING = {
         linear: t => t,
@@ -165,9 +173,35 @@
         elasticOut: t => t === 0 || t === 1 ? t : 2 ** (-9 * t) * Math.sin((t * 9 - .75) * (2 * Math.PI / 3)) + 1,
     };
 
+    // Bezier handle length for a quarter circle.
+    const KAPPA = .55228475;
+
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const lerp = (a, b, t) => a + (b - a) * t;
+    const lerpPt = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
 
+    // 0 at or below e0, 1 at or above e1, eased in between.
+    function smoothstep(e0, e1, x) {
+        if (x <= e0) return 0;
+        if (x >= e1) return 1;
+        const u = (x - e0) / (e1 - e0);
+        return u * u * (3 - 2 * u);
+    }
+
+    // Fades in across s0..s1 and out across e0..e1.
+    const windowEnv = (t, s0, s1, e0, e1) => smoothstep(s0, s1, t) * (1 - smoothstep(e0, e1, t));
+
+    const pt = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+    const fmtPt = p => pt(p[0], p[1]);
+    const opacityAttr = opacity => (opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '');
+    // The start of a transform that places a prop: move to (cx, cy), then turn it.
+    const placeAt = (cx, cy, angle = 0) => `translate(${cx.toFixed(2)} ${cy.toFixed(2)})` + (angle ? ` rotate(${angle.toFixed(2)})` : '');
+    const rotateAttr = (angle, cx, cy) => (angle ? ` transform="rotate(${angle.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})"` : '');
+
+    // --- Tracks ---
+
+    // A track is rows of [timeMs, easing into this row, ...values]. Returns the values at
+    // `elapsed`, or null once the track has ended.
     function trackAt(track, elapsed) {
         if (!track) return null;
         for (let i = 1; i < track.length; i++) {
@@ -183,14 +217,72 @@
         return null;
     }
 
-    function bodyTransform(opts = {}) {
+    // A looping channel in three parts: the intro track runs on the clip's own time up to the
+    // loop start, the cycle track repeats (on time since the loop start) until the loop end, and
+    // the outro track runs on the clip's own time again, holding its last row once it ends.
+    function phased(t, [loopStart, loopEnd], intro, cycle, outro) {
+        if (t < loopStart) return trackAt(intro, t);
+        if (t < loopEnd) return trackAt(cycle, (t - loopStart) % cycle[cycle.length - 1][0]);
+        return trackAt(outro, t) || outro[outro.length - 1].slice(2);
+    }
+
+    // Piecewise-linear time remap through [shownMs, authoredMs] points, for playing an
+    // animation's authored timeline at a different pace in places.
+    function warp(points, shown) {
+        for (let i = 1; i < points.length; i++) {
+            const [s1, a1] = points[i];
+            const [s0, a0] = points[i - 1];
+            if (shown <= s1) return a0 + (a1 - a0) * (shown - s0) / (s1 - s0);
+        }
+        return points[points.length - 1][1];
+    }
+
+    // --- Pose ---
+    //
+    // A pose is { body, face, eye }. Body and face are objects; a track may also hold them as
+    // arrays in the channel order below. The eye is always [rise, gazeX, lift, slant, widthScale].
+    const BODY_CHANNELS = ['hop', 'shiftX', 'stretch', 'lean', 'tilt'];
+    const FACE_CHANNELS = ['ear', 'earShift', 'brow', 'cheek', 'smile', 'footLift', 'frown'];
+    // zoom scales the whole character around (16, zoomY), before the body transform.
+    const BODY_DEFAULTS = { hop: 0, shiftX: 0, stretch: 0, lean: 0, tilt: 0, pivotX: 16, pivotY: 18, baseY: 25, zoom: 1, zoomY: 18.5 };
+    const FACE_DEFAULTS = { ear: 0, earShift: 0, brow: 0, cheek: 0, smile: 0, footLift: 0, frown: 0, spinMorph: 0, spinScale: 1 };
+    const EYE_NEUTRAL = [4, 0, 0, 0, 1];
+
+    const fromChannels = (channels, values) => Object.fromEntries(channels.map((k, i) => [k, values[i]]));
+    const bodyOf = v => (!v ? fromChannels(BODY_CHANNELS, [0, 0, 0, 0, 0]) : Array.isArray(v) ? fromChannels(BODY_CHANNELS, v) : v);
+    const faceOf = v => (!v ? fromChannels(FACE_CHANNELS, [0, 0, 0, 0, 0, 0, 0]) : Array.isArray(v) ? fromChannels(FACE_CHANNELS, v) : v);
+    const eyeOf = v => (!v ? EYE_NEUTRAL.slice()
+        : Array.isArray(v) ? v
+            : [v.rise ?? 4, v.gazeX ?? 0, v.lift ?? 0, v.slant ?? 0, v.widthScale ?? 1]);
+
+    // The pose at `t` from { body, face, eye } tracks; a channel whose track has ended is neutral.
+    function poseAt(t, tracks) {
+        return {
+            body: bodyOf(trackAt(tracks.body, t)),
+            face: faceOf(trackAt(tracks.face, t)),
+            eye: eyeOf(trackAt(tracks.eye, t)),
+        };
+    }
+
+    // The pose at `t` for a looping clip, from { body, face, eye } each [intro, cycle, outro].
+    function loopPoseAt(t, loop, tracks) {
+        const channel = parts => (parts ? phased(t, loop, ...parts) : null);
+        return {
+            body: bodyOf(channel(tracks.body)),
+            face: faceOf(channel(tracks.face)),
+            eye: eyeOf(channel(tracks.eye)),
+        };
+    }
+
+    // --- Body transform ---
+
+    // Squash, stretch and shear anchor at the foot (baseY) so Nook stays grounded; tilt pivots
+    // at (pivotX, pivotY). Returns the affine matrix [a, b, c, d, e, f].
+    function bodyMatrix(body) {
         const {
             hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0,
             pivotX = 16, pivotY = 18, baseY = 25,
-        } = Array.isArray(opts)
-            ? { hop: opts[0] || 0, stretch: opts[1] || 0, lean: opts[2] || 0, tilt: opts[3] || 0, shiftX: opts[4] || 0 }
-            : opts;
-        if (!hop && !shiftX && !stretch && !lean && !tilt) return '';
+        } = bodyOf(body);
         const scaleY = Math.max(.4, 1 + stretch);
         const scaleX = 1 / Math.sqrt(scaleY);
         const shear = -lean / 19;
@@ -204,8 +296,49 @@
         const d = sin * shear + cos * scaleY;
         const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
         const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
+        return [a, b, c, d, e, f];
+    }
+
+    const zoomOf = body => {
+        const { zoom = 1, zoomY = 18.5 } = bodyOf(body);
+        return Math.abs(zoom - 1) > .0005 ? { zoom, zoomY } : null;
+    };
+
+    function bodyTransform(body) {
+        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = bodyOf(body);
+        const z = zoomOf(body);
+        const zoomPart = z
+            ? `translate(16 ${z.zoomY.toFixed(2)}) scale(${z.zoom.toFixed(4)}) translate(-16 ${(-z.zoomY).toFixed(2)})`
+            : '';
+        if (!hop && !shiftX && !stretch && !lean && !tilt) return zoomPart;
         const n = v => v.toFixed(3);
-        return `matrix(${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(e)} ${n(f)})`;
+        const matrix = `matrix(${bodyMatrix(body).map(n).join(' ')})`;
+        return zoomPart ? `${zoomPart} ${matrix}` : matrix;
+    }
+
+    // Where a point drawn on Nook's body at (x, y) lands after the body transform, for pinning
+    // props to a spot on the body.
+    function worldPoint(body, x, y) {
+        const [a, b, c, d, e, f] = bodyMatrix(body);
+        const wx = a * x + c * y + e;
+        const wy = b * x + d * y + f;
+        const z = zoomOf(body);
+        return z ? [16 + z.zoom * (wx - 16), z.zoomY + z.zoom * (wy - z.zoomY)] : [wx, wy];
+    }
+
+    // --- Folder ---
+
+    function folderMetrics({ ear = 0, earShift = 0, brow = 0, cheek = 0, smile = 0, footLift = 0 } = {}) {
+        return {
+            footY: 25 - footLift,
+            earRear: 6 - .65 * ear,
+            earTipX: 12 + .25 * ear + earShift,
+            earTipY: 6 - 1.15 * ear,
+            topY: 9 - brow,
+            cornerY: 12 - brow,
+            curlY: 19 - cheek,
+            curlAngle: (130 + smile) * Math.PI / 180,
+        };
     }
 
     // Spinner ring geometry: Nook's open folder already faces bottom-left (~113.5°),
@@ -224,11 +357,8 @@
     })();
 
     function sampleFolderPolar({ ear = 0, cheek = 0, smile = 0 } = {}, count = 56) {
+        const { earRear, earTipX, earTipY, curlY, curlAngle } = folderMetrics({ ear, cheek, smile });
         const earBase = 9 - .65 * ear;
-        const earRear = 6 - .65 * ear;
-        const earTipX = 12 + .25 * ear;
-        const earTipY = 6 - 1.15 * ear;
-        const curlY = 19 - cheek;
         const segs = [
             { line: true, x0: 6, y0: 25, x1: 6, y1: earBase },
             { cx: 9, cy: earBase, r: 3, a0: Math.PI, a1: 1.5 * Math.PI },
@@ -237,7 +367,7 @@
             { line: true, x0: 15, y0: 9, x1: 23, y1: 9 },
             { cx: 23, cy: 12, r: 3, a0: 1.5 * Math.PI, a1: 2 * Math.PI },
             { line: true, x0: 26, y0: 12, x1: 26, y1: curlY },
-            { cx: 20, cy: curlY, r: 6, a0: 0, a1: (130 + smile) * Math.PI / 180 },
+            { cx: 20, cy: curlY, r: 6, a0: 0, a1: curlAngle },
         ];
         let total = 0;
         for (const seg of segs) {
@@ -269,13 +399,8 @@
 
     const REST_FOLDER_POLAR = sampleFolderPolar();
 
-    function folderPath(opts = {}) {
-        const {
-            ear = 0, earShift = 0, brow = 0, cheek = 0, smile = 0, footLift = 0, frown = 0,
-            spinMorph = 0, spinScale = 1,
-        } = Array.isArray(opts)
-            ? { ear: opts[0] || 0, cheek: opts[1] || 0, smile: opts[2] || 0, brow: opts[3] || 0, earShift: opts[4] || 0, footLift: opts[5] || 0, frown: opts[6] || 0, spinMorph: opts[7] || 0, spinScale: opts[8] ?? 1 }
-            : opts;
+    function folderPath(face) {
+        const { ear = 0, cheek = 0, smile = 0, frown = 0, spinMorph = 0, spinScale = 1 } = faceOf(face);
         const sm = clamp(spinMorph, 0, 1);
         if (sm >= .9995) {
             const r = SPINNER_METRICS.r * spinScale;
@@ -283,7 +408,7 @@
             const y0 = 16 + r * Math.sin(SPINNER_METRICS.arcStartRad);
             const x1 = 16 + r * Math.cos(SPINNER_METRICS.arcEndRad);
             const y1 = 16 + r * Math.sin(SPINNER_METRICS.arcEndRad);
-            return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+            return `M${pt(x0, y0)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${pt(x1, y1)}`;
         }
         if (sm > .0005) {
             const targetR = SPINNER_METRICS.r * spinScale;
@@ -293,14 +418,11 @@
             for (let i = 0; i <= last; i++) {
                 const r = lerp(base[i].r, targetR, sm);
                 const th = lerp(base[i].theta, lerp(SPINNER_METRICS.arcStartRad, SPINNER_METRICS.arcEndRad, i / last), sm);
-                out += (i ? 'L' : 'M') + (16 + r * Math.cos(th)).toFixed(2) + ' ' + (16 + r * Math.sin(th)).toFixed(2);
+                out += (i ? 'L' : 'M') + pt(16 + r * Math.cos(th), 16 + r * Math.sin(th));
             }
             return out;
         }
-        const footY = 25 - footLift;
-        const earRear = 6 - .65 * ear;
-        const earTipX = 12 + .25 * ear + earShift;
-        const earTipY = 6 - 1.15 * ear;
+        const { footY, earRear, earTipX, earTipY, topY, cornerY, curlY, curlAngle: angle } = folderMetrics(faceOf(face));
         // Tangent-continuous fillet between the vertical left wall (x = 6) and the ear top
         // segment (6, earRear) -> (earTipX, earTipY) so ear perks/waves never kink at x = 9.
         const earDx = Math.max(.5, earTipX - 6);
@@ -318,28 +440,22 @@
         const earArcStartY = earRear + earT;
         const earArcEndX = 6 + earT * earUx;
         const earArcEndY = earRear + earT * earUy;
-        const topY = 9 - brow;
-        const rightCornerY = 12 - brow;
-        const curlY = 19 - cheek;
-        const angle = (130 + smile) * Math.PI / 180;
         const tipX = 20 + 6 * Math.cos(angle);
         const tipY = curlY + 6 * Math.sin(angle);
-        const p = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
         const head = `M6 ${footY.toFixed(2)}L6 ${earArcStartY.toFixed(2)}`
-            + `A${earR.toFixed(2)} ${earR.toFixed(2)} 0 0 1 ${p(earArcEndX, earArcEndY)}`
-            + `L${p(earTipX, earTipY)}L15 ${topY.toFixed(2)}L23 ${topY.toFixed(2)}`
-            + `A3 3 0 0 1 26 ${rightCornerY.toFixed(2)}`;
+            + `A${earR.toFixed(2)} ${earR.toFixed(2)} 0 0 1 ${pt(earArcEndX, earArcEndY)}`
+            + `L${pt(earTipX, earTipY)}L15 ${topY.toFixed(2)}L23 ${topY.toFixed(2)}`
+            + `A3 3 0 0 1 26 ${cornerY.toFixed(2)}`;
         const f = clamp(frown, 0, 1);
         if (f <= .0005) {
-            return head + `L26 ${curlY.toFixed(2)}A6 6 0 0 1 ${p(tipX, tipY)}`;
+            return head + `L26 ${curlY.toFixed(2)}A6 6 0 0 1 ${pt(tipX, tipY)}`;
         }
         // Smoothly morph the 2-segment smile arc (0->90deg, 90->angle) into an inverted frown arch.
-        const k90 = .55228475;
         const da = angle - Math.PI * .5;
         const k2 = (4 / 3) * Math.tan(da * .25);
         const s0 = [26, curlY];
-        const s1 = [26, curlY + 6 * k90];
-        const s2 = [20 + 6 * k90, curlY + 6];
+        const s1 = [26, curlY + 6 * KAPPA];
+        const s2 = [20 + 6 * KAPPA, curlY + 6];
         const s3 = [20, curlY + 6];
         const t1 = [20 - 6 * k2, curlY + 6];
         const t2 = [tipX + 6 * k2 * Math.sin(angle), tipY - 6 * k2 * Math.cos(angle)];
@@ -351,48 +467,107 @@
         const fT1 = [17.4, curlY + 3.5];
         const fT2 = [15.4, curlY + 4.6];
         const fT3 = [14.4, curlY + 6.3];
-        const lp = (a, b) => p(lerp(a[0], b[0], f), lerp(a[1], b[1], f));
+        const lp = (a, b) => fmtPt(lerpPt(a, b, f));
         return head
             + `L${lp(s0, fS0)}`
             + `C${lp(s1, fS1)} ${lp(s2, fS2)} ${lp(s3, fS3)}`
             + `C${lp(t1, fT1)} ${lp(t2, fT2)} ${lp(t3, fT3)}`;
     }
 
-    function eyeArchPath(opts = []) {
-        const [rise = 4, gazeX = 0, lift = 0, slant = 0, widthScale = 1] = Array.isArray(opts)
-            ? opts
-            : [opts.rise ?? 4, opts.gazeX ?? 0, opts.lift ?? 0, opts.slant ?? 0, opts.widthScale ?? 1];
-        const cx = 16 + gazeX;
-        const foreshorten = 1 - .105 * Math.min(2.4, Math.abs(gazeX));
-        const autoWidth = clamp(1 - .035 * (rise - 4), .88, 1.12);
-        const halfW = 4 * foreshorten * autoWidth * widthScale;
+    // Opaque bg mask matching Nook's hollow folder interior; append after underlay items so
+    // tucked or collected props occlude cleanly at full size behind Nook's brow line.
+    function pocketMaskMarkup(body, face, colors) {
+        const { topY, cornerY } = folderMetrics(faceOf(face));
+        const tr = bodyTransform(body);
+        const trAttr = tr ? ` transform="${tr}"` : '';
+        const d = `M6 ${topY.toFixed(2)}L23 ${topY.toFixed(2)}A3 3 0 0 1 26 ${cornerY.toFixed(2)}L26 26L6 26Z`;
+        return `<path fill="${colors.bg}"${trAttr} d="${d}"/>`;
+    }
+
+    // --- Eye arch ---
+
+    // Side glances slide the eye across the cavity and narrow it, as if seen at an angle.
+    const foreshorten = gazeX => 1 - .105 * Math.min(2.4, Math.abs(gazeX));
+
+    // The arch as two cubic curves from its left foot over the peak to its right foot.
+    function archCurve({ cx, baseY, halfW, rise, slant, peakShift }) {
         const leftX = cx - halfW;
         const rightX = cx + halfW;
-        const tuck = rise < 4 ? .28 * (4 - rise) : -.1 * (rise - 4);
-        const baseY = 19 - lift - tuck;
         const leftY = baseY - slant;
         const rightY = baseY + slant;
-        const peakX = cx + .24 * gazeX;
+        const peakX = cx + peakShift;
         const peakY = .5 * (leftY + rightY) - rise;
         const leftSpan = peakX - leftX;
         const rightSpan = rightX - peakX;
-        const k = .55228475;
         const inward = .33 * Math.max(0, 1 - Math.abs(rise) / 4);
-        const p = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        return `M${p(leftX, leftY)}`
-            + `C${p(leftX + inward * leftSpan, leftY + (peakY - leftY) * k)} `
-            + `${p(peakX - leftSpan * k, peakY)} ${pointCoord(peakX, peakY)}`
-            + `C${p(peakX + rightSpan * k, peakY)} `
-            + `${p(rightX - inward * rightSpan, rightY + (peakY - rightY) * k)} ${p(rightX, rightY)}`;
+        return `M${pt(leftX, leftY)}`
+            + `C${pt(leftX + inward * leftSpan, leftY + (peakY - leftY) * KAPPA)} `
+            + `${pt(peakX - leftSpan * KAPPA, peakY)} ${pt(peakX, peakY)}`
+            + `C${pt(peakX + rightSpan * KAPPA, peakY)} `
+            + `${pt(rightX - inward * rightSpan, rightY + (peakY - rightY) * KAPPA)} ${pt(rightX, rightY)}`;
     }
-    function pointCoord(x, y) { return `${x.toFixed(2)} ${y.toFixed(2)}`; }
+
+    // The arch's resting shape for an eye pose: the closing lid tucks the feet toward the
+    // eye-line and widens slightly; a raised arch narrows.
+    function archShape(eye) {
+        const [rise = 4, gazeX = 0, lift = 0, slant = 0, widthScale = 1] = eyeOf(eye);
+        const autoWidth = clamp(1 - .035 * (rise - 4), .88, 1.12);
+        const tuck = rise < 4 ? .28 * (4 - rise) : -.1 * (rise - 4);
+        return {
+            cx: 16 + gazeX,
+            baseY: 19 - lift - tuck,
+            halfW: 4 * foreshorten(gazeX) * autoWidth * widthScale,
+            rise,
+            slant,
+            peakShift: .24 * gazeX,
+        };
+    }
+
+    const eyeArchPath = eye => archCurve(archShape(eye));
+    const strokedEye = (d, color) => `<path fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" d="${d}"/>`;
+    const archEyeMarkup = (eye, color) => strokedEye(eyeArchPath(eye), color);
+
+    // The arch as a circle for the morph helpers, which start from it.
+    function archBaseRef(gazeX = 0, lift = 0) {
+        return { acx: 16 + gazeX, acy: 19 - lift, ar: 4 * foreshorten(gazeX) };
+    }
+
+    // The resting arch's seven Bezier points (two quarter circles).
+    function archPoints(gazeX, lift) {
+        const { acx, acy, ar } = archBaseRef(gazeX, lift);
+        return [
+            [acx - ar, acy], [acx - ar, acy - ar * KAPPA], [acx - ar * KAPPA, acy - ar],
+            [acx, acy - ar],
+            [acx + ar * KAPPA, acy - ar], [acx + ar, acy - ar * KAPPA], [acx + ar, acy],
+        ];
+    }
+
+    // The three corners of the checkmark glyph, turned by `angle` and scaled about (cx, cy).
+    const CHECK_POINTS = [[-3.5, .2], [-1.0, 2.7], [3.8, -2.5]];
+    const CHECK_PATH = 'M-3.5 .2L-1.0 2.7L3.8 -2.5';
+    function checkPoints(cx, cy, scale, angle) {
+        const rad = angle * Math.PI / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        return CHECK_POINTS.map(([dx, dy]) => [cx + (dx * cos - dy * sin) * scale, cy + (dx * sin + dy * cos) * scale]);
+    }
+
+    // A diagonal knockout slash that draws from `from` toward `to` as progress goes 0 -> 1,
+    // over a wider halo so it reads across whatever it crosses.
+    function slashMarkup({ from: [x0, y0], to: [x1, y1], progress, width, haloWidth, color, halo }) {
+        const d = `M${pt(x0, y0)}L${pt(lerp(x0, x1, progress), lerp(y0, y1, progress))}`;
+        return (halo ? `<path fill="none" stroke="${halo}" stroke-width="${haloWidth.toFixed(2)}" stroke-linecap="round" d="${d}"/>` : '')
+            + `<path fill="none" stroke="${color}" stroke-width="${width.toFixed(2)}" stroke-linecap="round" d="${d}"/>`;
+    }
+
+    // --- Icons ---
 
     // Render any canonical XDS icon centered at (cx, cy) with desired outer size in 32x32 space.
     // Optional `thicken` (32x32 units) adds a same-color rounded stroke so outline XDS icons match
     // Nook's chunky 4px aesthetic; optional `backingColor` fills `icon.backingD` behind hollow icons.
     function xdsIcon(name, {
         cx = 16, cy = 16, size = 6, scaleX = 1, scaleY = 1,
-        angle = 0, color = '#1d9bf0', opacity = 1, halo = null, haloWidth = 1.4,
+        angle = 0, color, opacity = 1, halo = null, haloWidth = 1.4,
         thicken = 0, backingColor = null,
     } = {}) {
         const icon = XDS_ICONS[name];
@@ -401,11 +576,10 @@
         const sx = s * scaleX;
         const sy = s * scaleY;
         if (Math.abs(sx) <= .002 || Math.abs(sy) <= .002) return '';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
+        const tr = placeAt(cx, cy, angle)
             + ` scale(${sx.toFixed(4)} ${sy.toFixed(4)})`
             + ` translate(${(-icon.ox).toFixed(2)} ${(-icon.oy).toFixed(2)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
+        const op = opacityAttr(opacity);
         const useBacking = Boolean(backingColor && icon.backingD);
         if (thicken > .005 || useBacking) {
             const absS = Math.max(.05, Math.abs(s));
@@ -425,62 +599,53 @@
         return `<path fill="${color}"${haloAttr}${op} transform="${tr}" d="${icon.d}"/>`;
     }
 
+    // --- Static custom eyes (prefer the eyeMorph* helpers for new work) ---
+
     function eyeXMarkup({
         cx = 16, cy = 17.2, size = 2.85, stretchX = 1, stretchY = 1,
-        angle = 0, strokeWidth = 3.1, color = '#1d9bf0', opacity = 1,
+        angle = 0, strokeWidth = 3.1, color, opacity = 1,
     } = {}) {
         if (opacity <= .01 || size <= .05) return '';
         const dx = size * stretchX;
         const dy = size * stretchY;
-        const rot = angle ? ` transform="rotate(${angle.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})"` : '';
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const p = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round"${op}${rot} `
-            + `d="M${p(cx - dx, cy - dy)}L${p(cx + dx, cy + dy)}M${p(cx + dx, cy - dy)}L${p(cx - dx, cy + dy)}"/>`;
+        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round"${opacityAttr(opacity)}${rotateAttr(angle, cx, cy)} `
+            + `d="M${pt(cx - dx, cy - dy)}L${pt(cx + dx, cy + dy)}M${pt(cx + dx, cy - dy)}L${pt(cx - dx, cy + dy)}"/>`;
     }
 
     function eyeRingMarkup({
         cx = 16, cy = 17.0, rx = 3.0, ry = 3.0,
-        strokeWidth = 3.1, filled = false, color = '#1d9bf0', opacity = 1, angle = 0,
+        strokeWidth = 3.1, filled = false, color, opacity = 1, angle = 0,
     } = {}) {
         if (opacity <= .01 || rx <= .02 || ry <= .02) return '';
-        const rot = angle ? ` transform="rotate(${angle.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})"` : '';
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        if (filled) {
-            return `<ellipse cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="${color}"${op}${rot}/>`;
-        }
-        return `<ellipse cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}" fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}"${op}${rot}/>`;
+        const shape = `<ellipse cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}"`;
+        const tail = `${opacityAttr(opacity)}${rotateAttr(angle, cx, cy)}/>`;
+        return filled
+            ? `${shape} fill="${color}"${tail}`
+            : `${shape} fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}"${tail}`;
     }
 
     function eyeHeartMarkup({
         cx = 16, cy = 17.2, scale = 1, scaleX = 1, scaleY = 1,
-        angle = 0, color = '#1d9bf0', opacity = 1, halo = null, haloWidth = 1.3,
+        angle = 0, color, opacity = 1, halo = null, haloWidth = 1.3,
     } = {}) {
-        return xdsIcon('heart', {
-            cx, cy, size: 9.6 * scale, scaleX, scaleY, angle, color, opacity, halo, haloWidth,
-        });
+        return xdsIcon('heart', { cx, cy, size: 9.6 * scale, scaleX, scaleY, angle, color, opacity, halo, haloWidth });
     }
 
-    function eyeStarMarkup({
-        cx = 16, cy = 17.0, scale = 1, angle = 0, color = '#1d9bf0', opacity = 1,
-    } = {}) {
+    function eyeStarMarkup({ cx = 16, cy = 17.0, scale = 1, angle = 0, color, opacity = 1 } = {}) {
         return xdsIcon('sparkle', { cx, cy, size: 10.2 * scale, angle, color, opacity });
     }
 
     function eyeCheckMarkup({
-        cx = 16, cy = 17.2, scale = 1, angle = 0, strokeWidth = 3.3, color = '#1d9bf0', opacity = 1,
+        cx = 16, cy = 17.2, scale = 1, angle = 0, strokeWidth = 3.3, color, opacity = 1,
     } = {}) {
         if (opacity <= .01 || scale <= .05) return '';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + ` scale(${scale.toFixed(3)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${op} transform="${tr}" d="M-3.5 .2L-1.0 2.7L3.8 -2.5"/>`;
+        const tr = placeAt(cx, cy, angle) + ` scale(${scale.toFixed(3)})`;
+        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${opacityAttr(opacity)} transform="${tr}" d="${CHECK_PATH}"/>`;
     }
 
     function eyeSpiralMarkup({
         cx = 16, cy = 17.2, radius = 3.9, turns = 1.6, angle = 0,
-        strokeWidth = 2.4, color = '#1d9bf0', opacity = 1,
+        strokeWidth = 2.4, color, opacity = 1,
     } = {}) {
         if (opacity <= .01 || radius <= .1) return '';
         const steps = 28;
@@ -490,102 +655,45 @@
             const u = i / steps;
             const r = .35 + (radius - .35) * u;
             const a = baseRad + u * turns * Math.PI * 2;
-            const x = cx + r * Math.cos(a);
-            const y = cy + r * Math.sin(a);
-            pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(2)} ${y.toFixed(2)}`);
+            pts.push(`${i === 0 ? 'M' : 'L'}${pt(cx + r * Math.cos(a), cy + r * Math.sin(a))}`);
         }
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${op} d="${pts.join('')}"/>`;
+        return `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${opacityAttr(opacity)} d="${pts.join('')}"/>`;
     }
 
-    // Three chunky ascending rounded signal bars inside Nook's eye cavity.
-    function eyeSignalMarkup({
-        cx = 16, cy = 16.6, bars = [1, 1, 1], scale = 1, scaleX = 1, scaleY = 1,
-        angle = 0, strokeWidth = 2.85, color = '#1d9bf0', halo = null, opacity = 1, slash = 0,
-    } = {}) {
-        if (opacity <= .01 || scale <= .05) return '';
-        const xs = [-3.65, 0, 3.65];
-        const maxH = [1.4, 3.3, 5.2];
-        const baseY = 2.55;
-        const sx = scale * scaleX;
-        const sy = scale * scaleY;
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + (sx !== 1 || sy !== 1 ? ` scale(${sx.toFixed(3)} ${sy.toFixed(3)})` : '');
-        const opAttr = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        let inner = '';
-        for (let i = 0; i < 3; i++) {
-            const lvl = clamp(bars[i] ?? 0, 0, 1.25);
-            const barOp = lvl < 0.08 ? 0.25 : clamp(0.28 + 0.72 * lvl, 0.25, 1);
-            const h = Math.max(0.15, maxH[i] * Math.max(0.16, lvl));
-            const x = xs[i].toFixed(2);
-            const y0 = baseY.toFixed(2);
-            const y1 = (baseY - h).toFixed(2);
-            const bOp = barOp < 0.99 ? ` opacity="${barOp.toFixed(3)}"` : '';
-            inner += `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round"${bOp} d="M${x} ${y0}L${x} ${y1}"/>`;
-        }
-        if (slash > 0.02) {
-            const u = clamp(slash, 0, 1);
-            const x1 = -4.3;
-            const y1 = -3.3;
-            const x2 = lerp(x1, 4.3, u);
-            const y2 = lerp(y1, 3.5, u);
-            if (halo) {
-                inner += `<path fill="none" stroke="${halo}" stroke-width="${(strokeWidth + 1.9).toFixed(2)}" stroke-linecap="round" d="M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}"/>`;
-            }
-            inner += `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" d="M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}"/>`;
-        }
-        return `<g transform="${tr}"${opAttr}>${inner}</g>`;
-    }
+    // --- Continuous eye morphs: each starts on Nook's exact 4px arch at morph = 0 ---
 
-    // --- Continuous geometric eye-morph helpers (no shrink-and-swap) ---
-    function lerpPt(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; }
-    function fmtPt(p) { return `${p[0].toFixed(2)} ${p[1].toFixed(2)}`; }
-    function archBaseRef(gazeX = 0, lift = 0) {
-        return {
-            acx: 16 + gazeX,
-            acy: 19 - lift,
-            ar: 4 * (1 - .105 * Math.min(2.4, Math.abs(gazeX))),
-        };
-    }
-
-    // Continuous scissor morph: Nook's 4px arch splits at its crown and crosses into a bold ×.
+    // Scissor morph: the arch splits at its crown and crosses into a bold ×.
     function eyeMorphX({
         morph = 1, cx = 16, cy = 16.9, size = 3.0, angle = 0,
-        strokeWidth = 3.3, color = '#1d9bf0', opacity = 1,
+        strokeWidth = 3.3, color, opacity = 1,
         archGazeX = 0, archLift = 0,
     } = {}) {
         if (opacity <= .01) return '';
         const m = clamp(morph, 0, 1);
-        const { acx, acy, ar } = archBaseRef(archGazeX, archLift);
-        const k = .55228475;
-        const a1 = [[acx - ar, acy], [acx - ar, acy - ar * k], [acx - ar * k, acy - ar], [acx, acy - ar]];
-        const a2 = [[acx, acy - ar], [acx + ar * k, acy - ar], [acx + ar, acy - ar * k], [acx + ar, acy]];
+        const arch = archPoints(archGazeX, archLift);
+        const a1 = arch.slice(0, 4);
+        const a2 = arch.slice(3);
         const rad = angle * Math.PI / 180;
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
         const rot = (dx, dy) => [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
-        const t1a = rot(-size, size);
-        const t1b = rot(size, -size);
-        const t1 = [t1a, lerpPt(t1a, t1b, 1 / 3), lerpPt(t1a, t1b, 2 / 3), t1b];
-        const t2a = rot(-size, -size);
-        const t2b = rot(size, size);
-        const t2 = [t2a, lerpPt(t2a, t2b, 1 / 3), lerpPt(t2a, t2b, 2 / 3), t2b];
+        const line = (p, q) => [p, lerpPt(p, q, 1 / 3), lerpPt(p, q, 2 / 3), q];
+        const t1 = line(rot(-size, size), rot(size, -size));
+        const t2 = line(rot(-size, -size), rot(size, size));
         const c1 = a1.map((p, i) => lerpPt(p, t1[i], m));
         const c2 = a2.map((p, i) => lerpPt(p, t2[i], m));
         const sw = lerp(4, strokeWidth, m);
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round"${op} `
+        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round"${opacityAttr(opacity)} `
             + `d="M${fmtPt(c1[0])}C${fmtPt(c1[1])} ${fmtPt(c1[2])} ${fmtPt(c1[3])}`
             + `M${fmtPt(c2[0])}C${fmtPt(c2[1])} ${fmtPt(c2[2])} ${fmtPt(c2[3])}"/>`;
     }
 
-    // Continuous arc morph: Nook's 180deg arch curls into a full O ring, a spinning loader arc,
-    // or unzips symmetrically into a crescent grin without shrinking or swapping.
+    // Arc morph: the 180deg arch curls into a full O ring (sweepDeg 360), a spinning loader arc,
+    // or unzips symmetrically into a crescent grin.
     function eyeMorphArc({
         morph = 1, cx = 16, cy = 16.8, rx = 3.2, ry = 3.2,
         startDeg = 90, sweepDeg = 360, strokeWidth = 3.35,
-        color = '#1d9bf0', opacity = 1, archGazeX = 0, archLift = 0,
+        color, opacity = 1, archGazeX = 0, archLift = 0,
     } = {}) {
         if (opacity <= .01) return '';
         const m = clamp(morph, 0, 1);
@@ -598,56 +706,40 @@
         const swp = clamp(lerp(180, sweepDeg, m), 2, 360);
         const sw = lerp(4, strokeWidth, m);
         const half = swp * .5;
-        const pt = deg => {
+        const at = deg => {
             const a = deg * Math.PI / 180;
-            return `${(x + rX * Math.cos(a)).toFixed(2)} ${(y + rY * Math.sin(a)).toFixed(2)}`;
+            return pt(x + rX * Math.cos(a), y + rY * Math.sin(a));
         };
         const rStr = `${rX.toFixed(2)} ${rY.toFixed(2)}`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round"${op} `
-            + `d="M${pt(st)}A${rStr} 0 0 1 ${pt(st + half)}A${rStr} 0 0 1 ${pt(st + swp)}"/>`;
+        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round"${opacityAttr(opacity)} `
+            + `d="M${at(st)}A${rStr} 0 0 1 ${at(st + half)}A${rStr} 0 0 1 ${at(st + swp)}"/>`;
     }
 
-    // Continuous curve morph: Nook's arch crown dips directly into a checkmark valley while the
-    // right end whips upward (and unfolds cleanly back into the arch).
+    // Check morph: the arch crown dips into a checkmark valley while the right end whips upward.
     function eyeMorphCheck({
         morph = 1, cx = 16.4, cy = 15.9, scale = 1, angle = 0,
-        strokeWidth = 3.5, color = '#1d9bf0', opacity = 1,
+        strokeWidth = 3.5, color, opacity = 1,
         archGazeX = 0, archLift = 0,
     } = {}) {
         if (opacity <= .01) return '';
         const m = clamp(morph, 0, 1);
-        const { acx, acy, ar } = archBaseRef(archGazeX, archLift);
-        const k = .55228475;
-        const aPts = [
-            [acx - ar, acy], [acx - ar, acy - ar * k], [acx - ar * k, acy - ar],
-            [acx, acy - ar],
-            [acx + ar * k, acy - ar], [acx + ar, acy - ar * k], [acx + ar, acy],
-        ];
-        const rad = angle * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const xf = (dx, dy) => [cx + (dx * cos - dy * sin) * scale, cy + (dx * sin + dy * cos) * scale];
-        const q0 = xf(-3.5, .2);
-        const q1 = xf(-1.0, 2.7);
-        const q2 = xf(3.8, -2.5);
+        const [q0, q1, q2] = checkPoints(cx, cy, scale, angle);
         const cPts = [
             q0, lerpPt(q0, q1, 1 / 3), lerpPt(q0, q1, 2 / 3),
             q1,
             lerpPt(q1, q2, 1 / 3), lerpPt(q1, q2, 2 / 3), q2,
         ];
-        const p = aPts.map((pt, i) => lerpPt(pt, cPts[i], m));
+        const p = archPoints(archGazeX, archLift).map((point, i) => lerpPt(point, cPts[i], m));
         const sw = lerp(4, strokeWidth, m);
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${op} `
+        return `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${opacityAttr(opacity)} `
             + `d="M${fmtPt(p[0])}C${fmtPt(p[1])} ${fmtPt(p[2])} ${fmtPt(p[3])}C${fmtPt(p[4])} ${fmtPt(p[5])} ${fmtPt(p[6])}"/>`;
     }
 
-    // Continuous 3-segment morph: Nook's arch splits into 3 chunky vertical signal bars (morph 0->1),
-    // and can fold those 3 bars directly into a bold checkmark (checkMorph 0->1) or slash them offline.
+    // Signal morph: the arch splits into 3 chunky ascending bars (morph), can fold them straight
+    // into a bold checkmark (checkMorph), or cut a knockout slash across them (slash).
     function eyeMorphSignal({
         morph = 1, checkMorph = 0, cx = 16, cy = 16.6, bars = [1, 1, 1],
-        strokeWidth = 2.85, color = '#1d9bf0', halo = null, slash = 0, opacity = 1,
+        strokeWidth = 2.85, color, halo = null, slash = 0, opacity = 1,
         checkCx = 16.4, checkCy = 15.9, checkScale = 1, checkAngle = 0,
     } = {}) {
         if (opacity <= .01) return '';
@@ -672,27 +764,20 @@
 
         let checkSegs = null;
         if (cm > .001) {
-            const rad = checkAngle * Math.PI / 180;
-            const cos = Math.cos(rad);
-            const sin = Math.sin(rad);
-            const xf = (dx, dy) => [checkCx + (dx * cos - dy * sin) * checkScale, checkCy + (dx * sin + dy * cos) * checkScale];
-            const q0 = xf(-3.5, .2);
-            const q1 = xf(-1.0, 2.7);
-            const q2 = xf(3.8, -2.5);
+            const [q0, q1, q2] = checkPoints(checkCx, checkCy, checkScale, checkAngle);
             const qm = lerpPt(q1, q2, .5);
             checkSegs = [lineSeg(q1, q0), lineSeg(q1, qm), lineSeg(qm, q2)];
         }
 
         const sw = lerp(lerp(4, strokeWidth, m), 3.5, cm);
-        const opAttr = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
         let inner = '';
         for (let i = 0; i < 3; i++) {
             const lvl = clamp(bars[i] ?? 0, 0, 1.25);
             const h = Math.max(.18, maxH[i] * Math.max(.16, lvl));
             const barSeg = lineSeg([cx + xs[i], baseY], [cx + xs[i], baseY - h]);
-            let cur = archSegs[i].map((pt, j) => lerpPt(pt, barSeg[j], m));
+            let cur = archSegs[i].map((p, j) => lerpPt(p, barSeg[j], m));
             if (checkSegs) {
-                cur = cur.map((pt, j) => lerpPt(pt, checkSegs[i][j], cm));
+                cur = cur.map((p, j) => lerpPt(p, checkSegs[i][j], cm));
             }
             const targetOp = lvl < .08 ? .25 : clamp(.28 + .72 * lvl, .25, 1);
             const segOp = lerp(lerp(1, targetOp, m), 1, cm);
@@ -701,25 +786,19 @@
                 + `d="M${fmtPt(cur[0])}C${fmtPt(cur[1])} ${fmtPt(cur[2])} ${fmtPt(cur[3])}"/>`;
         }
         if (slash > .02) {
-            const u = clamp(slash, 0, 1);
-            const x1 = cx - 4.35;
-            const y1 = cy - 3.3;
-            const x2 = lerp(x1, cx + 4.35, u);
-            const y2 = lerp(y1, cy + 3.55, u);
-            const dSlash = `M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}`;
-            if (halo) {
-                inner += `<path fill="none" stroke="${halo}" stroke-width="${(strokeWidth + 1.9).toFixed(2)}" stroke-linecap="round" d="${dSlash}"/>`;
-            }
-            inner += `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" d="${dSlash}"/>`;
+            inner += slashMarkup({
+                from: [cx - 4.35, cy - 3.3], to: [cx + 4.35, cy + 3.55], progress: clamp(slash, 0, 1),
+                width: strokeWidth, haloWidth: strokeWidth + 1.9, color, halo,
+            });
         }
-        return `<g${opAttr}>${inner}</g>`;
+        return `<g${opacityAttr(opacity)}>${inner}</g>`;
     }
 
-    // Continuous padlock morph: Nook's 4px arch tightens directly into the chunky padlock shackle
-    // while a rounded padlock body grows smoothly out of its base; `locked` (0..1) clicks the shackle shut.
+    // Padlock morph: the arch tightens into the shackle while a rounded lock body grows out of its
+    // base; `locked` (0..1) clicks the shackle shut.
     function eyeMorphPadlock({
         morph = 1, locked = 1, cx = 16, cy = 16.5, angle = 0,
-        scaleX = 1, scaleY = 1, color = '#1d9bf0', bgColor = '#ffffff', opacity = 1,
+        scaleX = 1, scaleY = 1, color, bgColor, opacity = 1,
     } = {}) {
         if (opacity <= .01) return '';
         const m = clamp(morph, 0, 1);
@@ -730,31 +809,24 @@
         const shR = lerp(4.0, 2.35, m);
         const shSw = lerp(4.0, 2.60, m);
 
-        // Left leg drops into the body; right side drops in when locked, or stops early open at 316deg!
+        // The left leg drops into the body; the right side drops in when locked, or stops open at 314deg.
         const leftLeg = m * (1.85 + openLift);
         const rightEndDeg = lerp(360, lerp(314, 360, lk), m);
         const rightLeg = m * lk * 1.85;
         const sweep = rightEndDeg - 180;
         const half = sweep * .5;
-        const pt = deg => {
+        const at = deg => {
             const a = deg * Math.PI / 180;
-            return `${(shCx + shR * Math.cos(a)).toFixed(2)} ${(shCy + shR * Math.sin(a)).toFixed(2)}`;
+            return pt(shCx + shR * Math.cos(a), shCy + shR * Math.sin(a));
         };
         const rStr = `${shR.toFixed(2)} ${shR.toFixed(2)}`;
-        let shackleD = '';
-        if (leftLeg > .05) {
-            shackleD += `M${(shCx - shR).toFixed(2)} ${(shCy + leftLeg).toFixed(2)}L${pt(180)}`;
-        } else {
-            shackleD += `M${pt(180)}`;
-        }
-        shackleD += `A${rStr} 0 0 1 ${pt(180 + half)}A${rStr} 0 0 1 ${pt(rightEndDeg)}`;
-        if (rightLeg > .05) {
-            shackleD += `L${(shCx + shR).toFixed(2)} ${(shCy + rightLeg).toFixed(2)}`;
-        }
+        let shackleD = leftLeg > .05 ? `M${pt(shCx - shR, shCy + leftLeg)}L${at(180)}` : `M${at(180)}`;
+        shackleD += `A${rStr} 0 0 1 ${at(180 + half)}A${rStr} 0 0 1 ${at(rightEndDeg)}`;
+        if (rightLeg > .05) shackleD += `L${pt(shCx + shR, shCy + rightLeg)}`;
 
         let inner = `<path fill="none" stroke="${color}" stroke-width="${shSw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" d="${shackleD}"/>`;
 
-        // Chunky rounded lock body expands smoothly from the base of the shackle across morph=0.18..1
+        // The rounded lock body grows from the base of the shackle across morph = 0.18..1.
         const bodyU = clamp((m - .18) / .82, 0, 1);
         if (bodyU > .02) {
             const bw = lerp(5.4, 8.2, bodyU);
@@ -767,163 +839,143 @@
             if (keyU > .05) {
                 const ky = by + bh * .5;
                 const kh = .62 * keyU;
-                inner += `<path fill="none" stroke="${bgColor}" stroke-width="${(1.75 * keyU).toFixed(2)}" stroke-linecap="round" d="M${shCx.toFixed(2)} ${(ky - kh).toFixed(2)}L${shCx.toFixed(2)} ${(ky + kh).toFixed(2)}"/>`;
+                inner += `<path fill="none" stroke="${bgColor}" stroke-width="${(1.75 * keyU).toFixed(2)}" stroke-linecap="round" d="M${pt(shCx, ky - kh)}L${pt(shCx, ky + kh)}"/>`;
             }
         }
 
-        const opAttr = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
         const needsTr = angle || scaleX !== 1 || scaleY !== 1;
         const trAttr = needsTr
-            ? ` transform="translate(${shCx.toFixed(2)} ${cy.toFixed(2)})`
-                + (angle ? ` rotate(${angle.toFixed(2)})` : '')
+            ? ` transform="${placeAt(shCx, cy, angle)}`
                 + (scaleX !== 1 || scaleY !== 1 ? ` scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)})` : '')
                 + ` translate(${(-shCx).toFixed(2)} ${(-cy).toFixed(2)})"`
             : '';
-        return `<g${trAttr}${opAttr}>${inner}</g>`;
+        return `<g${trAttr}${opacityAttr(opacity)}>${inner}</g>`;
     }
 
-    // Continuous eye-off morph: Nook's 4px arch opens smoothly downward into a chunky almond eye
-    // with a centered pupil, then a bold diagonal knockout slash sweeps top-left -> bottom-right.
+    // Eye-off morph: the arch opens downward into a chunky almond eye with a pupil, then a bold
+    // diagonal knockout slash sweeps top-left -> bottom-right.
     function eyeMorphEyeOff({
         morph = 1, slash = 1, cx = 15.6, cy = 16.25, rx = 4.65, ry = 3.20,
         pupilX = 0, pupilY = 0, archGazeX = 0, archLift = 0,
-        strokeWidth = 2.45, slashWidth = 2.45, color = '#1d9bf0', halo = null, opacity = 1,
+        strokeWidth = 2.45, slashWidth = 2.45, color, halo = null, opacity = 1,
     } = {}) {
         if (opacity <= .01) return '';
         const m = clamp(morph, 0, 1);
         const sl = clamp(slash, 0, 1);
-        const foreshorten = 1 - .105 * Math.min(2.4, Math.abs(archGazeX));
-        const halfW = 4 * foreshorten;
-        const aCx = 16 + archGazeX;
+        const { acx: aCx, acy: aBy, ar: halfW } = archBaseRef(archGazeX, archLift);
         const aLx = aCx - halfW;
         const aRx = aCx + halfW;
-        const aBy = 19 - archLift;
         const aPx = aCx + .24 * archGazeX;
         const aPy = aBy - 4;
         const aLS = aPx - aLx;
         const aRS = aRx - aPx;
-        const k = .55228475;
 
+        // Upper lid from the arch, and once opening, the lower lid back to the start.
+        const lid = sign => [
+            [lerp(aLx, cx - rx + .34 * rx, m), lerp(aBy - 4 * KAPPA, cy + sign * .62 * ry, m)],
+            [lerp(aPx - aLS * KAPPA, cx - .46 * rx, m), lerp(aPy, cy + sign * ry, m)],
+            [lerp(aPx, cx, m), lerp(aPy, cy + sign * ry, m)],
+            [lerp(aPx + aRS * KAPPA, cx + .46 * rx, m), lerp(aPy, cy + sign * ry, m)],
+            [lerp(aRx, cx + rx - .34 * rx, m), lerp(aBy - 4 * KAPPA, cy + sign * .62 * ry, m)],
+        ];
         const lx = lerp(aLx, cx - rx, m);
         const rxEnd = lerp(aRx, cx + rx, m);
         const midY = lerp(aBy, cy, m);
-        const uC1x = lerp(aLx, cx - rx + .34 * rx, m);
-        const uC1y = lerp(aBy - 4 * k, cy - .62 * ry, m);
-        const uC2x = lerp(aPx - aLS * k, cx - .46 * rx, m);
-        const uC2y = lerp(aPy, cy - ry, m);
-        const uPx = lerp(aPx, cx, m);
-        const uPy = lerp(aPy, cy - ry, m);
-        const uC3x = lerp(aPx + aRS * k, cx + .46 * rx, m);
-        const uC3y = lerp(aPy, cy - ry, m);
-        const uC4x = lerp(aRx, cx + rx - .34 * rx, m);
-        const uC4y = lerp(aBy - 4 * k, cy - .62 * ry, m);
-
-        const sw = lerp(4.0, strokeWidth, m);
-        const pt = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        let eyeD = `M${pt(lx, midY)}C${pt(uC1x, uC1y)} ${pt(uC2x, uC2y)} ${pt(uPx, uPy)}`
-            + `C${pt(uC3x, uC3y)} ${pt(uC4x, uC4y)} ${pt(rxEnd, midY)}`;
+        const [u1, u2, uP, u3, u4] = lid(-1);
+        let eyeD = `M${pt(lx, midY)}C${fmtPt(u1)} ${fmtPt(u2)} ${fmtPt(uP)}`
+            + `C${fmtPt(u3)} ${fmtPt(u4)} ${pt(rxEnd, midY)}`;
         if (m > .01) {
-            const bC4x = lerp(aRx, cx + rx - .34 * rx, m);
-            const bC4y = lerp(aBy - 4 * k, cy + .62 * ry, m);
-            const bC3x = lerp(aPx + aRS * k, cx + .46 * rx, m);
-            const bC3y = lerp(aPy, cy + ry, m);
-            const bPx = lerp(aPx, cx, m);
-            const bPy = lerp(aPy, cy + ry, m);
-            const bC2x = lerp(aPx - aLS * k, cx - .46 * rx, m);
-            const bC2y = lerp(aPy, cy + ry, m);
-            const bC1x = lerp(aLx, cx - rx + .34 * rx, m);
-            const bC1y = lerp(aBy - 4 * k, cy + .62 * ry, m);
-            eyeD += `C${pt(bC4x, bC4y)} ${pt(bC3x, bC3y)} ${pt(bPx, bPy)}`
-                + `C${pt(bC2x, bC2y)} ${pt(bC1x, bC1y)} ${pt(lx, midY)}Z`;
+            const [b1, b2, bP, b3, b4] = lid(1);
+            eyeD += `C${fmtPt(b4)} ${fmtPt(b3)} ${fmtPt(bP)}`
+                + `C${fmtPt(b2)} ${fmtPt(b1)} ${pt(lx, midY)}Z`;
         }
 
+        const sw = lerp(4.0, strokeWidth, m);
         let inner = `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" d="${eyeD}"/>`;
         const pU = clamp((m - .38) / .62, 0, 1);
         if (pU > .05) {
-            const pr = 1.25 * pU;
-            inner += `<circle cx="${(cx + pupilX * pU).toFixed(2)}" cy="${(cy + pupilY * pU).toFixed(2)}" r="${pr.toFixed(2)}" fill="${color}"/>`;
+            inner += `<circle cx="${(cx + pupilX * pU).toFixed(2)}" cy="${(cy + pupilY * pU).toFixed(2)}" r="${(1.25 * pU).toFixed(2)}" fill="${color}"/>`;
         }
         if (sl > .02) {
-            const x0 = cx - 3.70;
-            const y0 = cy - 3.55;
-            const x1 = lerp(x0, cx + 3.70, sl);
-            const y1 = lerp(y0, cy + 3.55, sl);
-            const slashD = `M${pt(x0, y0)}L${pt(x1, y1)}`;
-            if (halo) {
-                inner += `<path fill="none" stroke="${halo}" stroke-width="${(slashWidth + 1.75).toFixed(2)}" stroke-linecap="round" d="${slashD}"/>`;
-            }
-            inner += `<path fill="none" stroke="${color}" stroke-width="${slashWidth.toFixed(2)}" stroke-linecap="round" d="${slashD}"/>`;
+            inner += slashMarkup({
+                from: [cx - 3.70, cy - 3.55], to: [cx + 3.70, cy + 3.55], progress: sl,
+                width: slashWidth, haloWidth: slashWidth + 1.75, color, halo,
+            });
         }
-        const opAttr = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<g${opAttr}>${inner}</g>`;
+        return `<g${opacityAttr(opacity)}>${inner}</g>`;
     }
 
+    // Spinner-dot morph: the arch shrinks along a small hop into the dot that sits in the gap of
+    // the spinner ring (pair with face.spinMorph).
+    function eyeMorphSpinnerDot({ morph = 0, eye = EYE_NEUTRAL, dotOffset = [0, 0], color } = {}) {
+        const shrink = clamp(morph, 0, 1);
+        if (shrink >= .995) {
+            const cx = (SPINNER_METRICS.dotX + dotOffset[0]).toFixed(2);
+            const cy = (SPINNER_METRICS.dotY + dotOffset[1]).toFixed(2);
+            return `<circle cx="${cx}" cy="${cy}" r="2" fill="${color}"/>`;
+        }
+        const rest = archShape(eye);
+        const [rise = 4, gazeX = 0, , slant = 0] = eye;
+        const arcLift = Math.sin(shrink * Math.PI) * 1.15;
+        const keep = 1 - shrink;
+        return strokedEye(archCurve({
+            cx: lerp(rest.cx, SPINNER_METRICS.dotX + dotOffset[0], shrink) - arcLift * .45,
+            baseY: lerp(rest.baseY, SPINNER_METRICS.dotY + dotOffset[1], shrink) + arcLift * .35,
+            halfW: Math.max(.015, rest.halfW * keep),
+            rise: rise * keep,
+            slant: slant * keep,
+            peakShift: .24 * gazeX * keep,
+        }), color);
+    }
+
+    // --- Props ---
+
     // Canonical sparkle uses XDS icon-sparkles-fill (size ~ radius*2.3 so existing size=2.2 callers look crisp).
-    function sparkleMarkup({
-        cx, cy, size = 2.2, angle = 0, color = '#1d9bf0', opacity = 1, halo = null,
-    } = {}) {
+    function sparkleMarkup({ cx, cy, size = 2.2, angle = 0, color, opacity = 1, halo = null } = {}) {
         return xdsIcon('sparkle', { cx, cy, size: size * 2.35, angle, color, opacity, halo });
     }
 
     function zzzMarkup({
-        cx, cy, size = 3.6, angle = 0, strokeWidth = 1.7, color = '#1d9bf0', opacity = 1, halo = null,
+        cx, cy, size = 3.6, angle = 0, strokeWidth = 1.7, color, opacity = 1, halo = null,
     } = {}) {
         if (opacity <= .01 || size <= .1) return '';
         const h = size * .5;
         const w = size * .44;
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})` + (angle ? ` rotate(${angle.toFixed(2)})` : '');
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const d = `M${(-w).toFixed(2)} ${(-h).toFixed(2)}L${w.toFixed(2)} ${(-h).toFixed(2)}L${(-w).toFixed(2)} ${h.toFixed(2)}L${w.toFixed(2)} ${h.toFixed(2)}`;
+        const tr = placeAt(cx, cy, angle);
+        const op = opacityAttr(opacity);
+        const d = `M${pt(-w, -h)}L${pt(w, -h)}L${pt(-w, h)}L${pt(w, h)}`;
         const bgHalo = halo
             ? `<path fill="none" stroke="${halo}" stroke-width="${(strokeWidth + 1.4).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${op} transform="${tr}" d="${d}"/>`
             : '';
         return bgHalo + `<path fill="none" stroke="${color}" stroke-width="${strokeWidth.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${op} transform="${tr}" d="${d}"/>`;
     }
 
-    function dropletMarkup({
-        cx, cy, size = 3.2, angle = 0, color = '#1d9bf0', opacity = 1, halo = null,
-    } = {}) {
+    // A filled glyph drawn in a unit box, placed at (cx, cy), turned and scaled.
+    function glyphMarkup(d, unit, { cx, cy, size, angle = 0, color, opacity = 1, halo = null }) {
         if (opacity <= .01 || size <= .1) return '';
-        const s = size / 4;
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + ` scale(${s.toFixed(3)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
+        const s = size / unit;
+        const tr = placeAt(cx, cy, angle) + ` scale(${s.toFixed(3)})`;
         const haloAttr = halo ? ` stroke="${halo}" stroke-width="${(1.3 / Math.max(.1, s)).toFixed(2)}" stroke-linejoin="round" paint-order="stroke"` : '';
-        return `<path fill="${color}"${haloAttr}${op} transform="${tr}" d="M0 -2.4C.9 -.9 1.6 .2 1.6 1.1A1.6 1.6 0 1 1 -1.6 1.1C-1.6 .2 -.9 -.9 0 -2.4Z"/>`;
+        return `<path fill="${color}"${haloAttr}${opacityAttr(opacity)} transform="${tr}" d="${d}"/>`;
     }
 
-    function leafMarkup({
-        cx, cy, size = 4.6, angle = 0, color = '#1d9bf0', opacity = 1, halo = null,
-    } = {}) {
-        if (opacity <= .01 || size <= .1) return '';
-        const s = size / 6;
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + ` scale(${s.toFixed(3)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const haloAttr = halo ? ` stroke="${halo}" stroke-width="${(1.3 / Math.max(.1, s)).toFixed(2)}" stroke-linejoin="round" paint-order="stroke"` : '';
-        return `<path fill="${color}"${haloAttr}${op} transform="${tr}" d="M-3 0C-1.6 -2.3 1.4 -2.3 3 0C1.4 2.3 -1.6 2.3 -3 0Z"/>`;
-    }
+    const dropletMarkup = ({ size = 3.2, ...opts } = {}) => glyphMarkup('M0 -2.4C.9 -.9 1.6 .2 1.6 1.1A1.6 1.6 0 1 1 -1.6 1.1C-1.6 .2 -.9 -.9 0 -2.4Z', 4, { size, ...opts });
+    const leafMarkup = ({ size = 4.6, ...opts } = {}) => glyphMarkup('M-3 0C-1.6 -2.3 1.4 -2.3 3 0C1.4 2.3 -1.6 2.3 -3 0Z', 6, { size, ...opts });
 
-    // Shared minimal rounded cup/bowl used consistently across cozy tea, espresso, and popcorn animations.
+    // Shared minimal rounded cup/bowl used across the cozy tea, espresso and popcorn animations.
     function cupMarkup({
         cx = 25.5, cy = 27.5, size = 5.4, angle = 0,
-        strokeColor = '#0f1419', bgColor = '#ffffff', accentColor = '#1d9bf0',
+        strokeColor, bgColor, accentColor,
         halo = null, opacity = 1,
     } = {}) {
         if (opacity <= .01 || size <= .1) return '';
-        const s = size / 5.4;
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + ` scale(${s.toFixed(3)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
+        const tr = placeAt(cx, cy, angle) + ` scale(${(size / 5.4).toFixed(3)})`;
         const bodyD = 'M-2.65 -1.65L-2.15 1.05Q-1.92 1.90 0 1.90Q1.92 1.90 2.15 1.05L2.65 -1.65Z';
         const rimD = 'M-1.55 -1.05Q0 -.70 1.55 -1.05';
         const haloNode = halo
             ? `<path fill="none" stroke="${halo}" stroke-width="3.6" stroke-linejoin="round" d="${bodyD}"/>`
             : '';
-        return `<g transform="${tr}"${op}>`
+        return `<g transform="${tr}"${opacityAttr(opacity)}>`
             + haloNode
             + `<path fill="${bgColor}" stroke="${strokeColor}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" d="${bodyD}"/>`
             + (accentColor ? `<path fill="none" stroke="${accentColor}" stroke-width="1.75" stroke-linecap="round" d="${rimD}"/>` : '')
@@ -932,47 +984,21 @@
 
     // Canonical 4-curve cartoon anger vein mark (💢) with crisp halo.
     function angerMarkup({
-        cx = 22, cy = 6.5, size = 5.4, angle = -10, color = '#1d9bf0', halo = null, opacity = 1,
+        cx = 22, cy = 6.5, size = 5.4, angle = -10, color, halo = null, opacity = 1,
     } = {}) {
         if (opacity <= .01 || size <= .1) return '';
-        const s = size / 5.4;
         const d = 'M1.15 -2.65Q1.15 -1.15 2.65 -1.15M2.65 1.15Q1.15 1.15 1.15 2.65M-1.15 2.65Q-1.15 1.15 -2.65 1.15M-2.65 -1.15Q-1.15 -1.15 -1.15 -2.65';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (angle ? ` rotate(${angle.toFixed(2)})` : '')
-            + ` scale(${s.toFixed(3)})`;
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
+        const tr = placeAt(cx, cy, angle) + ` scale(${(size / 5.4).toFixed(3)})`;
         const haloNode = halo
             ? `<path fill="none" stroke="${halo}" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`
             : '';
-        return `<g transform="${tr}"${op}>`
+        return `<g transform="${tr}"${opacityAttr(opacity)}>`
             + haloNode
             + `<path fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`
             + '</g>';
     }
 
-    // Canonical open-lens magnifying glass so Nook's magnified eye stays 100% readable right through the glass.
-    function loupeMarkup({
-        cx = 16, cy = 17, r = 4.8, angle = 40, strokeColor = '#1d9bf0',
-        tintColor = '#1d9bf0', tintOpacity = 0.09, halo = null, opacity = 1,
-    } = {}) {
-        if (opacity <= .01 || r <= .2) return '';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})` + (angle ? ` rotate(${angle.toFixed(2)})` : '');
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const hStart = r + .25;
-        const hEnd = r + Math.max(2.4, r * .62);
-        const ringD = `M0 ${(-r).toFixed(2)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 0 ${r.toFixed(2)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 0 ${(-r).toFixed(2)}M0 ${hStart.toFixed(2)}L0 ${hEnd.toFixed(2)}`;
-        const haloNode = halo
-            ? `<path fill="none" stroke="${halo}" stroke-width="3.8" stroke-linecap="round" d="${ringD}"/>`
-            : '';
-        const tintNode = tintOpacity > .005
-            ? `<circle cx="0" cy="0" r="${(r - .6).toFixed(2)}" fill="${tintColor}" opacity="${tintOpacity.toFixed(3)}"/>`
-            : '';
-        return `<g transform="${tr}"${op}>`
-            + tintNode
-            + haloNode
-            + `<path fill="none" stroke="${strokeColor}" stroke-width="2.15" stroke-linecap="round" d="${ringD}"/>`
-            + '</g>';
-    }
+    // --- Action lines ---
 
     // Shared comic action lines. Every animation draws them through here so they
     // keep one color, weight and rhythm: each line shoots out from its anchor
@@ -980,10 +1006,8 @@
     // [x1, y1, x2, y2] from the anchor (near Nook) to the outer end.
     const ACTION_LINE_WIDTH = 1.7;
     function actionLines({
-        lines = [], elapsed, start, end, colors = {}, opacity = .9, stagger = 22,
+        lines = [], elapsed, start, end, colors, opacity = .9, stagger = 22,
     } = {}) {
-        const color = colors.accent || '#1d9bf0';
-        const width = ACTION_LINE_WIDTH;
         if (!lines.length || elapsed <= start || elapsed >= end) return '';
         const n = lines.length;
         const life = Math.max(1, end - start - stagger * (n - 1));
@@ -995,12 +1019,11 @@
             const tail = EASING.in(clamp((v - .62) / .38, 0, 1));
             if (tip - tail < .04) continue;
             const [x1, y1, x2, y2] = lines[i];
-            const p = u => `${lerp(x1, x2, u).toFixed(2)} ${lerp(y1, y2, u).toFixed(2)}`;
-            segs.push(`M${p(tail)}L${p(tip)}`);
+            const at = u => pt(lerp(x1, x2, u), lerp(y1, y2, u));
+            segs.push(`M${at(tail)}L${at(tip)}`);
         }
         if (!segs.length) return '';
-        const op = opacity < 1 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        return `<path fill="none" stroke="${color}" stroke-width="${width.toFixed(2)}" stroke-linecap="round"${op} d="${segs.join('')}"/>`;
+        return `<path fill="none" stroke="${colors.accent}" stroke-width="${ACTION_LINE_WIDTH.toFixed(2)}" stroke-linecap="round"${opacityAttr(opacity)} d="${segs.join('')}"/>`;
     }
 
     // Rays around a point, e.g. a shock burst or an impact. Angles are degrees
@@ -1024,21 +1047,13 @@
         return points.map(([x, y, scale = 1]) => [x, y, x + dx * scale, y + dy * scale]);
     }
 
-    // Opaque bg mask matching Nook's hollow folder interior; append after underlay items so
-    // tucked or collected props occlude cleanly at full size behind Nook's brow line.
-    function pocketMaskMarkup(body = {}, face = {}, colors = {}) {
-        const brow = face?.brow || 0;
-        const topY = 9 - brow;
-        const rc = 12 - brow;
-        const tr = bodyTransform(body);
-        const trAttr = tr ? ` transform="${tr}"` : '';
-        const bg = colors.bg || '#ffffff';
-        const d = `M6 ${topY.toFixed(2)}L23 ${topY.toFixed(2)}A3 3 0 0 1 26 ${rc.toFixed(2)}L26 26L6 26Z`;
-        return `<path fill="${bg}"${trAttr} d="${d}"/>`;
-    }
+    // --- Frame ---
 
+    // One frame of Nook in its tile. Layers, back to front: shadow, underlay, Nook (folder and
+    // eye, inside the body transform), overlay. With no pose or layers it returns the exact
+    // neutral icon.
     function composeSvg({
-        colors = {},
+        colors,
         pose = null,
         eyeCustom = null,
         underlay = '',
@@ -1060,14 +1075,10 @@
                 + '</svg>';
         }
         const bodyTr = pose?.body ? bodyTransform(pose.body) : '';
-        const folderD = folderPath(pose?.face || {});
-        const eyeNode = eyeCustom != null
-            ? eyeCustom
-            : `<path fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round" d="${eyeArchPath(pose?.eye || [])}"/>`;
+        const eyeNode = eyeCustom != null ? eyeCustom : archEyeMarkup(pose?.eye, accent);
         const shadowNode = shadow && shadow.opacity > .005
             ? `<ellipse cx="${(shadow.cx ?? 16).toFixed(2)}" cy="${(shadow.cy ?? 28.2).toFixed(2)}" rx="${(shadow.rx ?? 7.5).toFixed(2)}" ry="${(shadow.ry ?? 1.2).toFixed(2)}" fill="${text}" opacity="${clamp(shadow.opacity, 0, 1).toFixed(3)}"/>`
             : '';
-        const groupOpen = bodyTr ? `<g transform="${bodyTr}">` : '<g>';
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
             + `<defs><clipPath id="${clipId}"><rect width="32" height="32" rx="7.5"/></clipPath></defs>`
             + `<rect width="32" height="32" rx="7.5" fill="${bg}"/>`
@@ -1075,60 +1086,61 @@
             + `<g clip-path="url(#${clipId})">`
             + shadowNode
             + underlay
-            + groupOpen
-            + `<path fill="none" stroke="${text}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="${folderD}"/>`
+            + (bodyTr ? `<g transform="${bodyTr}">` : '<g>')
+            + `<path fill="none" stroke="${text}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="${folderPath(pose?.face)}"/>`
             + eyeNode
             + '</g>'
             + overlay
             + '</g></svg>';
     }
 
-    function eyeMorphSpinnerDot({
-        morph = 0, eye = [4, 0, 0, 0, 1], dotOffset = [0, 0], color = '#1d9bf0',
-    } = {}) {
-        const shrink = clamp(morph, 0, 1);
-        if (shrink >= .995) {
-            const cx = (SPINNER_METRICS.dotX + dotOffset[0]).toFixed(2);
-            const cy = (SPINNER_METRICS.dotY + dotOffset[1]).toFixed(2);
-            return `<circle cx="${cx}" cy="${cy}" r="2" fill="${color}"/>`;
-        }
-        const [rise = 4, gazeX = 0, lift = 0, slant = 0, widthScale = 1] = eye;
-        const arcLift = Math.sin(shrink * Math.PI) * 1.15;
-        const restCx = 16 + gazeX;
-        const foreshorten = 1 - .105 * Math.min(2.4, Math.abs(gazeX));
-        const autoWidth = clamp(1 - .035 * (rise - 4), .88, 1.12);
-        const tuck = rise < 4 ? .28 * (4 - rise) : -.1 * (rise - 4);
-        const restBaseY = 19 - lift - tuck;
-        const cx = lerp(restCx, SPINNER_METRICS.dotX + dotOffset[0], shrink) - arcLift * .45;
-        const baseY = lerp(restBaseY, SPINNER_METRICS.dotY + dotOffset[1], shrink) + arcLift * .35;
-        const halfW = Math.max(.015, 4 * foreshorten * autoWidth * widthScale * (1 - shrink));
-        const curRise = rise * (1 - shrink);
-        const curSlant = slant * (1 - shrink);
-        const leftX = cx - halfW;
-        const rightX = cx + halfW;
-        const leftY = baseY - curSlant;
-        const rightY = baseY + curSlant;
-        const peakX = cx + .24 * gazeX * (1 - shrink);
-        const peakY = .5 * (leftY + rightY) - curRise;
-        const leftSpan = peakX - leftX;
-        const rightSpan = rightX - peakX;
-        const k = .55228475;
-        const inward = .33 * Math.max(0, 1 - Math.abs(curRise) / 4);
-        const pt = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        const d = `M${pt(leftX, leftY)}`
-            + `C${pt(leftX + inward * leftSpan, leftY + (peakY - leftY) * k)} `
-            + `${pt(peakX - leftSpan * k, peakY)} ${pt(peakX, peakY)}`
-            + `C${pt(peakX + rightSpan * k, peakY)} `
-            + `${pt(rightX - inward * rightSpan, rightY + (peakY - rightY) * k)} ${pt(rightX, rightY)}`;
-        return `<path fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" d="${d}"/>`;
+    // --- Module registration ---
+
+    // Registers an animation module and gives it the shared render behaviour:
+    //   render(t, colors, rig, opts)
+    // returns the exact neutral icon at t <= 0 and t >= duration (companion tiles, which are not
+    // Nook, draw their own empty tile), and passes the module's render a rig whose composeSvg
+    // defaults to a clip id of opts.clipId, else 'c-' + id. Live inputs a module reads (such as
+    // remaining or icon) come in opts. A clip that takes a prop over from another one mid-flight
+    // sets drawStart (or, handing one on, drawEnd), so that end frame is drawn, not neutral.
+    function defineAnim(spec, root = null, mod = null) {
+        const draw = spec.render;
+        const defaultClipId = 'c-' + spec.id;
+        const neutralAt = t => (spec.drawStart ? t < 0 : t <= 0) || (spec.drawEnd ? t > spec.duration : t >= spec.duration);
+        spec.render = function render(t, colors, r = api, opts = {}) {
+            const clipId = opts.clipId || defaultClipId;
+            const scoped = Object.create(r);
+            scoped.composeSvg = args => r.composeSvg({ clipId, ...args });
+            if (!spec.companion && neutralAt(t)) return scoped.composeSvg({ colors });
+            return draw.call(spec, t, colors, scoped, opts.clipId ? opts : { ...opts, clipId });
+        };
+        if (mod) mod.exports = spec;
+        if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[spec.id] = spec;
+        return spec;
     }
 
-    return {
-        NEUTRAL_FOLDER_PATH, NEUTRAL_EYE_PATH, XDS_ICONS, SPINNER_METRICS, EASING, clamp, lerp, trackAt,
-        bodyTransform, folderPath, eyeArchPath, xdsIcon,
-        eyeXMarkup, eyeRingMarkup, eyeHeartMarkup, eyeStarMarkup, eyeCheckMarkup, eyeSpiralMarkup, eyeSignalMarkup,
+    // Registers a family file: poses and helpers shared by one family's modules. A member loads
+    // it with require('./families/<name>.js'), or in a page from NookFamilies once its script has
+    // run, and gets it as the second argument of its factory.
+    function defineFamily(name, family, root = null, mod = null) {
+        if (mod) mod.exports = family;
+        if (root) (root.NookFamilies = root.NookFamilies || {})[name] = family;
+        return family;
+    }
+
+    const api = {
+        NEUTRAL_FOLDER_PATH, NEUTRAL_EYE_PATH, XDS_ICONS, SPINNER_METRICS, EASING, KAPPA,
+        clamp, lerp, lerpPt, smoothstep, windowEnv, pt, opacityAttr, placeAt,
+        trackAt, phased, warp,
+        BODY_CHANNELS, FACE_CHANNELS, BODY_DEFAULTS, FACE_DEFAULTS, EYE_NEUTRAL,
+        bodyOf, faceOf, eyeOf, poseAt, loopPoseAt,
+        bodyMatrix, bodyTransform, worldPoint, folderPath, pocketMaskMarkup,
+        eyeArchPath, archEyeMarkup, xdsIcon,
+        eyeXMarkup, eyeRingMarkup, eyeHeartMarkup, eyeStarMarkup, eyeCheckMarkup, eyeSpiralMarkup,
         eyeMorphX, eyeMorphArc, eyeMorphCheck, eyeMorphSignal, eyeMorphPadlock, eyeMorphEyeOff, eyeMorphSpinnerDot,
-        sparkleMarkup, zzzMarkup, dropletMarkup, leafMarkup, cupMarkup, angerMarkup, loupeMarkup, pocketMaskMarkup, composeSvg,
+        sparkleMarkup, zzzMarkup, dropletMarkup, leafMarkup, cupMarkup, angerMarkup,
         actionLines, burstLines, streakLines,
+        composeSvg, defineAnim, defineFamily,
     };
+    return api;
 });

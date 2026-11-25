@@ -1,9 +1,10 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const unfurls = node ? require('./families/unfurls.js') : root.NookFamilies['unfurls'];
+    rig.defineAnim(factory(rig, unfurls), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, unfurls) {
     // Unfurls 5 — Fail State (Dead Link Snaps in Two):
     // Deep crouch keeps crisp daylight above Nook's brow throughout the strain and crack.
     // A bare XDS chain link glides in; Nook coils and flicks to unfurl it — the link shudders
@@ -11,14 +12,11 @@
     // halves spring cleanly apart inside the sky (well clear of the rounded tile corners),
     // then tumble off-screen as Nook glances left->right with a wry frown and blinks it off.
     // Exact shared seam at LOOP_START = 540ms with all 5 Unfurls variants.
-    const LOOP_START = 540;
+    const { LOOP_START, BASE_BODY, BASE_FACE, BASE_EYE } = unfurls;
     const PERIOD = 3500;
     const LOOP_END = LOOP_START + PERIOD; // 4040
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4940
-
-    const BASE_BODY = [-2.02, -0.45, -0.112, -0.10, -0.6];
-    const BASE_FACE = [0.64, 0.12, 0.16, 0.38, 4, 0, 0];
-    const BASE_EYE = [4.28, 0.95, 0.80, -0.06, 0.97];
 
     // Exact canonical XDS icon-link subpaths decomposed along the real joint:
     // Left half keeps the entire intact center connector bar (M17 11v2H7v-2z);
@@ -48,22 +46,6 @@
             : '';
         return `<g transform="${tr}"${op}>${bgNode}<path fill="${color}" stroke="${color}" stroke-width="${thickSw}" stroke-linejoin="round" stroke-linecap="round" d="${d}"/></g>`;
     }
-
-    const INTRO_BODY = [
-        [0, null, 0, 0, 0, 0, 0],
-        [240, 'out', -2.14, -0.30, -0.122, -0.20, -1.1],
-        [LOOP_START, 'smooth', ...BASE_BODY],
-    ];
-    const INTRO_FACE = [
-        [0, null, 0, 0, 0, 0, 0, 0, 0],
-        [255, 'out', 0.82, 0.16, 0.24, 0.34, 4, 0, 0],
-        [LOOP_START, 'smooth', ...BASE_FACE],
-    ];
-    const INTRO_EYE = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [240, 'out', 4.34, 0.72, 0.76, -0.04, 0.97],
-        [LOOP_START, 'smooth', ...BASE_EYE],
-    ];
 
     // Local loop clock p in [0..3500ms]:
     //   0..660:    bare chain link glides in cleanly from right
@@ -111,30 +93,10 @@
         [PERIOD, 'smooth', ...BASE_EYE],
     ];
 
-    const OUTRO_BODY = [
-        [LOOP_END, null, ...BASE_BODY],
-        [LOOP_END + 320, 'backOut', 0.26, 0, 0.034, -0.10, -0.6],
-        [LOOP_END + 600, 'smooth', 0.12, 0, 0.014, -0.04, -0.2],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_FACE = [
-        [LOOP_END, null, ...BASE_FACE],
-        [LOOP_END + 340, 'backOut', 0.86, 0.04, 0.28, 1.08, 11, 0, 0],
-        [LOOP_END + 610, 'smooth', 0.50, 0.02, 0.14, 0.68, 7, 0, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_EYE = [
-        [LOOP_END, null, ...BASE_EYE],
-        [LOOP_END + 330, 'backOut', -0.95, 0.04, 2.22, -0.04, 0.96],
-        [LOOP_END + 610, 'smooth', 2.45, 0.02, 0.85, -0.02, 0.98],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
-    ];
-
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
+    const TRACKS = unfurls.poseTracks(
+        { body: CYCLE_BODY, face: CYCLE_FACE, eye: CYCLE_EYE },
+        unfurls.haltOutro(LOOP_END, DURATION),
+    );
 
     return {
         id: 'unfurls-dead-link',
@@ -143,20 +105,12 @@
         order: 254,
         description: 'A bare XDS chain link shudders taut and snaps cleanly into two broken halves on Nook’s unfurl flick, tumbling apart off-screen while Nook recoils with a wry frown and blinks it off.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 540, 1140, 1740, 2240, 2740, 3340, 4040, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { unfurl: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
             const { clamp, lerp, EASING } = rig;
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot, fFrown] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot, frown: fFrown };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let behindItems = '';
             let overlay = '';
@@ -263,7 +217,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

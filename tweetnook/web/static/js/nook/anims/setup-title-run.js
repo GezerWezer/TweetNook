@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Dedicated Setup crossing run: brisk 280ms bounding stride with grounded stance-to-push
     // weight transfer, organic arched foot tuck, overlapping ear lag, ground-speed-matched
     // trailing wisps and foot dust puffs, and a grounded heel-first skid recovery.
@@ -96,17 +96,6 @@
     // Placed cleanly behind and below the planted left heel so they never cross Nook's face.
     const SKID_LINES = [[7.4, 29.0, 2.2, 29.0], [5.8, 26.2, 1.8, 24.4]];
 
-    function smoothstep(a, b, x) {
-        if (x <= a) return 0;
-        if (x >= b) return 1;
-        const u = (x - a) / (b - a);
-        return u * u * (3 - 2 * u);
-    }
-
-    function windowEnv(t, s0, s1, e0, e1) {
-        return smoothstep(s0, s1, t) * (1 - smoothstep(e0, e1, t));
-    }
-
     function renderWisp(lane, elapsed, env, color, open) {
         const period = open ? lane.openPeriod : lane.period;
         const raw = (elapsed - LOOP_START) / period + lane.offset;
@@ -151,18 +140,16 @@
         description: 'Perks up, coils into a springy crouch, bounds forward in a brisk elastic stride with ground-matched wisps and foot puffs, then skids heel-first to a clean stop.',
         duration: DURATION,
         keyTimes: [0, 345, 515, LOOP_START + 140, LOOP_START + 280, LOOP_START + 420, OUT + 185, OUT + 365, DURATION],
-        render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
+        loop: [LOOP_START, LOOP_END],
+        marks: { run: LOOP_START, brake: LOOP_END },
+        render(elapsed, colors, rig, { open }) {
             const b = rig.trackAt(BODY_TRACK, elapsed);
             const f = rig.trackAt(FACE_TRACK, elapsed);
             const e = rig.trackAt(EYE_TRACK, elapsed);
 
             // Freeze stride phase at OUT so braking decays smoothly from ground contact without
             // advancing into another push-off hop.
-            const strideEnv = windowEnv(elapsed, 420, 620, OUT, OUT + 105);
+            const strideEnv = rig.windowEnv(elapsed, 420, 620, OUT, OUT + 105);
             const phaseT = Math.min(elapsed, OUT);
             const rawPhase = (phaseT - LOOP_START) / STRIDE;
             const u = rawPhase - Math.floor(rawPhase);
@@ -209,20 +196,19 @@
             underlay += rig.actionLines({ lines: LAUNCH_LINES, elapsed, start: 410, end: 590, colors, opacity: 0.72, stagger: 14 });
 
             // 2. Level trailing air wisps and per-stride ground kick-up puff.
-            const airEnv = windowEnv(elapsed, 495, 625, OUT, OUT + 100);
+            const airEnv = rig.windowEnv(elapsed, 495, 625, OUT, OUT + 100);
             if (airEnv > 0.01) {
                 for (let i = 0; i < AIR_WISPS.length; i++) {
-                    underlay += renderWisp(AIR_WISPS[i], elapsed, airEnv, colors.accent, colors.open);
+                    underlay += renderWisp(AIR_WISPS[i], elapsed, airEnv, colors.accent, open);
                 }
             }
-            if (elapsed <= OUT) underlay += renderFootPuff(u, strideEnv, colors.accent, colors.open);
+            if (elapsed <= OUT) underlay += renderFootPuff(u, strideEnv, colors.accent, open);
 
             // 3. Heel-skid friction ticks behind the planted foot during braking (starts after LOOP_END).
             overlay += rig.actionLines({ lines: SKID_LINES, elapsed, start: OUT + 55, end: OUT + 315, colors, opacity: 0.78, stagger: 16 });
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 shadow: null,
                 underlay,

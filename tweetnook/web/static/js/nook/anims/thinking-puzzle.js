@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 3550;
     const S0 = 9.2;
     const S1 = 16.0;
@@ -136,6 +136,8 @@
         return rig.clamp((elapsed - t0) / (t1 - t0), 0, 1);
     }
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'thinking-puzzle',
         family: 'Thinking',
@@ -144,14 +146,11 @@
         description: 'Three bold archive icons (bookmark, heart, star) hover over a crouched Nook and unhurriedly trade places twice as Nook\'s tilted gaze tracks them, then click into a proud aligned row.',
         duration: DURATION,
         keyTimes: [0, 540, 940, 1435, 1750, 2260, 2415, 2820, DURATION],
+        // The icons trade places; played back and forth they trade back instead of popping.
+        loop: [560, 1700],
+        loopMode: 'pingpong',
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
-            const eye = rig.trackAt(EYE_TRACK, elapsed) || [4, 0, 0, 0, 1];
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
 
             // Gentle float wobble while unsorted; damps cleanly to 0 right before snap-lock
             const wobbleEnv = elapsed < 2200
@@ -218,10 +217,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye,
                 },
                 overlay,

@@ -1,9 +1,11 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const detective = node ? require('./families/detective.js') : root.NookFamilies['detective'];
+    rig.defineAnim(factory(rig, detective), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, detective) {
+    const { loupeMarkup } = detective;
     const DURATION = 2950;
 
     // [t, easing, hop, shiftX, stretch, lean, tilt]
@@ -92,76 +94,6 @@
         [2950, 'linear', 0, 0, 0.8],
     ];
 
-    function worldPoint(x, y, body) {
-        const scaleY = Math.max(0.4, 1 + body.stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -body.lean / 19;
-        const rad = body.tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const pivotX = 16;
-        const pivotY = 18;
-        const baseY = 25;
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + body.shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - body.hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
-    function loupeMarkup({ cx, cy, r, angle, scale, opacity, glintShift, colors, clamp }) {
-        if (opacity <= 0.01 || scale <= 0.02) return '';
-        const rad = angle * Math.PI / 180;
-        const ux = Math.cos(rad);
-        const uy = Math.sin(rad);
-        const p = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        const innerR = Math.max(0.5, r - 0.85);
-        const neckStart = r + 0.15;
-        const gripStart = r + 1.45;
-        const gripEnd = r + 4.35;
-
-        // Curved specular glass highlight in the upper-left quadrant of the lens
-        const gA0 = (-148 + glintShift) * Math.PI / 180;
-        const gA1 = (-104 + glintShift) * Math.PI / 180;
-        const gr = r * 0.66;
-        const gx0 = gr * Math.cos(gA0);
-        const gy0 = gr * Math.sin(gA0);
-        const gx1 = gr * Math.cos(gA1);
-        const gy1 = gr * Math.sin(gA1);
-        const gDotA = (-84 + glintShift) * Math.PI / 180;
-        const gdx = gr * Math.cos(gDotA);
-        const gdy = gr * Math.sin(gDotA);
-
-        const opAttr = opacity < 0.999 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${scale.toFixed(3)})`;
-
-        return `<g transform="${tr}"${opAttr}>`
-            // Subtle foreground separation halo so rim & handle stay crisp across folder & eye strokes
-            + `<path fill="none" stroke="${colors.bg}" stroke-width="4.6" stroke-linecap="round" opacity="0.86" `
-            + `d="M${p(ux * neckStart, uy * neckStart)}L${p(ux * gripEnd, uy * gripEnd)}"/>`
-            + `<circle cx="0" cy="0" r="${r.toFixed(2)}" fill="none" stroke="${colors.bg}" stroke-width="3.9" opacity="0.82"/>`
-            // Subtle translucent glass lens tint
-            + `<circle cx="0" cy="0" r="${innerR.toFixed(2)}" fill="${colors.bg}" opacity="0.20"/>`
-            + `<circle cx="0" cy="0" r="${innerR.toFixed(2)}" fill="${colors.accent}" opacity="0.09"/>`
-            // Specular glass reflection arc + dot
-            + `<path fill="none" stroke="${colors.accent}" stroke-width="1.55" stroke-linecap="round" opacity="0.46" `
-            + `d="M${p(gx0, gy0)}A${gr.toFixed(2)} ${gr.toFixed(2)} 0 0 1 ${p(gx1, gy1)}"/>`
-            + `<path fill="none" stroke="${colors.bg}" stroke-width="1.10" stroke-linecap="round" opacity="0.68" `
-            + `d="M${p(gx0, gy0)}A${gr.toFixed(2)} ${gr.toFixed(2)} 0 0 1 ${p(gx1, gy1)}"/>`
-            + `<circle cx="${gdx.toFixed(2)}" cy="${gdy.toFixed(2)}" r="0.62" fill="${colors.accent}" opacity="0.45"/>`
-            // Neck collar + angled detective handle
-            + `<path fill="none" stroke="${colors.accent}" stroke-width="2.25" stroke-linecap="round" `
-            + `d="M${p(ux * neckStart, uy * neckStart)}L${p(ux * gripStart, uy * gripStart)}"/>`
-            + `<path fill="none" stroke="${colors.text}" stroke-width="3.05" stroke-linecap="round" `
-            + `d="M${p(ux * gripStart, uy * gripStart)}L${p(ux * gripEnd, uy * gripEnd)}"/>`
-            // Crisp circular lens frame
-            + `<circle cx="0" cy="0" r="${r.toFixed(2)}" fill="none" stroke="${colors.accent}" stroke-width="2.35"/>`
-            + '</g>';
-    }
-
     return {
         id: 'searching-detective',
         family: 'Searching',
@@ -170,12 +102,12 @@
         description: 'Nook crouches into detective mode as a magnifying glass pops up and sweeps left and right, magnifying its eye whenever the lens passes over it, then spots a sparkling clue with a perked ! hop and stows the loupe away.',
         duration: DURATION,
         keyTimes: [0, 300, 650, 1250, 1561, 1850, 2263, 2550, 2950],
+        loop: [620, 1540],
+        loopMode: 'pingpong',
+        marks: { sweep: 620, found: 1545 },
+        variants: ['searching-detective', 'searching-detective-trail', 'searching-detective-closeup'],
 
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
             const { clamp, lerp, trackAt } = rig;
             const [hop, shiftX, stretch, lean, tilt] = trackAt(BODY_TRACK, elapsed);
             const [ear, earShift, brow, cheek, smile, footLift] = trackAt(FACE_TRACK, elapsed);
@@ -195,7 +127,7 @@
             const face = { ear, earShift, brow, cheek, smile, footLift };
 
             // Compute exact eye center in world coordinates to drive optical magnification as lens passes over it
-            const [eyeWorldX, eyeWorldY] = worldPoint(16 + baseGazeX, 17.0 - baseLift, body);
+            const [eyeWorldX, eyeWorldY] = rig.worldPoint(body, 16 + baseGazeX, 17.0 - baseLift);
             const distToEye = Math.hypot(lx - eyeWorldX, ly - eyeWorldY);
             const prox = clamp(1 - distToEye / 4.5, 0, 1);
             const mag = prox * prox * (3 - 2 * prox) * lOpacity * magWeight;
@@ -269,7 +201,6 @@
                 pose: { body, face },
                 eyeCustom,
                 overlay,
-                clipId: 'c-' + this.id,
             });
         },
     };

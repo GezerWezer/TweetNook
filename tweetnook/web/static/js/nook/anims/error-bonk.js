@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // [t, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
         [0, null, 0, 0, 0, 0, 0],
@@ -77,14 +77,6 @@
     // Tracks are authored on a 2000ms timeline; WARP holds the stuck pose and
     // the dazed peel-off a little longer. Pairs are [shown ms, authored ms].
     const WARP = [[0, 0], [560, 560], [900, 760], [1300, 1120], [1520, 1345], [2300, 2000]];
-    function authoredTime(shown) {
-        for (let i = 1; i < WARP.length; i++) {
-            const [s1, a1] = WARP[i];
-            const [s0, a0] = WARP[i - 1];
-            if (shown <= s1) return a0 + (a1 - a0) * (shown - s0) / (s1 - s0);
-        }
-        return WARP[WARP.length - 1][1];
-    }
 
     // Speed streaks behind the dash, impact rays off the wall, drag lines
     // trailing up the glass as Nook slides down, and pop ticks as it peels off.
@@ -147,11 +139,11 @@
         description: 'Nook winds up left, dashes eagerly right, and faceplants flat into the glass wall with an impact starburst and instant × eyes—sticking and slowly sliding down before peeling off with a dazed blink and sheepishly hopping back to center.',
         duration: 2300,
         keyTimes: [0, 290, 475, 545, 900, 1287, 1520, 1882, 2300],
+        // The dash mark enters as Bonk's lean matches a runner's, and stretches the last 30ms of the
+        // dash to ~100ms so a switch from a sprint reads as a lunge rather than a teleport.
+        marks: { windup: 115, dash: { at: 488, rate: 0.3, until: 518, blend: 90 }, impact: 518 },
         render(shown, colors, rig) {
-            if (shown <= 0 || shown >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const elapsed = authoredTime(shown);
+            const elapsed = rig.warp(WARP, shown);
 
             let [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
             const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
@@ -199,7 +191,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
                     body: { hop, shiftX, stretch, lean, tilt },
                     face: { ear, earShift, brow, cheek, smile, footLift },

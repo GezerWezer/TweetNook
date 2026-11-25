@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 3260;
     const PUFF_T = 680;
     const FLICK_T = 1360;
@@ -116,28 +116,9 @@
         };
     }
 
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     function gripCookie(t, body, rig) {
         const [dy, sx, sy, angle] = rig.trackAt(COOKIE_GRIP_TRACK, t) || COOKIE_GRIP_TRACK[COOKIE_GRIP_TRACK.length - 1].slice(2);
-        const [gx, gy] = worldPoint(body, 25.0, 22.0);
+        const [gx, gy] = rig.worldPoint(body, 25.0, 22.0);
         return {
             cx: gx,
             cy: gy + dy,
@@ -187,7 +168,7 @@
     const SHAKE_R = [[27.8, 11.4, 30.2, 10.6], [28.2, 16.4, 30.6, 16.4]];
 
     return {
-        id: 'setup-cookies-rejected',
+        id: 'setup-auth-rejected',
         family: 'Setup',
         variant: 'Bad Cookie Rejected (× Eye)',
         order: 209,
@@ -195,9 +176,6 @@
         duration: DURATION,
         keyTimes: [0, 330, 620, 990, 1450, 1680, 1920, 2600, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
             const { body, face } = poseAt(elapsed, rig);
 
             let eye = null;
@@ -247,7 +225,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
                     body,
                     face,

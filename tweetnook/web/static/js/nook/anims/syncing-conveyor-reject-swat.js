@@ -1,9 +1,10 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const conveyor = node ? require('./families/conveyor.js') : root.NookFamilies['conveyor'];
+    rig.defineAnim(factory(rig, conveyor), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, conveyor) {
     // Reject Variant A — Swat / Punt Away (unhurried single-item arc: loop [460, 2160]):
     // Shares the exact relaxed conveyor seam with 2A/2B/2C/Spit/Struggle
     // (V0 = 0.014 px/ms, BASE pose & SEAM_X = 29.90 at 460ms & 2160ms).
@@ -12,29 +13,15 @@
     //   2. Deadpan suspicious glare & weighty coil (620..1050ms): Nook furrows brow ("what is this?") and winds back.
     //   3. SMACK & readable punt (1060..1460ms): sharp lunge + open-sky impact rays sends it tumbling visibly up-right!
     //   4. Annoyed glare aftermath & calm re-entry (1120..2160ms): holds grumpy glare, hmph-settle, next icon meets seam.
-    const LINE_Y = 16.5;
-    const FLICK_X = 26.4;
-    const V0 = 0.014;
-    const LOOP_START = 460;
+    const { LINE_Y, V0, LOOP_START, START_X0, BASE_BODY, BASE_FACE, BASE_EYE } = conveyor;
     const LOOP_END = 2160;        // 1700ms single-item comedic rejection
     const DURATION = LOOP_END + 1160; // 3320
-
-    const BASE_BODY = [-0.14, -2.4, -0.015, 0.14, 0.5];
-    const BASE_FACE = [0.75, 0.16, 0.35, 0.35, 4, 0];
-    const BASE_EYE = [4.30, 1.25, 0.60, -0.08, 0.96];
-
-    const FLICK_OFFSET = 250;
-    const START_X0 = FLICK_X + V0 * (LOOP_START + FLICK_OFFSET); // 36.34 (SEAM_X=29.90 @ 460ms)
 
     // Item 0 glides to x=26.54 by T_STALL=700ms, sputters in place 700..1060ms, swatted @ 1060ms -> exits @ 1460ms!
     const T_STALL = 700;
     const STALL_X = START_X0 - V0 * T_STALL; // 26.54
     const T_SWAT = 1060;
     const T_PUNT_END = 1460; // 400ms clearly visible tumbling flight!
-
-    // Calm re-entry item (enters x=36.2 @ 1710ms -> hits exact SEAM_X=29.90 @ LOOP_END=2160ms!)
-    const REENTRY_FLICK = LOOP_END + FLICK_OFFSET; // 2410
-    const REENTRY_CATCH = REENTRY_FLICK + 340;     // 2750
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
@@ -126,24 +113,7 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
 
     return {
         id: 'syncing-conveyor-reject-swat',
@@ -152,23 +122,15 @@
         order: 60,
         description: 'A glitching failed item stalls and shivers right in front of Nook; Nook gives a deadpan scowl, coils back, and smacks it tumbling cleanly off-screen before recovering for the next item.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 460, 780, 1045, 1115, 1210, 1460, 2160, DURATION],
-        render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
-            const iconName = colors.icon || 'heart';
+        loop: [LOOP_START, LOOP_END],
+        marks: { belt: LOOP_START, done: LOOP_END },
+        render(elapsed, colors, rig, { icon }) {
+            const iconName = icon || 'heart';
             const { clamp, lerp, EASING } = rig;
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
-            const eye = rig.trackAt(EYE_TRACK, elapsed) || [4, 0, 0, 0, 1];
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot };
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
 
-            const [slotX, slotY] = worldPoint(body, 19.0, 9 - face.brow + 4.8);
+            const [slotX, slotY] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.8);
 
             let behindItems = '';
             let frontItems = '';
@@ -203,42 +165,15 @@
                     opacity = 1;
                 }
                 if (opacity > 0.01) {
-                    frontItems += rig.xdsIcon(iconName, {
-                        cx, cy, size: 5.9, scaleX: sx, scaleY: sy, angle,
-                        color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                        backingColor: iconName === 'photo' ? colors.bg : null,
-                    });
+                    frontItems += conveyor.itemMarkup(iconName, { cx, cy, angle, opacity, scaleX: sx, scaleY: sy }, colors);
                 }
             }
 
             // --- Calm re-entry item (meets exact SEAM_X=29.90 @ LOOP_END=2160ms; caught in standalone outro) ---
-            if (elapsed > LOOP_END - 500 && elapsed < REENTRY_CATCH) {
-                const rawX = FLICK_X + V0 * (REENTRY_FLICK - elapsed);
-                let cx, cy, angle, opacity = 1, behind = false;
-                if (elapsed < REENTRY_FLICK) {
-                    if (rawX > 36.2) opacity = 0;
-                    else {
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    }
-                } else {
-                    const u = clamp((elapsed - REENTRY_FLICK) / (REENTRY_CATCH - REENTRY_FLICK), 0, 1);
-                    cx = lerp(FLICK_X, slotX, EASING.smooth(u));
-                    cy = lerp(LINE_Y, slotY, u) - 4 * 8.2 * u * (1 - u);
-                    angle = lerp(-12, -165, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                    opacity = clamp((1 - u) / 0.14, 0, 1);
-                    behind = u > 0.56;
-                }
-                if (opacity > 0.01) {
-                    const markup = rig.xdsIcon(iconName, {
-                        cx, cy, size: 5.9, angle,
-                        color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                        backingColor: iconName === 'photo' ? colors.bg : null,
-                    });
-                    if (behind) behindItems += markup;
-                    else frontItems += markup;
-                }
+            const reentry = conveyor.reentryItem(elapsed, LOOP_END, slotX, slotY, iconName, colors);
+            if (reentry) {
+                if (reentry.behind) behindItems += reentry.markup;
+                else frontItems += reentry.markup;
             }
 
             let underlay = '';
@@ -265,7 +200,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

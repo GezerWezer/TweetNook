@@ -1,23 +1,19 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const threads = node ? require('./families/threads.js') : root.NookFamilies['threads'];
+    rig.defineAnim(factory(rig, threads), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, threads) {
     // Companion Top Tile for threads-pull (Variant 1: Bottom-Anchored Post Queue).
     // Posts sit right at the bottom edge of the 32x32 frame (y=20.7..31.3) with nothing above them.
     // Because the active post sits flush above y=32, Nook's tile below has full control over the
-    // thread, unrolling spool, and reply bubbles. Reads `colors.remaining` (default 4).
-    const LOOP_START = 680;
+    // thread, unrolling spool, and reply bubbles. Reads `opts.remaining` (default 4).
+    const { LOOP_START, SEAM_HUB, postCardMarkup, renderQueueBehind, composeTopSvg } = threads;
     const PERIOD = 3760;
     const LOOP_END = LOOP_START + PERIOD; // 4440
     const DURATION = LOOP_END + 660;      // 5100
 
-    const POST_D = 'M6.5 2A3.5 3.5 0 0 0 3 5.5v13A3.5 3.5 0 0 0 6.5 22h11a3.5 3.5 0 0 0 3.5-3.5v-13A3.5 3.5 0 0 0 17.5 2zM16 14H8v-2h8zm0-4H8V8h8z';
-
-    // Active post pose around Slot 0 (cx=22.8, cy=26.0, size=10.6 -> bottom y=31.3): [dx, dy, tiltDeg, stretch]
-    // Downward dy stays <= 0.58 so the bottom edge kisses y=32 without clipping.
-    const SEAM_HUB = [0.10, 0.22, 1.3, -0.014];
     const HUB_CYCLE = [
         [0, null, ...SEAM_HUB],
         [360, 'smooth', 0.28, 0.48, 4.2, -0.044],
@@ -37,79 +33,27 @@
         [PERIOD, 'smooth', ...SEAM_HUB],
     ];
 
-    function postCardMarkup({ cx, cy, size = 10.6, tilt = 0, stretch = 0, opacity = 1, color }) {
-        if (opacity <= 0.01 || cx < -9 || cx > 41) return '';
-        const s = size / 20;
-        const sy = Math.max(0.5, 1 + stretch);
-        const sx = 1 / Math.sqrt(sy);
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)})`
-            + (tilt ? ` rotate(${tilt.toFixed(2)})` : '')
-            + (stretch ? ` scale(${sx.toFixed(3)} ${sy.toFixed(3)})` : '');
-        const iconTr = `scale(${s.toFixed(4)}) translate(-12 -12)`;
-        const opAttr = opacity < 0.999 ? ` opacity="${Math.max(0, Math.min(1, opacity)).toFixed(3)}"` : '';
-        return `<g transform="${tr}"${opAttr}><path fill="${color}" transform="${iconTr}" d="${POST_D}"/></g>`;
-    }
-
-    // Renders bottom-aligned queued posts behind Slot 0 (baseline y=31.3) according to `remaining`.
-    function renderQueueBehind(remaining, shiftP, colors, rig) {
-        const { lerp } = rig;
-        let out = '';
-        if (shiftP <= 0.001) {
-            if (remaining >= 3) {
-                out += postCardMarkup({ cx: 2.0, cy: 27.2, size: 8.2, opacity: 0.44, color: colors.text });
-            }
-            if (remaining >= 2) {
-                out += postCardMarkup({ cx: 11.6, cy: 26.9, size: 8.8, opacity: 0.65, color: colors.text });
-            }
-            return out;
-        }
-        if (remaining >= 4) {
-            out += postCardMarkup({
-                cx: lerp(-7.6, 2.0, shiftP), cy: 27.2, size: 8.2,
-                opacity: lerp(0.0, 0.44, shiftP), color: colors.text,
-            });
-        }
-        if (remaining >= 3) {
-            out += postCardMarkup({
-                cx: lerp(2.0, 11.6, shiftP), cy: lerp(27.2, 26.9, shiftP), size: lerp(8.2, 8.8, shiftP),
-                opacity: lerp(0.44, 0.65, shiftP), color: colors.text,
-            });
-        }
-        return out;
-    }
-
-    function composeTopSvg({ colors, clipId, inner }) {
-        const bg = colors.bg;
-        const transparent = Boolean(colors.transparent);
-        const bgRect = transparent ? '' : `<rect width="32" height="32" rx="7.5" fill="${bg}"/>`;
-        const clipRect = transparent
-            ? '<rect width="32" height="32"/>'
-            : '<rect width="32" height="32" rx="7.5"/>';
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            + `<defs><clipPath id="${clipId}">${clipRect}</clipPath></defs>`
-            + bgRect
-            + `<g clip-path="url(#${clipId})">${inner}</g></svg>`;
-    }
-
     return {
         id: 'threads-pull-top',
         family: 'Threads Top',
         variant: 'Top: Bottom-Anchored Post Queue (Tug & Fold)',
         order: 230,
         companion: true,
-        loop: [LOOP_START, LOOP_END],
         description: 'Compact bottom-anchored post queue sitting flush above Nook: reacts to Nook’s braced tugs and recoil, then advances left → right when done while reflecting remaining posts.',
         duration: DURATION,
         keyTimes: [0, 680, 1060, 2000, 2700, 3680, 4050, 4440, DURATION],
+        // No variant pool of its own: a caller keeps each -top companion in step with the clip
+        // below, swapping it at the same seams.
+        loop: [LOOP_START, LOOP_END],
+        marks: { pull: LOOP_START, done: LOOP_END },
 
-        render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
+        render(elapsed, colors, rig, { clipId, transparent, remaining: queued }) {
+            const remaining = queued ?? 4;
             if (elapsed <= 0 || elapsed >= this.duration) {
-                return composeTopSvg({ colors, clipId, inner: '' });
+                return composeTopSvg({ colors, clipId, transparent, inner: '' });
             }
 
             const { clamp, lerp, EASING } = rig;
-            const remaining = colors.remaining == null ? 4 : colors.remaining;
             const hasNext = remaining > 1;
             let postsLayer = '';
 
@@ -229,7 +173,7 @@
                 }
             }
 
-            return composeTopSvg({ colors, clipId, inner: postsLayer });
+            return composeTopSvg({ colors, clipId, transparent, inner: postsLayer });
         },
     };
 });

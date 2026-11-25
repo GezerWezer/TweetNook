@@ -1,44 +1,23 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const detective = node ? require('./families/detective.js') : root.NookFamilies['detective'];
+    rig.defineAnim(factory(rig, detective), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, detective) {
     // Shared detective seam at LOOP_START and LOOP_END matches searching-detective at 620ms
     // byte-for-byte (ignoring clipId) so NookPlayer can swap variants seamlessly mid-loop.
-    const LOOP_START = 620;
+    const {
+        LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, INTRO_BODY, INTRO_FACE, INTRO_EYE, loupeMarkup,
+    } = detective;
     const PERIOD = 2200;
     const LOOP_END = LOOP_START + PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 1360;
 
-    // Exact seam pose from searching-detective @ 620ms
-    // body:  [hop, shiftX, stretch, lean, tilt]
-    const SEAM_BODY = [-0.380054, -1.300134, -0.120013, -2.050134, -4.200268];
-    // face:  [ear, earShift, brow, cheek, smile, footLift]
-    const SEAM_FACE = [0.148141, -0.546754, -1.249705, 0.200148, -9.997049, 0.348967];
-    // eye:   [rise, gazeX, lift, slant, widthScale, strokeW]
-    const SEAM_EYE = [2.000281, -1.998736, -0.149860, 0.549579, 0.730056, 3.55];
     // loupe: [cx, cy, r, handleDeg, scale, opacity, magWeight, gazePull]
     const SEAM_LOUPE = [8.600356, 18.435391, 4.8, 51.747341, 1, 1, 1, 0.65];
 
-    const INTRO_BODY = [
-        [0, null, 0, 0, 0, 0, 0],
-        [126, 'out', 0.34, 0.10, 0.04, 0.20, 0.6],
-        [300, 'backOut', -0.45, -0.35, -0.14, -0.65, -1.6],
-        [LOOP_START, 'smooth', ...SEAM_BODY],
-    ];
-    const INTRO_FACE = [
-        [0, null, 0, 0, 0, 0, 0, 0],
-        [144, 'out', 0.52, 0.10, 0.35, 0.10, 2, 0],
-        [318, 'backOut', -0.48, 0.55, -1.15, 0.25, -9, 0],
-        [LOOP_START, 'smooth', ...SEAM_FACE],
-    ];
-    const INTRO_EYE = [
-        [0, null, 4, 0, 0, 0, 1, 4],
-        [132, 'out', 4.30, 0, 0.15, 0, 1.02, 4],
-        [300, 'out', 2.10, -0.55, -0.15, 0.30, 0.76, 3.6],
-        [LOOP_START, 'smooth', ...SEAM_EYE],
-    ];
     const INTRO_LOUPE = [
         [0, null, 10.2, 24.6, 4.6, 138, 0, 0, 0, 0.65],
         [162, 'linear', 10.2, 24.6, 4.6, 138, 0, 0, 0, 0.65],
@@ -110,41 +89,7 @@
         [PERIOD, 'smooth', ...SEAM_LOUPE],
     ];
 
-    // Outro: spots a sparkling clue in the left lens, perked ! hop, stows loupe, settles to neutral.
-    const OUTRO_BODY = [
-        [LOOP_END, null, ...SEAM_BODY],
-        [LOOP_END + 95, 'smooth', -0.42, -1.15, -0.13, -1.75, -3.5],
-        [LOOP_END + 165, 'in', -0.60, -0.72, -0.16, -0.95, -1.7],
-        [LOOP_END + 320, 'out', 0.72, 0.25, 0.04, 0.30, 1.8],
-        [LOOP_END + 520, 'smooth', 0.58, 0.18, 0.025, 0.15, 1.1],
-        [LOOP_END + 720, 'in', -0.28, 0.08, -0.09, 0.22, 0.6],
-        [LOOP_END + 980, 'smooth', 0.06, 0.30, 0.015, 0.48, 1.1],
-        [LOOP_END + 1170, 'smooth', -0.03, -0.06, -0.015, -0.12, -0.30],
-        [DURATION - 50, 'smooth', 0, 0, 0, 0, 0],
-        [DURATION, 'linear', 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_FACE = [
-        [LOOP_END, null, ...SEAM_FACE],
-        [LOOP_END + 90, 'backOut', 0.95, -0.20, 0.85, 0.88, 8, 0.10],
-        [LOOP_END + 165, 'in', 0.85, -0.16, 0.78, 0.98, 10, 0],
-        [LOOP_END + 320, 'out', 0.62, -0.12, 0.65, 1.40, 15, 1.10],
-        [LOOP_END + 740, 'out', -0.26, 0.12, 0.32, 0.95, 10, 0],
-        [LOOP_END + 985, 'smooth', 0.22, 0.12, 0.12, 0.45, 4.5, 0.10],
-        [LOOP_END + 1185, 'smooth', -0.04, -0.03, -0.03, 0.08, 1.0, 0],
-        [DURATION - 45, 'smooth', 0, 0, 0, 0, 0, 0],
-        [DURATION, 'linear', 0, 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_EYE = [
-        [LOOP_END, null, ...SEAM_EYE],
-        [LOOP_END + 95, 'backOut', 5.00, -1.35, 0.45, 0.15, 1.05, 4.15],
-        [LOOP_END + 165, 'in', 4.50, -1.00, 0.25, 0, 1.02, 4.05],
-        [LOOP_END + 320, 'out', 4.82, -0.45, 0.55, 0.08, 1.04, 4.05],
-        [LOOP_END + 730, 'smooth', 3.68, -0.15, 0.15, 0, 1.02, 4.0],
-        [LOOP_END + 985, 'smooth', 4.08, 0.35, 0.05, -0.08, 1.0, 4.0],
-        [LOOP_END + 1185, 'smooth', 3.96, -0.04, 0, 0, 1, 4],
-        [DURATION - 45, 'smooth', 4, 0, 0, 0, 1, 4],
-        [DURATION, 'linear', 4, 0, 0, 0, 1, 4],
-    ];
+    const OUTRO = detective.outro(LOOP_END, DURATION);
     const OUTRO_LOUPE = [
         [LOOP_END, null, ...SEAM_LOUPE],
         [LOOP_END + 105, 'smooth', 8.5, 18.3, 4.92, 52, 1.02, 1, 0.15, 0.65],
@@ -154,85 +99,12 @@
         [LOOP_END + 1010, 'in', 9.8, 25.0, 3.55, 148, 0, 0, 0, 0.65],
         [DURATION, 'linear', 9.8, 25.0, 3.55, 148, 0, 0, 0, 0.65],
     ];
-    const EXCLAIM_TRACK = [
-        [LOOP_END, null, 0, 0, 1.8],
-        [LOOP_END + 65, 'linear', 0, 0, 1.8],
-        [LOOP_END + 165, 'backOut', 1.12, 1, -0.2],
-        [LOOP_END + 320, 'out', 1.0, 1, -0.6],
-        [LOOP_END + 620, 'smooth', 0.96, 0.95, -0.5],
-        [LOOP_END + 760, 'in', 0, 0, 0.8],
-        [DURATION, 'linear', 0, 0, 0.8],
-    ];
+    const EXCLAIM_TRACK = detective.exclaimTrack(LOOP_END, DURATION);
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, t - LOOP_START);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
-
-    function worldPoint(x, y, body) {
-        const scaleY = Math.max(0.4, 1 + body.stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -body.lean / 19;
-        const rad = body.tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const pivotX = 16;
-        const pivotY = 18;
-        const baseY = 25;
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + body.shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - body.hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
-    function loupeMarkup({ cx, cy, r, angle, scale, opacity, glintShift, colors, clamp }) {
-        if (opacity <= 0.01 || scale <= 0.02) return '';
-        const rad = angle * Math.PI / 180;
-        const ux = Math.cos(rad);
-        const uy = Math.sin(rad);
-        const p = (x, y) => `${x.toFixed(2)} ${y.toFixed(2)}`;
-        const innerR = Math.max(0.5, r - 0.85);
-        const neckStart = r + 0.15;
-        const gripStart = r + 1.45;
-        const gripEnd = r + 4.35;
-
-        const gA0 = (-148 + glintShift) * Math.PI / 180;
-        const gA1 = (-104 + glintShift) * Math.PI / 180;
-        const gr = r * 0.66;
-        const gx0 = gr * Math.cos(gA0);
-        const gy0 = gr * Math.sin(gA0);
-        const gx1 = gr * Math.cos(gA1);
-        const gy1 = gr * Math.sin(gA1);
-        const gDotA = (-84 + glintShift) * Math.PI / 180;
-        const gdx = gr * Math.cos(gDotA);
-        const gdy = gr * Math.sin(gDotA);
-
-        const opAttr = opacity < 0.999 ? ` opacity="${clamp(opacity, 0, 1).toFixed(3)}"` : '';
-        const tr = `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${scale.toFixed(3)})`;
-
-        return `<g transform="${tr}"${opAttr}>`
-            + `<path fill="none" stroke="${colors.bg}" stroke-width="4.6" stroke-linecap="round" opacity="0.86" `
-            + `d="M${p(ux * neckStart, uy * neckStart)}L${p(ux * gripEnd, uy * gripEnd)}"/>`
-            + `<circle cx="0" cy="0" r="${r.toFixed(2)}" fill="none" stroke="${colors.bg}" stroke-width="3.9" opacity="0.82"/>`
-            + `<circle cx="0" cy="0" r="${innerR.toFixed(2)}" fill="${colors.bg}" opacity="0.20"/>`
-            + `<circle cx="0" cy="0" r="${innerR.toFixed(2)}" fill="${colors.accent}" opacity="0.09"/>`
-            + `<path fill="none" stroke="${colors.accent}" stroke-width="1.55" stroke-linecap="round" opacity="0.46" `
-            + `d="M${p(gx0, gy0)}A${gr.toFixed(2)} ${gr.toFixed(2)} 0 0 1 ${p(gx1, gy1)}"/>`
-            + `<path fill="none" stroke="${colors.bg}" stroke-width="1.10" stroke-linecap="round" opacity="0.68" `
-            + `d="M${p(gx0, gy0)}A${gr.toFixed(2)} ${gr.toFixed(2)} 0 0 1 ${p(gx1, gy1)}"/>`
-            + `<circle cx="${gdx.toFixed(2)}" cy="${gdy.toFixed(2)}" r="0.62" fill="${colors.accent}" opacity="0.45"/>`
-            + `<path fill="none" stroke="${colors.accent}" stroke-width="2.25" stroke-linecap="round" `
-            + `d="M${p(ux * neckStart, uy * neckStart)}L${p(ux * gripStart, uy * gripStart)}"/>`
-            + `<path fill="none" stroke="${colors.text}" stroke-width="3.05" stroke-linecap="round" `
-            + `d="M${p(ux * gripStart, uy * gripStart)}L${p(ux * gripEnd, uy * gripEnd)}"/>`
-            + `<circle cx="0" cy="0" r="${r.toFixed(2)}" fill="none" stroke="${colors.accent}" stroke-width="2.35"/>`
-            + '</g>';
-    }
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO.body],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO.face],
+    };
 
     return {
         id: 'searching-detective-closeup',
@@ -242,22 +114,16 @@
         description: 'Alternative detective loop: Nook holds the magnifying glass right up to its eye—darting its huge magnified eye left and right—then dips the glass to squint skeptically over the top rim with a quick blink before returning to stance.',
         duration: DURATION,
         keyTimes: [0, 300, 1180, 2040, 2240, 2820, 3140, 3760, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { sweep: LOOP_START, found: LOOP_END },
 
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
             const { clamp, lerp } = rig;
-            const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const [baseRise, baseGazeX, baseLift, baseSlant, baseWidth, baseStrokeW] = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            let [lx, ly, lr, lAngle, lScale, lOpacity, magWeight, gazePull] = phased(INTRO_LOUPE, CYCLE_LOUPE, OUTRO_LOUPE, elapsed, rig);
+            const { body, face } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
+            const [baseRise, baseGazeX, baseLift, baseSlant, baseWidth, baseStrokeW] = rig.phased(elapsed, LOOP, INTRO_EYE, CYCLE_EYE, OUTRO.eye);
+            let [lx, ly, lr, lAngle, lScale, lOpacity, magWeight, gazePull] = rig.phased(elapsed, LOOP, INTRO_LOUPE, CYCLE_LOUPE, OUTRO_LOUPE);
 
-            const body = { hop, shiftX, stretch, lean, tilt };
-            const face = { ear, earShift, brow, cheek, smile, footLift };
-
-            const [eyeWorldX, eyeWorldY] = worldPoint(16 + baseGazeX, 17.0 - baseLift, body);
+            const [eyeWorldX, eyeWorldY] = rig.worldPoint(body, 16 + baseGazeX, 17.0 - baseLift);
             const distToEye = Math.hypot(lx - eyeWorldX, ly - eyeWorldY);
             const prox = clamp(1 - distToEye / 4.5, 0, 1);
             const mag = prox * prox * (3 - 2 * prox) * lOpacity * magWeight;
@@ -336,7 +202,6 @@
                 pose: { body, face },
                 eyeCustom,
                 overlay,
-                clipId: 'c-' + this.id,
             });
         },
     };

@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2950;
 
     // [t, easing, hop, shiftX, stretch, lean, tilt]
@@ -29,19 +29,19 @@
         [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
 
-    // [t, easing, ear, cheek, smile, brow, earShift, footLift]
+    // [t, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
         [0, null, 0, 0, 0, 0, 0, 0],
-        [175, 'smooth', 0.46, -0.16, -4, -0.42, -0.12, 0.15],
-        [425, 'backOut', 0.92, -0.58, -13, -1.06, -0.48, 0.98],
-        [950, 'smooth', 0.68, -0.68, -15, -1.16, -0.38, 0.95],
-        [1100, 'in', -0.96, -0.92, -18, -1.08, -0.55, 0.65],
-        [1285, 'elasticOut', -0.38, -0.88, -17, -0.72, 0.58, 0.75],
-        [2050, 'smooth', -0.56, -0.82, -16, -0.65, 0.44, 0.70],
-        [2180, 'in', -0.74, -0.66, -12, -0.50, 0.22, 0.45],
-        [2355, 'out', 0.55, 0.62, -4, 0.78, -0.38, 0.88],
-        [2550, 'in', -0.35, -0.15, -2, 0.10, 0.10, 0.0],
-        [2735, 'out', 0.10, 0.05, 0, -0.05, 0.0, 0.0],
+        [175, 'smooth', 0.46, -0.12, -0.42, -0.16, -4, 0.15],
+        [425, 'backOut', 0.92, -0.48, -1.06, -0.58, -13, 0.98],
+        [950, 'smooth', 0.68, -0.38, -1.16, -0.68, -15, 0.95],
+        [1100, 'in', -0.96, -0.55, -1.08, -0.92, -18, 0.65],
+        [1285, 'elasticOut', -0.38, 0.58, -0.72, -0.88, -17, 0.75],
+        [2050, 'smooth', -0.56, 0.44, -0.65, -0.82, -16, 0.70],
+        [2180, 'in', -0.74, 0.22, -0.50, -0.66, -12, 0.45],
+        [2355, 'out', 0.55, -0.38, 0.78, 0.62, -4, 0.88],
+        [2550, 'in', -0.35, 0.10, 0.10, -0.15, -2, 0.0],
+        [2735, 'out', 0.10, 0.0, -0.05, 0.05, 0, 0.0],
         [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
@@ -109,6 +109,8 @@
         });
     }
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'confused-question',
         family: 'Confused',
@@ -118,20 +120,13 @@
         duration: DURATION,
         keyTimes: [0, 420, 820, 1080, 1340, 1750, 2325, 2640, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, cheek, smile, brow, earShift, footLift] = rig.trackAt(FACE_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, cheek, smile, brow, earShift, footLift },
+                    body,
+                    face,
                     eye,
                 },
                 overlay: questionOverlay(elapsed, colors, rig),

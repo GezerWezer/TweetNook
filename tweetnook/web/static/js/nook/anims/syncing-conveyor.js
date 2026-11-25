@@ -1,15 +1,19 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const conveyor = node ? require('./families/conveyor.js') : root.NookFamilies['conveyor'];
+    rig.defineAnim(factory(rig, conveyor), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, conveyor) {
+    const {
+        LINE_Y, FLICK_X, V0, LOOP_START, FLICK_OFFSET, START_X0, BASE_BODY, BASE_FACE, BASE_EYE,
+    } = conveyor;
     const DURATION = 10260;
     const LOOP_EXIT = 9100; // Exact bit-identical return seam to 2A/2B/2C @ 460ms!
 
     // Storyboard 2: Relaxed Eye-Height Line -> Accelerating Toss & Catch -> Pileup Push-Off ->
     //   Off-Screen Solo Acceleration -> Slow Heavy-Force Angled Comeback (Long Pauses Between Steps)!
-    // Every icon uses the context icon (colors.icon || 'heart') driven by ONE single continuous conveyor
+    // Every icon uses the context icon (opts.icon, default 'heart') driven by ONE single continuous conveyor
     // belt at eye height (LINE_Y = 16.5) with zero visual switches:
     //   Act 1 (0..3060ms): Relaxed steady eye-height line (V0 = 0.014 px/ms, 1 every 900ms) matching 2A/2B/2C;
     //     after the first calm toss, the belt smoothly accelerates and Nook works faster to keep up (items 0..4).
@@ -23,14 +27,8 @@
     //   Act 5 (8020..9100ms): Uncoils upright into a relieved mega-gulp, beaming crescent grin, sparkles, and
     //     glides smoothly back onto the relaxed seam (LOOP_EXIT = 9100ms) as a calm icon enters.
 
-    const LINE_Y = 16.5;
-    const FLICK_X = 26.4;
-    const V0 = 0.014;       // relaxed steady opening speed (px/ms -> 1 icon every 900ms, matches 2A/2B/2C)
     const PERIOD = 900;
     const SPACING = V0 * PERIOD; // 12.60 px
-    const LOOP_ENTER = 460;
-    const FLICK_OFFSET = 250;
-    const START_X0 = FLICK_X + V0 * (LOOP_ENTER + FLICK_OFFSET); // 36.34 px (at LOOP_ENTER=460ms, k=0 is at x=29.90!)
     const VMAX = 0.108;     // full accelerated stream speed (px/ms -> 1 icon every 117ms, 7.7x steady speed!)
     const T_ACC0 = 1080;    // acceleration begins smoothly right after the first relaxed steady beat
     const T_ACC1 = 5360;    // continues accelerating all the way through off-screen solo beat
@@ -75,17 +73,12 @@
         TOSS_SCHEDULE.push({ k, tFlick, tCatch: tFlick + flightDur });
     }
 
-    // Shared loop-seam base pose (bit-identical to 2A, 2B, 2C at LOOP_START=460 and LOOP_END)
-    const BASE_BODY = [-0.14, -2.4, -0.015, 0.14, 0.5];
-    const BASE_FACE = [0.75, 0.16, 0.35, 0.35, 4, 0];
-    const BASE_EYE = [4.30, 1.25, 0.60, -0.08, 0.96];
-
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
         [0, null, 0, 0, 0, 0, 0],
         // Act 1: Settle calmly left of center so incoming eye-height line has clean runway (matches seam @ 460ms!)
         [280, 'out', ...BASE_BODY],
-        [LOOP_ENTER, 'linear', ...BASE_BODY],
+        [LOOP_START, 'linear', ...BASE_BODY],
         // Toss 0 (relaxed steady @ 710ms -> catch @ 1050ms)
         [630, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
         [738, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
@@ -154,7 +147,7 @@
     const FACE_TRACK = [
         [0, null, 0, 0, 0, 0, 0, 0],
         [280, 'out', ...BASE_FACE],
-        [LOOP_ENTER, 'linear', ...BASE_FACE],
+        [LOOP_START, 'linear', ...BASE_FACE],
         // Toss 0 (relaxed steady)
         [640, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
         [758, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
@@ -220,7 +213,7 @@
     const EYE_TRACK = [
         [0, null, 4.0, 0, 0, 0, 1.0],
         [280, 'out', ...BASE_EYE],
-        [LOOP_ENTER, 'linear', ...BASE_EYE],
+        [LOOP_START, 'linear', ...BASE_EYE],
         // Toss 0 (relaxed steady)
         [635, 'smooth', 4.35, 1.30, 0.70, -0.08, 0.96],
         [752, 'snap', 4.55, 0.55, 1.45, -0.15, 0.98],
@@ -299,25 +292,6 @@
         [DURATION, 'linear', 0],
     ];
 
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     function poseAt(elapsed, rig) {
         const [bHop, bShiftX, bStretch, bLean, bTilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
         const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
@@ -366,8 +340,8 @@
             const v = beltSpeed(t - SIM_DT * 0.5);
             const dx = v * SIM_DT;
             const pose = poseAt(t, rig);
-            const [wallX] = worldPoint(pose.body, 26.0, LINE_Y);
-            const [lipX] = worldPoint(pose.body, 19.6, 9 - pose.face.brow - 0.8);
+            const [wallX] = rig.worldPoint(pose.body, 26.0, LINE_Y);
+            const [lipX] = rig.worldPoint(pose.body, 19.6, 9 - pose.face.brow - 0.8);
             const blocking = t >= 3025 && t < 4265 && wallX > -5.5;
             const catching = t >= 5360 && t <= 8020;
 
@@ -415,17 +389,11 @@
         order: 62,
         description: 'Starts at the relaxed steady pace before the eye-height line accelerates wildly, piles up to push Nook off-screen, and forces a slow heavy-step comeback at +45° straight back onto the calm seam.',
         duration: DURATION,
-        loop: [LOOP_ENTER, LOOP_EXIT],
-        loopEnter: LOOP_ENTER,
-        loopExit: LOOP_EXIT,
         keyTimes: [0, 748, 2546, 3665, 4820, 5860, 7440, LOOP_EXIT, DURATION],
-        render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
-            const iconName = colors.icon || 'heart';
+        loop: [LOOP_START, LOOP_EXIT],
+        marks: { belt: LOOP_START, done: LOOP_EXIT },
+        render(elapsed, colors, rig, { icon }) {
+            const iconName = icon || 'heart';
             const { clamp, lerp, EASING } = rig;
             const { body, face, eye } = poseAt(elapsed, rig);
             const { xs, tMouth } = getSim(rig);
@@ -442,9 +410,9 @@
                 });
             }
 
-            const [slotX, slotY] = worldPoint(body, 19.0, 9 - face.brow + 4.8);
-            const [lipX, lipY] = worldPoint(body, 19.6, 9 - face.brow - 0.8);
-            const [inX, inY] = worldPoint(body, 18.6, 9 - face.brow + 6.4);
+            const [slotX, slotY] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.8);
+            const [lipX, lipY] = rig.worldPoint(body, 19.6, 9 - face.brow - 0.8);
+            const [inX, inY] = rig.worldPoint(body, 18.6, 9 - face.brow + 6.4);
 
             let behindItems = '';
             let frontItems = '';
@@ -500,11 +468,7 @@
                 }
 
                 if (opacity <= 0.01) continue;
-                const markup = rig.xdsIcon(iconName, {
-                    cx, cy, size: 5.9, scaleX: sx, scaleY: sy, angle,
-                    color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                    backingColor: iconName === 'photo' ? colors.bg : null,
-                });
+                const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity, scaleX: sx, scaleY: sy }, colors);
                 if (behind) behindItems += markup;
                 else frontItems += markup;
             }
@@ -533,11 +497,7 @@
                     behind = u > 0.56;
                 }
                 if (opacity > 0.01) {
-                    const markup = rig.xdsIcon(iconName, {
-                        cx, cy, size: 5.9, angle,
-                        color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                        backingColor: iconName === 'photo' ? colors.bg : null,
-                    });
+                    const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity }, colors);
                     if (behind) behindItems += markup;
                     else frontItems += markup;
                 }
@@ -557,7 +517,7 @@
                 const u = clamp((elapsed - 3295) / 700, 0, 1);
                 const pop = EASING.backOut(clamp(u / 0.18, 0, 1));
                 const fade = u > 0.78 ? 1 - (u - 0.78) / 0.22 : 1;
-                const [sx, sy] = worldPoint(body, 6.2, 6.8 + 2.6 * EASING.in(u));
+                const [sx, sy] = rig.worldPoint(body, 6.2, 6.8 + 2.6 * EASING.in(u));
                 overlay += rig.dropletMarkup({
                     cx: sx - 1.4, cy: sy, size: 3.3 * clamp(pop, 0, 1.1),
                     angle: body.tilt * 0.45 - 12, color: colors.accent, opacity: fade, halo: colors.bg,
@@ -569,7 +529,7 @@
                 const u = clamp((elapsed - 5900) / 1540, 0, 1);
                 const pop = EASING.backOut(clamp(u / 0.12, 0, 1));
                 const fade = u > 0.84 ? 1 - (u - 0.84) / 0.16 : 1;
-                const [sx, sy] = worldPoint(body, 7.8, 6.2 + 2.2 * EASING.in(u));
+                const [sx, sy] = rig.worldPoint(body, 7.8, 6.2 + 2.2 * EASING.in(u));
                 overlay += rig.dropletMarkup({
                     cx: sx - 1.6 - u * 1.2, cy: sy, size: 3.25 * clamp(pop, 0, 1.1),
                     angle: -42, color: colors.accent, opacity: fade, halo: colors.bg,
@@ -577,7 +537,7 @@
             }
 
             // Gulp burst when uncoiling upright after conquering the line!
-            const [mouthX, mouthY] = worldPoint(body, 19.0, 9 - face.brow);
+            const [mouthX, mouthY] = rig.worldPoint(body, 19.0, 9 - face.brow);
             const gulpRays = rig.burstLines({ cx: mouthX, cy: mouthY - 1.4, r0: 2.0, r1: 4.8, angles: [-40, 0, 40] });
             overlay += rig.actionLines({ lines: gulpRays, elapsed, start: 8165, end: 8385, colors, opacity: 0.88, stagger: 12 });
 
@@ -603,7 +563,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 eyeCustom,
                 underlay,

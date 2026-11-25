@@ -10,6 +10,7 @@ const {
     browserContext,
     immediateComponent,
     loadScripts,
+    nookScripts,
     withSetupDialog,
     test,
     run,
@@ -898,7 +899,7 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     const context = browserContext();
     const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
         context,
-        ['nook/rig.js', 'nook/player.js', 'nook/anims/shy-wave-simple.js', 'nook/anims/setup-desktop.js', 'nook/anims/working-turbo.js', 'nook/anims/sad-lonely.js'],
+        nookScripts(['shy-wave-simple', 'setup-desktop', 'working-turbo', 'sad-lonely']),
         '({ NookRig, NookPlayer, NOOK_ANIMS })',
     );
     const player = NookPlayer.create({ rig: NookRig, anims: NOOK_ANIMS });
@@ -921,8 +922,9 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     assert.equal(desktopAnim.render(660, player.colors, NookRig), desktopAnim.render(4260, player.colors, NookRig));
 
     player.play('sad-lonely', { now: 0, from: 'start', blend: 0 });
+    // The slump shrinks Nook through the body's zoom, which blends with the rest of the pose.
     const sadMix = player.frameMix(950, player.colors);
-    assert.ok(sadMix.repl.length > 0);
+    assert.ok(sadMix.body.zoom < 1);
 
     player.play('working-turbo', { now: 0, loop: true, from: 'start', blend: 0 });
     player.frameMix(10000);
@@ -937,17 +939,22 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
             selector === 'meta[name="nook-bundle"]' && metaContent ? { content: metaContent } : baseQuerySelector(selector)
         );
         ctx.document.head.appendChild = node => {
-            appended.push(node.src);
+            appended.push(node.async === false ? node.src : `async ${node.src}`);
             node.onload();
         };
-        const { nookSetupLoadScripts } = loadScripts(ctx, ['features/setup-nook.js'], '({ nookSetupLoadScripts })');
-        await nookSetupLoadScripts();
+        const { nookLoadScripts } = loadScripts(ctx, ['features/nook-loader.js'], '({ nookLoadScripts })');
+        await nookLoadScripts(['shy-wave-simple', 'setup-desktop']);
+        // A second feature asking for an overlapping set loads only what's new.
+        await nookLoadScripts(['setup-desktop', 'sad-lonely']);
         return appended;
     };
     assert.deepEqual(await testLoad('/static/js/nook.min.js?v=0123456789abcdef'), ['/static/js/nook.min.js?v=0123456789abcdef']);
-    const fallback = await testLoad(null);
-    assert.equal(fallback.length, 39);
-    assert.deepEqual(fallback.slice(0, 3), ['/static/js/nook/rig.js', '/static/js/nook/player.js', '/static/js/nook/svg.js']);
+    // Unbundled, the engine and every family file load before the modules, in order.
+    const families = fs.readdirSync(path.join(JS_DIR, 'nook/anims/families')).map(name => `/static/js/nook/anims/families/${name}`).sort();
+    assert.deepEqual(await testLoad(null), [
+        '/static/js/nook/rig.js', '/static/js/nook/player.js', '/static/js/nook/svg.js', ...families,
+        '/static/js/nook/anims/shy-wave-simple.js', '/static/js/nook/anims/setup-desktop.js', '/static/js/nook/anims/sad-lonely.js',
+    ]);
 });
 
 test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile setup plays setup-desktop', async () => {
@@ -994,7 +1001,7 @@ test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile s
         ctx.document.head.appendChild = node => node.onload();
         const loaded = loadScripts(
             ctx,
-            ['nook/rig.js', 'nook/player.js', 'nook/svg.js', 'nook/anims/idle-snappy-blink.js', 'nook/anims/shy-wave-simple.js', 'nook/anims/setup-desktop.js', 'features/setup-nook.js'],
+            [...nookScripts(['idle-snappy-blink', 'shy-wave-simple', 'setup-desktop']), 'features/nook-loader.js', 'features/setup-nook.js'],
             '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
         );
         Object.assign(ctx.window, {

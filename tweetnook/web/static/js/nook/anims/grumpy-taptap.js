@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 3150;
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
@@ -139,10 +139,6 @@
         duration: DURATION,
         keyTimes: [0, 340, 570, 655, 1475, 1630, 2040, 2560, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
             let [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
             let [ear, earShift, brow, cheek, smile] = rig.trackAt(FACE_TRACK, elapsed);
             const [footLift] = rig.trackAt(FOOT_TRACK, elapsed);
@@ -181,7 +177,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 shadow: null,
                 pose: {
                     body: { hop, shiftX, stretch, lean, tilt, pivotX: 6, pivotY: 25, baseY: 25 },

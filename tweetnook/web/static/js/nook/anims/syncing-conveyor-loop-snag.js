@@ -1,9 +1,10 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const conveyor = node ? require('./families/conveyor.js') : root.NookFamilies['conveyor'];
+    rig.defineAnim(factory(rig, conveyor), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, conveyor) {
     // Storyboard 2B (Normal Variant — Snag & Shake, unhurried single-item arc: loop [460, 2660]):
     // Shares the exact relaxed conveyor seam with 2A, 2C, Rejects, and Struggle
     // (V0 = 0.014 px/ms, BASE pose & SEAM_X = 29.90 at 460ms and 2660ms).
@@ -13,19 +14,11 @@
     //   3. Attempt #1 fails (1430..1690ms): small test-wiggle rocks it (-16 deg) but it stays wedged -> determined coil.
     //   4. Big shimmy-hop pop (1690..2090ms): snappy hop-shake pops it full-size behind pocketMask -> relieved gulp!
     //   5. Proud aftermath & calm re-entry (2090..2660ms): warm grin as next icon glides smoothly to SEAM_X @ 2660ms.
-    const LINE_Y = 16.5;
-    const FLICK_X = 26.4;
-    const V0 = 0.014;
-    const LOOP_START = 460;
+    const {
+        LINE_Y, FLICK_X, V0, LOOP_START, FLICK_OFFSET, START_X0, BASE_BODY, BASE_FACE, BASE_EYE,
+    } = conveyor;
     const LOOP_END = 2660;        // 2200ms single-item comedic arc
     const DURATION = LOOP_END + 1160; // 3820
-
-    const BASE_BODY = [-0.14, -2.4, -0.015, 0.14, 0.5];
-    const BASE_FACE = [0.75, 0.16, 0.35, 0.35, 4, 0];
-    const BASE_EYE = [4.30, 1.25, 0.60, -0.08, 0.96];
-
-    const FLICK_OFFSET = 250;
-    const START_X0 = FLICK_X + V0 * (LOOP_START + FLICK_OFFSET); // 36.34 (SEAM_X=29.90 @ 460ms)
 
     // Item 0 (Snag & Shake)
     const SNAG_FLICK = LOOP_START + FLICK_OFFSET; // 710
@@ -34,10 +27,6 @@
     const SNAG_WIGGLE1 = 1550;
     const SNAG_DROP0 = 1775;
     const SNAG_DROP1 = 1935;
-
-    // Calm re-entry item (enters right edge x=36.2 @ 2210ms -> hits exact SEAM_X=29.90 @ LOOP_END=2660ms!)
-    const REENTRY_FLICK = LOOP_END + FLICK_OFFSET; // 2910
-    const REENTRY_CATCH = REENTRY_FLICK + 340;     // 3250
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
@@ -147,24 +136,7 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
 
     return {
         id: 'syncing-conveyor-loop-snag',
@@ -173,25 +145,17 @@
         order: 58,
         description: 'Icon 1 wedges crookedly in Nook’s brow slot; Nook pauses to look straight up, tries a small wiggle that fails, then coils into a snappy shimmy-hop to pop it cleanly inside.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 460, 740, 1220, 1515, 1815, 1965, 2660, DURATION],
-        render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
-            const iconName = colors.icon || 'heart';
+        loop: [LOOP_START, LOOP_END],
+        marks: { belt: LOOP_START, done: LOOP_END },
+        render(elapsed, colors, rig, { icon }) {
+            const iconName = icon || 'heart';
             const { clamp, lerp, EASING } = rig;
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
-            const eye = rig.trackAt(EYE_TRACK, elapsed) || [4, 0, 0, 0, 1];
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot };
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
 
-            const [slotX, slotY] = worldPoint(body, 19.0, 9 - face.brow + 4.8);
-            const [lipX, lipY] = worldPoint(body, 19.6, 9 - face.brow - 3.35);
-            const [midX, midY] = worldPoint(body, 19.3, 9 - face.brow - 2.35);
+            const [slotX, slotY] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.8);
+            const [lipX, lipY] = rig.worldPoint(body, 19.6, 9 - face.brow - 3.35);
+            const [midX, midY] = rig.worldPoint(body, 19.3, 9 - face.brow - 2.35);
 
             let behindItems = '';
             let frontItems = '';
@@ -248,44 +212,17 @@
                 }
 
                 if (opacity > 0.01) {
-                    const markup = rig.xdsIcon(iconName, {
-                        cx, cy, size: 5.9, angle,
-                        color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                        backingColor: iconName === 'photo' ? colors.bg : null,
-                    });
+                    const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity }, colors);
                     if (behind) behindItems += markup;
                     else frontItems += markup;
                 }
             }
 
             // --- Calm re-entry item (meets exact SEAM_X = 29.90 at LOOP_END = 2660ms; caught in standalone outro) ---
-            if (elapsed > LOOP_END - 500 && elapsed < REENTRY_CATCH) {
-                const rawX = FLICK_X + V0 * (REENTRY_FLICK - elapsed);
-                let cx, cy, angle, opacity = 1, behind = false;
-                if (elapsed < REENTRY_FLICK) {
-                    if (rawX > 36.2) opacity = 0;
-                    else {
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    }
-                } else {
-                    const u = clamp((elapsed - REENTRY_FLICK) / (REENTRY_CATCH - REENTRY_FLICK), 0, 1);
-                    cx = lerp(FLICK_X, slotX, EASING.smooth(u));
-                    cy = lerp(LINE_Y, slotY, u) - 4 * 8.2 * u * (1 - u);
-                    angle = lerp(-12, -165, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                    opacity = clamp((1 - u) / 0.14, 0, 1);
-                    behind = u > 0.56;
-                }
-                if (opacity > 0.01) {
-                    const markup = rig.xdsIcon(iconName, {
-                        cx, cy, size: 5.9, angle,
-                        color: colors.accent, opacity, halo: colors.bg, haloWidth: 1.35,
-                        backingColor: iconName === 'photo' ? colors.bg : null,
-                    });
-                    if (behind) behindItems += markup;
-                    else frontItems += markup;
-                }
+            const reentry = conveyor.reentryItem(elapsed, LOOP_END, slotX, slotY, iconName, colors);
+            if (reentry) {
+                if (reentry.behind) behindItems += reentry.markup;
+                else frontItems += reentry.markup;
             }
 
             let underlay = '';
@@ -308,7 +245,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

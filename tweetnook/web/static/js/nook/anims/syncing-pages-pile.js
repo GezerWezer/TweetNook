@@ -1,24 +1,16 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) {
-        (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-        root.NookStampedDynamic = {
-            create: anim.createController,
-            slamDropForQueue: anim.slamDropForQueue,
-            TAP_PERIOD: anim.TAP_PERIOD,
-            BASE_SLAM_DROP: anim.BASE_SLAM_DROP,
-        };
-    }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Dynamic pages-sync animation: incoming pages drop solidly (opacity 1, no fade-in) onto
     // a tumbled pile across Nook's brow while constant-pace desk taps drive the pile down into
     // Nook's pocket behind pocketMaskMarkup (base 3 taps per page, gently scaling with queue
     // depth; no checkmark seal).
     //
-    // Runtime wiring uses `anim.createController()` (`addPage()`, `step(dtMs)`, `render(colors, rig)`).
-    // `anim.render(elapsed, colors, rig)` replays a deterministic scripted burst of the same
+    // Runtime wiring uses `anim.createController({ clipId })` (`addPage()`, `step(dtMs)`,
+    // `render(colors, rig)`). `anim.render(elapsed, colors, rig, opts)` replays a deterministic scripted burst of the same
     // controller for studio catalog previews, NookPlayer, and QA tools.
 
     const POST_SIZE = 6.6;
@@ -42,18 +34,18 @@
     const PREVIEW_STEP = 10;
 
     // Wait-pose baseline at p = 0 and p = PERIOD (waitBreath = 0, loadLevel = 0, zero props)
-    const BASE_BODY = [-0.08, -0.010, 0.06, 0.25, 0];
-    const BASE_FACE = [0.36, 0.16, 2.0, 0.28, 0.08, 0];
+    const BASE_BODY = [-0.08, 0, -0.010, 0.06, 0.25];
+    const BASE_FACE = [0.36, 0.08, 0.28, 0.16, 2.0, 0];
     const BASE_EYE = [4.18, 0.35, 0.48, -0.06, 1.00];
 
     const INTRO_BODY = [
         [0, null, 0, 0, 0, 0, 0],
-        [170, 'out', -0.11, -0.014, 0.07, 0.30, 0],
+        [170, 'out', -0.11, 0, -0.014, 0.07, 0.30],
         [LOOP_START, 'smooth', ...BASE_BODY],
     ];
     const INTRO_FACE = [
         [0, null, 0, 0, 0, 0, 0, 0],
-        [175, 'out', 0.42, 0.16, 2.0, 0.32, 0.10, 0],
+        [175, 'out', 0.42, 0.10, 0.32, 0.16, 2.0, 0],
         [LOOP_START, 'smooth', ...BASE_FACE],
     ];
     const INTRO_EYE = [
@@ -64,12 +56,12 @@
 
     const OUTRO_BODY = [
         [LOOP_END, null, ...BASE_BODY],
-        [LOOP_END + 160, 'out', 0.12, 0.015, -0.03, -0.25, 0],
+        [LOOP_END + 160, 'out', 0.12, 0, 0.015, -0.03, -0.25],
         [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
     const OUTRO_FACE = [
         [LOOP_END, null, ...BASE_FACE],
-        [LOOP_END + 170, 'out', 0.42, 0.26, 3.5, 0.16, 0.04, 0],
+        [LOOP_END + 170, 'out', 0.42, 0.04, 0.16, 0.26, 3.5, 0],
         [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
     const OUTRO_EYE = [
@@ -92,21 +84,21 @@
 
     // Fixed single desk-tap cycle (u in [0..1], slam impact at u = 0.56 -> ~238ms,
     // matching syncing-stamped's hop / slam / rebound / breath rhythm).
-    // [u, easing, hop, stretch, lean, tilt, shiftX]
+    // [u, easing, hop, shiftX, stretch, lean, tilt]
     const TAP_BODY = [
-        [0.00, null, 0.00, 0.000, 0.00, 0.0, 0.00],
-        [0.32, 'out', 1.36, 0.048, -0.22, -1.3, -0.09],
-        [0.56, 'heavyIn', -0.52, -0.110, 0.24, 0.5, 0.02],
-        [0.78, 'backOut', 0.16, 0.018, -0.03, -0.2, 0.00],
-        [1.00, 'smooth', 0.00, 0.000, 0.00, 0.0, 0.00],
+        [0.00, null, 0.00, 0.00, 0.000, 0.00, 0.0],
+        [0.32, 'out', 1.36, -0.09, 0.048, -0.22, -1.3],
+        [0.56, 'heavyIn', -0.52, 0.02, -0.110, 0.24, 0.5],
+        [0.78, 'backOut', 0.16, 0.00, 0.018, -0.03, -0.2],
+        [1.00, 'smooth', 0.00, 0.00, 0.000, 0.00, 0.0],
     ];
-    // [u, easing, ear, cheek, smile, brow, earShift, footLift]
+    // [u, easing, ear, earShift, brow, cheek, smile, footLift]
     const TAP_FACE = [
-        [0.00, null, 0.45, 0.18, 2.0, 0.48, 0.10, 0.00],
-        [0.33, 'out', 0.28, 0.10, 1.2, 0.54, -0.08, 0.58],
-        [0.58, 'snap', -0.72, -0.12, -1.5, 0.12, -0.20, 0.00],
-        [0.80, 'backOut', 0.54, 0.26, 3.2, 0.48, 0.12, 0.00],
-        [1.00, 'smooth', 0.45, 0.18, 2.0, 0.48, 0.10, 0.00],
+        [0.00, null, 0.45, 0.10, 0.48, 0.18, 2.0, 0.00],
+        [0.33, 'out', 0.28, -0.08, 0.54, 0.10, 1.2, 0.58],
+        [0.58, 'snap', -0.72, -0.20, 0.12, -0.12, -1.5, 0.00],
+        [0.80, 'backOut', 0.54, 0.12, 0.48, 0.26, 3.2, 0.00],
+        [1.00, 'smooth', 0.45, 0.10, 0.48, 0.18, 2.0, 0.00],
     ];
     // [u, easing, rise, gazeX, lift, slant, widthScale]
     const TAP_EYE = [
@@ -124,27 +116,8 @@
         return BASE_SLAM_DROP + (1.55 * n) / (n + 16);
     }
 
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = (tilt * Math.PI) / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     function createController(opts = {}) {
-        const id = opts.id || 'syncing-pages-pile';
+        const clipId = opts.clipId || 'c-syncing-pages-pile';
         const previewPeriod = opts.previewPeriod || 0;
         let nextPageId = 0;
         let pages = [];           // active visible pages (dropping, stacked, tucking)
@@ -443,8 +416,8 @@
             let eye;
 
             if (tapActive) {
-                const [tHop, tStretch, tLean, tTilt, tShiftX] = rig.trackAt(TAP_BODY, tapPhase);
-                const [tEar, tCheek, tSmile, tBrow, tEarShift, tFoot] = rig.trackAt(TAP_FACE, tapPhase);
+                const [tHop, tShiftX, tStretch, tLean, tTilt] = rig.trackAt(TAP_BODY, tapPhase);
+                const [tEar, tEarShift, tBrow, tCheek, tSmile, tFoot] = rig.trackAt(TAP_FACE, tapPhase);
                 const tEye = rig.trackAt(TAP_EYE, tapPhase);
 
                 const hopScale = tHop > 0 ? rig.lerp(1.0, 0.78, effLoad) : 1.0;
@@ -501,12 +474,11 @@
         }
 
         function render(colors, rig) {
-            const clipId = 'c-' + id;
             const { body, face, eye, hopInertia } = computePose(rig);
 
             let behindItems = '';
             if (pages.length > 0) {
-                const [slotX, slotY] = worldPoint(body, MOUND_X, 9 - face.brow);
+                const [slotX, slotY] = rig.worldPoint(body, MOUND_X, 9 - face.brow);
                 const ordered = pages.slice().sort((a, b) => {
                     if (b.curCy !== a.curCy) return b.curCy - a.curCy;
                     return a.id - b.id;
@@ -559,7 +531,6 @@
         }
 
         return {
-            id,
             addPage,
             addPages,
             step,
@@ -575,8 +546,8 @@
         [240, 3],
     ];
 
-    function simulatePreview(p) {
-        const ctrl = createController({ id: 'syncing-pages-pile', previewPeriod: PERIOD });
+    function simulatePreview(p, clipId) {
+        const ctrl = createController({ clipId, previewPeriod: PERIOD });
         let evIdx = 0;
         let t = 0;
         while (t < p) {
@@ -601,24 +572,22 @@
         dynamic: true,
         description: 'Dynamic pages-sync animation: incoming pages drop solidly onto a tumbled pile across Nook’s brow while constant-pace desk taps drive the pile down (base 3 taps per page, gently scaling with queue depth) — no checkmark seal.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 320, 560, 960, 1420, 1920, 2460, 3920, DURATION],
+        // The catalog and player replay a scripted four-page burst; live callers drive the same
+        // simulation through createController().
+        loop: [LOOP_START, LOOP_END],
+        marks: { pile: LOOP_START, done: LOOP_END },
         createController,
         slamDropForQueue,
         TAP_PERIOD,
         BASE_SLAM_DROP,
-        render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
+        render(elapsed, colors, rig, { clipId }) {
             if (elapsed < LOOP_START) {
-                const [hop, stretch, lean, tilt, shiftX] = rig.trackAt(INTRO_BODY, elapsed);
-                const [ear, cheek, smile, brow, earShift, footLift] = rig.trackAt(INTRO_FACE, elapsed);
+                const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(INTRO_BODY, elapsed);
+                const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(INTRO_FACE, elapsed);
                 const eye = rig.trackAt(INTRO_EYE, elapsed);
                 return rig.composeSvg({
                     colors,
-                    clipId,
                     pose: {
                         body: { hop, shiftX, stretch, lean, tilt },
                         face: { ear, earShift, brow, cheek, smile, footLift },
@@ -628,12 +597,11 @@
                 });
             }
             if (elapsed >= LOOP_END) {
-                const [hop, stretch, lean, tilt, shiftX] = rig.trackAt(OUTRO_BODY, elapsed) || OUTRO_BODY[OUTRO_BODY.length - 1].slice(2);
-                const [ear, cheek, smile, brow, earShift, footLift] = rig.trackAt(OUTRO_FACE, elapsed) || OUTRO_FACE[OUTRO_FACE.length - 1].slice(2);
+                const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(OUTRO_BODY, elapsed) || OUTRO_BODY[OUTRO_BODY.length - 1].slice(2);
+                const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(OUTRO_FACE, elapsed) || OUTRO_FACE[OUTRO_FACE.length - 1].slice(2);
                 const eye = rig.trackAt(OUTRO_EYE, elapsed) || OUTRO_EYE[OUTRO_EYE.length - 1].slice(2);
                 return rig.composeSvg({
                     colors,
-                    clipId,
                     pose: {
                         body: { hop, shiftX, stretch, lean, tilt },
                         face: { ear, earShift, brow, cheek, smile, footLift },
@@ -643,7 +611,7 @@
                 });
             }
             const p = (elapsed - LOOP_START) % PERIOD;
-            return simulatePreview(p).render(colors, rig);
+            return simulatePreview(p, clipId).render(colors, rig);
         },
     };
 });

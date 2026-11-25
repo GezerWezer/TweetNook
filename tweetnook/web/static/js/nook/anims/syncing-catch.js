@@ -1,20 +1,12 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Tracks are authored on a 2200ms timeline; WARP gives each catch and the
     // proud pats a little more room. Pairs are [shown ms, authored ms].
     const WARP = [[0, 0], [600, 520], [1150, 970], [1750, 1420], [2350, 1930], [2900, 2200]];
-    function authoredTime(shown) {
-        for (let i = 1; i < WARP.length; i++) {
-            const [s1, a1] = WARP[i];
-            const [s0, a0] = WARP[i - 1];
-            if (shown <= s1) return a0 + (a1 - a0) * (shown - s0) / (s1 - s0);
-        }
-        return WARP[WARP.length - 1][1];
-    }
 
     // [t, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
@@ -277,6 +269,8 @@
         return fx;
     }
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'syncing-catch',
         family: 'Syncing',
@@ -286,17 +280,10 @@
         duration: 2900,
         keyTimes: [0, 242, 588, 866, 1135, 1450, 1730, 2190, 2900],
         render(shown, colors, rig) {
-            if (shown <= 0 || shown >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const elapsed = authoredTime(shown);
+            const elapsed = rig.warp(WARP, shown);
 
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
-
-            const body = { hop, shiftX, stretch, lean, tilt };
-            const face = { ear, earShift, brow, cheek, smile, footLift };
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
+            const { brow, footLift } = face;
 
             let cardsMarkup = '';
             for (let i = 0; i < CARDS.length; i++) {
@@ -326,7 +313,6 @@
                 pose: { body, face, eye },
                 underlay,
                 overlay,
-                clipId: 'c-' + this.id,
             });
         },
     };

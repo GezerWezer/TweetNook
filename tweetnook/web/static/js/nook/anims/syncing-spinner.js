@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // 3-beat build-up -> launch enter (0..710ms), exact 2-revolution C-ring + dot loop
     // (710..2350ms, seam=0), and fluid C2 decelerating uncurl back to rest (2350..3360ms).
     const SPIN_OMEGA = 360 / 820;
@@ -45,10 +45,9 @@
         duration: DURATION,
         // keyTimes[3] = 939ms places the blue dot dead-center at 3 o'clock inside the open ring.
         keyTimes: [0, 205, 480, 939, 1530, 2350, 2760, 3140, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { spin: LOOP_START, exit: LOOP_END },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
             const { clamp, lerp, EASING, SPINNER_METRICS } = rig;
             const gapMid = SPINNER_METRICS.gapMidRad;
 
@@ -145,7 +144,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 eyeCustom,
                 shadow: null,

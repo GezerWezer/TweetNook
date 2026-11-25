@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Intro: Nook perks its ear as its 4px arch eye smoothly morphs into 3 chunky signal bars.
     // Loop [500..2180] (1680ms calm pulse, exact seam=0): signal bars ripple steadily 1 -> 2 -> 3
     // with a readable full-signal hold before sweeping back.
@@ -11,6 +11,7 @@
     const LOOP_START = 500;
     const PERIOD = 1680;
     const LOOP_END = LOOP_START + PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 1600;
 
     // [hop, shiftX, stretch, lean, tilt]
@@ -69,11 +70,10 @@
         [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO_BODY],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO_FACE],
+    };
 
     // Calm bar-by-bar ripple inside [0..PERIOD]:
     // Bar 1 lights at 90ms, Bar 2 at 430ms, Bar 3 at 770ms; holds full cleanly, then sweeps smoothly back.
@@ -91,12 +91,12 @@
         description: 'Smoothly morphs its arch eye into three chunky signal bars that pulse calmly bar-by-bar in an exact seamless loop; on success, the bars fold directly into a bold checkmark eye before unfolding back.',
         duration: DURATION,
         keyTimes: [0, 260, 820, 1620, 1980, 2400, 2720, 3360, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        // The checkmark has folded in and finished its bounce by `checked`; the rest of the ending
+        // only unfolds it back to neutral, so a hand-over to the next step can start there.
+        marks: { signal: LOOP_START, ok: LOOP_END, checked: 2860 },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
+            const { body, face } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let eyeCustom = null;
 
@@ -170,10 +170,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye: [4, 0, 0, 0, 1],
                 },
                 eyeCustom,

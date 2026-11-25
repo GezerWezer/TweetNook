@@ -1,9 +1,10 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const importing = node ? require('./families/importing.js') : root.NookFamilies['importing'];
+    rig.defineAnim(factory(rig, importing), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, importing) {
     // Intro (gets ready), a seamless loop of three items sliding in along the top bar to be read
     // and filed (post, heart, bookmark, each with its own reaction), and an outro (waits for one
     // more, then a pleased squint). Every channel in the loop is a function of the phase alone
@@ -12,6 +13,7 @@
     const LOOP_START = 650;
     const PERIOD = 900;
     const LOOP_END = LOOP_START + 3 * PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 1050;
     const ITEMS = ['post', 'heart', 'bookmark'];
     const ARRIVE = 330;
@@ -130,41 +132,14 @@
         [DURATION, 'smooth', 4, 0, 0, 0, 1],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % (3 * PERIOD));
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO_BODY],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO_FACE],
+        eye: [INTRO_EYE, CYCLE_EYE, OUTRO_EYE],
+    };
 
     function poseAt(t, rig) {
-        const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, t, rig);
-        const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, t, rig);
-        const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, t, rig);
-        return {
-            body: { hop, shiftX, stretch, lean, tilt },
-            face: { ear, earShift, brow, cheek, smile, footLift },
-            eye,
-        };
-    }
-
-    // Same matrix as rig.bodyTransform, for pinning props to a point on the body.
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
+        return rig.loopPoseAt(t, LOOP, TRACKS);
     }
 
     // The current item: slides in from the right edge along the top bar, settles over the slot
@@ -175,7 +150,7 @@
         const p = (t - LOOP_START) % PERIOD;
         if (p <= 0 || p >= DROP1) return null;
         const { clamp, lerp, EASING } = rig;
-        const [, barY] = worldPoint(body, READ_X, 9 - face.brow - 2);
+        const [, barY] = rig.worldPoint(body, READ_X, 9 - face.brow - 2);
         const restY = barY - 3.1;
         let cx = READ_X;
         let cy = restY;
@@ -189,7 +164,7 @@
             angle = u < 1 ? 5 * Math.sin(u * Math.PI) * (1 - u) : 0;
         } else {
             const u = (p - DROP0) / (DROP1 - DROP0);
-            const [tx, ty] = worldPoint(body, 19.3, 9 - face.brow + 3.6);
+            const [tx, ty] = rig.worldPoint(body, 19.3, 9 - face.brow + 3.6);
             cx = lerp(READ_X, tx, u);
             cy = lerp(restY, ty, EASING.in(u));
         }
@@ -204,10 +179,10 @@
         description: 'Posts, hearts and bookmarks slide in one by one along Nook\'s top bar; it reads each left to right, nods at the post, beams at the heart, perks up at the bookmark, and gulps every one into its slot, then waits for one more before a pleased squint.',
         duration: DURATION,
         keyTimes: [0, 380, LOOP_START + 260, LOOP_START + 480, LOOP_START + 620, LOOP_START + PERIOD + 640, LOOP_START + 2 * PERIOD + 620, LOOP_END + 740, DURATION],
+        // Three items read and filed; the ending waits for one more, then a pleased squint.
+        loop: [LOOP_START, LOOP_END],
+        marks: { reading: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
             const { body, face, eye } = poseAt(elapsed, rig);
             const item = itemAt(elapsed, body, face, rig);
 
@@ -225,7 +200,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 shadow: null,

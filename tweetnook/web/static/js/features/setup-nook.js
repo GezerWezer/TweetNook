@@ -19,7 +19,7 @@ const NOOK_SETUP_ANIMS = [
     'importing-done', 'setup-skip-archive', 'setup-desktop',
     'setup-privacy-cover', 'setup-privacy-avert', 'searching-detective', 'searching-detective-trail',
     'searching-detective-closeup', 'setup-connect-test',
-    'setup-cookies-rejected', 'setup-connect-offline', 'sad-lonely',
+    'setup-auth-rejected', 'setup-connect-offline', 'sad-lonely',
     'setup-password-lock', 'setup-password-mismatch', 'setup-password-open', 'setup-finishing',
     'setup-title-run', 'setup-title-stomp', 'setup-title-kick',
     'celebrating-groove', 'working-turbo', 'syncing-stamped', 'celebrating-proud',
@@ -34,8 +34,6 @@ const NOOK_SETUP_PRIVACY_GRACE = 1600;
 // Loops that the step change they lead to shouldn't cut short: they play through to their ending.
 // The sulk is the empty-archive frown, held until the page changes and then shrugged off.
 const NOOK_SETUP_CARRIED = ['importing-unpack', 'setup-skip-archive'];
-// Setup's own loop ranges, added to the player's: the sulk sways gently in the frown's deepest part.
-const NOOK_SETUP_CLIPS = { 'setup-skip-archive': { loop: [1480, 2020], mode: 'pingpong' } };
 // The run between the welcome page and the first step, in ms: off the right edge, a beat while
 // the step appears, then back in (straight to the spot when the step's title can't start on one line).
 const NOOK_SETUP_RUN_OFF = 780;
@@ -80,31 +78,6 @@ const NOOK_SETUP_STAGE_LOOP = { import: 'importing-sort', media: 'syncing-convey
 // say which collection it is on, so it shows posts.
 const NOOK_SETUP_STAGE_ICON = { media: 'photo', sync: 'post' };
 const NOOK_SETUP_STAGE_DONE = { import: 'importing-done' };
-
-// The public demo build refuses files named like credentials, so this one is renamed.
-const NOOK_SETUP_FILES = { 'setup-cookies-rejected': 'setup-auth-rejected' };
-
-let nookSetupLoad = null;
-
-function nookSetupLoadScripts() {
-    if (!nookSetupLoad) {
-        const bundle = document.querySelector('meta[name="nook-bundle"]')?.content;
-        const urls = bundle
-            ? [bundle]
-            : ['rig', 'player', 'svg', ...NOOK_SETUP_ANIMS.map(id => `anims/${NOOK_SETUP_FILES[id] || id}`)].map(name => `/static/js/nook/${name}.js`);
-        nookSetupLoad = Promise.all(urls.map(src => new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = src;
-            script.onload = resolve;
-            script.onerror = () => reject(new Error(`Nook could not load ${src}`));
-            document.head.appendChild(script);
-        }))).catch(error => {
-            nookSetupLoad = null;
-            throw error;
-        });
-    }
-    return nookSetupLoad;
-}
 
 const nookSetup = (() => {
     let player = null;
@@ -347,7 +320,7 @@ const nookSetup = (() => {
         'help-close': () => finish(),
         'auth-testing': () => ambient('setup-connect-test', { from: 'start' }),
         'auth-ok': () => finish(),
-        'auth-rejected': () => { state.ambient = null; react('setup-cookies-rejected', { from: 'start' }); },
+        'auth-rejected': () => { state.ambient = null; react('setup-auth-rejected', { from: 'start' }); },
         'auth-offline': () => { state.ambient = null; react('setup-connect-offline', { from: 'start' }); },
         // The same sulk as an empty archive, shrugged off on the Schedule step it leads to.
         'auth-skip': () => { keepPrivacy(); state.sulkUntil = now() + NOOK_SETUP_SULK_HOLD; ambient('setup-skip-archive', { from: 'start' }); },
@@ -407,15 +380,9 @@ const nookSetup = (() => {
         const unframed = !desktopOnly && state.unframed;
         const c = colors || (colors = readColors());
         // `open` lets an animation draw past the frame, such as the sprint's longer speed lines.
-        const frameColors = unframed ? { ...c, open: true } : state.icon ? { ...c, icon: state.icon } : c;
-        let m = player.frameMix(t, frameColors);
-        if (reducedMotion?.matches) {
-            // A still that reads: each animation's fourth keyframe, swapped as the state changes.
-            const anim = window.NOOK_ANIMS[player.current()];
-            m = anim
-                ? window.NookPlayer.captureFrame(anim, anim.keyTimes[3], frameColors, rig)
-                : { neutral: true, body: {}, face: {}, eyes: [{ arch: [4, 0, 0, 0, 1], op: 1 }], under: [], over: [], sky: [], shadow: null, opaque: [], repl: [] };
-        }
+        const opts = unframed ? { open: true } : state.icon ? { icon: state.icon } : {};
+        // Reduced motion swaps one still per state instead.
+        const m = reducedMotion?.matches ? player.stillMix(c, opts) : player.frameMix(t, c, opts);
         if (desktopOnly) {
             desktopRenderer ||= window.NookSvg.create(desktopSvgEl, {
                 rig,
@@ -423,7 +390,7 @@ const nookSetup = (() => {
                 trail: NOOK_SETUP_TRAIL,
                 idPrefix: 'nook-desktop',
             });
-            desktopRenderer.apply(m, frameColors, false);
+            desktopRenderer.apply(m, c, false);
             return;
         }
         renderer ||= window.NookSvg.create(svgEl, {
@@ -433,7 +400,7 @@ const nookSetup = (() => {
             idPrefix: 'nook-setup',
             onUnframed: flag => svgEl.parentElement?.classList.toggle('is-unframed', flag),
         });
-        renderer.apply(m, frameColors, unframed);
+        renderer.apply(m, c, unframed);
     }
 
     function syncViewport() {
@@ -929,7 +896,7 @@ const nookSetup = (() => {
 
     async function load() {
         try {
-            await nookSetupLoadScripts();
+            await nookLoadScripts(NOOK_SETUP_ANIMS);
         } catch (error) {
             console.warn(error.message);
             return false;
@@ -939,7 +906,7 @@ const nookSetup = (() => {
             reducedMotion?.addEventListener?.('change', () => { if (running) wake(); });
         }
         if (!player) {
-            player = window.NookPlayer.create({ rig: window.NookRig, anims: window.NOOK_ANIMS, clips: { ...window.NookPlayer.CLIPS, ...NOOK_SETUP_CLIPS } });
+            player = window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-setup-player' });
             pending.splice(0).forEach(([name, detail]) => CUES[name]?.(detail));
         }
         return true;

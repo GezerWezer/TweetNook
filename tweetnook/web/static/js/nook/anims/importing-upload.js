@@ -1,15 +1,17 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const importing = node ? require('./families/importing.js') : root.NookFamilies['importing'];
+    rig.defineAnim(factory(rig, importing), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, importing) {
     // Intro (the zip drops lightly onto Nook's head and Nook steadies it), a seamless loop of
     // Nook trotting in place under the load, and an outro (a squat and a spring toss the zip up
     // above the frame; it reaches the top of its arc, TOSS_APEX, as the animation ends, and
     // importing-receive or importing-corrupt drops it back from that same point).
     // Every loop channel is a periodic function of the phase whose periods divide LOOP_LEN, so
     // LOOP_END renders exactly like LOOP_START.
+    const { ZIP_H, zipMarkup, THUD_ANGLES, TOSS_APEX, landingTicks } = importing;
     const STEP = 300;
     const LOOP_START = 650;
     const LOOP_LEN = 4 * STEP;
@@ -17,10 +19,6 @@
     const DURATION = LOOP_END + 560;
     const CONTACT = 420;
     const LAUNCH = LOOP_END + 200;
-    // [x, y, angle]: where the toss peaks, upside down. Shared with importing-receive and
-    // importing-corrupt so the zip's flight is one unbroken arc across the handoff.
-    const TOSS_APEX = [21.2, -10, 180];
-    const ZIP_H = 7.6;
     const TAU = Math.PI * 2;
     // Weighed down a little the whole time it carries the zip, which also keeps the zip's top
     // inside the frame.
@@ -148,31 +146,11 @@
         };
     }
 
-    // Same matrix as rig.bodyTransform, for pinning props to a point on the body.
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     // Where the zip sits when balanced on the top bar: its base on the bar, standing along the
     // body's up direction. `slide` moves it along the bar, `bounce` lifts it off.
     function restingZip(t, rig, { slide = 0, bounce = 0, turn = 0 } = {}) {
         const { body, face } = poseAt(t, rig);
-        const [x, y] = worldPoint(body, 19.4 + slide, 9 - face.brow - 1.75);
+        const [x, y] = rig.worldPoint(body, 19.4 + slide, 9 - face.brow - 1.75);
         const rad = body.tilt * Math.PI / 180;
         const lift = ZIP_H / 2 + bounce;
         return { cx: x + Math.sin(rad) * lift, cy: y - Math.cos(rad) * lift, angle: body.tilt + turn, barX: x, barY: y };
@@ -220,24 +198,6 @@
         };
     }
 
-    // The archive .zip is the app's own zip-file icon (the one on the setup page's file row),
-    // its 24-unit artwork copied verbatim and scaled so the 19-unit rounded square stands 7.6
-    // tall. A background-colour backing and halo separate it from Nook's strokes, and a thin
-    // accent stroke thickens it just enough to keep the teeth distinct at 78px.
-    // The two paths share one element; the teeth sit wholly inside the outline's hole, so they
-    // fill the same as they do apart.
-    const ZIP_TEETH = 'M12 16h-2v-2h2zm2-2h-2v-2h2zm-2-2h-2v-2h2zm2-2h-2V8h2zm-2-2h-2V6h2z';
-    const ZIP_BODY = 'M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05H14V6h-2V4.5z';
-    const ZIP_SCALE = 0.4;
-    function zipMarkup({ cx, cy, angle = 0 }, colors) {
-        const n = v => v.toFixed(2);
-        return `<g transform="translate(${n(cx)} ${n(cy)})${angle ? ` rotate(${n(angle)})` : ''} scale(${ZIP_SCALE}) translate(-12 -12)">`
-            + `<rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="${colors.bg}" stroke="${colors.bg}" stroke-width="2.8"/>`
-            + `<path fill="${colors.accent}" stroke="${colors.accent}" stroke-width="0.6" stroke-linejoin="round" d="${ZIP_BODY}${ZIP_TEETH}"/></g>`;
-    }
-
-    const THUD_ANGLES = [-104, -78, 78, 104];
-
     return {
         id: 'importing-upload',
         family: 'Importing',
@@ -246,11 +206,13 @@
         description: 'The archive .zip drops lightly onto Nook\'s head; Nook steadies it and trots in place under the load, the zip wobbling a beat behind each step, until a squat and a spring toss it high above the frame and Nook lands watching it reach the top of its arc.',
         duration: DURATION,
         keyTimes: [0, 150, CONTACT + 30, LOOP_START + 0.36 * STEP, LOOP_START + 1.36 * STEP, OUT + 130, OUT + 220, OUT + 430, DURATION],
+        // Nook trots in place carrying the zip on its head; the ending tosses it to TOSS_APEX above
+        // the frame, which is where importing-receive and importing-corrupt drop it from.
+        loop: [LOOP_START, LOOP_END],
+        marks: { carrying: LOOP_START, toss: LOOP_END },
+        // The last frame still draws the zip at the apex, so the handoff never drops it.
+        drawEnd: true,
         render(elapsed, colors, rig) {
-            // The last frame still draws the zip at the apex, so the handoff never drops it.
-            if (elapsed <= 0 || elapsed > this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
             const { body, face, eye } = poseAt(elapsed, rig);
             const zip = zipState(elapsed, rig);
 
@@ -267,8 +229,7 @@
             } else if (zip) {
                 underlay = zipMarkup(zip, colors);
                 if (zip.falling) {
-                    const end = restingZip(CONTACT, rig);
-                    const streaks = [[end.cx - 5.6, end.cy - 5.6, end.cx - 4.7, end.cy - 3.8], [end.cx + 5.6, end.cy - 5.2, end.cx + 4.7, end.cy - 3.4]];
+                    const streaks = landingTicks(restingZip(CONTACT, rig));
                     overlay += rig.actionLines({ lines: streaks, elapsed, start: CONTACT - 200, end: CONTACT, colors, stagger: 18 });
                 }
             }
@@ -282,7 +243,6 @@
             }
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

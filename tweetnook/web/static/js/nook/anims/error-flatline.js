@@ -1,49 +1,49 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 3300;
 
-    // [tMs, easing, hop, stretch, lean, tilt, shiftX]
+    // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
-        [0, null,          0.00,  0.000,  0.00,  0.00,  0.00],
+        [0, null, 0.00, 0.00, 0.000, 0.00, 0.00],
         // Act 1: Startled short-out hitch
-        [95, 'out',        0.90,  0.060, -0.45, -2.40, -0.40],
-        [215, 'in',        0.22,  0.010,  0.20,  1.15,  0.26],
+        [95, 'out', 0.90, -0.40, 0.060, -0.45, -2.40],
+        [215, 'in', 0.22, 0.26, 0.010, 0.20, 1.15],
         // Act 2: Deep gooey pancake power-down melt
-        [580, 'smooth',   -0.85, -0.215, -0.30,  1.45,  0.12],
-        [980, 'out',      -1.45, -0.345, -0.42,  0.90,  0.04],
-        [1370, 'smooth',  -1.65, -0.380, -0.35,  0.55,  0.00],
+        [580, 'smooth', -0.85, 0.12, -0.215, -0.30, 1.45],
+        [980, 'out', -1.45, 0.04, -0.345, -0.42, 0.90],
+        [1370, 'smooth', -1.65, 0.00, -0.380, -0.35, 0.55],
         // Act 3: Genuine dead-still ~770ms powered-off flatline silence (1370..2145ms)
-        [2145, 'linear',  -1.65, -0.380, -0.35,  0.55,  0.00],
+        [2145, 'linear', -1.65, 0.00, -0.380, -0.35, 0.55],
         // Act 4: Pre-boot charge squash -> elastic inflation pop -> warm blink & settle
-        [2240, 'in',      -1.76, -0.390, -0.10,  0.20,  0.00],
-        [2445, 'out',      1.42,  0.155,  0.38, -2.05,  0.00],
-        [2650, 'in',      -0.32, -0.080, -0.20,  0.85,  0.00],
-        [2845, 'out',      0.24,  0.032,  0.08, -0.32,  0.00],
-        [3060, 'smooth',  -0.04, -0.008,  0.00,  0.06,  0.00],
-        [3300, 'smooth',   0.00,  0.000,  0.00,  0.00,  0.00],
+        [2240, 'in', -1.76, 0.00, -0.390, -0.10, 0.20],
+        [2445, 'out', 1.42, 0.00, 0.155, 0.38, -2.05],
+        [2650, 'in', -0.32, 0.00, -0.080, -0.20, 0.85],
+        [2845, 'out', 0.24, 0.00, 0.032, 0.08, -0.32],
+        [3060, 'smooth', -0.04, 0.00, -0.008, 0.00, 0.06],
+        [3300, 'smooth', 0.00, 0.00, 0.000, 0.00, 0.00],
     ];
 
-    // [tMs, easing, ear, cheek, smile, brow, earShift, footLift]
+    // [tMs, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
-        [0, null,          0.00,  0.00,   0,  0.00,  0.00, 0.00],
-        [90, 'out',        0.65,  0.25,   4,  0.42,  0.15, 0.25],
-        [195, 'in',        0.15, -0.10,  -2,  0.05,  0.05, 0.00],
-        [540, 'smooth',   -0.92, -0.55,  -8, -0.52, -0.48, 0.15],
-        [940, 'out',      -1.25, -0.92, -13, -0.75, -0.68, 0.28],
-        [1370, 'smooth',  -1.35, -1.05, -16, -0.82, -0.74, 0.35],
+        [0, null, 0.00, 0.00, 0.00, 0.00, 0, 0.00],
+        [90, 'out', 0.65, 0.15, 0.42, 0.25, 4, 0.25],
+        [195, 'in', 0.15, 0.05, 0.05, -0.10, -2, 0.00],
+        [540, 'smooth', -0.92, -0.48, -0.52, -0.55, -8, 0.15],
+        [940, 'out', -1.25, -0.68, -0.75, -0.92, -13, 0.28],
+        [1370, 'smooth', -1.35, -0.74, -0.82, -1.05, -16, 0.35],
         // Dead-still hold (1370..2145ms)
-        [2145, 'linear',  -1.35, -1.05, -16, -0.82, -0.74, 0.35],
-        [2240, 'in',      -1.42, -1.12, -17, -0.88, -0.78, 0.40],
-        [2445, 'out',     -0.35,  0.80,   9,  0.55,  0.10, 0.90],
-        [2575, 'backOut',  1.15,  0.90,  11,  0.50,  0.28, 0.25],
-        [2685, 'in',      -0.20,  0.25,   4, -0.05, -0.05, 0.00],
-        [2855, 'out',      0.42,  0.55,   7,  0.22,  0.08, 0.00],
-        [3080, 'smooth',   0.08,  0.08,   1,  0.03,  0.02, 0.00],
-        [3300, 'smooth',   0.00,  0.00,   0,  0.00,  0.00, 0.00],
+        [2145, 'linear', -1.35, -0.74, -0.82, -1.05, -16, 0.35],
+        [2240, 'in', -1.42, -0.78, -0.88, -1.12, -17, 0.40],
+        [2445, 'out', -0.35, 0.10, 0.55, 0.80, 9, 0.90],
+        [2575, 'backOut', 1.15, 0.28, 0.50, 0.90, 11, 0.25],
+        [2685, 'in', -0.20, -0.05, -0.05, 0.25, 4, 0.00],
+        [2855, 'out', 0.42, 0.08, 0.22, 0.55, 7, 0.00],
+        [3080, 'smooth', 0.08, 0.02, 0.03, 0.08, 1, 0.00],
+        [3300, 'smooth', 0.00, 0.00, 0.00, 0.00, 0, 0.00],
     ];
 
     // Pre-power-loss arch eye [tMs, easing, rise, gazeX, lift, slant, widthScale]
@@ -88,13 +88,9 @@
         duration: DURATION,
         keyTimes: [0, 105, 280, 820, 1760, 2200, 2445, 2735, 3300],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
             const { clamp, lerp, trackAt } = rig;
-            const [hop, stretch, lean, tilt, baseShiftX] = trackAt(BODY_TRACK, elapsed);
-            const [ear, cheek, smile, brow, earShift, footLift] = trackAt(FACE_TRACK, elapsed);
+            const [hop, baseShiftX, stretch, lean, tilt] = trackAt(BODY_TRACK, elapsed);
+            const [ear, earShift, brow, cheek, smile, footLift] = trackAt(FACE_TRACK, elapsed);
 
             // Decaying electric short-circuit buzz right as power cuts out
             let buzzX = 0;
@@ -144,7 +140,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
                     body: { hop, stretch, lean, tilt, shiftX: baseShiftX + buzzX },
                     face: { ear, cheek, smile, brow, earShift, footLift },

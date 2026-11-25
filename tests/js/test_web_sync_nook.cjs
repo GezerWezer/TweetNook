@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, loadScripts, nookScripts, test, run } = require('./web_harness.cjs');
 
 const THREADS = ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap'];
 const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook', 'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor'];
@@ -9,7 +9,7 @@ const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncin
 function threadsPlayers() {
     const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
         browserContext(),
-        ['nook/rig.js', 'nook/player.js', ...THREADS.flatMap(id => [`nook/anims/${id}.js`, `nook/anims/${id}-top.js`])],
+        nookScripts(THREADS.flatMap(id => [id, `${id}-top`])),
         '({ NookRig, NookPlayer, NOOK_ANIMS })',
     );
     const make = () => NookPlayer.create({ rig: NookRig, anims: NOOK_ANIMS });
@@ -151,7 +151,7 @@ async function pacedNook({ starting = false, opening = null } = {}) {
     ctx.document.head.appendChild = script => script.onload();
     const loaded = loadScripts(
         ctx,
-        ['nook/rig.js', 'nook/player.js', 'nook/svg.js', ...THREADS.flatMap(id => [`nook/anims/${id}.js`, `nook/anims/${id}-top.js`]), 'nook/anims/idle-snappy-blink.js', 'nook/anims/setup-connect-test.js', 'nook/anims/syncing-pages-pile.js', 'nook/anims/syncing-spinner.js', 'nook/anims/celebrating-groove.js', ...CONVEYOR.map(id => `nook/anims/${id}.js`), 'nook/anims/grumpy-taptap.js', 'features/setup-nook.js', 'features/sync-nook.js'],
+        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), 'idle-snappy-blink', 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/setup-nook.js', 'features/sync-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSync })',
     );
     Object.assign(ctx.window, { NookRig: loaded.NookRig, NookPlayer: loaded.NookPlayer, NookSvg: loaded.NookSvg, NOOK_ANIMS: loaded.NOOK_ANIMS });

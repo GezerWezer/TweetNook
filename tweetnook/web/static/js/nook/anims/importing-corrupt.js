@@ -1,27 +1,21 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const importing = node ? require('./families/importing.js') : root.NookFamilies['importing'];
+    rig.defineAnim(factory(rig, importing), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, importing) {
     // Continuation of catching the archive (importing-receive): Nook catches the falling .zip on
     // its head and steadies it, then the zipper jams, coughs a grey puff of dust, and cracks in
     // two; both broken halves tumble and bounce onto the floor while Nook looks down left, blinks
     // across to look down right, slumps into a heavy sweat-dropped sigh, and finally recovers.
+    const { ZIP_SCALE, ZIP_H, zipMarkup, THUD_ANGLES, fallClock, fallingZip, landingTicks } = importing;
     const DURATION = 4750;
-    const ZIP_H = 7.6;
     const CONTACT_T = 620;
-    // The tracks were keyed for a slower drop. The first CONTACT_T ms of them play in FALL_MS,
-    // matching the upload's quick rise, and everything after the catch keeps its timing.
-    const FALL_MS = 360;
-    const FALL_SHIFT = CONTACT_T - FALL_MS;
-    const warp = t => (t < FALL_MS ? t * CONTACT_T / FALL_MS : t + FALL_SHIFT);
-    const unwarp = t => (t < CONTACT_T ? t * FALL_MS / CONTACT_T : t - FALL_SHIFT);
+    const { shift: FALL_SHIFT, warp, unwarp } = fallClock(CONTACT_T);
     const JAM_T = 1140;
     const PUFF_T = 1380;
     const CRACK_T = 1760;
-    // [x, y, angle]: the top of importing-upload's toss, where this animation's fall begins.
-    const TOSS_APEX = [21.2, -10, 180];
     const LAND_L = 2160;
     const LAND_R = 2190;
     const BOUNCE_MS = 190;
@@ -154,68 +148,12 @@
         [CRACK_T, 'in', 1.07, 0.91, 0.56],
     ];
 
-    function poseAt(t, rig) {
-        const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, t) || [0, 0, 0, 0, 0];
-        const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, t) || [0, 0, 0, 0, 0, 0];
-        return {
-            body: { hop, shiftX, stretch, lean, tilt },
-            face: { ear, earShift, brow, cheek, smile, footLift },
-            eye: rig.trackAt(EYE_TRACK, t) || [4, 0, 0, 0, 1],
-        };
-    }
-
-    // Same matrix as rig.bodyTransform, for pinning props to a point on the body.
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
-    // The archive .zip is the app's own zip-file icon (24x24 scaled to 7.6 tall).
-    const ZIP_TEETH = 'M12 16h-2v-2h2zm2-2h-2v-2h2zm-2-2h-2v-2h2zm2-2h-2V8h2zm-2-2h-2V6h2z';
-    const ZIP_BODY = 'M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05H14V6h-2V4.5z';
-    const ZIP_SCALE = 0.4;
-    const ZIP_CRACK = 'L12.9 -12L12.9 2L10.8 6.4L13.3 10.2L10.9 14.6L12.7 18.6L12.2 36';
-    function zipMarkup({ cx, cy, angle = 0, sx = 1, sy = 1, open = 0, crack = null, opacity = 1 }, colors, uid) {
-        if (opacity <= 0.01 || sx <= 0.02 || sy <= 0.02) return '';
-        const n = v => v.toFixed(2);
-        const piece = `<rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="${colors.bg}" stroke="${colors.bg}" stroke-width="2.8"/>`
-            + `<path fill="${colors.accent}" stroke="${colors.accent}" stroke-width="0.6" stroke-linejoin="round" d="${ZIP_BODY}${ZIP_TEETH}"/>`;
-        const half = (side, tr) => `<g transform="${tr}"><g clip-path="url(#${uid}-${side})">${piece}</g></g>`;
-        let inner = piece;
-        if (crack) {
-            inner = `<defs><clipPath id="${uid}-l"><path d="M-12 -12${ZIP_CRACK}L-12 36Z"/></clipPath>`
-                + `<clipPath id="${uid}-r"><path d="M36 -12${ZIP_CRACK}L36 36Z"/></clipPath></defs>`
-                + crack.map((h, i) => half(i ? 'r' : 'l', `translate(${n(h.dx)} ${n(h.dy)}) rotate(${n(h.rot)} 12 21.5)`)).join('');
-        } else if (open > 0.005) {
-            const a = 12 * Math.min(1, open);
-            inner = `<defs><clipPath id="${uid}-l"><rect x="-12" y="-12" width="24" height="48"/></clipPath>`
-                + `<clipPath id="${uid}-r"><rect x="12" y="-12" width="24" height="48"/></clipPath></defs>`
-                + half('l', `rotate(${n(-a)} 12 21.5)`) + half('r', `rotate(${n(a)} 12 21.5)`);
-        }
-        const tr = `translate(${n(cx)} ${n(cy)})` + (angle ? ` rotate(${n(angle)})` : '')
-            + ` scale(${(ZIP_SCALE * sx).toFixed(3)} ${(ZIP_SCALE * sy).toFixed(3)}) translate(-12 -12)`;
-        const op = opacity < 1 ? ` opacity="${Math.min(1, opacity).toFixed(3)}"` : '';
-        return `<g transform="${tr}"${op}>${inner}</g>`;
-    }
+    const poseAt = t => rig.poseAt(t, { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK });
 
     // Where the zip sits when balanced on Nook's top bar (same attachment as importing-receive).
     function restingZip(t, rig, slide = 0, bounce = 0, sy = 1) {
-        const { body, face } = poseAt(t, rig);
-        const [x, y] = worldPoint(body, 19.4 + slide, 9 - face.brow - 1.75);
+        const { body, face } = poseAt(t);
+        const [x, y] = rig.worldPoint(body, 19.4 + slide, 9 - face.brow - 1.75);
         const rad = body.tilt * Math.PI / 180;
         const lift = (ZIP_H * sy) / 2 + bounce;
         return { cx: x + Math.sin(rad) * lift, cy: y - Math.cos(rad) * lift, angle: body.tilt, barX: x, barY: y };
@@ -230,16 +168,14 @@
             const u = t / CONTACT_T;
             const end = restingZip(CONTACT_T, rig);
             return {
-                cx: lerp(TOSS_APEX[0], end.cx, u),
-                cy: lerp(TOSS_APEX[1], end.cy, u * u),
-                angle: lerp(TOSS_APEX[2], 360 + end.angle, u),
+                ...fallingZip(end, u),
                 sx: 1,
                 sy: 1,
                 open: 0,
                 falling: u,
             };
         }
-        const lagTilt = poseAt(Math.max(CONTACT_T, t - 85), rig).body.tilt;
+        const lagTilt = poseAt(Math.max(CONTACT_T, t - 85)).body.tilt;
         const bu = clamp((t - 765) / 140, 0, 1);
         const bounce = bu > 0 && bu < 1 ? 0.72 * 4 * bu * (1 - bu) : 0;
         const jam = t > JAM_T && t < PUFF_T ? Math.sin(((t - JAM_T) / (PUFF_T - JAM_T)) * Math.PI) : 0;
@@ -297,7 +233,7 @@
         const { clamp, EASING } = rig;
         const form = clamp((t - 3400) / 240, 0, 1);
         const slide = clamp((t - 3600) / 540, 0, 1);
-        const [x, y] = worldPoint(body, 26.9, 10.4 - 0.45 * face.brow + 3.6 * EASING.in(slide));
+        const [x, y] = rig.worldPoint(body, 26.9, 10.4 - 0.45 * face.brow + 3.6 * EASING.in(slide));
         return rig.dropletMarkup({
             cx: x,
             cy: y,
@@ -309,7 +245,6 @@
         });
     }
 
-    const THUD_ANGLES = [-104, -78, 78, 104];
     const FLOOR_L_TICKS = [[5.6, 28.0, 3.6, 26.8], [12.4, 27.8, 14.2, 26.5]];
     const FLOOR_R_TICKS = [[19.8, 27.8, 18.0, 26.5], [26.8, 28.0, 28.8, 26.8]];
 
@@ -321,13 +256,11 @@
         description: 'Continues from the upload\'s toss: Nook catches the .zip tumbling back down on its head and steadies it, only for the zipper to jam, cough dust, and crack in two; both broken halves bounce onto the floor while Nook checks left, checks right, and slumps into a sweat-dropped sigh before recovering.',
         duration: DURATION - FALL_SHIFT,
         keyTimes: [0, 720, 1480, 1880, 2560, 3140, 3780, 4420, DURATION].map(unwarp),
-        render(at, colors, rig) {
-            // The first frame already draws the zip at the apex, so the handoff never drops it.
-            if (at < 0 || at >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
+        // The first frame already draws the zip at the apex, so the handoff never drops it.
+        drawStart: true,
+        render(at, colors, rig, { clipId }) {
             const elapsed = warp(at);
-            const { body, face, eye } = poseAt(elapsed, rig);
+            const { body, face, eye } = poseAt(elapsed);
 
             let underlay = '';
             let overlay = '';
@@ -336,13 +269,11 @@
                 const zip = zipAt(elapsed, rig);
                 if (zip?.falling !== undefined) {
                     // While it falls it's drawn outside the frame's clip, so it's visible above it.
-                    sky = zipMarkup(zip, colors, 'zc-importing-corrupt');
-                    // Two quick ticks either side of the landing spot, clear of the zip itself.
-                    const end = restingZip(CONTACT_T, rig);
-                    const streaks = [[end.cx - 5.6, end.cy - 5.6, end.cx - 4.7, end.cy - 3.8], [end.cx + 5.6, end.cy - 5.2, end.cx + 4.7, end.cy - 3.4]];
+                    sky = zipMarkup(zip, colors, clipId + '-zip');
+                    const streaks = landingTicks(restingZip(CONTACT_T, rig));
                     sky += rig.actionLines({ lines: streaks, elapsed, start: CONTACT_T - 260, end: CONTACT_T, colors, stagger: 18 });
                 } else if (zip) {
-                    underlay = zipMarkup(zip, colors, 'zc-importing-corrupt');
+                    underlay = zipMarkup(zip, colors, clipId + '-zip');
                 }
                 if (elapsed > CONTACT_T && elapsed < CONTACT_T + 280) {
                     const r = restingZip(elapsed, rig);
@@ -386,7 +317,7 @@
                         open: 0,
                         opacity: fade,
                         crack: [local(leftM), local(rightM)],
-                    }, colors, 'zc-importing-corrupt');
+                    }, colors, clipId + '-zip');
                 }
                 if (elapsed < CRACK_T + 300) {
                     const z = zipAt(CRACK_T, rig);
@@ -402,7 +333,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 3280;
 
     // Step 2 -> Twitter/X unreachable (offline): calm, deliberate pair to setup-connect-test!
@@ -46,6 +46,8 @@
         return 1 - 0.84 * rig.EASING.in(rig.clamp((t - startDrop) / 210, 0, 1));
     }
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK };
+
     return {
         id: 'setup-connect-offline',
         family: 'Setup',
@@ -55,11 +57,7 @@
         duration: DURATION,
         keyTimes: [0, 360, 820, 1860, 2140, 2480, 2760, 3020, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
+            const { body, face } = rig.poseAt(elapsed, POSE);
 
             // Calm continuous morph: arch -> signal bars (0..340ms) and signal bars -> arch (2760..DURATION)
             let morph = 1;
@@ -99,10 +97,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye: [4, 0, 0, 0, 1],
                 },
                 eyeCustom,

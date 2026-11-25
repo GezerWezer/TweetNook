@@ -18,11 +18,12 @@ const block = /^[ \t]*<!-- bundle -->\n([\s\S]*?)^[ \t]*<!-- \/bundle -->\n/m.ex
 if (!block) throw new Error('index.html has no <!-- bundle --> block');
 const scripts = [...block[1].matchAll(/^[ \t]*<script src="\/static\/(js\/[^"]+)"><\/script>$/gm)].map(m => m[1]);
 const styles = [...block[1].matchAll(/^[ \t]*<link rel="stylesheet" href="\/static\/(css\/[^"]+)">$/gm)].map(m => m[1]);
-const nookAnims = fs.readdirSync(path.join(staticRoot, 'js/nook/anims'))
+const scriptsIn = dir => fs.readdirSync(path.join(staticRoot, dir))
     .filter(name => name.endsWith('.js'))
     .sort()
-    .map(name => `js/nook/anims/${name}`);
-const nookScripts = ['js/nook/rig.js', 'js/nook/player.js', 'js/nook/svg.js', ...nookAnims];
+    .map(name => `${dir}/${name}`);
+// Must match tweetnook.web.page._nook_scripts: family files run before the modules that read them.
+const nookScripts = ['js/nook/rig.js', 'js/nook/player.js', 'js/nook/svg.js', ...scriptsIn('js/nook/anims/families'), ...scriptsIn('js/nook/anims')];
 const read = name => fs.readFileSync(path.join(staticRoot, name));
 
 // Must match tweetnook.web.page.sources_digest.

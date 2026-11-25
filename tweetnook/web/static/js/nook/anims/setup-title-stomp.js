@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 1960;
     // Setup moves the whole tile for the jump (up from 410..840, then driving the word down a
     // line from IMPACT..BOTTOM); this clip is the body acting over that path.
@@ -82,6 +82,8 @@
 
     const IMPACT_LINES = [[6.2, 28.8, 3.4, 30.3], [25.8, 28.8, 28.6, 30.3]];
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'setup-title-stomp',
         family: 'Setup',
@@ -91,18 +93,12 @@
         duration: DURATION,
         keyTimes: [0, 310, 635, BOTTOM + 55, 1120, 1260, 1480, 1710, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye,
                 },
                 overlay: rig.actionLines({ lines: IMPACT_LINES, elapsed, start: BOTTOM - 5, end: BOTTOM + 225, colors, stagger: 14 }),

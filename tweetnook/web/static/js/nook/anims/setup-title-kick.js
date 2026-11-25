@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2350;
     // Setup moves the tile along a ballistic hop arc (190..510) into Nook's spot and slides the
     // word away when the heel connects at HIT.
@@ -88,6 +88,8 @@
 
     const KICK_LINES = [[3.0, 19.2, 0.6, 17.8], [2.8, 23.6, 0.4, 24.5]];
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+
     return {
         id: 'setup-title-kick',
         family: 'Setup',
@@ -97,18 +99,12 @@
         duration: DURATION,
         keyTimes: [0, 190, 510, HIT + 20, 1140, 1310, 1580, 1800, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
+            const { body, face, eye } = rig.poseAt(elapsed, POSE);
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye,
                 },
                 overlay: rig.actionLines({ lines: KICK_LINES, elapsed, start: HIT, end: HIT + 220, colors, stagger: 12 }),

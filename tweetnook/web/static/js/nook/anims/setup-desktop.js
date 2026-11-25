@@ -1,15 +1,16 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Mobile "Continue setup on desktop": Nook ducks low-left and pops an XDS laptop
     // out of its top folder slot, alternating between glancing warmly up at the laptop
     // with an inviting nudge and giving the viewer a friendly blink and smile.
     const LOOP_START = 660;
     const PERIOD = 3600;
     const LOOP_END = LOOP_START + PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 640;
 
     // [hop, shiftX, stretch, lean, tilt]
@@ -116,38 +117,13 @@
 
     const NUDGE_LINES = [[15.8, 2.7, 14.3, 1.8], [26.6, 3.1, 28.0, 2.3], [27.3, 5.1, 28.9, 4.7]];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
-
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
-
     function laptopState(elapsed, body, face, colors, rig) {
         const baseCx = 21.4;
         const baseCy = 5.5;
         const baseSize = 10.4;
         if (elapsed < LOOP_START) {
             if (elapsed <= 120) return null;
-            const [slotX, slotY] = worldPoint(body, 19.8, 9 - face.brow + 2.8);
+            const [slotX, slotY] = rig.worldPoint(body, 19.8, 9 - face.brow + 2.8);
             const u = rig.clamp((elapsed - 120) / (LOOP_START - 120), 0, 1);
             const lift = rig.EASING.backOut(u);
             return {
@@ -178,7 +154,7 @@
         const local = elapsed - LOOP_END;
         if (local >= tuckDur) return null;
         const u = rig.clamp(local / tuckDur, 0, 1);
-        const [slotX, slotY] = worldPoint(body, 19.6, 9 - face.brow + 2.8);
+        const [slotX, slotY] = rig.worldPoint(body, 19.6, 9 - face.brow + 2.8);
         return {
             layer: local >= 220 ? 'underlay' : 'overlay',
             cx: rig.lerp(baseCx, slotX, rig.EASING.in(u)),
@@ -189,6 +165,12 @@
         };
     }
 
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO_BODY],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO_FACE],
+        eye: [INTRO_EYE, CYCLE_EYE, OUTRO_EYE],
+    };
+
     return {
         id: 'setup-desktop',
         family: 'Setup',
@@ -197,15 +179,10 @@
         description: 'Ducks low-left and pops a laptop out of its top folder slot, glancing warmly between the laptop and the viewer with a friendly blink.',
         duration: DURATION,
         keyTimes: [0, 260, 660, 1260, 1860, 2460, 3360, 4260, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { show: LOOP_START, tuck: LOOP_END },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop, shiftX, stretch, lean, tilt };
-            const face = { ear, earShift, brow, cheek, smile, footLift };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let underlay = '';
             let overlay = '';
@@ -236,7 +213,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

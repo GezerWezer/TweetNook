@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2920;
 
     // Passwords match! Calm, unhurried continuous morph:
@@ -64,6 +64,8 @@
         [20.0, 5.2, 21.8, 3.0],
     ];
 
+    const POSE = { body: BODY_TRACK, face: FACE_TRACK };
+
     return {
         id: 'setup-password-lock',
         family: 'Setup',
@@ -73,11 +75,7 @@
         duration: DURATION,
         keyTimes: [0, 220, 520, 1180, 1520, 1860, 2220, 2580, DURATION],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = rig.trackAt(FACE_TRACK, elapsed);
+            const { body, face } = rig.poseAt(elapsed, POSE);
             const [morph, locked, scaleX, scaleY, angle] = rig.trackAt(LOCK_TRACK, elapsed);
 
             const eyeCustom = rig.eyeMorphPadlock({
@@ -94,10 +92,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                     eye: [4, 0, 0, 0, 1],
                 },
                 eyeCustom,

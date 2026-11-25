@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // Intro (calmly pulls brow & ear down to cover its eye), exact seamless loop (holds covered,
     // slowly sneaks one guilty micro-peek with a readable hold, snaps shut!), and gentle outro.
     // The loop is four peek cycles, each after a different, long hold, so the peeks are rare and
@@ -103,7 +103,8 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
+    // Like rig.phased, but the loop's peek cycles are spread over uneven holds (cycleTime).
+    function phased(intro, cycle, outro, t) {
         if (t < LOOP_START) return rig.trackAt(intro, t);
         if (t < LOOP_END) {
             const [p] = cycleTime(t - LOOP_START);
@@ -129,13 +130,12 @@
         description: 'Politely tucks its ear and brow down over its tightly shut eye while you enter a secret; sneaks a tiny guilty micro-peek, after a different wait each time, before snapping right back shut in a calm seamless loop.',
         duration: DURATION,
         keyTimes: [0, 110, 350, 920, ...[1780, 2060, 2440, 3140].map(t => t + HOLDS[0]), DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { cover: LOOP_START },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            let [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
+            let [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed);
+            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed);
+            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed);
             // A slow breath while it holds covered, so a long hold doesn't read as frozen.
             if (elapsed >= LOOP_START && elapsed < LOOP_END) {
                 const [p, held] = cycleTime(elapsed - LOOP_START);
@@ -148,7 +148,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
                     body: { hop, shiftX, stretch, lean, tilt },
                     face: { ear, earShift, brow, cheek, smile, footLift },

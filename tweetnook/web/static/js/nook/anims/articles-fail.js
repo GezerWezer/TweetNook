@@ -1,39 +1,21 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const articles = node ? require('./families/articles.js') : root.NookFamilies['articles'];
+    rig.defineAnim(factory(rig, articles), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, articles) {
     // Articles 5 — Fail State (Stub Refuses to Expand / Missing Article):
     // Deep crouch keeps crisp daylight between Nook's brow and the stub throughout.
     // Preview stub arrives -> Nook flicks to unroll it -> stub stretches weakly, wobbles,
     // and flops lopsided -> Nook droops into a wry frown with sweat drop -> punchy head-flick
     // shoos the dud stub cleanly off-left with open-sky motion streaks -> blinks back to BASE.
     // Exact shared seam at LOOP_START = 540ms with all 5 Articles variants.
-    const LOOP_START = 540;
+    const { LOOP_START, BASE_BODY, BASE_FACE, BASE_EYE } = articles;
     const PERIOD = 3400;
     const LOOP_END = LOOP_START + PERIOD; // 3940
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4840
-
-    const BASE_BODY = [-2.05, -0.5, -0.115, -0.15, -0.8];
-    const BASE_FACE = [0.60, 0.10, 0.15, 0.35, 4, 0, 0];
-    const BASE_EYE = [4.26, 0.95, 0.78, -0.06, 0.97];
-
-    const INTRO_BODY = [
-        [0, null, 0, 0, 0, 0, 0],
-        [240, 'out', -2.18, -0.35, -0.125, -0.25, -1.3],
-        [LOOP_START, 'smooth', ...BASE_BODY],
-    ];
-    const INTRO_FACE = [
-        [0, null, 0, 0, 0, 0, 0, 0, 0],
-        [255, 'out', 0.80, 0.16, 0.24, 0.30, 3, 0, 0],
-        [LOOP_START, 'smooth', ...BASE_FACE],
-    ];
-    const INTRO_EYE = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [240, 'out', 4.32, 0.72, 0.75, -0.04, 0.97],
-        [LOOP_START, 'smooth', ...BASE_EYE],
-    ];
 
     // Local loop clock p in [0..3400ms]:
     //   0..680:    stub glides in cleanly from right
@@ -105,11 +87,10 @@
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
+    const TRACKS = articles.poseTracks(
+        { body: CYCLE_BODY, face: CYCLE_FACE, eye: CYCLE_EYE },
+        { body: OUTRO_BODY, face: OUTRO_FACE, eye: OUTRO_EYE },
+    );
 
     return {
         id: 'articles-fail',
@@ -118,20 +99,12 @@
         order: 244,
         description: 'A preview stub resists Nook’s unroll flick — stretching weakly, wobbling, and flopping flat. Nook droops into a wry frown with a sweat drop, shoos the dud off-left, and resets.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 540, 1140, 2240, 2660, 3060, 3440, 3940, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { read: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
             const { clamp, lerp, EASING } = rig;
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot, fFrown] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot, frown: fFrown };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let behindItems = '';
             let overlay = '';
@@ -221,7 +194,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

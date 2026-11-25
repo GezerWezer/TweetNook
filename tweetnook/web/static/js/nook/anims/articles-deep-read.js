@@ -1,39 +1,21 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    const articles = node ? require('./families/articles.js') : root.NookFamilies['articles'];
+    rig.defineAnim(factory(rig, articles), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, articles) {
     // Articles 2 — Absorbed Long-Read:
     // Full XDS article glides cleanly into upper-center sky (kept in underlay + pocketMaskMarkup
     // for zero layer pops or brow halo bites). Nook leans into bookworm focus across two
     // deliberate left->right reading scans with a snappy carriage-return blink & scroll bump,
     // reacts with a delighted ear-pop + open-sky sparkle at a standout passage, and stows it.
     // Exact shared seam at LOOP_START = 540ms with all 5 Articles variants.
-    const LOOP_START = 540;
+    const { LOOP_START, BASE_BODY, BASE_FACE, BASE_EYE } = articles;
     const PERIOD = 3700;
     const LOOP_END = LOOP_START + PERIOD; // 4240
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 5140
-
-    const BASE_BODY = [-2.05, -0.5, -0.115, -0.15, -0.8];
-    const BASE_FACE = [0.60, 0.10, 0.15, 0.35, 4, 0, 0];
-    const BASE_EYE = [4.26, 0.95, 0.78, -0.06, 0.97];
-
-    const INTRO_BODY = [
-        [0, null, 0, 0, 0, 0, 0],
-        [240, 'out', -2.18, -0.35, -0.125, -0.25, -1.3],
-        [LOOP_START, 'smooth', ...BASE_BODY],
-    ];
-    const INTRO_FACE = [
-        [0, null, 0, 0, 0, 0, 0, 0, 0],
-        [255, 'out', 0.80, 0.16, 0.24, 0.30, 3, 0, 0],
-        [LOOP_START, 'smooth', ...BASE_FACE],
-    ];
-    const INTRO_EYE = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [240, 'out', 4.32, 0.72, 0.75, -0.04, 0.97],
-        [LOOP_START, 'smooth', ...BASE_EYE],
-    ];
 
     // Local loop clock p in [0..3700ms]:
     //   0..600:    article glides in from right -> centers above brow at (19.2, 4.85)
@@ -88,49 +70,10 @@
         [PERIOD, 'smooth', ...BASE_EYE],
     ];
 
-    const OUTRO_BODY = [
-        [LOOP_END, null, ...BASE_BODY],
-        [LOOP_END + 320, 'backOut', 0.32, 0, 0.042, -0.12, -0.8],
-        [LOOP_END + 600, 'smooth', 0.14, 0, 0.016, -0.05, -0.3],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_FACE = [
-        [LOOP_END, null, ...BASE_FACE],
-        [LOOP_END + 340, 'backOut', 0.96, 0.06, 0.32, 1.40, 15, 0.20, 0],
-        [LOOP_END + 610, 'smooth', 0.58, 0.03, 0.16, 1.02, 11, 0, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_EYE = [
-        [LOOP_END, null, ...BASE_EYE],
-        [LOOP_END + 330, 'backOut', -1.32, 0.05, 2.46, -0.05, 0.95],
-        [LOOP_END + 610, 'smooth', -1.10, 0.02, 2.20, -0.03, 0.96],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
-    ];
-
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
-
-    function worldPoint(body, x, y) {
-        const { hop = 0, shiftX = 0, stretch = 0, lean = 0, tilt = 0 } = body;
-        const pivotX = 16, pivotY = 18, baseY = 25;
-        const scaleY = Math.max(0.4, 1 + stretch);
-        const scaleX = 1 / Math.sqrt(scaleY);
-        const shear = -lean / 19;
-        const rad = tilt * Math.PI / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const dyPivot = baseY - pivotY;
-        const a = cos * scaleX;
-        const b = sin * scaleX;
-        const c = cos * shear - sin * scaleY;
-        const d = sin * shear + cos * scaleY;
-        const e = pivotX + shiftX - dyPivot * sin - pivotX * a - baseY * c;
-        const f = pivotY - hop + dyPivot * cos - pivotX * b - baseY * d;
-        return [a * x + c * y + e, b * x + d * y + f];
-    }
+    const TRACKS = articles.poseTracks(
+        { body: CYCLE_BODY, face: CYCLE_FACE, eye: CYCLE_EYE },
+        articles.outro(LOOP_END, DURATION),
+    );
 
     return {
         id: 'articles-deep-read',
@@ -139,27 +82,19 @@
         order: 241,
         description: 'Nook leans into cozy focus across two deliberate reading lines with a carriage-return blink, perks up with a clean open-sky sparkle at a favorite passage, and stows the full article.',
         duration: DURATION,
-        loop: [LOOP_START, LOOP_END],
         keyTimes: [0, 540, 1260, 2660, 3040, 3440, 3840, 4240, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { read: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
-            const clipId = 'c-' + this.id;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId });
-            }
-
             const { clamp, lerp, EASING } = rig;
-            const [bHop, bShiftX, bStretch, bLean, bTilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot, fFrown] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
-            const eye = phased(INTRO_EYE, CYCLE_EYE, OUTRO_EYE, elapsed, rig);
-            const body = { hop: bHop, shiftX: bShiftX, stretch: bStretch, lean: bLean, tilt: bTilt };
-            const face = { ear: fEar, earShift: fEarShift, brow: fBrow, cheek: fCheek, smile: fSmile, footLift: fFoot, frown: fFrown };
+            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let behindItems = '';
             let overlay = '';
 
             if (elapsed > LOOP_START && elapsed < LOOP_END) {
                 const p = (elapsed - LOOP_START) % PERIOD;
-                const [slotX, slotY] = worldPoint(body, 19.2, 9 - face.brow + 6.4);
+                const [slotX, slotY] = rig.worldPoint(body, 19.2, 9 - face.brow + 6.4);
 
                 // Article hovers at cx = 19.2 (well clear of Nook's left ear) in underlay + pocketMaskMarkup
                 if (p > 55 && p < 3160) {
@@ -223,7 +158,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId,
                 pose: { body, face, eye },
                 underlay,
                 overlay,

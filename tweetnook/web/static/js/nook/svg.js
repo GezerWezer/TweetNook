@@ -234,12 +234,7 @@
                 }
             }
 
-            let bodyTr = m.body ? rig.bodyTransform(m.body) : '';
-            if (m.repl?.length) {
-                let tag = bodyTr ? `<g transform="${bodyTr}">` : '<g>';
-                for (const [from, to] of m.repl) tag = tag.replace(from, to);
-                bodyTr = /transform="([^"]*)"/.exec(tag)?.[1] || '';
-            }
+            const bodyTr = m.body ? rig.bodyTransform(m.body) : '';
             if (bodyTr !== domCache.bodyTr) {
                 if (bodyTr) n.body.setAttribute('transform', bodyTr);
                 else n.body.removeAttribute('transform');
@@ -269,12 +264,7 @@
                     n.eyeCustom.removeAttribute('display');
                     domCache.eyeSingle = false;
                 }
-                const custom = m.eyes.map(e => wrapOp(
-                    e.arch
-                        ? `<path fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round" d="${rig.eyeArchPath(e.arch)}"/>`
-                        : e.markup,
-                    Math.min(1, e.op),
-                )).join('');
+                const custom = m.eyes.map(e => wrapOp(e.arch ? rig.archEyeMarkup(e.arch, accent) : e.markup, Math.min(1, e.op))).join('');
                 if (custom !== domCache.eyeCustom) {
                     n.eyeCustom.innerHTML = custom;
                     domCache.eyeCustom = custom;

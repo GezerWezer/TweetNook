@@ -1,15 +1,16 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // When the user clicks "Show" on a cookie or password, Nook flinches away to the right as its
     // 4px arch morphs continuously into a chunky slashed eye-off icon, then holds a calm polite
     // lean-away loop with an occasional "nope, not looking" head-shake before unfolding back.
     const LOOP_START = 620;
     const PERIOD = 2300;
     const LOOP_END = LOOP_START + PERIOD;
+    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 640;
 
     // [hop, shiftX, stretch, lean, tilt]
@@ -82,13 +83,12 @@
         [DURATION, 'linear', 0, 0, 0, 0, 0],
     ];
 
-    function phased(intro, cycle, outro, t, rig) {
-        if (t < LOOP_START) return rig.trackAt(intro, t);
-        if (t < LOOP_END) return rig.trackAt(cycle, (t - LOOP_START) % PERIOD);
-        return rig.trackAt(outro, t) || outro[outro.length - 1].slice(2);
-    }
-
     const SLASH_TICKS = [[5.4, 11.0, 2.2, 10.0], [5.0, 16.0, 1.8, 16.0]];
+
+    const TRACKS = {
+        body: [INTRO_BODY, CYCLE_BODY, OUTRO_BODY],
+        face: [INTRO_FACE, CYCLE_FACE, OUTRO_FACE],
+    };
 
     return {
         id: 'setup-privacy-avert',
@@ -98,12 +98,10 @@
         description: 'Flinches politely away when a secret is revealed in plain text, morphing its arch into a chunky slashed eye-off icon with an occasional "nope" head-shake in a calm seamless loop.',
         duration: DURATION,
         keyTimes: [0, 110, 325, 920, 1600, 1900, 2600, 3240, DURATION],
+        loop: [LOOP_START, LOOP_END],
+        marks: { avert: LOOP_START },
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-            const [hop, shiftX, stretch, lean, tilt] = phased(INTRO_BODY, CYCLE_BODY, OUTRO_BODY, elapsed, rig);
-            const [ear, earShift, brow, cheek, smile, footLift] = phased(INTRO_FACE, CYCLE_FACE, OUTRO_FACE, elapsed, rig);
+            const { body, face } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
 
             let morph = 1;
             let slash = 1;
@@ -143,10 +141,9 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
-                    body: { hop, shiftX, stretch, lean, tilt },
-                    face: { ear, earShift, brow, cheek, smile, footLift },
+                    body,
+                    face,
                 },
                 eyeCustom,
                 overlay,

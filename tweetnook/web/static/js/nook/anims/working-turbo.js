@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     const DURATION = 2800;
     const LOOP_START = 950;
     const LOOP_END = 1790;
@@ -101,7 +101,7 @@
         { y: 22.8, period: 168, offset: 0.34, len: 11.4, dual: false },
         { y: 27.3, period: 120, offset: 0.85, len: 12.0, dual: true },
     ];
-    // When the host draws Nook without its frame (colors.open), the streaks have room to come in
+    // When the host draws Nook without its frame (opts.open), the streaks have room to come in
     // from further ahead and trail further behind; the host fades them out at both ends. They
     // travel further in each pass, so their periods lengthen to keep the speed, still dividing the loop.
     const OPEN_SPAN = { from: 46, to: -68, period: { 105: 168, 120: 210, 140: 280, 168: 280 } };
@@ -116,17 +116,6 @@
     const PLANT_LINES = [[8.8, 29.2, 11.8, 29.5], [22.8, 28.8, 25.4, 29.4]];
     const LAUNCH_LINES = [[7.4, 6.8, 1.4, 6.8], [5.8, 16.4, 0.8, 16.4], [6.8, 24.4, 1.8, 24.4]];
     const SKID_LINES = [[8.6, 29.55, 4.6, 29.55], [10.8, 26.8, 13.3, 25.1]];
-
-    function smoothstep(a, b, x) {
-        if (x <= a) return 0;
-        if (x >= b) return 1;
-        const u = (x - a) / (b - a);
-        return u * u * (3 - 2 * u);
-    }
-
-    function windowEnv(t, s0, s1, e0, e1) {
-        return smoothstep(s0, s1, t) * (1 - smoothstep(e0, e1, t));
-    }
 
     function renderLaneTier(lanes, elapsed, env, color, sw, baseOp, open) {
         const op = env * baseOp;
@@ -169,17 +158,15 @@
         description: 'Rises and slams into a heavy crouched drop before exploding through layered streaking speed-lines, then eases into a slight heel skid, proud nod, and finish ping.',
         duration: DURATION,
         keyTimes: [0, 210, 570, 825, 1160, 1580, 2035, 2390, DURATION],
-        render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
+        loop: [LOOP_START, LOOP_END],
+        marks: { sprint: LOOP_START, brake: 1865 },
+        render(elapsed, colors, rig, { open }) {
             const b = rig.trackAt(BODY_TRACK, elapsed);
             const f = rig.trackAt(FACE_TRACK, elapsed);
             const e = rig.trackAt(EYE_TRACK, elapsed);
 
             // Pumping overdrive stride harmonics (210ms/stride, 4 exact cycles across [950..1790]).
-            const sprintEnv = windowEnv(elapsed, 760, 865, 1810, 1915);
+            const sprintEnv = rig.windowEnv(elapsed, 760, 865, 1810, 1915);
             const theta = ((elapsed - LOOP_START) / STRIDE_PERIOD) * Math.PI * 2;
 
             const hop = b[0] + sprintEnv * (0.86 * Math.sin(theta) + 0.15 * Math.sin(2 * theta - 0.6));
@@ -229,11 +216,11 @@
             overlay += rig.actionLines({ lines: LAUNCH_LINES, elapsed, start: 710, end: 935, colors, opacity: 0.92, stagger: 12 });
 
             // 3. Multi-lane horizontal speed-lines & attached slipstream wake (715..1935ms).
-            const speedEnv = windowEnv(elapsed, 715, 815, 1820, 1935);
+            const speedEnv = rig.windowEnv(elapsed, 715, 815, 1820, 1935);
             if (speedEnv > 0.01) {
-                underlay += renderLaneTier(UNDERLAY_FAINT_LANES, elapsed, speedEnv, colors.accent, 1.80, 0.34, colors.open);
-                underlay += renderLaneTier(UNDERLAY_BOLD_LANES, elapsed, speedEnv, colors.accent, 1.95, 0.62, colors.open);
-                overlay += renderLaneTier(OVERLAY_LANES, elapsed, speedEnv, colors.accent, 1.90, 0.82, colors.open);
+                underlay += renderLaneTier(UNDERLAY_FAINT_LANES, elapsed, speedEnv, colors.accent, 1.80, 0.34, open);
+                underlay += renderLaneTier(UNDERLAY_BOLD_LANES, elapsed, speedEnv, colors.accent, 1.95, 0.62, open);
+                overlay += renderLaneTier(OVERLAY_LANES, elapsed, speedEnv, colors.accent, 1.90, 0.82, open);
 
                 // Attached aerodynamic slipstream wakes trailing off the ear and heel.
                 // 1.5 * theta completes 6 exact integer cycles across the 4-stride loop.
@@ -269,8 +256,8 @@
                 if (su > 0 && su < 1) {
                     const pop = su < 0.34
                         ? rig.EASING.backOut(su / 0.34)
-                        : 1 - smoothstep(0.34, 1.0, su);
-                    const sOp = rig.clamp(su < 0.2 ? su / 0.2 : 1 - smoothstep(0.50, 1.0, su), 0, 1);
+                        : 1 - rig.smoothstep(0.34, 1.0, su);
+                    const sOp = rig.clamp(su < 0.2 ? su / 0.2 : 1 - rig.smoothstep(0.50, 1.0, su), 0, 1);
                     const angle = -16 + su * 46;
                     overlay += fourPointStarMarkup(26.8, 6.4, 2.85 * Math.max(0, pop), angle, colors.accent, sOp);
                 }
@@ -287,7 +274,6 @@
 
             return rig.composeSvg({
                 colors,
-                clipId: 'c-' + this.id,
                 pose: {
                     body: { hop, shiftX, stretch, lean, tilt },
                     face: { ear, earShift, brow, cheek, smile, footLift },

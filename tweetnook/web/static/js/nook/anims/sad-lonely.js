@@ -1,9 +1,9 @@
 'use strict';
 (function (root, factory) {
-    const anim = factory();
-    if (typeof module !== 'undefined' && module.exports) module.exports = anim;
-    if (root) (root.NOOK_ANIMS = root.NOOK_ANIMS || {})[anim.id] = anim;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    const node = typeof module !== 'undefined' && module.exports;
+    const rig = node ? require('../rig.js') : root.NookRig;
+    rig.defineAnim(factory(rig), root, node && module);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
     // [t, easing, scale, pivotY]
     const ROOM_SCALE_TRACK = [
         [0, null, 1.0, 18.5],
@@ -42,26 +42,26 @@
         [3650, 'smooth', 0, 0, 0, 0, 0],
     ];
 
-    // [t, easing, ear, cheek, smile, brow, earShift, footLift]
+    // [t, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
         [0, null, 0, 0, 0, 0, 0, 0],
-        [95, 'snap', 0.80, 0.05, 1, 0.20, -0.05, 0],
-        [250, 'out', 1.18, 0.48, 6, 0.62, -0.48, 0.28],
-        [455, 'smooth', 0.80, 0.30, 3, 0.38, -0.30, 0.10],
-        [545, 'in', 0.30, 0.10, 0, 0.15, 0.05, 0.32],
-        [705, 'out', 1.24, 0.55, 7, 0.68, 0.50, 0.28],
-        [925, 'smooth', 0.65, 0.22, 2, 0.30, 0.24, 0],
+        [95, 'snap', 0.80, -0.05, 0.20, 0.05, 1, 0],
+        [250, 'out', 1.18, -0.48, 0.62, 0.48, 6, 0.28],
+        [455, 'smooth', 0.80, -0.30, 0.38, 0.30, 3, 0.10],
+        [545, 'in', 0.30, 0.05, 0.15, 0.10, 0, 0.32],
+        [705, 'out', 1.24, 0.50, 0.68, 0.55, 7, 0.28],
+        [925, 'smooth', 0.65, 0.24, 0.30, 0.22, 2, 0],
         // Vulnerable huddled shrink in the corner (~860ms hold)
-        [1275, 'smooth', -1.85, -0.92, -15, -0.95, -0.42, 0],
-        [1740, 'smooth', -1.96, -0.98, -16, -1.02, -0.46, 0],
-        [2120, 'smooth', -1.88, -0.92, -15, -0.96, -0.42, 0],
+        [1275, 'smooth', -1.85, -0.42, -0.95, -0.92, -15, 0],
+        [1740, 'smooth', -1.96, -0.46, -1.02, -0.98, -16, 0],
+        [2120, 'smooth', -1.88, -0.42, -0.96, -0.92, -15, 0],
         // Cautious timid peek up with hopeful lifted brow (~650ms hold)
-        [2265, 'out', 0.12, 0.18, -1, 0.58, 0.14, 0.14],
-        [2880, 'smooth', 0.38, 0.30, 3, 0.68, 0.20, 0.16],
+        [2265, 'out', 0.12, 0.14, 0.58, 0.18, -1, 0.14],
+        [2880, 'smooth', 0.38, 0.20, 0.68, 0.30, 3, 0.16],
         // Warm welcoming brighten + hold
-        [2970, 'in', -0.45, 0.18, 0, 0.28, 0, 0],
-        [3135, 'backOut', 1.48, 1.28, 17, 0.88, 0.22, 0.45],
-        [3350, 'smooth', 1.12, 0.95, 12, 0.60, 0.14, 0],
+        [2970, 'in', -0.45, 0, 0.28, 0.18, 0, 0],
+        [3135, 'backOut', 1.48, 0.22, 0.88, 1.28, 17, 0.45],
+        [3350, 'smooth', 1.12, 0.14, 0.60, 0.95, 12, 0],
         [3650, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
@@ -118,65 +118,13 @@
         duration: 3650,
         keyTimes: [0, 320, 780, 1460, 1880, 2360, 2760, 3150, 3650],
         render(elapsed, colors, rig) {
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return rig.composeSvg({ colors, clipId: 'c-' + this.id });
-            }
-
-            const roomScale = rig.trackAt(ROOM_SCALE_TRACK, elapsed) || [1, 18.5];
-            const body = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
-            const face = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
-            const eye = rig.trackAt(EYE_TRACK, elapsed) || [4, 0, 0, 0, 1];
-
-            const scaleVal = roomScale[0];
-            const scalePivotY = roomScale[1];
-            const needScale = Math.abs(scaleVal - 1) > 0.0005;
-
-            const bodyOpts = {
-                hop: body[0] || 0,
-                shiftX: body[1] || 0,
-                stretch: body[2] || 0,
-                lean: body[3] || 0,
-                tilt: body[4] || 0,
-            };
-            if (needScale && !rig.bodyTransform(bodyOpts)) {
-                bodyOpts.hop = 0.0001;
-            }
-
-            const faceOpts = {
-                ear: face[0],
-                cheek: face[1],
-                smile: face[2],
-                brow: face[3],
-                earShift: face[4],
-                footLift: face[5],
-            };
-
-            const bodyTr = rig.bodyTransform(bodyOpts);
-            const scalePrefix = needScale
-                ? `translate(16 ${scalePivotY.toFixed(2)}) scale(${scaleVal.toFixed(4)}) translate(-16 ${(-scalePivotY).toFixed(2)})`
-                : '';
-            const fullCharTransform = [scalePrefix, bodyTr].filter(Boolean).join(' ');
-
+            // The room zoom shrinks Nook into the corner around (16, zoomY).
+            const [zoom, zoomY] = rig.trackAt(ROOM_SCALE_TRACK, elapsed) || [1, 18.5];
+            const pose = rig.poseAt(elapsed, { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK });
+            pose.body = { ...pose.body, zoom, zoomY };
             const underlay = echoRing(elapsed, 1220, 680, 0.22, 1.80, colors.accent, rig)
                 + echoRing(elapsed, 1440, 660, 0.18, 1.60, colors.accent, rig);
-
-            let svg = rig.composeSvg({
-                colors,
-                pose: {
-                    body: bodyOpts,
-                    face: faceOpts,
-                    eye,
-                },
-                underlay,
-                shadow: null,
-                clipId: 'c-' + this.id,
-            });
-
-            if (needScale && bodyTr) {
-                svg = svg.replace(`<g transform="${bodyTr}">`, `<g transform="${fullCharTransform}">`);
-            }
-
-            return svg;
+            return rig.composeSvg({ colors, pose, underlay, shadow: null });
         },
     };
 });
