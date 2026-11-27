@@ -266,6 +266,11 @@ function nookScripts(ids) {
     return ['nook/rig.js', 'nook/player.js', 'nook/svg.js', ...families.map(name => `nook/anims/families/${name}`), ...ids.map(id => `nook/anims/${id}.js`)];
 }
 
+// The idle animations, which every Nook host can play once it has nothing to do.
+function nookIdleAnims() {
+    return loadScripts(browserContext(), ['features/nook-idle.js'], 'NOOK_IDLE_ANIMS');
+}
+
 function loadScripts(context, names, exportExpression) {
     const source = names
         .map(name => fs.readFileSync(path.join(JS_DIR, name), 'utf8'))
@@ -566,6 +571,7 @@ module.exports = {
     loadScripts,
     mountTagDialog,
     nookScripts,
+    nookIdleAnims,
     nookMergeScope,
     parseFakeHTML,
     selectorMatcher,

@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { browserContext, loadScripts, nookScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, loadScripts, nookIdleAnims, nookScripts, test, run } = require('./web_harness.cjs');
 
 const THREADS = ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap'];
 const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook', 'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor'];
@@ -86,7 +86,7 @@ test('setRate changes speed from the current pose, and a chooser can set the nex
 });
 
 test('family loops speed up or slow down only within their pace range', () => {
-    const { nookSyncPace } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncPace })');
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
     // A 3760ms loop meeting an item due in 3200ms plays at 3760 / 3200.
     assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 3200, wait: false }), 3760 / 3200);
     assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 4500, wait: false }), 3760 / 4500);
@@ -111,7 +111,7 @@ test('family loops speed up or slow down only within their pace range', () => {
 });
 
 test('a wait loop aims the seam nearest normal speed at just after the next item', () => {
-    const { nookSyncPace } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncPace })');
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
     const wait = (seamIn, due) => nookSyncPace({ seamIn, ready: false, due, wait: true, cycle: 2400 });
     // Due in 2000ms, so the seam should come at 2300ms: this seam, 2400ms away, plays a little fast.
     assert.equal(wait(2400, 2000), 2400 / 2300);
@@ -151,7 +151,7 @@ async function pacedNook({ starting = false, opening = null } = {}) {
     ctx.document.head.appendChild = script => script.onload();
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), 'idle-snappy-blink', 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/setup-nook.js', 'features/sync-nook.js'],
+        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSync })',
     );
     Object.assign(ctx.window, { NookRig: loaded.NookRig, NookPlayer: loaded.NookPlayer, NookSvg: loaded.NookSvg, NOOK_ANIMS: loaded.NOOK_ANIMS });
@@ -424,7 +424,7 @@ test('the step after the collections waits for the pile to empty, sooner once it
 });
 
 test('the Jobs panel mood reads the active step, its cooldown and its live failure count', () => {
-    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
+    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
     const app = {
         activity: {
             run_id: 'r1',
@@ -466,6 +466,57 @@ test('the Jobs panel mood reads the active step, its cooldown and its live failu
     assert.equal(nookSyncLoopFor('urls'), 'unfurls-bloom');
     assert.equal(nookSyncLoopFor('sync:likes:head'), 'syncing-pages-pile');
     assert.equal(nookSyncLoopFor('something-new'), 'syncing-spinner');
+});
+
+test('the idle loop starts on a random idle, pauses at random and rests each idle after it plays', () => {
+    const ctx = browserContext();
+    const timers = [];
+    ctx.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+    ctx.clearTimeout = () => {};
+    const { nookIdleLoop, NOOK_IDLE_ANIMS } = loadScripts(ctx, ['features/nook-idle.js'], '({ nookIdleLoop, NOOK_IDLE_ANIMS })');
+    assert.deepEqual([...NOOK_IDLE_ANIMS].sort(), ['idle-curious-scout', 'idle-double-take', 'idle-happy-giggle', 'idle-head-cock', 'idle-sleepy-nod', 'idle-snappy-blink']);
+
+    // The first pick follows the random draw, not a fixed opener.
+    const firstPicks = [0, 0.5, 0.99].map(r => {
+        const picked = [];
+        nookIdleLoop(id => { picked.push(id); }, { now: () => 0, random: () => r }).start();
+        return picked[0];
+    });
+    assert.deepEqual(firstPicks, [NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[3], NOOK_IDLE_ANIMS[5]]);
+
+    // Gaps fall in 5-11s, or 14-22s for an occasional long still spell (a draw under 0.2).
+    const gaps = [[0.5, 0.0, 5000], [0.5, 1.0, 11000], [0.1, 0.0, 14000], [0.1, 1.0, 22000]].map(([long, spread, want]) => {
+        const draws = [long, spread];
+        timers.length = 0;
+        nookIdleLoop(() => {}, { now: () => 0, random: () => draws.shift() }).schedule();
+        return [timers[0].ms, want];
+    });
+    gaps.forEach(([got, want]) => assert.equal(got, want));
+
+    // Always drawing the first ready idle walks the list while the cooldown holds each one out,
+    // then the earliest comes back once 30s have passed since it played.
+    let clock = 0;
+    const played = [];
+    const loop = nookIdleLoop(id => { played.push([clock, id]); }, { now: () => clock, random: () => 0 });
+    for (let i = 0; i < 6; i += 1) { loop.start(); clock += 5000; }
+    assert.deepEqual(played.map(([, id]) => id), [...NOOK_IDLE_ANIMS]);
+    // At 30s the first idle (played at 0) is ready again, ahead of the rest.
+    loop.start();
+    assert.equal(played.at(-1)[1], NOOK_IDLE_ANIMS[0]);
+    // Fidgets faster than the cooldown allows fall back to whichever played longest ago.
+    clock += 100;
+    const before = played.length;
+    for (let i = 0; i < 5; i += 1) { loop.start(); clock += 100; }
+    assert.deepEqual(played.slice(before).map(([, id]) => id), [...NOOK_IDLE_ANIMS.slice(1)]);
+
+    // A turn the host declines (Nook busy) doesn't put that idle on cooldown.
+    const offered = [];
+    let busy = true;
+    const host = nookIdleLoop(id => { offered.push(id); return busy ? false : undefined; }, { now: () => 0, random: () => 0 });
+    host.start();
+    busy = false;
+    host.start();
+    assert.deepEqual(offered, [NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[0]]);
 });
 
 run();

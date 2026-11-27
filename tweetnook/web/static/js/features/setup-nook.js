@@ -14,20 +14,17 @@
  */
 
 const NOOK_SETUP_ANIMS = [
-    'idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'shy-wave-simple',
-    'importing-upload', 'importing-receive', 'importing-corrupt', 'importing-unpack', 'importing-sort',
+    ...NOOK_IDLE_ANIMS, 'shy-wave-simple',
+    'importing-upload', 'importing-receive', 'importing-corrupt', 'importing-unpack',
     'importing-done', 'setup-skip-archive', 'setup-desktop',
-    'setup-privacy-cover', 'setup-privacy-avert', 'searching-detective', 'searching-detective-trail',
+    'setup-privacy-cover', 'searching-detective', 'searching-detective-trail',
     'searching-detective-closeup', 'setup-connect-test',
-    'setup-auth-rejected', 'setup-connect-offline', 'sad-lonely',
-    'setup-password-lock', 'setup-password-mismatch', 'setup-password-open', 'setup-finishing',
+    'setup-auth-rejected', 'setup-connect-offline', 'confused-spiral', 'error-bonk',
+    'setup-password-lock', 'setup-password-open', 'syncing-spinner',
     'setup-title-run', 'setup-title-stomp', 'setup-title-kick',
-    'celebrating-groove', 'working-turbo', 'syncing-stamped', 'celebrating-proud',
+    'celebrating-groove', 'working-turbo', 'celebrating-proud', 'syncing-pages-pile',
     'syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook',
 ];
-// Fidgets while nothing happens; the blink is listed twice so it comes up most often.
-const NOOK_SETUP_IDLE = ['idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'idle-snappy-blink'];
-const NOOK_SETUP_PRIVACY = ['setup-privacy-cover', 'setup-privacy-avert'];
 // How long Nook keeps covering its eye after focus leaves a secret field, so moving from one
 // field to the next doesn't drop the pose in between.
 const NOOK_SETUP_PRIVACY_GRACE = 1600;
@@ -73,10 +70,10 @@ const NOOK_SETUP_SULK_HOLD = 2600;
 // Room above Nook's 32-unit frame, in frame units; setup.css sizes the image to match.
 const NOOK_SETUP_SKY = 14;
 // What Nook does while each completion stage runs, and when it finishes.
-const NOOK_SETUP_STAGE_LOOP = { import: 'importing-sort', media: 'syncing-conveyor-loop', sync: 'syncing-conveyor-loop' };
-// The item on the conveyor (colors.icon). The first sync stage covers enrichment too and doesn't
-// say which collection it is on, so it shows posts.
-const NOOK_SETUP_STAGE_ICON = { media: 'photo', sync: 'post' };
+const NOOK_SETUP_STAGE_LOOP = { import: 'importing-unpack', media: 'syncing-conveyor-loop', sync: 'syncing-pages-pile' };
+// The item on the conveyor (colors.icon).
+const NOOK_SETUP_STAGE_ICON = { media: 'photo' };
+// A stage with no ending of its own goes straight on to the next stage's loop.
 const NOOK_SETUP_STAGE_DONE = { import: 'importing-done' };
 
 const nookSetup = (() => {
@@ -89,7 +86,6 @@ const nookSetup = (() => {
     let running = false;
     let desiredActive = false;
     let rafId = 0;
-    let idleTimer = 0;
     let reducedTimer = 0;
     let themeObserver = null;
     let colors = null;
@@ -99,6 +95,7 @@ const nookSetup = (() => {
     // unframed: Nook is crossing the dialog, drawn without its frame (trail mask, filled folder).
     const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, icon: null };
     let privacyTimer = 0;
+    let inSecret = false;
     let sulkTimer = 0;
     const pending = [];
     let latestStages = [];
@@ -117,10 +114,12 @@ const nookSetup = (() => {
         return { bg: read('--dialog-bg') || read('--bg-primary') || '#000000', text: read('--text-primary') || '#e7e9ea', accent: read('--accent-color') || '#1d9bf0' };
     }
 
-    function cancelIdle() {
-        clearTimeout(idleTimer);
-        idleTimer = 0;
-    }
+    // A fidget waits for the stage to be free and is a reaction that anything may cut short.
+    const idle = nookIdleLoop((id, { from = 'start', blend } = {}) => {
+        if (!player || state.ambient || state.reacting) return false;
+        react(id, { from, blend });
+        state.fidget = true;
+    }, { now });
 
     function wake() {
         if (!running || !player) return;
@@ -149,28 +148,20 @@ const nookSetup = (() => {
     }
 
     function playVoice(id, opts) {
-        cancelIdle();
+        idle.cancel();
         player.play(id, opts);
         wake();
     }
 
     function releaseVoice(opts) {
-        cancelIdle();
+        idle.cancel();
         player.release(opts);
         wake();
     }
 
-    // Fidgets come at uneven gaps: usually a few seconds, now and then a longer still spell.
-    function scheduleIdle(min = 2400, spread = 2400) {
-        cancelIdle();
-        if (!running && !desiredActive) return;
-        const pauseMs = Math.random() < 0.25 ? 2 + Math.random() * 2 : 1;
-        idleTimer = setTimeout(() => {
-            idleTimer = 0;
-            if (!running || state.ambient || state.reacting) return;
-            react(NOOK_SETUP_IDLE[Math.floor(Math.random() * NOOK_SETUP_IDLE.length)], { from: 'start' });
-            state.fidget = true;
-        }, (min + Math.random() * spread) * pauseMs);
+    function scheduleIdle() {
+        idle.cancel();
+        if (running || desiredActive) idle.schedule();
     }
 
     function keepPrivacy() {
@@ -178,7 +169,7 @@ const nookSetup = (() => {
         privacyTimer = 0;
     }
 
-    // Covering up waits for a reaction to finish (the passwords' head-shake), then holds.
+    // Covering up waits for a reaction to finish (the passwords' mismatch bonk), then holds.
     function privacy(id) {
         keepPrivacy();
         if (state.reacting && !state.fidget) state.ambient = id;
@@ -188,7 +179,7 @@ const nookSetup = (() => {
     function resume() {
         // One-shots end at rest, so a loop restarts from its own lead-in.
         if (state.ambient) playVoice(state.ambient, { now: now(), loop: true, from: 'start', blend: 200 });
-        else scheduleIdle(2200, 3000);
+        else scheduleIdle();
     }
 
     function react(id, { from = 'match', blend, after } = {}) {
@@ -208,9 +199,9 @@ const nookSetup = (() => {
         state.ambient = id;
         state.reacting = false;
         if (!id) {
-            // The blink's opening is a rest pose, so this eases whatever is on screen to neutral.
-            playVoice('idle-snappy-blink', { now: now(), from: 'match', blend: 240 });
-            scheduleIdle();
+            // Every idle opens on the rest pose, so the first fidget also eases whatever is on
+            // screen to neutral.
+            idle.start({ from: 'match', blend: 240 });
             return;
         }
         playVoice(id, { now: now(), loop: true, from, blend });
@@ -246,23 +237,29 @@ const nookSetup = (() => {
         const active = stages.find(stage => stage.state === 'active');
         const next = () => {
             if (active) {
-                // Media and the first sync share the conveyor, so a new icon restarts it rather
-                // than swapping the item mid-belt.
+                // A new icon restarts the loop rather than swapping the item mid-belt.
                 const icon = NOOK_SETUP_STAGE_ICON[active.key] || null;
                 if (icon !== state.icon) state.ambient = null;
                 state.icon = icon;
                 ambient(NOOK_SETUP_STAGE_LOOP[active.key] || 'working-turbo', { from: 'start' });
             }
-            else if (stages.every(stage => stage.state === 'done')) react('celebrating-proud', { from: 'start' });
+            else if (stages.every(stage => stage.state === 'done')) {
+                // The last stage's loop is still the ambient when it finishes without an ending of
+                // its own; clear it so the celebration doesn't hand back to that loop.
+                state.ambient = null;
+                react('celebrating-proud', { from: 'start' });
+            }
             else if (stages.some(stage => stage.state === 'connection')) react('idle-head-cock', { after: () => ambient(null) });
             else ambient(null);
         };
         if (failed) {
             state.ambient = null;
-            react('sad-lonely', { from: 'start' });
-        } else if (finished) {
+            react('confused-spiral', { from: 'start' });
+        } else if (finished && NOOK_SETUP_STAGE_DONE[finished.key]) {
             state.ambient = null;
-            react(NOOK_SETUP_STAGE_DONE[finished.key] || 'syncing-stamped', { blend: 240, after: next });
+            react(NOOK_SETUP_STAGE_DONE[finished.key], { blend: 240, after: next });
+        } else if (finished) {
+            next();
         } else if (!previous || (active && (state.ambient !== NOOK_SETUP_STAGE_LOOP[active.key] || state.icon !== (NOOK_SETUP_STAGE_ICON[active.key] || null)))) {
             next();
         }
@@ -289,31 +286,40 @@ const nookSetup = (() => {
             }
             if (NOOK_SETUP_CARRIED.includes(state.ambient) && !state.reacting) finish();
             else if (state.reacting) state.ambient = null;
-            else { ambient(null); scheduleIdle(900, 900); }
+            else ambient(null);
         },
         'upload-start': () => ambient('importing-upload', { from: 'start' }),
         // The upload's ending tosses the zip to the top of its arc, and the catch (or the jam)
         // drops it from exactly there. No blend: a crossfade would fade the zip mid-air.
         'upload-done': () => finish(() => react('importing-receive', { from: 'start', blend: 0 })),
         'upload-failed': () => finish(() => react('importing-corrupt', { from: 'start', blend: 0 })),
-        'upload-cancel': () => { state.ambient = null; react('sad-lonely'); },
+        'upload-cancel': () => { state.ambient = null; react('importing-corrupt', { from: 'start' }); },
         'archive-empty': () => ambient('setup-skip-archive', { from: 'start' }),
         'archive-unchosen': () => (state.ambient === 'setup-skip-archive' ? finish() : react('idle-snappy-blink')),
         'import-starting': () => ambient('importing-unpack', { from: 'start' }),
         'import-failed': () => ambient(null),
-        'secret-hidden': () => privacy('setup-privacy-cover'),
-        'secret-shown': () => privacy('setup-privacy-avert'),
-        // Leaving the password fields while they still disagree earns the head-shake, once the
+        'secret-hidden': () => { inSecret = true; privacy('setup-privacy-cover'); },
+        // A secret shown in clear text needs no cover, so Nook drops it and stays idle.
+        'secret-shown': () => {
+            inSecret = true;
+            keepPrivacy();
+            if (state.ambient !== 'setup-privacy-cover') return;
+            if (state.reacting && !state.fidget) state.ambient = null;
+            else ambient(null);
+        },
+        // Leaving the password fields while they still disagree earns a bonk, once the
         // grace has passed; moving between them doesn't.
         'secret-left': mismatch => {
-            if (privacyTimer || !NOOK_SETUP_PRIVACY.includes(state.ambient)) return;
+            if (privacyTimer || !inSecret) return;
             privacyTimer = setTimeout(() => {
                 privacyTimer = 0;
-                if (!NOOK_SETUP_PRIVACY.includes(state.ambient)) return;
+                inSecret = false;
+                // Something else took the stage meanwhile (an upload, the help panel).
+                if (state.ambient && state.ambient !== 'setup-privacy-cover') return;
                 // A reaction still playing settles to idle when it ends instead of being cut off.
                 if (state.reacting && !state.fidget) state.ambient = null;
-                else if (mismatch) { state.ambient = null; react('setup-password-mismatch', { from: 'start' }); }
-                else ambient(null);
+                else if (mismatch) { state.ambient = null; react('error-bonk', { from: 'start' }); }
+                else if (state.ambient) ambient(null);
             }, NOOK_SETUP_PRIVACY_GRACE);
         },
         'help-open': () => ambient('searching-detective', { from: 'start' }),
@@ -353,7 +359,7 @@ const nookSetup = (() => {
         },
         'title-stomp': () => { state.ambient = null; react('setup-title-stomp', { from: 'start', blend: 120 }); },
         'title-kick': () => { state.ambient = null; react('setup-title-kick', { from: 'start', blend: 110 }); },
-        finishing: () => ambient('setup-finishing', { from: 'start' }),
+        finishing: () => ambient('syncing-spinner', { from: 'start' }),
         'finish-failed': () => ambient(null),
         complete: stages => {
             latestStages = stages || [];
@@ -448,7 +454,7 @@ const nookSetup = (() => {
         running = false;
         if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
         rafId = 0;
-        cancelIdle();
+        idle.cancel();
         clearTimeout(reducedTimer);
         reducedTimer = 0;
         stopThemeObserver();
@@ -1019,8 +1025,8 @@ function nookSetupLeaveWelcome(openStep) {
     nookSetup.leaveWelcome(openStep);
 }
 
-// Nook covers its eye while a secret is typed, and looks away when it's shown in clear text.
-// `mismatch`: the password fields disagree, for the head-shake when focus leaves them.
+// Nook covers its eye while a secret is typed, and drops the cover when it's shown in clear text.
+// `mismatch`: the password fields disagree, for the bonk when focus leaves them.
 function nookSetupSecretMood(event, mismatch = false) {
     const box = event.currentTarget;
     // Wait a tick: a show/hide button flips the input's type after the click that reaches here.

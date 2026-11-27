@@ -4,100 +4,119 @@
     const rig = node ? require('../rig.js') : root.NookRig;
     rig.defineAnim(factory(rig), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
-    const DURATION = 2900;
+    const DURATION = 3260;
+    // The sulk a host holds: one slow breath, out at the start and in at the end, played back and
+    // forth. Every channel crosses it in a single rest-to-rest segment, so both turnarounds are
+    // smooth and the pose a release leaves from is always moving gently.
+    const SULK = [1600, 2200];
 
     // Step 1 -> Skip uploading an archive (Start with an empty archive):
-    // Clean, pure-character disappointment built around Nook's upright forward-hanging frown:
-    // 1) Brief expectant register ("huh?"), then hangs its head forward-right as its smile drains
-    //    into a clear pouty frown with downcast eyes.
-    // 2) Closes its eye for one slow, heavy sigh-blink that deepens the droop and frown, holding
-    //    the disappointed pout so it reads cleanly.
-    // 3) Looks back up with a small resigned "okay..." nod and settles calmly back to neutral.
+    // 1) A quick expectant "huh?" lift that hangs for a beat, then Nook deflates forward-right as
+    //    its smile drains into a pouty frown with downcast eyes, sagging slightly past the pose.
+    // 2) One slow sigh: breathes in, closes its eye at the top, and droops deeper on the exhale.
+    // 3) The sulk, breathing slowly while a host holds it.
+    // 4) Eyes lead a wistful look back up ("okay..."), a small resigned nod with a soft blink,
+    //    and an unhurried settle to neutral.
+    // The ear trails the body by 30-50ms and the face by about 20ms; the eye leads look changes.
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
         [0, null, 0, 0, 0, 0, 0],
-        // Brief responsive register
-        [120, 'snap', 0.22, 0.10, 0.024, 0.14, 0.8],
-        // Hangs head forward-right into the signature disappointed frown pose
-        [520, 'out', -0.36, 0.48, -0.042, 0.78, 4.4],
-        [920, 'smooth', -0.42, 0.52, -0.048, 0.84, 4.8],
-        // Slow inhale lift during the heavy sigh-blink
-        [1110, 'in', -0.26, 0.46, -0.026, 0.72, 4.0],
-        // Heavy exhale droop deepening the head-hang + generous readable hold
-        [1460, 'out', -0.64, 0.60, -0.072, 1.00, 6.0],
-        [2020, 'smooth', -0.68, 0.62, -0.076, 1.04, 6.2],
-        // Reluctant glance back up toward user ("okay...")
-        [2290, 'out', -0.20, 0.16, -0.022, 0.24, 1.6],
-        // Small resigned nod -> calm settle back to neutral
-        [2490, 'in', -0.48, 0.28, -0.052, 0.56, 3.8],
-        [2720, 'out', 0.08, 0, 0.010, -0.04, -0.2],
+        // "Huh?": snaps up, and the long tail of the snap is the hang
+        [190, 'snap', 0.26, 0.10, 0.028, 0.12, 0.6],
+        // Deflates forward-right, sags a little past the frown pose, then rebounds into it
+        [640, 'smooth', -0.46, 0.52, -0.052, 0.86, 4.9],
+        [820, 'smooth', -0.37, 0.48, -0.043, 0.78, 4.4],
+        [960, 'smooth', -0.40, 0.50, -0.046, 0.80, 4.6],
+        // The sigh: in, then out into the deepest droop
+        [1220, 'smooth', -0.20, 0.44, -0.016, 0.68, 3.7],
+        [SULK[0], 'smooth', -0.70, 0.60, -0.076, 1.02, 6.0],
+        [SULK[1], 'smooth', -0.42, 0.55, -0.046, 0.86, 4.9],
+        // Looks back up, a beat, the resigned nod, then past neutral and settle
+        [2460, 'smooth', -0.18, 0.16, -0.020, 0.24, 1.6],
+        [2560, 'smooth', -0.21, 0.16, -0.023, 0.26, 1.8],
+        [2760, 'smooth', -0.50, 0.26, -0.054, 0.54, 3.6],
+        [2980, 'smooth', 0.10, 0, 0.012, -0.05, -0.3],
         [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
 
-    // [tMs, easing, ear, earShift, brow, cheek, smile, footLift, frown]
-    // Ear stays recognizable as Nook's folder tab—just gently drooped—while the smile bends into a clean frown.
+    // [tMs, easing, brow, cheek, smile, frown]
     const FACE_TRACK = [
-        [0, null, 0, 0, 0, 0, 0, 0, 0],
-        [130, 'snap', 0.42, 0.08, 0.22, 0.12, 2, 0, 0],
-        // Smile drains straight into the clean pouty frown
-        [535, 'out', -0.38, 0.18, -0.10, -0.20, -8, 0, 0.48],
-        [935, 'smooth', -0.44, 0.20, -0.12, -0.22, -9, 0, 0.52],
-        // Subtle breath lift during the slow blink
-        [1125, 'in', -0.24, 0.14, -0.02, -0.18, -7, 0, 0.46],
-        // Deepens gently on the exhale sigh + readable hold
-        [1480, 'out', -0.72, 0.24, -0.24, -0.28, -11, 0, 0.58],
-        [2040, 'smooth', -0.78, 0.26, -0.26, -0.30, -11, 0, 0.60],
-        // Wistful lift -> resigned nod -> neutral
-        [2310, 'out', -0.26, 0.08, -0.08, -0.14, -5, 0, 0.30],
-        [2505, 'in', -0.52, 0.16, -0.20, -0.20, -7, 0, 0.40],
-        [2735, 'out', 0.12, 0, 0.06, 0.06, 1, 0, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0, 0],
+        [0, null, 0, 0, 0, 0],
+        [150, 'snap', 0.22, 0.12, 2, 0],
+        [660, 'smooth', -0.12, -0.22, -9, 0.52],
+        [840, 'smooth', -0.10, -0.20, -8, 0.48],
+        [980, 'smooth', -0.11, -0.21, -8.5, 0.50],
+        [1240, 'smooth', -0.02, -0.18, -7, 0.44],
+        [SULK[0], 'smooth', -0.24, -0.28, -11, 0.58],
+        [SULK[1], 'smooth', -0.15, -0.24, -9.5, 0.53],
+        [2480, 'smooth', -0.08, -0.14, -5, 0.30],
+        [2580, 'smooth', -0.09, -0.15, -5.5, 0.32],
+        [2780, 'smooth', -0.20, -0.20, -7, 0.40],
+        [3000, 'smooth', 0.06, 0.06, 1, 0],
+        [DURATION, 'smooth', 0, 0, 0, 0],
+    ];
+
+    // [tMs, easing, ear, earShift]
+    // The folder tab stays recognisable, just drooped; it drags behind each body move.
+    const EAR_TRACK = [
+        [0, null, 0, 0],
+        [170, 'snap', 0.42, 0.08],
+        [700, 'smooth', -0.48, 0.20],
+        [880, 'smooth', -0.40, 0.18],
+        [1000, 'smooth', -0.42, 0.19],
+        [1260, 'smooth', -0.22, 0.14],
+        [SULK[0], 'smooth', -0.74, 0.24],
+        [SULK[1], 'smooth', -0.56, 0.21],
+        [2510, 'smooth', -0.26, 0.08],
+        [2610, 'smooth', -0.28, 0.09],
+        [2810, 'smooth', -0.54, 0.16],
+        [3030, 'smooth', 0.14, 0],
+        [DURATION, 'smooth', 0, 0],
     ];
 
     // [tMs, easing, rise, gazeX, lift, slant, widthScale]
-    // Keeps Nook's open, chunky arch eye looking downcast (never squashed into a thin flat line).
+    // An open, chunky downcast arch (never a thin flat line). Gaze stays under 0.9 to the right
+    // so the eye keeps clear of the frown's corner at 28px.
     const EYE_TRACK = [
         [0, null, 4.0, 0, 0, 0, 1.0],
-        [115, 'snap', 4.24, 0.45, 0.18, 0.04, 0.99],
-        // Downcast arch gaze right in the signature frown pose
-        [515, 'out', 3.15, 1.06, -0.14, 0.22, 0.99],
-        [915, 'smooth', 3.05, 1.12, -0.18, 0.24, 0.99],
-        // Slow heavy sigh-blink
-        [1105, 'in', 0.42, 0.95, -0.10, 0.12, 1.04],
-        [1240, 'smooth', 0.40, 0.95, -0.12, 0.12, 1.04],
-        // Reopens softly into the deeper disappointed downcast gaze
-        [1455, 'out', 2.86, 1.08, 0.14, 0.28, 0.98],
-        [2015, 'smooth', 2.78, 0.94, 0.08, 0.26, 0.98],
-        // Glances back up toward center -> soft blink on the resigned nod -> neutral
-        [2285, 'out', 3.60, 0.18, 0.06, 0.08, 0.99],
-        [2480, 'in', 1.85, 0.14, -0.06, 0.06, 1.02],
-        [2725, 'out', 4.14, 0, 0.06, 0, 1.00],
+        [170, 'snap', 4.26, 0.40, 0.18, 0.04, 0.99],
+        [600, 'smooth', 3.10, 0.84, 0.16, 0.12, 0.99],
+        [960, 'smooth', 3.04, 0.88, 0.14, 0.14, 0.99],
+        // A slow, heavy blink: closes as the breath peaks, opens on the exhale
+        [1070, 'smooth', 3.00, 0.88, 0.16, 0.12, 0.99],
+        [1260, 'smooth', 0.42, 0.86, 0.10, 0.08, 1.04],
+        [1360, 'smooth', 0.40, 0.86, 0.10, 0.08, 1.04],
+        [SULK[0], 'smooth', 2.88, 0.86, 0.42, 0.16, 0.98],
+        [SULK[1], 'smooth', 2.98, 0.66, 0.36, 0.14, 0.98],
+        // Leads the look up, holds it, half-blinks on the nod
+        [2430, 'smooth', 3.62, 0.16, 0.06, 0.08, 0.99],
+        [2560, 'smooth', 3.58, 0.14, 0.04, 0.06, 0.99],
+        [2720, 'smooth', 1.90, 0.12, -0.06, 0.06, 1.02],
+        [2960, 'smooth', 4.12, 0, 0.05, 0, 1.00],
         [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
-
-    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
 
     return {
         id: 'setup-skip-archive',
         family: 'Setup',
         variant: 'Archive Skipped (Disappointed)',
         order: 212,
-        description: 'Hangs its head forward as its smile bends into a pouty frown with downcast eyes, takes one slow heavy sigh-blink that deepens the droop, then gives a small resigned nod back to neutral.',
+        description: 'Deflates forward as its smile bends into a pouty frown with downcast eyes, sighs with one slow heavy blink that deepens the droop, then looks back up with a small resigned nod and settles to neutral.',
         duration: DURATION,
-        keyTimes: [0, 130, 540, 1560, 1880, 2290, 2490, 2720, DURATION],
-        // The sulk: the frown's deepest part, swayed gently back and forth while a host holds it.
-        loop: [1480, 2020],
+        keyTimes: [0, 190, 640, SULK[0], 1900, SULK[1], 2460, 2760, DURATION],
+        loop: SULK,
         loopMode: 'pingpong',
         render(elapsed, colors, rig) {
-            const { body, face, eye } = rig.poseAt(elapsed, POSE);
-
+            const at = (track, fallback) => rig.trackAt(track, elapsed) || fallback;
+            const [brow, cheek, smile, frown] = at(FACE_TRACK, [0, 0, 0, 0]);
+            const [ear, earShift] = at(EAR_TRACK, [0, 0]);
             return rig.composeSvg({
                 colors,
                 pose: {
-                    body,
-                    face,
-                    eye,
+                    body: rig.bodyOf(at(BODY_TRACK, [0, 0, 0, 0, 0])),
+                    face: rig.faceOf([ear, earShift, brow, cheek, smile, 0, frown]),
+                    eye: rig.eyeOf(at(EYE_TRACK, rig.EYE_NEUTRAL)),
                 },
                 shadow: null,
             });

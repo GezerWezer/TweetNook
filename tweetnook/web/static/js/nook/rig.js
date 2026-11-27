@@ -217,6 +217,89 @@
         return null;
     }
 
+    // A track whose rows are passed through with continuous velocity, where trackAt's per-segment
+    // easings would stop the motion dead at every key. Returns at(t), which holds the first and
+    // last rows outside their times.
+    // Rows are [t, mode, ...values]. With a null mode a key's slope comes from its neighbours
+    // (Fritsch-Butland, so a key that is a peak or a dip comes to rest there and nothing
+    // overshoots). The other modes set how fast the motion arrives and leaves, as multiples of
+    // the neighbouring segment's average slope:
+    //   'hold'   arrives and leaves at rest (a readable pose, a cushioned turn)
+    //   'hit'    arrives and leaves at speed (an impact: a catch, a landing)
+    //   'launch' arrives at rest and leaves at speed (a spring out of a squat)
+    //   'land'   arrives at speed and leaves at rest (a squash that gives under a load)
+    // or { vel: [...] }, explicit slopes per channel in units per ms (a hand-off to a loop).
+    // An easing name ('snap', 'out', 'smooth', 'in') shapes the segment arriving at that row like
+    // trackAt's easing of that name. A plain spline from rest peaks at 1.5x its average speed, a
+    // snap at 4x, so a beat ported from trackAt as a spline goes soft. Two keys inside the segment
+    // are sampled from the easing, with its slope there, so the motion keeps the easing's timing,
+    // while the segment's ends keep the spline's slopes: a snap leaving rest ramps up over a few
+    // ms instead of jumping to full speed, and an 'in' cushions into a dip.
+    const SPEED = 1.6;
+    const MODES = { hold: [0, 0], hit: [SPEED, SPEED], launch: [0, SPEED], land: [SPEED, 0] };
+    const SHAPED_AT = { snap: [.15, .4], out: [.2, .5], smooth: [.25, .75], in: [.55, .85] };
+    function shapeRows(rows) {
+        const keys = [];
+        rows.forEach((row, i) => {
+            const at = SHAPED_AT[row[1]];
+            if (!at || !i) { keys.push(row); return; }
+            const prev = rows[i - 1], ease = EASING[row[1]], h = row[0] - prev[0];
+            for (const f of at) {
+                const p = ease(f), slope = (ease(f + 1e-4) - ease(f - 1e-4)) / 2e-4 / h;
+                keys.push([lerp(prev[0], row[0], f), { vel: row.slice(2).map((v, c) => (v - prev[c + 2]) * slope) },
+                    ...row.slice(2).map((v, c) => lerp(prev[c + 2], v, p))]);
+            }
+            keys.push([row[0], null, ...row.slice(2)]);
+        });
+        return keys;
+    }
+    function splineTrack(track) {
+        const rows = shapeRows(track);
+        const n = rows.length;
+        const ch = rows[0].length - 2;
+        // Per row, per channel: the slope arriving and the slope leaving.
+        const tin = [], tout = [];
+        for (let i = 0; i < n; i++) {
+            tin.push([]); tout.push([]);
+            const mode = rows[i][1];
+            for (let c = 0; c < ch; c++) {
+                const v = rows[i][c + 2];
+                const dPrev = i > 0 ? (v - rows[i - 1][c + 2]) / (rows[i][0] - rows[i - 1][0]) : 0;
+                const dNext = i < n - 1 ? (rows[i + 1][c + 2] - v) / (rows[i + 1][0] - rows[i][0]) : 0;
+                let a, b;
+                if (mode && typeof mode === 'object') {
+                    a = b = mode.vel[c];
+                } else if (MODES[mode]) {
+                    a = MODES[mode][0] * dPrev;
+                    b = MODES[mode][1] * dNext;
+                } else if (i === 0 || i === n - 1 || dPrev * dNext <= 0) {
+                    a = b = 0;
+                } else {
+                    const h0 = rows[i][0] - rows[i - 1][0], h1 = rows[i + 1][0] - rows[i][0];
+                    const w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+                    a = b = (w1 + w2) / (w1 / dPrev + w2 / dNext);
+                }
+                tin[i].push(a); tout[i].push(b);
+            }
+        }
+        return function at(t) {
+            if (t <= rows[0][0]) return rows[0].slice(2);
+            for (let i = 1; i < n; i++) {
+                const t1 = rows[i][0];
+                if (t > t1) continue;
+                const t0 = rows[i - 1][0], h = t1 - t0, u = (t - t0) / h;
+                const u2 = u * u, u3 = u2 * u;
+                const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+                const out = [];
+                for (let c = 0; c < ch; c++) {
+                    out.push(h00 * rows[i - 1][c + 2] + h10 * h * tout[i - 1][c] + h01 * rows[i][c + 2] + h11 * h * tin[i][c]);
+                }
+                return out;
+            }
+            return rows[n - 1].slice(2);
+        };
+    }
+
     // A looping channel in three parts: the intro track runs on the clip's own time up to the
     // loop start, the cycle track repeats (on time since the loop start) until the loop end, and
     // the outro track runs on the clip's own time again, holding its last row once it ends.
@@ -794,60 +877,90 @@
         return `<g${opacityAttr(opacity)}>${inner}</g>`;
     }
 
-    // Padlock morph: the arch tightens into the shackle while a rounded lock body grows out of its
-    // base; `locked` (0..1) clicks the shackle shut.
+    // Padlock morph: the arch tightens into the shackle of the app's lock icon while the body grows
+    // out from under its feet; `locked` (0..1) clicks it shut. The proportions come from the XDS
+    // icon-lock-locked-fill and icon-lock-unlocked-fill: shackle r 4 centred 0.5 above a 17 x 14.5
+    // body with r 5 corners, a slot 5 wide when shut and 4.5 tall when open, and an open arch that
+    // stops about 40deg short. Scaled to fit under a raised brow, with the shackle thickened to
+    // Nook's weight; opening also lifts it a little so the click has somewhere to fall.
+    const PADLOCK = { r: 2.11, sw: 2.4, cy: 13.16, leg: .26, open: .5, openEnd: 322, bw: 8.95, bh: 7.63, br: 2.63, keyOpen: .66, keyShut: .79, keyW: 1.25 };
+
+    // Where the padlock's parts sit, in Nook-local units before its own squash and turn. The arch
+    // rises and slims on the morph's own easing, so its top moves one way and never overshoots
+    // where it settles; the body's top follows the arch's feet up.
+    function padlockGeom({ morph = 1, locked = 1, cx = 16, lift = 0, shackleDrop = 0 } = {}) {
+        const m = clamp(morph, 0, 1);
+        const lk = clamp(locked, 0, 1);
+        const openRise = (1 - lk) * PADLOCK.open - shackleDrop;
+        const bodyTop = lerp(19.4, PADLOCK.cy + PADLOCK.leg - lift, m);
+        return {
+            m, lk, openRise, bodyTop,
+            shCx: lerp(16, cx, m),
+            shCy: lerp(19, PADLOCK.cy - lift - openRise, m),
+            r: lerp(4, PADLOCK.r, m),
+            sw: lerp(4, PADLOCK.sw, m),
+            pivotY: bodyTop + PADLOCK.bh * .5,
+        };
+    }
+
+    // The y of the shackle's top edge after the padlock's squash and turn.
+    function padlockTop({ angle = 0, scaleY = 1, ...state } = {}) {
+        const g = padlockGeom(state);
+        const cy = g.pivotY + (g.shCy - g.pivotY) * scaleY * Math.cos(angle * Math.PI / 180);
+        return cy - (g.r + g.sw / 2) * scaleY;
+    }
+
+    // How far the brow (inner edge at y = 11 - brow) must lift for the padlock's shackle to clear
+    // it by 0.6, given the same state as eyeMorphPadlock. A clip adds this to its brow, so its brow
+    // keys are expression on top. A soft max, faded in over the first third of the morph, keeps
+    // the brow from kinking where the need starts.
+    function padlockBrowLift(state) {
+        const x = 11.6 - padlockTop(state);
+        return (x + Math.sqrt(x * x + .36)) * .5 * EASING.smooth(clamp((state.morph ?? 1) / .3, 0, 1));
+    }
+
     function eyeMorphPadlock({
-        morph = 1, locked = 1, cx = 16, cy = 16.5, angle = 0,
+        morph = 1, locked = 1, cx = 16, lift = 0, shackleDrop = 0, angle = 0,
         scaleX = 1, scaleY = 1, color, bgColor, opacity = 1,
     } = {}) {
         if (opacity <= .01) return '';
-        const m = clamp(morph, 0, 1);
-        const lk = clamp(locked, 0, 1);
-        const openLift = (1 - lk) * .70;
-        const shCy = lerp(19, cy - 1.45 - openLift, m);
-        const shCx = lerp(16, cx, m);
-        const shR = lerp(4.0, 2.35, m);
-        const shSw = lerp(4.0, 2.60, m);
+        const { m, lk, openRise, bodyTop, shCx, shCy, r, sw, pivotY } = padlockGeom({ morph, locked, cx, lift, shackleDrop });
 
-        // The left leg drops into the body; the right side drops in when locked, or stops open at 314deg.
-        const leftLeg = m * (1.85 + openLift);
-        const rightEndDeg = lerp(360, lerp(314, 360, lk), m);
-        const rightLeg = m * lk * 1.85;
-        const sweep = rightEndDeg - 180;
-        const half = sweep * .5;
-        const at = deg => {
-            const a = deg * Math.PI / 180;
-            return pt(shCx + shR * Math.cos(a), shCy + shR * Math.sin(a));
-        };
-        const rStr = `${shR.toFixed(2)} ${shR.toFixed(2)}`;
-        let shackleD = leftLeg > .05 ? `M${pt(shCx - shR, shCy + leftLeg)}L${at(180)}` : `M${at(180)}`;
-        shackleD += `A${rStr} 0 0 1 ${at(180 + half)}A${rStr} 0 0 1 ${at(rightEndDeg)}`;
-        if (rightLeg > .05) shackleD += `L${pt(shCx + shR, shCy + rightLeg)}`;
+        // The left leg always reaches into the body. Open, the arch's right end stops short so it
+        // clears the body; shutting closes the arch, then seats the right leg.
+        const sink = 1.4;
+        const leftLen = m * (PADLOCK.leg + sink + openRise);
+        const close = clamp(lk / .4, 0, 1);
+        const seat = clamp((lk - .4) / .6, 0, 1);
+        const endDeg = lerp(360, lerp(PADLOCK.openEnd, 360, close), m);
+        const rightLen = m * seat * (PADLOCK.leg + sink);
+        const at = deg => pt(shCx + r * Math.cos(deg * Math.PI / 180), shCy + r * Math.sin(deg * Math.PI / 180));
+        const rStr = `${r.toFixed(2)} ${r.toFixed(2)}`;
+        let d = (leftLen > .04 ? `M${pt(shCx - r, shCy + leftLen)}L` : 'M') + pt(shCx - r, shCy)
+            + `A${rStr} 0 0 1 ${at((180 + endDeg) / 2)}A${rStr} 0 0 1 ${at(endDeg)}`;
+        if (rightLen > .04) d += `L${pt(shCx + r, shCy + rightLen)}`;
+        let inner = `<path fill="none" stroke="${color}" stroke-width="${sw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
 
-        let inner = `<path fill="none" stroke="${color}" stroke-width="${shSw.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" d="${shackleD}"/>`;
-
-        // The rounded lock body grows from the base of the shackle across morph = 0.18..1.
-        const bodyU = clamp((m - .18) / .82, 0, 1);
-        if (bodyU > .02) {
-            const bw = lerp(5.4, 8.2, bodyU);
-            const bh = lerp(1.0, 4.7, bodyU);
-            const bx = shCx - bw * .5;
-            const by = lerp(19.6, cy + 4.1, m) - bh;
-            const rx = Math.min(1.65, bh * .48);
-            inner += `<rect x="${bx.toFixed(2)}" y="${by.toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="${rx.toFixed(2)}" fill="${color}"/>`;
-            const keyU = clamp((bodyU - .38) / .62, 0, 1);
-            if (keyU > .05) {
-                const ky = by + bh * .5;
-                const kh = .62 * keyU;
-                inner += `<path fill="none" stroke="${bgColor}" stroke-width="${(1.75 * keyU).toFixed(2)}" stroke-linecap="round" d="M${pt(shCx, ky - kh)}L${pt(shCx, ky + kh)}"/>`;
+        // The body grows linearly across morph .15..1, so its bottom edge only moves up toward where
+        // it settles and never dips onto the cheek's curl on the way.
+        const bu = clamp((m - .15) / .85, 0, 1);
+        if (bu > .02) {
+            const bw = lerp(2 * r + sw * .6, PADLOCK.bw, bu);
+            const bh = lerp(.8, PADLOCK.bh, bu);
+            const br = Math.min(PADLOCK.br, bh * .45, bw * .45);
+            inner += `<rect x="${(shCx - bw / 2).toFixed(2)}" y="${bodyTop.toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="${br.toFixed(2)}" fill="${color}"/>`;
+            // The icons' slot: upright while open, turning flat as the lock shuts.
+            const ku = clamp((bu - .45) / .55, 0, 1);
+            if (ku > .05) {
+                const ky = bodyTop + bh * lerp(.52, .48, lk);
+                const half = lerp(PADLOCK.keyOpen, PADLOCK.keyShut, lk) * ku;
+                const dx = Math.sin(lk * Math.PI / 2) * half;
+                const dy = Math.cos(lk * Math.PI / 2) * half;
+                inner += `<path fill="none" stroke="${bgColor}" stroke-width="${(PADLOCK.keyW * ku).toFixed(2)}" stroke-linecap="round" d="M${pt(shCx - dx, ky - dy)}L${pt(shCx + dx, ky + dy)}"/>`;
             }
         }
-
-        const needsTr = angle || scaleX !== 1 || scaleY !== 1;
-        const trAttr = needsTr
-            ? ` transform="${placeAt(shCx, cy, angle)}`
-                + (scaleX !== 1 || scaleY !== 1 ? ` scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)})` : '')
-                + ` translate(${(-shCx).toFixed(2)} ${(-cy).toFixed(2)})"`
+        const trAttr = angle || scaleX !== 1 || scaleY !== 1
+            ? ` transform="translate(${shCx.toFixed(2)} ${pivotY.toFixed(2)}) rotate(${angle.toFixed(2)}) scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)}) translate(${(-shCx).toFixed(2)} ${(-pivotY).toFixed(2)})"`
             : '';
         return `<g${trAttr}${opacityAttr(opacity)}>${inner}</g>`;
     }
@@ -1131,13 +1244,13 @@
     const api = {
         NEUTRAL_FOLDER_PATH, NEUTRAL_EYE_PATH, XDS_ICONS, SPINNER_METRICS, EASING, KAPPA,
         clamp, lerp, lerpPt, smoothstep, windowEnv, pt, opacityAttr, placeAt,
-        trackAt, phased, warp,
+        trackAt, splineTrack, phased, warp,
         BODY_CHANNELS, FACE_CHANNELS, BODY_DEFAULTS, FACE_DEFAULTS, EYE_NEUTRAL,
         bodyOf, faceOf, eyeOf, poseAt, loopPoseAt,
         bodyMatrix, bodyTransform, worldPoint, folderPath, pocketMaskMarkup,
         eyeArchPath, archEyeMarkup, xdsIcon,
         eyeXMarkup, eyeRingMarkup, eyeHeartMarkup, eyeStarMarkup, eyeCheckMarkup, eyeSpiralMarkup,
-        eyeMorphX, eyeMorphArc, eyeMorphCheck, eyeMorphSignal, eyeMorphPadlock, eyeMorphEyeOff, eyeMorphSpinnerDot,
+        eyeMorphX, eyeMorphArc, eyeMorphCheck, eyeMorphSignal, eyeMorphPadlock, padlockBrowLift, eyeMorphEyeOff, eyeMorphSpinnerDot,
         sparkleMarkup, zzzMarkup, dropletMarkup, leafMarkup, cupMarkup, angerMarkup,
         actionLines, burstLines, streakLines,
         composeSvg, defineAnim, defineFamily,

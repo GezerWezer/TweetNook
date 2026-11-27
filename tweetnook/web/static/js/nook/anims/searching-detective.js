@@ -5,202 +5,149 @@
     const detective = node ? require('./families/detective.js') : root.NookFamilies['detective'];
     rig.defineAnim(factory(rig, detective), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, detective) {
-    const { loupeMarkup } = detective;
-    const DURATION = 2950;
+    const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, SEAM_LOUPE, BELOW, INTRO } = detective;
+    const DURATION = 3130;
+    const LOOP_END = 1720;
+    const FOUND = 1725;
 
-    // [t, easing, hop, shiftX, stretch, lean, tilt]
-    const BODY_TRACK = [
-        [0, null, 0, 0, 0, 0, 0],
-        [126, 'out', 0.34, 0.10, 0.04, 0.20, 0.6],
-        [300, 'backOut', -0.45, -0.35, -0.14, -0.65, -1.6],
-        [600, 'smooth', -0.38, -1.30, -0.12, -2.05, -4.2],
-        [888, 'smooth', -0.42, -1.40, -0.13, -2.15, -4.4],
-        [1250, 'smooth', -0.30, 0.15, -0.08, 0.20, 0.4],
-        [1550, 'out', -0.40, 1.40, -0.13, 2.15, 4.3],
-        [1633, 'smooth', -0.42, 1.32, -0.13, 1.95, 3.9],
-        [1700, 'in', -0.62, 0.80, -0.17, 1.05, 1.9],
-        [1850, 'out', 1.35, -0.35, 0.05, -0.40, -2.1],
-        [2059, 'smooth', 1.15, -0.25, 0.03, -0.20, -1.4],
-        [2263, 'in', -0.32, -0.10, -0.10, -0.30, -0.8],
-        [2550, 'smooth', 0.08, -0.45, 0.02, -0.75, -1.7],
-        [2738, 'smooth', -0.04, 0.10, -0.02, 0.18, 0.45],
-        [2897, 'smooth', 0, 0, 0, 0, 0],
-        [2950, 'linear', 0, 0, 0, 0, 0],
-    ];
+    // The sweep the host pingpongs: from the seam, wind the loupe back a touch, sweep right,
+    // lingering as the lens passes over the eye (which it magnifies), and ease into the right
+    // side. Both ends are holds, so each pingpong turn is cushioned.
+    const RIGHT_Y = [-0.42, -0.13];
+    const RIGHT_X = [1.0, 1.55, 3.5];
+    const RIGHT_FACE = [0.12, 0.50, -1.15, 0.30, -8, 0.40];
+    const RIGHT_EYE = [2.0, 1.9, -0.15, -0.55, 0.73, 3.55];
+    const RIGHT_LOUPE = [23.5, 18.0, 4.85, 126, 1, 1, 1];
+    const SWEEP = detective.splines({
+        bodyY: [
+            [LOOP_START, 'hold', ...SEAM_Y],
+            [800, null, -0.62, -0.145],
+            [1250, null, -0.30, -0.08],
+            [LOOP_END, 'hold', ...RIGHT_Y],
+        ],
+        bodyX: [
+            [LOOP_START, 'hold', ...SEAM_X],
+            [820, null, -0.88, -1.42, -3.6],
+            [1290, null, 0.15, 0.22, 0.5],
+            [1530, null, 1.05, 1.62, 3.65],
+            [LOOP_END, 'hold', ...RIGHT_X],
+        ],
+        face: [
+            [LOOP_START, 'hold', ...SEAM_FACE],
+            [830, null, 0.28, -0.62, -1.08, 0.20, -8, 0.22],
+            [1290, null, -0.22, -0.30, -0.62, 0.35, -4, 0.10],
+            [LOOP_END, 'hold', ...RIGHT_FACE],
+        ],
+        eye: [
+            [LOOP_START, 'hold', ...SEAM_EYE],
+            [780, null, 2.10, -1.60, -0.10, 0.42, 0.75, 3.55],
+            [1200, null, 2.20, 0.15, 0, 0, 0.76, 3.6],
+            [1450, null, 2.0, 1.95, -0.15, -0.55, 0.73, 3.55],
+            [LOOP_END, 'hold', ...RIGHT_EYE],
+        ],
+        loupe: [
+            [LOOP_START, 'hold', ...SEAM_LOUPE],
+            [790, null, 9.2, 18.6, 4.8, 49, 1, 1, 1],
+            [1020, null, 13.4, 17.6, 5.1, 70, 1, 1, 1],
+            [1250, null, 16.3, 16.9, 5.6, 88, 1, 1, 1],
+            [1440, null, 22.9, 17.7, 5.0, 122, 1, 1, 1],
+            [LOOP_END, 'hold', ...RIGHT_LOUPE],
+        ],
+    });
 
-    // [t, easing, ear, earShift, brow, cheek, smile, footLift]
-    const FACE_TRACK = [
-        [0, null, 0, 0, 0, 0, 0, 0],
-        [144, 'out', 0.52, 0.10, 0.35, 0.10, 2, 0],
-        [318, 'backOut', -0.48, 0.55, -1.15, 0.25, -9, 0],
-        [650, 'smooth', 0.15, -0.55, -1.25, 0.20, -10, 0.35],
-        [850, 'smooth', 0.25, -0.45, -1.05, 0.20, -8, 0.25],
-        [1250, 'smooth', -0.22, -0.60, -0.60, 0.35, -4, 0.10],
-        [1556, 'out', 0.12, 0.50, -1.15, 0.30, -8, 0.40],
-        [1628, 'backOut', 1.45, 0.25, 1.05, 0.95, 8, 0.10],
-        [1700, 'in', 1.22, 0.20, 0.90, 1.05, 10, 0],
-        [1850, 'out', 0.78, 0.15, 0.72, 1.45, 16, 1.25],
-        [2286, 'out', -0.32, -0.15, 0.35, 1.05, 12, 0],
-        [2550, 'smooth', 0.28, -0.20, 0.15, 0.55, 6, 0.15],
-        [2762, 'smooth', -0.06, 0.04, -0.04, 0.12, 1.5, 0],
-        [2903, 'smooth', 0, 0, 0, 0, 0, 0],
-        [2950, 'linear', 0, 0, 0, 0, 0, 0],
-    ];
-
-    // [t, easing, rise, gazeX, lift, slant, widthScale, strokeW]
-    const EYE_TRACK = [
-        [0, null, 4, 0, 0, 0, 1, 4],
-        [132, 'out', 4.30, 0, 0.15, 0, 1.02, 4],
-        [300, 'out', 2.10, -0.55, -0.15, 0.30, 0.76, 3.6],
-        [600, 'smooth', 2.00, -2.00, -0.15, 0.55, 0.73, 3.55],
-        [825, 'smooth', 2.10, -1.55, -0.10, 0.40, 0.75, 3.55],
-        [1250, 'smooth', 2.20, 0.10, 0, 0, 0.76, 3.6],
-        [1543, 'out', 2.00, 2.00, -0.15, -0.55, 0.73, 3.55],
-        [1633, 'backOut', 5.05, 1.45, 0.45, -0.15, 1.05, 4.15],
-        [1700, 'in', 4.50, 1.10, 0.25, 0, 1.02, 4.05],
-        [1850, 'out', 4.85, 0.55, 0.55, -0.10, 1.04, 4.05],
-        [2271, 'smooth', 3.65, 0.20, 0.15, 0, 1.02, 4.0],
-        [2550, 'smooth', 4.10, -0.45, 0.05, 0.10, 1.0, 4.0],
-        [2762, 'smooth', 3.96, 0.05, 0, 0, 1, 4],
-        [2903, 'smooth', 4, 0, 0, 0, 1, 4],
-        [2950, 'linear', 4, 0, 0, 0, 1, 4],
-    ];
-
-    // [t, easing, cx, cy, r, handleDeg, scale, opacity, magWeight]
-    const LOUPE_TRACK = [
-        [0, null, 10.2, 24.6, 4.6, 138, 0, 0, 0],
-        [162, 'linear', 10.2, 24.6, 4.6, 138, 0, 0, 0],
-        [300, 'backOut', 11.4, 18.2, 4.85, 76, 1.0, 1, 0.10],
-        [600, 'out', 8.6, 18.3, 4.80, 50, 1.0, 1, 1.0],
-        [900, 'smooth', 8.9, 18.1, 4.80, 53, 1.0, 1, 1.0],
-        [1250, 'smooth', 16.25, 16.95, 5.80, 88, 1.0, 1, 1.0],
-        [1550, 'backOut', 23.6, 18.0, 4.90, 128, 1.0, 1, 1.0],
-        [1650, 'smooth', 23.7, 18.1, 4.92, 130, 1.02, 1, 0.15],
-        [1850, 'out', 23.0, 20.6, 4.25, 144, 0.92, 1, 0],
-        [2256, 'smooth', 21.5, 20.2, 4.30, 136, 0.93, 1, 0],
-        [2550, 'in', 13.0, 22.8, 4.05, 108, 0.58, 0.85, 0],
-        [2674, 'in', 9.8, 25.2, 3.55, 156, 0, 0, 0],
-        [2950, 'linear', 9.8, 25.2, 3.55, 156, 0, 0, 0],
-    ];
-
-    // [t, easing, scale, opacity, yOffset]
-    const EXCLAIM_TRACK = [
-        [0, null, 0, 0, 1.8],
-        [1606, 'linear', 0, 0, 1.8],
-        [1700, 'backOut', 1.12, 1, -0.2],
-        [1850, 'out', 1.0, 1, -0.6],
-        [2150, 'smooth', 0.96, 0.95, -0.5],
-        [2293, 'in', 0, 0, 0.8],
-        [2950, 'linear', 0, 0, 0.8],
-    ];
+    // Found: a jolt as Nook spots the clue, a squat, a hop with the "!", a cushioned
+    // landing, then the loupe drops out through the bottom edge as Nook settles.
+    const FIND = detective.splines({
+        bodyY: [
+            [LOOP_END, 'hold', ...RIGHT_Y],
+            [1785, null, -0.30, -0.10],
+            [1900, 'launch', -0.68, -0.175],
+            [2035, null, 1.35, 0.05],
+            [2180, null, 1.18, 0.035],
+            [2370, 'hit', 0, 0],
+            [2445, null, -0.32, -0.10],
+            [2630, null, 0.10, 0.02],
+            [2800, null, -0.04, -0.02],
+            [3080, 'hold', 0, 0],
+            [DURATION, 'hold', 0, 0],
+        ],
+        bodyX: [
+            [LOOP_END, 'hold', ...RIGHT_X],
+            [1800, null, 1.1, 1.7, 3.8],
+            [2040, null, -0.35, -0.40, -2.1],
+            [2445, null, -0.10, -0.30, -0.8],
+            [2730, null, -0.45, -0.75, -1.7],
+            [2920, null, 0.10, 0.18, 0.45],
+            [3080, 'hold', 0, 0, 0],
+            [DURATION, 'hold', 0, 0, 0],
+        ],
+        face: [
+            [LOOP_END, 'hold', ...RIGHT_FACE],
+            [1805, null, 1.45, 0.25, 1.05, 0.95, 8, 0.10],
+            [1895, null, 1.18, 0.20, 0.88, 1.05, 10, 0],
+            [2050, null, 0.78, 0.15, 0.72, 1.45, 16, 1.25],
+            [2480, null, -0.32, -0.15, 0.35, 1.05, 12, 0],
+            [2740, null, 0.28, -0.20, 0.15, 0.55, 6, 0.15],
+            [2945, null, -0.06, 0.04, -0.04, 0.12, 1.5, 0],
+            [3085, 'hold', 0, 0, 0, 0, 0, 0],
+            [DURATION, 'hold', 0, 0, 0, 0, 0, 0],
+        ],
+        eye: [
+            [LOOP_END, 'hold', ...RIGHT_EYE],
+            [1790, null, 5.05, 1.45, 0.45, -0.15, 1.05, 4.15],
+            [1885, null, 4.50, 1.10, 0.25, 0, 1.02, 4.05],
+            [2040, null, 4.85, 0.55, 0.55, -0.10, 1.04, 4.05],
+            [2455, null, 3.65, 0.20, 0.15, 0, 1.02, 4.0],
+            [2720, null, 4.10, -0.45, 0.05, 0.10, 1.0, 4.0],
+            [2940, null, 3.96, 0.05, 0, 0, 1, 4],
+            [3085, 'hold', 4, 0, 0, 0, 1, 4],
+            [DURATION, 'hold', 4, 0, 0, 0, 1, 4],
+        ],
+        loupe: [
+            [LOOP_END, 'hold', ...RIGHT_LOUPE],
+            [1800, null, 23.7, 17.6, 4.92, 130, 1, 1, 0.15],
+            [2040, null, 23.0, 20.6, 4.3, 144, 1, 1, 0],
+            [2436, null, 21.5, 20.2, 4.3, 136, 1, 1, 0],
+            [2610, null, 16.5, 24.6, 4.25, 112, 1, 1, 0],
+            [2800, 'hold', 12.5, BELOW + 2, 4.25, 96, 1, 1, 0],
+            [DURATION, 'hold', 12.5, BELOW + 2, 4.25, 96, 1, 1, 0],
+        ],
+    });
+    const EXCLAIM_TRACK = detective.exclaimTrack(FOUND, DURATION);
 
     return {
         id: 'searching-detective',
         family: 'Searching',
         variant: 'Detective Loupe Scan',
         order: 20,
-        description: 'Nook crouches into detective mode as a magnifying glass pops up and sweeps left and right, magnifying its eye whenever the lens passes over it, then spots a sparkling clue with a perked ! hop and stows the loupe away.',
+        description: 'Nook crouches into detective mode as a magnifying glass swings up and sweeps left and right, magnifying its eye whenever the lens passes over it, then spots a clue with a perked ! hop and drops the loupe away.',
         duration: DURATION,
-        keyTimes: [0, 300, 650, 1250, 1561, 1850, 2263, 2550, 2950],
-        loop: [620, 1540],
+        keyTimes: [0, 300, 650, 1250, 1741, 2035, 2443, 2730, 3130],
+        loop: [LOOP_START, LOOP_END],
         loopMode: 'pingpong',
-        marks: { sweep: 620, found: 1545 },
+        marks: { sweep: LOOP_START, found: FOUND },
         variants: ['searching-detective', 'searching-detective-trail', 'searching-detective-closeup'],
 
         render(elapsed, colors, rig) {
-            const { clamp, lerp, trackAt } = rig;
-            const [hop, shiftX, stretch, lean, tilt] = trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow, cheek, smile, footLift] = trackAt(FACE_TRACK, elapsed);
-            const [baseRise, baseGazeX, baseLift, baseSlant, baseWidth, baseStrokeW] = trackAt(EYE_TRACK, elapsed);
-            let [lx, ly, lr, lAngle, lScale, lOpacity, magWeight] = trackAt(LOUPE_TRACK, elapsed);
-            const [exScale, exOpacity, exYOff] = trackAt(EXCLAIM_TRACK, elapsed);
-
-            // Subtle investigative micro-tilt while inspecting the left side
-            if (elapsed > 564 && elapsed < 925) {
-                const u = (elapsed - 564) / 361;
+            const set = elapsed < LOOP_START ? INTRO : elapsed <= LOOP_END ? SWEEP : FIND;
+            const pose = detective.sample(set, elapsed);
+            // Small investigative wiggles of the loupe while it inspects each side; each starts and
+            // ends at rest, so the seam and the pingpong turns stay still.
+            if (elapsed > LOOP_START && elapsed < 860) {
+                const u = (elapsed - LOOP_START) / (860 - LOOP_START);
                 const env = Math.sin(u * Math.PI);
-                lAngle += Math.sin(u * Math.PI * 2) * 4.5 * env;
-                ly += Math.sin(u * Math.PI * 2) * 0.35 * env;
+                pose.loupe[3] += Math.sin(u * Math.PI * 2) * 4.0 * env;
+                pose.loupe[1] += Math.sin(u * Math.PI * 2) * 0.30 * env;
             }
-
-            const body = { hop, shiftX, stretch, lean, tilt };
-            const face = { ear, earShift, brow, cheek, smile, footLift };
-
-            // Compute exact eye center in world coordinates to drive optical magnification as lens passes over it
-            const [eyeWorldX, eyeWorldY] = rig.worldPoint(body, 16 + baseGazeX, 17.0 - baseLift);
-            const distToEye = Math.hypot(lx - eyeWorldX, ly - eyeWorldY);
-            const prox = clamp(1 - distToEye / 4.5, 0, 1);
-            const mag = prox * prox * (3 - 2 * prox) * lOpacity * magWeight;
-
-            const eyeRise = lerp(baseRise, 5.55, mag);
-            const eyeGazeX = lerp(baseGazeX, 0.08, mag * 0.65);
-            const eyeLift = baseLift + 0.65 * mag;
-            const eyeSlant = baseSlant * (1 - 0.85 * mag);
-            const eyeWidth = lerp(baseWidth, 0.98, mag);
-            const eyeStrokeW = lerp(baseStrokeW, 4.85, mag);
-            lr += 0.35 * mag;
-
-            const eyeCustom = `<path fill="none" stroke="${colors.accent}" stroke-width="${eyeStrokeW.toFixed(2)}" `
-                + `stroke-linecap="round" d="${rig.eyeArchPath([eyeRise, eyeGazeX, eyeLift, eyeSlant, eyeWidth])}"/>`;
-
-            // Clue sparkle inside/near the lens on the right when discovered
-            let clueFx = '';
-            if (elapsed > 1459 && elapsed < 2059) {
-                const u = (elapsed - 1459) / 600;
-                const env = Math.sin(Math.min(1, u * 1.25) * Math.PI);
-                const mainOp = clamp(Math.sin(u * Math.PI) * 1.15, 0, 1);
-                clueFx += rig.sparkleMarkup({
-                    cx: 24.9,
-                    cy: 18.1,
-                    size: 1.0 + 1.45 * env,
-                    angle: 15 + u * 65,
-                    strokeWidth: 1.75,
-                    color: colors.accent,
-                    opacity: mainOp,
-                });
-                if (elapsed > 1550 && elapsed < 1876) {
-                    const u2 = (elapsed - 1550) / 326;
-                    clueFx += rig.sparkleMarkup({
-                        cx: 22.2,
-                        cy: 16.4,
-                        size: 0.7 + 0.85 * Math.sin(u2 * Math.PI),
-                        angle: 45 - u2 * 40,
-                        strokeWidth: 1.45,
-                        color: colors.accent,
-                        opacity: 0.85 * Math.sin(u2 * Math.PI),
-                    });
-                }
+            if (elapsed > 1460 && elapsed < LOOP_END) {
+                const u = (elapsed - 1460) / (LOOP_END - 1460);
+                const env = Math.sin(u * Math.PI);
+                pose.loupe[3] -= Math.sin(u * Math.PI * 2) * 3.5 * env;
+                pose.loupe[1] += Math.sin(u * Math.PI * 2) * 0.25 * env;
             }
-
-            const glintShift = clamp((lx - 16) * 2.2, -18, 18);
-            const overlay = clueFx
-                + loupeMarkup({
-                    cx: lx,
-                    cy: ly,
-                    r: lr,
-                    angle: lAngle,
-                    scale: lScale,
-                    opacity: lOpacity,
-                    glintShift,
-                    colors,
-                    clamp,
-                })
-                + rig.xdsIcon('exclamation', {
-                    cx: 27.2,
-                    cy: 6.8 + exYOff,
-                    size: 7.0 * exScale,
-                    angle: 11,
-                    color: colors.accent,
-                    opacity: exOpacity,
-                    halo: colors.bg,
-                    haloWidth: 1.55,
-                });
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face },
-                eyeCustom,
-                overlay,
+            return detective.draw(rig, colors, {
+                ...pose,
+                exclaim: { values: rig.trackAt(EXCLAIM_TRACK, elapsed), cx: 27.2, cy: 6.8, size: 7.0, angle: 11 },
             });
         },
     };

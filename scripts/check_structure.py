@@ -43,7 +43,12 @@ SIZE_EXCLUDED = (
 )
 # Over the limit for a reason a move can't fix. Each ceiling is the file's size when it was
 # exempted, so it can shrink but not grow; split the file instead of raising the number.
-SIZE_EXEMPT: dict[str, int] = {}
+SIZE_EXEMPT: dict[str, int] = {
+    # The one drawing API every Nook module calls: tracks, pose, body transform, folder, eye
+    # morphs, icons and props share the same helpers and constants, and pages load it as one
+    # script ahead of every family and module.
+    "tweetnook/web/static/js/nook/rig.js": 1259,
+}
 
 # config stays top-level for install.sh. The package version is shared metadata.
 CORE = {"core", "config", "__version__"}

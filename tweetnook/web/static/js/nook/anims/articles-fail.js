@@ -6,91 +6,102 @@
     rig.defineAnim(factory(rig, articles), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, articles) {
     // Articles 5 — Fail State (Stub Refuses to Expand / Missing Article):
-    // Deep crouch keeps crisp daylight between Nook's brow and the stub throughout.
-    // Preview stub arrives -> Nook flicks to unroll it -> stub stretches weakly, wobbles,
-    // and flops lopsided -> Nook droops into a wry frown with sweat drop -> punchy head-flick
-    // shoos the dud stub cleanly off-left with open-sky motion streaks -> blinks back to BASE.
-    // Exact shared seam at LOOP_START = 540ms with all 5 Articles variants.
-    const { LOOP_START, BASE_BODY, BASE_FACE, BASE_EYE } = articles;
+    // The preview stub arrives as in the unroll and Nook flicks to unroll it, but it only strains
+    // taller, wobbles and flops lopsided. Nook droops into a wry frown with a sweat drop, then a
+    // head flick shoos the dud off to the left, out of the frame, and Nook blinks back to the seam.
+    const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, STUB } = articles;
     const PERIOD = 3400;
     const LOOP_END = LOOP_START + PERIOD; // 3940
     const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4840
 
-    // Local loop clock p in [0..3400ms]:
-    //   0..680:    stub glides in cleanly from right
-    //   680..1240: Nook coils & flicks -> stub stretches weakly, wobbles & flops flat!
-    //   1240..2260: deflated wry frown, ear droop & sweat drop
-    //   2260..3400: punchy head-flick shoos dud off-left with clean streaks -> blink reset -> BASE
-    const CYCLE_BODY = [
-        [0, null, ...BASE_BODY],
-        [350, 'out', -1.92, -0.10, -0.102, 0.36, 1.8],
-        [680, 'smooth', -2.06, -0.45, -0.118, -0.10, -0.5],
-        [870, 'in', -2.48, -0.52, -0.162, -0.42, -2.4],
-        [1020, 'snap', -1.56, -0.36, -0.072, 0.58, 3.0],
-        [1290, 'smooth', -1.98, -0.48, -0.108, 0.08, 0.4],
-        [1560, 'in', -2.44, -0.58, -0.155, -0.36, -2.6],
-        [2160, 'smooth', -2.46, -0.60, -0.158, -0.38, -2.8],
-        [2360, 'in', -2.24, -0.22, -0.135, 0.58, 3.0],
-        [2530, 'snap', -1.72, -1.08, -0.082, -1.14, -6.0],
-        [2880, 'smooth', -2.12, -0.62, -0.122, -0.28, -1.5],
-        [3120, 'backOut', -1.96, -0.50, -0.106, -0.10, -0.5],
-        [PERIOD, 'smooth', ...BASE_BODY],
-    ];
-    const CYCLE_FACE = [
-        [0, null, ...BASE_FACE],
-        [365, 'out', 0.86, 0.28, 0.28, 0.38, 4, 0, 0],
-        [695, 'smooth', 0.74, 0.14, 0.22, 0.42, 5, 0, 0],
-        [880, 'in', 0.18, -0.18, -0.22, 0.30, 3, 0, 0],
-        [1035, 'snap', 1.20, 0.22, 0.58, 0.62, 7, 0.48, 0],
-        [1310, 'smooth', 0.48, 0.02, 0.04, 0.12, 1, 0, 0.15],
-        [1580, 'in', -0.82, -0.28, -0.54, -0.32, -5, 0, 0.84],
-        [2180, 'smooth', -0.86, -0.30, -0.56, -0.35, -5, 0, 0.86],
-        [2375, 'in', -0.48, 0.10, -0.34, -0.20, -3, 0, 0.66],
-        [2545, 'snap', 0.32, -0.42, -0.20, -0.08, -1, 0.42, 0.45],
-        [2900, 'smooth', 0.24, -0.05, -0.02, 0.12, 1, 0, 0.12],
-        [3140, 'backOut', 0.68, 0.10, 0.20, 0.36, 4, 0, 0],
-        [PERIOD, 'smooth', ...BASE_FACE],
-    ];
-    const CYCLE_EYE = [
-        [0, null, ...BASE_EYE],
-        [355, 'out', 4.36, 1.45, 0.95, -0.10, 0.96],
-        [680, 'smooth', 4.32, 0.48, 1.08, -0.04, 0.97],
-        [870, 'in', 2.40, 0.32, 0.72, 0, 1.02],
-        [1025, 'snap', 4.54, 0.26, 1.22, -0.08, 0.95],
-        [1295, 'smooth', 4.02, 0.18, 1.06, -0.16, 0.98],
-        [1565, 'in', 1.48, 0.08, 0.56, -0.34, 1.03],
-        [2165, 'smooth', 1.42, 0.05, 0.52, -0.36, 1.03],
-        [2365, 'in', 2.15, 0.35, 0.66, -0.18, 1.01],
-        [2535, 'snap', 3.40, -1.28, 0.98, -0.22, 0.97],
-        [2885, 'in', 0.65, -0.25, 0.48, 0, 1.03],
-        [3125, 'backOut', 4.32, 0.78, 0.84, -0.06, 0.97],
-        [PERIOD, 'smooth', ...BASE_EYE],
-    ];
+    // Loop clock p in [0..3400ms]:
+    //   0..700:     the stub glides in from the right, as in the unroll
+    //   700..1620:  Nook coils and flicks; the stub strains taller, wobbles and flops
+    //   1620..2440: a deflated wry frown, ear droop and sweat drop
+    //   2440..3400: a head flick shoos the dud off left -> blink -> seam
+    const CYCLE = articles.splines({
+        bodyY: [
+            [0, 'hold', ...SEAM_Y],
+            [340, null, -1.90, -0.100],
+            [690, null, -2.06, -0.118],
+            [880, 'launch', -2.50, -0.165],
+            [1010, null, -1.56, -0.072],
+            [1290, null, -1.98, -0.108],
+            [1580, null, -2.44, -0.155],
+            [2170, null, -2.46, -0.158],
+            [2360, null, -2.24, -0.135],
+            [2530, null, -1.74, -0.084],
+            [2880, null, -2.12, -0.122],
+            [3120, null, -1.96, -0.106],
+            [PERIOD, 'hold', ...SEAM_Y],
+        ],
+        bodyX: [
+            [0, 'hold', ...SEAM_X],
+            [360, null, -0.12, 0.36, 1.8],
+            [700, null, -0.45, -0.10, -0.5],
+            [890, null, -0.52, -0.42, -2.4],
+            [1030, null, -0.36, 0.58, 3.0],
+            [1300, null, -0.48, 0.08, 0.4],
+            [1590, null, -0.58, -0.36, -2.6],
+            [2180, null, -0.60, -0.38, -2.8],
+            [2370, null, -0.22, 0.58, 3.0],
+            [2545, null, -0.95, -1.00, -5.4],
+            [2890, null, -0.62, -0.28, -1.5],
+            [3130, null, -0.50, -0.10, -0.5],
+            [PERIOD, 'hold', ...SEAM_X],
+        ],
+        face: [
+            [0, 'hold', ...SEAM_FACE],
+            [380, null, 0.88, 0.28, 0.30, 0.38, 4, 0, 0],
+            [715, null, 0.74, 0.14, 0.22, 0.42, 5, 0, 0],
+            [905, null, 0.16, -0.18, -0.24, 0.30, 3, 0, 0],
+            [1040, null, 1.20, 0.22, 0.58, 0.62, 7, 0.48, 0],
+            [1320, null, 0.48, 0.02, 0.04, 0.12, 1, 0, 0.15],
+            [1600, null, -0.82, -0.28, -0.54, -0.32, -5, 0, 0.84],
+            [2190, null, -0.86, -0.30, -0.56, -0.35, -5, 0, 0.86],
+            [2385, null, -0.48, 0.10, -0.34, -0.20, -3, 0, 0.66],
+            [2565, null, 0.32, -0.42, -0.20, -0.08, -1, 0.42, 0.45],
+            [2910, null, 0.24, -0.05, -0.02, 0.12, 1, 0, 0.12],
+            [3150, null, 0.68, 0.10, 0.20, 0.36, 4, 0, 0],
+            [PERIOD, 'hold', ...SEAM_FACE],
+        ],
+        eye: [
+            [0, 'hold', ...SEAM_EYE],
+            [330, null, 4.36, 1.50, 0.95, -0.10, 0.96],
+            [560, null, 4.34, 0.80, 1.05, -0.06, 0.97],
+            [700, null, 4.32, 0.48, 1.10, -0.04, 0.97],
+            [870, null, 2.40, 0.32, 0.72, 0, 1.02],
+            [1020, null, 4.54, 0.26, 1.22, -0.08, 0.95],
+            [1300, null, 4.02, 0.18, 1.06, -0.16, 0.98],
+            [1580, null, 1.48, 0.08, 0.56, -0.34, 1.03],
+            [2160, null, 1.42, 0.05, 0.52, -0.36, 1.03],
+            [2360, null, 2.15, 0.35, 0.66, -0.18, 1.01],
+            [2530, null, 3.40, -1.28, 0.98, -0.22, 0.97],
+            [2730, null, 3.10, -1.45, 0.90, -0.15, 0.98],
+            [2885, null, 0.65, -0.25, 0.48, 0, 1.03],
+            [3125, null, 4.32, 0.78, 0.84, -0.06, 0.97],
+            [PERIOD, 'hold', ...SEAM_EYE],
+        ],
+    });
+    const END = articles.ending(LOOP_END, DURATION, { calm: true });
 
-    const OUTRO_BODY = [
-        [LOOP_END, null, ...BASE_BODY],
-        [LOOP_END + 320, 'backOut', 0.26, 0, 0.034, -0.10, -0.6],
-        [LOOP_END + 600, 'smooth', 0.12, 0, 0.014, -0.04, -0.2],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_FACE = [
-        [LOOP_END, null, ...BASE_FACE],
-        [LOOP_END + 340, 'backOut', 0.86, 0.04, 0.28, 1.08, 11, 0, 0],
-        [LOOP_END + 610, 'smooth', 0.50, 0.02, 0.14, 0.68, 7, 0, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0, 0],
-    ];
-    const OUTRO_EYE = [
-        [LOOP_END, null, ...BASE_EYE],
-        [LOOP_END + 330, 'backOut', -0.95, 0.04, 2.22, -0.04, 0.96],
-        [LOOP_END + 610, 'smooth', 2.45, 0.02, 0.85, -0.02, 0.98],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
-    ];
-
-    const TRACKS = articles.poseTracks(
-        { body: CYCLE_BODY, face: CYCLE_FACE, eye: CYCLE_EYE },
-        { body: OUTRO_BODY, face: OUTRO_FACE, eye: OUTRO_EYE },
-    );
+    // The stub: [cx, cy, angle, scaleX, scaleY]. After the shared glide and coil it strains taller,
+    // wobbles, flops lopsided and lies there, sagging a little, until the head flick sends it off
+    // past the left edge of the Jobs panel's clip.
+    const STUB_PATH = rig.splineTrack([
+        ...articles.STUB_GLIDE,
+        [1060, null, 19.4, 4.05, 4, 0.86, 1.22],
+        [1160, null, 19.5, 4.15, 6, 0.88, 1.20],
+        [1280, null, 20.1, 4.55, 14, 0.95, 1.05],
+        [1390, null, 18.9, 5.05, -12, 1.05, 0.88],
+        [1490, null, 19.7, 5.45, 2, 1.12, 0.78],
+        [1620, 'hold', 19.4, 5.75, -14, 1.16, 0.72],
+        [2440, 'hold', 19.4, 5.80, -14.5, 1.17, 0.71],
+        [2570, null, 13.2, 3.95, -36, 1.06, 0.86],
+        [2800, 'hold', -10.5, 4.6, -100, 0.96, 0.96],
+    ]);
+    const GONE = 2800;
 
     return {
         id: 'articles-fail',
@@ -104,7 +115,7 @@
         marks: { read: LOOP_START, done: LOOP_END },
         render(elapsed, colors, rig) {
             const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
+            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
 
             let behindItems = '';
             let overlay = '';
@@ -112,69 +123,21 @@
             if (elapsed > LOOP_START && elapsed < LOOP_END) {
                 const p = (elapsed - LOOP_START) % PERIOD;
 
-                // Preview stub kept in underlay + pocketMaskMarkup for clean silhouette separation
-                if (p > 60 && p < 2860) {
-                    let cx = 19.4, cy = 5.05, angle = -2, sx = 1, sy = 1, op = 1;
-                    if (p < 660) {
-                        const u = (p - 60) / 600;
-                        cx = lerp(34.6, 19.4, EASING.out(u));
-                        cy = 5.05 - 0.85 * Math.sin(Math.PI * u);
-                        angle = lerp(12, -2, EASING.out(u));
-                        op = clamp((p - 60) / 95, 0, 1);
-                    } else if (p < 900) {
-                        const u = (p - 660) / 240;
-                        cy = lerp(5.05, 5.75, EASING.in(u));
-                        sx = lerp(1.0, 1.12, u);
-                        sy = lerp(1.0, 0.80, u);
-                        angle = lerp(-2, -6, u);
-                    } else if (p < 1160) {
-                        const u = (p - 900) / 260;
-                        cy = lerp(5.75, 4.10, EASING.out(u));
-                        sx = lerp(1.12, 0.86, EASING.out(u));
-                        sy = lerp(0.80, 1.24, EASING.out(u));
-                        angle = lerp(-6, 5, u);
-                    } else if (p < 1620) {
-                        const u = (p - 1160) / 460;
-                        const wobble = Math.sin(u * Math.PI * 3.5) * (1 - u);
-                        cx = 19.4 + 0.85 * wobble;
-                        cy = lerp(4.10, 5.75, EASING.smooth(u));
-                        sx = lerp(0.86, 1.16, EASING.out(u));
-                        sy = lerp(1.24, 0.72, EASING.out(u));
-                        angle = 18 * wobble - 14 * EASING.smooth(u);
-                    } else if (p < 2450) {
-                        cx = 19.4;
-                        cy = 5.75;
-                        sx = 1.16;
-                        sy = 0.72;
-                        angle = -14;
-                    } else {
-                        const u = (p - 2450) / 410;
-                        cx = lerp(19.4, -5.0, EASING.in(u));
-                        cy = 5.75 - 1.45 * Math.sin(Math.PI * u) + 0.9 * u;
-                        sx = lerp(1.16, 0.96, u);
-                        sy = lerp(0.72, 0.96, u);
-                        angle = lerp(-14, -76, EASING.in(u));
-                        op = clamp((2860 - p) / 90, 0, 1);
-                    }
-                    behindItems += rig.xdsIcon('post', {
-                        cx, cy, size: 6.3, scaleX: sx, scaleY: sy, angle,
-                        color: colors.text, halo: colors.bg, haloWidth: 1.15, opacity: op,
-                    });
-                }
+                if (p > 0 && p < GONE) behindItems += articles.icon(rig, 'post', colors, STUB_PATH(p), STUB);
 
-                // Subtle comic shoo streaks in clean open right sky behind the fleeing dud stub (2480..2740ms)
-                if (p > 2480 && p < 2750) {
+                // Shoo streaks trailing the dud, in the open sky it has just left.
+                if (p > 2530 && p < 2790) {
                     const streaks = rig.streakLines({
-                        points: [[20.5, 4.3, 1.0], [21.6, 6.4, 0.82]],
+                        points: [[21.0, 4.0, 1.0], [22.0, 6.2, 0.82]],
                         angle: 90,
                         length: 4.4,
                     });
                     overlay += rig.actionLines({
-                        lines: streaks, elapsed: p, start: 2480, end: 2740, colors, opacity: 0.85, stagger: 20,
+                        lines: streaks, elapsed: p, start: 2530, end: 2790, colors, opacity: 0.85, stagger: 20,
                     });
                 }
 
-                // Deflated sweat droplet in clean open upper-right sky during the frown beat (1660..2260ms)
+                // A sweat drop in the open sky upper right during the frown.
                 if (p > 1660 && p < 2260) {
                     const u = (p - 1660) / 600;
                     const op = u < 0.2 ? u / 0.2 : (u > 0.75 ? (1 - u) / 0.25 : 1);

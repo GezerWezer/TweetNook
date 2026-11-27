@@ -4,109 +4,205 @@
     const rig = node ? require('../rig.js') : root.NookRig;
     rig.defineAnim(factory(rig), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig) {
-    // [tMs, easing, hop, shiftX, stretch, lean, tilt]
-    const BODY_TRACK = [
-        [0, null, 0, 0, 0, 0, 0],
-        [130, 'in', -0.85, 0.15, -0.105, -0.3, 1.4],          // Count-in bass crouch
-        [260, 'backOut', 1.05, -1.55, 0.05, 0.75, -9.0],      // Beat 1: Left hip-sway
-        [430, 'in', -0.65, -0.08, -0.095, 0.0, -0.4],         // Off-beat 1 bounce crouch
-        [580, 'backOut', 1.15, 1.55, 0.055, -0.75, 9.0],      // Beat 2: Right hip-sway
-        [750, 'in', -0.7, 0.08, -0.1, 0.0, 0.4],              // Off-beat 2 bounce crouch
-        [900, 'backOut', 1.15, -1.62, 0.055, 0.85, -9.2],     // Beat 3: Left hip-sway (bigger)
-        [1070, 'in', -0.75, -0.08, -0.105, 0.0, -0.4],        // Off-beat 3 bounce crouch
-        [1220, 'backOut', 1.2, 1.62, 0.06, -0.85, 9.2],       // Beat 4: Right hip-sway (climax)
-        [1450, 'in', -0.95, 0.2, -0.13, -0.55, 2.4],          // Finale wind-up coil
-        [1585, 'backOut', 1.35, -0.55, 0.06, 1.2, -6.5],      // SNAP! Disco finale pose
-        [2115, 'smooth', 1.05, -0.48, 0.035, 1.05, -5.8],     // Crisp hang-time pose hold
-        [2275, 'out', -0.3, 0.08, -0.048, -0.15, 0.75],       // Cushioned landing squash
-        [2395, 'smooth', 0.06, -0.02, 0.012, 0.03, -0.15],    // Soft micro-rebound
-        [2500, 'smooth', 0, 0, 0, 0, 0],
-    ];
+    // A count-in crouch, four beats of hip sway (left, right, left, right) with a bounce on every
+    // off-beat and heel kicks on the right-hand beats, a coil, the snap into the finale pose, a
+    // drifting hold, then a fall that lands with weight and settles.
+    //
+    // Every channel is a spline, so the sway swings through the centre at speed and only rests at
+    // its extremes, and each crouch is a rounded dip rather than a bounce off a hard floor. Each
+    // beat's extreme is followed by a key a little short of it, so the pose lands slightly past
+    // where it holds and drifts back. Hop and stretch have their own rows so the landing can hit
+    // the floor at speed while the sway eases out; ear and brow trail the body by about 40ms.
+    const { splineTrack } = rig;
 
-    // Staggered ~40-50ms behind body for whip-and-follow ear & brow overlap: [ear, earShift, brow]
-    const EAR_TRACK = [
-        [0, null, 0, 0, 0],
-        [95, 'out', 0.2, 0.05, 0.05],
-        [165, 'in', -0.7, 0.15, -0.35],
-        [300, 'backOut', 1.25, -0.45, 0.6],
-        [465, 'in', -0.45, -0.05, 0.1],
-        [620, 'backOut', 1.32, 0.5, 0.65],
-        [785, 'in', -0.48, 0.05, 0.1],
-        [940, 'backOut', 1.3, -0.5, 0.72],
-        [1105, 'in', -0.52, -0.05, 0.12],
-        [1260, 'backOut', 1.35, 0.55, 0.78],
-        [1480, 'in', -0.82, 0.2, -0.35],
-        [1615, 'backOut', 1.35, -0.38, 0.95],
-        [2135, 'smooth', 1.2, -0.32, 0.85],
-        [2305, 'out', -0.32, 0.08, -0.08],
-        [2415, 'smooth', 0.12, -0.02, 0.04],
-        [2500, 'smooth', 0, 0, 0],
-    ];
+    // [shiftX, lean, tilt]
+    const SWAY = splineTrack([
+        [0, 'hold', 0, 0, 0],
+        [130, null, 0.15, -0.30, 1.4],           // count-in: a little lean against beat 1
+        [240, null, -1.62, 0.80, -9.4],          // beat 1: left
+        [305, null, -1.50, 0.72, -8.7],
+        [430, null, -0.05, 0.00, -0.3],
+        [560, null, 1.58, -0.80, 8.8],           // beat 2: right
+        [625, null, 1.46, -0.72, 8.2],
+        [750, null, 0.05, 0.00, 0.3],
+        [880, null, -1.70, 0.90, -9.6],          // beat 3: left, bigger
+        [945, null, -1.58, 0.82, -9.0],
+        [1070, null, -0.05, 0.00, -0.3],
+        [1200, null, 1.62, -0.85, 9.0],          // beat 4: right
+        [1265, null, 1.50, -0.78, 8.4],
+        [1450, null, 0.20, -0.55, 2.4],          // coil, swinging through into the snap
+        [1545, null, -0.98, 1.30, -7.2],         // snap past the pose
+        [1610, null, -0.90, 1.22, -6.7],
+        [2070, null, -0.80, 1.08, -6.0],         // a hold that keeps drifting
+        [2200, null, 0.00, -0.02, 0.1],
+        [2280, null, 0.10, -0.16, 0.8],          // the landing's counter-swing
+        [2390, null, -0.02, 0.03, -0.15],
+        [2500, 'hold', 0, 0, 0],
+    ]);
 
-    // Alternating disco footwork & hip-curl pops: [footLift, cheek, smile]
-    const STEP_TRACK = [
-        [0, null, 0, 0, 0],
-        [130, 'in', 0.15, 0.75, -4],
-        [255, 'backOut', 0.05, 2.2, -11],                     // Beat 1: Left foot plants, right hip/cheek pops
-        [430, 'in', 0.35, 0.95, -5],
-        [575, 'backOut', 2.85, 0.55, -6],                     // Beat 2: Left foot kicks high!
-        [750, 'in', 0.2, 1.0, -5.5],
-        [895, 'backOut', 0.05, 2.4, -12],                     // Beat 3: Left foot plants, bigger right cheek pop
-        [1070, 'in', 0.35, 1.05, -6],
-        [1215, 'backOut', 3.05, 0.6, -7],                     // Beat 4: High disco heel-kick!
-        [1450, 'in', 0.0, 0.85, -4],
-        [1585, 'backOut', 2.15, 2.15, -13.5],                 // Finale pose: snappy heel flair + big grin
-        [2115, 'smooth', 1.8, 2.0, -12.5],
-        [2270, 'out', 0.0, 0.32, -2],
-        [2395, 'smooth', 0.0, 0.06, -0.4],
-        [2500, 'smooth', 0, 0, 0],
-    ];
+    // [hop, stretch]: the dips come 110-120ms before each beat and the rise to the beat is
+    // quicker than the fall from it, so the bounce springs.
+    const BOUNCE = splineTrack([
+        [0, 'hold', 0, 0],
+        [130, null, -0.85, -0.105],
+        [230, null, 1.10, 0.050],
+        [305, null, 0.98, 0.040],
+        [430, null, -0.65, -0.095],
+        [550, null, 0.98, 0.034],
+        [625, null, 0.86, 0.026],
+        [750, null, -0.70, -0.100],
+        [870, null, 1.18, 0.050],
+        [945, null, 1.05, 0.040],
+        [1070, null, -0.75, -0.105],
+        [1190, null, 1.00, 0.034],
+        [1265, null, 0.88, 0.026],
+        [1450, null, -0.95, -0.130],             // wind-up coil
+        [1540, null, 1.42, 0.065],               // the snap overshoots...
+        [1610, null, 1.30, 0.052],               // ...and settles into the pose
+        [2070, null, 1.10, 0.040],
+        [2195, 'hit', 0.00, 0.030],              // feet meet the floor at speed
+        [2265, null, -0.34, -0.065],             // squash takes the weight
+        [2370, null, 0.07, 0.012],
+        [2500, 'hold', 0, 0],
+    ]);
 
-    // [rise, gazeX, lift, slant, widthScale]
-    const EYE_TRACK = [
-        [0, null, 4, 0, 0, 0, 1],
-        [130, 'in', 2.25, -0.35, 0.95, 0.1, 1.06],
-        [260, 'out', 2.5, -1.0, 1.32, 0.26, 1.08],
-        [430, 'in', 2.0, 0.0, 1.05, 0.0, 1.1],
-        [580, 'out', 2.5, 1.0, 1.32, -0.26, 1.08],
-        [750, 'in', 1.95, 0.0, 1.08, 0.0, 1.1],
-        [900, 'out', 2.4, -1.05, 1.4, 0.28, 1.09],
-        [1070, 'in', 1.9, 0.0, 1.1, 0.0, 1.11],
-        [1220, 'out', 2.4, 1.05, 1.4, -0.28, 1.09],
-        [1450, 'in', 1.75, 0.0, 0.95, 0.0, 1.12],
-        [1585, 'backOut', 4.75, -0.3, 0.85, 0.22, 1.04],      // Bright proud "Ta-Da!" beaming arch
-        [2120, 'smooth', 4.6, -0.25, 0.75, 0.18, 1.03],
-        [2285, 'out', 3.88, 0.05, 0.08, -0.04, 1.01],
-        [2500, 'smooth', 4, 0, 0, 0, 1],
-    ];
+    // [ear, earShift, brow], about 40ms behind the body. The ear perks less on the right-hand
+    // beats, whose clockwise tilt already raises it toward the top of the tile.
+    const EAR = splineTrack([
+        [0, 'hold', 0, 0, 0],
+        [95, null, 0.20, 0.05, 0.05],
+        [170, null, -0.65, 0.15, -0.30],
+        [285, null, 1.28, -0.45, 0.60],
+        [345, null, 1.18, -0.40, 0.56],
+        [470, null, -0.45, -0.05, 0.10],
+        [600, null, 0.82, 0.45, 0.52],
+        [665, null, 0.76, 0.42, 0.48],
+        [790, null, -0.48, 0.05, 0.10],
+        [925, null, 1.32, -0.50, 0.70],
+        [985, null, 1.22, -0.46, 0.66],
+        [1110, null, -0.52, -0.05, 0.12],
+        [1240, null, 0.84, 0.50, 0.56],
+        [1305, null, 0.78, 0.46, 0.52],
+        [1485, null, -0.80, 0.20, -0.35],
+        [1580, null, 1.42, -0.38, 0.98],
+        [1650, null, 1.32, -0.34, 0.92],
+        [2100, null, 1.16, -0.30, 0.82],
+        [2240, null, -0.36, 0.08, -0.10],        // flops after the feet land
+        [2330, null, 0.14, -0.02, 0.05],
+        [2420, null, -0.03, 0.00, 0.00],
+        [2500, 'hold', 0, 0, 0],
+    ]);
 
-    // Two floating music notes: one above the right shoulder, a smaller one in the top-left
-    // corner that is gone before the finale raises the ear.
+    // [footLift]: planted through the left-hand beats, peels up from each dip into a heel kick on
+    // the right-hand beats, and lands at speed on the next dip.
+    const FOOT = splineTrack([
+        [0, 'hold', 0],
+        [130, null, 0.12],
+        [250, 'hold', 0],
+        [340, 'hold', 0],
+        [430, null, 0.35],
+        [550, null, 2.85],
+        [625, null, 2.60],
+        [750, 'land', 0],
+        [960, 'hold', 0],
+        [1070, null, 0.35],
+        [1190, null, 3.00],
+        [1265, null, 2.75],
+        [1450, 'land', 0],
+        [1545, null, 2.30],                      // heel flair on the snap
+        [1610, null, 2.15],
+        [2070, null, 1.85],
+        [2195, 'land', 0],
+        [2500, 'hold', 0],
+    ]);
+
+    // [cheek, smile], about 25ms behind the body: the grin pops wide on the left-hand beats.
+    const GRIN = splineTrack([
+        [0, 'hold', 0, 0],
+        [150, null, 0.75, -4.0],
+        [270, null, 2.25, -11.2],
+        [330, null, 2.10, -10.6],
+        [455, null, 0.95, -5.2],
+        [585, null, 0.58, -6.2],
+        [650, null, 0.62, -6.0],
+        [775, null, 1.00, -5.5],
+        [905, null, 2.45, -12.2],
+        [970, null, 2.30, -11.6],
+        [1095, null, 1.05, -6.0],
+        [1225, null, 0.62, -7.1],
+        [1290, null, 0.66, -6.9],
+        [1475, null, 0.85, -4.0],
+        [1570, null, 2.20, -13.8],
+        [1635, null, 2.12, -13.4],
+        [2090, null, 1.95, -12.4],
+        [2230, null, 0.40, -2.4],
+        [2295, null, 0.30, -2.0],
+        [2400, null, 0.06, -0.4],
+        [2500, 'hold', 0, 0],
+    ]);
+
+    // [rise, gazeX, lift, slant, widthScale]: a happy squint that follows each sway, a tighter
+    // squint into the coil, a beaming arch for the finale and a blink as the feet land.
+    const EYE = splineTrack([
+        [0, 'hold', 4, 0, 0, 0, 1],
+        [130, null, 2.25, -0.35, 0.95, 0.10, 1.06],
+        [250, null, 2.50, -1.00, 1.32, 0.26, 1.08],
+        [310, null, 2.48, -0.95, 1.31, 0.24, 1.08],
+        [440, null, 2.00, 0.00, 1.05, 0.00, 1.10],
+        [570, null, 2.50, 1.00, 1.32, -0.26, 1.08],
+        [630, null, 2.48, 0.95, 1.31, -0.24, 1.08],
+        [760, null, 1.95, 0.00, 1.08, 0.00, 1.10],
+        [890, null, 2.40, -1.05, 1.40, 0.28, 1.09],
+        [950, null, 2.38, -1.00, 1.39, 0.26, 1.09],
+        [1080, null, 1.90, 0.00, 1.10, 0.00, 1.11],
+        [1210, null, 2.40, 1.05, 1.40, -0.28, 1.09],
+        [1275, null, 2.38, 1.00, 1.39, -0.26, 1.09],
+        [1455, null, 1.70, 0.10, 0.95, 0.00, 1.12],
+        [1555, null, 4.80, -0.30, 0.86, 0.22, 1.04],
+        [1620, null, 4.72, -0.28, 0.84, 0.20, 1.035],
+        [2080, null, 4.60, -0.24, 0.76, 0.18, 1.03],
+        [2215, null, 3.40, 0.00, 0.30, 0.02, 1.02],
+        [2330, null, 4.08, 0.02, 0.05, -0.01, 1.00],
+        [2500, 'hold', 4, 0, 0, 0, 1],
+    ]);
+
+    // A music note pops on each off-beat dip, thrown off the side Nook is about to sway away from:
+    // into the top-right corner before the left-hand beats and the top-left corner before the
+    // right-hand ones, the only sky that stays clear of the ear and brow until the note has
+    // floated off. The notes are drawn in the sky layer, outside the tile's rounded clip, so a
+    // corner never cuts them; Setup shows about 2.3 units above the tile at completion and the
+    // Jobs panel 20, where a note fades once it is well clear of the tile. They rock with the
+    // sway.
     const NOTES = [
-        { start: 290, end: 1250, x0: 25.0, y0: 10.6, x1: 24.6, y1: 5.4, sway: 0.45, a0: -12, a1: 12, size: 6.4 },
-        { start: 610, end: 1450, x0: 4.0, y0: 7.6, x1: 3.8, y1: 4.2, sway: -0.35, a0: 12, a1: -12, size: 5.6 },
+        { start: 130, x: 27.1, y: 2.6, size: 5.0, float: 0.0030 },
+        { start: 430, x: 3.2, y: 2.4, size: 4.6, float: 0.0050 },
+        { start: 750, x: 27.1, y: 2.6, size: 5.0, float: 0.0030 },
+        { start: 1070, x: 3.2, y: 2.2, size: 4.6, float: 0.0045 },
     ];
+    const NOTE_PUFF = 0.6;      // the pop's small upward kick...
+    const NOTE_TAU = 60;        // ...and how quickly it is spent (ms)
+    const NOTE_ACCEL = 0.00003; // the float picks up after the note's first 300ms, so each is
+                                // gone before the next note on its side pops
+    const NOTE_LIFE = 950;
 
-    // Snap rays on the finale pose.
-    const FINALE_LINES = [[6.4, 3.6, 4.6, 2.0], [27.5, 7.2, 29.7, 5.8], [28.8, 16.0, 31.3, 16.5]];
+    // Snap rays on the finale pose, in the open strip right of Nook's wall (Nook leans left).
+    const FINALE_LINES = rig.burstLines({ cx: 25.0, cy: 14.2, r0: 4.2, r1: 5.7, angles: [52, 90, 128] });
 
     function floatingNote(elapsed, spec, colors, rig) {
-        const { start, end, x0, y0, x1, y1, sway, a0, a1, size } = spec;
-        if (elapsed <= start || elapsed >= end) return '';
-        const u = (elapsed - start) / (end - start);
-        const rise = rig.EASING.out(u);
-        const pop = u < 0.16 ? rig.EASING.backOut(u / 0.16) : 1;
-        const fade = u < 0.12 ? u / 0.12 : (u > 0.70 ? 1 - (u - 0.70) / 0.30 : 1);
-        const cx = rig.lerp(x0, x1, rise) + Math.sin(u * Math.PI * 2.2) * sway;
-        const cy = rig.lerp(y0, y1, rise);
-        const angle = rig.lerp(a0, a1, u) + Math.cos(u * Math.PI * 2.2) * 5;
+        const { start, x, y, size, float } = spec;
+        const dt = elapsed - start;
+        if (dt <= 0 || dt >= NOTE_LIFE) return '';
+        const cy = y - NOTE_PUFF * (1 - Math.exp(-dt / NOTE_TAU)) - float * dt - NOTE_ACCEL * Math.max(0, dt - 300) ** 2;
+        const pop = rig.EASING.backOut(rig.clamp(dt / 120, 0, 1));
+        const show = rig.smoothstep(0, 55, dt) * (1 - rig.smoothstep(3, 9, -cy));
+        const [, , tilt] = SWAY(elapsed - 60);
         return rig.xdsIcon('music', {
-            cx,
+            cx: x,
             cy,
-            size: size * Math.max(0.05, pop),
-            angle,
+            size: size * (0.55 + 0.45 * pop),
+            angle: tilt * 1.3,
             color: colors.accent,
-            opacity: rig.clamp(fade * 0.96, 0, 1),
+            opacity: show,
             halo: colors.bg,
         });
     }
@@ -116,18 +212,21 @@
         family: 'Celebrating',
         variant: 'Happy Disco Groove',
         order: 61,
-        description: 'Grooves through a punchy four-beat side-to-side disco dance with wide hip sways, high heel kicks, and two bold floating musical notes before holding a cheeky star finale pose.',
+        description: 'Grooves through a punchy four-beat side-to-side disco dance with wide hip sways, high heel kicks, and music notes popping off on every off-beat before snapping into a cheeky finale pose and landing with a squash.',
         duration: 2500,
         keyTimes: [0, 130, 260, 580, 900, 1220, 1450, 1610, 2500],
         render(elapsed, colors, rig) {
-            const [hop, shiftX, stretch, lean, tilt] = rig.trackAt(BODY_TRACK, elapsed);
-            const [ear, earShift, brow] = rig.trackAt(EAR_TRACK, elapsed);
-            const [footLift, cheek, smile] = rig.trackAt(STEP_TRACK, elapsed);
-            const eye = rig.trackAt(EYE_TRACK, elapsed);
+            const [shiftX, lean, tilt] = SWAY(elapsed);
+            const [hop, stretch] = BOUNCE(elapsed);
+            const [ear, earShift, brow] = EAR(elapsed);
+            const [footLift] = FOOT(elapsed);
+            const [cheek, smile] = GRIN(elapsed);
+            const eye = EYE(elapsed);
 
-            let overlay = rig.actionLines({ lines: FINALE_LINES, elapsed, start: 1570, end: 1950, colors, stagger: 20 });
+            const overlay = rig.actionLines({ lines: FINALE_LINES, elapsed, start: 1545, end: 1925, colors, stagger: 22 });
+            let sky = '';
             for (let i = 0; i < NOTES.length; i++) {
-                overlay += floatingNote(elapsed, NOTES[i], colors, rig);
+                sky += floatingNote(elapsed, NOTES[i], colors, rig);
             }
 
             return rig.composeSvg({
@@ -138,6 +237,7 @@
                     eye,
                 },
                 overlay,
+                sky,
             });
         },
     };

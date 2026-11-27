@@ -10,6 +10,7 @@ const {
     browserContext,
     immediateComponent,
     loadScripts,
+    nookIdleAnims,
     nookScripts,
     withSetupDialog,
     test,
@@ -957,6 +958,55 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     ]);
 });
 
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+// A Setup Nook in a stub DOM, with only the named animations loaded.
+function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop']) {
+    const ctx = browserContext();
+    const listeners = {};
+    const makeSvg = () => ({
+        attributes: {},
+        parentElement: { classList: { toggle() {}, remove() {}, add() {} } },
+        ownerDocument: null,
+        setAttribute(k, v) { this.attributes[k] = v; },
+        removeAttribute(k) { delete this.attributes[k]; },
+        replaceChildren(...children) { this.children = children; },
+    });
+    const svgNode = tag => ({
+        tag,
+        attributes: {},
+        children: [],
+        setAttribute(k, v) { this.attributes[k] = v; },
+        removeAttribute(k) { delete this.attributes[k]; },
+        appendChild(c) { this.children.push(c); return c; },
+        append(...cs) { this.children.push(...cs); },
+        set innerHTML(v) { this._html = v; },
+    });
+    ctx.performance = { now: () => 100 };
+    ctx.getComputedStyle = () => ({ getPropertyValue: name => ({ '--dialog-bg': '#000', '--text-primary': '#fff', '--accent-color': '#1d9bf0' }[name] || '') });
+    ctx.window.matchMedia = query => ({
+        matches: query === '(max-width: 767px)' ? mobileMatches : false,
+        addEventListener(type, fn) { (listeners[query] ||= []).push(fn); },
+    });
+    ctx.document.createElementNS = (_, tag) => svgNode(tag);
+    ctx.document.head.appendChild = node => node.onload();
+    const loaded = loadScripts(
+        ctx,
+        [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-idle.js', 'features/setup-nook.js'],
+        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
+    );
+    Object.assign(ctx.window, {
+        NookRig: loaded.NookRig,
+        NookPlayer: loaded.NookPlayer,
+        NookSvg: loaded.NookSvg,
+        NOOK_ANIMS: loaded.NOOK_ANIMS,
+    });
+    const mainSvg = makeSvg();
+    const desktopSvg = makeSvg();
+    mainSvg.ownerDocument = desktopSvg.ownerDocument = ctx.document;
+    return { ...loaded, ctx, mainSvg, desktopSvg };
+}
+
 test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile setup plays setup-desktop', async () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -970,53 +1020,6 @@ test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile s
     assert.equal(app.setupWelcomeVisible, false);
     assert.equal(app.setupStepsVisible, true);
 
-    const makeNookContext = mobileMatches => {
-        const ctx = browserContext();
-        const listeners = {};
-        const makeSvg = () => ({
-            attributes: {},
-            parentElement: { classList: { toggle() {}, remove() {}, add() {} } },
-            ownerDocument: null,
-            setAttribute(k, v) { this.attributes[k] = v; },
-            removeAttribute(k) { delete this.attributes[k]; },
-            replaceChildren(...children) { this.children = children; },
-        });
-        const svgNode = tag => ({
-            tag,
-            attributes: {},
-            children: [],
-            setAttribute(k, v) { this.attributes[k] = v; },
-            removeAttribute(k) { delete this.attributes[k]; },
-            appendChild(c) { this.children.push(c); return c; },
-            append(...cs) { this.children.push(...cs); },
-            set innerHTML(v) { this._html = v; },
-        });
-        ctx.performance = { now: () => 100 };
-        ctx.getComputedStyle = () => ({ getPropertyValue: name => ({ '--dialog-bg': '#000', '--text-primary': '#fff', '--accent-color': '#1d9bf0' }[name] || '') });
-        ctx.window.matchMedia = query => ({
-            matches: query === '(max-width: 767px)' ? mobileMatches : false,
-            addEventListener(type, fn) { (listeners[query] ||= []).push(fn); },
-        });
-        ctx.document.createElementNS = (_, tag) => svgNode(tag);
-        ctx.document.head.appendChild = node => node.onload();
-        const loaded = loadScripts(
-            ctx,
-            [...nookScripts(['idle-snappy-blink', 'shy-wave-simple', 'setup-desktop']), 'features/nook-loader.js', 'features/setup-nook.js'],
-            '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
-        );
-        Object.assign(ctx.window, {
-            NookRig: loaded.NookRig,
-            NookPlayer: loaded.NookPlayer,
-            NookSvg: loaded.NookSvg,
-            NOOK_ANIMS: loaded.NOOK_ANIMS,
-        });
-        const mainSvg = makeSvg();
-        const desktopSvg = makeSvg();
-        mainSvg.ownerDocument = desktopSvg.ownerDocument = ctx.document;
-        return { ...loaded, mainSvg, desktopSvg };
-    };
-
-    const flush = () => new Promise(resolve => setImmediate(resolve));
 
     const desktopView = makeNookContext(false);
     desktopView.nookSetupMountDesktop(desktopView.desktopSvg, false);
@@ -1031,6 +1034,62 @@ test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile s
     await flush();
     assert.equal(mobileView.nookSetup.describe(), 'setup-desktop (loop)');
     assert.equal(mobileView.desktopSvg.attributes.viewBox, '0 -14 32 46');
+});
+
+test('Nook drops its eye cover when a secret is shown and still bonks at mismatched passwords', async () => {
+    const view = makeNookContext(false, ['setup-privacy-cover', 'error-bonk']);
+    view.nookSetupMount(view.mainSvg, true);
+    await flush();
+    view.nookSetupCue('secret-hidden');
+    assert.equal(view.nookSetup.describe(), 'setup-privacy-cover (loop)');
+    view.nookSetupCue('secret-shown');
+    assert.ok(nookIdleAnims().includes(view.nookSetup.describe()), 'a shown secret plays no animation of its own, only an idle fidget');
+    // Leaving the fields with the password still shown and mismatched waits out the grace, then bonks.
+    const realSetTimeout = view.ctx.setTimeout;
+    let pending = null;
+    view.ctx.setTimeout = (fn, ms) => { if (ms === 1600) { pending = fn; return 1; } return realSetTimeout(fn, ms); };
+    view.nookSetupCue('secret-left', true);
+    assert.ok(pending, 'leaving the secret fields starts the grace timer');
+    pending();
+    assert.equal(view.nookSetup.describe(), 'error-bonk');
+});
+
+test('Nook follows the completion stages without a stamp between them and spirals when one fails', async () => {
+    const stages = (...states) => ['import', 'media', 'sync'].map((key, i) => ({ key, state: states[i] }));
+    const view = makeNookContext(false, ['syncing-conveyor-loop', 'syncing-pages-pile', 'confused-spiral']);
+    view.nookSetupMount(view.mainSvg, true);
+    await flush();
+    const importing = makeNookContext(false, ['importing-unpack']);
+    importing.nookSetupMount(importing.mainSvg, true);
+    await flush();
+    importing.nookSetupCue('stages', stages('active', 'pending', 'pending'));
+    assert.equal(importing.nookSetup.describe(), 'importing-unpack (loop)');
+    view.nookSetupCue('stages', stages('done', 'active', 'pending'));
+    assert.equal(view.nookSetup.describe(), 'syncing-conveyor-loop (loop)');
+    // Media finishing hands straight over to the first sync's page pile.
+    view.nookSetupCue('stages', stages('done', 'done', 'active'));
+    assert.equal(view.nookSetup.describe(), 'syncing-pages-pile (loop)');
+    view.nookSetupCue('stages', stages('done', 'done', 'attention'));
+    assert.equal(view.nookSetup.describe(), 'confused-spiral');
+});
+
+test('Nook celebrates when the last stage finishes and stays out of its loop afterwards', async () => {
+    const stages = (...states) => ['import', 'media', 'sync'].map((key, i) => ({ key, state: states[i] }));
+    const view = makeNookContext(false, ['syncing-pages-pile', 'celebrating-proud']);
+    const frames = [];
+    view.ctx.requestAnimationFrame = fn => frames.push(fn);
+    view.nookSetupMount(view.mainSvg, true);
+    await flush();
+    view.nookSetupCue('stages', stages('done', 'done', 'active'));
+    assert.equal(view.nookSetup.describe(), 'syncing-pages-pile (loop)');
+    view.nookSetupCue('stages', stages('done', 'done', 'done'));
+    assert.equal(view.nookSetup.describe(), 'celebrating-proud');
+    // Run frames past the celebration's end, which is where Nook picks what plays next.
+    for (const t of [20000, 20100, 20200]) {
+        view.ctx.performance.now = () => t;
+        frames.splice(0).forEach(fn => fn(t));
+    }
+    assert.notEqual(view.nookSetup.describe(), 'syncing-pages-pile (loop)');
 });
 
 run();

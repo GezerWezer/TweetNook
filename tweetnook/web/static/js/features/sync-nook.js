@@ -12,7 +12,7 @@
  */
 
 const NOOK_SYNC_ANIMS = [
-    'idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'shy-wave-simple',
+    ...NOOK_IDLE_ANIMS, 'shy-wave-simple',
     'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'searching-detective', 'searching-detective-trail',
     'searching-detective-closeup',
     'syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook',
@@ -25,7 +25,6 @@ const NOOK_SYNC_ANIMS = [
     'celebrating-groove', 'celebrating-proud', 'syncing-stamped', 'confused-question', 'sad-lonely',
     'setup-auth-rejected', 'setup-connect-offline', 'error-bonk', 'error-flatline',
 ];
-const NOOK_SYNC_IDLE = ['idle-snappy-blink', 'idle-head-cock', 'idle-curious-scout', 'idle-happy-giggle', 'idle-snappy-blink'];
 // The loop for each kind of step. Keys match the pipeline's step keys; a prefix ends in ':'.
 const NOOK_SYNC_STEP_LOOP = {
     'archive-auth': 'setup-connect-test', 'preflight:': 'setup-connect-test',
@@ -211,7 +210,6 @@ const nookSync = (() => {
     let running = false;
     let wanted = false;
     let rafId = 0;
-    let idleTimer = 0;
     let reducedTimer = 0;
     let sulkTimer = 0;
     let colors = null;
@@ -246,6 +244,12 @@ const nookSync = (() => {
     let pileDrain = null;
     let pileSeen = { run: null, piled: 0 };
     const now = () => performance.now();
+    // A fidget waits for the stage to be free and is a reaction that anything may cut short.
+    const idle = nookIdleLoop((id, { from = 'start', blend } = {}) => {
+        if (!player || state.ambient || state.reacting) return false;
+        react(id, { from, blend });
+        state.fidget = true;
+    }, { now });
 
     function readColors() {
         const style = getComputedStyle(svgEl || document.documentElement);
@@ -341,12 +345,12 @@ const nookSync = (() => {
         running = false;
         cancelAnimationFrame(rafId);
         rafId = 0;
-        clearTimeout(idleTimer);
+        idle.cancel();
         clearTimeout(reducedTimer);
     }
 
     function play(id, opts) {
-        clearTimeout(idleTimer);
+        idle.cancel();
         player.play(id, opts);
         wake();
     }
@@ -560,7 +564,7 @@ const nookSync = (() => {
         leaveFamily();
         state.reacting = true;
         state.fidget = false;
-        clearTimeout(idleTimer);
+        idle.cancel();
         if (reducedMotion?.matches) {
             clearPile();
             state.reacting = false;
@@ -572,21 +576,10 @@ const nookSync = (() => {
         wake();
     }
 
-    // Fidgets come at uneven gaps: usually a few seconds, now and then a longer still spell.
-    function scheduleIdle(min = 2600, spread = 2600) {
-        clearTimeout(idleTimer);
-        const pauseMs = Math.random() < 0.25 ? 2 + Math.random() * 2 : 1;
-        idleTimer = setTimeout(() => {
-            if (!running || state.ambient || state.reacting) return;
-            react(NOOK_SYNC_IDLE[Math.floor(Math.random() * NOOK_SYNC_IDLE.length)], { from: 'start' });
-            state.fidget = true;
-        }, (min + Math.random() * spread) * pauseMs);
-    }
-
     function resume() {
         // One-shots end at rest, so a loop restarts from its own lead-in.
         if (state.ambient) startLoop(state.ambient, { blend: 200 });
-        else scheduleIdle(2000, 2600);
+        else idle.schedule();
     }
 
     function react(id, { from = 'match', blend, after } = {}) {
@@ -610,9 +603,9 @@ const nookSync = (() => {
         state.reacting = false;
         if (!id) {
             leaveFamily();
-            // The blink's opening is a rest pose, so this eases whatever is on screen to neutral.
-            play('idle-snappy-blink', { now: now(), from: 'match', blend: 240 });
-            scheduleIdle();
+            // Every idle opens on the rest pose, so the first fidget also eases whatever is on
+            // screen to neutral.
+            idle.start({ from: 'match', blend: 240 });
             return;
         }
         startLoop(id, { from, blend, seen });
@@ -627,7 +620,7 @@ const nookSync = (() => {
         if (!top?.loop) { after ? after() : resume(); return; }
         if (top.id === NOOK_SYNC_PILE && pileBusy()) { drainPile(() => finish(after, release)); return; }
         state.reacting = true;
-        clearTimeout(idleTimer);
+        idle.cancel();
         const onEnd = () => { state.reacting = false; after ? after() : resume(); };
         // The pile has nothing to finish once it is empty, so it goes straight to its ending.
         if (top.id === NOOK_SYNC_PILE) play(NOOK_SYNC_PILE, { now: now(), from: 'done', blend: 160, onEnd });
@@ -730,7 +723,7 @@ const nookSync = (() => {
             state.ambient = null;
             if (mood.outcome === 'never') react('shy-wave-simple', { from: 'start' });
             else if (['auth', 'offline', 'ratelimit', 'failed', 'interrupted'].includes(mood.outcome)) react('sad-lonely', { from: 'start' });
-            else react('idle-snappy-blink', { from: 'start' });
+            else idle.start();
             return;
         }
         if (state.ambient) finish();
@@ -772,7 +765,7 @@ const nookSync = (() => {
             const mood = pendingMood || state.mood;
             pendingMood = null;
             if (mood) follow(mood, { opened: mood.phase === 'idle' });
-            else scheduleIdle();
+            else idle.schedule();
             wake();
         },
 
