@@ -74,6 +74,7 @@ function aboutMethods() {
         aboutSummary: null,
         aboutCollage: '',
         aboutCollageReady: false,
+        aboutCollageEmpty: false,
         aboutPanSeconds: 120,
         aboutTopUpQueued: false,
 
@@ -101,12 +102,17 @@ function aboutMethods() {
         },
 
         // The banner: random saved tweets of any kind, rendered as feed cards and laid out as
-        // tiles on the plane the camera moves over.
+        // tiles on the plane the camera moves over. With no tweets to show (an empty archive,
+        // or an install that has none yet and refuses the request), it's a plain accent banner.
         async fetchAboutCollage() {
             const seed = Math.floor(Math.random() * 2147483648);
+            this.aboutCollageEmpty = false;
             try {
                 const response = await fetch(`/api/tweets?collection=all&sort=random&random_seed=${seed}&limit=${ABOUT_TWEETS}`);
-                if (!response.ok) return;
+                if (!response.ok) {
+                    this.aboutCollageEmpty = true;
+                    return;
+                }
                 const tweets = (await response.json()).tweets || [];
                 const cards = tweets.map(tweet => {
                     try {
@@ -115,9 +121,14 @@ function aboutMethods() {
                         return '';
                     }
                 }).filter(Boolean);
-                if (!cards.length) return;
+                if (!cards.length) {
+                    this.aboutCollageEmpty = true;
+                    return;
+                }
                 this.aboutCollage = `<div class="nook-about-strip">${nookAboutStrip(cards)}</div>`;
-            } catch (_) { /* The plain cover stays. */ }
+            } catch (_) {
+                this.aboutCollageEmpty = true;
+            }
         },
 
         // Called by the track once it renders the collage (Settings mounts lazily, so the

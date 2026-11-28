@@ -146,6 +146,90 @@
  "celebrating-proud|open": {
   "all": "4717d2719cbb"
  },
+ "clicked-spill-bonk|light": {
+  "all": "e752f0304011"
+ },
+ "clicked-spill-bonk|dim": {
+  "all": "232e77aef30c"
+ },
+ "clicked-spill-bonk|remaining1": {
+  "all": "d39bac1c8196"
+ },
+ "clicked-spill-bonk|remaining5": {
+  "all": "d39bac1c8196"
+ },
+ "clicked-spill-bonk|transparent": {
+  "all": "d39bac1c8196"
+ },
+ "clicked-spill-bonk|icon": {
+  "all": "d39bac1c8196"
+ },
+ "clicked-spill-bonk|open": {
+  "all": "d39bac1c8196"
+ },
+ "clicked-spill-juggle|light": {
+  "all": "b91ed0d5aea0"
+ },
+ "clicked-spill-juggle|dim": {
+  "all": "66bcdaaf4e36"
+ },
+ "clicked-spill-juggle|remaining1": {
+  "all": "3447149310e6"
+ },
+ "clicked-spill-juggle|remaining5": {
+  "all": "3447149310e6"
+ },
+ "clicked-spill-juggle|transparent": {
+  "all": "3447149310e6"
+ },
+ "clicked-spill-juggle|icon": {
+  "all": "3447149310e6"
+ },
+ "clicked-spill-juggle|open": {
+  "all": "3447149310e6"
+ },
+ "clicked-spill-vacuum|light": {
+  "all": "bbbb96c59229"
+ },
+ "clicked-spill-vacuum|dim": {
+  "all": "968ce1bc62f0"
+ },
+ "clicked-spill-vacuum|remaining1": {
+  "all": "ae79d8e9f0b9"
+ },
+ "clicked-spill-vacuum|remaining5": {
+  "all": "ae79d8e9f0b9"
+ },
+ "clicked-spill-vacuum|transparent": {
+  "all": "ae79d8e9f0b9"
+ },
+ "clicked-spill-vacuum|icon": {
+  "all": "ae79d8e9f0b9"
+ },
+ "clicked-spill-vacuum|open": {
+  "all": "ae79d8e9f0b9"
+ },
+ "clicked-spill|light": {
+  "all": "0a3c539181cd"
+ },
+ "clicked-spill|dim": {
+  "all": "e8ebf309a188"
+ },
+ "clicked-spill|remaining1": {
+  "all": "957546de5bcf"
+ },
+ "clicked-spill|remaining5": {
+  "all": "957546de5bcf"
+ },
+ "clicked-spill|transparent": {
+  "all": "957546de5bcf"
+ },
+ "clicked-spill|icon": {
+  "all": "957546de5bcf"
+ },
+ "clicked-spill|open": {
+  "all": "957546de5bcf"
+ },
  "confused-question|light": {
   "all": "92de53f3984c"
  },

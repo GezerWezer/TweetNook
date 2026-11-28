@@ -1,11 +1,11 @@
 'use strict';
 
-// Loads Nook's animation scripts on demand for the features that show Nook (Setup and the
-// sync panel): the bundle while it's current (the page's nook-bundle meta), else the engine,
+// Loads Nook's animation scripts on demand for the features that show Nook (Setup, the sync
+// panel and About): the bundle while it's current (the page's nook-bundle meta), else the engine,
 // every family file and the requested modules. Each script loads once.
 const NOOK_ENGINE = ['rig', 'player', 'svg'];
 // Modules read their family file from NookFamilies as they run, so every family loads first.
-const NOOK_FAMILIES = ['articles', 'conveyor', 'detective', 'importing', 'threads', 'unfurls'];
+const NOOK_FAMILIES = ['articles', 'conveyor', 'detective', 'importing', 'spill', 'threads', 'unfurls'];
 const nookScriptLoads = new Map();
 
 function nookLoadScript(src) {

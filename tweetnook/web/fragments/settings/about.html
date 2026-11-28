@@ -1,11 +1,11 @@
                     <!-- About, laid out like an X profile header: cover, avatar, name, metadata line, counts. -->
                     <div class="nook-setting-body nook-about" x-show="settingsTab === 'about'">
                         <!-- A camera moving over an endless plane of saved tweets; decorative, so inert and hidden from assistive tech. -->
-                        <div class="nook-about-cover" :class="aboutCollageReady && 'is-ready'" aria-hidden="true" inert @load.capture="aboutCoverImage($event)" @error.capture="aboutCoverImage($event)" @loadedmetadata.capture="aboutCoverImage($event)"><div class="nook-about-rig" x-show="aboutCollage"><div class="nook-about-track" x-ref="aboutTrack" :style="aboutTrackStyle()" x-html="aboutCollage" x-effect="aboutCollage && $nextTick(() => aboutWhenLaidOut($el))"></div></div><div class="nook-about-edge"><i></i><i></i><i></i><i></i></div></div>
+                        <div class="nook-about-cover" :class="{ 'is-ready': aboutCollageReady, 'is-empty': aboutCollageEmpty }" aria-hidden="true" inert @load.capture="aboutCoverImage($event)" @error.capture="aboutCoverImage($event)" @loadedmetadata.capture="aboutCoverImage($event)"><div class="nook-about-rig" x-show="aboutCollage"><div class="nook-about-track" x-ref="aboutTrack" :style="aboutTrackStyle()" x-html="aboutCollage" x-effect="aboutCollage && $nextTick(() => aboutWhenLaidOut($el))"></div></div><div class="nook-about-edge"><i></i><i></i><i></i><i></i></div></div>
                         <div class="nook-about-identity">
                             <div class="nook-about-avatar-row">
-                                <!-- The tab icon's mark, its tile and bookmark colors swapped so it stands out from the page. -->
-                                <svg class="nook-about-avatar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="TweetNook"><rect width="32" height="32" class="nook-about-avatar-tile" /><path d="M8 8v12a4 4 0 0 0 4 4h12" fill="none" class="nook-about-avatar-shelf" stroke-width="4" stroke-linecap="round" /><path d="M14 7.5A1.5 1.5 0 0 1 15.5 6h7A1.5 1.5 0 0 1 24 7.5V18l-5-3-5 3z" class="nook-about-avatar-bookmark" /></svg>
+                                <!-- Nook, the tab icon come to life. It fidgets while About is open, and a click spills its sheets (about-nook.js). -->
+                                <svg class="nook-about-avatar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="TweetNook" x-init="nookAboutMount($el)" x-effect="nookAboutActive(showSettingsModal && settingsTab === 'about')" @click="nookAboutPoke()"></svg>
                                 <a class="nook-button is-primary nook-about-star" href="https://github.com/gezerwezer/tweetnook" target="_blank" rel="noopener noreferrer">Star on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
                             </div>
                             <h3>TweetNook</h3>

@@ -853,6 +853,7 @@ test('About loads the version once and reports a failed request', async () => {
     assert.equal(about.aboutCollage.split('<div class="nook-about-strip">').length - 1, 1);
     assert.equal(about.aboutCollage.split('<div class="nook-about-column"').length - 1, 1);
     assert.deepEqual([...about.aboutCollage.matchAll(/\[(\w)\]/g)].map(match => match[1]), ['a', 'b', 'c']);
+    assert.equal(about.aboutCollageEmpty, false);
 
     // Cards are dealt round-robin into ceil(n / 3) columns. Column widths come from random():
     // 3 + floor(r * 3) units of 92px plus 8px gaps, scaled from the 560px card.
@@ -885,11 +886,19 @@ test('About loads the version once and reports a failed request', async () => {
         assert.deepEqual(copy.children[0].children.map(child => child.name), ['one', 'two', 'one']);
     }
 
-    // No archive (Setup unfinished) leaves the plain cover.
+    // No archive (Setup unfinished) or an archive without tweets makes the cover an accent banner.
     reply = { ok: false, status: 409, json: async () => ({}) };
     about.aboutCollage = '';
     await about.fetchAboutCollage();
     assert.equal(about.aboutCollage, '');
+    assert.equal(about.aboutCollageEmpty, true);
+    reply = { ok: true, json: async () => ({ tweets: [] }) };
+    about.aboutCollageEmpty = false;
+    await about.fetchAboutCollage();
+    assert.equal(about.aboutCollage, '');
+    assert.equal(about.aboutCollageEmpty, true);
+    assert.match(html, /'is-empty': aboutCollageEmpty/);
+    assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'tweetnook', 'web', 'static', 'css', 'settings.css'), 'utf8'), /\.nook-about-cover\.is-empty \{ background:var\(--accent-color\); \}/);
 
     // The month and year are read in UTC, so a late-evening timestamp keeps its UTC month.
     assert.equal(nookAboutSince('2026-03-05T12:00:00+00:00'), 'March 2026');

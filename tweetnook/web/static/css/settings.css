@@ -469,6 +469,10 @@
    stack of feed cards drawn at feed width and zoomed down to the column (zoom, unlike a
    transform, shrinks the layout box too, so a tile is exactly as tall as its card). */
 .nook-about-cover { perspective:800px; }
+/* An archive with no tweets to show has no plane, so the cover is a plain accent banner, with
+   none of the blurred edge that softens the cards, which would only fuzz a flat colour. */
+.nook-about-cover.is-empty { background:var(--accent-color); }
+.nook-about-cover.is-empty .nook-about-edge { display:none; }
 /* The plane fades in once its columns are filled, rather than flashing in card by card. */
 .nook-about-rig { position:absolute; left:50%; top:50%; width:0; height:0; transform-style:preserve-3d; opacity:0; transition:opacity 700ms ease;
   transform:translateZ(-160px) rotateX(24deg) rotateY(-14deg) rotateZ(-16deg); }
@@ -509,11 +513,7 @@
 @media (prefers-reduced-motion: reduce) { .nook-about-track { animation:none; transform:translate(-25%, -50%); } }
 .nook-about-identity { padding-bottom:16px; border-bottom:1px solid var(--border-color); }
 .nook-about-avatar-row { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.nook-about-avatar { position:relative; z-index:1; width:min(25%, 112px); min-width:72px; height:auto; aspect-ratio:1; margin-top:max(-56px, -12.5%); border:4px solid var(--dialog-bg); border-radius:16px; background:var(--text-primary); }
-/* Inverted against the page (dark tile in light themes, light in dark) so the mark stands out. */
-.nook-about-avatar-tile { fill:var(--text-primary); }
-.nook-about-avatar-shelf { stroke:var(--accent-color); }
-.nook-about-avatar-bookmark { fill:var(--bg-primary); }
+.nook-about-avatar { position:relative; z-index:1; width:min(25%, 112px); min-width:72px; height:auto; aspect-ratio:1; margin-top:max(-56px, -12.5%); border:4px solid var(--dialog-bg); border-radius:16px; background:var(--bg-primary); cursor:pointer; }
 .nook-about-star { margin-top:12px; text-decoration:none; }
 .nook-about-identity h3 { margin:4px 0 12px; color:var(--heading-color); font-size:20px; line-height:24px; font-weight:800; }
 .nook-about-status { margin:0 0 12px; color:var(--destructive-color); font-size:13px; line-height:16px; }
