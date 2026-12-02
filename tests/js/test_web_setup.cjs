@@ -961,8 +961,9 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 // A Setup Nook in a stub DOM, with only the named animations loaded.
-function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop']) {
+function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop'], { reduced = false, motion = null } = {}) {
     const ctx = browserContext();
+    if (motion) ctx.localStorage.setItem('tvx-nook-motion', motion);
     const listeners = {};
     const makeSvg = () => ({
         attributes: {},
@@ -985,14 +986,14 @@ function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop
     ctx.performance = { now: () => 100 };
     ctx.getComputedStyle = () => ({ getPropertyValue: name => ({ '--dialog-bg': '#000', '--text-primary': '#fff', '--accent-color': '#1d9bf0' }[name] || '') });
     ctx.window.matchMedia = query => ({
-        matches: query === '(max-width: 767px)' ? mobileMatches : false,
+        matches: query === '(max-width: 767px)' ? mobileMatches : query === '(prefers-reduced-motion: reduce)' && reduced,
         addEventListener(type, fn) { (listeners[query] ||= []).push(fn); },
     });
     ctx.document.createElementNS = (_, tag) => svgNode(tag);
     ctx.document.head.appendChild = node => node.onload();
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-idle.js', 'features/setup-nook.js'],
+        [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
     );
     Object.assign(ctx.window, {
@@ -1034,6 +1035,35 @@ test('welcome dismissal flips setupStepsVisible for step 1 entrance and mobile s
     await flush();
     assert.equal(mobileView.nookSetup.describe(), 'setup-desktop (loop)');
     assert.equal(mobileView.desktopSvg.attributes.viewBox, '0 -14 32 46');
+});
+
+test('the welcome page runs into the first step only while Nook animates', async () => {
+    // A dock whose animations never finish, so the run starts and then holds.
+    const stage = view => {
+        const shell = { getBoundingClientRect: () => ({ left: 0, right: 600, top: 0, width: 600, height: 400 }) };
+        Object.assign(view.mainSvg.parentElement, {
+            animate: () => ({ finished: new Promise(() => {}), cancel() {} }),
+            getBoundingClientRect: () => ({ left: 260, right: 340, top: 100, width: 80, height: 80 }),
+            closest: () => shell,
+        });
+    };
+    const leave = async options => {
+        const view = makeNookContext(false, ['shy-wave-simple', 'setup-title-run'], options);
+        view.nookSetupMount(view.mainSvg, true);
+        await flush();
+        stage(view);
+        let opened = false;
+        view.nookSetup.leaveWelcome(() => { opened = true; });
+        const playing = view.nookSetup.describe();
+        // Closing Setup stops a still Nook's blinks, which would otherwise outlive the test.
+        view.nookSetup.setActive(false);
+        return { opened, playing };
+    };
+
+    assert.deepEqual(await leave({}), { opened: false, playing: 'setup-title-run (loop)' });
+    assert.equal((await leave({ reduced: true })).opened, true, 'reduced motion skips the run');
+    assert.equal((await leave({ motion: 'still' })).opened, true, 'a Nook chosen still skips the run');
+    assert.deepEqual(await leave({ reduced: true, motion: 'animate' }), { opened: false, playing: 'setup-title-run (loop)' }, 'animating overrides reduced motion');
 });
 
 test('Nook drops its eye cover when a secret is shown and still bonks at mismatched passwords', async () => {

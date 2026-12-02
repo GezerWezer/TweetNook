@@ -119,4 +119,12 @@
                             <h3>Playback</h3>
                             <div class="nook-choice-row nook-autoplay-row"><span><strong>Autoplay videos</strong><span>Play videos muted as they scroll into view.</span></span><button type="button" role="switch" aria-label="Autoplay videos" :aria-checked="videoPlayback === 'autoplay'" @click="setVideoPlayback(videoPlayback === 'autoplay' ? 'paused' : 'autoplay')" class="nook-switch-button"><span class="nook-switch"></span></button></div>
                         </section>
+                        <section class="nook-setting-section">
+                            <h3>Nook animations</h3>
+                            <div role="radiogroup" aria-label="Nook animations">
+                                <button type="button" role="radio" class="nook-choice-row" aria-label="Match device" :aria-checked="nookMotionMode === 'system'" @click="setNookMotion('system')"><span><strong>Match device</strong><span>Keep Nook still when your device is set to reduce motion.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
+                                <button type="button" role="radio" class="nook-choice-row" aria-label="Always animate" :aria-checked="nookMotionMode === 'animate'" @click="setNookMotion('animate')"><span><strong>Always animate</strong><span>Nook reacts to what you do and what jobs are running.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
+                                <button type="button" role="radio" class="nook-choice-row" aria-label="Keep still" :aria-checked="nookMotionMode === 'still'" @click="setNookMotion('still')"><span><strong>Keep still</strong><span>Nook rests and only blinks now and then.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
+                            </div>
+                        </section>
                     </div>

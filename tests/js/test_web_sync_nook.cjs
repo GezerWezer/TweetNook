@@ -86,7 +86,7 @@ test('setRate changes speed from the current pose, and a chooser can set the nex
 });
 
 test('family loops speed up or slow down only within their pace range', () => {
-    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-motion.js', 'features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
     // A 3760ms loop meeting an item due in 3200ms plays at 3760 / 3200.
     assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 3200, wait: false }), 3760 / 3200);
     assert.equal(nookSyncPace({ seamIn: 3760, ready: false, due: 4500, wait: false }), 3760 / 4500);
@@ -111,7 +111,7 @@ test('family loops speed up or slow down only within their pace range', () => {
 });
 
 test('a wait loop aims the seam nearest normal speed at just after the next item', () => {
-    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
+    const { nookSyncPace } = loadScripts(browserContext(), ['features/nook-motion.js', 'features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncPace })');
     const wait = (seamIn, due) => nookSyncPace({ seamIn, ready: false, due, wait: true, cycle: 2400 });
     // Due in 2000ms, so the seam should come at 2300ms: this seam, 2400ms away, plays a little fast.
     assert.equal(wait(2400, 2000), 2400 / 2300);
@@ -151,7 +151,7 @@ async function pacedNook({ starting = false, opening = null } = {}) {
     ctx.document.head.appendChild = script => script.onload();
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],
+        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSync })',
     );
     Object.assign(ctx.window, { NookRig: loaded.NookRig, NookPlayer: loaded.NookPlayer, NookSvg: loaded.NookSvg, NOOK_ANIMS: loaded.NOOK_ANIMS });
@@ -424,7 +424,7 @@ test('the step after the collections waits for the pile to empty, sooner once it
 });
 
 test('the Jobs panel mood reads the active step, its cooldown and its live failure count', () => {
-    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
+    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/nook-motion.js', 'features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
     const app = {
         activity: {
             run_id: 'r1',

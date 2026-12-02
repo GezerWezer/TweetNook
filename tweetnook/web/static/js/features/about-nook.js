@@ -3,7 +3,8 @@
 /**
  * Nook as the About page's avatar. It fidgets on the shared idle loop while About is open, and a
  * click spills archive sheets out of its slot: one of four variants, never the same twice in a
- * row. The animations load the first time About opens, like Setup's and the Jobs panel's.
+ * row. A still Nook (nookMotion) only blinks, and a click does nothing. The animations load the
+ * first time About opens, like Setup's and the Jobs panel's.
  */
 
 const NOOK_ABOUT_SPILLS = ['clicked-spill', 'clicked-spill-juggle', 'clicked-spill-vacuum', 'clicked-spill-bonk'];
@@ -16,14 +17,16 @@ const nookAbout = (() => {
     let active = false;
     let running = false;
     let rafId = 0;
-    let reducedMotion = null;
     let themeObserver = null;
+    let watchingMotion = false;
     // spilling: a click reaction is playing, which a click or a fidget doesn't interrupt.
     // fidgeting: an idle is playing, which a click may cut short.
     let spilling = false;
     let fidgeting = false;
     let lastSpill = null;
     const now = () => performance.now();
+    const still = () => nookMotion.still();
+    const blinks = nookStillBlinks(() => render(), { clipId: 'nook-about-blink', now });
 
     function readColors() {
         const style = getComputedStyle(svgEl || document.documentElement);
@@ -46,7 +49,7 @@ const nookAbout = (() => {
         if (!player || !svgEl) return;
         colors ||= readColors();
         renderer ||= window.NookSvg.create(svgEl, { rig: window.NookRig, sky: 0, idPrefix: 'nook-about' });
-        renderer.apply(reducedMotion?.matches ? player.stillMix(colors) : player.frameMix(now(), colors), colors, false);
+        renderer.apply(still() ? blinks.mix(now(), colors) : player.frameMix(now(), colors), colors, false);
     }
 
     function tick() {
@@ -58,8 +61,25 @@ const nookAbout = (() => {
 
     function wake() {
         if (!running) return;
-        if (reducedMotion?.matches) render();
+        if (still()) render();
         else if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    // A fidget or spill cut off by going still has ended by the time motion returns, so the
+    // next frame fires its onEnd and the idle loop carries on from there.
+    function applyMotion() {
+        if (!running) return;
+        if (still()) {
+            idle.cancel();
+            if (rafId) cancelAnimationFrame(rafId);
+            rafId = 0;
+            blinks.start();
+            render();
+            return;
+        }
+        blinks.stop();
+        if (player.isIdle() && !spilling && !fidgeting) idle.schedule();
+        wake();
     }
 
     async function load() {
@@ -69,7 +89,10 @@ const nookAbout = (() => {
             console.warn(error.message);
             return false;
         }
-        reducedMotion ||= window.matchMedia?.('(prefers-reduced-motion: reduce)');
+        if (!watchingMotion) {
+            watchingMotion = true;
+            nookMotion.onChange(applyMotion);
+        }
         player ||= window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-about-player' });
         return true;
     }
@@ -86,6 +109,7 @@ const nookAbout = (() => {
     function stop() {
         running = false;
         idle.cancel();
+        blinks.stop();
         if (rafId) cancelAnimationFrame(rafId);
         rafId = 0;
         themeObserver?.disconnect?.();
@@ -109,13 +133,11 @@ const nookAbout = (() => {
             running = true;
             colors = readColors();
             watchTheme();
-            render();
-            // A still Nook under reduced motion has nothing to fidget.
-            if (!reducedMotion?.matches) idle.schedule();
+            applyMotion();
         },
 
         poke() {
-            if (!running || spilling || reducedMotion?.matches) return;
+            if (!running || spilling || still()) return;
             idle.cancel();
             fidgeting = false;
             spilling = true;

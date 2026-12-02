@@ -73,6 +73,8 @@ test('demo follows system appearance until an explicit theme is chosen', () => {
         context.window.matchMedia = query => {
             // Startup also asks whether this is a touch screen (zoom blocking).
             if (query === '(pointer: coarse)') return { matches: false };
+            // And whether Nook should keep still.
+            if (query === '(prefers-reduced-motion: reduce)') return { matches: false, addEventListener() {} };
             assert.equal(query, '(prefers-color-scheme: dark)');
             return scheme;
         };

@@ -484,12 +484,6 @@
                 }
                 return m;
             },
-            // A still that reads, for reduced motion: the current animation's fourth keyframe (each
-            // module keys a characteristic pose there), or neutral while nothing plays. `anim`
-            // stands in for the current module, for a host that plays a live variant of it.
-            stillMix(colors = api.colors, opts = api.opts, anim = voices.length ? voices[voices.length - 1].anim : null) {
-                return anim ? capture(anim, anim.keyTimes[3], colors, opts) : neutralMix();
-            },
             frame(now, colors = api.colors, opts = api.opts) {
                 return renderMix(api.frameMix(now, colors, opts), colors, rig, clipId);
             },

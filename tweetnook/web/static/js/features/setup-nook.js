@@ -99,8 +99,10 @@ const nookSetup = (() => {
     let sulkTimer = 0;
     const pending = [];
     let latestStages = [];
-    let reducedMotion = null;
+    let watchingMotion = false;
     const now = () => performance.now();
+    const still = () => nookMotion.still();
+    const blinks = nookStillBlinks(() => renderFrame(now()), { clipId: 'nook-setup-blink', now });
 
     function isDesktopRequired() {
         return Boolean(mobileQuery?.matches && !state.inCompletion && desktopSvgEl);
@@ -121,9 +123,12 @@ const nookSetup = (() => {
         state.fidget = true;
     }, { now });
 
+    // A still Nook draws the blinks' frame, but its player still runs (renderFrame advances it, and
+    // wake() comes back when a one-shot would end), so cues, reactions and the stages' hand-overs
+    // carry on underneath and Nook picks up from there if motion returns.
     function wake() {
         if (!running || !player) return;
-        if (reducedMotion?.matches) {
+        if (still()) {
             if (rafId && typeof cancelAnimationFrame === 'function') {
                 cancelAnimationFrame(rafId);
                 rafId = 0;
@@ -136,7 +141,7 @@ const nookSetup = (() => {
                 if (rem > 0) {
                     reducedTimer = setTimeout(() => {
                         reducedTimer = 0;
-                        if (running && reducedMotion?.matches) wake();
+                        if (running && still()) wake();
                     }, Math.ceil(rem) + 2);
                 }
             }
@@ -145,6 +150,14 @@ const nookSetup = (() => {
         if (!rafId && typeof requestAnimationFrame === 'function') {
             rafId = requestAnimationFrame(tick);
         }
+    }
+
+    // Blinks run only while Nook is still; going back to motion resumes the player where it is.
+    function applyMotion() {
+        if (!running || !player) return;
+        if (still()) blinks.start();
+        else blinks.stop();
+        wake();
     }
 
     function playVoice(id, opts) {
@@ -387,8 +400,8 @@ const nookSetup = (() => {
         const c = colors || (colors = readColors());
         // `open` lets an animation draw past the frame, such as the sprint's longer speed lines.
         const opts = unframed ? { open: true } : state.icon ? { icon: state.icon } : {};
-        // Reduced motion swaps one still per state instead.
-        const m = reducedMotion?.matches ? player.stillMix(c, opts) : player.frameMix(t, c, opts);
+        let m = player.frameMix(t, c, opts);
+        if (still()) m = blinks.mix(t, c);
         if (desktopOnly) {
             desktopRenderer ||= window.NookSvg.create(desktopSvgEl, {
                 rig,
@@ -455,6 +468,7 @@ const nookSetup = (() => {
         if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
         rafId = 0;
         idle.cancel();
+        blinks.stop();
         clearTimeout(reducedTimer);
         reducedTimer = 0;
         stopThemeObserver();
@@ -463,7 +477,7 @@ const nookSetup = (() => {
     function tick() {
         rafId = 0;
         if (!running) return;
-        if (reducedMotion?.matches) {
+        if (still()) {
             wake();
             return;
         }
@@ -907,9 +921,9 @@ const nookSetup = (() => {
             console.warn(error.message);
             return false;
         }
-        if (!reducedMotion) {
-            reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-            reducedMotion?.addEventListener?.('change', () => { if (running) wake(); });
+        if (!watchingMotion) {
+            watchingMotion = true;
+            nookMotion.onChange(applyMotion);
         }
         if (!player) {
             player = window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-setup-player' });
@@ -960,6 +974,7 @@ const nookSetup = (() => {
             if (!(svgEl || desktopSvgEl) || !await load() || !desiredActive || running) return;
             running = true;
             startThemeObserver();
+            if (still()) blinks.start();
             if (isDesktopRequired() && state.ambient !== 'setup-desktop') {
                 ambient('setup-desktop', { from: 'start', blend: 0 });
             }
@@ -982,7 +997,7 @@ const nookSetup = (() => {
         // cut short by another can never hold up Setup.
         wait(name, limit = 3600) {
             return new Promise(resolve => {
-                if (!player || !running || reducedMotion?.matches) {
+                if (!player || !running || still()) {
                     resolve();
                     return;
                 }
@@ -992,11 +1007,11 @@ const nookSetup = (() => {
         },
 
         // Nook runs off the right edge of the dialog, then the first step opens (openStep) and
-        // Nook comes back. Without the animations, or with reduced motion, the step just opens.
+        // Nook comes back. Without the animations, or with Nook still, the step just opens.
         leaveWelcome(openStep) {
             const dock = svgEl?.parentElement;
             const shell = dock?.closest('.setup-modal-shell');
-            if (!player || !running || reducedMotion?.matches || !dock?.animate || !shell) {
+            if (!player || !running || still() || !dock?.animate || !shell) {
                 openStep();
                 return;
             }

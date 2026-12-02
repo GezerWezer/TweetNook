@@ -82,11 +82,23 @@ test('checkboxes use the shared drawn box over a native input', () => {
     assert.match(html, /:role="selecting \? 'checkbox' : null"[^>]*>\s*<span class="nook-checkbox" x-show="selecting" aria-hidden="true">/);
 });
 
+test('the welcome page offers the Nook note only when the device reduces motion, until Get started', () => {
+    const html = pageHtml();
+    const note = html.match(/<aside class="setup-motion-note[^"]*"[^>]*>[\s\S]*?<\/aside>/);
+    assert.ok(note, 'the note is in the page');
+    assert.match(note[0], /x-show="nookMotionReduced && [^"]*setupWelcomeVisible && !setupWelcomeLeaving"/);
+    assert.match(note[0], /<span id="setup-motion-note-switch">Disable Nook animations<\/span>\s*<button[^>]*role="switch"[^>]*aria-labelledby="setup-motion-note-switch"/);
+    // On while Nook follows the device (or was chosen still); off lets Nook animate everywhere.
+    assert.match(note[0], /:aria-checked="nookMotionMode !== 'animate'" @click="setNookMotion\(nookMotionMode === 'animate' \? 'system' : 'animate'\)"/);
+    // The note sits inside the modal, so assistive technology can reach it.
+    assert.match(html, /<div class="setup-modal-frame" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">\s*<aside class="setup-motion-note/);
+});
+
 test('choice rows mark the chosen option with the shared radio', () => {
     const html = pageHtml();
-    // Desktop layout's two rows and the merge sheet's tag-to-keep rows.
+    // Desktop layout's two rows, Nook animations' three and the merge sheet's tag-to-keep rows.
     const rows = html.match(/role="radio" class="nook-choice-row"[\s\S]*?<\/button>/g) || [];
-    assert.equal(rows.length, 3);
+    assert.equal(rows.length, 6);
     for (const row of rows) assert.match(row, /<span class="nook-radio" aria-hidden="true"><\/span>\s*<\/button>$/);
     const controls = fs.readFileSync(path.join(ROOT, 'tweetnook/web/static/css/controls.css'), 'utf8');
     assert.match(controls, /\[aria-checked="true"\] > \.nook-radio::after,\ninput:checked \+ \.nook-radio::after \{\n    transform: scale\(1\);/);

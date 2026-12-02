@@ -4,10 +4,20 @@
              class="nook-backdrop settings-modal-backdrop fixed inset-0 z-[100] flex justify-center items-center"
              x-cloak
              @click.self="closeSetup()">
+          <!-- The dialog and the reduced-motion note beside it, one modal for assistive technology -->
+          <div class="setup-modal-frame" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+            <aside class="setup-motion-note nook-popover" x-show="nookMotionReduced && setupData && setupAuth && setupWelcomeVisible && !setupWelcomeLeaving"
+                   aria-labelledby="setup-motion-note-title">
+                <h2 id="setup-motion-note-title">Reduced motion is on</h2>
+                <div class="setup-motion-note-row">
+                    <span id="setup-motion-note-switch">Disable Nook animations</span>
+                    <button type="button" role="switch" class="nook-switch-button" aria-labelledby="setup-motion-note-switch"
+                            :aria-checked="nookMotionMode !== 'animate'" @click="setNookMotion(nookMotionMode === 'animate' ? 'system' : 'animate')"><span class="nook-switch"></span></button>
+                </div>
+            </aside>
             <div class="nook-dialog is-fullscreen-mobile setup-modal-shell w-full h-full flex flex-col overflow-hidden relative"
                  :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen }"
-                 @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)"
-                 role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+                 @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
                     <div class="setup-modal-header" x-show="showSetupModal">
                         <button x-show="!setupForced" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
@@ -490,4 +500,5 @@
                         </div>
                     </div>
             </div>
+          </div>
         </div>

@@ -213,7 +213,7 @@ const nookSync = (() => {
     let reducedTimer = 0;
     let sulkTimer = 0;
     let colors = null;
-    let reducedMotion = null;
+    let watchingMotion = false;
     let pendingMood = null;
     // The run whose ending Nook last played, so reopening the panel doesn't play it again.
     let reactedRun = null;
@@ -244,6 +244,8 @@ const nookSync = (() => {
     let pileDrain = null;
     let pileSeen = { run: null, piled: 0 };
     const now = () => performance.now();
+    const still = () => nookMotion.still();
+    const blinks = nookStillBlinks(() => render(now()), { clipId: 'nook-sync-blink', now });
     // A fidget waits for the stage to be free and is a reaction that anything may cut short.
     const idle = nookIdleLoop((id, { from = 'start', blend } = {}) => {
         if (!player || state.ambient || state.reacting) return false;
@@ -267,15 +269,15 @@ const nookSync = (() => {
         const queued = fam?.remaining;
         let m = player.frameMix(t, c, familyOpts());
         if (fam && fam.remaining !== queued) m = player.frameMix(t, c, familyOpts());
-        // Reduced motion swaps one still per state instead; the pile's is its scripted burst.
-        if (reducedMotion?.matches && player.current()) m = player.stillMix(c, familyOpts(), window.NOOK_ANIMS[player.current()]);
+        // A still Nook draws the blinks' frame; the player keeps following the run underneath.
+        if (still()) m = blinks.mix(t, c);
         renderer ||= window.NookSvg.create(svgEl, { rig, sky: NOOK_SYNC_SKY, side: NOOK_SYNC_SIDE, trail: { behind: NOOK_SYNC_SIDE, ahead: NOOK_SYNC_SIDE }, idPrefix: 'nook-sync' });
         // While the queue tile is up it owns the sky: the thread clips cut their half of the
         // thread at the frame's top, where the tile's half takes over. The conveyor clips rely on
         // the frame's sides: items appear just past the right one, and the burst pushes Nook out
         // past the left. They keep that clip while they blend out, too.
-        const conveyor = player.state(t).some(voice => voice.id.startsWith(NOOK_SYNC_CONVEYOR));
-        renderer.setClip({ top: topPlayer.isIdle() ? NOOK_SYNC_SKY : 0, side: conveyor ? 0 : NOOK_SYNC_SIDE });
+        const conveyor = !still() && player.state(t).some(voice => voice.id.startsWith(NOOK_SYNC_CONVEYOR));
+        renderer.setClip({ top: topPlayer.isIdle() || still() ? NOOK_SYNC_SKY : 0, side: conveyor ? 0 : NOOK_SYNC_SIDE });
         renderer.apply(m, c, false);
         renderTop(t, c);
     }
@@ -300,7 +302,7 @@ const nookSync = (() => {
         }
         const opts = { remaining: familyOpts().remaining ?? 1, transparent: true };
         let tiles = topPlayer.frameMix(t, c, opts).opaque;
-        if (reducedMotion?.matches) tiles = topPlayer.isIdle() ? [] : topPlayer.stillMix(c, opts).opaque;
+        if (still()) tiles = [];
         const markup = tiles.map(([tile, op]) => {
             const sized = tile.replace('<svg ', '<svg width="32" height="32" ');
             return op >= 0.999 ? sized : `<g opacity="${op.toFixed(3)}">${sized}</g>`;
@@ -325,13 +327,15 @@ const nookSync = (() => {
         if (fam && t - lastPace >= NOOK_SYNC_PACE_EVERY) pace();
         stepPile(t);
         render(t);
-        if (!reducedMotion?.matches && !(player.isIdle() && topPlayer.isIdle())) rafId = requestAnimationFrame(tick);
-        else if (reducedMotion?.matches) wake();
+        if (!still() && !(player.isIdle() && topPlayer.isIdle())) rafId = requestAnimationFrame(tick);
+        else if (still()) wake();
     }
 
     function wake() {
         if (!running || !player) return;
-        if (reducedMotion?.matches) {
+        if (still()) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
             clearTimeout(reducedTimer);
             render(now());
             const rem = player.remainingMs(now());
@@ -346,7 +350,16 @@ const nookSync = (() => {
         cancelAnimationFrame(rafId);
         rafId = 0;
         idle.cancel();
+        blinks.stop();
         clearTimeout(reducedTimer);
+    }
+
+    // Blinks run only while Nook is still; going back to motion resumes the player where it is.
+    function applyMotion() {
+        if (!running || !player) return;
+        if (still()) blinks.start();
+        else blinks.stop();
+        wake();
     }
 
     function play(id, opts) {
@@ -533,8 +546,8 @@ const nookSync = (() => {
         const more = mood.piled - pileSeen.piled;
         if (more <= 0) return;
         pileSeen.piled = mood.piled;
-        // Under reduced motion the pile never runs, so pages would only pile up in the still.
-        if (!reducedMotion?.matches) pilePending += more;
+        // A still Nook never runs the pile, so pages would only pile up out of sight.
+        if (!still()) pilePending += more;
     }
 
     // Run the pile while its clip is past the lead-in, and hand over once a drain empties it.
@@ -565,7 +578,7 @@ const nookSync = (() => {
         state.reacting = true;
         state.fidget = false;
         idle.cancel();
-        if (reducedMotion?.matches) {
+        if (still()) {
             clearPile();
             state.reacting = false;
             after();
@@ -646,7 +659,7 @@ const nookSync = (() => {
     // Leave the loop Nook holds by playing it out, then call after, when there is time for it.
     // Returns false (and does nothing) when the next animation should cut in now.
     function playOut(after) {
-        if (reducedMotion?.matches || state.reacting || !state.ambient) return false;
+        if (still() || state.reacting || !state.ambient) return false;
         const plan = finishPlan(player.state(now()).at(-1));
         if (!plan) return false;
         finish(after, plan);
@@ -736,9 +749,9 @@ const nookSync = (() => {
             console.warn(error.message);
             return false;
         }
-        if (!reducedMotion) {
-            reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-            reducedMotion?.addEventListener?.('change', () => running && wake());
+        if (!watchingMotion) {
+            watchingMotion = true;
+            nookMotion.onChange(applyMotion);
         }
         player ||= window.NookPlayer.create({ anims: { ...window.NOOK_ANIMS, [NOOK_SYNC_PILE]: livePile() }, clipId: 'nook-sync-player' });
         topPlayer ||= window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-sync-top' });
@@ -761,6 +774,7 @@ const nookSync = (() => {
             if (!svgEl || running || !await load() || !wanted || running) return;
             running = true;
             colors = readColors();
+            if (still()) blinks.start();
             render(now());
             const mood = pendingMood || state.mood;
             pendingMood = null;

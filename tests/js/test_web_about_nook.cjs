@@ -11,8 +11,9 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 
 // The About Nook in a stub DOM with a hand-driven clock: frames run only when step() is called,
 // and timers fire only when fireTimers() is.
-function makeAboutNook({ reduced = false, random = () => 0 } = {}) {
+function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}) {
     const ctx = browserContext();
+    if (motion) ctx.localStorage.setItem('tvx-nook-motion', motion);
     let clock = 0;
     let frames = [];
     let timers = [];
@@ -36,21 +37,23 @@ function makeAboutNook({ reduced = false, random = () => 0 } = {}) {
     ctx.document.head.appendChild = node => node.onload();
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...nookIdleAnims(), ...SPILLS]), 'features/nook-loader.js', 'features/nook-idle.js', 'features/about-nook.js'],
-        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookAboutMount, nookAboutActive, nookAboutPoke })',
+        [...nookScripts([...nookIdleAnims(), ...SPILLS]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/about-nook.js'],
+        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookMotion, nookAboutMount, nookAboutActive, nookAboutPoke })',
     );
-    let player = null;
+    const players = {};
     Object.assign(ctx.window, {
         NookRig: loaded.NookRig,
         NookSvg: loaded.NookSvg,
         NOOK_ANIMS: loaded.NOOK_ANIMS,
-        NookPlayer: { ...loaded.NookPlayer, create: opts => (player = loaded.NookPlayer.create(opts)) },
+        NookPlayer: { ...loaded.NookPlayer, create: opts => (players[opts.clipId] = loaded.NookPlayer.create(opts)) },
     });
     const svg = { attributes: {}, ownerDocument: ctx.document, setAttribute(k, v) { this.attributes[k] = v; }, replaceChildren(...c) { this.children = c; } };
     return {
         ...loaded,
         svg,
-        playing: () => player?.state(clock).at(-1)?.id ?? null,
+        playing: () => players['nook-about-player']?.state(clock).at(-1)?.id ?? null,
+        // The still Nook's blinks run on a player of their own.
+        blinking: () => players['nook-about-blink']?.state(clock).at(-1)?.id ?? null,
         // Advance the clock in 16ms frames, running whatever frame the host asked for.
         step(ms) {
             for (const end = clock + ms; clock < end;) {
@@ -114,14 +117,15 @@ test('Nook fidgets on the shared idle loop, after a spill and when nothing happe
     assert.ok(nookIdleAnims().includes(view.playing()), `fidget after the spill was ${view.playing()}`);
 });
 
-test('leaving About stops Nook, and reduced motion keeps it still', async () => {
+test('leaving About stops Nook, and reduced motion keeps it still but blinking', async () => {
     const view = makeAboutNook();
     view.nookAboutMount(view.svg);
     view.nookAboutActive(true);
     await flush();
-    view.nookAboutActive(false);
     view.nookAboutPoke();
-    assert.equal(view.playing(), null);
+    view.nookAboutActive(false);
+    view.step(100);
+    assert.equal(view.blinking(), null, 'a moving Nook never starts the blinks');
 
     const still = makeAboutNook({ reduced: true });
     still.nookAboutMount(still.svg);
@@ -129,7 +133,47 @@ test('leaving About stops Nook, and reduced motion keeps it still', async () => 
     await flush();
     still.nookAboutPoke();
     still.fireTimers();
+    assert.equal(still.playing(), null, 'no spill and no fidget');
+    assert.equal(still.blinking(), 'idle-snappy-blink');
+});
+
+test('Appearance overrides reduced motion either way', async () => {
+    const animated = makeAboutNook({ reduced: true, motion: 'animate' });
+    animated.nookAboutMount(animated.svg);
+    animated.nookAboutActive(true);
+    await flush();
+    animated.nookAboutPoke();
+    assert.equal(animated.playing(), 'clicked-spill');
+
+    const still = makeAboutNook({ motion: 'still' });
+    still.nookAboutMount(still.svg);
+    still.nookAboutActive(true);
+    await flush();
+    still.nookAboutPoke();
+    still.fireTimers();
     assert.equal(still.playing(), null);
+    assert.equal(still.blinking(), 'idle-snappy-blink');
+});
+
+test('changing the choice while About is open stills Nook and brings it back', async () => {
+    const view = makeAboutNook();
+    view.nookAboutMount(view.svg);
+    view.nookAboutActive(true);
+    await flush();
+    view.nookAboutPoke();
+    view.step(200);
+    view.nookMotion.set('still');
+    view.nookAboutPoke();
+    view.fireTimers();
+    assert.equal(view.blinking(), 'idle-snappy-blink', 'a still Nook blinks');
+
+    // The spill cut off by going still has ended by now; its end hands back to the idle loop.
+    view.nookMotion.set('system');
+    view.step(16);
+    view.fireTimers();
+    assert.ok(nookIdleAnims().includes(view.playing()), `fidget after motion returned was ${view.playing()}`);
+    view.nookAboutPoke();
+    assert.equal(view.playing(), 'clicked-spill-juggle', 'clicks spill again');
 });
 
 run();
