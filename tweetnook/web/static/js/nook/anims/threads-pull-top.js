@@ -5,11 +5,10 @@
     const threads = node ? require('./families/threads.js') : root.NookFamilies['threads'];
     rig.defineAnim(factory(rig, threads), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, threads) {
-    // Companion Top Tile for threads-pull (Variant 1: Bottom-Anchored Post Queue).
-    // Posts sit right at the bottom edge of the 32x32 frame (y=20.7..31.3) with nothing above them.
-    // Because the active post sits flush above y=32, Nook's tile below has full control over the
-    // thread, unrolling spool, and reply bubbles. Reads `opts.remaining` (default 4).
-    const { LOOP_START, SEAM_HUB, postCardMarkup, renderQueueBehind, composeTopSvg } = threads;
+    // Companion top tile for threads-pull: the post queue sits on the bottom edge of the frame
+    // (y=20.7..31.3) with nothing above it, so Nook's tile below owns the thread, the spool and the
+    // reply bubbles. The active post shakes on Nook's two braced tugs and recoils with it.
+    const { LOOP_START, SEAM_HUB, queueCycle, topAnim } = threads;
     const PERIOD = 3760;
     const LOOP_END = LOOP_START + PERIOD; // 4440
     const DURATION = LOOP_END + 660;      // 5100
@@ -33,147 +32,26 @@
         [PERIOD, 'smooth', ...SEAM_HUB],
     ];
 
-    return {
+    return topAnim({
         id: 'threads-pull-top',
         family: 'Threads Top',
         variant: 'Top: Bottom-Anchored Post Queue (Tug & Fold)',
         order: 230,
-        companion: true,
         description: 'Compact bottom-anchored post queue sitting flush above Nook: reacts to Nook’s braced tugs and recoil, then advances left → right when done while reflecting remaining posts.',
         duration: DURATION,
         keyTimes: [0, 680, 1060, 2000, 2700, 3680, 4050, 4440, DURATION],
-        // No variant pool of its own: a caller keeps each -top companion in step with the clip
-        // below, swapping it at the same seams.
         loop: [LOOP_START, LOOP_END],
         marks: { pull: LOOP_START, done: LOOP_END },
-
-        render(elapsed, colors, rig, { clipId, transparent, remaining: queued }) {
-            const remaining = queued ?? 4;
-            if (elapsed <= 0 || elapsed >= this.duration) {
-                return composeTopSvg({ colors, clipId, transparent, inner: '' });
+        hubCycle: HUB_CYCLE,
+        cycle(u, hub, colors, rig, remaining) {
+            let shakeX = 0;
+            if (u >= 360 && u < 460) {
+                shakeX = Math.sin((u - 360) * 0.12) * 0.18;
+            } else if (u >= 960 && u < 1060) {
+                shakeX = Math.sin((u - 960) * 0.15) * 0.26;
             }
-
-            const { clamp, lerp, EASING } = rig;
-            const hasNext = remaining > 1;
-            let postsLayer = '';
-
-            if (elapsed < LOOP_START) {
-                // Intro (0..680ms): post line slides in from left (0..220ms), holds while Nook unrolls
-                // the thread spool below (140..520ms), then gives a catch-dip onto SEAM_HUB (520..680ms).
-                const enterP = EASING.backOut(clamp(elapsed / 220, 0, 1));
-                const enterDx = lerp(-24.0, 0, enterP);
-                let hub = [0, 0, 0, 0];
-                if (elapsed >= 220 && elapsed < 520) {
-                    const p = (elapsed - 220) / 300;
-                    hub = [0, Math.sin(p * Math.PI) * 0.14, Math.sin(p * Math.PI * 3) * 0.6, 0];
-                } else if (elapsed >= 520) {
-                    const cp = (elapsed - 520) / (LOOP_START - 520);
-                    const dip = Math.sin(clamp(cp * 2, 0, 1) * Math.PI);
-                    hub = [
-                        lerp(0, SEAM_HUB[0], cp) + 0.12 * dip,
-                        lerp(0, SEAM_HUB[1], cp) + 0.24 * dip,
-                        lerp(0, SEAM_HUB[2], cp) + 1.3 * dip,
-                        lerp(0, SEAM_HUB[3], cp) - 0.016 * dip,
-                    ];
-                }
-
-                if (remaining >= 3) {
-                    postsLayer += postCardMarkup({ cx: 2.0 + enterDx, cy: 27.2, size: 8.2, opacity: 0.44, color: colors.text });
-                }
-                if (remaining >= 2) {
-                    postsLayer += postCardMarkup({ cx: 11.6 + enterDx, cy: 26.9, size: 8.8, opacity: 0.65, color: colors.text });
-                }
-                postsLayer += postCardMarkup({
-                    cx: 22.8 + enterDx + hub[0], cy: 26.0 + hub[1], size: 10.6,
-                    tilt: hub[2], stretch: hub[3], color: colors.text,
-                });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-                const hub = rig.trackAt(HUB_CYCLE, u);
-                let hubDraw = hub;
-
-                if (u < 2860) {
-                    let shakeX = 0;
-                    if (u >= 360 && u < 460) {
-                        shakeX = Math.sin((u - 360) * 0.12) * 0.18;
-                    } else if (u >= 960 && u < 1060) {
-                        shakeX = Math.sin((u - 960) * 0.15) * 0.26;
-                    }
-                    if (shakeX) hubDraw = [hub[0] + shakeX, hub[1], hub[2], hub[3]];
-
-                    postsLayer += renderQueueBehind(remaining, 0, colors, rig);
-                    postsLayer += postCardMarkup({
-                        cx: 22.8 + hubDraw[0], cy: 26.0 + hubDraw[1], size: 10.6,
-                        tilt: hubDraw[2], stretch: hubDraw[3], color: colors.text,
-                    });
-                } else {
-                    // Changeover (2860..3760ms): finished post slides off-right; remaining posts shift right!
-                    const shiftP = EASING.smooth(clamp((u - 2940) / 300, 0, 1));
-                    if (u < 3280) {
-                        const exitP = EASING.in(clamp((u - 2920) / 320, 0, 1));
-                        postsLayer += postCardMarkup({
-                            cx: lerp(22.8, 39.5, exitP), cy: 26.0 - Math.sin(exitP * Math.PI) * 0.8,
-                            size: 10.6, tilt: lerp(0, 8, exitP),
-                            opacity: clamp(1 - (exitP - 0.65) / 0.35, 0, 1),
-                            color: colors.text,
-                        });
-                    }
-
-                    postsLayer += renderQueueBehind(remaining, shiftP, colors, rig);
-
-                    if (hasNext) {
-                        const settled = u >= 3240;
-                        let tremorY = 0;
-                        let tremorTilt = 0;
-                        if (u >= 3240 && u < 3500) {
-                            const tp = (u - 3240) / 260;
-                            tremorY = Math.sin(tp * Math.PI) * 0.14;
-                            tremorTilt = Math.sin(tp * Math.PI * 3) * 0.6;
-                        }
-                        postsLayer += postCardMarkup({
-                            cx: lerp(11.6, 22.8, shiftP) + (settled ? hubDraw[0] : 0),
-                            cy: lerp(26.9, 26.0, shiftP) + (settled ? hubDraw[1] + tremorY : 0),
-                            size: lerp(8.8, 10.6, shiftP),
-                            tilt: (settled ? hubDraw[2] + tremorTilt : 0),
-                            stretch: settled ? hubDraw[3] : 0,
-                            opacity: lerp(0.65, 1.0, shiftP),
-                            color: colors.text,
-                        });
-                    }
-                }
-            } else {
-                const outT = elapsed - LOOP_END;
-                const exitP = EASING.in(clamp((outT - 120) / 360, 0, 1));
-                const hub = [
-                    lerp(SEAM_HUB[0], 0, clamp(outT / 140, 0, 1)),
-                    lerp(SEAM_HUB[1], 0, clamp(outT / 140, 0, 1)),
-                    lerp(SEAM_HUB[2], 0, clamp(outT / 140, 0, 1)),
-                    lerp(SEAM_HUB[3], 0, clamp(outT / 140, 0, 1)),
-                ];
-
-                if (exitP < 0.99) {
-                    const fadeOp = clamp(1 - (exitP - 0.65) / 0.35, 0, 1);
-                    if (remaining >= 3) {
-                        postsLayer += postCardMarkup({
-                            cx: lerp(2.0, -10.0, exitP), cy: 27.2, size: 8.2,
-                            opacity: 0.44 * fadeOp, color: colors.text,
-                        });
-                    }
-                    if (remaining >= 2) {
-                        postsLayer += postCardMarkup({
-                            cx: lerp(11.6, -10.0, exitP), cy: 26.9, size: 8.8,
-                            opacity: 0.65 * fadeOp, color: colors.text,
-                        });
-                    }
-                    postsLayer += postCardMarkup({
-                        cx: lerp(22.8 + hub[0], 39.5, exitP), cy: 26.0 + hub[1], size: 10.6,
-                        tilt: hub[2] + exitP * 8, stretch: hub[3],
-                        opacity: fadeOp, color: colors.text,
-                    });
-                }
-            }
-
-            return composeTopSvg({ colors, clipId, transparent, inner: postsLayer });
+            const hubDraw = shakeX ? [hub[0] + shakeX, hub[1], hub[2], hub[3]] : hub;
+            return queueCycle(u, hubDraw, remaining, colors, rig, 2860);
         },
-    };
+    });
 });

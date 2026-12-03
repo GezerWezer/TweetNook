@@ -5,7 +5,7 @@
     const spill = node ? require('./families/spill.js') : root.NookFamilies['spill'];
     rig.defineAnim(factory(rig, spill), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, spill) {
-    const { CLICK_BURST, cubicPt, paperMarkup } = spill;
+    const { CLICK_BURST, spilledSheet, scoopedSheet, drawSheets } = spill;
     const DURATION = 3850;
 
     // Straggler Bonk variant: clicking spills two dark sheets onto the floor while launching the
@@ -156,42 +156,7 @@
 
     function sampleFloorPaper(p, elapsed, body, face, rig) {
         if (elapsed <= p.t0 || elapsed >= p.tCatch) return null;
-        let cx, cy, angle, sx = 1, sy = 1, behindSlot = false;
-
-        if (elapsed < p.tLand) {
-            const rawU = (elapsed - p.t0) / (p.tLand - p.t0);
-            const launchPose = poseAt(p.t0);
-            const p0 = rig.worldPoint(launchPose.body, p.slotX, 9 - launchPose.face.brow + 4.4);
-            const p3 = [p.floorX - p.skid, p.floorY];
-            const u = 0.30 * rawU + 0.70 * (1 - (1 - rawU) ** 1.45);
-            [cx, cy] = cubicPt(p0, p.launchP1, p.launchP2, p3, u);
-            angle = rig.lerp(p.rot0, p.floorRot + p.launchSpin, 1 - (1 - rawU) ** 1.4);
-            behindSlot = rawU < p.launchFlipU;
-        } else if (elapsed < p.tRest) {
-            const u = (elapsed - p.tLand) / (p.tRest - p.tLand);
-            cx = rig.lerp(p.floorX - p.skid, p.floorX, rig.EASING.out(u));
-            cy = p.floorY - p.bounceH * Math.sin(Math.PI * u);
-            angle = p.floorRot + (1 - u) * (p.floorRot < 0 ? -9 : 9);
-            const slap = Math.exp(-5.5 * u) * Math.cos(u * Math.PI);
-            sx = 1 + 0.14 * slap;
-            sy = 1 - 0.14 * slap;
-        } else if (elapsed < p.tScoop) {
-            cx = p.floorX;
-            cy = p.floorY;
-            angle = p.floorRot;
-        } else {
-            const rawU = (elapsed - p.tScoop) / (p.tCatch - p.tScoop);
-            const p0 = [p.floorX, p.floorY];
-            const p3 = rig.worldPoint(body, p.catchSlotX, 9 - face.brow + 4.8);
-            const u = rig.clamp(rawU + 0.08 * Math.sin(2 * Math.PI * rawU), 0, 1);
-            [cx, cy] = cubicPt(p0, p.scoopP1, p.scoopP2, p3, u);
-            const spinEnd = rig.clamp((rawU - 0.70) / 0.30, 0, 1);
-            const spinAngle = rig.lerp(p.floorRot, p.floorRot + p.scoopSpin, rig.EASING.out(rawU));
-            angle = rig.lerp(spinAngle, p.scoopSpin < 0 ? -360 : 360, rig.EASING.smooth(spinEnd));
-            behindSlot = rawU >= p.scoopFlipU;
-        }
-
-        return { cx, cy, angle, sx, sy, behindSlot, size: p.size };
+        return elapsed < p.tScoop ? spilledSheet(p, elapsed, poseAt, rig) : scoopedSheet(p, elapsed, body, face, rig);
     }
 
     // Hero accent straggler: shoots straight UP out of the tile into orbit (108..330ms), stays
@@ -299,20 +264,12 @@
                 });
             }
 
-            let behindPapers = '';
-            let frontPapers = '';
-            for (let i = 0; i < FLOOR_PAPERS.length; i++) {
-                const st = sampleFloorPaper(FLOOR_PAPERS[i], elapsed, body, face, rig);
-                if (!st) continue;
-                const markup = paperMarkup(st, colors);
-                if (st.behindSlot) behindPapers += markup;
-                else frontPapers += markup;
-            }
-
             const straggler = sampleStraggler(elapsed, body, face, rig);
-            if (straggler) {
-                behindPapers += paperMarkup({ ...straggler, size: 6.5, accent: true }, colors);
-            }
+            const sheets = [
+                ...FLOOR_PAPERS.map(p => sampleFloorPaper(p, elapsed, body, face, rig)),
+                straggler && { ...straggler, size: 6.5, accent: true, behindSlot: true },
+            ];
+            const { behind: behindPapers, front: frontPapers } = drawSheets(sheets, colors);
 
             const underlay = behindPapers
                 ? behindPapers + rig.pocketMaskMarkup(body, face, colors)

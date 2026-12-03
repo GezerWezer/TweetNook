@@ -129,6 +129,120 @@
             + spoolMarkup({ cx: sx, cy: sy, tilt, rollPhase, colors });
     }
 
+    // The thread comes free of the finished post from `at`: its top end slides down to the slot
+    // as it fades.
+    function releaseCord(u, at, { colors, rig, topX, topY, slotX, slotY }) {
+        const { clamp, lerp, EASING } = rig;
+        const p = EASING.in((u - at) / 220);
+        return cordMarkup({
+            x0: lerp(topX, slotX, p),
+            y0: lerp(topY, slotY + 1.4, p),
+            x1: slotX,
+            y1: slotY + 1.4,
+            slack: lerp(0.42, 0.08, p),
+            colors,
+            opacity: clamp(1 - (p - 0.68) / 0.32, 0, 1),
+        });
+    }
+
+    // The next post's spool drops from dropAt (380ms) and Nook catches it; the thread then slackens
+    // onto the seam by `period`. Times stay absolute so each variant computes what it did inline.
+    function nextSpool(u, dropAt, period, { colors, rig, topX, topY, slotX, slotY }) {
+        const { lerp, EASING } = rig;
+        let behind = '';
+        if (u >= dropAt && u < dropAt + 380) {
+            behind = renderSpoolDrop(u, dropAt, dropAt + 380, topX, slotX, slotY, colors, rig);
+        } else if (u >= dropAt + 380) {
+            const p = EASING.smooth((u - (dropAt + 380)) / (period - (dropAt + 380)));
+            behind = cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
+        }
+        const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
+        const overlay = rig.actionLines({ lines: catchBurst, elapsed: u, start: dropAt + 350, end: dropAt + 505, colors, stagger: 12 });
+        return { behind, overlay };
+    }
+
+    // How a pull that succeeds ends, from `at`: the thread comes free of the finished post with a
+    // sparkle (its first angle `sparkleAngle`), then the next post's spool drops in.
+    function finishPull(u, at, period, scene, sparkleAngle = 12) {
+        const { colors, rig, remaining } = scene;
+        const { clamp } = rig;
+        let behind = '';
+        let overlay = '';
+        if (u < at + 220) {
+            behind = releaseCord(u, at, scene);
+        } else if (remaining > 1) {
+            ({ behind, overlay } = nextSpool(u, at + 320, period, scene));
+        }
+        if (u > at && u < at + 360) {
+            const spU = (u - at) / 360;
+            const env = Math.sin(spU * Math.PI);
+            overlay += rig.sparkleMarkup({
+                cx: 26.2,
+                cy: 6.2 - spU * 0.7,
+                size: 0.70 + 1.35 * env,
+                angle: sparkleAngle + spU * 38,
+                color: colors.accent,
+                halo: colors.bg,
+                opacity: clamp(env * 1.15, 0, 1),
+            });
+        }
+        return { behind, overlay };
+    }
+
+    // A threads-pull* module from its spec. Every variant shares the intro (Nook catches the first
+    // post's spool), the outro (the thread comes free as Nook settles) and the framing: the thread
+    // and whatever rides it draw behind the pocket mask, so they tuck behind Nook's brow.
+    // spec.cycle(u, scene) draws the loop, from u, the time into it, and returns { behind, overlay }.
+    // The scene holds colors, rig, the pose (body, face, eye), the thread's top end (topX, topY),
+    // the slot it runs into (slotX, slotY, pinned to the body) and `remaining` (default 4).
+    function pullAnim(spec) {
+        const { tracks, cycle } = spec;
+        const [, loopEnd] = spec.loop;
+        spec.render = function render(elapsed, colors, rig, { remaining: queued }) {
+            const remaining = queued ?? 4;
+            const { clamp, lerp, EASING } = rig;
+            const { body, face, eye } = rig.loopPoseAt(elapsed, spec.loop, tracks);
+            const topX = 22.8;
+            const topY = -1.6;
+            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - face.brow);
+
+            let behindItems = '';
+            let overlay = '';
+
+            if (elapsed < LOOP_START) {
+                if (elapsed >= 140 && elapsed < 520) {
+                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
+                } else if (elapsed >= 520) {
+                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
+                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
+                }
+                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
+                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
+            } else if (elapsed < loopEnd) {
+                const scene = { colors, rig, body, face, eye, topX, topY, slotX, slotY, remaining };
+                ({ behind: behindItems, overlay } = cycle(elapsed - LOOP_START, scene));
+            } else {
+                const outT = elapsed - loopEnd;
+                if (outT < 280) {
+                    const p = EASING.in(clamp(outT / 280, 0, 1));
+                    behindItems += cordMarkup({
+                        x0: lerp(topX, slotX, p),
+                        y0: lerp(topY, slotY + 1.4, p),
+                        x1: slotX,
+                        y1: slotY + 1.4,
+                        slack: lerp(1.0, 0.15, p),
+                        colors,
+                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
+                    });
+                }
+            }
+
+            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
+            return rig.composeSvg({ colors, pose: { body, face, eye }, underlay, overlay, shadow: null });
+        };
+        return spec;
+    }
+
     const POST_D = 'M6.5 2A3.5 3.5 0 0 0 3 5.5v13A3.5 3.5 0 0 0 6.5 22h11a3.5 3.5 0 0 0 3.5-3.5v-13A3.5 3.5 0 0 0 17.5 2zM16 14H8v-2h8zm0-4H8V8h8z';
 
     // Active post pose around Slot 0 (cx=22.8, cy=26.0, size=10.6 -> bottom y=31.3): [dx, dy, tiltDeg, stretch]
@@ -190,6 +304,146 @@
             + `<g clip-path="url(#${clipId})">${inner}</g></svg>`;
     }
 
+    // The post in Slot 0, posed by the hub track: [dx, dy, tiltDeg, stretch].
+    function activePost(hub, colors, opacity = 1) {
+        return postCardMarkup({
+            cx: 22.8 + hub[0], cy: 26.0 + hub[1], size: 10.6,
+            tilt: hub[2], stretch: hub[3], opacity, color: colors.text,
+        });
+    }
+
+    // The next post moving up from Slot 1 into Slot 0 as the queue shifts (shiftP 0..1). From
+    // settleAt it rides the hub and gives a small tremor for tremorMs as it takes the strain.
+    function advancingPost(u, shiftP, settleAt, tremorMs, hub, colors, rig) {
+        const { lerp } = rig;
+        const settled = u >= settleAt;
+        let tremorY = 0;
+        let tremorTilt = 0;
+        if (u >= settleAt && u < settleAt + tremorMs) {
+            const tp = (u - settleAt) / tremorMs;
+            tremorY = Math.sin(tp * Math.PI) * 0.14;
+            tremorTilt = Math.sin(tp * Math.PI * 3) * 0.6;
+        }
+        return postCardMarkup({
+            cx: lerp(11.6, 22.8, shiftP) + (settled ? hub[0] : 0),
+            cy: lerp(26.9, 26.0, shiftP) + (settled ? hub[1] + tremorY : 0),
+            size: lerp(8.8, 10.6, shiftP),
+            tilt: (settled ? hub[2] + tremorTilt : 0),
+            stretch: settled ? hub[3] : 0,
+            opacity: lerp(0.65, 1.0, shiftP),
+            color: colors.text,
+        });
+    }
+
+    // A cycle that holds the queue while Nook works on the active post, then from advanceAt slides
+    // the finished post off right and shifts the queue up behind it. Times stay absolute (u minus
+    // a whole number) so every variant computes exactly what it did when it inlined this.
+    function queueCycle(u, hub, remaining, colors, rig, advanceAt) {
+        const { clamp, lerp, EASING } = rig;
+        if (u < advanceAt) return renderQueueBehind(remaining, 0, colors, rig) + activePost(hub, colors);
+        const shiftP = EASING.smooth(clamp((u - (advanceAt + 80)) / 300, 0, 1));
+        let out = '';
+        if (u < advanceAt + 420) {
+            const exitP = EASING.in(clamp((u - (advanceAt + 60)) / 320, 0, 1));
+            out += postCardMarkup({
+                cx: lerp(22.8, 39.5, exitP), cy: 26.0 - Math.sin(exitP * Math.PI) * 0.8,
+                size: 10.6, tilt: lerp(0, 8, exitP),
+                opacity: clamp(1 - (exitP - 0.65) / 0.35, 0, 1),
+                color: colors.text,
+            });
+        }
+        out += renderQueueBehind(remaining, shiftP, colors, rig);
+        if (remaining > 1) out += advancingPost(u, shiftP, advanceAt + 380, 260, hub, colors, rig);
+        return out;
+    }
+
+    // A -top companion module from its spec. Every variant shares the intro (the queue slides in
+    // from the left and dips onto SEAM_HUB as Nook catches the spool) and the outro (the queue
+    // slides off as Nook settles); spec.cycle(u, hub, colors, rig, remaining) draws the posts
+    // between, from u, the time into the loop, and the pose of spec.hubCycle at u. Reads
+    // `opts.remaining` (default 4). No variant pool of its own: a caller keeps each companion in
+    // step with the clip below, swapping it at the same seams.
+    function topAnim(spec) {
+        const { hubCycle, cycle } = spec;
+        const [, loopEnd] = spec.loop;
+        return Object.assign(spec, {
+            companion: true,
+            render(elapsed, colors, rig, { clipId, transparent, remaining: queued }) {
+                const remaining = queued ?? 4;
+                if (elapsed <= 0 || elapsed >= spec.duration) {
+                    return composeTopSvg({ colors, clipId, transparent, inner: '' });
+                }
+                const { clamp, lerp, EASING } = rig;
+                let postsLayer = '';
+
+                if (elapsed < LOOP_START) {
+                    // The post line slides in from the left (0..220ms), holds while Nook unrolls the
+                    // spool below (220..520ms), then dips onto SEAM_HUB as Nook catches it.
+                    const enterP = EASING.backOut(clamp(elapsed / 220, 0, 1));
+                    const enterDx = lerp(-24.0, 0, enterP);
+                    let hub = [0, 0, 0, 0];
+                    if (elapsed >= 220 && elapsed < 520) {
+                        const p = (elapsed - 220) / 300;
+                        hub = [0, Math.sin(p * Math.PI) * 0.14, Math.sin(p * Math.PI * 3) * 0.6, 0];
+                    } else if (elapsed >= 520) {
+                        const cp = (elapsed - 520) / (LOOP_START - 520);
+                        const dip = Math.sin(clamp(cp * 2, 0, 1) * Math.PI);
+                        hub = [
+                            lerp(0, SEAM_HUB[0], cp) + 0.12 * dip,
+                            lerp(0, SEAM_HUB[1], cp) + 0.24 * dip,
+                            lerp(0, SEAM_HUB[2], cp) + 1.3 * dip,
+                            lerp(0, SEAM_HUB[3], cp) - 0.016 * dip,
+                        ];
+                    }
+                    if (remaining >= 3) {
+                        postsLayer += postCardMarkup({ cx: 2.0 + enterDx, cy: 27.2, size: 8.2, opacity: 0.44, color: colors.text });
+                    }
+                    if (remaining >= 2) {
+                        postsLayer += postCardMarkup({ cx: 11.6 + enterDx, cy: 26.9, size: 8.8, opacity: 0.65, color: colors.text });
+                    }
+                    postsLayer += postCardMarkup({
+                        cx: 22.8 + enterDx + hub[0], cy: 26.0 + hub[1], size: 10.6,
+                        tilt: hub[2], stretch: hub[3], color: colors.text,
+                    });
+                } else if (elapsed < loopEnd) {
+                    const u = elapsed - LOOP_START;
+                    postsLayer = cycle(u, rig.trackAt(hubCycle, u), colors, rig, remaining);
+                } else {
+                    // The whole queue slides off, the active post right and the rest left.
+                    const outT = elapsed - loopEnd;
+                    const exitP = EASING.in(clamp((outT - 120) / 360, 0, 1));
+                    const hub = [
+                        lerp(SEAM_HUB[0], 0, clamp(outT / 140, 0, 1)),
+                        lerp(SEAM_HUB[1], 0, clamp(outT / 140, 0, 1)),
+                        lerp(SEAM_HUB[2], 0, clamp(outT / 140, 0, 1)),
+                        lerp(SEAM_HUB[3], 0, clamp(outT / 140, 0, 1)),
+                    ];
+                    if (exitP < 0.99) {
+                        const fadeOp = clamp(1 - (exitP - 0.65) / 0.35, 0, 1);
+                        if (remaining >= 3) {
+                            postsLayer += postCardMarkup({
+                                cx: lerp(2.0, -10.0, exitP), cy: 27.2, size: 8.2,
+                                opacity: 0.44 * fadeOp, color: colors.text,
+                            });
+                        }
+                        if (remaining >= 2) {
+                            postsLayer += postCardMarkup({
+                                cx: lerp(11.6, -10.0, exitP), cy: 26.9, size: 8.8,
+                                opacity: 0.65 * fadeOp, color: colors.text,
+                            });
+                        }
+                        postsLayer += postCardMarkup({
+                            cx: lerp(22.8 + hub[0], 39.5, exitP), cy: 26.0 + hub[1], size: 10.6,
+                            tilt: hub[2] + exitP * 8, stretch: hub[3],
+                            opacity: fadeOp, color: colors.text,
+                        });
+                    }
+                }
+
+                return composeTopSvg({ colors, clipId, transparent, inner: postsLayer });
+            },
+        });
+    }
 
     // Every variant settles from the seam pose back to neutral the same way, from its own loop end.
     function outro(loopEnd, duration) {
@@ -228,9 +482,10 @@
     }
 
     return {
-        threadPath, cordControls, cordMarkup, cordPoint,
-        LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, INTRO_BODY, INTRO_FACE, INTRO_EYE, spoolMarkup,
-        renderSpoolDrop, POST_D, SEAM_HUB, postCardMarkup, renderQueueBehind, composeTopSvg,
-        outro, poseTracks,
+        threadPath, cordControls, cordMarkup, cordPoint, spoolMarkup, renderSpoolDrop,
+        LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, INTRO_BODY, INTRO_FACE, INTRO_EYE, outro, poseTracks,
+        nextSpool, finishPull, pullAnim,
+        POST_D, SEAM_HUB, postCardMarkup, renderQueueBehind, composeTopSvg,
+        activePost, advancingPost, queueCycle, topAnim,
     };
 });

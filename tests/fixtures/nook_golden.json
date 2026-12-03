@@ -755,48 +755,6 @@
  "setup-desktop|open": {
   "all": "4d77ad36de66"
  },
- "setup-finishing|light": {
-  "all": "b6faef7f57f6"
- },
- "setup-finishing|dim": {
-  "all": "0c70f693c777"
- },
- "setup-finishing|remaining1": {
-  "all": "1f504b49858d"
- },
- "setup-finishing|remaining5": {
-  "all": "1f504b49858d"
- },
- "setup-finishing|transparent": {
-  "all": "1f504b49858d"
- },
- "setup-finishing|icon": {
-  "all": "1f504b49858d"
- },
- "setup-finishing|open": {
-  "all": "1f504b49858d"
- },
- "setup-media-fetch|light": {
-  "all": "cef348749819"
- },
- "setup-media-fetch|dim": {
-  "all": "e39385aed801"
- },
- "setup-media-fetch|remaining1": {
-  "all": "4549e42ed760"
- },
- "setup-media-fetch|remaining5": {
-  "all": "4549e42ed760"
- },
- "setup-media-fetch|transparent": {
-  "all": "4549e42ed760"
- },
- "setup-media-fetch|icon": {
-  "all": "4549e42ed760"
- },
- "setup-media-fetch|open": {
-  "all": "4549e42ed760"
- },
  "setup-password-lock|light": {
   "all": "b6d609e4aa0d"
  },
@@ -817,27 +775,6 @@
  },
  "setup-password-lock|open": {
   "all": "31fc37ffbd98"
- },
- "setup-password-mismatch|light": {
-  "all": "cc29c04ef7ba"
- },
- "setup-password-mismatch|dim": {
-  "all": "f73d6f660277"
- },
- "setup-password-mismatch|remaining1": {
-  "all": "2aed8e5240d5"
- },
- "setup-password-mismatch|remaining5": {
-  "all": "2aed8e5240d5"
- },
- "setup-password-mismatch|transparent": {
-  "all": "2aed8e5240d5"
- },
- "setup-password-mismatch|icon": {
-  "all": "2aed8e5240d5"
- },
- "setup-password-mismatch|open": {
-  "all": "2aed8e5240d5"
  },
  "setup-password-open|light": {
   "all": "f88d731b7f0a"
@@ -985,27 +922,6 @@
  },
  "shy-wave-simple|open": {
   "all": "bb2cd8f03792"
- },
- "syncing-catch|light": {
-  "all": "8b5c9178ecae"
- },
- "syncing-catch|dim": {
-  "all": "49e25397056b"
- },
- "syncing-catch|remaining1": {
-  "all": "0d19f9ac28c3"
- },
- "syncing-catch|remaining5": {
-  "all": "0d19f9ac28c3"
- },
- "syncing-catch|transparent": {
-  "all": "0d19f9ac28c3"
- },
- "syncing-catch|icon": {
-  "all": "0d19f9ac28c3"
- },
- "syncing-catch|open": {
-  "all": "0d19f9ac28c3"
  },
  "syncing-conveyor-loop-nolook|light": {
   "all": "1497e1274b0b"
@@ -1591,12 +1507,6 @@
  },
  "player|setup-desktop": {
   "all": "e284afdac4e3"
- },
- "player|setup-finishing": {
-  "all": "7c035eec49da"
- },
- "player|setup-media-fetch": {
-  "all": "9a50767fdf57"
  },
  "player|setup-privacy-cover": {
   "all": "deb1b98a666a"

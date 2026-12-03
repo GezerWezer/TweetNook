@@ -39,14 +39,18 @@ function rng(seed) {
     };
 }
 
-function record() {
-    const rig = require(path.join(NOOK, 'rig.js'));
-    const NookPlayer = require(path.join(NOOK, 'player.js'));
+// The rig, the player and every animation, as node loads them from the sources.
+function sourceModules() {
     const anims = {};
     for (const file of fs.readdirSync(path.join(NOOK, 'anims')).filter(f => f.endsWith('.js')).sort()) {
         const anim = require(path.join(NOOK, 'anims', file));
         anims[anim.id] = anim;
     }
+    return { rig: require(path.join(NOOK, 'rig.js')), NookPlayer: require(path.join(NOOK, 'player.js')), anims };
+}
+
+// `modules` defaults to the sources; test_nook_packs.cjs passes what the pack bundles define.
+function record({ rig, NookPlayer, anims } = sourceModules()) {
     const result = {};
     const add = (key, frames) => { result[key] = { all: hash(frames.join('|')), frames: frames.map(hash) }; };
 

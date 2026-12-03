@@ -5,9 +5,7 @@
     const conveyor = node ? require('./families/conveyor.js') : root.NookFamilies['conveyor'];
     rig.defineAnim(factory(rig, conveyor), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, conveyor) {
-    const {
-        LINE_Y, FLICK_X, V0, LOOP_START, FLICK_OFFSET, START_X0, BASE_BODY, BASE_FACE, BASE_EYE,
-    } = conveyor;
+    const { LINE_Y, FLICK_X, V0, LOOP_START, START_X0, BASE_BODY, BASE_FACE, BASE_EYE } = conveyor;
     const DURATION = 10260;
     const LOOP_EXIT = 9100; // Exact bit-identical return seam to 2A/2B/2C @ 460ms!
 
@@ -75,10 +73,6 @@
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
-        [0, null, 0, 0, 0, 0, 0],
-        // Act 1: Settle calmly left of center so incoming eye-height line has clean runway (matches seam @ 460ms!)
-        [280, 'out', ...BASE_BODY],
-        [LOOP_START, 'linear', ...BASE_BODY],
         // Toss 0 (relaxed steady @ 710ms -> catch @ 1050ms)
         [630, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
         [738, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
@@ -133,21 +127,10 @@
         [8700, 'smooth', 0.34, -0.4, 0.025, -0.10, -1.2],
         [9010, 'out', ...BASE_BODY],
         [LOOP_EXIT, 'linear', ...BASE_BODY],
-        // Standalone outro (9100..10260): calmly catches the relaxed re-entry icon & settles to neutral
-        [LOOP_EXIT + 170, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
-        [LOOP_EXIT + 278, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
-        [LOOP_EXIT + 445, 'smooth', 0.24, -2.4, 0.03, -0.12, -1.5],
-        [LOOP_EXIT + 590, 'snap', -0.76, -2.2, -0.145, -0.10, -0.6],
-        [LOOP_EXIT + 800, 'backOut', 0.42, -0.6, 0.038, -0.12, -1.4],
-        [LOOP_EXIT + 980, 'smooth', 0.18, -0.12, 0.015, -0.04, -0.4],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
-        [0, null, 0, 0, 0, 0, 0, 0],
-        [280, 'out', ...BASE_FACE],
-        [LOOP_START, 'linear', ...BASE_FACE],
         // Toss 0 (relaxed steady)
         [640, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
         [758, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
@@ -198,22 +181,11 @@
         [8700, 'smooth', 0.88, -0.02, 0.65, 1.32, 13, 0.08],
         [9010, 'out', ...BASE_FACE],
         [LOOP_EXIT, 'linear', ...BASE_FACE],
-        // Standalone outro
-        [LOOP_EXIT + 180, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
-        [LOOP_EXIT + 298, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
-        [LOOP_EXIT + 460, 'smooth', 1.10, 0.05, 1.85, 0.80, 8, 0],
-        [LOOP_EXIT + 610, 'snap', 0.72, -0.08, 1.25, 1.15, 11, 0],
-        [LOOP_EXIT + 810, 'backOut', 0.92, -0.04, 0.65, 1.32, 13, 0.25],
-        [LOOP_EXIT + 990, 'smooth', 0.36, 0.0, 0.22, 0.50, 5, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, rise, gazeX, lift, slant, widthScale]
     // Matches archBaseRef(1.2, 0.5) at t=3050ms for continuous eyeMorphArc panic ring; resumes off-screen at 5360ms!
     const EYE_TRACK = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [280, 'out', ...BASE_EYE],
-        [LOOP_START, 'linear', ...BASE_EYE],
         // Toss 0 (relaxed steady)
         [635, 'smooth', 4.35, 1.30, 0.70, -0.08, 0.96],
         [752, 'snap', 4.55, 0.55, 1.45, -0.15, 0.98],
@@ -255,15 +227,9 @@
         [8700, 'smooth', -1.35, 0.10, 2.85, -0.12, 0.94],
         [9010, 'smooth', ...BASE_EYE],
         [LOOP_EXIT, 'linear', ...BASE_EYE],
-        // Standalone outro
-        [LOOP_EXIT + 175, 'smooth', 4.35, 1.30, 0.70, -0.08, 0.96],
-        [LOOP_EXIT + 292, 'snap', 4.55, 0.55, 1.45, -0.15, 0.98],
-        [LOOP_EXIT + 455, 'smooth', 4.60, 0.12, 1.55, -0.12, 0.99],
-        [LOOP_EXIT + 600, 'snap', 2.00, 0.05, 1.35, -0.08, 0.98],
-        [LOOP_EXIT + 805, 'backOut', -1.25, 0.04, 2.85, -0.10, 0.94],
-        [LOOP_EXIT + 995, 'smooth', 2.80, 0.0, 0.65, -0.02, 0.99],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
+
+    const POSE = conveyor.poseTracks({ body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK }, LOOP_EXIT, DURATION);
 
     // Panic O-eye morph while bonked & pushed off-screen [3050..5360ms]
     const PANIC_EYE_TRACK = [
@@ -293,9 +259,9 @@
     ];
 
     function poseAt(elapsed, rig) {
-        const [bHop, bShiftX, bStretch, bLean, bTilt] = rig.trackAt(BODY_TRACK, elapsed) || [0, 0, 0, 0, 0];
-        const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot] = rig.trackAt(FACE_TRACK, elapsed) || [0, 0, 0, 0, 0, 0];
-        const eye = rig.trackAt(EYE_TRACK, elapsed) || [4, 0, 0, 0, 1];
+        const [bHop, bShiftX, bStretch, bLean, bTilt] = rig.trackAt(POSE.body, elapsed) || [0, 0, 0, 0, 0];
+        const [fEar, fEarShift, fBrow, fCheek, fSmile, fFoot] = rig.trackAt(POSE.face, elapsed) || [0, 0, 0, 0, 0, 0];
+        const eye = rig.trackAt(POSE.eye, elapsed) || [4, 0, 0, 0, 1];
         const [strain] = rig.trackAt(STRAIN_TRACK, elapsed) || [0];
         const trem = strain * (Math.sin(elapsed * 0.165) + 0.35 * Math.sin(elapsed * 0.27 + 0.7));
         return {
@@ -414,101 +380,48 @@
             const [lipX, lipY] = rig.worldPoint(body, 19.6, 9 - face.brow - 0.8);
             const [inX, inY] = rig.worldPoint(body, 18.6, 9 - face.brow + 6.4);
 
-            let behindItems = '';
-            let frontItems = '';
-
-            for (let k = 0; k < ITEM_COUNT; k++) {
-                let cx, cy, angle = 0, sx = 1, sy = 1, opacity = 1, behind = false;
-
-                if (k < TOSS_COUNT) {
-                    const sched = TOSS_SCHEDULE[k];
-                    if (elapsed >= sched.tCatch) continue;
-                    const rawX = simXAt(xs, k, elapsed);
-                    if (elapsed < sched.tFlick) {
-                        if (rawX > 36.2) continue;
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    } else {
-                        const u = clamp((elapsed - sched.tFlick) / (sched.tCatch - sched.tFlick), 0, 1);
-                        const arcH = k === 0 ? 8.2 : 9.0;
-                        cx = lerp(FLICK_X, slotX, EASING.smooth(u));
-                        cy = lerp(LINE_Y, slotY, u) - 4 * arcH * u * (1 - u);
-                        angle = lerp(-12, -165, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                        opacity = clamp((1 - u) / 0.14, 0, 1);
-                        behind = u > 0.56;
-                    }
-                } else {
-                    const tm = tMouth[k];
-                    if (tm > 0 && elapsed >= tm) {
-                        // Caught straight into Nook's +45 deg angled open top slot (full-size behind pocket mask!)
-                        const uIn = clamp((elapsed - tm) / 105, 0, 1);
-                        if (uIn >= 1) continue;
-                        cx = lerp(lipX, inX, EASING.in(uIn));
-                        cy = lerp(lipY, inY, EASING.in(uIn));
-                        angle = body.tilt;
-                        opacity = clamp((1 - uIn) / 0.18, 0, 1);
-                        behind = true;
-                    } else {
-                        const rawX = simXAt(xs, k, elapsed);
-                        if (rawX > 36.5 || rawX < -5.5) continue;
-                        cx = rawX;
-                        // When approaching Nook's angled slot mouth, smoothly align final 10px to exact lipY!
-                        if (tm > 0 && rawX >= lipX && rawX < lipX + 12.0) {
-                            const alignU = clamp(1 - (rawX - lipX) / 12.0, 0, 1);
-                            cy = lerp(LINE_Y, lipY, EASING.smooth(alignU));
-                            angle = lerp(-10, body.tilt - 14, EASING.in(alignU));
-                            behind = true;
-                        } else {
-                            cy = LINE_Y;
-                            angle = -10;
-                            behind = false;
-                        }
-                    }
+            const items = { behind: '', front: '' };
+            for (let k = 0; k < TOSS_COUNT; k++) {
+                const { tFlick, tCatch } = TOSS_SCHEDULE[k];
+                const item = { tFlick, tCatch, arcHeight: k === 0 ? 8.2 : 9.0 };
+                conveyor.placeItem(items, iconName, conveyor.flickedItem(elapsed, simXAt(xs, k, elapsed), item, slotX, slotY), colors);
+            }
+            for (let k = TOSS_COUNT; k < ITEM_COUNT; k++) {
+                const tm = tMouth[k];
+                if (tm > 0 && elapsed >= tm) {
+                    // Caught straight into Nook's +45 deg angled open top slot (full-size behind pocket mask!)
+                    const uIn = clamp((elapsed - tm) / 105, 0, 1);
+                    if (uIn >= 1) continue;
+                    const opacity = clamp((1 - uIn) / 0.18, 0, 1);
+                    if (opacity <= 0.01) continue;
+                    conveyor.placeItem(items, iconName, {
+                        cx: lerp(lipX, inX, EASING.in(uIn)),
+                        cy: lerp(lipY, inY, EASING.in(uIn)),
+                        angle: body.tilt,
+                        opacity,
+                        behind: true,
+                    }, colors);
+                    continue;
                 }
-
-                if (opacity <= 0.01) continue;
-                const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity, scaleX: sx, scaleY: sy }, colors);
-                if (behind) behindItems += markup;
-                else frontItems += markup;
+                const rawX = simXAt(xs, k, elapsed);
+                if (rawX > 36.5 || rawX < -5.5) continue;
+                // When approaching Nook's angled slot mouth, smoothly align final 10px to exact lipY!
+                if (tm > 0 && rawX >= lipX && rawX < lipX + 12.0) {
+                    const alignU = clamp(1 - (rawX - lipX) / 12.0, 0, 1);
+                    const cy = lerp(LINE_Y, lipY, EASING.smooth(alignU));
+                    const angle = lerp(-10, body.tilt - 14, EASING.in(alignU));
+                    conveyor.placeItem(items, iconName, { cx: rawX, cy, angle, behind: true }, colors);
+                } else {
+                    conveyor.placeItem(items, iconName, { cx: rawX, cy: LINE_Y, angle: -10, behind: false }, colors);
+                }
             }
 
             // Calm relaxed re-entry icon gliding smoothly in after the victory grin so LOOP_EXIT (9100ms)
-            // matches 2A/2B/2C @ 460ms bit-for-bit! (And is caught cleanly in standalone outro 9100..10260ms.)
-            const calmFlick = LOOP_EXIT + FLICK_OFFSET; // 9360ms
-            const calmCatch = calmFlick + 340; // 9700ms
-            if (elapsed > 8560 && elapsed < calmCatch) {
-                const rawX = FLICK_X + V0 * (calmFlick - elapsed); // 29.04 @ LOOP_EXIT=9100ms!
-                let cx, cy, angle, opacity = 1, behind = false;
-                if (elapsed < calmFlick) {
-                    if (rawX <= 36.2) {
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    } else {
-                        opacity = 0;
-                    }
-                } else {
-                    const u = clamp((elapsed - calmFlick) / 340, 0, 1);
-                    cx = lerp(FLICK_X, slotX, EASING.smooth(u));
-                    cy = lerp(LINE_Y, slotY, u) - 4 * 8.2 * u * (1 - u);
-                    angle = lerp(-12, -165, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                    opacity = clamp((1 - u) / 0.14, 0, 1);
-                    behind = u > 0.56;
-                }
-                if (opacity > 0.01) {
-                    const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity }, colors);
-                    if (behind) behindItems += markup;
-                    else frontItems += markup;
-                }
-            }
+            // matches 2A/2B/2C @ 460ms bit-for-bit, then caught in the standalone outro.
+            conveyor.placeItem(items, iconName, conveyor.nextItem(elapsed, LOOP_EXIT, slotX, slotY), colors);
 
-            let underlay = '';
-            if (behindItems) {
-                underlay = behindItems + rig.pocketMaskMarkup(body, face, colors);
-            }
-
-            let overlay = frontItems;
+            const underlay = items.behind ? items.behind + rig.pocketMaskMarkup(body, face, colors) : '';
+            let overlay = items.front;
             // Impact burst on bonk
             overlay += rig.actionLines({ lines: BONK_LINES, elapsed, start: 3060, end: 3300, colors, stagger: 10 });
 

@@ -241,18 +241,37 @@ def normalize_base_path(value: str) -> str:
     return "/" if normalized == "/" else normalized + "/"
 
 
-def _assemble_page() -> str:
+def _page_module() -> Any:
     # The release job runs this script with a bare Python, without installing the
     # package, so the page assembler (standard library only) is loaded by path.
     spec = importlib.util.spec_from_file_location("tweetnook_page", WEB_ROOT / "page.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.assemble_page(WEB_ROOT)[0]
+    return module
 
 
-def render_index(source: str, *, base_path: str, version: str) -> str:
+def _assemble_page() -> tuple[str, list[str]]:
+    """The production page and the names of the Nook packs it should load."""
+    module = _page_module()
+    # Nook loads on demand. Without the pack metas the loader falls back to root-absolute
+    # /static/js/nook/ paths, which miss the Pages base path, so the packs must be current.
+    _require(
+        module.nook_packs_current(WEB_ROOT / "static"),
+        "static/js/nook-*.min.js are stale; run dev/web/bundle.cjs",
+    )
+    return module.assemble_page(WEB_ROOT)[0], list(module.nook_packs(WEB_ROOT / "static"))
+
+
+def render_index(
+    source: str, *, base_path: str, version: str, nook_packs: tuple[str, ...] | list[str] = ()
+) -> str:
     asset_version = quote(version, safe="")
+    nook_meta = "".join(
+        f'    <meta name="nook-pack-{name}" '
+        f'content="static/js/nook-{name}.min.js?v={asset_version}">\n'
+        for name in nook_packs
+    )
     bootstrap = (
         f'    <base href="{base_path}">\n'
         f"    <script>window.TWEETNOOK_DEMO = true; "
@@ -262,6 +281,7 @@ def render_index(source: str, *, base_path: str, version: str) -> str:
         f"{json.dumps(f'demo/data.json?v={asset_version}')}; "
         f"window.TWEETNOOK_DEMO_CONFIG_URL = "
         f"{json.dumps(f'demo/config.json?v={asset_version}')};</script>\n"
+        f"{nook_meta}"
         '    <script src="demo/jobs-replay.js"></script>\n'
         '    <script src="demo/search-unicode.js"></script>\n'
         '    <script src="demo/search.js"></script>\n'
@@ -333,7 +353,8 @@ def build_pages_demo(output: Path, *, version: str, base_path: str) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(DEMO_MEDIA_ROOT / relative, target)
 
-    rendered = render_index(_assemble_page(), base_path=normalized_base, version=version)
+    page, nook_packs = _assemble_page()
+    rendered = render_index(page, base_path=normalized_base, version=version, nook_packs=nook_packs)
     (output / "index.html").write_text(rendered, encoding="utf-8")
     (output / "404.html").write_text(rendered, encoding="utf-8")
     (output / ".nojekyll").touch()

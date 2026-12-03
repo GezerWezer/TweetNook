@@ -5,7 +5,7 @@
     const spill = node ? require('./families/spill.js') : root.NookFamilies['spill'];
     rig.defineAnim(factory(rig, spill), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, spill) {
-    const { CLICK_BURST, cubicPt, paperMarkup, ringEyeMarkup } = spill;
+    const { CLICK_BURST, cubicPt, ringEyeMarkup, spilledSheet, scoopedSheet, drawSheets } = spill;
     const DURATION = 3700;
 
     // Instant click slam (50ms) pops three archive sheets out of Nook's top slot: two dark sheets
@@ -185,73 +185,39 @@
         },
     ];
 
+    // The flutter sheet pops straight up into open sky (to rawU 0.30), then flutters down like a
+    // leaf along the right flank, well clear of Nook's shocked eye.
+    function flutterLaunch(p) {
+        return (rawU, p0, p3) => {
+            const riseEnd = 0.30;
+            if (rawU < riseEnd) {
+                const r = rig.EASING.out(rawU / riseEnd);
+                return {
+                    cx: rig.lerp(p0[0], 20.6, r),
+                    cy: rig.lerp(p0[1], 4.2, r),
+                    angle: rig.lerp(p.rot0, 22, r),
+                    behindSlot: rawU < p.launchFlipU,
+                };
+            }
+            const f = (rawU - riseEnd) / (1 - riseEnd);
+            const easeF = 0.35 * f + 0.65 * rig.EASING.smooth(f);
+            const [bx, by] = cubicPt([20.6, 4.2], [28.4, 7.5], [27.2, 23.0], p3, easeF);
+            const sway = Math.sin(f * Math.PI * 2.2) * (1 - f);
+            return {
+                cx: bx + 1.35 * sway,
+                cy: by - 0.85 * Math.abs(sway),
+                angle: rig.lerp(22, p.floorRot, f) + 26 * Math.sin(f * Math.PI * 2.2) * (1 - 0.55 * f),
+                behindSlot: false,
+            };
+        };
+    }
+
+    // Each sheet spills to the floor around Nook's feet, then is shovelled off along a wide arc
+    // through open sky, slipping behind the pocket mask at the apex before it plunges in.
     function samplePaper(p, elapsed, body, face, rig) {
         if (elapsed <= p.t0 || elapsed >= p.tCatch) return null;
-        let cx, cy, angle, sx = 1, sy = 1, behindSlot = false;
-
-        if (elapsed < p.tLand) {
-            const rawU = (elapsed - p.t0) / (p.tLand - p.t0);
-            const launchPose = poseAt(p.t0);
-            const p0 = rig.worldPoint(launchPose.body, p.slotX, 9 - launchPose.face.brow + 4.4);
-            const p3 = [p.floorX - p.skid, p.floorY];
-
-            if (p.flutter) {
-                // Fast pop straight into open sky (0..0.34), then buoyant paper-leaf flutter down
-                // along the right flank so it stays completely clear of Nook's shocked eye!
-                const riseEnd = 0.30;
-                if (rawU < riseEnd) {
-                    const r = rig.EASING.out(rawU / riseEnd);
-                    cx = rig.lerp(p0[0], 20.6, r);
-                    cy = rig.lerp(p0[1], 4.2, r);
-                    angle = rig.lerp(p.rot0, 22, r);
-                    behindSlot = rawU < p.launchFlipU;
-                } else {
-                    const f = (rawU - riseEnd) / (1 - riseEnd);
-                    const easeF = 0.35 * f + 0.65 * rig.EASING.smooth(f);
-                    const [bx, by] = cubicPt([20.6, 4.2], [28.4, 7.5], [27.2, 23.0], p3, easeF);
-                    const sway = Math.sin(f * Math.PI * 2.2) * (1 - f);
-                    cx = bx + 1.35 * sway;
-                    cy = by - 0.85 * Math.abs(sway);
-                    angle = rig.lerp(22, p.floorRot, f) + 26 * Math.sin(f * Math.PI * 2.2) * (1 - 0.55 * f);
-                    behindSlot = false;
-                }
-            } else {
-                // Brisk ballistic pop out of slot and wide exterior arc to the floor
-                const u = 0.30 * rawU + 0.70 * (1 - (1 - rawU) ** 1.45);
-                [cx, cy] = cubicPt(p0, p.launchP1, p.launchP2, p3, u);
-                angle = rig.lerp(p.rot0, p.floorRot + p.launchSpin, 1 - (1 - rawU) ** 1.4);
-                behindSlot = rawU < p.launchFlipU;
-            }
-        } else if (elapsed < p.tRest) {
-            // Crisp floor slap-bounce with brief contact squash
-            const u = (elapsed - p.tLand) / (p.tRest - p.tLand);
-            cx = rig.lerp(p.floorX - p.skid, p.floorX, rig.EASING.out(u));
-            cy = p.floorY - p.bounceH * Math.sin(Math.PI * u);
-            angle = p.floorRot + (1 - u) * (p.floorRot < 0 ? -9 : 9);
-            const slap = Math.exp(-5.5 * u) * Math.cos(u * Math.PI);
-            sx = 1 + 0.14 * slap;
-            sy = 1 - 0.14 * slap;
-        } else if (elapsed < p.tScoop) {
-            // Sitting cleanly on the floor around Nook's feet
-            cx = p.floorX;
-            cy = p.floorY;
-            angle = p.floorRot;
-        } else {
-            // Shoveled off the floor along a wide exterior arc into open sky, flipping behindSlot
-            // invisibly at the apex before plunging full-size behind pocketMaskMarkup.
-            const rawU = (elapsed - p.tScoop) / (p.tCatch - p.tScoop);
-            const p0 = [p.floorX, p.floorY];
-            const p3 = rig.worldPoint(body, p.catchSlotX, 9 - face.brow + 4.8);
-            // Brisk ballistic takeoff from the floor, brief hang near the open-sky apex, swift plunge
-            const u = rig.clamp(rawU + 0.08 * Math.sin(2 * Math.PI * rawU), 0, 1);
-            [cx, cy] = cubicPt(p0, p.scoopP1, p.scoopP2, p3, u);
-            const spinEnd = rig.clamp((rawU - 0.70) / 0.30, 0, 1);
-            const spinAngle = rig.lerp(p.floorRot, p.floorRot + p.scoopSpin, rig.EASING.out(rawU));
-            angle = rig.lerp(spinAngle, p.scoopSpin < 0 ? -360 : 360, rig.EASING.smooth(spinEnd));
-            behindSlot = rawU >= p.scoopFlipU;
-        }
-
-        return { cx, cy, angle, sx, sy, behindSlot, size: p.size, accent: p.accent };
+        if (elapsed >= p.tScoop) return scoopedSheet(p, elapsed, body, face, rig);
+        return spilledSheet(p, elapsed, poseAt, rig, p.flutter ? flutterLaunch(p) : null);
     }
 
     function renderOverlay(elapsed, body, face, colors, rig) {
@@ -308,15 +274,8 @@
                 eyeCustom = ringEyeMarkup(rig.trackAt(RING_EYE_TRACK, elapsed) || [1, 16, 17.2, 2.85, 3.05, 0, 0], colors);
             }
 
-            let behindPapers = '';
-            let frontPapers = '';
-            for (let i = 0; i < PAPERS.length; i++) {
-                const st = samplePaper(PAPERS[i], elapsed, body, face, rig);
-                if (!st) continue;
-                const markup = paperMarkup(st, colors);
-                if (st.behindSlot) behindPapers += markup;
-                else frontPapers += markup;
-            }
+            const sheets = PAPERS.map(p => samplePaper(p, elapsed, body, face, rig));
+            const { behind: behindPapers, front: frontPapers } = drawSheets(sheets, colors);
 
             const underlay = behindPapers
                 ? behindPapers + rig.pocketMaskMarkup(body, face, colors)

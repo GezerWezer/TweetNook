@@ -7,10 +7,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, threads) {
     // Variant 2: Slack-Line Twirl, Rapid 3-Reply Reel & Next-Thread Spool Catch.
     // Shares byte-identical seam pose, intro, outro & thread spool with all threads-pull-* variants.
-    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, renderSpoolDrop } = threads;
+    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, finishPull, pullAnim } = threads;
     const PERIOD = 3760;
     const LOOP_END = LOOP_START + PERIOD; // 4440
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 660;      // 5100
 
     const CYCLE_BODY = [
@@ -78,7 +77,7 @@
         threads.outro(LOOP_END, DURATION),
     );
 
-    return {
+    return pullAnim({
         id: 'threads-pull-twirl',
         family: 'Threads',
         variant: 'Slack-Line Twirl & Rapid Reel',
@@ -89,152 +88,73 @@
         loop: [LOOP_START, LOOP_END],
         marks: { pull: LOOP_START, done: LOOP_END },
 
-        render(elapsed, colors, rig, { remaining: queued }) {
-            const remaining = queued ?? 4;
+        tracks: TRACKS,
+        cycle(u, scene) {
+            if (u >= 2860) return finishPull(u, 2860, PERIOD, scene, 14);
+            const { colors, rig, topX, topY, slotX, slotY } = scene;
             const { clamp, lerp, EASING } = rig;
-            const hasNext = remaining > 1;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
-            const { brow } = face;
-
-            const topX = 22.8;
-            const topY = -1.6;
-            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - brow);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
-
-            if (elapsed < LOOP_START) {
-                if (elapsed >= 140 && elapsed < 520) {
-                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
-                } else if (elapsed >= 520) {
-                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                }
-                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-
-                if (u < 2860) {
-                    let slack = 1.0;
-                    let sway = 0;
-                    if (u < 1150) {
-                        const env = Math.sin(clamp(u / 1150, 0, 1) * Math.PI);
-                        slack = 1.0 + 0.85 * env;
-                        sway = Math.sin((u / 1150) * Math.PI * 3) * 3.4 * env;
-                    } else if (u < 1310) {
-                        slack = lerp(1.0, 0.0, EASING.snap((u - 1150) / 160));
-                    } else if (u < 1760) {
-                        slack = lerp(0.0, 0.42, EASING.smooth((u - 1310) / 450));
-                    } else {
-                        slack = 0.42;
-                    }
-
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, sway, colors });
-
-                    if (u > 180 && u < 1100) {
-                        const mU = (u - 180) / 920;
-                        const env = Math.sin(mU * Math.PI);
-                        overlay += rig.xdsIcon('music', {
-                            cx: 13.8 + Math.sin(mU * Math.PI * 2) * 0.9,
-                            cy: 5.8 - mU * 1.4,
-                            size: 5.4 * clamp(env * 1.35, 0, 1),
-                            angle: -8 + Math.sin(mU * Math.PI * 2) * 10,
-                            color: colors.accent,
-                            halo: colors.bg,
-                            haloWidth: 1.45,
-                            opacity: clamp(env * 1.25, 0, 1),
-                        });
-                    }
-
-                    const snapRays = rig.burstLines({ cx: 22.8, cy: 5.6, r0: 1.5, r1: 3.6, angles: [-42, 8, 52] });
-                    overlay += rig.actionLines({ lines: snapRays, elapsed: u, start: 1175, end: 1365, colors, stagger: 14 });
-
-                    const stream = [
-                        { t0: 1360, tMid: 1860, tEnd: 2370, size: 5.7, color: colors.accent, ang: -4 },
-                        { t0: 1620, tMid: 2110, tEnd: 2600, size: 5.5, color: colors.text,   ang: 4 },
-                        { t0: 1880, tMid: 2350, tEnd: 2820, size: 5.4, color: colors.accent, ang: -3 },
-                    ];
-
-                    for (const b of stream) {
-                        if (u < b.t0 || u > b.tEnd) continue;
-                        let bx, by, bang;
-                        if (u < b.tMid) {
-                            const p = EASING.out((u - b.t0) / (b.tMid - b.t0));
-                            [bx, by] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.66, p));
-                            bang = lerp(b.ang * 1.8, b.ang, p);
-                        } else {
-                            const p = EASING.in((u - b.tMid) / (b.tEnd - b.tMid));
-                            const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.66);
-                            bx = lerp(sx, slotX, p);
-                            by = lerp(sy, slotY + 5.2, p);
-                            bang = lerp(b.ang, 0, p);
-                        }
-                        behindItems += rig.xdsIcon('replyFill', { haloWidth: 2.25,
-                            cx: bx, cy: by, size: b.size, angle: bang,
-                            color: b.color, halo: colors.bg,
-                        });
-                    }
-                } else if (u < 3080) {
-                    const p = EASING.in((u - 2860) / 220);
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(0.42, 0.08, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.68) / 0.32, 0, 1),
-                    });
-                } else if (hasNext) {
-                    if (u >= 3180 && u < 3560) {
-                        behindItems += renderSpoolDrop(u, 3180, 3560, topX, slotX, slotY, colors, rig);
-                    } else if (u >= 3560) {
-                        const p = EASING.smooth((u - 3560) / (PERIOD - 3560));
-                        behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                    }
-                    const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                    overlay += rig.actionLines({ lines: catchBurst, elapsed: u, start: 3530, end: 3685, colors, stagger: 12 });
-                }
-
-                if (u > 2860 && u < 3220) {
-                    const spU = (u - 2860) / 360;
-                    const env = Math.sin(spU * Math.PI);
-                    overlay += rig.sparkleMarkup({
-                        cx: 26.2,
-                        cy: 6.2 - spU * 0.7,
-                        size: 0.70 + 1.35 * env,
-                        angle: 14 + spU * 38,
-                        color: colors.accent,
-                        halo: colors.bg,
-                        opacity: clamp(env * 1.15, 0, 1),
-                    });
-                }
+            let slack = 1.0;
+            let sway = 0;
+            if (u < 1150) {
+                const env = Math.sin(clamp(u / 1150, 0, 1) * Math.PI);
+                slack = 1.0 + 0.85 * env;
+                sway = Math.sin((u / 1150) * Math.PI * 3) * 3.4 * env;
+            } else if (u < 1310) {
+                slack = lerp(1.0, 0.0, EASING.snap((u - 1150) / 160));
+            } else if (u < 1760) {
+                slack = lerp(0.0, 0.42, EASING.smooth((u - 1310) / 450));
             } else {
-                const outT = elapsed - LOOP_END;
-                if (outT < 280) {
-                    const p = EASING.in(clamp(outT / 280, 0, 1));
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(1.0, 0.15, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
-                    });
-                }
+                slack = 0.42;
             }
 
-            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
+            behind += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, sway, colors });
 
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            if (u > 180 && u < 1100) {
+                const mU = (u - 180) / 920;
+                const env = Math.sin(mU * Math.PI);
+                overlay += rig.xdsIcon('music', {
+                    cx: 13.8 + Math.sin(mU * Math.PI * 2) * 0.9,
+                    cy: 5.8 - mU * 1.4,
+                    size: 5.4 * clamp(env * 1.35, 0, 1),
+                    angle: -8 + Math.sin(mU * Math.PI * 2) * 10,
+                    color: colors.accent,
+                    halo: colors.bg,
+                    haloWidth: 1.45,
+                    opacity: clamp(env * 1.25, 0, 1),
+                });
+            }
+
+            const snapRays = rig.burstLines({ cx: 22.8, cy: 5.6, r0: 1.5, r1: 3.6, angles: [-42, 8, 52] });
+            overlay += rig.actionLines({ lines: snapRays, elapsed: u, start: 1175, end: 1365, colors, stagger: 14 });
+
+            const stream = [
+                { t0: 1360, tMid: 1860, tEnd: 2370, size: 5.7, color: colors.accent, ang: -4 },
+                { t0: 1620, tMid: 2110, tEnd: 2600, size: 5.5, color: colors.text,   ang: 4 },
+                { t0: 1880, tMid: 2350, tEnd: 2820, size: 5.4, color: colors.accent, ang: -3 },
+            ];
+
+            for (const b of stream) {
+                if (u < b.t0 || u > b.tEnd) continue;
+                let bx, by, bang;
+                if (u < b.tMid) {
+                    const p = EASING.out((u - b.t0) / (b.tMid - b.t0));
+                    [bx, by] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.66, p));
+                    bang = lerp(b.ang * 1.8, b.ang, p);
+                } else {
+                    const p = EASING.in((u - b.tMid) / (b.tEnd - b.tMid));
+                    const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.66);
+                    bx = lerp(sx, slotX, p);
+                    by = lerp(sy, slotY + 5.2, p);
+                    bang = lerp(b.ang, 0, p);
+                }
+                behind += rig.xdsIcon('replyFill', { haloWidth: 2.25,
+                    cx: bx, cy: by, size: b.size, angle: bang,
+                    color: b.color, halo: colors.bg,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

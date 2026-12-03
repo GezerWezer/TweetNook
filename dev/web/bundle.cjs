@@ -1,7 +1,9 @@
 // Concatenate the scripts and stylesheets index.html lists between <!-- bundle --> and
 // <!-- /bundle --> into one minified script and one stylesheet, so a cold page load makes
-// two requests instead of fifty. bundle.json records a digest of the sources; the server
-// serves the bundle only while that digest matches, so rerun this after editing them.
+// two requests instead of fifty, and Nook's lazy-loaded sources into one minified script per
+// pack in js/nook/packs.json, so each host downloads only the animations it plays.
+// bundle.json records a digest of the sources; the server serves a bundle only while its
+// digest matches, so rerun this after editing them.
 // Usage: node bundle.cjs PATH_TO_ESBUILD
 'use strict';
 const crypto = require('node:crypto');
@@ -18,12 +20,13 @@ const block = /^[ \t]*<!-- bundle -->\n([\s\S]*?)^[ \t]*<!-- \/bundle -->\n/m.ex
 if (!block) throw new Error('index.html has no <!-- bundle --> block');
 const scripts = [...block[1].matchAll(/^[ \t]*<script src="\/static\/(js\/[^"]+)"><\/script>$/gm)].map(m => m[1]);
 const styles = [...block[1].matchAll(/^[ \t]*<link rel="stylesheet" href="\/static\/(css\/[^"]+)">$/gm)].map(m => m[1]);
-const scriptsIn = dir => fs.readdirSync(path.join(staticRoot, dir))
-    .filter(name => name.endsWith('.js'))
-    .sort()
-    .map(name => `${dir}/${name}`);
-// Must match tweetnook.web.page._nook_scripts: family files run before the modules that read them.
-const nookScripts = ['js/nook/rig.js', 'js/nook/player.js', 'js/nook/svg.js', ...scriptsIn('js/nook/anims/families'), ...scriptsIn('js/nook/anims')];
+// Must match tweetnook.web.page.nook_packs: engine, families, then modules.
+const nookManifest = JSON.parse(fs.readFileSync(path.join(staticRoot, 'js/nook/packs.json'), 'utf8'));
+const nookPacks = Object.fromEntries(Object.entries(nookManifest).map(([name, pack]) => [name, [
+    ...(pack.engine || []).map(file => `js/nook/${file}.js`),
+    ...(pack.families || []).map(family => `js/nook/anims/families/${family}.js`),
+    ...(pack.anims || []).map(anim => `js/nook/anims/${anim}.js`),
+]]));
 const read = name => fs.readFileSync(path.join(staticRoot, name));
 
 // Must match tweetnook.web.page.sources_digest.
@@ -39,9 +42,27 @@ function minify(source, loader, out) {
     fs.writeFileSync(out, execFileSync(esbuild, args, { input: source, stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 1 << 28 }));
 }
 
+// An animation module's spec carries labels only the design lab shows: family, variant, order
+// and description. Packs leave them out. Each is one line at the spec's indentation holding a
+// single literal, and a module needs exactly one of each, so a module written another way stops
+// the build instead of shipping half its labels. keyTimes stays: the player reads it.
+const STUDIO_LABEL = /^ {8}(family|variant|order|description): (?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\d+),\n/gm;
+function stripStudioLabels(name, source) {
+    if (!/^js\/nook\/anims\/[^/]+\.js$/.test(name)) return source;
+    const found = [];
+    const stripped = source.replace(STUDIO_LABEL, (_, label) => { found.push(label); return ''; });
+    if (found.sort().join() !== 'description,family,order,variant') {
+        throw new Error(`${name}: expected one line each for family, variant, order and description, found ${found.join(', ') || 'none'}`);
+    }
+    return stripped;
+}
+
 // Each classic script ends its own statement list; a newline and semicolon keep them apart.
-minify(scripts.map(name => `/* ${name} */\n${read(name)}\n;`).join('\n'), 'js', path.join(staticRoot, 'js/bundle.min.js'));
-minify(nookScripts.map(name => `/* ${name} */\n${read(name)}\n;`).join('\n'), 'js', path.join(staticRoot, 'js/nook.min.js'));
+const joinScripts = (names, prepare = (_, source) => source) => names.map(name => `/* ${name} */\n${prepare(name, read(name).toString())}\n;`).join('\n');
+minify(joinScripts(scripts), 'js', path.join(staticRoot, 'js/bundle.min.js'));
+for (const [name, names] of Object.entries(nookPacks)) minify(joinScripts(names, stripStudioLabels), 'js', path.join(staticRoot, `js/nook-${name}.min.js`));
 minify(styles.map(name => read(name).toString()).join('\n'), 'css', path.join(staticRoot, 'css/bundle.min.css'));
-fs.writeFileSync(path.join(staticRoot, 'bundle.json'), `${JSON.stringify({ js: digest(scripts), css: digest(styles), nook: digest(nookScripts) })}\n`);
-console.log(`${scripts.length} scripts, ${styles.length} stylesheets, ${nookScripts.length} nook scripts`);
+const nook = Object.fromEntries(Object.entries(nookPacks).map(([name, names]) => [name, digest(names)]));
+fs.writeFileSync(path.join(staticRoot, 'bundle.json'), `${JSON.stringify({ js: digest(scripts), css: digest(styles), nook })}\n`);
+const packSizes = Object.entries(nookPacks).map(([name, names]) => `${name} ${names.length}`).join(', ');
+console.log(`${scripts.length} scripts, ${styles.length} stylesheets, nook packs: ${packSizes}`);

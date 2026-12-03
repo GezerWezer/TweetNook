@@ -14,7 +14,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, CARD, CARD_X, CARD_Y, ENTER_AT, ENTER_X, ENTER_LX } = unfurls;
     const PERIOD = 3600;
     const LOOP_END = LOOP_START + PERIOD; // 4140
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 5040
 
     // Loop clock p in [0..3600ms]:
@@ -155,7 +154,7 @@
     ]);
     const DROP = [2860, 3200];
 
-    return {
+    return unfurls.loopAnim({
         id: 'unfurls-globe-fetch',
         family: 'Unfurls',
         variant: 'Web Metadata Fetch (Globe)',
@@ -165,70 +164,57 @@
         keyTimes: [0, 540, 1140, 1520, 2340, 2940, 3640, 4140, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { unfurl: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
             const { lerp, EASING } = rig;
-            const { body, face, eye } = unfurls.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                for (const [t0, t1, [x0, y0], [x1, y1]] of PINGS) {
-                    if (p <= t0 || p >= t1) continue;
-                    const u = (p - t0) / (t1 - t0);
-                    const s = EASING.smooth(u);
-                    const arc = unfurls.bump(u);
-                    const x = lerp(x0, x1, s);
-                    const y = lerp(y0, y1, s) - 1.15 * arc;
-                    const env = unfurls.bump(Math.min(u / 0.24, (1 - u) / 0.24, 0.5));
-                    const r = PING_R * env;
-                    if (r > 0.05) behindItems += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}" fill="${colors.accent}"/>`;
-                }
-
-                if (p > ENTER_AT && p < SWAP) {
-                    behindItems += unfurls.icon(rig, 'link', colors, LINK_PATH(p), SIZE);
-                } else if (p >= SWAP && p < DROP[1]) {
-                    let card;
-                    if (p < 2120) {
-                        const [sx, sy, angle] = UNFURL(p);
-                        card = [CARD_X, CARD_Y, angle, sx, sy];
-                    } else if (p < DROP[0]) {
-                        card = [...HOVER(p), 1, 1];
-                    } else {
-                        card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
-                    }
-                    behindItems += unfurls.icon(rig, 'cardsFill', colors, card, CARD);
-                }
-
-                // The globe with an opaque bg disc filling its oceans so pings never show inside.
-                if (p > 60 && p < GLOBE_END) {
-                    const [cx, cy, angle] = GLOBE_PATH(p);
-                    const pop = unfurls.bump((p - 865) / 260);
-                    const gSize = GLOBE * (1 + 0.11 * pop);
-                    const oceanR = gSize * 0.48;
-                    behindItems += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${oceanR.toFixed(2)}" fill="${colors.bg}"/>`;
-                    behindItems += unfurls.icon(rig, 'globe', colors, [cx, cy, angle], gSize);
-                }
-
-                if (p > SWAP + 15 && p < SWAP + 275) {
-                    const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
-                    overlay += rig.actionLines({
-                        lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
-                    });
-                }
+            for (const [t0, t1, [x0, y0], [x1, y1]] of PINGS) {
+                if (p <= t0 || p >= t1) continue;
+                const u = (p - t0) / (t1 - t0);
+                const s = EASING.smooth(u);
+                const arc = unfurls.bump(u);
+                const x = lerp(x0, x1, s);
+                const y = lerp(y0, y1, s) - 1.15 * arc;
+                const env = unfurls.bump(Math.min(u / 0.24, (1 - u) / 0.24, 0.5));
+                const r = PING_R * env;
+                if (r > 0.05) behind += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r.toFixed(2)}" fill="${colors.accent}"/>`;
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
+            if (p > ENTER_AT && p < SWAP) {
+                behind += unfurls.icon(rig, 'link', colors, LINK_PATH(p), SIZE);
+            } else if (p >= SWAP && p < DROP[1]) {
+                let card;
+                if (p < 2120) {
+                    const [sx, sy, angle] = UNFURL(p);
+                    card = [CARD_X, CARD_Y, angle, sx, sy];
+                } else if (p < DROP[0]) {
+                    card = [...HOVER(p), 1, 1];
+                } else {
+                    card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
+                }
+                behind += unfurls.icon(rig, 'cardsFill', colors, card, CARD);
+            }
 
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // The globe with an opaque bg disc filling its oceans so pings never show inside.
+            if (p > 60 && p < GLOBE_END) {
+                const [cx, cy, angle] = GLOBE_PATH(p);
+                const pop = unfurls.bump((p - 865) / 260);
+                const gSize = GLOBE * (1 + 0.11 * pop);
+                const oceanR = gSize * 0.48;
+                behind += `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${oceanR.toFixed(2)}" fill="${colors.bg}"/>`;
+                behind += unfurls.icon(rig, 'globe', colors, [cx, cy, angle], gSize);
+            }
+
+            if (p > SWAP + 15 && p < SWAP + 275) {
+                const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
+                overlay += rig.actionLines({
+                    lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

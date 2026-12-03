@@ -169,12 +169,33 @@
         return [lerp(from[0], sx, EASING.smooth(u)), lerp(from[1], sy, g), lerp(from[2], angle, EASING.smooth(u))];
     }
 
+    // A clip from its spec: spec.cycle (from splines) poses the loop and spec.end (from ending)
+    // the ending. spec.draw(p, scene), when given, draws the props during the loop from p, the
+    // time into the cycle, and returns { behind, overlay }: props behind the pocket mask (they
+    // can drop behind the brow full-size) and lines above Nook. The scene holds colors, rig and
+    // the pose (body, face, eye).
+    function loopAnim(spec) {
+        const { cycle, end, draw } = spec;
+        const [loopStart, loopEnd] = spec.loop;
+        spec.render = function render(elapsed, colors, rig) {
+            const { body, face, eye } = poseAt(elapsed, spec.loop, cycle, end);
+            let behind = '';
+            let overlay = '';
+            if (draw && elapsed > loopStart && elapsed < loopEnd) {
+                ({ behind = '', overlay = '' } = draw((elapsed - loopStart) % (loopEnd - loopStart), { colors, rig, body, face, eye }));
+            }
+            const underlay = behind ? behind + rig.pocketMaskMarkup(body, face, colors) : '';
+            return rig.composeSvg({ colors, pose: { body, face, eye }, underlay, overlay, shadow: null });
+        };
+        return spec;
+    }
+
     // A smooth 0 → 1 → 0 bump over u in [0, 1] that starts and ends at rest.
     const bump = u => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
 
     return {
         LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, INTRO,
-        splines, phase, pose, poseAt, ending,
+        splines, phase, pose, poseAt, ending, loopAnim,
         ARTICLE, STUB, HALF_H, ARTICLE_W, STUB_W, ENTER_X, STUB_GLIDE, icon, stow, bump,
     };
 });

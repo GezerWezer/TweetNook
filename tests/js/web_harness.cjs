@@ -262,8 +262,17 @@ function pageCss() {
 // The Nook engine, every family file and the named animation modules, in the order a page
 // runs them (modules read the rig and their family file as they load).
 function nookScripts(ids) {
-    const families = fs.readdirSync(path.join(JS_DIR, 'nook', 'anims', 'families')).filter(name => name.endsWith('.js')).sort();
-    return ['nook/rig.js', 'nook/player.js', 'nook/svg.js', ...families.map(name => `nook/anims/families/${name}`), ...ids.map(id => `nook/anims/${id}.js`)];
+    const packs = Object.values(JSON.parse(fs.readFileSync(path.join(JS_DIR, 'nook', 'packs.json'), 'utf8')));
+    const engine = packs.flatMap(pack => pack.engine || []);
+    const families = packs.flatMap(pack => pack.families || []).sort();
+    return [...engine.map(name => `nook/${name}.js`), ...families.map(name => `nook/anims/families/${name}.js`), ...ids.map(id => `nook/anims/${id}.js`)];
+}
+
+// For a context whose Nook scripts loadScripts already ran: nookLoad finds each script already
+// there and reads the pack manifest from disk.
+function preloadNook(context) {
+    context.document.head.appendChild = node => node.onload();
+    context.fetch = async () => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(JS_DIR, 'nook', 'packs.json'), 'utf8')) });
 }
 
 // The idle animations, which every Nook host can play once it has nothing to do.
@@ -572,6 +581,7 @@ module.exports = {
     mountTagDialog,
     nookScripts,
     nookIdleAnims,
+    preloadNook,
     nookMergeScope,
     parseFakeHTML,
     selectorMatcher,

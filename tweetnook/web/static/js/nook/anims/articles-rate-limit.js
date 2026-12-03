@@ -13,7 +13,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE } = articles;
     const PERIOD = 2700;
     const LOOP_END = LOOP_START + PERIOD; // 3240
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4140
 
     // Loop clock p in [0..2700ms]:
@@ -78,7 +77,7 @@
     });
     const END = articles.ending(LOOP_END, DURATION, { calm: true });
 
-    return {
+    return articles.loopAnim({
         id: 'articles-rate-limit',
         family: 'Articles',
         variant: 'Wait Filler: Pacing Foot-Tap',
@@ -88,14 +87,7 @@
         keyTimes: [0, 540, 960, 1520, 2025, 2310, 2595, 3240, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { wait: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
-            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                shadow: null,
-            });
-        },
-    };
+        cycle: CYCLE,
+        end: END,
+    });
 });

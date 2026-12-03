@@ -12,7 +12,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, STUB, ENTER_X } = articles;
     const PERIOD = 3600;
     const LOOP_END = LOOP_START + PERIOD; // 4140
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 5040
 
     // Loop clock p in [0..3600ms]:
@@ -118,7 +117,7 @@
     ];
     const REST = [14.8, 4.6, -12];
 
-    return {
+    return articles.loopAnim({
         id: 'articles-page-flip',
         family: 'Articles',
         variant: 'Multi-Page Flip & Stack',
@@ -128,58 +127,46 @@
         keyTimes: [0, 540, 1340, 2080, 2740, 3260, 3680, 4140, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { read: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
             const { lerp, EASING, smoothstep } = rig;
-            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
+            let behind = '';
 
-            let behindItems = '';
-
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                // Pages first, so they slide out from behind the cover rather than appearing on it.
-                for (const pg of PAGES) {
-                    if (p <= pg.t0 || p >= pg.tEnd) continue;
-                    let page;
-                    if (p < pg.tDrop) {
-                        const u = (p - pg.t0) / (pg.tDrop - pg.t0);
-                        const e = EASING.smooth(u);
-                        const turn = Math.cos(Math.PI * smoothstep(0.2, 0.85, u));
-                        page = [
-                            lerp(22.0, REST[0], e),
-                            lerp(4.9, REST[1], e) - 1.55 * articles.bump(u),
-                            lerp(3, REST[2], e),
-                            Math.sign(turn || 1) * Math.max(0.12, Math.abs(turn)),
-                            1,
-                        ];
-                    } else {
-                        const u = (p - pg.tDrop) / (pg.tEnd - pg.tDrop);
-                        page = [...articles.stow(body, face, REST, u, { slotX: 18.2, angle: -4 }), -1, 1];
-                    }
-                    behindItems += articles.icon(rig, 'post', colors, page, STUB);
+            // Pages first, so they slide out from behind the cover rather than appearing on it.
+            for (const pg of PAGES) {
+                if (p <= pg.t0 || p >= pg.tEnd) continue;
+                let page;
+                if (p < pg.tDrop) {
+                    const u = (p - pg.t0) / (pg.tDrop - pg.t0);
+                    const e = EASING.smooth(u);
+                    const turn = Math.cos(Math.PI * smoothstep(0.2, 0.85, u));
+                    page = [
+                        lerp(22.0, REST[0], e),
+                        lerp(4.9, REST[1], e) - 1.55 * articles.bump(u),
+                        lerp(3, REST[2], e),
+                        Math.sign(turn || 1) * Math.max(0.12, Math.abs(turn)),
+                        1,
+                    ];
+                } else {
+                    const u = (p - pg.tDrop) / (pg.tEnd - pg.tDrop);
+                    page = [...articles.stow(body, face, REST, u, { slotX: 18.2, angle: -4 }), -1, 1];
                 }
-
-                if (p > 0 && p < DROP[1]) {
-                    let cover;
-                    if (p < DROP[0]) {
-                        const [cx, cy, angle] = COVER(p);
-                        const kick = PAGES.reduce((s, pg) => s + articles.bump((p - pg.t0 - 20) / 240), 0);
-                        cover = [cx + 0.5 * kick, cy - 0.3 * kick, angle + 4 * kick];
-                    } else {
-                        cover = articles.stow(body, face, COVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { slotX: 19.0, angle: -4 });
-                    }
-                    behindItems += articles.icon(rig, 'articles', colors, cover, 8.4);
-                }
+                behind += articles.icon(rig, 'post', colors, page, STUB);
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                shadow: null,
-            });
+            if (p > 0 && p < DROP[1]) {
+                let cover;
+                if (p < DROP[0]) {
+                    const [cx, cy, angle] = COVER(p);
+                    const kick = PAGES.reduce((s, pg) => s + articles.bump((p - pg.t0 - 20) / 240), 0);
+                    cover = [cx + 0.5 * kick, cy - 0.3 * kick, angle + 4 * kick];
+                } else {
+                    cover = articles.stow(body, face, COVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { slotX: 19.0, angle: -4 });
+                }
+                behind += articles.icon(rig, 'articles', colors, cover, 8.4);
+            }
+            return { behind };
         },
-    };
+    });
 });

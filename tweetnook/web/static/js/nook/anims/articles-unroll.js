@@ -13,7 +13,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, ARTICLE, STUB, HALF_H, ARTICLE_W, STUB_W } = articles;
     const PERIOD = 3400;
     const LOOP_END = LOOP_START + PERIOD; // 3940
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4840
 
     // Loop clock p in [0..3400ms]:
@@ -118,7 +117,7 @@
     ]);
     const DROP = [2520, 2850];
 
-    return {
+    return articles.loopAnim({
         id: 'articles-unroll',
         family: 'Articles',
         variant: 'Stub → Full Article Unroll',
@@ -131,60 +130,47 @@
         loop: [LOOP_START, LOOP_END],
         marks: { read: LOOP_START, done: LOOP_END },
         variants: ['articles-unroll', 'articles-deep-read', 'articles-page-flip'],
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
             const { smoothstep } = rig;
-            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                // The article: unrolling, hanging, then dropping into the pocket.
-                let art = null;
-                if (p > SWAP && p < DROP[1]) {
-                    if (p < 1340) {
-                        const [sx, sy, angle] = UNROLL(p);
-                        art = [19.4, TOP + HALF_H * ARTICLE * sy, angle, sx, sy];
-                    } else if (p < DROP[0]) {
-                        art = [...HOVER(p), 1, 1];
-                    } else {
-                        art = articles.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
-                    }
-                }
-
-                // The stub, until the article has faded in over it. Through the fade it keeps the
-                // article's footprint, so none of it shows around the article's edges.
-                if (p > 0 && p < SWAP + FADE) {
-                    let stub = STUB_PATH(Math.min(p, SWAP));
-                    if (art) {
-                        const [cx, cy, angle, sx, sy] = art;
-                        stub = [cx, cy, angle, (sx * ARTICLE * ARTICLE_W) / (STUB * STUB_W), (sy * ARTICLE) / STUB];
-                    }
-                    behindItems += articles.icon(rig, 'post', colors, stub, STUB);
-                }
-                if (art) behindItems += articles.icon(rig, 'articles', colors, art, ARTICLE, smoothstep(SWAP, SWAP + FADE, p));
-
-                // Pop rays out to either side of the unrolling page: clear of its full width, above
-                // the perked ear on the left and inside the tile's rounded corner on the right.
-                if (p > SWAP && p < SWAP + 260) {
-                    const rays = rig.burstLines({ cx: 19.4, cy: 2.6, r0: 6.4, r1: 7.7, angles: [-100, -82, 82, 100] });
-                    overlay += rig.actionLines({
-                        lines: rays, elapsed: p, start: SWAP, end: SWAP + 260, colors, opacity: 0.9, stagger: 16,
-                    });
+            // The article: unrolling, hanging, then dropping into the pocket.
+            let art = null;
+            if (p > SWAP && p < DROP[1]) {
+                if (p < 1340) {
+                    const [sx, sy, angle] = UNROLL(p);
+                    art = [19.4, TOP + HALF_H * ARTICLE * sy, angle, sx, sy];
+                } else if (p < DROP[0]) {
+                    art = [...HOVER(p), 1, 1];
+                } else {
+                    art = articles.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
                 }
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
+            // The stub, until the article has faded in over it. Through the fade it keeps the
+            // article's footprint, so none of it shows around the article's edges.
+            if (p > 0 && p < SWAP + FADE) {
+                let stub = STUB_PATH(Math.min(p, SWAP));
+                if (art) {
+                    const [cx, cy, angle, sx, sy] = art;
+                    stub = [cx, cy, angle, (sx * ARTICLE * ARTICLE_W) / (STUB * STUB_W), (sy * ARTICLE) / STUB];
+                }
+                behind += articles.icon(rig, 'post', colors, stub, STUB);
+            }
+            if (art) behind += articles.icon(rig, 'articles', colors, art, ARTICLE, smoothstep(SWAP, SWAP + FADE, p));
 
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // Pop rays out to either side of the unrolling page: clear of its full width, above
+            // the perked ear on the left and inside the tile's rounded corner on the right.
+            if (p > SWAP && p < SWAP + 260) {
+                const rays = rig.burstLines({ cx: 19.4, cy: 2.6, r0: 6.4, r1: 7.7, angles: [-100, -82, 82, 100] });
+                overlay += rig.actionLines({
+                    lines: rays, elapsed: p, start: SWAP, end: SWAP + 260, colors, opacity: 0.9, stagger: 16,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

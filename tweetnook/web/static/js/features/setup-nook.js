@@ -7,24 +7,12 @@
  * The SVG reaches above Nook's square: the extra transparent space above it (NOOK_SETUP_SKY)
  * is where a thrown prop stays visible, such as the archive tossed at the end of an upload.
  *
- * The rig, player and animations (static/js/nook/, or nook.min.js when bundled) load the
- * first time Setup opens, so the rest of the app never pays for them. setupDialog() calls
+ * The rig, player and Setup's animation packs (static/js/nook/packs.json) load the first
+ * time Setup opens, so the rest of the app never pays for them. setupDialog() calls
  * nookSetupWatch(this) to turn its state into cues; a few user actions call nookSetupCue()
  * from the markup.
  */
 
-const NOOK_SETUP_ANIMS = [
-    ...NOOK_IDLE_ANIMS, 'shy-wave-simple',
-    'importing-upload', 'importing-receive', 'importing-corrupt', 'importing-unpack',
-    'importing-done', 'setup-skip-archive', 'setup-desktop',
-    'setup-privacy-cover', 'searching-detective', 'searching-detective-trail',
-    'searching-detective-closeup', 'setup-connect-test',
-    'setup-auth-rejected', 'setup-connect-offline', 'confused-spiral', 'error-bonk',
-    'setup-password-lock', 'setup-password-open', 'syncing-spinner',
-    'setup-title-run', 'setup-title-stomp', 'setup-title-kick',
-    'celebrating-groove', 'working-turbo', 'celebrating-proud', 'syncing-pages-pile',
-    'syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook',
-];
 // How long Nook keeps covering its eye after focus leaves a secret field, so moving from one
 // field to the next doesn't drop the pose in between.
 const NOOK_SETUP_PRIVACY_GRACE = 1600;
@@ -916,7 +904,7 @@ const nookSetup = (() => {
 
     async function load() {
         try {
-            await nookLoadScripts(NOOK_SETUP_ANIMS);
+            await nookLoad('setup');
         } catch (error) {
             console.warn(error.message);
             return false;

@@ -84,7 +84,7 @@ const nookAbout = (() => {
 
     async function load() {
         try {
-            await nookLoadScripts([...NOOK_IDLE_ANIMS, ...NOOK_ABOUT_SPILLS]);
+            await nookLoad('about');
         } catch (error) {
             console.warn(error.message);
             return false;

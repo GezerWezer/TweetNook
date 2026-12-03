@@ -174,40 +174,72 @@ def test_stale_or_missing_bundle_serves_the_listed_assets(tmp_path: Path, change
     assert served.count("<script") == 3 and '/static/css/a.css"' in served
 
 
-def test_nook_bundle_meta_tracks_nook_sources_and_bundle_file(tmp_path: Path) -> None:
+def _nook_pack_root(tmp_path: Path) -> tuple[Path, dict[str, dict[str, str]]]:
     web_root = _bundle_root(tmp_path)
-    (web_root / "static" / "js" / "nook" / "anims").mkdir(parents=True)
-    nook_files = {
-        "js/nook/rig.js": "rig",
-        "js/nook/player.js": "player",
-        "js/nook/svg.js": "svg",
-        "js/nook/anims/wave.js": "wave",
+    nook = web_root / "static" / "js" / "nook"
+    (nook / "anims" / "families").mkdir(parents=True)
+    manifest = {
+        "core": {"engine": ["rig"], "anims": ["idle"]},
+        "setup": {"families": ["zip"], "anims": ["wave"]},
     }
-    for name, text in nook_files.items():
-        (web_root / "static" / name).write_text(text)
-    (web_root / "static" / "js" / "nook.min.js").write_text("minified")
+    (nook / "packs.json").write_text(json.dumps(manifest))
+    packs = {
+        "core": {"js/nook/rig.js": "rig", "js/nook/anims/idle.js": "idle"},
+        "setup": {
+            "js/nook/anims/families/zip.js": "zip",
+            "js/nook/anims/wave.js": "wave",
+        },
+    }
+    recorded = json.loads((web_root / "static" / "bundle.json").read_text())
+    recorded["nook"] = {}
+    for name, files in packs.items():
+        hash_ = hashlib.sha256()
+        for path, text in files.items():
+            (web_root / "static" / path).write_text(text)
+            hash_.update(f"{path}\0{text}\0".encode())
+        recorded["nook"][name] = hash_.hexdigest()
+        (web_root / "static" / "js" / f"nook-{name}.min.js").write_text("minified")
+    (web_root / "static" / "bundle.json").write_text(json.dumps(recorded))
+    return web_root, packs
 
-    hash_ = hashlib.sha256()
-    for name, text in nook_files.items():
-        hash_.update(f"{name}\0{text}\0".encode())
-    manifest = json.loads((web_root / "static" / "bundle.json").read_text())
-    manifest["nook"] = hash_.hexdigest()
-    (web_root / "static" / "bundle.json").write_text(json.dumps(manifest))
 
+def test_nook_pack_meta_tracks_each_pack_sources_and_bundle(tmp_path: Path) -> None:
+    web_root, _ = _nook_pack_root(tmp_path)
     page, sources = assemble_page(web_root)
+
     served = bundle_assets(page, web_root, sources)
-    assert '    <meta name="nook-bundle" content="/static/js/nook.min.js">\n' in served
+
+    assert (
+        '    <meta name="nook-pack-core" content="/static/js/nook-core.min.js">\n'
+        '    <meta name="nook-pack-setup" content="/static/js/nook-setup.min.js">\n'
+    ) in served
     assert {path.name for path, _ in sources} >= {
+        "packs.json",
         "rig.js",
-        "player.js",
-        "svg.js",
+        "idle.js",
+        "zip.js",
         "wave.js",
-        "nook.min.js",
+        "nook-core.min.js",
+        "nook-setup.min.js",
     }
 
-    (web_root / "static" / "js" / "nook" / "anims" / "wave.js").write_text("edited")
-    assert '<meta name="nook-bundle"' not in bundle_assets(page, web_root, [])
 
-    (web_root / "static" / "js" / "nook" / "anims" / "wave.js").write_text("wave")
-    (web_root / "static" / "js" / "nook.min.js").unlink()
-    assert '<meta name="nook-bundle"' not in bundle_assets(page, web_root, [])
+@pytest.mark.parametrize(
+    "change", ["edit_anim", "drop_pack_bundle", "move_between_packs", "drop_manifest"]
+)
+def test_any_stale_nook_pack_drops_every_pack_meta(tmp_path: Path, change: str) -> None:
+    web_root, _ = _nook_pack_root(tmp_path)
+    static = web_root / "static"
+    if change == "edit_anim":
+        (static / "js" / "nook" / "anims" / "wave.js").write_text("wave2")
+    elif change == "drop_pack_bundle":
+        (static / "js" / "nook-setup.min.js").unlink()
+    elif change == "move_between_packs":
+        (static / "js" / "nook" / "packs.json").write_text(
+            json.dumps({"core": {"engine": ["rig"]}, "setup": {"anims": ["idle", "wave"]}})
+        )
+    else:
+        (static / "js" / "nook" / "packs.json").unlink()
+    page, sources = assemble_page(web_root)
+
+    assert '<meta name="nook-pack' not in bundle_assets(page, web_root, sources)

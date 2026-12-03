@@ -13,7 +13,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, ARTICLE, ENTER_X } = articles;
     const PERIOD = 3700;
     const LOOP_END = LOOP_START + PERIOD; // 4240
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 5140
 
     // Loop clock p in [0..3700ms]:
@@ -115,7 +114,7 @@
     ]);
     const DROP = [2850, 3180];
 
-    return {
+    return articles.loopAnim({
         id: 'articles-deep-read',
         family: 'Articles',
         variant: 'Absorbed Long-Read',
@@ -125,54 +124,41 @@
         keyTimes: [0, 540, 1260, 2660, 3040, 3440, 3840, 4240, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { read: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
             const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                if (p > 0 && p < DROP[1]) {
-                    let art;
-                    if (p < DROP[0]) {
-                        const [cx, cy, angle, s] = PAGE(p);
-                        art = [cx, cy, angle, s, s];
-                    } else {
-                        art = articles.stow(body, face, PAGE(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { angle: -4 });
-                    }
-                    behindItems += articles.icon(rig, 'articles', colors, art, ARTICLE);
+            if (p > 0 && p < DROP[1]) {
+                let art;
+                if (p < DROP[0]) {
+                    const [cx, cy, angle, s] = PAGE(p);
+                    art = [cx, cy, angle, s, s];
+                } else {
+                    art = articles.stow(body, face, PAGE(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { angle: -4 });
                 }
-
-                // A sparkle in the open sky right of the page during the good part.
-                if (p > 2030 && p < 2560) {
-                    const u = (p - 2030) / 530;
-                    const env = u < 0.28
-                        ? EASING.backOut(u / 0.28)
-                        : (u < 0.72 ? 1.0 : 1 - EASING.in((u - 0.72) / 0.28));
-                    overlay += rig.sparkleMarkup({
-                        cx: 26.8,
-                        cy: 4.10 - 0.55 * u,
-                        size: 1.95 * Math.max(0.05, env),
-                        angle: lerp(-12, 16, u),
-                        color: colors.accent,
-                        halo: colors.bg,
-                        opacity: clamp(env, 0, 1),
-                    });
-                }
+                behind += articles.icon(rig, 'articles', colors, art, ARTICLE);
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // A sparkle in the open sky right of the page during the good part.
+            if (p > 2030 && p < 2560) {
+                const u = (p - 2030) / 530;
+                const env = u < 0.28
+                    ? EASING.backOut(u / 0.28)
+                    : (u < 0.72 ? 1.0 : 1 - EASING.in((u - 0.72) / 0.28));
+                overlay += rig.sparkleMarkup({
+                    cx: 26.8,
+                    cy: 4.10 - 0.55 * u,
+                    size: 1.95 * Math.max(0.05, env),
+                    angle: lerp(-12, 16, u),
+                    color: colors.accent,
+                    halo: colors.bg,
+                    opacity: clamp(env, 0, 1),
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

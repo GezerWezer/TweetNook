@@ -13,7 +13,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, LINK, ENTER_AT, ENTER_X } = unfurls;
     const PERIOD = 3500;
     const LOOP_END = LOOP_START + PERIOD; // 4040
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4940
 
     // The XDS link icon's subpaths split along its real joint: the left half keeps the centre bar
@@ -134,7 +133,7 @@
         [TUMBLE_END, 'hold', 32 - ENTER_X - 2.5, 7.15, 148, ENTER_X + 2.5, 7.30, -158, 1, 1],
     ]);
 
-    return {
+    return unfurls.loopAnim({
         id: 'unfurls-dead-link',
         family: 'Unfurls',
         variant: 'Fail State: Broken Link Snap',
@@ -144,35 +143,23 @@
         keyTimes: [0, 540, 1480, 1980, 2380, 2820, 3200, 4040, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { unfurl: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
-            const { body, face, eye } = unfurls.poseAt(elapsed, LOOP, CYCLE, END);
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig }) {
+            let behind = '';
 
-            let behindItems = '';
-
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                if (p > ENTER_AT && p < SNAP) {
-                    behindItems += unfurls.icon(rig, 'link', colors, LINK_PATH(p), LINK);
-                } else if (p >= SNAP && p < TUMBLE_END) {
-                    const [lx, ly, lAng, rx, ry, rAng, sx, sy] = HALVES(p);
-                    behindItems += renderHalfLink(LINK_LEFT_D, {
-                        cx: lx, cy: ly, ox: LEFT_OX, angle: lAng, scaleX: sx, scaleY: sy, color: colors.text, halo: colors.bg,
-                    });
-                    behindItems += renderHalfLink(LINK_RIGHT_D, {
-                        cx: rx, cy: ry, ox: RIGHT_OX, angle: rAng, scaleX: sx, scaleY: sy, color: colors.text, halo: colors.bg,
-                    });
-                }
+            if (p > ENTER_AT && p < SNAP) {
+                behind += unfurls.icon(rig, 'link', colors, LINK_PATH(p), LINK);
+            } else if (p >= SNAP && p < TUMBLE_END) {
+                const [lx, ly, lAng, rx, ry, rAng, sx, sy] = HALVES(p);
+                behind += renderHalfLink(LINK_LEFT_D, {
+                    cx: lx, cy: ly, ox: LEFT_OX, angle: lAng, scaleX: sx, scaleY: sy, color: colors.text, halo: colors.bg,
+                });
+                behind += renderHalfLink(LINK_RIGHT_D, {
+                    cx: rx, cy: ry, ox: RIGHT_OX, angle: rAng, scaleX: sx, scaleY: sy, color: colors.text, halo: colors.bg,
+                });
             }
-
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                shadow: null,
-            });
+            return { behind };
         },
-    };
+    });
 });

@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { browserContext, loadScripts, nookIdleAnims, nookScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, loadScripts, nookIdleAnims, nookScripts, preloadNook, test, run } = require('./web_harness.cjs');
 
 const THREADS = ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap'];
 const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook', 'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor'];
@@ -148,7 +148,7 @@ async function pacedNook({ starting = false, opening = null } = {}) {
     ctx.cancelAnimationFrame = ctx.window.cancelAnimationFrame = () => { frame = null; };
     ctx.getComputedStyle = () => ({ getPropertyValue: () => '' });
     ctx.document.createElementNS = (_, tag) => node(tag);
-    ctx.document.head.appendChild = script => script.onload();
+    preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
         [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],

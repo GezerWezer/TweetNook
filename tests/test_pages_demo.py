@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -306,6 +307,12 @@ def test_static_builder_creates_subpath_safe_public_artifact(tmp_path: Path) -> 
     )
     assert 'src="/static/' not in html
     assert 'href="/static/' not in html
+    # The demo has no server to advertise Nook's packs, so the page does, under the base path.
+    packs = re.findall(
+        r'<meta name="nook-pack-(\w+)" content="(static/js/nook-\1\.min\.js)\?v=0\.0\.9">', html
+    )
+    assert [name for name, _ in packs] == ["core", "about", "shared", "setup", "sync"]
+    assert all((output / url).is_file() for _, url in packs)
     assert "fetch('/api/setup')" not in html.split('src="demo/demo-api.js?', 1)[0]
 
 

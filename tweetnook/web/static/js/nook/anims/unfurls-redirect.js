@@ -14,7 +14,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, CARD, CARD_X, CARD_Y, ENTER_AT, ENTER_LX } = unfurls;
     const PERIOD = 3700;
     const LOOP_END = LOOP_START + PERIOD; // 4240
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 5140
 
     // Loop clock p in [0..3700ms]:
@@ -164,7 +163,7 @@
     ]);
     const DROP = [2800, 3140];
 
-    return {
+    return unfurls.loopAnim({
         id: 'unfurls-redirect',
         family: 'Unfurls',
         variant: 'Redirect Hop & Unfurl',
@@ -174,49 +173,36 @@
         keyTimes: [0, 540, 1040, 2560, 2940, 3585, 3880, 4240, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { unfurl: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
-            const { body, face, eye } = unfurls.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                if (p > ENTER_AT && p < SWAP) {
-                    behindItems += unfurls.icon(rig, 'link', colors, linkAt(p), SIZE);
-                } else if (p >= SWAP && p < DROP[1]) {
-                    let card;
-                    if (p < 2000) {
-                        const [sx, sy, angle] = UNFURL(p);
-                        card = [CARD_X, CARD_Y, angle, sx, sy];
-                    } else if (p < DROP[0]) {
-                        card = [...HOVER(p), 1, 1];
-                    } else {
-                        card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { angle: 5 });
-                    }
-                    behindItems += unfurls.icon(rig, 'newsCard', colors, card, CARD);
+            if (p > ENTER_AT && p < SWAP) {
+                behind += unfurls.icon(rig, 'link', colors, linkAt(p), SIZE);
+            } else if (p >= SWAP && p < DROP[1]) {
+                let card;
+                if (p < 2000) {
+                    const [sx, sy, angle] = UNFURL(p);
+                    card = [CARD_X, CARD_Y, angle, sx, sy];
+                } else if (p < DROP[0]) {
+                    card = [...HOVER(p), 1, 1];
+                } else {
+                    card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]), { angle: 5 });
                 }
-
-                // Arrival rays out to either side of the unfurling card, clear of it, the ear and
-                // the tile's corner.
-                if (p > SWAP + 15 && p < SWAP + 275) {
-                    const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
-                    overlay += rig.actionLines({
-                        lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
-                    });
-                }
+                behind += unfurls.icon(rig, 'newsCard', colors, card, CARD);
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // Arrival rays out to either side of the unfurling card, clear of it, the ear and
+            // the tile's corner.
+            if (p > SWAP + 15 && p < SWAP + 275) {
+                const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
+                overlay += rig.actionLines({
+                    lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

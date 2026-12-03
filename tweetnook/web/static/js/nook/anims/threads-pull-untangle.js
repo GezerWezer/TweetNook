@@ -7,10 +7,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, threads) {
     // Variant 3: Kinked Thread Snap-Straight & Next-Thread Spool Catch.
     // Shares byte-identical seam pose, intro, outro & thread spool with all threads-pull-* variants.
-    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, renderSpoolDrop } = threads;
+    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, finishPull, pullAnim } = threads;
     const PERIOD = 3960;
     const LOOP_END = LOOP_START + PERIOD; // 4640
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 660;      // 5300
 
     const CYCLE_BODY = [
@@ -204,7 +203,7 @@
         threads.outro(LOOP_END, DURATION),
     );
 
-    return {
+    return pullAnim({
         id: 'threads-pull-untangle',
         family: 'Threads',
         variant: 'Kinked Thread Snap-Straight',
@@ -215,264 +214,185 @@
         loop: [LOOP_START, LOOP_END],
         marks: { pull: LOOP_START, done: LOOP_END },
 
-        render(elapsed, colors, rig, { remaining: queued }) {
-            const remaining = queued ?? 4;
+        tracks: TRACKS,
+        cycle(u, scene) {
+            if (u >= 3040) return finishPull(u, 3040, PERIOD, scene);
+            const { colors, rig, topX, topY, slotX, slotY } = scene;
             const { clamp, lerp, EASING } = rig;
-            const hasNext = remaining > 1;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
-            const { brow } = face;
-
-            const topX = 22.8;
-            const topY = -1.6;
-            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - brow);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
+            const cordLen = Math.hypot(slotX - topX, (slotY + 1.4) - topY);
+            const midD = cordLen * 0.50;
+            let slack = 1.0;
+            let knot = null;
+            let twang = 0;
 
-            if (elapsed < LOOP_START) {
-                if (elapsed >= 140 && elapsed < 520) {
-                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
-                } else if (elapsed >= 520) {
-                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
+            if (u < 170) {
+                const p = EASING.smooth(u / 170);
+                slack = lerp(1.0, 0.14, p);
+                const maxS = Math.max(2.2, midD - 0.6);
+                knot = {
+                    dCenter: midD,
+                    halfSpan: Math.min(4.3, maxS),
+                    AT: 0,
+                    AN: lerp(0, 5.4, p),
+                    tremor: 0,
+                };
+            } else if (u < 480) {
+                const p = EASING.smooth((u - 170) / 310);
+                slack = lerp(0.14, 0.08, p);
+                const maxS = Math.max(2.2, midD - 0.6);
+                knot = {
+                    dCenter: midD,
+                    halfSpan: Math.min(maxS, lerp(4.3, 2.90, p)),
+                    AT: lerp(0, 4.75, p),
+                    AN: lerp(5.4, 5.80, p) + Math.sin(p * Math.PI) * 0.65,
+                    tremor: 0,
+                };
+            } else if (u < 590) {
+                const p = (u - 480) / 110;
+                const snag = Math.sin(p * Math.PI);
+                slack = 0.08 * (1 - 0.65 * snag);
+                const sc = 1.0 - 0.09 * snag;
+                knot = {
+                    dCenter: midD + 0.36 * snag,
+                    halfSpan: 2.90 * sc,
+                    AT: 4.75 * sc,
+                    AN: 5.80 * sc,
+                    tremor: Math.sin(p * Math.PI * 3) * 0.16 * snag,
+                };
+            } else if (u < 1220) {
+                slack = 0.08;
+                let sc = 1.0;
+                let dPull = 0;
+                let tremor = 0;
+                if (u >= 640 && u < 900) {
+                    const tp = (u - 640) / 260;
+                    const tug = Math.sin(tp * Math.PI);
+                    sc = 1.0 - 0.23 * tug;
+                    dPull = 0.68 * tug;
+                    slack = 0.08 * (1 - tug);
+                    tremor = Math.sin((u - 640) * 0.14) * 0.26 * tug * tug;
+                } else if (u >= 950 && u < 1210) {
+                    const tp = (u - 950) / 260;
+                    const tug = Math.sin(tp * Math.PI);
+                    sc = 1.0 - 0.28 * tug;
+                    dPull = 0.88 * tug;
+                    slack = 0.08 * (1 - tug);
+                    tremor = Math.sin((u - 950) * 0.16) * 0.34 * tug * tug;
                 }
-                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-
-                if (u < 3040) {
-                    const cordLen = Math.hypot(slotX - topX, (slotY + 1.4) - topY);
-                    const midD = cordLen * 0.50;
-                    let slack = 1.0;
-                    let knot = null;
-                    let twang = 0;
-
-                    if (u < 170) {
-                        const p = EASING.smooth(u / 170);
-                        slack = lerp(1.0, 0.14, p);
-                        const maxS = Math.max(2.2, midD - 0.6);
-                        knot = {
-                            dCenter: midD,
-                            halfSpan: Math.min(4.3, maxS),
-                            AT: 0,
-                            AN: lerp(0, 5.4, p),
-                            tremor: 0,
-                        };
-                    } else if (u < 480) {
-                        const p = EASING.smooth((u - 170) / 310);
-                        slack = lerp(0.14, 0.08, p);
-                        const maxS = Math.max(2.2, midD - 0.6);
-                        knot = {
-                            dCenter: midD,
-                            halfSpan: Math.min(maxS, lerp(4.3, 2.90, p)),
-                            AT: lerp(0, 4.75, p),
-                            AN: lerp(5.4, 5.80, p) + Math.sin(p * Math.PI) * 0.65,
-                            tremor: 0,
-                        };
-                    } else if (u < 590) {
-                        const p = (u - 480) / 110;
-                        const snag = Math.sin(p * Math.PI);
-                        slack = 0.08 * (1 - 0.65 * snag);
-                        const sc = 1.0 - 0.09 * snag;
-                        knot = {
-                            dCenter: midD + 0.36 * snag,
-                            halfSpan: 2.90 * sc,
-                            AT: 4.75 * sc,
-                            AN: 5.80 * sc,
-                            tremor: Math.sin(p * Math.PI * 3) * 0.16 * snag,
-                        };
-                    } else if (u < 1220) {
-                        slack = 0.08;
-                        let sc = 1.0;
-                        let dPull = 0;
-                        let tremor = 0;
-                        if (u >= 640 && u < 900) {
-                            const tp = (u - 640) / 260;
-                            const tug = Math.sin(tp * Math.PI);
-                            sc = 1.0 - 0.23 * tug;
-                            dPull = 0.68 * tug;
-                            slack = 0.08 * (1 - tug);
-                            tremor = Math.sin((u - 640) * 0.14) * 0.26 * tug * tug;
-                        } else if (u >= 950 && u < 1210) {
-                            const tp = (u - 950) / 260;
-                            const tug = Math.sin(tp * Math.PI);
-                            sc = 1.0 - 0.28 * tug;
-                            dPull = 0.88 * tug;
-                            slack = 0.08 * (1 - tug);
-                            tremor = Math.sin((u - 950) * 0.16) * 0.34 * tug * tug;
-                        }
-                        knot = {
-                            dCenter: midD + dPull,
-                            halfSpan: 2.90 * sc,
-                            AT: 4.75 * sc,
-                            AN: 5.80 * sc,
-                            tremor,
-                        };
-                    } else if (u < 1420) {
-                        const w = EASING.smooth((u - 1220) / 200);
-                        slack = lerp(0.08, 0.22, w);
-                        const sc = lerp(1.00, 1.08, w);
-                        knot = {
-                            dCenter: midD + lerp(0, 0.25, w),
-                            halfSpan: 2.90 * sc,
-                            AT: 4.75 * sc,
-                            AN: 5.80 * sc,
-                            tremor: 0,
-                        };
-                    } else if (u < 1535) {
-                        const p = (u - 1420) / 115;
-                        const pe = EASING.smooth(p);
-                        slack = lerp(0.22, 0.0, pe);
-                        const dc = midD + lerp(0.25, -0.45, pe);
-                        const maxS = Math.max(2.2, Math.min(dc - 0.45, cordLen - dc - 0.45));
-                        knot = {
-                            dCenter: dc,
-                            halfSpan: Math.min(maxS, lerp(2.90 * 1.08, 4.6, pe)),
-                            AT: lerp(4.75 * 1.08, 0.0, EASING.out(p)),
-                            AN: lerp(5.80 * 1.08, 4.9, pe) + Math.sin(p * Math.PI) * 0.85,
-                            tremor: 0,
-                        };
-                    } else if (u < 1750) {
-                        const q = (u - 1535) / 215;
-                        const qe = EASING.out(q);
-                        slack = q > 0.62 ? lerp(0.0, 0.16, EASING.smooth((q - 0.62) / 0.38)) : 0.0;
-                        const dc = midD + lerp(-0.45, 0, qe);
-                        const maxS = Math.max(2.2, Math.min(dc - 0.4, cordLen - dc - 0.4));
-                        knot = {
-                            dCenter: dc,
-                            halfSpan: Math.min(maxS, lerp(4.6, 5.8, qe)),
-                            AT: 0,
-                            AN: 4.9 * Math.cos(q * Math.PI * 3.5) * Math.pow(1 - q, 1.50),
-                            tremor: 0,
-                        };
-                    } else if (u < 1960) {
-                        slack = lerp(0.16, 0.42, EASING.smooth((u - 1750) / 210));
-                    } else {
-                        slack = 0.42;
-                    }
-
-                    behindItems += cordMarkup({
-                        x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4,
-                        slack, knot, twang, colors,
-                    });
-
-                    const snapPop = rig.burstLines({ cx: 13.4, cy: 4.8, r0: 1.3, r1: 2.9, angles: [-115, -78, -40] });
-                    overlay += rig.actionLines({ lines: snapPop, elapsed: u, start: 1475, end: 1605, colors, stagger: 12 });
-
-                    if (u >= 1700 && u <= 2720) {
-                        let b1x, b1y, b1ang = 0;
-                        if (u < 2000) {
-                            const p = EASING.backOut((u - 1700) / 300);
-                            [b1x, b1y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.20, 0.72, clamp(p, 0, 1.03)));
-                            b1ang = lerp(-10, -3, clamp(p, 0, 1));
-                        } else if (u < 2380) {
-                            const holdU = (u - 2000) / 380;
-                            [b1x, b1y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b1y += Math.sin(holdU * Math.PI * 2) * 0.20;
-                            b1ang = -3 + Math.sin(holdU * Math.PI * 2) * 1.8;
-                        } else {
-                            const p = EASING.in((u - 2380) / 340);
-                            const [sx, sy] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b1x = lerp(sx, slotX, p);
-                            b1y = lerp(sy, slotY + 5.2, p);
-                            b1ang = lerp(-3, 0, p);
-                        }
-                        const b1op = b1y < -0.5 ? clamp((b1y + 1.9) / 1.4, 0, 1) : 1;
-                        behindItems += rig.xdsIcon('replyFill', { haloWidth: 2.25,
-                            cx: b1x, cy: b1y, size: 5.8, angle: b1ang,
-                            color: colors.accent, halo: colors.bg, opacity: b1op,
-                        });
-                    }
-
-                    if (u >= 1800 && u <= 2980) {
-                        let b2x, b2y, b2ang = 0;
-                        if (u < 2070) {
-                            const p = EASING.backOut((u - 1800) / 270);
-                            [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.42, clamp(p, 0, 1.03)));
-                            b2ang = lerp(8, 3, clamp(p, 0, 1));
-                        } else if (u < 2380) {
-                            const holdU = (u - 2070) / 310;
-                            [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.42);
-                            b2y += Math.sin(holdU * Math.PI * 2 + 0.8) * 0.20;
-                            b2ang = 3 + Math.cos(holdU * Math.PI * 2) * 1.6;
-                        } else if (u < 2680) {
-                            const p = EASING.smooth((u - 2380) / 300);
-                            [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(0.42, 0.72, p));
-                            b2ang = lerp(3, 0, p);
-                        } else {
-                            const p = EASING.in((u - 2680) / 300);
-                            const [sx, sy] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b2x = lerp(sx, slotX, p);
-                            b2y = lerp(sy, slotY + 5.2, p);
-                            b2ang = 0;
-                        }
-                        const b2op = b2y < -0.5 ? clamp((b2y + 1.9) / 1.4, 0, 1) : 1;
-                        behindItems += rig.xdsIcon('replyFill', { haloWidth: 2.25,
-                            cx: b2x, cy: b2y, size: 5.5, angle: b2ang,
-                            color: colors.text, halo: colors.bg, opacity: b2op,
-                        });
-                    }
-                } else if (u < 3260) {
-                    const p = EASING.in((u - 3040) / 220);
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(0.42, 0.08, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.68) / 0.32, 0, 1),
-                    });
-                } else if (hasNext) {
-                    if (u >= 3360 && u < 3740) {
-                        behindItems += renderSpoolDrop(u, 3360, 3740, topX, slotX, slotY, colors, rig);
-                    } else if (u >= 3740) {
-                        const p = EASING.smooth((u - 3740) / (PERIOD - 3740));
-                        behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                    }
-                    const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                    overlay += rig.actionLines({ lines: catchBurst, elapsed: u, start: 3710, end: 3865, colors, stagger: 12 });
-                }
-
-                if (u > 3040 && u < 3400) {
-                    const spU = (u - 3040) / 360;
-                    const env = Math.sin(spU * Math.PI);
-                    overlay += rig.sparkleMarkup({
-                        cx: 26.2,
-                        cy: 6.2 - spU * 0.7,
-                        size: 0.70 + 1.35 * env,
-                        angle: 12 + spU * 38,
-                        color: colors.accent,
-                        halo: colors.bg,
-                        opacity: clamp(env * 1.15, 0, 1),
-                    });
-                }
+                knot = {
+                    dCenter: midD + dPull,
+                    halfSpan: 2.90 * sc,
+                    AT: 4.75 * sc,
+                    AN: 5.80 * sc,
+                    tremor,
+                };
+            } else if (u < 1420) {
+                const w = EASING.smooth((u - 1220) / 200);
+                slack = lerp(0.08, 0.22, w);
+                const sc = lerp(1.00, 1.08, w);
+                knot = {
+                    dCenter: midD + lerp(0, 0.25, w),
+                    halfSpan: 2.90 * sc,
+                    AT: 4.75 * sc,
+                    AN: 5.80 * sc,
+                    tremor: 0,
+                };
+            } else if (u < 1535) {
+                const p = (u - 1420) / 115;
+                const pe = EASING.smooth(p);
+                slack = lerp(0.22, 0.0, pe);
+                const dc = midD + lerp(0.25, -0.45, pe);
+                const maxS = Math.max(2.2, Math.min(dc - 0.45, cordLen - dc - 0.45));
+                knot = {
+                    dCenter: dc,
+                    halfSpan: Math.min(maxS, lerp(2.90 * 1.08, 4.6, pe)),
+                    AT: lerp(4.75 * 1.08, 0.0, EASING.out(p)),
+                    AN: lerp(5.80 * 1.08, 4.9, pe) + Math.sin(p * Math.PI) * 0.85,
+                    tremor: 0,
+                };
+            } else if (u < 1750) {
+                const q = (u - 1535) / 215;
+                const qe = EASING.out(q);
+                slack = q > 0.62 ? lerp(0.0, 0.16, EASING.smooth((q - 0.62) / 0.38)) : 0.0;
+                const dc = midD + lerp(-0.45, 0, qe);
+                const maxS = Math.max(2.2, Math.min(dc - 0.4, cordLen - dc - 0.4));
+                knot = {
+                    dCenter: dc,
+                    halfSpan: Math.min(maxS, lerp(4.6, 5.8, qe)),
+                    AT: 0,
+                    AN: 4.9 * Math.cos(q * Math.PI * 3.5) * Math.pow(1 - q, 1.50),
+                    tremor: 0,
+                };
+            } else if (u < 1960) {
+                slack = lerp(0.16, 0.42, EASING.smooth((u - 1750) / 210));
             } else {
-                const outT = elapsed - LOOP_END;
-                if (outT < 280) {
-                    const p = EASING.in(clamp(outT / 280, 0, 1));
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(1.0, 0.15, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
-                    });
-                }
+                slack = 0.42;
             }
 
-            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
+            behind += cordMarkup({
+                x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4,
+                slack, knot, twang, colors,
             });
+
+            const snapPop = rig.burstLines({ cx: 13.4, cy: 4.8, r0: 1.3, r1: 2.9, angles: [-115, -78, -40] });
+            overlay += rig.actionLines({ lines: snapPop, elapsed: u, start: 1475, end: 1605, colors, stagger: 12 });
+
+            if (u >= 1700 && u <= 2720) {
+                let b1x, b1y, b1ang = 0;
+                if (u < 2000) {
+                    const p = EASING.backOut((u - 1700) / 300);
+                    [b1x, b1y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.20, 0.72, clamp(p, 0, 1.03)));
+                    b1ang = lerp(-10, -3, clamp(p, 0, 1));
+                } else if (u < 2380) {
+                    const holdU = (u - 2000) / 380;
+                    [b1x, b1y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b1y += Math.sin(holdU * Math.PI * 2) * 0.20;
+                    b1ang = -3 + Math.sin(holdU * Math.PI * 2) * 1.8;
+                } else {
+                    const p = EASING.in((u - 2380) / 340);
+                    const [sx, sy] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b1x = lerp(sx, slotX, p);
+                    b1y = lerp(sy, slotY + 5.2, p);
+                    b1ang = lerp(-3, 0, p);
+                }
+                const b1op = b1y < -0.5 ? clamp((b1y + 1.9) / 1.4, 0, 1) : 1;
+                behind += rig.xdsIcon('replyFill', { haloWidth: 2.25,
+                    cx: b1x, cy: b1y, size: 5.8, angle: b1ang,
+                    color: colors.accent, halo: colors.bg, opacity: b1op,
+                });
+            }
+
+            if (u >= 1800 && u <= 2980) {
+                let b2x, b2y, b2ang = 0;
+                if (u < 2070) {
+                    const p = EASING.backOut((u - 1800) / 270);
+                    [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.42, clamp(p, 0, 1.03)));
+                    b2ang = lerp(8, 3, clamp(p, 0, 1));
+                } else if (u < 2380) {
+                    const holdU = (u - 2070) / 310;
+                    [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.42);
+                    b2y += Math.sin(holdU * Math.PI * 2 + 0.8) * 0.20;
+                    b2ang = 3 + Math.cos(holdU * Math.PI * 2) * 1.6;
+                } else if (u < 2680) {
+                    const p = EASING.smooth((u - 2380) / 300);
+                    [b2x, b2y] = evalCord(topX, topY, slotX, slotY + 1.4, slack, lerp(0.42, 0.72, p));
+                    b2ang = lerp(3, 0, p);
+                } else {
+                    const p = EASING.in((u - 2680) / 300);
+                    const [sx, sy] = evalCord(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b2x = lerp(sx, slotX, p);
+                    b2y = lerp(sy, slotY + 5.2, p);
+                    b2ang = 0;
+                }
+                const b2op = b2y < -0.5 ? clamp((b2y + 1.9) / 1.4, 0, 1) : 1;
+                behind += rig.xdsIcon('replyFill', { haloWidth: 2.25,
+                    cx: b2x, cy: b2y, size: 5.5, angle: b2ang,
+                    color: colors.text, halo: colors.bg, opacity: b2op,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

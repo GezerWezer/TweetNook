@@ -7,24 +7,10 @@
  *
  * Nook follows state, not clicks: nookSyncPanel() calls nookSyncWatch(this), which turns the
  * activity stream (activity, lastActivity, activityStartPending) into a mood key and cues
- * Nook when it changes. The animations load the first time the panel opens, through
- * nookLoadScripts, as Setup's do.
+ * Nook when it changes. The animations load the first time the panel opens (nookLoad('sync'),
+ * whose packs are in static/js/nook/packs.json), as Setup's do.
  */
 
-const NOOK_SYNC_ANIMS = [
-    ...NOOK_IDLE_ANIMS, 'shy-wave-simple',
-    'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'searching-detective', 'searching-detective-trail',
-    'searching-detective-closeup',
-    'syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook',
-    'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor',
-    'threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap',
-    'threads-pull-top', 'threads-pull-twirl-top', 'threads-pull-untangle-top', 'threads-pull-wait-top', 'threads-pull-snap-top',
-    'articles-unroll', 'articles-deep-read', 'articles-page-flip', 'articles-rate-limit', 'articles-fail',
-    'unfurls-bloom', 'unfurls-redirect', 'unfurls-globe-fetch', 'unfurls-wait', 'unfurls-dead-link',
-    'thinking-puzzle', 'importing-sort', 'grumpy-taptap', 'setup-skip-archive',
-    'celebrating-groove', 'celebrating-proud', 'syncing-stamped', 'confused-question', 'sad-lonely',
-    'setup-auth-rejected', 'setup-connect-offline', 'error-bonk', 'error-flatline',
-];
 // The loop for each kind of step. Keys match the pipeline's step keys; a prefix ends in ':'.
 const NOOK_SYNC_STEP_LOOP = {
     'archive-auth': 'setup-connect-test', 'preflight:': 'setup-connect-test',
@@ -744,7 +730,7 @@ const nookSync = (() => {
 
     async function load() {
         try {
-            await nookLoadScripts(NOOK_SYNC_ANIMS);
+            await nookLoad('sync');
         } catch (error) {
             console.warn(error.message);
             return false;

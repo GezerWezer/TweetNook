@@ -9,10 +9,9 @@
     // Pure physical storytelling with zero fail icons: Nook strains until the thread snaps;
     // the broken upper cord hangs swaying while Nook's stub flops limply — then slides off-right
     // directly beneath the exiting failed post above while Nook catches the next post's thread spool!
-    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, renderSpoolDrop } = threads;
+    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, nextSpool, pullAnim } = threads;
     const PERIOD = 3860;
     const LOOP_END = LOOP_START + PERIOD; // 4540
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 660;      // 5200
 
     const CYCLE_BODY = [
@@ -85,7 +84,7 @@
         threads.outro(LOOP_END, DURATION),
     );
 
-    return {
+    return pullAnim({
         id: 'threads-pull-snap',
         family: 'Threads',
         variant: 'Fail State: Thread Snaps & Sways',
@@ -96,111 +95,59 @@
         loop: [LOOP_START, LOOP_END],
         marks: { pull: LOOP_START, done: LOOP_END },
 
-        render(elapsed, colors, rig, { remaining: queued }) {
-            const remaining = queued ?? 4;
+        tracks: TRACKS,
+        cycle(u, scene) {
+            if (u >= 3140) return scene.remaining > 1 ? nextSpool(u, 3240, PERIOD, scene) : { behind: '', overlay: '' };
+            const { colors, rig, topX, topY, slotX, slotY } = scene;
             const { clamp, lerp, EASING } = rig;
-            const hasNext = remaining > 1;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
-            const { brow } = face;
-
-            const topX = 22.8;
-            const topY = -1.6;
-            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - brow);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
-
-            if (elapsed < LOOP_START) {
-                if (elapsed >= 140 && elapsed < 520) {
-                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
-                } else if (elapsed >= 520) {
-                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
+            if (u < 1080) {
+                let slack = 1.0;
+                let vib = 0;
+                if (u < 360) {
+                    slack = lerp(1.0, 0.0, EASING.smooth(u / 360));
+                } else if (u < 540) {
+                    slack = lerp(0.0, 0.42, EASING.smooth((u - 360) / 180));
+                } else if (u < 800) {
+                    slack = lerp(0.42, 0.0, EASING.in((u - 540) / 260));
+                } else {
+                    slack = 0.0;
+                    const build = clamp((u - 800) / 280, 0, 1);
+                    vib = Math.sin((u - 800) * 0.20) * (0.20 + 0.36 * build);
                 }
-                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-
-                if (u < 1080) {
-                    let slack = 1.0;
-                    let vib = 0;
-                    if (u < 360) {
-                        slack = lerp(1.0, 0.0, EASING.smooth(u / 360));
-                    } else if (u < 540) {
-                        slack = lerp(0.0, 0.42, EASING.smooth((u - 360) / 180));
-                    } else if (u < 800) {
-                        slack = lerp(0.42, 0.0, EASING.in((u - 540) / 260));
-                    } else {
-                        slack = 0.0;
-                        const build = clamp((u - 800) / 280, 0, 1);
-                        vib = Math.sin((u - 800) * 0.20) * (0.20 + 0.36 * build);
-                    }
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, vib, colors });
-                } else if (u < 3140) {
-                    const dt = u - 1080;
-                    const recoil = dt < 220 ? Math.sin((dt / 220) * Math.PI) * 1.4 : 0;
-                    const damp = Math.exp(-dt / 1500);
-                    const swayRad = Math.sin(dt * 0.0056) * 0.42 * damp;
-                    const hangLen = 8.4 - recoil;
-                    const slideP = u > 2780 ? EASING.in(clamp((u - 2780) / 360, 0, 1)) : 0;
-                    const exitDx = slideP * 15.8;
-                    const trailLag = slideP * -2.6;
-                    const hangTopX = topX + exitDx;
-                    const hangTipX = hangTopX + Math.sin(swayRad) * hangLen + trailLag;
-                    const hangTipY = topY + Math.cos(swayRad) * hangLen - slideP * 0.8;
-                    const lag = Math.cos(dt * 0.0056) * 1.8 * damp + trailLag * 0.45;
-                    behindItems += swayingUpperCord({ topX: hangTopX, topY, tipX: hangTipX, tipY: hangTipY, lag, colors });
-
-                    if (u < 2840) {
-                        const flopP = EASING.out(clamp(dt / 320, 0, 1));
-                        const tuckP = u > 2560 ? EASING.in(clamp((u - 2560) / 280, 0, 1)) : 0;
-                        const stubWobble = Math.sin(dt * 0.008) * 0.42 * Math.exp(-dt / 750);
-                        const stubEndX = lerp(slotX + 0.6, slotX - 4.0 + stubWobble, flopP);
-                        const stubEndY = lerp(slotY - 5.0, slotY - 2.4 + tuckP * 5.2, flopP);
-                        const c1x = lerp(slotX, stubEndX, 0.30);
-                        const c1y = lerp(slotY + 1.0, stubEndY - 2.6 * (1 - tuckP), 0.60);
-                        const stubD = `M${rig.pt(slotX, slotY + 1.4)}Q${rig.pt(c1x, c1y)} ${rig.pt(stubEndX, stubEndY)}`;
-                        behindItems += `<path fill="none" stroke="${colors.accent}" stroke-width="2.10" stroke-linecap="round" d="${stubD}"/>`;
-                    }
-
-                    const snapBurst = rig.burstLines({ cx: 21.8, cy: 5.4, r0: 1.4, r1: 4.0, angles: [-68, -18, 28, 72] });
-                    overlay += rig.actionLines({ lines: snapBurst, elapsed: u, start: 1080, end: 1310, colors, stagger: 12 });
-                } else if (hasNext) {
-                    if (u >= 3240 && u < 3620) {
-                        behindItems += renderSpoolDrop(u, 3240, 3620, topX, slotX, slotY, colors, rig);
-                    } else if (u >= 3620) {
-                        const p = EASING.smooth((u - 3620) / (PERIOD - 3620));
-                        behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                    }
-                    const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                    overlay += rig.actionLines({ lines: catchBurst, elapsed: u, start: 3590, end: 3745, colors, stagger: 12 });
-                }
+                behind += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, vib, colors });
             } else {
-                const outT = elapsed - LOOP_END;
-                if (outT < 280) {
-                    const p = EASING.in(clamp(outT / 280, 0, 1));
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(1.0, 0.15, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
-                    });
+                const dt = u - 1080;
+                const recoil = dt < 220 ? Math.sin((dt / 220) * Math.PI) * 1.4 : 0;
+                const damp = Math.exp(-dt / 1500);
+                const swayRad = Math.sin(dt * 0.0056) * 0.42 * damp;
+                const hangLen = 8.4 - recoil;
+                const slideP = u > 2780 ? EASING.in(clamp((u - 2780) / 360, 0, 1)) : 0;
+                const exitDx = slideP * 15.8;
+                const trailLag = slideP * -2.6;
+                const hangTopX = topX + exitDx;
+                const hangTipX = hangTopX + Math.sin(swayRad) * hangLen + trailLag;
+                const hangTipY = topY + Math.cos(swayRad) * hangLen - slideP * 0.8;
+                const lag = Math.cos(dt * 0.0056) * 1.8 * damp + trailLag * 0.45;
+                behind += swayingUpperCord({ topX: hangTopX, topY, tipX: hangTipX, tipY: hangTipY, lag, colors });
+
+                if (u < 2840) {
+                    const flopP = EASING.out(clamp(dt / 320, 0, 1));
+                    const tuckP = u > 2560 ? EASING.in(clamp((u - 2560) / 280, 0, 1)) : 0;
+                    const stubWobble = Math.sin(dt * 0.008) * 0.42 * Math.exp(-dt / 750);
+                    const stubEndX = lerp(slotX + 0.6, slotX - 4.0 + stubWobble, flopP);
+                    const stubEndY = lerp(slotY - 5.0, slotY - 2.4 + tuckP * 5.2, flopP);
+                    const c1x = lerp(slotX, stubEndX, 0.30);
+                    const c1y = lerp(slotY + 1.0, stubEndY - 2.6 * (1 - tuckP), 0.60);
+                    const stubD = `M${rig.pt(slotX, slotY + 1.4)}Q${rig.pt(c1x, c1y)} ${rig.pt(stubEndX, stubEndY)}`;
+                    behind += `<path fill="none" stroke="${colors.accent}" stroke-width="2.10" stroke-linecap="round" d="${stubD}"/>`;
                 }
+
+                const snapBurst = rig.burstLines({ cx: 21.8, cy: 5.4, r0: 1.4, r1: 4.0, angles: [-68, -18, 28, 72] });
+                overlay += rig.actionLines({ lines: snapBurst, elapsed: u, start: 1080, end: 1310, colors, stagger: 12 });
             }
-
-            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            return { behind, overlay };
         },
-    };
+    });
 });

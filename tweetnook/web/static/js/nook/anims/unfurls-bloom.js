@@ -14,7 +14,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, LINK, CARD, CARD_X, CARD_Y, ENTER_AT } = unfurls;
     const PERIOD = 3400;
     const LOOP_END = LOOP_START + PERIOD; // 3940
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4840
 
     // Loop clock p in [0..3400ms]:
@@ -116,7 +115,7 @@
     ]);
     const DROP = [2500, 2840];
 
-    return {
+    return unfurls.loopAnim({
         id: 'unfurls-bloom',
         family: 'Unfurls',
         variant: 'Link → Card Unfurl',
@@ -127,49 +126,36 @@
         loop: [LOOP_START, LOOP_END],
         marks: { unfurl: LOOP_START, done: LOOP_END },
         variants: ['unfurls-bloom', 'unfurls-redirect', 'unfurls-globe-fetch'],
-        render(elapsed, colors, rig) {
-            const { body, face, eye } = unfurls.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                if (p > ENTER_AT && p < SWAP) {
-                    behindItems += unfurls.icon(rig, 'link', colors, LINK_PATH(p), LINK);
-                } else if (p >= SWAP && p < DROP[1]) {
-                    let card;
-                    if (p < 1350) {
-                        const [sx, sy, angle] = UNFURL(p);
-                        card = [CARD_X, CARD_Y, angle, sx, sy];
-                    } else if (p < DROP[0]) {
-                        card = [...HOVER(p), 1, 1];
-                    } else {
-                        card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
-                    }
-                    behindItems += unfurls.icon(rig, 'cardsFill', colors, card, CARD);
+            if (p > ENTER_AT && p < SWAP) {
+                behind += unfurls.icon(rig, 'link', colors, LINK_PATH(p), LINK);
+            } else if (p >= SWAP && p < DROP[1]) {
+                let card;
+                if (p < 1350) {
+                    const [sx, sy, angle] = UNFURL(p);
+                    card = [CARD_X, CARD_Y, angle, sx, sy];
+                } else if (p < DROP[0]) {
+                    card = [...HOVER(p), 1, 1];
+                } else {
+                    card = unfurls.stow(body, face, HOVER(DROP[0]), (p - DROP[0]) / (DROP[1] - DROP[0]));
                 }
-
-                // Pop rays out to either side of the unfurling card: clear of its full width and
-                // its overshoot, above the perked ear on the left and inside the tile's corner.
-                if (p > SWAP + 15 && p < SWAP + 275) {
-                    const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
-                    overlay += rig.actionLines({
-                        lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
-                    });
-                }
+                behind += unfurls.icon(rig, 'cardsFill', colors, card, CARD);
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // Pop rays out to either side of the unfurling card: clear of its full width and
+            // its overshoot, above the perked ear on the left and inside the tile's corner.
+            if (p > SWAP + 15 && p < SWAP + 275) {
+                const rays = rig.burstLines({ cx: CARD_X, cy: 2.9, r0: 6.0, r1: 8.0, angles: [-98, -80, 80, 98] });
+                overlay += rig.actionLines({
+                    lines: rays, elapsed: p, start: SWAP + 15, end: SWAP + 275, colors, opacity: 0.9, stagger: 16,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

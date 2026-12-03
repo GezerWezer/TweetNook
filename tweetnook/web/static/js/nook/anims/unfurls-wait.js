@@ -13,7 +13,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, LINK } = unfurls;
     const PERIOD = 3000;
     const LOOP_END = LOOP_START + PERIOD; // 3540
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4440
 
     // Loop clock p in [0..3000ms]:
@@ -108,7 +107,7 @@
     ]);
     const SINK = [2440, 2810];
 
-    return {
+    return unfurls.loopAnim({
         id: 'unfurls-wait',
         family: 'Unfurls',
         variant: 'Wait Filler: Slow Host Link',
@@ -118,37 +117,23 @@
         keyTimes: [0, 540, 1080, 1440, 1955, 2595, 2900, 3540, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { wait: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig, body, face }) {
+            if (p <= RISE[0] || p >= SINK[1]) return {};
             const { lerp, EASING } = rig;
-            const { body, face, eye } = unfurls.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let underlay = '';
-
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
-
-                if (p > RISE[0] && p < SINK[1]) {
-                    let link;
-                    if (p < RISE[1]) {
-                        const [sx, sy] = rig.worldPoint(body, 19.2, 9 - face.brow + 6.4);
-                        const u = (p - RISE[0]) / (RISE[1] - RISE[0]);
-                        const s = EASING.smooth(u);
-                        link = [lerp(sx, 19.2, s), lerp(sy, 4.72, s), lerp(-6, 0, s)];
-                    } else if (p < SINK[0]) {
-                        link = HANG(p);
-                    } else {
-                        link = unfurls.stow(body, face, HANG(SINK[0]), (p - SINK[0]) / (SINK[1] - SINK[0]), { angle: -6 });
-                    }
-                    underlay = unfurls.icon(rig, 'link', colors, link, LINK) + rig.pocketMaskMarkup(body, face, colors);
-                }
+            let link;
+            if (p < RISE[1]) {
+                const [sx, sy] = rig.worldPoint(body, 19.2, 9 - face.brow + 6.4);
+                const u = (p - RISE[0]) / (RISE[1] - RISE[0]);
+                const s = EASING.smooth(u);
+                link = [lerp(sx, 19.2, s), lerp(sy, 4.72, s), lerp(-6, 0, s)];
+            } else if (p < SINK[0]) {
+                link = HANG(p);
+            } else {
+                link = unfurls.stow(body, face, HANG(SINK[0]), (p - SINK[0]) / (SINK[1] - SINK[0]), { angle: -6 });
             }
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                shadow: null,
-            });
+            return { behind: unfurls.icon(rig, 'link', colors, link, LINK) };
         },
-    };
+    });
 });

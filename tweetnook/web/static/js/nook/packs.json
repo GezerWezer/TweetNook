@@ -1,0 +1,23 @@
+{
+    "core": {
+        "engine": ["tracks", "icons", "eyes", "rig", "player", "svg"],
+        "families": [],
+        "anims": ["idle-curious-scout", "idle-double-take", "idle-happy-giggle", "idle-head-cock", "idle-sleepy-nod", "idle-snappy-blink"]
+    },
+    "about": {
+        "families": ["spill"],
+        "anims": ["clicked-spill", "clicked-spill-bonk", "clicked-spill-juggle", "clicked-spill-vacuum"]
+    },
+    "shared": {
+        "families": ["conveyor", "detective", "importing"],
+        "anims": ["celebrating-groove", "celebrating-proud", "error-bonk", "searching-detective", "searching-detective-closeup", "searching-detective-trail", "setup-auth-rejected", "setup-connect-offline", "setup-connect-test", "setup-skip-archive", "shy-wave-simple", "syncing-conveyor-loop", "syncing-conveyor-loop-nolook", "syncing-conveyor-loop-snag", "syncing-pages-pile", "syncing-spinner"]
+    },
+    "setup": {
+        "families": [],
+        "anims": ["confused-spiral", "importing-corrupt", "importing-done", "importing-receive", "importing-unpack", "importing-upload", "setup-desktop", "setup-password-lock", "setup-password-open", "setup-privacy-cover", "setup-title-kick", "setup-title-run", "setup-title-stomp", "working-turbo"]
+    },
+    "sync": {
+        "families": ["articles", "threads", "unfurls"],
+        "anims": ["articles-deep-read", "articles-fail", "articles-page-flip", "articles-rate-limit", "articles-unroll", "confused-question", "error-flatline", "grumpy-taptap", "importing-sort", "sad-lonely", "syncing-conveyor", "syncing-conveyor-reject-spit", "syncing-conveyor-reject-swat", "syncing-stamped", "thinking-puzzle", "threads-pull", "threads-pull-snap", "threads-pull-snap-top", "threads-pull-top", "threads-pull-twirl", "threads-pull-twirl-top", "threads-pull-untangle", "threads-pull-untangle-top", "threads-pull-wait", "threads-pull-wait-top", "unfurls-bloom", "unfurls-dead-link", "unfurls-globe-fetch", "unfurls-redirect", "unfurls-wait"]
+    }
+}

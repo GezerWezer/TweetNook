@@ -10,10 +10,9 @@
     // emerging directly from y=0 beneath the bottom-anchored post queue above. Reply bubbles and
     // incoming spools render behind pocketMaskMarkup so they tuck cleanly behind Nook's brow line
     // without shrinking or bleeding inside Nook.
-    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, renderSpoolDrop } = threads;
+    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, finishPull, pullAnim } = threads;
     const PERIOD = 3760;
     const LOOP_END = LOOP_START + PERIOD; // 4440
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 660;      // 5100
 
     const CYCLE_BODY = [
@@ -87,7 +86,7 @@
         threads.outro(LOOP_END, DURATION),
     );
 
-    return {
+    return pullAnim({
         id: 'threads-pull',
         family: 'Threads',
         variant: 'Tug, Slide & Fold',
@@ -101,175 +100,96 @@
         marks: { pull: LOOP_START, done: LOOP_END },
         variants: ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle'],
 
-        render(elapsed, colors, rig, { remaining: queued }) {
-            const remaining = queued ?? 4;
+        tracks: TRACKS,
+        cycle(u, scene) {
+            if (u >= 2860) return finishPull(u, 2860, PERIOD, scene);
+            const { colors, rig, topX, topY, slotX, slotY } = scene;
             const { clamp, lerp, EASING } = rig;
-            const hasNext = remaining > 1;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
-            const { brow } = face;
-
-            const topX = 22.8;
-            const topY = -1.6;
-            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - brow);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
-
-            if (elapsed < LOOP_START) {
-                if (elapsed >= 140 && elapsed < 520) {
-                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
-                } else if (elapsed >= 520) {
-                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                }
-                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-
-                if (u < 2860) {
-                    let slack = 1.0;
-                    let vib = 0;
-                    if (u < 360) {
-                        slack = lerp(1.0, 0.0, EASING.smooth(u / 360));
-                    } else if (u < 460) {
-                        slack = 0.0;
-                        vib = Math.sin((u - 360) * 0.12) * 0.24;
-                    } else if (u < 670) {
-                        slack = lerp(0.0, 1.08, EASING.smooth((u - 460) / 210));
-                    } else if (u < 960) {
-                        slack = lerp(1.08, 0.0, EASING.in((u - 670) / 290));
-                    } else if (u < 1060) {
-                        slack = 0.0;
-                        vib = Math.sin((u - 960) * 0.15) * 0.36;
-                    } else if (u < 1260) {
-                        slack = lerp(0.0, 1.38, EASING.backOut((u - 1060) / 200));
-                    } else if (u < 1880) {
-                        slack = lerp(1.38, 0.42, EASING.smooth((u - 1260) / 620));
-                    } else {
-                        slack = 0.42;
-                    }
-
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, vib, colors });
-
-                    const giveRays = rig.burstLines({ cx: 22.8, cy: 5.4, r0: 1.5, r1: 3.7, angles: [-42, 6, 48] });
-                    overlay += rig.actionLines({ lines: giveRays, elapsed: u, start: 1075, end: 1300, colors, stagger: 16 });
-
-                    if (u >= 1240 && u <= 2580) {
-                        let b1x, b1y, b1ang = 0;
-                        if (u < 1580) {
-                            const p = EASING.out((u - 1240) / 340);
-                            [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.46, p));
-                            b1ang = lerp(-10, 4, p);
-                        } else if (u < 1900) {
-                            const p = EASING.backOut((u - 1580) / 320);
-                            [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(0.46, 0.72, clamp(p, 0, 1.03)));
-                            b1ang = lerp(4, -3, clamp(p, 0, 1));
-                        } else if (u < 2260) {
-                            const holdU = (u - 1900) / 360;
-                            [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b1y += Math.sin(holdU * Math.PI * 2) * 0.20;
-                            b1ang = -3 + Math.sin(holdU * Math.PI * 2) * 1.8;
-                        } else {
-                            const p = EASING.in((u - 2260) / 320);
-                            const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b1x = lerp(sx, slotX, p);
-                            b1y = lerp(sy, slotY + 5.2, p);
-                            b1ang = lerp(-3, 0, p);
-                        }
-                        behindItems += rig.xdsIcon('replyFill', { haloWidth: 2.25,
-                            cx: b1x, cy: b1y, size: 5.8, angle: b1ang,
-                            color: colors.accent, halo: colors.bg,
-                        });
-                    }
-
-                    if (u >= 1560 && u <= 2840) {
-                        let b2x, b2y, b2ang = 0;
-                        if (u < 1900) {
-                            const p = EASING.backOut((u - 1560) / 340);
-                            [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.16, 0.42, clamp(p, 0, 1.03)));
-                            b2ang = lerp(8, 3, clamp(p, 0, 1));
-                        } else if (u < 2260) {
-                            const holdU = (u - 1900) / 360;
-                            [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.42);
-                            b2y += Math.sin(holdU * Math.PI * 2 + 0.8) * 0.20;
-                            b2ang = 3 + Math.cos(holdU * Math.PI * 2) * 1.6;
-                        } else if (u < 2540) {
-                            const p = EASING.smooth((u - 2260) / 280);
-                            [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(0.42, 0.72, p));
-                            b2ang = lerp(3, 0, p);
-                        } else {
-                            const p = EASING.in((u - 2540) / 300);
-                            const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
-                            b2x = lerp(sx, slotX, p);
-                            b2y = lerp(sy, slotY + 5.2, p);
-                            b2ang = 0;
-                        }
-                        behindItems += rig.xdsIcon('replyFill', { haloWidth: 2.25,
-                            cx: b2x, cy: b2y, size: 5.5, angle: b2ang,
-                            color: colors.text, halo: colors.bg,
-                        });
-                    }
-                } else if (u < 3080) {
-                    const p = EASING.in((u - 2860) / 220);
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(0.42, 0.08, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.68) / 0.32, 0, 1),
-                    });
-                } else if (hasNext) {
-                    if (u >= 3180 && u < 3560) {
-                        behindItems += renderSpoolDrop(u, 3180, 3560, topX, slotX, slotY, colors, rig);
-                    } else if (u >= 3560) {
-                        const p = EASING.smooth((u - 3560) / (PERIOD - 3560));
-                        behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                    }
-                    const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                    overlay += rig.actionLines({ lines: catchBurst, elapsed: u, start: 3530, end: 3685, colors, stagger: 12 });
-                }
-
-                if (u > 2860 && u < 3220) {
-                    const spU = (u - 2860) / 360;
-                    const env = Math.sin(spU * Math.PI);
-                    overlay += rig.sparkleMarkup({
-                        cx: 26.2,
-                        cy: 6.2 - spU * 0.7,
-                        size: 0.70 + 1.35 * env,
-                        angle: 12 + spU * 38,
-                        color: colors.accent,
-                        halo: colors.bg,
-                        opacity: clamp(env * 1.15, 0, 1),
-                    });
-                }
+            let slack = 1.0;
+            let vib = 0;
+            if (u < 360) {
+                slack = lerp(1.0, 0.0, EASING.smooth(u / 360));
+            } else if (u < 460) {
+                slack = 0.0;
+                vib = Math.sin((u - 360) * 0.12) * 0.24;
+            } else if (u < 670) {
+                slack = lerp(0.0, 1.08, EASING.smooth((u - 460) / 210));
+            } else if (u < 960) {
+                slack = lerp(1.08, 0.0, EASING.in((u - 670) / 290));
+            } else if (u < 1060) {
+                slack = 0.0;
+                vib = Math.sin((u - 960) * 0.15) * 0.36;
+            } else if (u < 1260) {
+                slack = lerp(0.0, 1.38, EASING.backOut((u - 1060) / 200));
+            } else if (u < 1880) {
+                slack = lerp(1.38, 0.42, EASING.smooth((u - 1260) / 620));
             } else {
-                const outT = elapsed - LOOP_END;
-                if (outT < 280) {
-                    const p = EASING.in(clamp(outT / 280, 0, 1));
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(1.0, 0.15, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
-                    });
-                }
+                slack = 0.42;
             }
 
-            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
+            behind += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, vib, colors });
 
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            const giveRays = rig.burstLines({ cx: 22.8, cy: 5.4, r0: 1.5, r1: 3.7, angles: [-42, 6, 48] });
+            overlay += rig.actionLines({ lines: giveRays, elapsed: u, start: 1075, end: 1300, colors, stagger: 16 });
+
+            if (u >= 1240 && u <= 2580) {
+                let b1x, b1y, b1ang = 0;
+                if (u < 1580) {
+                    const p = EASING.out((u - 1240) / 340);
+                    [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.18, 0.46, p));
+                    b1ang = lerp(-10, 4, p);
+                } else if (u < 1900) {
+                    const p = EASING.backOut((u - 1580) / 320);
+                    [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(0.46, 0.72, clamp(p, 0, 1.03)));
+                    b1ang = lerp(4, -3, clamp(p, 0, 1));
+                } else if (u < 2260) {
+                    const holdU = (u - 1900) / 360;
+                    [b1x, b1y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b1y += Math.sin(holdU * Math.PI * 2) * 0.20;
+                    b1ang = -3 + Math.sin(holdU * Math.PI * 2) * 1.8;
+                } else {
+                    const p = EASING.in((u - 2260) / 320);
+                    const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b1x = lerp(sx, slotX, p);
+                    b1y = lerp(sy, slotY + 5.2, p);
+                    b1ang = lerp(-3, 0, p);
+                }
+                behind += rig.xdsIcon('replyFill', { haloWidth: 2.25,
+                    cx: b1x, cy: b1y, size: 5.8, angle: b1ang,
+                    color: colors.accent, halo: colors.bg,
+                });
+            }
+
+            if (u >= 1560 && u <= 2840) {
+                let b2x, b2y, b2ang = 0;
+                if (u < 1900) {
+                    const p = EASING.backOut((u - 1560) / 340);
+                    [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(-0.16, 0.42, clamp(p, 0, 1.03)));
+                    b2ang = lerp(8, 3, clamp(p, 0, 1));
+                } else if (u < 2260) {
+                    const holdU = (u - 1900) / 360;
+                    [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.42);
+                    b2y += Math.sin(holdU * Math.PI * 2 + 0.8) * 0.20;
+                    b2ang = 3 + Math.cos(holdU * Math.PI * 2) * 1.6;
+                } else if (u < 2540) {
+                    const p = EASING.smooth((u - 2260) / 280);
+                    [b2x, b2y] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, lerp(0.42, 0.72, p));
+                    b2ang = lerp(3, 0, p);
+                } else {
+                    const p = EASING.in((u - 2540) / 300);
+                    const [sx, sy] = threads.cordPoint(topX, topY, slotX, slotY + 1.4, slack, 0.72);
+                    b2x = lerp(sx, slotX, p);
+                    b2y = lerp(sy, slotY + 5.2, p);
+                    b2ang = 0;
+                }
+                behind += rig.xdsIcon('replyFill', { haloWidth: 2.25,
+                    cx: b2x, cy: b2y, size: 5.5, angle: b2ang,
+                    color: colors.text, halo: colors.bg,
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

@@ -7,10 +7,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, threads) {
     // Variant 5 (Pure Wait Filler): Foot-Tap, Cord Bounce & Peek on the SAME active post.
     // Does not advance the post line; shares exact byte-identical seam, intro & spool with all variants.
-    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, renderSpoolDrop } = threads;
+    const { LOOP_START, SEAM_BODY, SEAM_FACE, SEAM_EYE, pullAnim } = threads;
     const PERIOD = 2400;
     const LOOP_END = LOOP_START + PERIOD; // 3080
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 660;      // 3740
 
     const CYCLE_BODY = [
@@ -59,7 +58,7 @@
         threads.outro(LOOP_END, DURATION),
     );
 
-    return {
+    return pullAnim({
         id: 'threads-pull-wait',
         family: 'Threads',
         variant: 'Wait Filler: Foot-Tap & Peek',
@@ -70,70 +69,28 @@
         loop: [LOOP_START, LOOP_END],
         marks: { wait: LOOP_START, done: LOOP_END },
 
-        render(elapsed, colors, rig) {
-            const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = rig.loopPoseAt(elapsed, LOOP, TRACKS);
-            const { brow } = face;
-
-            const topX = 22.8;
-            const topY = -1.6;
-            const [slotX, slotY] = rig.worldPoint(body, 20.6, 9.2 - brow);
-
-            let behindItems = '';
-            let overlay = '';
-
-            if (elapsed < LOOP_START) {
-                if (elapsed >= 140 && elapsed < 520) {
-                    behindItems += renderSpoolDrop(elapsed, 140, 520, topX, slotX, slotY, colors, rig);
-                } else if (elapsed >= 520) {
-                    const p = EASING.smooth((elapsed - 520) / (LOOP_START - 520));
-                    behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack: lerp(0.0, 1.0, p), colors });
-                }
-                const catchBurst = rig.burstLines({ cx: 21.8, cy: 7.4, r0: 1.5, r1: 3.4, angles: [-48, 0, 46] });
-                overlay += rig.actionLines({ lines: catchBurst, elapsed, start: 490, end: 640, colors, stagger: 12 });
-            } else if (elapsed < LOOP_END) {
-                const u = elapsed - LOOP_START;
-                let slack = 1.0;
-                let sway = 0;
-                if (u < 880) {
-                    const env = Math.sin((u / 880) * Math.PI);
-                    slack = 1.0 + 0.25 * env;
-                    sway = Math.sin((u / 880) * Math.PI * 4) * 1.15 * env;
-                } else if (u < 1180) {
-                    slack = lerp(1.0, 0.12, EASING.smooth((u - 880) / 300));
-                } else if (u < 1300) {
-                    slack = 0.12;
-                } else if (u < 1680) {
-                    slack = lerp(0.12, 1.32, EASING.backOut((u - 1300) / 380));
-                } else {
-                    slack = lerp(1.32, 1.0, EASING.smooth((u - 1680) / (PERIOD - 1680)));
-                }
-                behindItems += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, sway, colors });
+        tracks: TRACKS,
+        cycle(u, scene) {
+            const { colors, rig, topX, topY, slotX, slotY } = scene;
+            const { lerp, EASING } = rig;
+            let behind = '';
+            let slack = 1.0;
+            let sway = 0;
+            if (u < 880) {
+                const env = Math.sin((u / 880) * Math.PI);
+                slack = 1.0 + 0.25 * env;
+                sway = Math.sin((u / 880) * Math.PI * 4) * 1.15 * env;
+            } else if (u < 1180) {
+                slack = lerp(1.0, 0.12, EASING.smooth((u - 880) / 300));
+            } else if (u < 1300) {
+                slack = 0.12;
+            } else if (u < 1680) {
+                slack = lerp(0.12, 1.32, EASING.backOut((u - 1300) / 380));
             } else {
-                const outT = elapsed - LOOP_END;
-                if (outT < 280) {
-                    const p = EASING.in(clamp(outT / 280, 0, 1));
-                    behindItems += cordMarkup({
-                        x0: lerp(topX, slotX, p),
-                        y0: lerp(topY, slotY + 1.4, p),
-                        x1: slotX,
-                        y1: slotY + 1.4,
-                        slack: lerp(1.0, 0.15, p),
-                        colors,
-                        opacity: clamp(1 - (p - 0.65) / 0.35, 0, 1),
-                    });
-                }
+                slack = lerp(1.32, 1.0, EASING.smooth((u - 1680) / (PERIOD - 1680)));
             }
-
-            const underlay = behindItems ? (behindItems + rig.pocketMaskMarkup(body, face, colors)) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            behind += cordMarkup({ x0: topX, y0: topY, x1: slotX, y1: slotY + 1.4, slack, sway, colors });
+            return { behind, overlay: '' };
         },
-    };
+    });
 });

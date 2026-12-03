@@ -14,9 +14,7 @@
     //   3. Sour disgust scrunch & shudder (1260..1780ms): full 520ms tight squash + rhythmic shudders!
     //   4. PTOOOEY launch (1780..2160ms): springs upright with open-sky puff rays, spitting icon cleanly up-left!
     //   5. "Bleh!" double head-shake & calm re-entry (1920..2760ms): shakes off the taste -> next icon meets seam!
-    const {
-        LINE_Y, FLICK_X, V0, LOOP_START, FLICK_OFFSET, START_X0, BASE_BODY, BASE_FACE, BASE_EYE,
-    } = conveyor;
+    const { V0, LOOP_START, FLICK_OFFSET, START_X0, BASE_BODY, BASE_FACE, BASE_EYE } = conveyor;
     const LOOP_END = 2760;        // 2300ms single-item comedic rejection
     const DURATION = LOOP_END + 1160; // 3920
 
@@ -28,10 +26,6 @@
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
-        [0, null, 0, 0, 0, 0, 0],
-        [280, 'out', ...BASE_BODY],
-        [LOOP_START, 'linear', ...BASE_BODY],
-
         // 1. Exact calm 2A toss & catch setup!
         [630, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
         [738, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
@@ -54,23 +48,10 @@
         [2260, 'out', -0.22, -2.25, -0.030, 0.32, 1.5],
         [2445, 'backOut', 0.20, -2.4, 0.020, -0.06, -0.4],
         [LOOP_END, 'smooth', ...BASE_BODY],
-
-        // Standalone outro (2760..3920)
-        [LOOP_END + 170, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
-        [LOOP_END + 278, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
-        [LOOP_END + 445, 'smooth', 0.24, -2.4, 0.03, -0.12, -1.5],
-        [LOOP_END + 590, 'snap', -0.76, -2.2, -0.145, -0.10, -0.6],
-        [LOOP_END + 800, 'backOut', 0.42, -0.6, 0.038, -0.12, -1.4],
-        [LOOP_END + 980, 'smooth', 0.18, -0.12, 0.015, -0.04, -0.4],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
-        [0, null, 0, 0, 0, 0, 0, 0],
-        [280, 'out', ...BASE_FACE],
-        [LOOP_START, 'linear', ...BASE_FACE],
-
         // 1. Calm normal setup
         [635, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
         [748, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
@@ -93,23 +74,10 @@
         [2270, 'out', 0.25, 0.12, 0.18, -0.08, -2, 0],
         [2460, 'backOut', 0.86, 0.08, 0.45, 0.55, 6, 0],
         [LOOP_END, 'smooth', ...BASE_FACE],
-
-        // Standalone outro
-        [LOOP_END + 180, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
-        [LOOP_END + 298, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
-        [LOOP_END + 460, 'smooth', 1.10, 0.05, 1.85, 0.80, 8, 0],
-        [LOOP_END + 610, 'snap', 0.72, -0.08, 1.25, 1.15, 11, 0],
-        [LOOP_END + 810, 'backOut', 0.92, -0.04, 0.65, 1.32, 13, 0.25],
-        [LOOP_END + 990, 'smooth', 0.36, 0.0, 0.22, 0.50, 5, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, rise, gazeX, lift, slant, widthScale]
     const EYE_TRACK = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [280, 'out', ...BASE_EYE],
-        [LOOP_START, 'linear', ...BASE_EYE],
-
         // 1. Normal track & swallow
         [630, 'smooth', 4.30, 1.30, 0.65, -0.08, 0.96],
         [742, 'snap', 4.55, 0.55, 1.40, -0.15, 0.98],
@@ -130,20 +98,11 @@
         [2280, 'out', 3.45, 0.55, 0.78, -0.04, 0.97],
         [2475, 'smooth', 4.25, 1.10, 0.65, -0.08, 0.96],
         [LOOP_END, 'smooth', ...BASE_EYE],
-
-        // Standalone outro
-        [LOOP_END + 175, 'smooth', 4.35, 1.30, 0.70, -0.08, 0.96],
-        [LOOP_END + 292, 'snap', 4.55, 0.55, 1.45, -0.15, 0.98],
-        [LOOP_END + 455, 'smooth', 4.60, 0.12, 1.55, -0.12, 0.99],
-        [LOOP_END + 600, 'snap', 2.00, 0.05, 1.35, -0.08, 0.98],
-        [LOOP_END + 805, 'backOut', -1.25, 0.04, 2.85, -0.10, 0.94],
-        [LOOP_END + 995, 'smooth', 2.80, 0.0, 0.65, -0.02, 0.99],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+    const POSE = conveyor.poseTracks({ body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK }, LOOP_END, DURATION);
 
-    return {
+    return conveyor.beltAnim({
         id: 'syncing-conveyor-reject-spit',
         family: 'Syncing',
         variant: 'Steady Line — Reject (Spit Out)',
@@ -153,41 +112,15 @@
         keyTimes: [0, 460, 1200, 1520, 1845, 1935, 2125, 2760, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { belt: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig, { icon }) {
-            const iconName = icon || 'heart';
+        tracks: POSE,
+        draw(elapsed, { colors, rig, body, face, slotX, slotY, iconName }, items) {
             const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = rig.poseAt(elapsed, POSE);
-
-            const [slotX, slotY] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.8);
             const [mouthX, mouthY] = rig.worldPoint(body, 18.8, 9 - face.brow);
-
-            let behindItems = '';
-            let frontItems = '';
 
             // --- Item 0: Swallowed like normal -> hidden during realization & scrunch -> PTOOOEY launched up-left! ---
             if (elapsed < SPIT_SWALLOW) {
-                const rawX = START_X0 - V0 * elapsed;
-                let cx, cy, angle, opacity = 1, behind = false;
-                if (elapsed < SPIT_FLICK) {
-                    if (rawX > 36.2) opacity = 0;
-                    else {
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    }
-                } else {
-                    const u = clamp((elapsed - SPIT_FLICK) / (SPIT_SWALLOW - SPIT_FLICK), 0, 1);
-                    cx = lerp(FLICK_X, slotX, EASING.smooth(u));
-                    cy = lerp(LINE_Y, slotY, u) - 4 * 8.2 * u * (1 - u);
-                    angle = lerp(-12, -165, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                    opacity = clamp((1 - u) / 0.14, 0, 1);
-                    behind = u > 0.56;
-                }
-                if (opacity > 0.01) {
-                    const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity }, colors);
-                    if (behind) behindItems += markup;
-                    else frontItems += markup;
-                }
+                const item = { tFlick: SPIT_FLICK, tCatch: SPIT_SWALLOW };
+                conveyor.placeItem(items, iconName, conveyor.flickedItem(elapsed, START_X0 - V0 * elapsed, item, slotX, slotY), colors);
             } else if (elapsed >= SPIT_LAUNCH && elapsed < SPIT_EXIT) {
                 // Emerges full-size from behind pocketMaskMarkup & sails visibly across upper-left sky (380ms flight!)
                 const u = clamp((elapsed - SPIT_LAUNCH) / (SPIT_EXIT - SPIT_LAUNCH), 0, 1);
@@ -195,50 +128,14 @@
                 const cy = lerp(slotY - 0.5, -2.5, u) - 4 * 4.5 * u * (1 - u);
                 const angle = -460 * u;
                 const popStretch = Math.max(0, 1 - u / 0.22);
-                const sx = 1 - 0.14 * popStretch;
-                const sy = 1 + 0.16 * popStretch;
-                const behind = u < 0.17;
-                const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, scaleX: sx, scaleY: sy }, colors);
-                if (behind) behindItems += markup;
-                else frontItems += markup;
+                const scaleX = 1 - 0.14 * popStretch;
+                const scaleY = 1 + 0.16 * popStretch;
+                conveyor.placeItem(items, iconName, { cx, cy, angle, scaleX, scaleY, behind: u < 0.17 }, colors);
             }
-
-            // --- Calm re-entry item (meets exact SEAM_X=29.90 @ LOOP_END=2760ms; caught in standalone outro) ---
-            const reentry = conveyor.reentryItem(elapsed, LOOP_END, slotX, slotY, iconName, colors);
-            if (reentry) {
-                if (reentry.behind) behindItems += reentry.markup;
-                else frontItems += reentry.markup;
-            }
-
-            let underlay = '';
-            if (behindItems) {
-                underlay = behindItems + rig.pocketMaskMarkup(body, face, colors);
-            }
-
-            let overlay = frontItems;
 
             // Crisp PTOOOEY puff rays cleanly in open sky above Nook's brow
             const puffRays = rig.burstLines({ cx: mouthX + 0.8, cy: mouthY - 3.0, r0: 1.0, r1: 2.8, angles: [-122, -88, -54] });
-            overlay += rig.actionLines({ lines: puffRays, elapsed, start: SPIT_LAUNCH + 10, end: SPIT_LAUNCH + 140, colors, opacity: 0.88, stagger: 8 });
-
-            // Standalone outro sparkle
-            if (elapsed > LOOP_END + 760 && elapsed < DURATION - 90) {
-                const u = clamp((elapsed - (LOOP_END + 760)) / 310, 0, 1);
-                const pulse = Math.sin(u * Math.PI);
-                overlay += rig.sparkleMarkup({
-                    cx: 25.8, cy: 6.4 - 0.6 * u,
-                    size: 1.75 * pulse, angle: 12 + 38 * u,
-                    color: colors.accent, opacity: 0.88 * pulse, halo: colors.bg,
-                });
-            }
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            return rig.actionLines({ lines: puffRays, elapsed, start: SPIT_LAUNCH + 10, end: SPIT_LAUNCH + 140, colors, opacity: 0.88, stagger: 8 });
         },
-    };
+    });
 });

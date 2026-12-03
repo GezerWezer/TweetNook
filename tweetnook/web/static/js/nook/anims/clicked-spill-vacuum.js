@@ -5,7 +5,7 @@
     const spill = node ? require('./families/spill.js') : root.NookFamilies['spill'];
     rig.defineAnim(factory(rig, spill), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, spill) {
-    const { CLICK_BURST, cubicPt, paperMarkup, ringEyeMarkup } = spill;
+    const { CLICK_BURST, cubicPt, ringEyeMarkup, spilledSheet, drawSheets } = spill;
     const DURATION = 3650;
 
     // Vacuum Pull variant: clicking bursts three sheets onto the floor; instead of scrambling
@@ -160,30 +160,10 @@
 
     function samplePaper(p, elapsed, body, face, rig) {
         if (elapsed <= p.t0 || elapsed >= p.tCatch) return null;
-        let cx, cy, angle, sx = 1, sy = 1, behindSlot = false;
+        if (elapsed < p.tTremble) return spilledSheet(p, elapsed, poseAt, rig);
+        let cx, cy, angle, behindSlot = false;
 
-        if (elapsed < p.tLand) {
-            const rawU = (elapsed - p.t0) / (p.tLand - p.t0);
-            const launchPose = poseAt(p.t0);
-            const p0 = rig.worldPoint(launchPose.body, p.slotX, 9 - launchPose.face.brow + 4.4);
-            const p3 = [p.floorX - p.skid, p.floorY];
-            const u = 0.30 * rawU + 0.70 * (1 - (1 - rawU) ** 1.45);
-            [cx, cy] = cubicPt(p0, p.launchP1, p.launchP2, p3, u);
-            angle = rig.lerp(p.rot0, p.floorRot + p.launchSpin, 1 - (1 - rawU) ** 1.4);
-            behindSlot = rawU < p.launchFlipU;
-        } else if (elapsed < p.tRest) {
-            const u = (elapsed - p.tLand) / (p.tRest - p.tLand);
-            cx = rig.lerp(p.floorX - p.skid, p.floorX, rig.EASING.out(u));
-            cy = p.floorY - p.bounceH * Math.sin(Math.PI * u);
-            angle = p.floorRot + (1 - u) * (p.floorRot < 0 ? -9 : 9);
-            const slap = Math.exp(-5.5 * u) * Math.cos(u * Math.PI);
-            sx = 1 + 0.14 * slap;
-            sy = 1 - 0.14 * slap;
-        } else if (elapsed < p.tTremble) {
-            cx = p.floorX;
-            cy = p.floorY;
-            angle = p.floorRot;
-        } else if (elapsed < p.tLift) {
+        if (elapsed < p.tLift) {
             // Cartoon suction tug: sheets quiver & strain slightly upward before breaking free!
             const u = (elapsed - p.tTremble) / (p.tLift - p.tTremble);
             const vib = Math.sin(elapsed * 0.055 + p.tremblePhase) * (0.45 + 0.55 * u);
@@ -203,7 +183,7 @@
             behindSlot = rawU >= p.pullFlipU;
         }
 
-        return { cx, cy, angle, sx, sy, behindSlot, size: p.size, accent: p.accent };
+        return { cx, cy, angle, sx: 1, sy: 1, behindSlot, size: p.size, accent: p.accent };
     }
 
     // Converging suction pull lines in clean upper sky (drawn inward from outer sky toward brow slot)
@@ -252,15 +232,8 @@
                 eyeCustom = ringEyeMarkup(rig.trackAt(RING_EYE_TRACK, elapsed) || [1, 16, 16.0, 2.9, 3.1, 0, 0.2], colors);
             }
 
-            let behindPapers = '';
-            let frontPapers = '';
-            for (let i = 0; i < PAPERS.length; i++) {
-                const st = samplePaper(PAPERS[i], elapsed, body, face, rig);
-                if (!st) continue;
-                const markup = paperMarkup(st, colors);
-                if (st.behindSlot) behindPapers += markup;
-                else frontPapers += markup;
-            }
+            const sheets = PAPERS.map(p => samplePaper(p, elapsed, body, face, rig));
+            const { behind: behindPapers, front: frontPapers } = drawSheets(sheets, colors);
 
             const underlay = behindPapers
                 ? behindPapers + rig.pocketMaskMarkup(body, face, colors)

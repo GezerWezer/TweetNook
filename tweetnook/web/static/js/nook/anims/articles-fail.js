@@ -12,7 +12,6 @@
     const { LOOP_START, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, STUB } = articles;
     const PERIOD = 3400;
     const LOOP_END = LOOP_START + PERIOD; // 3940
-    const LOOP = [LOOP_START, LOOP_END];
     const DURATION = LOOP_END + 900;      // 4840
 
     // Loop clock p in [0..3400ms]:
@@ -103,7 +102,7 @@
     ]);
     const GONE = 2800;
 
-    return {
+    return articles.loopAnim({
         id: 'articles-fail',
         family: 'Articles',
         variant: 'Fail State: Dud Stub & Shoo',
@@ -113,55 +112,42 @@
         keyTimes: [0, 540, 1140, 2240, 2660, 3060, 3440, 3940, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { read: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig) {
+        cycle: CYCLE,
+        end: END,
+        draw(p, { colors, rig }) {
             const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = articles.poseAt(elapsed, LOOP, CYCLE, END);
-
-            let behindItems = '';
+            let behind = '';
             let overlay = '';
 
-            if (elapsed > LOOP_START && elapsed < LOOP_END) {
-                const p = (elapsed - LOOP_START) % PERIOD;
+            if (p > 0 && p < GONE) behind += articles.icon(rig, 'post', colors, STUB_PATH(p), STUB);
 
-                if (p > 0 && p < GONE) behindItems += articles.icon(rig, 'post', colors, STUB_PATH(p), STUB);
-
-                // Shoo streaks trailing the dud, in the open sky it has just left.
-                if (p > 2530 && p < 2790) {
-                    const streaks = rig.streakLines({
-                        points: [[21.0, 4.0, 1.0], [22.0, 6.2, 0.82]],
-                        angle: 90,
-                        length: 4.4,
-                    });
-                    overlay += rig.actionLines({
-                        lines: streaks, elapsed: p, start: 2530, end: 2790, colors, opacity: 0.85, stagger: 20,
-                    });
-                }
-
-                // A sweat drop in the open sky upper right during the frown.
-                if (p > 1660 && p < 2260) {
-                    const u = (p - 1660) / 600;
-                    const op = u < 0.2 ? u / 0.2 : (u > 0.75 ? (1 - u) / 0.25 : 1);
-                    overlay += rig.dropletMarkup({
-                        cx: 26.8,
-                        cy: lerp(4.4, 6.8, EASING.in(u)),
-                        size: 2.8,
-                        angle: 12,
-                        color: colors.accent,
-                        halo: colors.bg,
-                        opacity: clamp(op, 0, 1),
-                    });
-                }
+            // Shoo streaks trailing the dud, in the open sky it has just left.
+            if (p > 2530 && p < 2790) {
+                const streaks = rig.streakLines({
+                    points: [[21.0, 4.0, 1.0], [22.0, 6.2, 0.82]],
+                    angle: 90,
+                    length: 4.4,
+                });
+                overlay += rig.actionLines({
+                    lines: streaks, elapsed: p, start: 2530, end: 2790, colors, opacity: 0.85, stagger: 20,
+                });
             }
 
-            const underlay = behindItems ? behindItems + rig.pocketMaskMarkup(body, face, colors) : '';
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+            // A sweat drop in the open sky upper right during the frown.
+            if (p > 1660 && p < 2260) {
+                const u = (p - 1660) / 600;
+                const op = u < 0.2 ? u / 0.2 : (u > 0.75 ? (1 - u) / 0.25 : 1);
+                overlay += rig.dropletMarkup({
+                    cx: 26.8,
+                    cy: lerp(4.4, 6.8, EASING.in(u)),
+                    size: 2.8,
+                    angle: 12,
+                    color: colors.accent,
+                    halo: colors.bg,
+                    opacity: clamp(op, 0, 1),
+                });
+            }
+            return { behind, overlay };
         },
-    };
+    });
 });

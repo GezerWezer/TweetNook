@@ -12,7 +12,9 @@ The shell lists every script and stylesheet between ``<!-- bundle -->`` and
 ``<!-- /bundle -->``. ``dev/web/bundle.cjs`` concatenates them into one minified
 script and one stylesheet and records a digest of their sources; ``bundle_assets``
 serves those two files instead of the list while the digest still matches, so an
-edited source is served as is until the bundle is rebuilt.
+edited source is served as is until the bundle is rebuilt. It builds Nook's lazy-loaded
+packs (``js/nook-NAME.min.js``, listed in ``js/nook/packs.json``) the same way, and the
+page advertises them while they are current.
 """
 
 from __future__ import annotations
@@ -65,20 +67,65 @@ def sources_digest(static_root: Path, names: list[str]) -> str:
     return digest.hexdigest()
 
 
-def _nook_scripts(static_root: Path) -> list[str]:
-    anims_dir = static_root / "js" / "nook" / "anims"
-    if not anims_dir.is_dir():
-        return []
-    anims = sorted(path.name for path in anims_dir.glob("*.js"))
-    # Family files run before the modules that read them; dev/web/bundle.cjs keeps the same order.
-    families = sorted(path.name for path in (anims_dir / "families").glob("*.js"))
-    return [
-        "js/nook/rig.js",
-        "js/nook/player.js",
-        "js/nook/svg.js",
-        *(f"js/nook/anims/families/{name}" for name in families),
-        *(f"js/nook/anims/{name}" for name in anims),
-    ]
+NOOK_PACKS = "js/nook/packs.json"
+
+
+def nook_packs(static_root: Path) -> dict[str, list[str]]:
+    """Each Nook pack's source files in load order, from ``js/nook/packs.json``.
+
+    A pack is what one ``js/nook-NAME.min.js`` holds: the engine (core only), its family
+    files and its animation modules. ``dev/web/bundle.cjs`` reads the same manifest, and
+    ``features/nook-loader.js`` reads it when Nook loads unbundled.
+    """
+    try:
+        manifest = json.loads((static_root / NOOK_PACKS).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return {
+        name: [
+            *(f"js/nook/{file}.js" for file in pack.get("engine", [])),
+            *(f"js/nook/anims/families/{family}.js" for family in pack.get("families", [])),
+            *(f"js/nook/anims/{anim}.js" for anim in pack.get("anims", [])),
+        ]
+        for name, pack in manifest.items()
+    }
+
+
+def nook_packs_current(static_root: Path, sources: list[tuple[Path, int]] | None = None) -> bool:
+    """Whether every ``js/nook-NAME.min.js`` was built from its pack's sources as they are now.
+
+    Every file the answer reads is appended to ``sources`` when given.
+    """
+    track = sources if sources is not None else []
+    manifest_path = static_root / NOOK_PACKS
+    try:
+        track.append((manifest_path, manifest_path.stat().st_mtime_ns))
+        packs = nook_packs(static_root)
+        for names in packs.values():
+            for name in names:
+                track.append((static_root / name, (static_root / name).stat().st_mtime_ns))
+        recorded = json.loads((static_root / "bundle.json").read_text(encoding="utf-8"))
+        digests = recorded.get("nook") if isinstance(recorded, dict) else None
+        if not packs or not isinstance(digests, dict):
+            return False
+        # Each rebuild rewrites bundle.json, which the page cache watches, so stopping at the
+        # first stale pack leaves nothing unwatched that could make the answer true.
+        for name, names in packs.items():
+            bundle = static_root / "js" / f"nook-{name}.min.js"
+            track.append((bundle, bundle.stat().st_mtime_ns))
+            if digests.get(name) != sources_digest(static_root, names):
+                return False
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def nook_pack_meta(static_root: Path, indent: str = "", prefix: str = "/static/") -> str:
+    """One ``<meta name="nook-pack-NAME">`` per pack, which the loader prefers over the sources."""
+    return "".join(
+        f'{indent}<meta name="nook-pack-{name}" content="{prefix}js/nook-{name}.min.js">\n'
+        for name in nook_packs(static_root)
+    )
 
 
 def bundle_assets(page: str, web_root: Path, sources: list[tuple[Path, int]]) -> str:
@@ -94,7 +141,6 @@ def bundle_assets(page: str, web_root: Path, sources: list[tuple[Path, int]]) ->
     static_root = web_root / "static"
     scripts = _BUNDLED_SCRIPT.findall(block)
     styles = _BUNDLED_STYLE.findall(block)
-    nook_scripts = _nook_scripts(static_root)
     manifest = static_root / "bundle.json"
     try:
         for name in ("bundle.json", *scripts, *styles):
@@ -106,23 +152,9 @@ def bundle_assets(page: str, web_root: Path, sources: list[tuple[Path, int]]) ->
             "css"
         ) == sources_digest(static_root, styles)
     except (OSError, ValueError):
-        recorded = {}
         current = False
-    nook_current = False
-    if nook_scripts:
-        nook_bundle = static_root / "js" / "nook.min.js"
-        try:
-            for name in nook_scripts:
-                sources.append((static_root / name, (static_root / name).stat().st_mtime_ns))
-            if nook_bundle.is_file():
-                sources.append((nook_bundle, nook_bundle.stat().st_mtime_ns))
-                nook_current = recorded.get("nook") == sources_digest(static_root, nook_scripts)
-        except OSError:
-            nook_current = False
     nook_meta = (
-        f'{indent}<meta name="nook-bundle" content="/static/js/nook.min.js">\n'
-        if nook_current
-        else ""
+        nook_pack_meta(static_root, indent) if nook_packs_current(static_root, sources) else ""
     )
     if not current:
         return page[: match.start()] + block + nook_meta + page[match.end() :]

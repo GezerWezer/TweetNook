@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { browserContext, loadScripts, nookIdleAnims, nookScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, loadScripts, nookIdleAnims, nookScripts, preloadNook, test, run } = require('./web_harness.cjs');
 
 const SPILLS = ['clicked-spill', 'clicked-spill-juggle', 'clicked-spill-vacuum', 'clicked-spill-bonk'];
 const ABOUT_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'tweetnook', 'web', 'fragments', 'settings', 'about.html'), 'utf8');
@@ -34,7 +34,7 @@ function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}
         set innerHTML(v) { this._html = v; },
     });
     ctx.document.createElementNS = (_, tag) => svgNode(tag);
-    ctx.document.head.appendChild = node => node.onload();
+    preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
         [...nookScripts([...nookIdleAnims(), ...SPILLS]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/about-nook.js'],

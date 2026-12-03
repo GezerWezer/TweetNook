@@ -12,6 +12,7 @@ const {
     loadScripts,
     nookIdleAnims,
     nookScripts,
+    preloadNook,
     withSetupDialog,
     test,
     run,
@@ -932,30 +933,43 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     assert.equal(player.isIdle(), false);
     assert.equal(player.remainingMs(10000), 0);
 
-    const testLoad = async metaContent => {
+    const testLoad = async bundled => {
         const ctx = browserContext();
         const appended = [];
+        const fetched = [];
         const baseQuerySelector = ctx.document.querySelector.bind(ctx.document);
-        ctx.document.querySelector = selector => (
-            selector === 'meta[name="nook-bundle"]' && metaContent ? { content: metaContent } : baseQuerySelector(selector)
-        );
+        ctx.document.querySelector = selector => {
+            const pack = /^meta\[name="nook-pack-(\w+)"\]$/.exec(selector);
+            return pack ? (bundled && { content: `/static/js/nook-${pack[1]}.min.js?v=0123456789abcdef` }) : baseQuerySelector(selector);
+        };
         ctx.document.head.appendChild = node => {
             appended.push(node.async === false ? node.src : `async ${node.src}`);
             node.onload();
         };
-        const { nookLoadScripts } = loadScripts(ctx, ['features/nook-loader.js'], '({ nookLoadScripts })');
-        await nookLoadScripts(['shy-wave-simple', 'setup-desktop']);
-        // A second feature asking for an overlapping set loads only what's new.
-        await nookLoadScripts(['setup-desktop', 'sad-lonely']);
-        return appended;
+        ctx.fetch = async url => {
+            fetched.push(url);
+            return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(JS_DIR, 'nook/packs.json'), 'utf8')) };
+        };
+        const { nookLoad } = loadScripts(ctx, ['features/nook-loader.js'], '({ nookLoad })');
+        await nookLoad('setup');
+        // A second host shares core and shared, so only its own pack is new.
+        await nookLoad('sync');
+        return { appended, fetched };
     };
-    assert.deepEqual(await testLoad('/static/js/nook.min.js?v=0123456789abcdef'), ['/static/js/nook.min.js?v=0123456789abcdef']);
-    // Unbundled, the engine and every family file load before the modules, in order.
-    const families = fs.readdirSync(path.join(JS_DIR, 'nook/anims/families')).map(name => `/static/js/nook/anims/families/${name}`).sort();
-    assert.deepEqual(await testLoad(null), [
-        '/static/js/nook/rig.js', '/static/js/nook/player.js', '/static/js/nook/svg.js', ...families,
-        '/static/js/nook/anims/shy-wave-simple.js', '/static/js/nook/anims/setup-desktop.js', '/static/js/nook/anims/sad-lonely.js',
-    ]);
+    const bundled = await testLoad(true);
+    assert.deepEqual(bundled.appended, ['core', 'shared', 'setup', 'sync'].map(name => `/static/js/nook-${name}.min.js?v=0123456789abcdef`));
+    assert.deepEqual(bundled.fetched, []);
+    // Unbundled, each pack's engine, family files and modules load in order, from one manifest.
+    const packs = JSON.parse(fs.readFileSync(path.join(JS_DIR, 'nook/packs.json'), 'utf8'));
+    const sources = name => [
+        ...(packs[name].engine || []).map(file => `/static/js/nook/${file}.js`),
+        ...packs[name].families.map(family => `/static/js/nook/anims/families/${family}.js`),
+        ...packs[name].anims.map(anim => `/static/js/nook/anims/${anim}.js`),
+    ];
+    const unbundled = await testLoad(false);
+    assert.deepEqual(unbundled.appended, ['core', 'shared', 'setup', 'sync'].flatMap(sources));
+    assert.deepEqual(unbundled.fetched, ['/static/js/nook/packs.json']);
+    assert.ok(unbundled.appended.indexOf('/static/js/nook/rig.js') < unbundled.appended.indexOf('/static/js/nook/anims/families/importing.js'));
 });
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -990,7 +1004,7 @@ function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop
         addEventListener(type, fn) { (listeners[query] ||= []).push(fn); },
     });
     ctx.document.createElementNS = (_, tag) => svgNode(tag);
-    ctx.document.head.appendChild = node => node.onload();
+    preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
         [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js'],

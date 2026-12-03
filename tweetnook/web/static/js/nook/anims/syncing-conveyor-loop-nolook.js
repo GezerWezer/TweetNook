@@ -13,7 +13,7 @@
     //   2. Blind hip-bump (755..1195ms): effortless hip-pop launches a floaty 440ms overhead arc while eye STAYS left!
     //   3. Smug crescent grin (1195..1780ms): plunk catch-squash -> lingering 460ms "still got it" grin!
     //   4. Smooth turn-back & calm re-entry (1780..2460ms): eyes return right as next icon meets SEAM_X @ 2460ms.
-    const { LINE_Y, V0, LOOP_START, START_X0, BASE_BODY, BASE_FACE, BASE_EYE } = conveyor;
+    const { V0, LOOP_START, START_X0, BASE_BODY, BASE_FACE, BASE_EYE } = conveyor;
     const LOOP_END = 2460;        // 2000ms single-item comedic arc
     const DURATION = LOOP_END + 1160; // 3620
 
@@ -24,10 +24,6 @@
 
     // [tMs, easing, hop, shiftX, stretch, lean, tilt]
     const BODY_TRACK = [
-        [0, null, 0, 0, 0, 0, 0],
-        [280, 'out', ...BASE_BODY],
-        [LOOP_START, 'linear', ...BASE_BODY],
-
         // 1. Snaps into cool "looking left" stance and holds while icon creeps right up to his cheek
         [565, 'out', -0.22, -2.3, -0.03, -0.62, -3.2],
         [720, 'smooth', -0.28, -2.3, -0.04, -0.70, -3.5],
@@ -42,23 +38,10 @@
         // 4. Unhurried turn back to belt -> exact BASE @ 2460ms
         [2120, 'smooth', -0.04, -2.4, -0.005, 0.06, 0.1],
         [LOOP_END, 'smooth', ...BASE_BODY],
-
-        // Standalone outro (2460..3620)
-        [LOOP_END + 170, 'in', -0.48, -2.5, -0.08, -0.52, -2.1],
-        [LOOP_END + 278, 'snap', 0.62, -1.9, 0.08, 1.40, 4.6],
-        [LOOP_END + 445, 'smooth', 0.24, -2.4, 0.03, -0.12, -1.5],
-        [LOOP_END + 590, 'snap', -0.76, -2.2, -0.145, -0.10, -0.6],
-        [LOOP_END + 800, 'backOut', 0.42, -0.6, 0.038, -0.12, -1.4],
-        [LOOP_END + 980, 'smooth', 0.18, -0.12, 0.015, -0.04, -0.4],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, ear, earShift, brow, cheek, smile, footLift]
     const FACE_TRACK = [
-        [0, null, 0, 0, 0, 0, 0, 0],
-        [280, 'out', ...BASE_FACE],
-        [LOOP_START, 'linear', ...BASE_FACE],
-
         // 1. Cool ear-cock & smirk while looking away
         [570, 'out', 0.96, -0.34, 0.45, 0.74, 7, 0],
         [725, 'smooth', 0.94, -0.36, 0.42, 0.78, 8, 0],
@@ -73,23 +56,10 @@
         // 4. Smoothly returns to alert BASE @ 2460ms
         [2130, 'smooth', 0.82, 0.08, 0.42, 0.55, 6, 0],
         [LOOP_END, 'smooth', ...BASE_FACE],
-
-        // Standalone outro
-        [LOOP_END + 180, 'in', 0.32, -0.18, 0.20, 0.30, 3, 0],
-        [LOOP_END + 298, 'snap', 1.15, 0.35, 1.45, 0.85, 8, 0.65],
-        [LOOP_END + 460, 'smooth', 1.10, 0.05, 1.85, 0.80, 8, 0],
-        [LOOP_END + 610, 'snap', 0.72, -0.08, 1.25, 1.15, 11, 0],
-        [LOOP_END + 810, 'backOut', 0.92, -0.04, 0.65, 1.32, 13, 0.25],
-        [LOOP_END + 990, 'smooth', 0.36, 0.0, 0.22, 0.50, 5, 0],
-        [DURATION, 'smooth', 0, 0, 0, 0, 0, 0],
     ];
 
     // [tMs, easing, rise, gazeX, lift, slant, widthScale]
     const EYE_TRACK = [
-        [0, null, 4.0, 0, 0, 0, 1.0],
-        [280, 'out', ...BASE_EYE],
-        [LOOP_START, 'linear', ...BASE_EYE],
-
         // 1. Eye swings ALL the way LEFT (-1.55) and stays stubbornly glued left through the entire blind flick & arc!
         [565, 'out', 3.20, -1.52, 0.55, 0.16, 0.96],
         [725, 'smooth', 3.08, -1.55, 0.55, 0.18, 0.96],
@@ -103,20 +73,11 @@
         // 4. Opens smoothly and tracks the next arriving icon right onto BASE @ 2460ms
         [2080, 'smooth', 3.60, 0.88, 0.85, -0.08, 0.96],
         [LOOP_END, 'smooth', ...BASE_EYE],
-
-        // Standalone outro
-        [LOOP_END + 175, 'smooth', 4.35, 1.30, 0.70, -0.08, 0.96],
-        [LOOP_END + 292, 'snap', 4.55, 0.55, 1.45, -0.15, 0.98],
-        [LOOP_END + 455, 'smooth', 4.60, 0.12, 1.55, -0.12, 0.99],
-        [LOOP_END + 600, 'snap', 2.00, 0.05, 1.35, -0.08, 0.98],
-        [LOOP_END + 805, 'backOut', -1.25, 0.04, 2.85, -0.10, 0.94],
-        [LOOP_END + 995, 'smooth', 2.80, 0.0, 0.65, -0.02, 0.99],
-        [DURATION, 'smooth', 4.0, 0, 0, 0, 1.0],
     ];
 
-    const POSE = { body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK };
+    const POSE = conveyor.poseTracks({ body: BODY_TRACK, face: FACE_TRACK, eye: EYE_TRACK }, LOOP_END, DURATION);
 
-    return {
+    return conveyor.beltAnim({
         id: 'syncing-conveyor-loop-nolook',
         family: 'Syncing',
         variant: 'Steady Line — No-Look Flick',
@@ -126,74 +87,11 @@
         keyTimes: [0, 460, 700, 810, 995, 1215, 1540, 2460, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { belt: LOOP_START, done: LOOP_END },
-        render(elapsed, colors, rig, { icon }) {
-            const iconName = icon || 'heart';
-            const { clamp, lerp, EASING } = rig;
-            const { body, face, eye } = rig.poseAt(elapsed, POSE);
-
-            const [slotX, slotY] = rig.worldPoint(body, 19.0, 9 - face.brow + 4.8);
-
-            let behindItems = '';
-            let frontItems = '';
-
-            // --- Item 0: No-Look blind hip-bump with floaty 440ms overhead arc ---
-            if (elapsed < NOLOOK_CATCH) {
-                const rawX = START_X0 - V0 * elapsed;
-                let cx, cy, angle, opacity = 1, behind = false;
-                if (elapsed < NOLOOK_FLICK) {
-                    if (rawX > 36.2) opacity = 0;
-                    else {
-                        cx = rawX;
-                        cy = LINE_Y;
-                        angle = -5;
-                    }
-                } else {
-                    const u = clamp((elapsed - NOLOOK_FLICK) / (NOLOOK_CATCH - NOLOOK_FLICK), 0, 1);
-                    cx = lerp(NOLOOK_FLICK_X, slotX, EASING.smooth(u));
-                    cy = lerp(LINE_Y, slotY, u) - 4 * 9.3 * u * (1 - u);
-                    angle = lerp(-12, -180, EASING.out(u)) * (1 - clamp((u - 0.68) / 0.32, 0, 1));
-                    opacity = clamp((1 - u) / 0.14, 0, 1);
-                    behind = u > 0.56;
-                }
-                if (opacity > 0.01) {
-                    const markup = conveyor.itemMarkup(iconName, { cx, cy, angle, opacity }, colors);
-                    if (behind) behindItems += markup;
-                    else frontItems += markup;
-                }
-            }
-
-            // --- Calm re-entry item (meets exact SEAM_X = 29.90 at LOOP_END = 2460ms) ---
-            const reentry = conveyor.reentryItem(elapsed, LOOP_END, slotX, slotY, iconName, colors);
-            if (reentry) {
-                if (reentry.behind) behindItems += reentry.markup;
-                else frontItems += reentry.markup;
-            }
-
-            let underlay = '';
-            if (behindItems) {
-                underlay = behindItems + rig.pocketMaskMarkup(body, face, colors);
-            }
-
-            let overlay = frontItems;
-
-            // Standalone outro sparkle
-            if (elapsed > LOOP_END + 760 && elapsed < DURATION - 90) {
-                const u = clamp((elapsed - (LOOP_END + 760)) / 310, 0, 1);
-                const pulse = Math.sin(u * Math.PI);
-                overlay += rig.sparkleMarkup({
-                    cx: 25.8, cy: 6.4 - 0.6 * u,
-                    size: 1.75 * pulse, angle: 12 + 38 * u,
-                    color: colors.accent, opacity: 0.88 * pulse, halo: colors.bg,
-                });
-            }
-
-            return rig.composeSvg({
-                colors,
-                pose: { body, face, eye },
-                underlay,
-                overlay,
-                shadow: null,
-            });
+        tracks: POSE,
+        draw(elapsed, { colors, slotX, slotY, iconName }, items) {
+            // Item 0: the blind hip-bump's floaty 440ms overhead arc.
+            const item = { tFlick: NOLOOK_FLICK, tCatch: NOLOOK_CATCH, flickX: NOLOOK_FLICK_X, arcHeight: 9.3, spinEnd: -180 };
+            conveyor.placeItem(items, iconName, conveyor.flickedItem(elapsed, START_X0 - V0 * elapsed, item, slotX, slotY), colors);
         },
-    };
+    });
 });
