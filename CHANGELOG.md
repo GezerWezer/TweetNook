@@ -3,6 +3,29 @@
 This changelog records user-visible changes to TweetNook. The project follows
 semantic-style versioning.
 
+## [1.6.0] - 2026-12-04
+
+### Added
+
+- Nook, TweetNook's new mascot and logo, replaces the placeholder icon. He appears as the animated icon in your browser tab, joins you through Setup, acts out each step in the Jobs panel (from collecting posts to expanding conversations and downloading media), and sits in `Settings → About`. Most animations are final, though a few still need polish or will be replaced, and Nook will appear in more places in the future.
+- Control Nook's animations in `Settings → Appearance` ("Match device", "Always animate", or "Keep still"). When kept still or under reduced motion, Nook rests in place and only blinks now and then.
+- About page added. Open `Settings → About` to see your TweetNook and Python versions, when you started archiving, counts for posts, authors, and media, and links to the project. Check it out!
+- Set run options for Sync and Availability check in the Jobs panel, just as you can for on-demand jobs. Pick a sync mode (such as fetching older history or starting over) or choose which posts the availability check covers. Options disabled by your current settings are greyed out with the reason.
+
+### Changed
+
+- Setup opens on a welcome page on first run, drops the Appearance step (theme and accent stay in Settings), shows cookie help inside the Setup dialog instead of a separate popup, and has a redesigned completion screen.
+- While a job runs, the Jobs panel header shows the active step, a wrapping explanation, and the time left, with a larger stage for Nook. The panel fits longer labels, shows up to six stats per step (keeping zero counts such as `0 failed` visible), highlights both a count and its progress bar segment on hover, and makes the selected job easier to spot.
+- During a sync, collection steps report fetched pages and new posts as each page lands, updating the Overview summary and Nook's page pile live instead of waiting for the step to finish.
+- Expandable previews, compact quotes, link cards, detail view counts, and completed polls look closer to how they appear on X, along with phone text sizing and spacing. Post text keeps inline links and uses the reading direction of the text itself.
+
+### Fixed
+
+- The Scheduled and On demand lists load the first time you open the Jobs panel.
+- Setup clears temporary status and connection errors the next time it loads successfully, and keeps Nook aligned beside the current step when an error banner appears.
+- In Frutiger Aero, narrow progress bar segments keep their full height, and the status line still fits when stats wrap onto a second row.
+- The public demo no longer shows feed refresh notices after replaying a Sync.
+
 ## [1.5.0] - 2026-11-15
 
 ### Upgrade notes
@@ -945,6 +968,7 @@ Measured on a test server with all changes together, compared with 1.4.0:
 - Added PyPI Trusted Publishing through the tagged GitHub Actions release
   workflow.
 
+[1.6.0]: https://github.com/gezerwezer/tweetnook/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/gezerwezer/tweetnook/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/gezerwezer/tweetnook/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/gezerwezer/tweetnook/compare/v1.3.0...v1.3.1
