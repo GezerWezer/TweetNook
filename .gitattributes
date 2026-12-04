@@ -1,0 +1,8 @@
+# Generated web bundles and compiled stylesheets (rebuilt via dev/web/)
+tweetnook/web/static/bundle.json linguist-generated
+tweetnook/web/static/js/*.min.js linguist-generated
+tweetnook/web/static/css/*.min.css linguist-generated
+tweetnook/web/static/css/tailwind.css linguist-generated
+
+# Vendored third-party browser libraries
+tweetnook/web/static/vendor/** linguist-vendored
