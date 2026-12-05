@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tweetnook.core import fastjson
+from tweetnook.core.extractor import canonicalize_url, url_hash
 
 from .checks import ChecksMixin
 from .record_types import RecordType
@@ -189,6 +190,22 @@ class PresentationMixin(ChecksMixin):
                     note = None
                 observation.note = note if isinstance(note, dict) else None
         return observations
+
+    def resolved_urls(self, urls: list[str]) -> dict[str, str]:
+        """Where each URL leads, for those the unfurl job has followed."""
+        hashes: dict[str, list[str]] = {}
+        for url in urls:
+            canonical_url = canonicalize_url(url)
+            if canonical_url:
+                hashes.setdefault(url_hash(canonical_url), []).append(url)
+        resolved: dict[str, str] = {}
+        for row in self._rows_for_values(
+            RecordType.URL, "url_hash", list(hashes), columns=["url_hash", "final_url"]
+        ):
+            if row.get("final_url"):
+                for url in hashes[row["url_hash"]]:
+                    resolved[url] = row["final_url"]
+        return resolved
 
     def archive_save_observations(
         self, tweet_ids: list[str]

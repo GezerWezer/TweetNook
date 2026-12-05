@@ -304,6 +304,7 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
     _attach_targets(store, quotes, ("quote_of",))
     annotate_web_link_cards(store, tweets)
     _overlay_community_notes(store, tweets)
+    _resolve_note_links(store, tweets)
     return tweets
 
 
@@ -368,6 +369,49 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
                 raw = {**raw, "birdwatch_pivot": {**shown, "note_history": True}}
             if raw is not original:
                 tweet["raw_json"] = raw
+
+
+# Keys that lead from a Web tweet to another tweet, or to an X payload, that may carry a note.
+_NOTE_HOLDER_KEYS = (
+    "raw_json",
+    "quoted_tweet",
+    "retweeted_tweet",
+    "legacy",
+    "quoted_status_result",
+    "retweeted_status_result",
+    "result",
+    "tweet",
+)
+
+
+def _note_link_refs(node: Any, refs: list[dict[str, Any]], seen: set[int]) -> None:
+    """Collect the link refs of every community note in a Web tweet, nested copies included."""
+    if not isinstance(node, dict) or id(node) in seen:
+        return
+    seen.add(id(node))
+    pivot = node.get("birdwatch_pivot")
+    if isinstance(pivot, dict):
+        for entity in (pivot.get("subtitle") or {}).get("entities") or []:
+            ref = entity.get("ref") if isinstance(entity, dict) else None
+            if isinstance(ref, dict) and isinstance(ref.get("url"), str):
+                refs.append(ref)
+    for key in _NOTE_HOLDER_KEYS:
+        _note_link_refs(node.get(key), refs, seen)
+
+
+def _resolve_note_links(store: Any, tweets: list[dict[str, Any]]) -> None:
+    """Give each note link the destination the unfurl job found behind its t.co URL
+    (``expanded_url``), which the Web shows in place of X's shortened text."""
+    refs: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for tweet in tweets:
+        _note_link_refs(tweet, refs, seen)
+    if not refs:
+        return
+    resolved = store.resolved_urls(list({ref["url"] for ref in refs}))
+    for ref in refs:
+        if destination := resolved.get(ref["url"]):
+            ref["expanded_url"] = destination
 
 
 def _attach_targets(

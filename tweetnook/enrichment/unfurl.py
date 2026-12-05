@@ -226,6 +226,9 @@ async def unfurl_urls(
         states = {"pending"}
         if retry_failed:
             states.add("failed")
+        added = store.backfill_note_link_urls()
+        if added:
+            emit_status(status, f"queued {added} community note links")
         emit_status(status, "loading saved URL rows")
         rows = store.list_url_rows(states=states, limit=limit)
         result = UrlUnfurlResult()

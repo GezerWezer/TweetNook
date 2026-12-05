@@ -10,6 +10,7 @@ from tweetnook.core.extractor import (
     link_card_has_image,
     link_card_identity,
     link_card_lacks_image,
+    note_link_urls,
     restore_link_card_image,
 )
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
@@ -106,6 +107,60 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
                             media,
                             provenance_source=self._normalized_source(row["source"]),
                             cursor=buffer,
+                        ),
+                        cursor=buffer,
+                    )
+                    added += 1
+            self._merge_records(list(buffer.records.values()))
+        self._queue_record(
+            self._record(
+                row_key=marker,
+                record_type=RecordType.METADATA,
+                key=key,
+                value="done",
+                updated_at=utc_now(),
+            )
+        )
+        return added
+
+    def backfill_note_link_urls(self) -> int:
+        """Queue the links in saved community notes for unfurling, once per archive.
+
+        Notes saved before their links became URL rows would otherwise never resolve.
+        Returns the URL rows added.
+        """
+        key = "note_link_urls_v1"
+        marker = self._row_key_for_metadata(key)
+        if self._get_row(marker) is not None:
+            return 0
+        added = 0
+        after = 0
+        while True:
+            rows = self.conn.execute(
+                "SELECT rowid, raw_json, source FROM archive "
+                f"WHERE record_type IN ('{RecordType.TWEET_OBJECT}', '{RecordType.TWEET}') AND "
+                "rowid > ? "
+                "AND raw_json LIKE '%\"birdwatch_pivot\"%' ORDER BY rowid LIMIT 500",
+                (after,),
+            ).fetchall()
+            if not rows:
+                break
+            buffer = PageBuffer()
+            for row in rows:
+                after = row["rowid"]
+                try:
+                    raw = fastjson.loads(row["raw_json"])
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                for url in note_link_urls(raw):
+                    row_key = self._row_key_for_url(url.url_hash)
+                    if row_key in buffer.records or self._get_row(row_key) is not None:
+                        continue
+                    self._queue_record(
+                        self._url_record(
+                            url, source=self._normalized_source(row["source"]), cursor=buffer
                         ),
                         cursor=buffer,
                     )
