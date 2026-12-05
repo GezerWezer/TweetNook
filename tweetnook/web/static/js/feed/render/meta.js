@@ -143,13 +143,16 @@ function tweetMetaMethods() {
             if (!bw.subtitle?.text) return '';
             
             const textHtml = this.formatCommunityNoteText(bw.subtitle);
+            // X shows contributors notes still being rated in the same field; other readers
+            // never see them, so they are labelled as X labels them.
+            const proposed = bw.visualStyle === 'Tentative';
             const containerClass = isQuote
                 ? `community-note community-note-quote${quoteHasMedia ? ' community-note-quote-media' : ' community-note-quote-spaced'}`
                 : isDetail
                     ? 'community-note community-note-detail'
                     : 'community-note community-note-feed';
 
-            const iconSvg = html`<svg viewBox="0 0 24 24" fill="var(--accent-color)" class="w-[18px] h-[18px]"><path d="M12 12a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6m-6.24 1A8 8 0 0 0 4 18v1H0v-1a5 5 0 0 1 5-5zM19 13a5 5 0 0 1 5 5v1h-4v-1c0-1.9-.66-3.63-1.76-5zM4.25 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6m15.5 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7" /></svg>`;
+            const iconSvg = html`<svg viewBox="0 0 24 24" fill="${proposed ? 'var(--text-secondary)' : 'var(--accent-color)'}" class="w-[18px] h-[18px]"><path d="M12 12a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6m-6.24 1A8 8 0 0 0 4 18v1H0v-1a5 5 0 0 1 5-5zM19 13a5 5 0 0 1 5 5v1h-4v-1c0-1.9-.66-3.63-1.76-5zM4.25 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6m15.5 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7" /></svg>`;
             
             // Notes with recorded versions get a history button that opens the Community notes
             // dialog (see the capture listener in init).
@@ -158,12 +161,13 @@ function tweetMetaMethods() {
                 ? html`<button type="button" class="nook-icon-button is-xs is-action community-note-history" data-note-history="${noteTweetId}" aria-label="Community note history" title="Community note history"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg></button>`
                 : '';
             return String(html`
-            <div class="${containerClass}" ${!isQuote ? html`onclick="event.stopPropagation()"` : ''}>
+            <div class="${containerClass}${proposed ? ' community-note-proposed' : ''}" ${!isQuote ? html`onclick="event.stopPropagation()"` : ''}>
                 <div class="community-note-header">
                     ${iconSvg}
-                    <span>Readers added context</span>
-                    ${historyButton}
+                    <span>${proposed ? 'Proposed Community Note' : 'Readers added context'}</span>
+                    ${proposed ? '' : historyButton}
                 </div>
+                ${proposed ? html`<div class="community-note-status"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10" fill-rule="evenodd" clip-rule="evenodd"/></svg><span>Not shown on X</span></div>` : ''}
                 <div class="community-note-body">${rawHTML(textHtml)}</div>
             </div>`);
         },

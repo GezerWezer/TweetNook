@@ -313,8 +313,9 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
 
     A note has a history once it has had more than one version, counting the one saved
     with the tweet, or a version was taken down; a note seen unchanged has none. A tweet
-    whose recorded notes were all removed shows none. The stored X payload is left
-    unchanged; only the Web copy changes.
+    whose recorded notes were all removed shows none. A proposed note stays until a check
+    sees a published one, since checks never see proposed notes. The stored X payload is
+    left unchanged; only the Web copy changes.
     """
     if not tweets:
         return
@@ -335,14 +336,18 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
     ids = list(by_id)
     if not ids:
         return
-    from tweetnook.core.fxtwitter_payloads import community_note_pivot
+    from tweetnook.core.fxtwitter_payloads import community_note_pivot, is_proposed_note
 
     for tweet_id, observation in store.note_observations(ids).items():
         pivot = community_note_pivot(observation.note) if observation.note else None
         for tweet in by_id.get(tweet_id, []):
             raw = _json_dict(tweet.get("raw_json"))
             captured = (raw or {}).get("birdwatch_pivot")
-            captured_text = ((captured or {}).get("subtitle") or {}).get("text")
+            proposed = is_proposed_note(captured)
+            # A proposed note was never shown on X, so it is not a version of the note.
+            captured_text = (
+                None if proposed else ((captured or {}).get("subtitle") or {}).get("text")
+            )
             versions = observation.texts | ({captured_text} if captured_text else set())
             history = observation.removed or len(versions) > 1
             if history:
@@ -355,7 +360,7 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
             if pivot is not None:
                 if captured_text != pivot["subtitle"]["text"]:
                     raw = {**raw, "birdwatch_pivot": pivot}
-            elif captured:
+            elif captured and not proposed:
                 raw = {key: value for key, value in raw.items() if key != "birdwatch_pivot"}
             shown = raw.get("birdwatch_pivot")
             if history and isinstance(shown, dict):

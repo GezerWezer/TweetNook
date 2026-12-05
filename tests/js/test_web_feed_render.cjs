@@ -602,6 +602,27 @@ test('community notes escape text and external links', () => {
     assert.doesNotMatch(note, /<img onerror/);
 });
 
+test('proposed community notes are labelled as X labels them', () => {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const raw = { rest_id: '7', birdwatch_pivot: {
+        visualStyle: 'Tentative',
+        note_history: true,
+        subtitle: { text: 'Proposed body', entities: [] },
+        footer: { text: 'Not shown on X \u2022 Needs ratings', entities: [] },
+    } };
+    for (const note of [app.renderCommunityNote(raw), app.renderCommunityNote(raw, false, true), app.renderCommunityNote(raw, true)]) {
+        assert.match(note, /community-note-proposed/);
+        assert.match(note, /<span>Proposed Community Note<\/span>/);
+        assert.match(note, /community-note-status[\s\S]*<span>Not shown on X<\/span>/);
+        assert.doesNotMatch(note, /Needs ratings|accent-color\)" class="w-\[18px\]/);
+        assert.doesNotMatch(note, /Readers added context|community-note-history/);
+    }
+    const published = app.renderCommunityNote({ birdwatch_pivot: { subtitle: { text: 'x', entities: [] } } });
+    assert.doesNotMatch(published, /community-note-proposed|community-note-status/);
+});
+
 test('community notes use the short heading everywhere and omit footers', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');

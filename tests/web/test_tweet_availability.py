@@ -754,3 +754,38 @@ def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
             assert pivot.get("note_history", False) is history
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("checked_note", [None, {"text": "Published note"}])
+def test_proposed_note_is_not_a_note_version(tmp_path, checked_note):
+    proposed = {
+        "visualStyle": "Tentative",
+        "title": "Rate proposed Community Notes",
+        "subtitle": {"text": "Proposed text", "entities": []},
+    }
+    raw = {"rest_id": "1", "legacy": {"full_text": "one"}, "birdwatch_pivot": proposed}
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    store.merge_rows(
+        [
+            dict(
+                row_key="tweet_object:1",
+                record_type="tweet_object",
+                tweet_id="1",
+                text="one",
+                raw_json=json.dumps(raw),
+                enrichment_state="done",
+            )
+        ]
+    )
+    try:
+        # Never seeds history: other readers never saw it on X.
+        assert store.stored_community_note("1") == (None, None)
+        store.record_community_note("1", checked_note, seen_at="2026-01-01T00:00:00+00:00")
+        (tweet,) = store.fetch_tweets_by_ids(["1"], include_objects=True)
+        annotate_web_tweets(store, [tweet])
+        pivot = tweet["raw_json"]["birdwatch_pivot"]
+        # Checks never see proposed notes, so it stays until a published one appears.
+        assert pivot["subtitle"]["text"] == (checked_note or {"text": "Proposed text"})["text"]
+        assert "note_history" not in tweet
+    finally:
+        store.close()

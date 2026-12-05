@@ -6,6 +6,7 @@ import hashlib
 import json
 from typing import Any
 
+from tweetnook.core.fxtwitter_payloads import is_proposed_note
 from tweetnook.core.utils import utc_now
 
 from .common import RESURRECTION_ELIGIBLE_SQL
@@ -315,6 +316,8 @@ class ChecksMixin(SchemaMixin, RecordsMixin):
                 except json.JSONDecodeError:
                     continue
                 pivot = raw.get("birdwatch_pivot") if isinstance(raw, dict) else None
+                if is_proposed_note(pivot):
+                    continue
                 subtitle = (pivot or {}).get("subtitle")
                 if isinstance(subtitle, dict) and subtitle.get("text"):
                     return subtitle, row.get("first_seen_at")
