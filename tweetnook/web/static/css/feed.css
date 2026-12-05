@@ -49,6 +49,41 @@
     width: 18px;
     height: 18px;
 }
+/* A proposed note's "Not shown on X" line, under its heading. */
+.community-note-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 16px;
+    font-weight: 700;
+}
+.community-note-detail .community-note-status {
+    margin-top: 0;
+    padding: 0 12px 12px;
+    background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+/* X draws a proposed note with dashed lines, and its heading block apart from the text. */
+.community-note-proposed.community-note-feed,
+.community-note-proposed.community-note-detail {
+    border-style: dashed;
+}
+.community-note-proposed .community-note-status {
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border-color);
+}
+.community-note-proposed .community-note-body {
+    color: var(--text-secondary);
+}
+/* Inside a quote card the card's own edges stand; only the top rule is dashed. */
+.community-note-proposed.community-note-quote {
+    border-top-style: dashed;
+}
+.community-note-quote .community-note-status {
+    padding: 0 12px 12px;
+}
 .community-note-body {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

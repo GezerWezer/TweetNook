@@ -102,6 +102,12 @@ def _media_entity(item: dict[str, Any], facet: dict[str, Any] | None) -> dict[st
     return entity
 
 
+def is_proposed_note(pivot: Any) -> bool:
+    """X shows contributors notes still being rated, in the same ``birdwatch_pivot`` field;
+    other readers never see them."""
+    return isinstance(pivot, dict) and pivot.get("visualStyle") == "Tentative"
+
+
 def community_note_pivot(note: dict[str, Any]) -> dict[str, Any] | None:
     text = note.get("text")
     if not text:
