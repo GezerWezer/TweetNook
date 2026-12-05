@@ -801,6 +801,62 @@ def test_feed_shows_the_note_the_check_last_saw(config, paths) -> None:
     store.close()
 
 
+def test_note_history_versions_carry_their_links(config, paths) -> None:
+    from tweetnook.web.history import tweet_note_history
+
+    saved_link = {"fromIndex": 4, "toIndex": 15, "ref": {"url": "https://t.co/a"}}
+    store = open_archive_store(paths, create=True, config=config)
+    assert store is not None
+    result = make_tweet_result("4", "noted")
+    result["birdwatch_pivot"] = {"subtitle": {"text": "See example.com", "entities": [saved_link]}}
+    store.persist_page(
+        operation="Bookmarks",
+        collection_type="bookmark",
+        cursor_in=None,
+        cursor_out=None,
+        http_status=200,
+        raw_json={},
+        tweets=[
+            TimelineTweet(
+                tweet_id="4",
+                text="noted",
+                author_id="100",
+                author_username="user100",
+                author_display_name="User 100",
+                created_at="Sat Mar 14 00:00:00 +0000 2026",
+                sort_index="4",
+                raw_json=result,
+            )
+        ],
+        last_head_tweet_id="4",
+        backfill_cursor=None,
+        backfill_incomplete=False,
+    )
+    # The first version is seeded from the saved note's text alone.
+    store.record_community_note("4", {"text": "See example.com"}, seen_at="2026-01-01T00:00:00Z")
+    facet = {"type": "url", "indices": [4, 11], "replacement": "https://b.example/x"}
+    store.record_community_note(
+        "4", {"text": "See b.example", "facets": [facet]}, seen_at="2026-01-02T00:00:00Z"
+    )
+    try:
+        versions = tweet_note_history(store, "4")["versions"]
+        assert [(v["text"], v["entities"]) for v in versions] == [
+            (
+                "See b.example",
+                [
+                    {
+                        "fromIndex": 4,
+                        "toIndex": 11,
+                        "ref": {"urlType": "ExternalUrl", "url": "https://b.example/x"},
+                    }
+                ],
+            ),
+            ("See example.com", [saved_link]),
+        ]
+    finally:
+        store.close()
+
+
 def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) -> None:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

@@ -302,8 +302,9 @@ class ChecksMixin(SchemaMixin, RecordsMixin):
             is not None
         )
 
-    def stored_community_note(self, tweet_id: str) -> tuple[str | None, str | None]:
-        """The note in the tweet's stored X payload, with when that copy was first saved."""
+    def stored_community_note(self, tweet_id: str) -> tuple[dict[str, Any] | None, str | None]:
+        """The note (X's pivot subtitle: text and link entities) in the tweet's stored X
+        payload, with when that copy was first saved."""
 
         for record_type in (RecordType.TWEET, RecordType.TWEET_OBJECT):
             for row in self._rows_for_values(
@@ -314,9 +315,9 @@ class ChecksMixin(SchemaMixin, RecordsMixin):
                 except json.JSONDecodeError:
                     continue
                 pivot = raw.get("birdwatch_pivot") if isinstance(raw, dict) else None
-                text = ((pivot or {}).get("subtitle") or {}).get("text")
-                if text:
-                    return text, row.get("first_seen_at")
+                subtitle = (pivot or {}).get("subtitle")
+                if isinstance(subtitle, dict) and subtitle.get("text"):
+                    return subtitle, row.get("first_seen_at")
         return None, None
 
     def list_community_notes(self, tweet_id: str) -> list[dict[str, Any]]:
