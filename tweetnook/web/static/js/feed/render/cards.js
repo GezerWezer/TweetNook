@@ -9,6 +9,10 @@ const AVAILABLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 
 const MISSING_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zM12 15.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4m0-6.95c-.8 0-1.4.7-1.3 1.49l.55 4.01h1.5l.55-4.01A1.3 1.3 0 0 0 12 8.25"/></svg>';
 // A single photo or video, or any video, in a card's markup (see feed-card-media).
 const FEED_CARD_MEDIA = /[" ]media-(?:single|photo)[" ]|<video[\s>]/;
+// Grey stand-ins for the author and date of a post X can't show; the thread
+// templates draw the same shapes.
+const PLACEHOLDER_AVATAR = '<span class="post-placeholder-avatar" aria-hidden="true"></span>';
+const PLACEHOLDER_BYLINE = '<span class="post-placeholder-bars" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></span>';
 
 function feedCardMethods() {
     return {
@@ -59,14 +63,29 @@ function feedCardMethods() {
                     html`<span>${`${tweetObj.author?.display_name || 'Unknown'} Reposted`}</span></div>`,
                 ]}`
                 : '';
-            const avatar = html`${[
+            // A post X can't show has no author or date to draw: grey stand-ins keep the
+            // card's shape around the notice box.
+            const placeholder = this.isPlaceholderTweet(tweet);
+            const avatar = placeholder ? rawHTML(PLACEHOLDER_AVATAR) : html`${[
                 html`<div class="avatar w-10 h-10 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase overflow-hidden" data-action="profile">`,
                 html`<span class="avatar-initial">${this.getInitial(tweet)}</span>`,
                 html`<img src="${this.avatarUrl(author.id)}" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy"></div>`,
             ]}`;
             // The missing marker sits at the right, beside the overflow button.
             const missing = this.missingBadge(tweet);
-            const byline = html`${[
+            const menuTrigger = html`${[
+                html`<div class="tweet-menu-trigger">`,
+                rawHTML(missing),
+                html`<button type="button" class="nook-icon-button is-action select-none touch-manipulation${menuOpen ? ' opacity-0' : ''}" aria-label="More actions" aria-haspopup="menu" aria-expanded="${String(menuOpen)}" title="More actions (hold for Tags)" data-action="menu">`,
+                html`<span class="tweet-icon tweet-icon-more w-[18px] h-[18px]" aria-hidden="true"></span>`,
+                html`</button></div>`,
+            ]}`;
+            const byline = placeholder ? html`${[
+                html`<div class="tweet-byline tweet-byline-feed post-placeholder-byline flex items-center">`,
+                rawHTML(PLACEHOLDER_BYLINE),
+                menuTrigger,
+                html`</div>`,
+            ]}` : html`${[
                 html`<div class="tweet-byline tweet-byline-feed flex items-start text-[15px]${missing ? ' has-missing' : ''}"><div class="flex items-center space-x-1 min-w-0">`,
                 html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || 'Unknown'}</span>`,
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.username || 'unknown'}`}</span>`,
@@ -76,11 +95,8 @@ function feedCardMethods() {
                 html`<span class="roll-item text-[var(--accent-color)] text-[13px] font-medium">${this.formatSyncDate(tweet)}</span>`,
                 html`</div></div>`,
                 html`</div>`,
-                html`<div class="tweet-menu-trigger">`,
-                rawHTML(missing),
-                html`<button type="button" class="nook-icon-button is-action select-none touch-manipulation${menuOpen ? ' opacity-0' : ''}" aria-label="More actions" aria-haspopup="menu" aria-expanded="${String(menuOpen)}" title="More actions (hold for Tags)" data-action="menu">`,
-                html`<span class="tweet-icon tweet-icon-more w-[18px] h-[18px]" aria-hidden="true"></span>`,
-                html`</button></div></div>`,
+                menuTrigger,
+                html`</div>`,
             ]}`;
 
             const quoteBlock = this.renderQuoteCard(tweet);
@@ -260,7 +276,9 @@ function feedCardMethods() {
             return Boolean(this.getTweetId(tweet)) && !String(text).trim();
         },
 
-        renderTweetSkeleton(tweet, { compact = false, contentOnly = false } = {}) {
+        // X's notice box for a post it can't show: the message alone, in place of
+        // the post's text or of the whole quote card.
+        renderPlaceholderBox(tweet, { quote = false } = {}) {
             const reasonKey = tweet?.availability?.reason
                 || (this.isTombstone(tweet) ? 'unavailable_unknown' : 'details_not_archived');
             const fallbackMessages = {
@@ -284,52 +302,20 @@ function feedCardMethods() {
                 || fallbackMessages[reasonKey]
                 || 'This tweet is unavailable.';
             const tweetId = this.getTweetId(tweet) || '';
-            const label = compact ? 'Quoted tweet unavailable' : 'Tweet unavailable';
-            const rootClasses = [
-                'tweet-skeleton',
-                compact ? 'tweet-skeleton-compact' : '',
-                contentOnly ? 'tweet-skeleton-content' : '',
-            ].filter(Boolean).join(' ');
-            const meta = contentOnly ? '' : html`
-                <div class="tweet-skeleton-meta" aria-hidden="true">
-                    <span class="tweet-skeleton-bar tweet-skeleton-name"></span>
-                    <span class="tweet-skeleton-bar tweet-skeleton-handle"></span>
-                    <span class="tweet-skeleton-bar tweet-skeleton-date"></span>
-                </div>`;
-            const lineClasses = compact
-                ? ['tweet-skeleton-line-wide', 'tweet-skeleton-line-medium']
-                : ['tweet-skeleton-line-wide', 'tweet-skeleton-line-medium', 'tweet-skeleton-line-short'];
-            const lines = lineClasses.map(className => (
-                html`<span class="tweet-skeleton-bar tweet-skeleton-line ${className}"></span>`
-            ));
-            const body = html`
-                <div class="tweet-skeleton-message">${message}</div>
-                <div class="tweet-skeleton-lines" aria-hidden="true">${lines}</div>
-                <div class="tweet-skeleton-actions" aria-hidden="true">
-                    <span class="tweet-skeleton-bar tweet-skeleton-action"></span>
-                    <span class="tweet-skeleton-bar tweet-skeleton-action"></span>
-                    <span class="tweet-skeleton-bar tweet-skeleton-action"></span>
-                    <span class="tweet-skeleton-bar tweet-skeleton-action"></span>
-                </div>`;
-            const avatar = contentOnly
-                ? ''
-                : html`<span class="tweet-skeleton-avatar" aria-hidden="true"></span>`;
-            return String(html`<div class="${rootClasses}" role="status" aria-label="${label}" data-tweet-skeleton="true" data-availability-reason="${reasonKey}" data-tweet-id="${tweetId}"><span class="sr-only">${label}</span>${avatar}<div class="tweet-skeleton-main">${meta}${body}</div></div>`);
+            const classes = quote ? 'post-placeholder post-placeholder-quote' : 'post-placeholder';
+            return String(html`<div class="${classes}" role="status" data-post-placeholder="true" data-availability-reason="${reasonKey}" data-tweet-id="${tweetId}">${message}</div>`);
         },
 
         renderContentPlaceholder(message, reason = 'details_not_archived') {
-            return this.renderTweetSkeleton(
-                { availability: { placeholder: true, message, reason } },
-                { contentOnly: true },
-            );
+            return this.renderPlaceholderBox({ availability: { placeholder: true, message, reason } });
         },
 
         renderTweetPlaceholder(tweet) {
-            return this.renderTweetSkeleton(tweet, { contentOnly: true });
+            return this.renderPlaceholderBox(tweet);
         },
 
         renderQuotePlaceholder(tweet) {
-            return this.renderTweetSkeleton(tweet, { compact: true });
+            return this.renderPlaceholderBox(tweet, { quote: true });
         },
 
         getRetweet(tweet) {

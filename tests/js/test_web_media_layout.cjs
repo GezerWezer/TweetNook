@@ -389,7 +389,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         const tweet = { ...missing, ...content };
         assert.equal(app.isPlaceholderTweet(tweet), false);
         assert.equal(app.isTextPlaceholderTweet(tweet), false);
-        assert.doesNotMatch(app.formatText(tweet), /tweet-skeleton/);
+        assert.doesNotMatch(app.formatText(tweet), /post-placeholder/);
         assert.match(app.missingBadge(tweet), /deleted by its author/);
         assert.notEqual(app.renderActionBar(tweet), '');
     }

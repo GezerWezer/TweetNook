@@ -470,12 +470,11 @@ test('availability placeholders replace content and support normalized attachmen
     };
 
     const placeholder = app.formatText(unavailable);
-    assert.match(placeholder, /tweet-skeleton/);
-    assert.match(placeholder, /tweet-skeleton-content/);
-    assert.match(placeholder, /data-tweet-skeleton="true"/);
+    assert.match(placeholder, /class="post-placeholder"/);
+    assert.match(placeholder, /role="status"/);
+    assert.match(placeholder, /data-post-placeholder="true"/);
     assert.match(placeholder, /data-availability-reason="protected_account"/);
     assert.match(placeholder, /This tweet is from a protected account\. &lt;unsafe&gt;/);
-    assert.ok(placeholder.indexOf('tweet-skeleton-message') < placeholder.indexOf('tweet-skeleton-lines'));
     assert.doesNotMatch(placeholder, /<unsafe>/);
     assert.doesNotMatch(placeholder, /stale private text/);
     assert.equal(app.renderCard(unavailable), '');
@@ -493,10 +492,9 @@ test('availability placeholders replace content and support normalized attachmen
     assert.equal(app.getTweetId(unavailable), 'missing');
 
     const quotePlaceholder = app.renderQuotePlaceholder(unavailable);
-    assert.match(quotePlaceholder, /tweet-skeleton tweet-skeleton-compact/);
-    assert.match(quotePlaceholder, /data-tweet-skeleton="true"/);
+    assert.match(quotePlaceholder, /class="post-placeholder post-placeholder-quote"/);
+    assert.match(quotePlaceholder, /data-post-placeholder="true"/);
     assert.match(quotePlaceholder, /data-availability-reason="protected_account"/);
-    assert.match(quotePlaceholder, /aria-label="Quoted tweet unavailable"/);
     assert.match(quotePlaceholder, /This tweet is from a protected account\. &lt;unsafe&gt;/);
     assert.doesNotMatch(quotePlaceholder, /stale private text/);
 
@@ -506,7 +504,7 @@ test('availability placeholders replace content and support normalized attachmen
         raw_json: { rest_id: 'textless', legacy: {} },
     });
     assert.match(missingText, /data-availability-reason="text_not_archived"/);
-    assert.match(missingText, /tweet-skeleton-content/);
+    assert.match(missingText, /class="post-placeholder"/);
     assert.match(missingText, /Tweet text was not captured in the local archive\./);
     assert.equal(app.renderActionBar({
         tweet_id: 'textless',
@@ -515,11 +513,11 @@ test('availability placeholders replace content and support normalized attachmen
     }), '');
     assert.match(
         app.formatText({ rest_id: 'quoted-textless', legacy: {} }),
-        /tweet-skeleton[\s\S]*data-availability-reason="text_not_archived"/,
+        /post-placeholder[\s\S]*data-availability-reason="text_not_archived"/,
     );
 });
 
-test('missing tweet skeletons cover terminal, relation, tombstone, and textless variants', () => {
+test('missing tweet placeholders cover terminal, relation, tombstone, and textless variants', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
@@ -543,12 +541,10 @@ test('missing tweet skeletons cover terminal, relation, tombstone, and textless 
         const quoted = app.renderQuotePlaceholder(missing);
         assert.match(direct, new RegExp(`data-availability-reason="${reason}"`));
         assert.match(quoted, new RegExp(`data-availability-reason="${reason}"`));
-        assert.match(direct, /tweet-skeleton-content/);
-        assert.match(quoted, /tweet-skeleton-compact/);
+        assert.match(direct, /class="post-placeholder"/);
+        assert.match(quoted, /class="post-placeholder post-placeholder-quote"/);
         assert.match(direct, new RegExp(`hidden ${reason}`));
         assert.match(quoted, new RegExp(`hidden ${reason}`));
-        assert.ok(direct.indexOf('tweet-skeleton-message') < direct.indexOf('tweet-skeleton-lines'));
-        assert.ok(quoted.indexOf('tweet-skeleton-message') < quoted.indexOf('tweet-skeleton-lines'));
     }
 
     const relationOnly = {
@@ -558,19 +554,24 @@ test('missing tweet skeletons cover terminal, relation, tombstone, and textless 
     const wrapper = { quoted_tweet: relationOnly, retweeted_tweet: relationOnly, raw_json: {} };
     assert.equal(app.getQuoteTweet(wrapper), relationOnly);
     assert.equal(app.getRetweet(wrapper), relationOnly);
-    assert.match(app.renderQuotePlaceholder(app.getQuoteTweet(wrapper)), /tweet-skeleton-compact/);
-    assert.match(app.renderTweetPlaceholder(app.getRetweet(wrapper)), /tweet-skeleton-content/);
+    assert.match(app.renderQuotePlaceholder(app.getQuoteTweet(wrapper)), /post-placeholder-quote/);
+    assert.match(app.renderTweetPlaceholder(app.getRetweet(wrapper)), /class="post-placeholder"/);
     assert.match(app.renderQuotePlaceholder(relationOnly), /not captured/);
 
     const tombstone = { __typename: 'TweetTombstone', rest_id: 'tombstone-1' };
     assert.equal(app.isPlaceholderTweet(tombstone), true);
-    assert.match(app.formatText(tombstone), /data-tweet-skeleton="true"/);
+    assert.match(app.formatText(tombstone), /data-post-placeholder="true"/);
     assert.match(app.formatText(tombstone), /This tweet is unavailable\./);
     assert.match(app.renderQuotePlaceholder(tombstone), /data-availability-reason="unavailable_unknown"/);
 
     const css = pageCss();
-    assert.match(css, /\.tweet-skeleton/);
-    assert.match(css, /\.tweet-skeleton-main \{[\s\S]*font-size: 0;[\s\S]*line-height: 0;/);
+    // X's notice box, drawn in the theme's surface roles so every theme recolors it.
+    const box = css.match(/\.post-placeholder \{([^}]*)\}/)[1];
+    assert.match(box, /padding: 12px 16px;/);
+    assert.match(box, /border: 1px solid var\(--border-color\);/);
+    assert.match(box, /border-radius: var\(--radius-xl\);/);
+    assert.match(box, /background: var\(--bg-secondary\);/);
+    assert.match(box, /color: var\(--text-secondary\);/);
 });
 
 test('community notes escape headings, text, labels, and external links', () => {
@@ -768,22 +769,39 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     assert.equal(legacy.querySelector('[data-action="reply-profile"]').dataset.username, 'frank');
     assert.equal(legacy.querySelector('[data-action="quote"]').dataset.threadId, '401');
 
-    // A tombstone quote renders the compact skeleton, which does not open a thread.
+    // A tombstone quote renders the quote notice box, which does not open a thread.
     assert.equal(tombstoneQuote.querySelector('[data-action="quote"]'), null);
-    const skeleton = tombstoneQuote.querySelector('.tweet-skeleton-compact');
-    assert.ok(skeleton.closest('[data-action="stop"]'));
-    assert.equal(skeleton.closest('.feed-card'), tombstoneQuote);
+    const notice = tombstoneQuote.querySelector('.post-placeholder-quote');
+    assert.ok(notice.closest('[data-action="stop"]'));
+    assert.equal(notice.closest('.feed-card'), tombstoneQuote);
 
-    // A placeholder list item keeps the card frame with a content skeleton and no actions.
-    const placeholder = render({
-        tweet_id: '900', text: 'stale', author: { id: null, username: null, display_name: null },
-        raw_json: null, media: [], availability: { placeholder: true, reason: 'deleted_by_author', message: 'Gone.' },
-    });
+    // A placeholder list item draws grey stand-ins for the author and date around the
+    // notice box, with no actions; the overflow menu stays for History and Hide.
+    const unavailable = {
+        tweet_id: '900', text: 'stale', author: { id: '77', username: 'alice', display_name: 'Alice' },
+        created_at: '2024-05-01T12:00:00Z', raw_json: null, media: [],
+        availability: { placeholder: true, reason: 'deleted_by_author', message: 'Gone.' },
+    };
+    const placeholder = render(unavailable);
     assert.equal(placeholder.dataset.threadId, '900');
-    assert.equal(placeholder.querySelector('.tweet-byline-name').textContent, 'Unknown');
-    assert.equal(placeholder.querySelector('.avatar-initial').textContent, '?');
-    assert.ok(placeholder.querySelector('[data-action="text"] .tweet-skeleton-content'));
+    assert.equal(placeholder.querySelector('[data-action="text"] .post-placeholder').textContent, 'Gone.');
+    assert.equal(placeholder.querySelector('.avatar'), null);
+    assert.ok(placeholder.querySelector('.post-placeholder-avatar'));
+    assert.equal(placeholder.querySelectorAll('.post-placeholder-byline .post-placeholder-bar').length, 3);
+    assert.equal(placeholder.querySelector('.tweet-byline-name'), null);
+    assert.equal(placeholder.querySelector('.tweet-actions'), null);
+    assert.ok(placeholder.querySelector('.post-placeholder-byline [data-action="menu"]'));
+    assert.equal(/Alice|alice|2024/.test(placeholder.textContent), false);
     assert.equal(placeholder.textContent.includes('stale'), false);
+    // A repost of one keeps the reposter's line above the box.
+    const repost = render({
+        tweet_id: '901', text: '', author: { id: '78', username: 'bob', display_name: 'Bob' },
+        raw_json: {}, media: [], retweeted_tweet: unavailable,
+    });
+    assert.match(repost.querySelector('.tweet-repost-context').textContent, /^Bob Reposted$/);
+    assert.equal(repost.querySelector('.post-placeholder').textContent, 'Gone.');
+    assert.equal(repost.querySelector('.tweet-byline-name'), null);
+    assert.ok(repost.querySelector('.post-placeholder-avatar'));
     assert.equal(placeholder.querySelector('a[title="Open on Twitter/X"]'), null);
 });
 

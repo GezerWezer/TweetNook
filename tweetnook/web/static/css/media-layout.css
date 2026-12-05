@@ -196,6 +196,6 @@
 }
 
 .main-tweet-quote-after-single-media > .quote-card-detail,
-.main-tweet-quote-after-single-media > div > .tweet-skeleton-compact {
+.main-tweet-quote-after-single-media > div > .post-placeholder-quote {
     margin-top: 4px;
 }

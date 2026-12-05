@@ -10,7 +10,7 @@
                 <div>
                     <!-- PARENTS -->
                     <template x-for="(parent, index) in threadData.parents" :key="parent.tweet_id">
-                        <div class="thread-row px-4 pt-3 flex relative cursor-pointer hover-bg" :data-thread-id="parent.tweet_id" @click="openThread(parent.tweet_id)">
+                        <div class="thread-row px-4 pt-3 flex relative cursor-pointer hover-bg" :data-thread-id="parent.tweet_id" :class="{ 'pb-3': isPlaceholderTweet(parent) }" @click="openThread(parent.tweet_id)">
                             
                             <template x-if="index > 0">
                                 <div class="thread-connector-up w-0.5 bg-[var(--thread-line)] absolute top-0 left-[36px] -translate-x-1/2 z-0"></div>
@@ -18,13 +18,14 @@
                             
                             <div class="thread-connector-down w-0.5 bg-[var(--thread-line)] absolute bottom-0 left-[36px] -translate-x-1/2 z-0"></div>
                             
-                            <div class="avatar w-10 h-10 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase overflow-hidden z-10 mr-2" @click.stop="openProfileCard($event, parent)">
+                            <div class="avatar w-10 h-10 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase overflow-hidden z-10 mr-2" x-show="!isPlaceholderTweet(parent)" @click.stop="openProfileCard($event, parent)">
                                 <span class="avatar-initial" x-text="getInitial(parent)"></span>
                                 <img :src="avatarUrl(parent.author.id)" @load="avatarLoaded($el)" @error="avatarFailed($el)" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy">
                             </div>
+                            <span class="post-placeholder-avatar z-10 mr-2" x-show="isPlaceholderTweet(parent)" aria-hidden="true"></span>
 
                             <div class="flex-1 min-w-0 z-10">
-                                <div class="tweet-byline flex items-center space-x-1 text-[15px]">
+                                <div class="tweet-byline flex items-center space-x-1 text-[15px]" x-show="!isPlaceholderTweet(parent)">
                                     <span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" @click.stop="openProfileCard($event, parent)" x-text="parent.author.display_name || 'Unknown'"></span>
                                     <span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + (parent.author.username || 'unknown')"></span>
                                     <span class="text-[var(--text-secondary)]">·</span>
@@ -35,6 +36,7 @@
                                         </div>
                                     </div>
                                 </div>
+                                <div class="tweet-byline post-placeholder-bars post-placeholder-byline" x-show="isPlaceholderTweet(parent)" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></div>
                                 
                                 <template x-if="getReplyRecipients(parent).length">
                                     <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent(parent)" @click="handleReplyRecipientClick($event)"></div>
@@ -57,17 +59,20 @@
                         </template>
 
                         <div class="tweet-detail-header flex space-x-2 relative z-10">
-                            <div class="avatar w-10 h-10 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase overflow-hidden cursor-pointer" @click.stop="openProfileCard($event, threadData.main)">
+                            <div class="avatar w-10 h-10 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase overflow-hidden cursor-pointer" x-show="!isPlaceholderTweet(threadData.main)" @click.stop="openProfileCard($event, threadData.main)">
                                 <span class="avatar-initial" x-text="getInitial(threadData.main)"></span>
                                 <img :src="avatarUrl(threadData.main.author.id)" @load="avatarLoaded($el)" @error="avatarFailed($el)" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy">
                             </div>
+                            <!-- Grey stand-ins for the author of a post X can't show. -->
+                            <span class="post-placeholder-avatar" style="margin-left: 0" x-show="isPlaceholderTweet(threadData.main)" aria-hidden="true"></span>
 
-                            <div class="cursor-pointer flex-1" @click.stop="openProfileCard($event, threadData.main)">
+                            <div class="cursor-pointer flex-1" @click.stop="openProfileCard($event, threadData.main)" x-show="!isPlaceholderTweet(threadData.main)">
                                 <div class="font-bold text-[var(--text-primary)] hover:underline" x-text="threadData.main.author.display_name || 'Unknown'"></div>
                                 <div class="text-[var(--text-secondary)]" x-text="'@' + (threadData.main.author.username || 'unknown')"></div>
                             </div>
+                            <div class="flex-1 min-w-0" x-show="isPlaceholderTweet(threadData.main)"><div class="tweet-byline post-placeholder-bars post-placeholder-byline" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></div><div x-html="isPlaceholderTweet(threadData.main) ? renderTweetPlaceholder(threadData.main) : ''"></div></div>
                             <span class="tweet-detail-missing" x-html="missingBadge(threadData.main)" @click.stop="openTweetHistory(threadData.main.tweet_id)"></span>
-                            <div class="relative -mr-2 -mt-2 flex-shrink-0" @click.outside="closeTweetMenu('detail:' + threadData.main.tweet_id)" @keydown.escape.window="closeTweetMenu('detail:' + threadData.main.tweet_id)">
+                            <div class="-mr-2 -mt-2 flex-shrink-0" :class="isPlaceholderTweet(threadData.main) ? 'absolute right-0 top-0' : 'relative'" @click.outside="closeTweetMenu('detail:' + threadData.main.tweet_id)" @keydown.escape.window="closeTweetMenu('detail:' + threadData.main.tweet_id)">
                                 <button type="button"
                                         class="nook-icon-button is-action select-none touch-manipulation"
                                         aria-label="More actions" aria-haspopup="menu"
@@ -120,7 +125,7 @@
                             <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-2" x-html="renderReplyRecipientContent(threadData.main)" @click="handleReplyRecipientClick($event)"></div>
                         </template>
 
-                        <div dir="auto" class="tweet-text-detail text-[17px] whitespace-pre-wrap break-words" x-html="formatText(threadData.main, true)" @click="handleTextClick($event)"></div>
+                        <div dir="auto" class="tweet-text-detail text-[17px] whitespace-pre-wrap break-words" x-show="!isPlaceholderTweet(threadData.main)" x-html="formatText(threadData.main, true)" @click="handleTextClick($event)"></div>
                         <div x-html="renderCard(threadData.main, 'detail')" @click.stop></div>
                         <div x-html="renderMediaGrid(threadData.main.media, 'detail', threadData.main)" @click="stopMediaClick($event)"></div>
 
@@ -159,7 +164,7 @@
                         </template>
 
                         <div x-html="renderCommunityNote(threadData.main.raw_json, false, true)" @click.stop></div>
-                        <div class="tweet-timestamp text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div class="tweet-timestamp text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1" x-show="!isPlaceholderTweet(threadData.main)">
                             <div class="tweet-timestamp-meta flex flex-wrap items-center gap-x-1">
                                 <div class="roll-wrapper cursor-default">
                                     <div class="roll-inner">
