@@ -128,8 +128,16 @@ function tweetMetaMethods() {
             
             for (const ent of entities) {
                 if (ent.ref?.urlType === 'ExternalUrl' && ent.ref?.url) {
-                    const linkText = text.substring(ent.fromIndex, ent.toIndex);
-                    parts.push(html`${text.substring(lastIndex, ent.fromIndex)}<a href="${httpURL(ent.ref.url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${linkText}</a>`);
+                    // X cuts each link's text short. Show the whole target when it is known:
+                    // the server adds expanded_url once the unfurl job has followed a t.co
+                    // redirect. CSS cuts the text at the line's end.
+                    const target = ent.ref.expanded_url || ent.ref.url;
+                    const href = httpURL(target);
+                    const whole = /^https?:\/\//i.test(target) && !/^https?:\/\/t\.co\//i.test(target);
+                    const linkText = whole
+                        ? href.replace(/^https?:\/\/(www\.)?/i, '')
+                        : text.substring(ent.fromIndex, ent.toIndex);
+                    parts.push(html`${text.substring(lastIndex, ent.fromIndex)}<a href="${href}" target="_blank" rel="noopener noreferrer" class="community-note-link" @click.stop>${linkText}</a>`);
                     lastIndex = ent.toIndex;
                 }
             }

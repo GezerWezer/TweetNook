@@ -603,6 +603,25 @@ test('community notes escape text and external links', () => {
     assert.doesNotMatch(note, /<img onerror/);
 });
 
+test('community note links show the whole target unless an unresolved t.co link hides it', () => {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const text = 'See a.example/long/pa\u2026 b.example/x\u2026';
+    const body = app.formatCommunityNoteText({ text, entities: [
+        { fromIndex: 4, toIndex: 22, ref: { urlType: 'ExternalUrl', url: 'https://www.a.example/long/path/to/page' } },
+        { fromIndex: 23, toIndex: 35, ref: { urlType: 'ExternalUrl', url: 'https://t.co/abc' } },
+    ] });
+    assert.match(body, /class="community-note-link"[^>]*>a\.example\/long\/path\/to\/page<\/a>/);
+    assert.match(body, /href="https:\/\/t\.co\/abc"[^>]*>b\.example\/x\u2026<\/a>/);
+
+    // Once unfurled, the server adds the t.co link's destination.
+    const resolved = app.formatCommunityNoteText({ text: 'b.example/x\u2026', entities: [
+        { fromIndex: 0, toIndex: 12, ref: { urlType: 'ExternalUrl', url: 'https://t.co/abc', expanded_url: 'https://b.example/x/full' } },
+    ] });
+    assert.match(resolved, /href="https:\/\/b\.example\/x\/full"[^>]*>b\.example\/x\/full<\/a>/);
+});
+
 test('proposed community notes are labelled as X labels them', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');

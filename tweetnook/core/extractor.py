@@ -611,6 +611,41 @@ def _url_entries(tweet: dict[str, Any]) -> tuple[list[UrlRefData], list[UrlData]
     return refs, urls
 
 
+def note_link_urls(tweet: dict[str, Any]) -> list[UrlData]:
+    """URL rows for the links in a tweet's community note.
+
+    X gives a note's links only as t.co redirects, with no destination beside them as
+    tweet entities have, so each becomes a URL row keyed by the t.co URL for the unfurl
+    job to resolve. They get no url_ref: a note's links are not the tweet's links.
+    """
+    pivot = tweet.get("birdwatch_pivot")
+    subtitle = pivot.get("subtitle") if isinstance(pivot, dict) else None
+    entities = subtitle.get("entities") if isinstance(subtitle, dict) else None
+    urls: list[UrlData] = []
+    for entity in entities if isinstance(entities, list) else []:
+        ref = entity.get("ref") if isinstance(entity, dict) else None
+        if not isinstance(ref, dict):
+            continue
+        canonical_url = canonicalize_url(ref.get("url"))
+        if not canonical_url:
+            continue
+        urls.append(
+            UrlData(
+                url_hash=url_hash(canonical_url),
+                canonical_url=canonical_url,
+                expanded_url=canonical_url,
+                host=urlsplit(canonical_url).hostname,
+                raw_json=ref,
+            )
+        )
+    return urls
+
+
+def url_hash(canonical_url: str) -> str:
+    """The key of a URL row, from its canonical URL."""
+    return sha256(canonical_url.encode("utf-8")).hexdigest()
+
+
 def media_dimensions(item: dict[str, Any]) -> tuple[int | None, int | None]:
     """Full-size pixel dimensions, falling back to the largest listed rendition."""
     original = item.get("original_info") or {}
@@ -1020,7 +1055,7 @@ def _visit_tweet(
                     },
                 )
             )
-    for item in urls:
+    for item in (*urls, *note_link_urls(tweet)):
         graph.add_url(item)
     article_result = _article_result(tweet)
     article = _article_entry(tweet, article_result)

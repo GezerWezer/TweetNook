@@ -90,6 +90,19 @@
     font-size: 15px;
     line-height: 20px;
 }
+/* A note link fills its line and ends in an ellipsis rather than wrapping. */
+.community-note-link {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+    color: var(--accent-color);
+}
+.community-note-link:hover {
+    text-decoration: underline;
+}
 .community-note-feed {
     margin-top: 12px;
     padding: 12px;
