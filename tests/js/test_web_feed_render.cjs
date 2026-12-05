@@ -573,7 +573,7 @@ test('missing tweet skeletons cover terminal, relation, tombstone, and textless 
     assert.match(css, /\.tweet-skeleton-main \{[\s\S]*font-size: 0;[\s\S]*line-height: 0;/);
 });
 
-test('community notes escape headings, text, labels, and external links', () => {
+test('community notes escape text and external links', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(
         context,
@@ -583,13 +583,12 @@ test('community notes escape headings, text, labels, and external links', () => 
     const app = immediateComponent(tweetApp());
     const note = app.renderCommunityNote({
         birdwatch_pivot: {
-            shorttitle: '<img onerror=x>',
             subtitle: {
-                text: 'Read source',
+                text: 'Read <img onerror=x>',
                 entities: [
                     {
-                        fromIndex: 5,
-                        toIndex: 11,
+                        fromIndex: 0,
+                        toIndex: 4,
                         ref: { urlType: 'ExternalUrl', url: '" onmouseover="x' },
                     },
                 ],
@@ -603,7 +602,7 @@ test('community notes escape headings, text, labels, and external links', () => 
     assert.doesNotMatch(note, /<img onerror/);
 });
 
-test('community note detail uses captured title and omits footers, while feed and quote retain compact title', () => {
+test('community notes use the short heading everywhere and omit footers', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
@@ -617,17 +616,17 @@ test('community note detail uses captured title and omits footers, while feed an
     const quote = app.renderCommunityNote(raw, true);
     const detail = app.renderCommunityNote(raw, false, true);
     const quoteWithMedia = app.renderCommunityNote(raw, true, false, true);
-    assert.match(feed, /Short title/);
+    for (const note of [feed, quote, detail]) {
+        assert.match(note, /<span>Readers added context<\/span>/);
+        assert.doesNotMatch(note, /Full|Short title/);
+    }
     assert.doesNotMatch(feed, /Footer information/);
     assert.match(quote, /community-note-quote/);
     assert.match(quote, /community-note-quote-spaced/);
     assert.match(quoteWithMedia, /community-note-quote-media/);
-    assert.match(quote, /Short title/);
-    assert.match(detail, /Full &lt;b&gt;title&lt;\/b&gt;/);
     assert.ok(detail.includes('Note body\nsecond line'));
     assert.doesNotMatch(detail, /Footer information|community-note-footer/);
     assert.doesNotMatch(quote, /Footer information/);
-    assert.doesNotMatch(detail, /<b>title<\/b>/);
 
     const missingText = app.renderCommunityNote({ birdwatch_pivot: { shorttitle: 'No note text' } }, false, true);
     assert.equal(missingText, '');

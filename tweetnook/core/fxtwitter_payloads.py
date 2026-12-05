@@ -10,8 +10,6 @@ from tweetnook.core.timeline_parsing import TimelineTweet
 
 FX_MEDIA_KEY_PREFIX = {"photo": "3_", "video": "13_", "gif": "16_"}
 FX_MEDIA_TYPE = {"photo": "photo", "video": "video", "gif": "animated_gif"}
-COMMUNITY_NOTE_SHORT_TITLE = "Readers added context"
-COMMUNITY_NOTE_TITLE = "Readers added context they thought people might want to know"
 
 
 def _x_date(timestamp: Any) -> str | None:
@@ -120,11 +118,7 @@ def community_note_pivot(note: dict[str, Any]) -> dict[str, Any] | None:
         and facet.get("replacement")
         and len(facet.get("indices") or []) == 2
     ]
-    return {
-        "shorttitle": COMMUNITY_NOTE_SHORT_TITLE,
-        "title": COMMUNITY_NOTE_TITLE,
-        "subtitle": {"text": text, "entities": entities},
-    }
+    return {"subtitle": {"text": text, "entities": entities}}
 
 
 def fx_status_to_graphql(status: dict[str, Any]) -> dict[str, Any]:
