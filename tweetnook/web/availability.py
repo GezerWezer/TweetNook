@@ -309,10 +309,12 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
 
 def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
     """Show the note the check last saw in place of the captured one, and flag
-    tweets with recorded note versions (``note_history``) for the Web menu.
+    tweets whose note has a history (``note_history``) for the Web menu.
 
-    A tweet whose recorded notes were all removed shows none. The stored X payload is
-    left unchanged; only the Web copy changes.
+    A note has a history once it has had more than one version, counting the one saved
+    with the tweet, or a version was taken down; a note seen unchanged has none. A tweet
+    whose recorded notes were all removed shows none. The stored X payload is left
+    unchanged; only the Web copy changes.
     """
     if not tweets:
         return
@@ -338,28 +340,29 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
     for tweet_id, observation in store.note_observations(ids).items():
         pivot = community_note_pivot(observation.note) if observation.note else None
         for tweet in by_id.get(tweet_id, []):
-            tweet["note_history"] = True
             raw = _json_dict(tweet.get("raw_json"))
+            captured = (raw or {}).get("birdwatch_pivot")
+            captured_text = ((captured or {}).get("subtitle") or {}).get("text")
+            versions = observation.texts | ({captured_text} if captured_text else set())
+            history = observation.removed or len(versions) > 1
+            if history:
+                tweet["note_history"] = True
             if raw is None:
                 continue
-            captured = raw.get("birdwatch_pivot")
-            captured_text = ((captured or {}).get("subtitle") or {}).get("text")
+            original = raw
             # A version seeded from the saved tweet keeps only its text, so the same note
             # stays on X's pivot, which carries the link entities.
             if pivot is not None:
                 if captured_text != pivot["subtitle"]["text"]:
-                    tweet["raw_json"] = {**raw, "birdwatch_pivot": pivot}
+                    raw = {**raw, "birdwatch_pivot": pivot}
             elif captured:
-                tweet["raw_json"] = {
-                    key: value for key, value in raw.items() if key != "birdwatch_pivot"
-                }
-    # Notes with recorded versions get a history button in their header.
-    for tweets_for_id in by_id.values():
-        for tweet in tweets_for_id:
-            raw = _json_dict(tweet.get("raw_json"))
-            pivot = raw.get("birdwatch_pivot") if raw is not None else None
-            if tweet.get("note_history") and raw is not None and isinstance(pivot, dict):
-                tweet["raw_json"] = {**raw, "birdwatch_pivot": {**pivot, "note_history": True}}
+                raw = {key: value for key, value in raw.items() if key != "birdwatch_pivot"}
+            shown = raw.get("birdwatch_pivot")
+            if history and isinstance(shown, dict):
+                # Gives the note's header a history button.
+                raw = {**raw, "birdwatch_pivot": {**shown, "note_history": True}}
+            if raw is not original:
+                tweet["raw_json"] = raw
 
 
 def _attach_targets(

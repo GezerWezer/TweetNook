@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from tweetnook.core import fastjson
@@ -78,6 +78,9 @@ class ArticleObservations:
 class NoteObservation:
     # A missing dictionary entry means never observed; None means observed absent.
     note: dict[str, Any] | None
+    # Text of every recorded version, and whether any version was taken down.
+    texts: set[str] = field(default_factory=set)
+    removed: bool = False
 
 
 @dataclass(slots=True)
@@ -170,20 +173,21 @@ class PresentationMixin(ChecksMixin):
         for start in range(0, len(tweet_ids), 500):
             chunk = tweet_ids[start : start + 500]
             placeholders = ", ".join("?" for _ in chunk)
-            for tweet_id, note_json, removed_at in self.conn.execute(
-                "SELECT tweet_id, raw_json, removed_at FROM community_notes "
+            for tweet_id, text, note_json, removed_at in self.conn.execute(
+                "SELECT tweet_id, text, raw_json, removed_at FROM community_notes "
                 f"WHERE tweet_id IN ({placeholders})",
                 chunk,
             ).fetchall():
-                observations.setdefault(str(tweet_id), NoteObservation(None))
-                if removed_at is None:
-                    try:
-                        note = fastjson.loads(note_json) if note_json else None
-                    except (TypeError, ValueError):
-                        note = None
-                    observations[str(tweet_id)] = NoteObservation(
-                        note if isinstance(note, dict) else None
-                    )
+                observation = observations.setdefault(str(tweet_id), NoteObservation(None))
+                observation.texts.add(text)
+                if removed_at is not None:
+                    observation.removed = True
+                    continue
+                try:
+                    note = fastjson.loads(note_json) if note_json else None
+                except (TypeError, ValueError):
+                    note = None
+                observation.note = note if isinstance(note, dict) else None
         return observations
 
     def archive_save_observations(
