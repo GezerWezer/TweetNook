@@ -20,6 +20,8 @@ coffee NOT decaf
 
 `OR` joins the two clauses beside it. In `cats OR dogs from:alice`, the result needs either cats or dogs and must be from Alice. `AND` is optional between the other clauses. Use uppercase for `OR`, `AND`, and `NOT`; parentheses aren't a grouping feature.
 
+To find a post you have a link to, paste the link (an x.com or twitter.com post link) or the post's numeric ID. That post comes first, followed by any posts whose text contains the number.
+
 ## People, dates, and links
 
 | Search | Finds |
