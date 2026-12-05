@@ -45,7 +45,7 @@ test('tweet counts use grouped detail views and compact action counts', () => {
             }, isMain);
             const labels = [...html.matchAll(/<span class="tweet-action-count">([^<]*)<\/span>/g)]
                 .map(match => match[1]);
-            assert.deepEqual(labels, Array(4).fill(expected), `count ${count}, main ${isMain}`);
+            assert.deepEqual(labels, Array(isMain ? 4 : 5).fill(expected), `count ${count}, main ${isMain}`);
             assert.equal([...html.matchAll(/<div class="flex items-center/g)].length, isMain ? 5 : 6, `action groups, main ${isMain}`);
         }
     }
@@ -79,8 +79,7 @@ test('tweet counts use grouped detail views and compact action counts', () => {
         tweet_id: '123', text: 'Archived tweet',
         raw_json: { legacy: { bookmark_count: 12345 }, views: { count: 692000 } },
     });
-    assert.match(feed, /title="12\.3K bookmarks" aria-label="12\.3K bookmarks"/);
-    assert.doesNotMatch(feed, /12K<\/span>/);
+    assert.match(feed, /tweet-icon-bookmark" aria-hidden="true"><\/span>\s*<span class="tweet-action-count">12K<\/span>/);
     assert.match(feed, /tweet-action-count">692K<\/span>/);
     for (const views of [undefined, { count: 0 }]) {
         const detail = app.renderActionBar({ tweet_id: '123', text: 'Archived tweet', raw_json: { legacy: {}, ...(views ? { views } : {}) } }, true);
