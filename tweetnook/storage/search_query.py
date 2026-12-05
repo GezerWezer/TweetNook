@@ -94,6 +94,13 @@ _NUMERIC_FILTERS = frozenset(
     }
 )
 _TOKEN_PATTERN = re.compile(r'-?[\w_]+:(?:"[^"]*"|[^\s]+)|-?"[^"]*"|[^\s]+')
+# A pasted post link: x.com and twitter.com (with any subdomain) and the FxTwitter
+# mirrors, with or without a scheme, query string or trailing /photo/1.
+_POST_URL_PATTERN = re.compile(
+    r"(?:https?://)?(?:[\w-]+\.)*(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx)\.com"
+    r"/(?:[^/\s]+|i/web)/status(?:es)?/(\d+)(?:[/?#]\S*)?",
+    re.IGNORECASE,
+)
 
 
 class SearchQueryError(ValueError):
@@ -111,6 +118,8 @@ class SearchClause:
     key: str | None = None
     negated: bool = False
     numeric_value: int | float | None = None
+    # A text clause that is a post ID or post link also matches that post.
+    tweet_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,8 +279,14 @@ def parse_search_query(query: str | None) -> ParsedSearchQuery:
         negated = negated ^ negate_next
         negate_next = False
 
-        filter_match = re.fullmatch(r'([\w_]+):("[^"]*"|[^\s]+)', token)
-        if filter_match:
+        # Checked before filters: a link's scheme would otherwise read as a filter key.
+        post_url = _POST_URL_PATTERN.fullmatch(token)
+        filter_match = None if post_url else re.fullmatch(r'([\w_]+):("[^"]*"|[^\s]+)', token)
+        if post_url:
+            clause = SearchClause("text", post_url[1], negated=negated, tweet_id=post_url[1])
+        elif token.isascii() and token.isdigit():
+            clause = SearchClause("text", token, negated=negated, tweet_id=token)
+        elif filter_match:
             key, raw_value = filter_match.groups()
             key = key.lower()
             value = _strip_quotes(raw_value).lower()
@@ -558,9 +573,10 @@ def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
         compiled_group: list[dict[str, Any]] = []
         for clause in group:
             if clause.kind == "text":
-                compiled_group.append(
-                    {"kind": "text", "value": clause.value, "negated": clause.negated}
-                )
+                compiled_text = {"kind": "text", "value": clause.value, "negated": clause.negated}
+                if clause.tweet_id is not None:
+                    compiled_text["tweet_id"] = clause.tweet_id
+                compiled_group.append(compiled_text)
                 continue
             expression = _normalized_filter_expr(
                 str(clause.key),

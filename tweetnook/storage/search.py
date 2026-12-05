@@ -582,6 +582,7 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     where = f"archive.record_type = '{RecordType.TWEET}'"
                     if collection_expr.sql:
                         where += f" AND {collection_expr.sql}"
+                    id_where = where
                     rank = "MIN(archive_fts.rank)" if sort == "relevance" else "0.0"
                     text_from = "archive_fts JOIN archive ON archive.rowid = archive_fts.rowid"
                     if narrow_ids is not None:
@@ -605,15 +606,27 @@ class SearchMixin(ReadsMixin, TagsMixin):
                                 " AND archive.tweet_id IN "
                                 "(SELECT tweet_id FROM structured_candidates)"
                             )
-                    ctes.append(
-                        f"{alias}(tweet_id, rank) AS MATERIALIZED ("
-                        f"SELECT archive.tweet_id, {rank} "
+                    text_select = (
+                        f"SELECT archive.tweet_id AS tweet_id, {rank} AS rank "
                         f"FROM {text_from} "
                         f"WHERE archive_fts MATCH ? AND {where} "
-                        "GROUP BY archive.tweet_id)"
+                        "GROUP BY archive.tweet_id"
                     )
                     params.append(prepared)
                     params.extend(collection_expr.params)
+                    if compiled.get("tweet_id") is not None:
+                        # A post ID or link also matches that post. Folding it into
+                        # the text relation keeps the search FTS-led, and its rank
+                        # beats any BM25 score so the post leads relevance order.
+                        id_rank = "-1000000.0" if sort == "relevance" else "0.0"
+                        text_select = (
+                            f"SELECT tweet_id, MIN(rank) FROM ({text_select} "
+                            f"UNION ALL SELECT archive.tweet_id, {id_rank} FROM archive "
+                            f"WHERE archive.tweet_id = ? AND {id_where}) GROUP BY tweet_id"
+                        )
+                        params.append(compiled["tweet_id"])
+                        params.extend(collection_expr.params)
+                    ctes.append(f"{alias}(tweet_id, rank) AS MATERIALIZED ({text_select})")
                 compiled_group.append(compiled)
             compiled_groups.append(compiled_group)
 
