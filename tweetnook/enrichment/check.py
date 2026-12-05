@@ -213,11 +213,12 @@ class _CheckApplier:
         note = lookup.status.get("community_note")
         # An availability outcome can precede every note observation, so the saved
         # note seeds history whenever the tweet has no versions yet.
-        saved_text, saved_at = (
+        saved, saved_at = (
             (None, None)
             if self.store.has_note_versions(lookup.tweet_id)
             else self.store.stored_community_note(lookup.tweet_id)
         )
+        saved_text = saved["text"] if saved else None
         change = self.store.record_community_note(
             lookup.tweet_id,
             note if isinstance(note, dict) else None,

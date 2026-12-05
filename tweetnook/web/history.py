@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
+from tweetnook.core.fxtwitter_payloads import community_note_pivot
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS, THREAD_EXPAND_DETAIL
 from tweetnook.core.timeline_parsing import FocalResultKind, parse_tweet_detail_response
 from tweetnook.storage.backend import ArchiveStore
@@ -184,12 +185,29 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
     }
 
 
+def _note_entities(note: dict[str, Any], stored: dict[str, Any] | None) -> list[Any]:
+    """Link entities for one recorded note version."""
+
+    try:
+        recorded = json.loads(note.get("raw_json") or "null")
+    except json.JSONDecodeError:
+        recorded = None
+    pivot = community_note_pivot(recorded) if isinstance(recorded, dict) else None
+    entities = pivot["subtitle"]["entities"] if pivot else []
+    # A version seeded from the saved tweet keeps only its text; the saved pivot has the links.
+    if not entities and stored and stored.get("text") == note["text"]:
+        entities = stored.get("entities") or []
+    return entities
+
+
 def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
     """Every version of a tweet's community note, newest first."""
 
+    stored, stored_at = store.stored_community_note(tweet_id)
     versions = [
         {
             "text": note["text"],
+            "entities": _note_entities(note, stored),
             "first_seen_at": note["first_seen_at"],
             "last_seen_at": note["last_seen_at"],
             "removed_at": note.get("removed_at"),
@@ -198,12 +216,12 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
         }
         for note in store.list_community_notes(tweet_id)
     ]
-    stored_text, stored_at = store.stored_community_note(tweet_id)
-    if stored_text and all(version["text"] != stored_text for version in versions):
+    if stored and all(version["text"] != stored["text"] for version in versions):
         # Saved with the tweet before any check saw a different note.
         versions.append(
             {
-                "text": stored_text,
+                "text": stored["text"],
+                "entities": stored.get("entities") or [],
                 "first_seen_at": stored_at,
                 "last_seen_at": None,
                 "removed_at": min((v["first_seen_at"] for v in versions), default=None),
