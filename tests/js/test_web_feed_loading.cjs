@@ -763,7 +763,7 @@ test('feed clicks are delegated by data-action like the per-card handlers', () =
         quoted.querySelector('img.cursor-pointer'),
         quoted.querySelector('.roll-item'),
         quoted.querySelector('[data-action="quote"] .community-note-quote span'),
-        tombstoneQuote.querySelector('.tweet-skeleton-message'),
+        tombstoneQuote.querySelector('.post-placeholder-quote'),
         retweet.querySelector('[data-action="stop"] .tweet-poll-label'),
         quoted.querySelector('a[title="Open on Twitter/X"] .tweet-icon'),
     ]) {
