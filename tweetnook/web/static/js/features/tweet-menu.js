@@ -161,10 +161,9 @@ function tweetMenuMethods() {
             this.historyOpen = false;
         },
 
-        // Offered only on tweets that have, or once had, a community note.
+        // Offered only when the note changed or was taken down; the server sets note_history.
         hasNoteHistory(tweet) {
-            const raw = tweet?.raw_json;
-            return Boolean(tweet?.note_history || (raw && typeof raw === 'object' && raw.birdwatch_pivot));
+            return Boolean(tweet?.note_history);
         },
 
         async openNoteHistory(tweetId) {

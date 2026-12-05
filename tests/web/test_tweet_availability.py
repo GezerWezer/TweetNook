@@ -711,3 +711,46 @@ def test_checked_note_with_the_saved_text_keeps_the_saved_links(tmp_path):
         assert tweet["raw_json"]["birdwatch_pivot"]["subtitle"]["entities"] == [entity]
     finally:
         store.close()
+
+
+@pytest.mark.parametrize(
+    ("saved_note", "recorded", "history"),
+    [
+        # Seen unchanged since it was saved: nothing to show.
+        ("Note", [{"text": "Note"}], False),
+        # The check saw a different note than the one saved with the tweet.
+        ("Old", [{"text": "New"}], True),
+        # The only recorded version was taken down.
+        (None, [{"text": "Note"}, None], True),
+        # Two recorded versions.
+        (None, [{"text": "v1"}, {"text": "v2"}], True),
+    ],
+)
+def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
+    raw = {"rest_id": "1", "legacy": {"full_text": "one"}}
+    if saved_note:
+        raw["birdwatch_pivot"] = {"subtitle": {"text": saved_note, "entities": []}}
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    store.merge_rows(
+        [
+            dict(
+                row_key="tweet_object:1",
+                record_type="tweet_object",
+                tweet_id="1",
+                text="one",
+                raw_json=json.dumps(raw),
+                enrichment_state="done",
+            )
+        ]
+    )
+    for day, note in enumerate(recorded, start=1):
+        store.record_community_note("1", note, seen_at=f"2026-01-0{day}T00:00:00+00:00")
+    try:
+        (tweet,) = store.fetch_tweets_by_ids(["1"], include_objects=True)
+        annotate_web_tweets(store, [tweet])
+        assert tweet.get("note_history", False) is history
+        pivot = tweet["raw_json"].get("birdwatch_pivot")
+        if pivot:
+            assert pivot.get("note_history", False) is history
+    finally:
+        store.close()

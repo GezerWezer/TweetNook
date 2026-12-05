@@ -900,9 +900,14 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert saved["text"] == "saved four"
     # The note found by the check is shown even though the stored X payload predates it.
     assert saved["raw_json"]["birdwatch_pivot"]["subtitle"]["text"] == "Context"
+    # One version is not a history: the menu item and note button wait for a change.
+    assert "note_history" not in saved
+    assert "note_history" not in saved["raw_json"]["birdwatch_pivot"]
+    store.record_community_note("4", {"text": "Context v2"}, seen_at="2026-01-02T00:00:00+00:00")
+    feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
+    saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     assert saved["note_history"] is True
     assert saved["raw_json"]["birdwatch_pivot"]["note_history"] is True
-    store.record_community_note("4", {"text": "Context v2"}, seen_at="2026-01-02T00:00:00+00:00")
     notes = client.get("/api/tweets/4/notes").json()["versions"]
     assert [(note["text"], note["current"]) for note in notes] == [
         ("Context v2", True),
