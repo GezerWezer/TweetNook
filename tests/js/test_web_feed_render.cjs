@@ -602,6 +602,19 @@ test('community notes escape text and external links', () => {
     assert.doesNotMatch(note, /<img onerror/);
 });
 
+test('community note links show the whole target unless X hides it behind t.co', () => {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const text = 'See a.example/long/pa\u2026 b.example/x\u2026';
+    const body = app.formatCommunityNoteText({ text, entities: [
+        { fromIndex: 4, toIndex: 22, ref: { urlType: 'ExternalUrl', url: 'https://www.a.example/long/path/to/page' } },
+        { fromIndex: 23, toIndex: 35, ref: { urlType: 'ExternalUrl', url: 'https://t.co/abc' } },
+    ] });
+    assert.match(body, /class="community-note-link"[^>]*>a\.example\/long\/path\/to\/page<\/a>/);
+    assert.match(body, /href="https:\/\/t\.co\/abc"[^>]*>b\.example\/x\u2026<\/a>/);
+});
+
 test('proposed community notes are labelled as X labels them', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');

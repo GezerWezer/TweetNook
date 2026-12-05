@@ -128,8 +128,14 @@ function tweetMetaMethods() {
             
             for (const ent of entities) {
                 if (ent.ref?.urlType === 'ExternalUrl' && ent.ref?.url) {
-                    const linkText = text.substring(ent.fromIndex, ent.toIndex);
-                    parts.push(html`${text.substring(lastIndex, ent.fromIndex)}<a href="${httpURL(ent.ref.url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${linkText}</a>`);
+                    // X cuts each link's text short. Show the whole target when it isn't a
+                    // t.co redirect (which hides it), and let CSS cut it at the line's end.
+                    const href = httpURL(ent.ref.url);
+                    const whole = /^https?:\/\//i.test(ent.ref.url) && !/^https?:\/\/t\.co\//i.test(ent.ref.url);
+                    const linkText = whole
+                        ? href.replace(/^https?:\/\/(www\.)?/i, '')
+                        : text.substring(ent.fromIndex, ent.toIndex);
+                    parts.push(html`${text.substring(lastIndex, ent.fromIndex)}<a href="${href}" target="_blank" rel="noopener noreferrer" class="community-note-link" @click.stop>${linkText}</a>`);
                     lastIndex = ent.toIndex;
                 }
             }
