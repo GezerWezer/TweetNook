@@ -675,3 +675,39 @@ def test_list_cards_drop_unread_media_card_and_article_fields() -> None:
     assert "content_state" not in tweet["article"]
     # The post view keeps the full article body.
     assert thread_tweet["article"] == article
+
+
+def test_checked_note_with_the_saved_text_keeps_the_saved_links(tmp_path):
+    entity = {
+        "fromIndex": 5,
+        "toIndex": 21,
+        "ref": {"url": "https://t.co/abc", "urlType": "ExternalUrl"},
+    }
+    saved_pivot = {
+        "shorttitle": "Readers added context",
+        "subtitle": {"text": "See: example.com/page…", "entities": [entity]},
+    }
+    raw = {"rest_id": "1", "legacy": {"full_text": "one"}, "birdwatch_pivot": saved_pivot}
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    store.merge_rows(
+        [
+            dict(
+                row_key="tweet_object:1",
+                record_type="tweet_object",
+                tweet_id="1",
+                text="one",
+                raw_json=json.dumps(raw),
+                enrichment_state="done",
+            )
+        ]
+    )
+    # The check seeds its first version from the saved text alone.
+    store.record_community_note(
+        "1", {"text": "See: example.com/page…"}, seen_at="2026-01-01T00:00:00+00:00"
+    )
+    try:
+        (tweet,) = store.fetch_tweets_by_ids(["1"], include_objects=True)
+        annotate_web_tweets(store, [tweet])
+        assert tweet["raw_json"]["birdwatch_pivot"]["subtitle"]["entities"] == [entity]
+    finally:
+        store.close()

@@ -342,9 +342,14 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
             raw = _json_dict(tweet.get("raw_json"))
             if raw is None:
                 continue
+            captured = raw.get("birdwatch_pivot")
+            captured_text = ((captured or {}).get("subtitle") or {}).get("text")
+            # A version seeded from the saved tweet keeps only its text, so the same note
+            # stays on X's pivot, which carries the link entities.
             if pivot is not None:
-                tweet["raw_json"] = {**raw, "birdwatch_pivot": pivot}
-            elif raw.get("birdwatch_pivot"):
+                if captured_text != pivot["subtitle"]["text"]:
+                    tweet["raw_json"] = {**raw, "birdwatch_pivot": pivot}
+            elif captured:
                 tweet["raw_json"] = {
                     key: value for key, value in raw.items() if key != "birdwatch_pivot"
                 }
