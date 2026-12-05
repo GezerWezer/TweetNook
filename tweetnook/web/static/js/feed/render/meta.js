@@ -143,7 +143,6 @@ function tweetMetaMethods() {
             if (!bw.subtitle?.text) return '';
             
             const textHtml = this.formatCommunityNoteText(bw.subtitle);
-            const title = isDetail ? (bw.title || bw.shorttitle || 'Readers added context') : (bw.shorttitle || 'Readers added context');
             const containerClass = isQuote
                 ? `community-note community-note-quote${quoteHasMedia ? ' community-note-quote-media' : ' community-note-quote-spaced'}`
                 : isDetail
@@ -162,7 +161,7 @@ function tweetMetaMethods() {
             <div class="${containerClass}" ${!isQuote ? html`onclick="event.stopPropagation()"` : ''}>
                 <div class="community-note-header">
                     ${iconSvg}
-                    <span>${title}</span>
+                    <span>Readers added context</span>
                     ${historyButton}
                 </div>
                 <div class="community-note-body">${rawHTML(textHtml)}</div>

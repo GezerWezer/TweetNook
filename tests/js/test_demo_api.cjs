@@ -394,8 +394,6 @@ async function main() {
 
     const notedTweet = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}`);
     assert.deepEqual(notedTweet.body.main.raw_json.birdwatch_pivot, {
-        title: 'Readers added context they thought people might want to know',
-        shorttitle: 'Readers added context',
         subtitle: {
             text: 'community notes work too!',
             entities: [],
