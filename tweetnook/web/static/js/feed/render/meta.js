@@ -177,7 +177,6 @@ function tweetMetaMethods() {
             const likeCount = legacy.favorite_count || 0;
             const viewCount = tweet.raw_json?.views?.count || 0;
             const bmkCount = legacy.bookmark_count || 0;
-            const bookmarkLabel = `${this.formatCompactCount(bmkCount) || '0'} bookmarks`;
             
             const formatNum = this.formatActionCount.bind(this);
             
@@ -213,9 +212,9 @@ function tweetMetaMethods() {
                     <span class="tweet-icon tweet-icon-views" aria-hidden="true"></span>
                     <span class="tweet-action-count">${formatNum(viewCount)}</span>
                 </div>`}
-                <div class="flex items-center group cursor-pointer ${isBookmarked ? 'text-[var(--accent-color)]' : 'hover:text-[var(--accent-color)]'}" ${!isMain ? html`title="${bookmarkLabel}" aria-label="${bookmarkLabel}"` : ''}>
+                <div class="flex items-center group cursor-pointer ${isBookmarked ? 'text-[var(--accent-color)]' : 'hover:text-[var(--accent-color)]'}">
                     ${bmkIcon}
-                    ${isMain ? html`<span class="tweet-action-count">${formatNum(bmkCount)}</span>` : ''}
+                    <span class="tweet-action-count">${formatNum(bmkCount)}</span>
                 </div>
                 <div class="flex items-center">
                     <a href="https://x.com/${tweet.author?.username || 'i'}/status/${tweet.tweet_id}" target="_blank" @click.stop class="flex items-center" title="Open on Twitter/X">
