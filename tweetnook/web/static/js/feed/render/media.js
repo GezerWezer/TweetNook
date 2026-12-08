@@ -3,6 +3,22 @@
  * thumbnails, playback badges, link cards and avatars.
  */
 
+function tweetNookExpandPhotoGrid(button) {
+    const grid = button.closest('.media-photo-grid');
+    const revealed = [...grid.children].filter(tile => tile.hasAttribute('hidden'));
+    const moveFocus = document.activeElement === button;
+    for (const tile of revealed) tile.removeAttribute('hidden');
+    grid.classList.add('is-expanded');
+    button.parentElement.querySelector('img[inert]')?.removeAttribute('inert');
+    button.remove();
+    if (moveFocus) {
+        const firstTile = revealed[0];
+        const image = firstTile.querySelector('img');
+        if (!image) firstTile.tabIndex = -1;
+        (image || firstTile).focus({preventScroll: true});
+    }
+}
+
 function tweetMediaMethods() {
     return {
         renderCard(tweet, context = 'preview') {
@@ -322,31 +338,38 @@ function tweetMediaMethods() {
                 }
             }
             
-            // The grid only has layouts for two to four items, so larger galleries
-            // always scroll as a strip whatever the setting.
-            const carousel = allMedia.length > 4 || this.useCarouselForTweet(tweet);
+            const largeGallery = allMedia.length > 4;
+            const carousel = this.useCarouselForTweet(tweet) || (largeGallery && allMedia.some(item => item.type === 'video'));
+            const largeGrid = largeGallery && !carousel;
+            const hiddenCount = largeGrid ? Math.max(0, allMedia.length - 6) : 0;
             const gallery = carousel ? this.mediaCarouselLayout(allMedia.map(item => item.m), context) : null;
-            const gridClass = allMedia.length === 2 ? 'grid-cols-2' : 'grid-cols-2 grid-rows-2';
+            const gridClass = largeGrid ? 'media-photo-grid' : (allMedia.length === 2 ? 'grid-cols-2' : 'grid-cols-2 grid-rows-2');
             const arrow = (direction, label) => html`<button type="button" class="media-carousel-arrow media-carousel-${direction}" aria-label="${label}" disabled onclick="event.stopPropagation(); window.tweetNookScrollGallery(this, ${direction === 'previous' ? -1 : 1})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${direction === 'previous' ? 'M7.414 13l5.043 5.04-1.414 1.42L3.586 12l7.457-7.46 1.414 1.42L7.414 11H21v2H7.414z' : 'M12.957 4.54L20.414 12l-7.457 7.46-1.414-1.42L16.586 13H3v-2h13.586l-5.043-5.04 1.414-1.42z'}"/></svg></button>`;
             const parts = [carousel
                 ? html`<div class="media-carousel media-carousel-${context} mt-3" style="--gallery-height: ${gallery.height}; --gallery-max-aspect: ${gallery.maxAspect}${gallery.appHeight ? `; --gallery-height-app: ${gallery.appHeight}` : ''}" ${mediaAttr} data-action="stop">${indicator && context === 'feed' ? html`<div class="media-carousel-dots" aria-hidden="true">${allMedia.map((_, idx) => html`<span style="--dot-active: ${idx ? 0 : 1}"></span>`)}</div>` : ''}<div class="media-carousel-nav">${arrow('previous', 'Previous')}${arrow('next', 'Next')}<div class="media-carousel-track" role="group" aria-label="Tweet media" tabindex="0" onscroll="window.tweetNookGalleryScroll(this)" onkeydown="window.tweetNookGalleryKey(event, this)">`
-                : html`<div class="mt-3 grid gap-[2px] rounded-2xl overflow-hidden border border-[var(--border-color)] aspect-[16/9] ${gridClass}" ${mediaAttr} @click.stop>`];
+                : html`<div class="mt-3 grid gap-[2px] rounded-2xl overflow-hidden border border-[var(--border-color)] aspect-[16/9] ${gridClass}" ${largeGrid && allMedia.length === 5 ? html`data-five-photos` : ''} ${mediaAttr} @click.stop>`];
             
             let downloadedIdx = 0;
             allMedia.forEach((item, idx) => {
                 const { src, poster, type, isGif, isShort } = item;
-                let itemClass = carousel ? 'media-carousel-tile' : (allMedia.length === 3 && idx === 0) ? 'row-span-2 col-span-1' : (allMedia.length === 3 ? 'col-span-1' : '');
+                const itemClass = carousel ? 'media-carousel-tile' : (allMedia.length === 3 && idx === 0) ? 'row-span-2 col-span-1' : (allMedia.length === 3 ? 'col-span-1' : '');
+                const hidden = hiddenCount && idx >= 6 ? html`hidden` : '';
+                const more = hiddenCount && idx === 5
+                    ? html`<button type="button" class="media-photo-grid-more" aria-label="Show ${hiddenCount} more ${hiddenCount === 1 ? 'photo' : 'photos'}" onclick="event.stopPropagation(); window.tweetNookExpandPhotoGrid(this)">+${hiddenCount}</button>`
+                    : '';
                 if (carousel) parts.push(html`<div class="media-carousel-item" role="group" aria-label="Media ${idx + 1} of ${allMedia.length}" style="--gallery-item-aspect: ${gallery.aspects[idx]}">`);
                 
                 if (!src) {
-                    parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass}">
+                    parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass}" ${hidden}>
                                 ${placeholderHtml}
+                                ${more}
                             </div>`);
                 } else {
                     const currentDlIdx = downloadedIdx++;
                     if (type === 'photo') {
-                        parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} media-photo">
-                                    <img src="${src}" loading="lazy" decoding="async" ${carousel ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">
+                        parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} media-photo" ${hidden}>
+                                    <img src="${src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">
+                                    ${more}
                                 </div>`);
                     } else {
                         const loopAttr = (isGif || isShort) ? html`loop` : '';
@@ -403,3 +426,5 @@ function tweetMediaMethods() {
         },
     };
 }
+
+window.tweetNookExpandPhotoGrid = tweetNookExpandPhotoGrid;

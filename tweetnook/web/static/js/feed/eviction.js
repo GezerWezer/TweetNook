@@ -2,8 +2,8 @@
  * Bounding the post list: cards far outside the viewport are swapped for empty
  * placeholders of the same height, which releases their players, observers and
  * layout, and are rendered again from this.tweets as the reader scrolls back.
- * State a card's data doesn't hold (carousel and video positions) is saved with
- * its placeholder and reapplied; expanded text already lives in expandedTweets.
+ * Gallery expansion and playback positions are saved with the placeholder.
+ * Text expansion already lives in expandedTweets.
  */
 
 // Cards leave beyond the far distance and return within the near one, so a card
@@ -20,7 +20,7 @@ const FEED_CARD_POOL_SIZE = 150;
 function feedEvictionMethods() {
     let evictObserver = null;
     let restoreObserver = null;
-    // Placeholder -> {height, contentHeight, tracks, videos} captured from the card it replaced.
+    // State keyed by the placeholder that replaced the measured card.
     const savedCards = new WeakMap();
     const deferredCards = new Set();
     // Tweet id -> {card, tweet, phone}: the post object and layout the card was rendered from.
@@ -82,6 +82,8 @@ function feedEvictionMethods() {
                     contentHeight: height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
                         .reduce((total, name) => total + (parseFloat(style[name]) || 0), 0),
                     tracks: [...card.querySelectorAll('.media-carousel-track')].map(track => track.scrollLeft),
+                    expandedGrids: [...card.querySelectorAll('.media-photo-grid.is-expanded')]
+                        .map(grid => grid.dataset.lightboxMedia),
                     // Keyed by source: the audible decoder pool can move players between cards.
                     videos: [...card.querySelectorAll('video')].map(video => this.feedVideoPosition(video)),
                 }]);
@@ -167,6 +169,13 @@ function feedEvictionMethods() {
                         placeholder.insertAdjacentHTML('beforebegin', this.renderFeedCard(tweetObj));
                         card = placeholder.previousElementSibling;
                         placeholder.remove();
+                        // Restore the expanded height before measuring or painting the card.
+                        if (state.expandedGrids.length) {
+                            for (const button of card.querySelectorAll('.media-photo-grid-more')) {
+                                const key = button.closest('.media-photo-grid').dataset.lightboxMedia;
+                                if (state.expandedGrids.includes(key)) tweetNookExpandPhotoGrid(button);
+                            }
+                        }
                     }
                     // A skipped (content-visibility) card is sized by its estimate until it
                     // paints; the size it had keeps cards above the viewport from shifting.

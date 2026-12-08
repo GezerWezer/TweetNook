@@ -692,6 +692,38 @@ test('distant feed cards give way to placeholders and return with their scroll a
     assert.deepEqual(evict.observed, list.children);
 });
 
+test('rebuilt feed cards restore expanded photo galleries independently', () => {
+    const context = browserContext();
+    const { app, list } = feedListApp(context);
+    const photos = Array.from({length: 8}, (_, i) => ({type: 'photo', download: {local_path: `media/p${i}.jpg`}}));
+    app.mediaGallery = 'grid';
+    app.tweets = [
+        { tweet_id: '1', text: 'Photos', media: photos },
+        { tweet_id: '2', text: 'Quote', quoted_tweet: { tweet_id: '20', text: 'Quoted photos' }, qt_media: photos },
+        { tweet_id: '3', text: 'Collapsed', media: photos },
+    ];
+    app.renderFeedList(app.tweets);
+    const original = list.children;
+    for (const card of original.slice(0, 2)) {
+        context.window.tweetNookExpandPhotoGrid(card.querySelector('.media-photo-grid-more'));
+    }
+    for (const card of original) card.rect = { top: -9000, bottom: -8600, height: 400 };
+    const evict = context.intersectionObservers.find(observer => observer.options.rootMargin === '6000px 0px');
+    const restore = context.intersectionObservers.find(observer => observer.options.rootMargin === '3000px 0px');
+    evict.callback(original.map(target => ({target, isIntersecting: false})));
+    app.dropPooledFeedCards();
+    restore.callback(list.children.map(target => ({target, isIntersecting: true})));
+
+    for (const [i, card] of list.children.entries()) {
+        assert.notEqual(card, original[i]);
+        const grid = card.querySelector('.media-photo-grid');
+        assert.equal(grid.classList.contains('is-expanded'), i < 2);
+        assert.equal(grid.children.filter(tile => tile.hasAttribute('hidden')).length, i < 2 ? 0 : 2);
+        assert.equal(Boolean(grid.querySelector('.media-photo-grid-more')), i === 2);
+        assert.equal(Boolean(grid.querySelector('img[inert]')), i === 2);
+    }
+});
+
 test('profile search replaces feed cards after its Alpine template closes', async () => {
     const context = browserContext();
     const pending = [];
