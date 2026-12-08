@@ -3,12 +3,11 @@
  * thumbnails, playback badges, link cards and avatars.
  */
 
-function tweetNookExpandPhotoGrid(event, button) {
-    event.stopPropagation();
+function tweetNookExpandPhotoGrid(button) {
     const grid = button.closest('.media-photo-grid');
-    const revealed = grid.querySelectorAll(':scope > [hidden]');
+    const revealed = [...grid.children].filter(tile => tile.hasAttribute('hidden'));
     const moveFocus = document.activeElement === button;
-    for (const tile of revealed) tile.hidden = false;
+    for (const tile of revealed) tile.removeAttribute('hidden');
     grid.classList.add('is-expanded');
     button.parentElement.querySelector('img[inert]')?.removeAttribute('inert');
     button.remove();
@@ -356,7 +355,7 @@ function tweetMediaMethods() {
                 const itemClass = carousel ? 'media-carousel-tile' : (allMedia.length === 3 && idx === 0) ? 'row-span-2 col-span-1' : (allMedia.length === 3 ? 'col-span-1' : '');
                 const hidden = hiddenCount && idx >= 6 ? html`hidden` : '';
                 const more = hiddenCount && idx === 5
-                    ? html`<button type="button" class="media-photo-grid-more" aria-label="Show ${hiddenCount} more ${hiddenCount === 1 ? 'photo' : 'photos'}" onclick="window.tweetNookExpandPhotoGrid(event, this)">+${hiddenCount}</button>`
+                    ? html`<button type="button" class="media-photo-grid-more" aria-label="Show ${hiddenCount} more ${hiddenCount === 1 ? 'photo' : 'photos'}" onclick="event.stopPropagation(); window.tweetNookExpandPhotoGrid(this)">+${hiddenCount}</button>`
                     : '';
                 if (carousel) parts.push(html`<div class="media-carousel-item" role="group" aria-label="Media ${idx + 1} of ${allMedia.length}" style="--gallery-item-aspect: ${gallery.aspects[idx]}">`);
                 
