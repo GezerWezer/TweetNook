@@ -43,6 +43,35 @@
     object-fit: contain;
     background: #000;
 }
+.media-photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.media-photo-grid[data-five-photos] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.media-photo-grid[data-five-photos] > * { grid-column: span 2; }
+.media-photo-grid[data-five-photos] > :nth-child(-n+2) { grid-column: span 3; }
+.media-photo-grid.is-expanded {
+    aspect-ratio: auto;
+    grid-template-rows: none;
+}
+.media-photo-grid.is-expanded > * {
+    height: auto;
+    aspect-ratio: 32 / 27;
+}
+.media-photo-grid-more {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    background: rgb(0 0 0 / 50%);
+    color: #fff;
+    font-size: 24px;
+    font-weight: 700;
+}
+.media-photo-grid-more:hover { background: rgb(0 0 0 / 60%); }
+.media-photo-grid-more:focus-visible,
+.media-photo-grid img:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 /* Optional native-style strip. Its query container is the tweet content column;
    the scrollport bleeds to the card edges without changing any single media. */
 .media-carousel {

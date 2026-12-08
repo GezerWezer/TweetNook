@@ -766,24 +766,44 @@ test('optional carousel preserves original indices, placeholders, GIFs, and sing
     assert.doesNotMatch(app.renderMediaGrid([photo, gif, video, missing]), /media-carousel/);
 });
 
-test('galleries of more than four items use a carousel even when grid is chosen', () => {
+test('large photo galleries follow the layout preference and keep all photos in the lightbox', () => {
     const context = browserContext();
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     const photo = n => ({type:'photo', width:480, height:480, download:{local_path:`media/p${n}.jpg`}});
-    const five = [1, 2, 3, 4, 5].map(photo);
+    const photos = Array.from({length: 8}, (_, i) => photo(i + 1));
     const old = {created_at:'2020-01-01T00:00:00Z'};
+    const recent = {created_at:'2026-07-10T00:00:00Z'};
     for (const style of ['grid', 'date', 'carousel']) {
         app.mediaGallery = style;
         for (const context of ['feed', 'quote', 'detail']) {
-            const html = app.renderMediaGrid(five, context, old);
-            assert.equal((html.match(/class="media-carousel-item"/g) || []).length, 5, `${style} ${context}`);
-            assert.doesNotMatch(html, /grid-cols-2/);
-            assert.match(html, /aria-label="Media 5 of 5"/);
-            assert.match(html, /tweetNookOpenLightbox\(this, 4\)/);
+            for (const tweet of [old, recent]) {
+                const markup = app.renderMediaGrid(photos, context, tweet);
+                const carousel = style === 'carousel' || (style === 'date' && tweet === recent);
+                assert.equal(markup.includes('media-carousel-track'), carousel, `${style} ${context} ${tweet.created_at}`);
+                assert.match(markup, /tweetNookOpenLightbox\(this, 7\)/);
+                if (carousel) {
+                    assert.match(markup, /aria-label="Media 8 of 8"/);
+                    assert.doesNotMatch(markup, /media-photo-grid-more/);
+                } else {
+                    const [grid] = parseFakeHTML(markup);
+                    assert.equal(grid.children.length, 8);
+                    assert.equal(grid.children.filter(tile => tile.hasAttribute('hidden')).length, 2);
+                    assert.equal(grid.children[5].querySelector('button').getAttribute('aria-label'), 'Show 2 more photos');
+                }
+            }
         }
     }
     app.mediaGallery = 'grid';
-    assert.match(app.renderMediaGrid(five.slice(0, 4), 'feed', old), /grid-cols-2 grid-rows-2/);
+    assert.match(app.renderMediaGrid(photos.slice(0, 4)), /grid-cols-2 grid-rows-2/);
+    assert.match(app.renderMediaGrid(photos.slice(0, 5)), /data-five-photos/);
+    assert.doesNotMatch(app.renderMediaGrid(photos.slice(0, 6)), /data-five-photos|media-photo-grid-more/);
+    for (const type of ['video', 'animated_gif']) {
+        assert.match(app.renderMediaGrid([...photos.slice(0, 4), {type}]), /media-carousel-track/);
+    }
+    const missing = {type: 'photo'};
+    const markup = app.renderMediaGrid([...photos.slice(0, 5), missing, photos[6]]);
+    assert.match(markup, /Show 1 more photo/);
+    assert.match(markup, /tweetNookOpenLightbox\(this, 5\)/);
 });
 
 run();
