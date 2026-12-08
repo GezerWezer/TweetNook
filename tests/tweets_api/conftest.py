@@ -161,6 +161,7 @@ class ListingStore(PresentationMixin):
         values: list[str],
         *,
         columns: list[str] | None = None,
+        where: dict[str, tuple[str, ...]] | None = None,
     ) -> list[dict[str, Any]]:
         self.calls.append(
             (

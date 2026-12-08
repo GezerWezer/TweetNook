@@ -197,6 +197,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         values: list[str],
         *,
         columns: list[str] | None = None,
+        where: dict[str, tuple[str, ...]] | None = None,
     ) -> list[dict[str, Any]]:
         assert field == "tweet_id"
         if record_type in {"tweet_object", "tweet_relation", "tweet_hidden", "article"}:
