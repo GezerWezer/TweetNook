@@ -32,22 +32,24 @@ def _media(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Module level, not a closure: a nested function that calls itself is a reference cycle,
+# and its cell would keep every visited post alive until the cyclic GC runs.
+def _visit(tweet: Any, nodes: list[dict[str, Any]], depth: int = 0) -> None:
+    if not isinstance(tweet, dict) or depth > 3:
+        return
+    if (tweet.get("availability") or {}).get("placeholder"):
+        tweet.pop("article", None)
+        return
+    nodes.append(tweet)
+    for key in ("quoted_tweet", "retweeted_tweet"):
+        _visit(tweet.get(key), nodes, depth + 1)
+
+
 def annotate_web_articles(store: Any, tweets: list[dict[str, Any]]) -> None:
     """Batch-load articles; keep their cover/body images out of tweet galleries."""
     nodes: list[dict[str, Any]] = []
-
-    def visit(tweet: Any, depth: int = 0) -> None:
-        if not isinstance(tweet, dict) or depth > 3:
-            return
-        if (tweet.get("availability") or {}).get("placeholder"):
-            tweet.pop("article", None)
-            return
-        nodes.append(tweet)
-        for key in ("quoted_tweet", "retweeted_tweet"):
-            visit(tweet.get(key), depth + 1)
-
     for tweet in tweets:
-        visit(tweet)
+        _visit(tweet, nodes)
     ids = list(dict.fromkeys(str(node["tweet_id"]) for node in nodes if node.get("tweet_id")))
     if not ids:
         return
