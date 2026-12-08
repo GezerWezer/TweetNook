@@ -223,10 +223,8 @@ def media_payload(row: dict[str, Any], raw_tweet: dict[str, Any] | None = None) 
     return payload
 
 
-def _normalized_object_tweet(row: dict[str, Any]) -> dict[str, Any]:
-    raw = _json_dict(row.get("raw_json"))
+def _object_content(row: dict[str, Any]) -> dict[str, Any]:
     return {
-        "tweet_id": row.get("tweet_id"),
         "text": row.get("text") or "",
         "author": {
             "id": row.get("author_id"),
@@ -235,8 +233,16 @@ def _normalized_object_tweet(row: dict[str, Any]) -> dict[str, Any]:
         },
         "created_at": row.get("created_at"),
         "synced_at": row.get("synced_at"),
-        "raw_json": raw,
-        "media": raw_media_payloads(raw),
+        "raw_json": _json_dict(row.get("raw_json")),
+    }
+
+
+def _normalized_object_tweet(row: dict[str, Any]) -> dict[str, Any]:
+    content = _object_content(row)
+    return {
+        "tweet_id": row.get("tweet_id"),
+        **content,
+        "media": raw_media_payloads(content["raw_json"]),
         "media_tags": None,
     }
 
@@ -254,9 +260,8 @@ def _use_canonical_object_content(
 
 
 def _overlay_object_content(tweet: dict[str, Any], object_row: dict[str, Any]) -> None:
-    canonical = _normalized_object_tweet(object_row)
-    for key in ("text", "author", "created_at", "synced_at", "raw_json"):
-        tweet[key] = canonical[key]
+    # The post keeps its own media rows, so the object's media payloads aren't built.
+    tweet.update(_object_content(object_row))
 
 
 def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[str, Any]]:
