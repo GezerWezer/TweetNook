@@ -172,12 +172,23 @@ class RecordsMixin(ConnectionMixin):
         values: set[str] | list[str] | tuple[str, ...],
         *,
         columns: list[str] | None = None,
+        where: dict[str, tuple[str, ...]] | None = None,
     ) -> list[dict[str, Any]]:
+        """Rows whose field is one of values; where adds `column IN (...)` conditions."""
         if field_name not in ARCHIVE_COLUMNS:
             raise ValueError(f"Unknown archive field: {field_name}")
         unique_values = [value for value in dict.fromkeys(values) if value]
         if not unique_values:
             return []
+        filters = ""
+        filter_values: list[str] = []
+        for column, allowed in (where or {}).items():
+            if column not in ARCHIVE_COLUMNS:
+                raise ValueError(f"Unknown archive field: {column}")
+            if not allowed:
+                return []
+            filters += f" AND {column} IN ({', '.join('?' for _value in allowed)})"
+            filter_values.extend(allowed)
         if record_type == RecordType.URL and field_name == "url_hash":
             unique_values = [self._row_key_for_url(value) for value in unique_values]
             field_name = "row_key"
@@ -195,9 +206,11 @@ class RecordsMixin(ConnectionMixin):
             placeholders = ", ".join("?" for _value in chunk)
             sql = (
                 f"SELECT {selected} FROM {source} WHERE record_type = ? "
-                f"AND {field_name} IN ({placeholders})"
+                f"AND {field_name} IN ({placeholders}){filters}"
             )
-            rows.extend(dict(row) for row in self.conn.execute(sql, (record_type, *chunk)))
+            rows.extend(
+                dict(row) for row in self.conn.execute(sql, (record_type, *chunk, *filter_values))
+            )
         return rows
 
     def _lookup_row(

@@ -107,13 +107,14 @@ class PresentationMixin(ChecksMixin):
             "tweet_id",
             tweet_ids,
             columns=["tweet_id", "target_tweet_id", "relation_type"],
+            # Posts in conversations carry far more reply and thread relations than quote
+            # or retweet links; filtering in SQL keeps those rows out of Python.
+            where={"relation_type": relation_types},
         )
         return {
             (str(row["tweet_id"]), str(row["relation_type"])): str(row["target_tweet_id"])
             for row in rows
-            if row.get("relation_type") in relation_types
-            and row.get("tweet_id")
-            and row.get("target_tweet_id")
+            if row.get("tweet_id") and row.get("target_tweet_id")
         }
 
     def attachment_observations(self, tweet_ids: list[str]) -> AttachmentObservations:
