@@ -13,9 +13,15 @@ router = APIRouter(
 
 @router.get("")
 def list_notices() -> Response:
-    """Problems the server reported, such as a failed job, newest first."""
+    """Problems the server reported, such as a failed job, newest first.
+
+    `version` matches the event stream's `notices` event, so the app refetches on a change.
+    """
     notices = server_state.get("notices")
-    return json_response({"notices": notices.list() if notices else []})
+    if notices is None:
+        return json_response({"notices": [], "version": 0})
+    with notices.lock:
+        return json_response({"notices": notices.list(), "version": notices.version})
 
 
 @router.post("/dismiss-all")

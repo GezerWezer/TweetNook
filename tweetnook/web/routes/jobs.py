@@ -14,10 +14,10 @@ from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.jobs import jobs_payload
 from tweetnook.web.responses import json_response
-from tweetnook.web.routes.activity import read_active_snapshot
 from tweetnook.web.schemas.archive import JobList, JobStarted, Unqueued
 from tweetnook.web.schemas.common import errors
 from tweetnook.web.setup_coordinator import staged_archive_info
+from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix=f"{API_V1}/jobs", tags=["Jobs"], responses=errors(401, 503))
 

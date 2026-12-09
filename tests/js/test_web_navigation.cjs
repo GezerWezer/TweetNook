@@ -651,7 +651,7 @@ test('a linked conversation opens without waiting for the feed and counters; a l
         const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
         const pending = {};
         const requested = [];
-        for (const method of ['fetchTweets', 'fetchStats', 'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']) {
+        for (const method of ['fetchTweets', 'fetchAutomatedTagging']) {
             app[method] = () => new Promise(resolve => { requested.push(method); pending[method] = resolve; });
         }
         const applied = [];
@@ -675,7 +675,7 @@ test('a linked conversation opens without waiting for the feed and counters; a l
     assert.equal(thread.app.pendingRoute, null);
     assert.deepEqual(thread.requested, ['fetchTweets'], 'counters wait for the feed so they do not slow it');
     await thread.finish();
-    assert.deepEqual(thread.requested, ['fetchTweets', 'fetchStats', 'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']);
+    assert.deepEqual(thread.requested, ['fetchTweets', 'fetchAutomatedTagging']);
     assert.deepEqual(thread.applied, ['thread:123']);
 
     const list = load({ viewMode: 'list' });
@@ -863,7 +863,7 @@ test('pressing or hovering a tweet starts loading its conversation once', () => 
     assert.ok(html.includes('data-thread-main="page"') && html.includes('data-thread-main="panel"'));
 });
 
-test('the page requests the first feed page and a linked conversation before its scripts load', async () => {
+test('the page requests the first feed page, status and a linked conversation before its scripts load', async () => {
     const html = pageHtml();
     const startup = /<script>([\s\S]*?)<\/script>/.exec(html);
     assert.ok(startup && startup.index < html.indexOf('<link rel="stylesheet"'), 'runs before any stylesheet or script');
@@ -877,19 +877,20 @@ test('the page requests the first feed page and a linked conversation before its
     };
     const { context, requests } = run('/post/42');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
-    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`]);
+    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
+    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status']);
     assert.deepEqual(run('/', true).requests, [], 'the static demo has no API');
 
     // The app adopts each early request once instead of asking again.
     app.requestFeedPage(`${app.feedUrl(1)}&cursor=`, { speculative: true });
     app.loadThread('42').catch(() => {});
-    assert.equal(requests.length, 2);
+    app.fetchActivityStatus();
+    assert.equal(requests.length, 3);
     assert.deepEqual(Object.keys(context.window.TWEETNOOK_STARTUP), []);
     app.threadCache.clear();
     app.loadThread('42').catch(() => {});
     assert.equal(requests.at(-1), '/api/v1/tweets/42/thread');
-    assert.equal(requests.length, 3);
+    assert.equal(requests.length, 4);
 });
 
 test('media whitespace opens another post in split view while media surfaces retain their actions', () => {

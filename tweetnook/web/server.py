@@ -57,6 +57,7 @@ from tweetnook.web.routes.jobs import router as jobs_router
 from tweetnook.web.routes.notices import router as notices_router
 from tweetnook.web.routes.setup import router as setup_router
 from tweetnook.web.routes.stats import router as stats_router
+from tweetnook.web.routes.status import router as status_router
 from tweetnook.web.routes.tags import router as tags_router
 from tweetnook.web.routes.tweets import router as tweets_router
 from tweetnook.web.runtime_config import lifecycle_lock as _lifecycle_lock
@@ -69,6 +70,7 @@ _worker_timing_lock = threading.Lock()
 
 _DETAIL_DOCUMENT_PATH = re.compile(r"^/post/\d+(?:/quotes)?$")
 _AVATAR_PATH = re.compile(r"/api/v1/authors/[^/]+/avatar")
+_RUN_STOP_PATH = re.compile(r"/api/v1/runs/[^/]+/stop")
 
 
 def archive_is_ready() -> bool:
@@ -273,7 +275,7 @@ async def lifespan(app: FastAPI):
                 cleanup.callback(_quiet_cleanup, supervisor.shutdown)
             cleanup.callback(_quiet_cleanup, stop_scheduler)
             cleanup.callback(_quiet_cleanup, stop_avatar_cache_manager)
-            if stream := server_state.pop("activity_stream", None):
+            if stream := server_state.pop("event_stream", None):
                 with suppress(Exception):
                     await stream.close()
 
@@ -306,7 +308,8 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         or path.startswith("/api/setup/")
         or path == "/api/notices"
         or path.startswith("/api/notices/")
-        or path in {"/api/v1/activity", "/api/v1/activity/events", "/api/v1/activity/stop"}
+        or path in {"/api/v1/status", "/api/v1/events"}
+        or _RUN_STOP_PATH.fullmatch(path) is not None
     )
     if not coordinator.state.completed and not safe:
         return JSONResponse(
@@ -342,6 +345,7 @@ app.include_router(tags_router)
 app.include_router(config_router)
 app.include_router(stats_router)
 app.include_router(avatars_router)
+app.include_router(status_router)
 app.include_router(activity_router)
 app.include_router(activity_internal_router)
 app.include_router(jobs_router)
@@ -374,7 +378,7 @@ class TextGZipMiddleware:
 
 
 def _compressible_path(path: str) -> bool:
-    if path == "/api/v1/activity/events":
+    if path == "/api/v1/events":
         return False
     if path.startswith(("/media/", "/fonts/")) or _AVATAR_PATH.fullmatch(path):
         return False
@@ -619,16 +623,16 @@ STARTUP_FAILURE = 3
 
 
 class StreamClosingServer(uvicorn.Server):
-    """Uvicorn's server, ending the activity stream when shutdown begins.
+    """Uvicorn's server, ending the event stream when shutdown begins.
 
     Uvicorn waits for open responses to finish before it runs the lifespan shutdown, and a
-    browser's activity stream never finishes on its own. Left open, it would hold every
+    browser's event stream never finishes on its own. Left open, it would hold every
     stop for the graceful-shutdown timeout, then be cancelled with a traceback logged as an
     error.
     """
 
     async def shutdown(self, sockets=None) -> None:
-        if stream := server_state.get("activity_stream"):
+        if stream := server_state.get("event_stream"):
             with suppress(Exception):
                 await stream.close()
         await super().shutdown(sockets)

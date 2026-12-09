@@ -9,6 +9,7 @@ const {
     feedListApp,
     immediateComponent,
     loadScripts,
+    serverStatus,
     test,
     run,
     pageCss,
@@ -447,7 +448,7 @@ test('feeds reuse recent first pages and keep the old list while loading', async
     app.activity = { run_id: 'sync' };
     context.fetch = async url => {
         requests.push(url);
-        return { ok: true, status: 200, json: async () => (url.includes('activity') ? { active: false } : page(['A2'])) };
+        return { ok: true, status: 200, json: async () => (url === '/api/v1/status' ? serverStatus() : page(['A2'])) };
     };
     app.scheduleActivityPoll = () => {};
     await app.fetchActivityStatus(true);
@@ -470,36 +471,40 @@ test('feed layout hooks load early and skip off-screen work', () => {
     assert.doesNotMatch(css + html, /feed-card-active/);
 });
 
-test('status polling slows to once a minute while setup is done and no job runs', () => {
+test("Setup's state is polled only while Setup is open or its archive isn't ready", () => {
     const context = browserContext();
     const intervals = [];
     context.setInterval = (callback, delay) => intervals.push({ callback, delay });
     let now = 1_000_000;
     context.Date = class extends Date { static now() { return now; } };
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    let polls = 0;
+    let polls = 0, notices = 0;
     app.fetchSetup = async () => { polls++; };
-    app.fetchNotices = async () => {};
+    app.fetchNotices = async () => { notices++; };
     app.fetchActivityStatus = async () => {};
     app.startActivityPolling = () => {};
     app.initApp();
     const tick = () => { now += 3000; intervals.find(interval => interval.delay === 3000).callback(); };
-    const start = polls;
+    const start = polls, startNotices = notices;
     tick();
-    assert.equal(polls, start + 1, 'setup still running polls every tick');
-    app.setupData = { completed: true };
-    app.setupForced = false;
-    app.activity = null;
-    for (let i = 0; i < 19; i++) tick();
-    assert.equal(polls, start + 1, 'an idle archive waits a minute after the last poll');
-    tick();
-    assert.equal(polls, start + 2);
+    assert.equal(polls, start + 1, 'unfinished Setup polls every tick');
+    Object.assign(app, { setupData: { completed: true }, setupForced: false, archiveReady: true, showSetupModal: false });
+    // A running job no longer polls Setup: status says when the job starts and ends.
     app.activity = { run_id: 'r1' };
+    for (let i = 0; i < 40; i++) tick();
+    assert.equal(polls, start + 1, 'a finished Setup is not polled');
+    app.showSetupModal = true;
     tick();
-    assert.equal(polls, start + 3, 'a running job polls every tick again');
+    assert.equal(polls, start + 2, 'an open Setup dialog polls');
+    app.showSetupModal = false;
+    app.archiveReady = false;
+    tick();
+    assert.equal(polls, start + 3, 'an archive being prepared polls');
+    // Without the event stream, notices are checked once a minute.
+    assert.equal(notices, startNotices + 2);
 });
 
-test('status polling pauses in hidden tabs and refreshes on return', () => {
+test('status polling pauses in hidden tabs', () => {
     const context = browserContext();
     const intervals = [];
     context.setInterval = (callback, delay) => intervals.push({ callback, delay });
@@ -507,19 +512,14 @@ test('status polling pauses in hidden tabs and refreshes on return', () => {
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     let polls = 0;
     app.fetchSetup = async () => { polls++; };
-    app.fetchNotices = async () => {};
+    app.fetchNotices = async () => { polls++; };
     app.fetchActivityStatus = async () => {};
-    app.archiveResourcesLoaded = true;
-    app.fetchArchiveEnrichmentStatus = () => { polls += 100; };
     // The harness keeps one listener per event; the activity poller has its own.
     app.startActivityPolling = () => {};
     app.initApp();
     const before = polls;
-    intervals.filter(interval => [3000, 60000].includes(interval.delay)).forEach(interval => interval.callback());
+    intervals.forEach(interval => interval.callback());
     assert.equal(polls, before);
-    context.document.hidden = false;
-    context.__state.events.get('document:visibilitychange')();
-    assert.equal(polls, before + 1);
 });
 
 test('feed list replaces pages, appends only new tweets, and ignores stale responses', async () => {
@@ -837,12 +837,13 @@ test('committed collection stages refresh an empty feed and its count while medi
     const context = browserContext();
     let committed = false, feeds = 0;
     context.fetch = async url => {
-        if (url === '/api/v1/activity') return {ok: true, json: async () => ({
-            active: true, snapshot: {run_id: 'first-sync', steps: [
+        if (url === '/api/v1/status') return {ok: true, json: async () => serverStatus({
+            run: {run_id: 'first-sync', steps: [
                 {key: 'sync:bookmarks:head', state: 'complete'},
                 {key: 'media', state: 'active'},
             ]},
         })};
+        if (url === '/api/activity/schedule') return {ok: false, json: async () => ({})};
         assert.match(url, /^\/api\/v1\/tweets\?/);
         feeds++;
         return {ok: true, json: async () => ({

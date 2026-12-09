@@ -18,8 +18,10 @@ from tweetnook.core import process_identity as process_ids
 from tweetnook.core.process_identity import ProcessIdentity
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.web import processes, server
+from tweetnook.web import status as web_status
 from tweetnook.web.deps import server_state
 from tweetnook.web.routes import activity
+from tweetnook.web.routes import status as status_routes
 
 
 @pytest.mark.parametrize("command", ["stop", "restart", "status", "start"])
@@ -118,7 +120,7 @@ def test_activity_fallback_requires_the_recorded_lifetime(
         snapshot["process_identity"] = identity.record()
     paths.activity_status_file.write_text(json.dumps(snapshot))
     server_state["paths"] = paths
-    monkeypatch.setattr(activity, "_process_is_running", lambda _pid: True)
+    monkeypatch.setattr(web_status, "_process_is_running", lambda _pid: True)
     monkeypatch.setattr(process_ids, "sys", SimpleNamespace(platform="darwin"))
     monkeypatch.setattr(
         process_ids,
@@ -131,7 +133,7 @@ def test_activity_fallback_requires_the_recorded_lifetime(
     monkeypatch.setattr(os, "kill", lambda pid, sig: calls.append(("pid", pid, sig)))
     monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append(("group", pid, sig)))
 
-    response = make_web_client(activity.router).post("/api/v1/activity/stop")
+    response = make_web_client(activity.router).post("/api/v1/runs/run/stop")
 
     allowed = identity_kind == "current" or (identity_kind == "wrong-group" and origin == "cli")
     assert response.status_code == (202 if allowed else 409)
@@ -155,7 +157,7 @@ def test_foreground_server_records_and_cleans_its_own_identity(paths, monkeypatc
 
 def test_pipeline_records_stop_identity_without_exposing_it_in_status(paths, make_web_client):
     server_state["paths"] = paths
-    client = make_web_client(activity.router)
+    client = make_web_client(status_routes.router)
     with PipelineReporter(
         Console(file=StringIO()), "tweetnook sync", state_path=paths.activity_status_file
     ) as pipeline:
@@ -165,9 +167,9 @@ def test_pipeline_records_stop_identity_without_exposing_it_in_status(paths, mak
         assert record["pid"] == os.getpid()
         assert record["group"] == os.getpgrp()
         assert record["start"]
-        payload = client.get("/api/v1/activity").json()
-        assert payload["active"] is True
-        assert "process_identity" not in payload["snapshot"]
-    payload = client.get("/api/v1/activity").json()
-    assert payload["active"] is False
-    assert "process_identity" not in payload["last_snapshot"]
+        payload = client.get("/api/v1/status").json()
+        assert payload["run"] is not None
+        assert "process_identity" not in payload["run"]
+    payload = client.get("/api/v1/status").json()
+    assert payload["run"] is None
+    assert "process_identity" not in payload["last_run"]

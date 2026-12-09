@@ -32,8 +32,7 @@ function themes() {
 function startedApp(context) {
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    for (const name of ['fetchSetup', 'fetchNotices', 'fetchActivityStatus', 'fetchTweets', 'fetchStats',
-        'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']) {
+    for (const name of ['fetchSetup', 'fetchNotices', 'fetchActivityStatus', 'fetchTweets', 'fetchAutomatedTagging']) {
         app[name] = async () => {};
     }
     app.initApp();

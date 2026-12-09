@@ -13,10 +13,15 @@ def test_notice_routes_list_and_persist_dismissal(tmp_path, make_web_client) -> 
     listing = client.get("/api/notices")
     assert listing.status_code == 200
     assert [item["id"] for item in listing.json()["notices"]] == ["two", "one"]
+    assert listing.json()["version"] == 2
 
     dismissed = client.post("/api/notices/one/dismiss")
     assert dismissed.status_code == 200
     assert dismissed.json() == {"dismissed": True}
+    # Every change moves the version the event stream sends; a no-op doesn't.
+    assert client.get("/api/notices").json()["version"] == 3
+    client.post("/api/notices/one/dismiss")
+    assert client.get("/api/notices").json()["version"] == 3
 
     restarted = NoticeStore(tmp_path / "notices.json")
     states = {item["id"]: item["dismissed"] for item in restarted.list()}

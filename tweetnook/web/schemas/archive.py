@@ -1,4 +1,4 @@
-"""Tags, authors, statistics, notices, jobs and activity in the public API."""
+"""Tags, authors, jobs, runs and status in the public API."""
 
 from __future__ import annotations
 
@@ -68,19 +68,38 @@ class ActivitySnapshot(OpenModel):
     issues: list[dict[str, Any]] | None = None
 
 
-class ScheduleStatus(OpenModel):
-    configured: bool
+class ArchiveState(ApiModel):
+    state: str = Field(
+        description="`none` before an archive exists, `initializing` while Setup creates or "
+        "imports it, `ready`, or `error` when it can't be opened."
+    )
+    last_synced_at: str | None = Field(description="When a sync last saved a page.")
+    pending_enrichment: int | None = Field(
+        description="Saved posts whose details haven't been fetched yet. Null until the "
+        "archive is ready; counted again when a job starts or ends, and every 30 seconds "
+        "while one runs."
+    )
+
+
+class QueuedJob(ApiModel):
+    job: str = Field(description="The job's key, as in `/jobs`.")
+    origin: str | None = Field(description="`web` or `schedule`.")
+    queued_at: str | None
+
+
+class ScheduleState(ApiModel):
     enabled: bool
-    next_run_at: float | None = None
-    relative: str | None = None
-    date: str | None = None
+    next_run_at: str | None = Field(description="Null when off, or while it is being worked out.")
 
 
-class ActivityStatus(ApiModel):
-    active: bool = Field(description="A job is running.")
-    snapshot: ActivitySnapshot | None = Field(description="The running job's progress.")
-    last_snapshot: ActivitySnapshot | None = Field(description="The last finished job's result.")
-    schedule: ScheduleStatus
+class Status(ApiModel):
+    archive: ArchiveState
+    run: ActivitySnapshot | None = Field(description="The running job's progress.")
+    last_run: ActivitySnapshot | None = Field(
+        description="The last finished job's result while nothing runs; null while a job runs."
+    )
+    queue: list[QueuedJob] = Field(description="Jobs waiting behind the running one, in order.")
+    schedule: ScheduleState
 
 
 class StopResult(ApiModel):

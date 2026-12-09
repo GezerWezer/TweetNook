@@ -160,9 +160,8 @@ function setupMethods() {
             if (this.archiveResourcesLoaded) return;
             this.archiveResourcesLoaded = true;
             const feed = this.fetchTweets();
-            // Counters ask once the feed is in, so their queries do not slow it on the server.
-            const resources = feed.then(() => Promise.all([this.fetchStats(),
-                this.fetchArchiveEnrichmentStatus(), this.fetchAutomatedTagging()]));
+            // Asks once the feed is in, so its queries do not slow the feed on the server.
+            const resources = feed.then(() => this.fetchAutomatedTagging());
             const pendingRoute = this.pendingRoute;
             const pendingRouteState = this.pendingRouteState;
             if (pendingRoute) {

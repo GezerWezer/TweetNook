@@ -10,16 +10,16 @@ const {
     immediateComponent,
     loadScripts,
     nookMergeScope,
+    serverStatus,
+    statusFetch,
     test,
     run,
 } = require('./web_harness.cjs');
 
 test('activity updates retain unchanged rows and handle removal, cancellation, and new runs', async () => {
     const context = browserContext();
-    let data = {
-        active: true,
-        schedule: {enabled: true, relative: 'Tomorrow'},
-        snapshot: {
+    let data = serverStatus({
+        run: {
             run_id: 'one', active_step: 'media',
             steps: [
                 {key: 'media', state: 'active', completed: 1, total: 10, counters: 'old', metrics: {downloaded: 1, failed: 1}},
@@ -27,8 +27,8 @@ test('activity updates retain unchanged rows and handle removal, cancellation, a
             ],
             issues: [{level: 'warning', message: 'Retry', count: 1}],
         },
-    };
-    context.fetch = async () => ({ok: true, json: async () => JSON.parse(JSON.stringify(data))});
+    });
+    context.fetch = statusFetch(() => data);
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     await app.fetchActivityStatus();
@@ -38,19 +38,17 @@ test('activity updates retain unchanged rows and handle removal, cancellation, a
     const articles = steps[1];
     const metrics = media.metrics;
     const issues = original.issues;
-    const schedule = app.activitySchedule;
     await app.fetchActivityStatus();
     assert.equal(app.activity, original);
     assert.equal(app.activity.steps, steps);
     assert.equal(app.activity.steps[0], media);
     assert.equal(app.activity.issues, issues);
-    assert.equal(app.activitySchedule, schedule);
 
-    data.snapshot.steps[0].completed = 2;
-    data.snapshot.steps[0].metrics.downloaded = 2;
-    delete data.snapshot.steps[0].metrics.failed;
-    delete data.snapshot.steps[0].counters;
-    data.snapshot.issues[0].count = 2;
+    data.run.steps[0].completed = 2;
+    data.run.steps[0].metrics.downloaded = 2;
+    delete data.run.steps[0].metrics.failed;
+    delete data.run.steps[0].counters;
+    data.run.issues[0].count = 2;
     await app.fetchActivityStatus();
     assert.equal(app.activity.steps[0], media);
     assert.equal(app.activity.steps[1], articles);
@@ -61,18 +59,18 @@ test('activity updates retain unchanged rows and handle removal, cancellation, a
     assert.equal(Object.hasOwn(media, 'counters'), false);
     assert.equal(issues[0].count, 2);
 
-    data.snapshot.steps[0].metrics = null;
+    data.run.steps[0].metrics = null;
     await app.fetchActivityStatus();
     assert.equal(media.metrics, null);
-    data.snapshot.steps.reverse();
+    data.run.steps.reverse();
     await app.fetchActivityStatus();
     assert.deepEqual(Array.from(app.activity.steps, step => step.key), ['articles', 'media']);
-    data.snapshot.steps.push({key: 'tag', state: 'pending'});
+    data.run.steps.push({key: 'tag', state: 'pending'});
     await app.fetchActivityStatus();
     assert.equal(app.activity.steps.length, 3);
 
-    data = {...data, active: false, last_snapshot: {...data.snapshot, stopped: true, success: false}, snapshot: null};
-    data.last_snapshot.steps[1].state = 'failed';
+    data = {...data, run: null, last_run: {...data.run, stopped: true, success: false}};
+    data.last_run.steps[1].state = 'failed';
     app.activityError = 'Temporary connection failure';
     await app.fetchActivityStatus();
     assert.equal(app.activity, null);
@@ -82,7 +80,7 @@ test('activity updates retain unchanged rows and handle removal, cancellation, a
     await app.fetchActivityStatus();
     assert.equal(app.lastActivity, finished);
 
-    data = {...data, active: true, snapshot: {run_id: 'two', steps: [{key: 'prepare', state: 'active'}]}};
+    data = {...data, run: {run_id: 'two', steps: [{key: 'prepare', state: 'active'}]}, last_run: null};
     await app.fetchActivityStatus();
     assert.equal(app.activity.run_id, 'two');
     assert.equal(Object.hasOwn(app.activity, 'stopped'), false);
@@ -100,11 +98,11 @@ test('activity requests coalesce and superseded responses cannot revive a finish
     const newer = app.fetchActivityStatus(true);
     assert.equal(requests.length, 2);
     assert.equal(requests[0].signal.aborted, true);
-    requests[1].resolve({ok: true, json: async () => ({active: false, last_snapshot: {run_id: 'one', success: true, steps: []}})});
+    requests[1].resolve({ok: true, json: async () => serverStatus({last_run: {run_id: 'one', success: true, steps: []}})});
     await newer;
     const finished = app.lastActivity;
     // Ignore abort on purpose: late response/body completion must still be harmless.
-    requests[0].resolve({ok: true, json: async () => ({active: true, snapshot: {run_id: 'one', steps: [{key: 'media', state: 'active', completed: 100}]}})});
+    requests[0].resolve({ok: true, json: async () => serverStatus({run: {run_id: 'one', steps: [{key: 'media', state: 'active', completed: 100}]}})});
     await Promise.all([older, shared]);
     assert.equal(app.activity, null);
     assert.equal(app.lastActivity, finished);
@@ -125,7 +123,7 @@ test('activity request timeout releases the request and a successful retry clear
     timeout();
     await request;
     assert.equal(app.activityError, 'Activity status request timed out');
-    context.fetch = async () => ({ok: true, json: async () => ({active: false})});
+    context.fetch = statusFetch(() => serverStatus());
     await app.fetchActivityStatus();
     assert.equal(app.activityError, null);
 });
@@ -142,11 +140,11 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     context.setInterval = (callback, delay) => { const id = ++nextId; intervals.set(id, {callback, delay}); return id; };
     context.clearInterval = id => intervals.delete(id);
     let requests = 0;
-    let data = {active: true, snapshot: {run_id: 'one', started_at: 90, steps: []}};
+    let data = serverStatus({run: {run_id: 'one', started_at: 90, steps: []}});
+    const answer = statusFetch(() => data);
     context.fetch = async url => {
-        if (url === '/api/stats/enrichment-incomplete') return {ok: true, json: async () => ({incomplete: 0})};
-        requests++;
-        return {ok: true, json: async () => JSON.parse(JSON.stringify(data))};
+        if (url === '/api/v1/status') requests++;
+        return answer(url);
     };
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
@@ -165,7 +163,7 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     const headerJs = fs.readFileSync(path.join(JS_DIR, 'header.js'), 'utf8');
     assert.match(headerJs, /this\.formatActivityDuration\(this\.activityNowSeconds - this\.activity\.started_at\)/);
 
-    data = {active: false, last_snapshot: {run_id: 'one', success: true, steps: []}};
+    data = serverStatus({last_run: {run_id: 'one', success: true, steps: []}});
     await app.fetchActivityStatus();
     assert.deepEqual([...timers.values()].map(timer => timer.delay), [5000]);
     context.document.hidden = true;
@@ -186,42 +184,41 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     assert.equal(context.__state.events.has('focus'), false);
 });
 
-test('incomplete enrichment starts the fixed Web action and refreshes status', async () => {
+test('incomplete enrichment starts the fixed Web action, refreshes status and can stop it', async () => {
     const context = browserContext();
     const requests = [];
     context.fetch = async (url, options = {}) => {
         requests.push([url, options.method || 'GET']);
         if (url === '/api/v1/jobs/enrich/run') {
-            return {ok: true, json: async () => ({started: true, kind: 'enrich', run_id: 'run'})};
+            return {ok: true, json: async () => ({started: true, kind: 'enrich', run_id: 'run-1'})};
         }
+        if (url === '/api/v1/runs/run-1/stop') return {ok: true, json: async () => ({stopping: true, run_id: 'run-1'})};
         throw new Error(`unexpected request: ${url}`);
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.archiveReady = true;
-    let activityRefreshes = 0, enrichmentRefreshes = 0;
-    app.fetchActivityStatus = async force => { assert.equal(force, true); activityRefreshes++; app.activityStartPending = false; };
-    app.fetchArchiveEnrichmentStatus = async () => { enrichmentRefreshes++; };
+    let activityRefreshes = 0;
+    app.fetchActivityStatus = async force => { assert.equal(force, true); activityRefreshes++; };
 
     await app.startActivity('enrich');
 
     assert.deepEqual(requests, [['/api/v1/jobs/enrich/run', 'POST']]);
     assert.equal(activityRefreshes, 1);
-    assert.equal(enrichmentRefreshes, 1);
+    // Before status reports the run, Stop uses the run the start answered with.
+    await app.stopActivity();
+    assert.deepEqual(requests.at(-1), ['/api/v1/runs/run-1/stop', 'POST']);
+    assert.equal(activityRefreshes, 2);
     const html = pageHtml();
     assert.match(html, /Continue enrichment/);
 });
 
-test('enrichment completion refreshes pending work before showing a reminder', async () => {
+test("a job's end brings the pending enrichment count with it", async () => {
     const context = browserContext();
-    let finishCount;
-    context.fetch = async url => {
-        if (url === '/api/stats/enrichment-incomplete') {
-            return {ok: true, json: () => new Promise(resolve => { finishCount = resolve; })};
-        }
-        assert.equal(url, '/api/v1/activity');
-        return {ok: true, json: async () => ({active: false})};
-    };
+    context.fetch = statusFetch(() => serverStatus({
+        archive: {state: 'ready', last_synced_at: null, pending_enrichment: 0},
+        last_run: {run_id: 'enrichment', title: 'tweetnook import enrich', success: true, steps: []},
+    }));
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.setupForced = false;
@@ -230,9 +227,6 @@ test('enrichment completion refreshes pending work before showing a reminder', a
     assert.equal(app.showArchiveEnrichmentReminder, false);
     await app.fetchActivityStatus();
     assert.equal(app.activity, null);
-    assert.equal(app.showArchiveEnrichmentReminder, false);
-    finishCount({incomplete: 0});
-    await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.archiveEnrichmentIncomplete, 0);
     assert.equal(app.showArchiveEnrichmentReminder, false);
     app.archiveEnrichmentIncomplete = 2;
@@ -248,23 +242,6 @@ test('enrichment completion refreshes pending work before showing a reminder', a
     const html = pageHtml();
     assert.match(html, /x-show="showArchiveEnrichmentReminder"/);
     assert.doesNotMatch(html, /role="status">Archive enrichment is running in the background/);
-});
-
-test('a slow enrichment count cannot overwrite the completion refresh', async () => {
-    const context = browserContext();
-    const counts = [];
-    context.fetch = async () => ({ok: true, json: () => new Promise(resolve => counts.push(resolve))});
-    const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    const older = app.fetchArchiveEnrichmentStatus();
-    const newer = app.fetchArchiveEnrichmentStatus();
-    await new Promise(resolve => setImmediate(resolve));
-    counts[1]({incomplete: 0});
-    await newer;
-    counts[0]({incomplete: 50});
-    await older;
-    assert.equal(app.archiveEnrichmentIncomplete, 0);
-    assert.equal(app.archiveEnrichmentRefreshing, false);
 });
 
 test('schedule settings load, normalize, and save through the activity API', async () => {
@@ -808,7 +785,7 @@ test('historical activity on first load does not announce fresh content in demos
             const history = {run_id: 'saved-sync', running: false, success: true,
                 steps: [{key: 'sync:likes:head', state: 'complete'}, {key: 'media', state: 'complete'}]};
             let snapshot = history;
-            context.fetch = async () => ({ok: true, json: async () => ({active: false, last_snapshot: snapshot})});
+            context.fetch = statusFetch(() => serverStatus({last_run: snapshot}));
             const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
             const app = immediateComponent(tweetApp());
             app.archiveReady = true;
@@ -836,7 +813,7 @@ test('historical activity on first load does not announce fresh content in demos
 test('a run finishing between initial status polls still announces new content', async () => {
     const context = browserContext();
     let snapshot = null;
-    context.fetch = async () => ({ok: true, json: async () => ({active: false, last_snapshot: snapshot})});
+    context.fetch = statusFetch(() => serverStatus({last_run: snapshot}));
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     app.archiveReady = true;
     app.tweets = [{tweet_id: 'reading'}];
@@ -850,9 +827,9 @@ test('a run finishing between initial status polls still announces new content',
 
 test('a task started before the first status response still announces its saved content', async () => {
     const context = browserContext();
-    context.fetch = async () => ({ok: true, json: async () => ({active: false,
-        last_snapshot: {run_id: 'requested-sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
-    })});
+    context.fetch = statusFetch(() => serverStatus({
+        last_run: {run_id: 'requested-sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
+    }));
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     app.archiveReady = true;
     app.tweets = [{tweet_id: 'reading'}];
@@ -864,9 +841,9 @@ test('a task started before the first status response still announces its saved 
 
 test('committed content offers a refresh without disturbing a populated feed', async () => {
     const context = browserContext();
-    context.fetch = async () => ({ok: true, json: async () => ({active: true,
-        snapshot: {run_id: 'sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
-    })});
+    context.fetch = statusFetch(() => serverStatus({
+        run: {run_id: 'sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
+    }));
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.archiveReady = true;

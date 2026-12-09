@@ -564,6 +564,22 @@ async function run() {
     if (failures) process.exitCode = 1;
 }
 
+// The server's /status payload, with the given running and last finished job.
+function serverStatus({ run = null, last_run = null, ...rest } = {}) {
+    return {
+        archive: { state: 'ready', last_synced_at: null, pending_enrichment: 0 },
+        run, last_run, queue: [], schedule: { enabled: false, next_run_at: null }, ...rest,
+    };
+}
+
+// A fetch that answers /status with `status()`. Requests a status brings on (the schedule's
+// wording, Setup's state) fail quietly, leaving the app's defaults.
+function statusFetch(status) {
+    return async url => url === '/api/v1/status'
+        ? { ok: true, json: async () => JSON.parse(JSON.stringify(status())) }
+        : { ok: false, status: 404, json: async () => ({}) };
+}
+
 module.exports = {
     pageCss,
     FakeElement,
@@ -585,7 +601,9 @@ module.exports = {
     nookMergeScope,
     parseFakeHTML,
     selectorMatcher,
+    serverStatus,
     splitSelector,
+    statusFetch,
     withSetupDialog,
     test,
     run,

@@ -17,6 +17,7 @@ const {
     test,
     run,
     pageCss,
+    serverStatus,
 } = require('./web_harness.cjs');
 
 test('setup polling keeps unchanged status objects and updates only what changed', async () => {
@@ -123,9 +124,8 @@ test('setup validates before saving auth then uploads, imports, and confirms arc
         if (url === '/api/setup/archive/import') {
             return { ok: true, async json() { return { started: true }; } };
         }
-        if (url === '/api/v1/activity') {
-            return { ok: true, async json() { return { active: false, schedule: {} }; } };
-        }
+        if (url === '/api/v1/status') return { ok: true, async json() { return serverStatus(); } };
+        if (url === '/api/activity/schedule') return { ok: true, async json() { return {}; } };
         throw new Error(`unexpected request: ${url}`);
     };
     // Archive uploads go through XHR so the file row can report progress.
@@ -551,7 +551,7 @@ test('first-run gating loads archive resources only after completion and preserv
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
     const calls = [];
-    for (const method of ['fetchTweets', 'fetchStats', 'fetchGlobalTags', 'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']) app[method] = async () => calls.push(method);
+    for (const method of ['fetchTweets', 'fetchGlobalTags', 'fetchAutomatedTagging']) app[method] = async () => calls.push(method);
     let appliedDeepLinks = 0;
     app.splitPanel = false;
     app.pendingRoute = { viewMode: 'thread', tweetId: '123' };
@@ -573,10 +573,10 @@ test('first-run gating loads archive resources only after completion and preserv
     assert.deepEqual(calls, []);
     required = false;
     await app.fetchSetup();
-    assert.deepEqual(calls, ['fetchTweets', 'fetchStats', 'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']);
+    assert.deepEqual(calls, ['fetchTweets', 'fetchAutomatedTagging']);
     assert.equal(appliedDeepLinks, 1);
     await app.fetchSetup();
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 2, 'archive resources load once');
     assert.equal(appliedDeepLinks, 1);
     const before = JSON.stringify(app.setupData);
     app.rerunSetup();
@@ -872,29 +872,6 @@ test('setup polls fill an unset archive ID without replacing a user entry', asyn
     const markup = pageHtml();
     assert.match(markup, /Settings<\/h2><span x-show="isDemo" x-cloak/);
     assert.doesNotMatch(markup, /Filled from your imported archive when available/);
-});
-
-test('enrichment status waits for setup and tolerates the archive attachment race', async () => {
-    const context = browserContext();
-    let calls = 0, errors = 0;
-    context.console.error = () => { errors++; };
-    context.fetch = async () => { calls++; return {
-        ok: false, status: 503, json: async () => ({detail: {code: 'archive_not_ready', message: 'The archive is still being initialized.'}}),
-    }; };
-    const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.archiveReady = false;
-    await app.fetchArchiveEnrichmentStatus();
-    assert.equal(calls, 0);
-    app.archiveReady = true;
-    app.setupForced = true;
-    await app.fetchArchiveEnrichmentStatus();
-    assert.equal(calls, 0);
-    app.setupForced = false;
-    await app.fetchArchiveEnrichmentStatus();
-    assert.equal(calls, 1);
-    assert.equal(errors, 0);
-    assert.equal(app.archiveEnrichmentRefreshing, false);
 });
 
 test('Nook player frameMix and idle tracking drive single-bundle or fallback loading', async () => {

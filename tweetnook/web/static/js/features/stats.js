@@ -8,24 +8,11 @@ const statsSuspendedVideos = new Set();
 
 function statsMethods() {
     return {
+        // Both follow the server's status (applyStatus); the report also sets the first.
         lastSyncFormatted: '',
+        archiveEnrichmentIncomplete: 0,
 
         showStatsModal: false,
-        archiveEnrichmentIncomplete: 0,
-        archiveEnrichmentRefreshing: false,
-        archiveEnrichmentRequestId: 0,
-
-        async fetchStats() {
-            try {
-                const res = await fetch('/api/stats/latest-sync');
-                const data = await res.json();
-                if (data.latest_sync) {
-                    this.lastSyncFormatted = data.latest_sync;
-                }
-            } catch (e) {
-                console.error('Failed to fetch stats', e);
-            }
-        },
 
         openStatsModal() {
             this.suspendMediaForStats();
@@ -59,39 +46,11 @@ function statsMethods() {
 
         get showArchiveEnrichmentReminder() {
             return this.archiveEnrichmentIncomplete > 0
-                && !this.archiveEnrichmentRefreshing
                 && !this.activity && !this.activityStartPending
                 && !this.setupForced
                 // Setup's first sync finishes these posts once X is connected.
                 && !['running', 'waiting_for_import', 'waiting_for_worker', 'waiting_for_setup', 'waiting_for_auth'].includes(
                     this.setupData?.archive?.enrichment_state);
-        },
-
-        async fetchArchiveEnrichmentStatus() {
-            // Import completion and store attachment can briefly occur between polls.
-            if (this.archiveReady === false || this.setupForced) return;
-            const requestId = ++this.archiveEnrichmentRequestId;
-            this.archiveEnrichmentRefreshing = true;
-            try {
-                const response = await fetch('/api/stats/enrichment-incomplete');
-                if (!response.ok) {
-                    if (response.status === 503 || response.status === 409) {
-                        const pending = await response.json().catch(() => ({}));
-                        if (['archive_not_ready', 'setup_required'].includes(apiErrorCode(pending))) return;
-                    }
-                    throw new Error('Could not load archive enrichment status');
-                }
-                const data = await response.json();
-                if (requestId === this.archiveEnrichmentRequestId) {
-                    this.archiveEnrichmentIncomplete = data.incomplete || 0;
-                }
-            } catch (error) {
-                // A stale count must not become a completion warning on refresh failure.
-                if (requestId === this.archiveEnrichmentRequestId) this.archiveEnrichmentIncomplete = 0;
-                console.error('Failed to fetch archive enrichment status', error);
-            } finally {
-                if (requestId === this.archiveEnrichmentRequestId) this.archiveEnrichmentRefreshing = false;
-            }
         },
     };
 }

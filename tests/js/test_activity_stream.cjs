@@ -18,7 +18,8 @@ function fixture({ supported = true, demo = false } = {}) {
         constructor(url) { this.url = url; sources.push(this); }
         addEventListener(name, callback) { this[name] = callback; }
         close() { this.closed = true; this.readyState = 2; }
-        emit(data) { this.readyState = 1; this.activity({ data: JSON.stringify(data) }); }
+        emit(data) { this.readyState = 1; this.status({ data: JSON.stringify(data) }); }
+        emitNotices(version) { this.notices({ data: JSON.stringify({ version }) }); }
     }
     const context = {
         window: {
@@ -47,12 +48,18 @@ function fixture({ supported = true, demo = false } = {}) {
     vm.createContext(context);
     vm.runInContext(readScripts(appScripts()) + '\nwindow.app=tweetApp();', context);
     const app = context.window.app;
-    app.fetchArchiveEnrichmentStatus = () => {};
-    return { app, context, timers, events, sources, requests };
+    const calls = { schedule: 0, setup: 0, notices: 0 };
+    app.fetchActivitySchedule = () => { calls.schedule++; };
+    app.fetchSetup = () => { calls.setup++; };
+    app.fetchNotices = () => { calls.notices++; };
+    return { app, context, timers, events, sources, requests, calls };
 }
 
-const idle = { active: false, snapshot: null, last_snapshot: null };
-const running = count => ({ active: true, snapshot: {
+const idle = {
+    archive: { state: 'ready', last_synced_at: null, pending_enrichment: 0 },
+    run: null, last_run: null, queue: [], schedule: { enabled: false, next_run_at: null },
+};
+const running = count => ({ ...idle, run: {
     run_id: 'stream-run', running: true, steps: [{ key: 'media', state: 'active', completed: count }],
 } });
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
@@ -62,7 +69,8 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         const f = fixture();
         f.app.startActivityPolling();
         assert.equal(f.sources.length, 1);
-        assert.equal(f.sources[0].url, '/api/v1/activity/events');
+        assert.equal(f.sources[0].url, '/api/v1/events');
+        assert.equal(f.requests[0].url, '/api/v1/status');
         f.sources[0].emit(running(1));
         const snapshot = f.app.activity;
         assert.equal(f.requests[0].options.signal.aborted, true);
@@ -77,8 +85,8 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         assert.ok(originalWatchdog, 'open streams need an inactivity watchdog');
         f.sources[0].heartbeat({data:'{}'});
         assert.equal(f.timers.has(originalWatchdog[0]), false, 'heartbeat renews watchdog');
-        f.sources[0].emit({ active: false, last_snapshot: {
-            ...running(2).snapshot, running: false, success: true,
+        f.sources[0].emit({ ...idle, last_run: {
+            ...running(2).run, running: false, success: true,
             steps: [{ key: 'media', state: 'complete' }],
         } });
         assert.equal(f.app.activity, null);
@@ -139,8 +147,8 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         assert.equal(f.app.activity, null, 'closed source events are ignored');
         f.sources[1].emit(running(4));
         assert.equal(f.app.activity.steps[0].completed, 4);
-        f.requests[1].resolve(idle);
-        await flush();
+        assert.equal(f.requests.length, 1, "a reopened stream's first event replaces refetching status");
+        assert.equal(f.calls.notices, 0, 'and notices, which follow the notices event');
         f.app.stopActivityPolling();
     }
     for (const options of [{ supported: false }, { demo: true }]) {
@@ -150,6 +158,41 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         await flush();
         assert.equal(f.sources.length, 0);
         assert.ok(f.app.activityPollTimer, 'unsupported browsers/demo retain polling');
+        f.context.document.hidden = true;
+        f.events.get('document:visibilitychange')();
+        f.context.document.hidden = false;
+        f.events.get('document:visibilitychange')();
+        assert.equal(f.requests.length, 2, 'without a stream, returning refetches status');
+        assert.equal(f.calls.notices, 1, 'and notices');
+        f.app.stopActivityPolling();
+    }
+    {
+        // Status carries the archive's counts, and says when the schedule's wording and
+        // Setup's state need fetching again.
+        const f = fixture();
+        f.app.startActivityPolling();
+        f.sources[0].emit({ ...idle, archive: { state: 'ready', last_synced_at: '2026-12-03T23:49:49Z', pending_enrichment: 7 } });
+        assert.equal(f.app.archiveEnrichmentIncomplete, 7);
+        assert.equal(f.app.lastSyncFormatted, 'Dec 03, 2026');
+        assert.equal(f.calls.schedule, 1);
+        assert.equal(f.calls.setup, 0, 'startup fetches Setup itself');
+        f.sources[0].emit(idle);
+        assert.equal(f.app.archiveEnrichmentIncomplete, 0);
+        assert.equal(f.calls.schedule, 1);
+        assert.equal(f.calls.setup, 0, 'counts alone do not refetch Setup');
+        f.sources[0].emit(running(1));
+        assert.equal(f.calls.setup, 1, 'a job starting refetches Setup');
+        f.sources[0].emit(running(2));
+        assert.equal(f.calls.setup, 1, 'progress does not');
+        f.sources[0].emit({ ...idle, last_run: { ...running(2).run, running: false, success: true } });
+        assert.equal(f.calls.setup, 2, 'a job ending refetches Setup');
+        f.sources[0].emit({ ...idle, last_run: { ...running(2).run, running: false, success: true }, schedule: { enabled: true, next_run_at: '2026-12-10T03:00:00Z' } });
+        assert.equal(f.calls.schedule, 2, 'a schedule change refetches its wording');
+        f.app.noticesVersion = 4;
+        f.sources[0].emitNotices(4);
+        assert.equal(f.calls.notices, 0);
+        f.sources[0].emitNotices(5);
+        assert.equal(f.calls.notices, 1, 'a new notices version refetches notices');
         f.app.stopActivityPolling();
     }
     console.log('activity stream browser tests passed');

@@ -26,7 +26,7 @@ const server=http.createServer((req,res)=>{
  else if(route==='/api/automated-tagging')data={installed:true,values:{...defaults.automatedTagging},accounting:{}};
  else if(route==='/api/setup')data={required:false,completed:true,web:{password_configured:true},auth:{values:{}},archive:{ready:true}};
  else if(route==='/api/config')data={values:{},explicit:{}};
- else if(route==='/api/v1/activity')data={active:false};
+ else if(route==='/api/v1/status')data={"archive":{"state":"ready","last_synced_at":null,"pending_enrichment":0},"run":null,"last_run":null,"queue":[],"schedule":{"enabled":false,"next_run_at":null}};
  else if(route.startsWith('/api/'))data={};
  if(data!==undefined){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;}
  if(route==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end(pageHtml(web));return;}

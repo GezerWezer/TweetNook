@@ -29,6 +29,14 @@ SECRET_ARGUMENTS = {
 }
 _FINAL_RESERVE_BYTES = 256 * 1024
 _TERMINAL_RESULTS: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+# Finished runs read back from disk, keyed like _TERMINAL_RESULTS, with the run directory's
+# mtime when they were read. Every run file is replaced atomically, which changes that
+# mtime, so a later rewrite is noticed. Status and the jobs list read every run, and a
+# server keeps up to 200, so re-reading them all on each request cost tens of milliseconds.
+_FINISHED_RUNS: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
+# A directory changed this recently may be changed again within the same timestamp tick
+# (the kernel's file clock is coarse), so its run is read again rather than cached.
+_SETTLED_NS = 1_000_000_000
 
 
 def _cache_result(data_dir: Path, run_id: str, result: dict[str, Any]) -> None:
@@ -399,10 +407,26 @@ def get_run_dir(data_dir: Path, run_id: str) -> Path:
 
 
 def read_run(data_dir: Path, run_id: str) -> dict[str, Any] | None:
-    run_dir = get_run_dir(data_dir, run_id)
-    cached = _TERMINAL_RESULTS.get((str(data_dir.resolve()), run_id))
+    """The run's metadata with its final, or latest, snapshot. Callers must not modify it."""
+    return _read_run_dir(data_dir, str(data_dir.resolve()), get_run_dir(data_dir, run_id))
+
+
+def _read_run_dir(
+    data_dir: Path, root_key: str, run_dir: Path, stamp: int | None = None
+) -> dict[str, Any] | None:
+    run_id = run_dir.name
+    key = (root_key, run_id)
+    cached = _TERMINAL_RESULTS.get(key)
     if cached is not None:
         return cached
+    if stamp is None:
+        try:
+            stamp = run_dir.stat().st_mtime_ns
+        except OSError:
+            return None
+    finished = _FINISHED_RUNS.get(key)
+    if finished is not None and finished[0] == stamp:
+        return finished[1]
     metadata = _read_json(run_dir / "metadata.json")
     if metadata is None:
         return None
@@ -454,7 +478,13 @@ def read_run(data_dir: Path, run_id: str) -> dict[str, Any] | None:
         except OSError:
             pass
         return result
-    return {**metadata, "snapshot": snapshot}
+    result = {**metadata, "snapshot": snapshot}
+    if time.time_ns() - stamp > _SETTLED_NS:
+        _FINISHED_RUNS[key] = (stamp, result)
+        # Cleanup forgets the runs it deletes; this bounds runs removed some other way.
+        if len(_FINISHED_RUNS) > 1000:
+            del _FINISHED_RUNS[next(iter(_FINISHED_RUNS))]
+    return result
 
 
 def _worker_disappeared(metadata: dict[str, Any]) -> bool:
@@ -476,12 +506,20 @@ def list_runs(data_dir: Path, *, limit: int | None = 50, offset: int = 0) -> lis
     if not root.is_dir():
         return []
     records: list[dict[str, Any]] = []
-    for entry in root.iterdir():
-        if not entry.is_dir() or not RUN_ID_RE.fullmatch(entry.name):
-            continue
-        run = read_run(data_dir, entry.name)
-        if run is not None:
-            records.append({key: value for key, value in run.items() if key != "snapshot"})
+    root_key = str(data_dir.resolve())
+    # One lstat per run: read_run's path checks resolve every component, which cost more
+    # than reading a cached run. Runs are always created in place, so symlinks are skipped.
+    with os.scandir(root) as entries:
+        for entry in entries:
+            if not RUN_ID_RE.fullmatch(entry.name) or not entry.is_dir(follow_symlinks=False):
+                continue
+            try:
+                stamp = entry.stat(follow_symlinks=False).st_mtime_ns
+            except OSError:
+                continue
+            run = _read_run_dir(data_dir, root_key, Path(entry.path), stamp)
+            if run is not None:
+                records.append({key: value for key, value in run.items() if key != "snapshot"})
     records.sort(
         key=lambda item: (item.get("started_at") or 0, item.get("run_id", "")),
         reverse=True,
@@ -642,6 +680,7 @@ def cleanup_runs(data_dir: Path, *, max_runs: int, retention_days: int) -> None:
                 child.unlink(missing_ok=True)
         # The cache outlives a run only while its files do, for a result disk couldn't hold.
         _TERMINAL_RESULTS.pop((str(data_dir.resolve()), str(record["run_id"])), None)
+        _FINISHED_RUNS.pop((str(data_dir.resolve()), str(record["run_id"])), None)
         try:
             run_dir.rmdir()
         except OSError:

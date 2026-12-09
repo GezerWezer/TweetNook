@@ -234,47 +234,6 @@ def test_cached_status_returns_refresh_metadata_without_report_sections(
     }
 
 
-def test_enrichment_banner_uses_the_lightweight_shared_count(tmp_path, make_web_client) -> None:
-    store = _stats_store(tmp_path)
-    store.conn.executemany(
-        "INSERT INTO archive (record_type, enrichment_state) VALUES ('tweet_object', ?)",
-        [("pending",), ("transient_failure",), ("done",)],
-    )
-    client = make_web_client(stats_routes.router, store=store)
-
-    response = client.get("/api/stats/enrichment-incomplete")
-
-    assert response.status_code == 200
-    assert response.json() == {"incomplete": 2}
-
-
-def test_latest_sync_endpoint_avoids_full_statistics_collection(
-    tmp_path,
-    make_web_client,
-    monkeypatch,
-) -> None:
-    store = _stats_store(tmp_path)
-    store.conn.execute(
-        """
-        INSERT INTO archive (record_type, collection_type, updated_at)
-        VALUES ('sync_state', 'bookmark', '2026-08-10T14:30:00Z')
-        """
-    )
-    monkeypatch.setattr(
-        stats_routes,
-        "web_stats_cache",
-        WebStatsCache(
-            builder=lambda _store: (_ for _ in ()).throw(AssertionError("full stats called"))
-        ),
-    )
-    client = make_web_client(stats_routes.router, store=store)
-
-    response = client.get("/api/stats/latest-sync")
-
-    assert response.status_code == 200
-    assert response.json() == {"latest_sync": "Aug 10, 2026"}
-
-
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

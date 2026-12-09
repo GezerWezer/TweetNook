@@ -52,9 +52,9 @@ from tweetnook.web.deps import (
     verify_credentials,
     without_masked,
 )
-from tweetnook.web.routes.activity import read_active_snapshot
 from tweetnook.web.runtime_config import save_server_config
 from tweetnook.web.setup_coordinator import staged_archive_info
+from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix="/api/setup", include_in_schema=False)
 MAX_ARCHIVE_BYTES = 50 * 1024**3

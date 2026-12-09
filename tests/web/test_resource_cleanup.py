@@ -53,7 +53,7 @@ def test_shutdown_attempts_all_owners_after_stream_and_refresher_fail(monkeypatc
         raise OSError("refresher failed")
 
     server_state.update(
-        activity_stream=SimpleNamespace(close=close_stream),
+        event_stream=SimpleNamespace(close=close_stream),
         stats_refresher=SimpleNamespace(stop=stop_refresher),
         archive_warmer=SimpleNamespace(stop=lambda: events.append("warmer")),
         store=SimpleNamespace(close=lambda: events.append("store")),

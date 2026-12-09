@@ -57,6 +57,14 @@ curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
 
 Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app.
 
+## Following jobs
+
+`GET /api/v1/status` reports the archive, the running job with its steps, the job that finished last, the queue and the next scheduled sync. To follow changes instead of polling, `GET /api/v1/events` streams server-sent events: a `status` event with the same JSON when you connect and after each change, and a `heartbeat` event after 15 quiet seconds. Ignore events with other names. `POST /api/v1/runs/{run_id}/stop` asks a running job to stop.
+
+```bash
+curl -N -b cookies.txt "http://localhost:8000/api/v1/events"
+```
+
 ## Errors
 
 Every error response has the same shape:

@@ -1,7 +1,15 @@
 /**
- * The Jobs panel's live state: the activity status stream with polling as its fallback,
- * starting and stopping jobs, the drawer and its pages, and the runs listed in Settings > Logs.
+ * The server's status (`/status` and the event stream, with polling as its fallback): the
+ * archive's counts and the Jobs panel's live state. Also starting and stopping jobs, the
+ * drawer and its pages, and the runs listed in Settings > Logs.
  */
+
+// The last sync's day, as the Analytics report writes it.
+function formatSyncDay(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' });
+}
 
 function activityMethods() {
     // Transport state is deliberately outside Alpine's reactive component.
@@ -14,13 +22,17 @@ function activityMethods() {
     let activityStreamReady = false;
     let activityStreamRetryTimer = null;
     let activityStreamWatchdog = null;
+    let lastScheduleKey = null;
+    let lastSetupKey = null;
 
     return {
+        serverStatus: null,
         activity: null,
         lastActivity: null,
         activitySchedule: { configured: false, relative: 'Not configured', date: 'Use cron or a service timer' },
         activityStartPending: false,
         activityStartingKind: null,
+        activityStartRunId: null,
         activityError: null,
         feedUpdateAvailable: false,
         feedContentRevision: 0,
@@ -32,29 +44,59 @@ function activityMethods() {
             return this.activity || this.lastActivity;
         },
 
+        // A `/status` response or `status` event.
+        applyStatus(data) {
+            this.serverStatus = data;
+            const archive = data.archive || {};
+            this.archiveEnrichmentIncomplete = archive.pending_enrichment || 0;
+            const synced = formatSyncDay(archive.last_synced_at);
+            if (synced) this.lastSyncFormatted = synced;
+            this.applyActivityStatus(data);
+            // Status carries the schedule's data; its wording comes from the Settings route.
+            const scheduleKey = `${data.schedule?.enabled}|${data.schedule?.next_run_at}`;
+            if (scheduleKey !== lastScheduleKey) {
+                lastScheduleKey = scheduleKey;
+                this.fetchActivitySchedule();
+            }
+            // Once Setup is done, its state changes when a job starts or ends or the archive
+            // opens; startup has just fetched it.
+            const setupKey = `${data.run?.run_id}|${data.last_run?.run_id}|${archive.state}`;
+            if (lastSetupKey !== null && setupKey !== lastSetupKey) this.fetchSetup();
+            lastSetupKey = setupKey;
+        },
+
+        async fetchActivitySchedule() {
+            try {
+                // Refused until Setup finishes, when no schedule runs; the default says so.
+                const response = await fetch('/api/activity/schedule');
+                if (response.ok) this.activitySchedule = reconcileActivityValue(this.activitySchedule, await response.json());
+            } catch (_) { /* The next schedule change retries. */ }
+        },
+
+        activityStreamConnected() {
+            return activityStreamReady;
+        },
+
         applyActivityStatus(data) {
             const priorCommittedStages = new Set((this.displayActivity?.steps || [])
                 .filter(step => step.state === 'complete')
                 .map(step => `${this.displayActivity.run_id}:${step.key}`));
             // A completed run returned on startup is history, not a new
             // change to the feed being loaded. Demo jobs only replay progress.
-            const checkForNewContent = !this.isDemo && (activityStatusLoaded || data.active
+            const checkForNewContent = !this.isDemo && (activityStatusLoaded || data.run
                 || Boolean(this.activity) || this.activityStartPending);
             activityStatusLoaded = true;
             this.activityNowSeconds = Math.floor(Date.now() / 1000);
-            this.activitySchedule = reconcileActivityValue(this.activitySchedule, data.schedule || this.activitySchedule);
             this.activityError = null;
-            if (data.active) {
-                this.activity = this.activity?.run_id === data.snapshot?.run_id
-                    ? reconcileActivityValue(this.activity, data.snapshot) : data.snapshot;
+            if (data.run) {
+                this.activity = this.activity?.run_id === data.run.run_id
+                    ? reconcileActivityValue(this.activity, data.run) : data.run;
                 this.activityStartPending = false;
                 this.activityStartingKind = null;
+                this.activityStartRunId = null;
             } else {
                 // A finished job can change any list or conversation.
-                if (this.activity) {
-                    this.discardCachedPages();
-                    this.fetchArchiveEnrichmentStatus();
-                }
+                if (this.activity) this.discardCachedPages();
                 const previous = this.activity;
                 const interrupted = previous ? {
                     ...previous, running: false, success: null, active_step: null,
@@ -63,12 +105,12 @@ function activityMethods() {
                         ? {...step, state: 'failed', reason: 'The worker ended before this step finished.'}
                         : step.state === 'pending' ? {...step, state: 'skipped'} : step),
                 } : null;
-                const lastActivity = data.last_snapshot || interrupted || this.lastActivity;
+                const lastActivity = data.last_run || interrupted || this.lastActivity;
                 this.lastActivity = this.lastActivity?.run_id === lastActivity?.run_id
                     ? reconcileActivityValue(this.lastActivity, lastActivity) : lastActivity;
                 this.activity = null;
             }
-            const committed = data.active ? data.snapshot : data.last_snapshot;
+            const committed = data.run || data.last_run;
             if (checkForNewContent && (committed?.steps || []).some(step => step.state === 'complete'
                 && (step.key?.startsWith('sync:') || ['archive-enrich', 'threads', 'resurrection', 'articles', 'media', 'urls'].includes(step.key))
                 && !priorCommittedStages.has(`${committed.run_id}:${step.key}`))) {
@@ -97,13 +139,15 @@ function activityMethods() {
                     request.controller.abort();
                 }, 10000);
                 try {
-                    const response = await fetch('/api/v1/activity', { signal: request.controller.signal });
+                    // index.html asks for the first status while the scripts load.
+                    const response = await (takeStartupRequest('/api/v1/status')
+                        || fetch('/api/v1/status', { signal: request.controller.signal }));
                     if (!response.ok) throw new Error('Could not load activity status');
                     const data = await response.json();
-                    // An action/focus refresh can supersede a slow request, even if
+                    // An action refresh can supersede a slow request, even if
                     // its response body finishes after cancellation.
                     if (activityRequest !== request || request.controller.signal.aborted) return;
-                    this.applyActivityStatus(data);
+                    this.applyStatus(data);
                 } catch (error) {
                     if (activityRequest === request) {
                         this.activityError = timedOut ? 'Activity status request timed out' : error.message;
@@ -147,7 +191,7 @@ function activityMethods() {
             let source;
             try {
                 // Same-origin EventSource carries the existing Web session / Basic login.
-                source = new window.EventSource('/api/v1/activity/events');
+                source = new window.EventSource('/api/v1/events');
             } catch {
                 this.scheduleActivityPoll();
                 return;
@@ -160,19 +204,25 @@ function activityMethods() {
             source.addEventListener('heartbeat', () => {
                 if (activityEventSource === source) this.armActivityStreamWatchdog(source);
             });
-            source.addEventListener('activity', event => {
+            source.addEventListener('notices', event => {
+                if (activityEventSource !== source) return;
+                try {
+                    this.applyNoticesVersion(JSON.parse(event.data)?.version);
+                } catch { /* The next notices event retries. */ }
+            });
+            source.addEventListener('status', event => {
                 if (activityEventSource !== source || !activityPollingEnabled || document.hidden) return;
                 try {
                     const data = JSON.parse(event.data);
-                    if (!data || typeof data.active !== 'boolean') throw new Error('Invalid activity snapshot');
+                    if (!data?.archive || !('run' in data)) throw new Error('Invalid status');
                     activityStreamReady = true;
                     this.armActivityStreamWatchdog(source);
-                    // A newer stream snapshot supersedes any in-flight focus/action poll.
+                    // A newer stream snapshot supersedes any in-flight action poll.
                     activityRequest?.controller.abort();
                     activityRequest = null;
                     clearTimeout(this.activityPollTimer);
                     this.activityPollTimer = null;
-                    this.applyActivityStatus(data);
+                    this.applyStatus(data);
                 } catch {
                     source.close();
                     source.onerror();
@@ -216,12 +266,15 @@ function activityMethods() {
                     activityRequest = null;
                 } else {
                     this.activityNowSeconds = Math.floor(Date.now() / 1000);
+                    // A reopened stream's first events bring status and notices up to date.
                     this.startActivityStream();
-                    this.fetchActivityStatus(true);
+                    if (!activityEventSource) {
+                        this.fetchActivityStatus(true);
+                        this.fetchNotices();
+                    }
                 }
             };
             document.addEventListener('visibilitychange', activityVisibilityHandler);
-            window.addEventListener('focus', activityVisibilityHandler);
             activityClockTimer = setInterval(() => {
                 if (this.activity && !document.hidden) {
                     this.activityNowSeconds = Math.floor(Date.now() / 1000);
@@ -238,7 +291,6 @@ function activityMethods() {
             clearInterval(activityClockTimer);
             if (activityVisibilityHandler) {
                 document.removeEventListener('visibilitychange', activityVisibilityHandler);
-                window.removeEventListener('focus', activityVisibilityHandler);
                 activityVisibilityHandler = null;
             }
             activityRequest?.controller.abort();
@@ -270,13 +322,11 @@ function activityMethods() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ options: {} }),
                 });
-                if (!response.ok) {
-                    const data = await response.json().catch(() => ({}));
-                    throw new Error(apiErrorMessage(data, 'Could not start sync'));
-                }
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start sync'));
+                this.activityStartRunId = data.run_id || null;
                 await new Promise(resolve => setTimeout(resolve, 250));
                 await this.fetchActivityStatus(true);
-                if (kind === 'enrich') await this.fetchArchiveEnrichmentStatus();
             } catch (error) {
                 this.activityError = error.message;
                 this.activityStartPending = false;
@@ -285,10 +335,11 @@ function activityMethods() {
         },
 
         async stopActivity() {
-            if (!this.activity && !this.activityStartPending) return;
+            const runId = this.activity?.run_id || this.activityStartRunId;
+            if (!runId) return;
             this.activityError = null;
             try {
-                const response = await fetch('/api/v1/activity/stop', { method: 'POST' });
+                const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
                     throw new Error(apiErrorMessage(data, 'Could not stop task'));

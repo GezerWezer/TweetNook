@@ -1543,21 +1543,21 @@
         }
       }
     },
-    "/api/v1/activity": {
+    "/api/v1/status": {
       "get": {
         "tags": [
-          "Activity"
+          "Status"
         ],
-        "summary": "Get the running job's progress",
-        "description": "The running job, or else the last finished one, and the next scheduled sync.",
-        "operationId": "getActivity",
+        "summary": "Get the archive's and jobs' current state",
+        "description": "The archive, the running job or else the last finished one, the queue and the schedule.",
+        "operationId": "getStatus",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ActivityStatus"
+                  "$ref": "#/components/schemas/Status"
                 }
               }
             }
@@ -1580,16 +1580,16 @@
         ]
       }
     },
-    "/api/v1/activity/events": {
+    "/api/v1/events": {
       "get": {
         "tags": [
-          "Activity"
+          "Status"
         ],
-        "summary": "Follow job progress",
-        "operationId": "streamActivity",
+        "summary": "Follow status changes",
+        "operationId": "streamEvents",
         "responses": {
           "200": {
-            "description": "Server-sent events, each carrying `/activity`'s JSON as it changes.",
+            "description": "Server-sent events. The first `status` event carries `/status`'s JSON, and another follows each change, at most about four a second while a job runs. A `heartbeat` event comes after 15 seconds without one. Ignore other events.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -1616,57 +1616,10 @@
         ]
       }
     },
-    "/api/v1/activity/stop": {
-      "post": {
-        "tags": [
-          "Activity"
-        ],
-        "summary": "Stop the running job",
-        "description": "Ask the running job to stop; it saves its progress first.",
-        "operationId": "stopActivity",
-        "responses": {
-          "202": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StopResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The request conflicts with the current state; the message says how.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBasic": []
-          }
-        ]
-      }
-    },
     "/api/v1/runs": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "List job runs",
         "description": "Retained runs of every job, newest first.",
@@ -1737,7 +1690,7 @@
     "/api/v1/runs/{run_id}": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "Get a job run",
         "description": "The run and its final, or latest, progress snapshot.",
@@ -1802,10 +1755,88 @@
         }
       }
     },
+    "/api/v1/runs/{run_id}/stop": {
+      "post": {
+        "tags": [
+          "Runs"
+        ],
+        "summary": "Stop a running job",
+        "description": "Ask the run's worker to stop; it saves its progress first.",
+        "operationId": "stopRun",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state; the message says how.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/log": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "Get a job run's log",
         "description": "The run's log. With ``offset``, only complete lines written since that byte offset;\n``X-Log-Offset`` gives the offset to pass next, so a live view can follow a long run.\nWith ``full``, the whole log with every occurrence of repeated issues and the tracebacks\nof handled errors.",
@@ -2463,48 +2494,46 @@
         "title": "ActivitySnapshot",
         "description": "A run's progress, as its worker last reported it."
       },
-      "ActivityStatus": {
+      "ArchiveState": {
         "properties": {
-          "active": {
-            "type": "boolean",
-            "title": "Active",
-            "description": "A job is running."
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "`none` before an archive exists, `initializing` while Setup creates or imports it, `ready`, or `error` when it can't be opened."
           },
-          "snapshot": {
+          "last_synced_at": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActivitySnapshot"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The running job's progress."
+            "title": "Last Synced At",
+            "description": "When a sync last saved a page."
           },
-          "last_snapshot": {
+          "pending_enrichment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActivitySnapshot"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The last finished job's result."
-          },
-          "schedule": {
-            "$ref": "#/components/schemas/ScheduleStatus"
+            "title": "Pending Enrichment",
+            "description": "Saved posts whose details haven't been fetched yet. Null until the archive is ready; counted again when a job starts or ends, and every 30 seconds while one runs."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "active",
-          "snapshot",
-          "last_snapshot",
-          "schedule"
+          "state",
+          "last_synced_at",
+          "pending_enrichment"
         ],
-        "title": "ActivityStatus"
+        "title": "ArchiveState"
       },
       "Article": {
         "properties": {
@@ -4479,6 +4508,46 @@
         ],
         "title": "QueuePlace"
       },
+      "QueuedJob": {
+        "properties": {
+          "job": {
+            "type": "string",
+            "title": "Job",
+            "description": "The job's key, as in `/jobs`."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "`web` or `schedule`."
+          },
+          "queued_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "job",
+          "origin",
+          "queued_at"
+        ],
+        "title": "QueuedJob"
+      },
       "QuotePage": {
         "properties": {
           "tweets": {
@@ -5033,12 +5102,8 @@
         ],
         "title": "SavedTags"
       },
-      "ScheduleStatus": {
+      "ScheduleState": {
         "properties": {
-          "configured": {
-            "type": "boolean",
-            "title": "Configured"
-          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
@@ -5046,44 +5111,23 @@
           "next_run_at": {
             "anyOf": [
               {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Run At"
-          },
-          "relative": {
-            "anyOf": [
-              {
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Relative"
-          },
-          "date": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date"
+            "title": "Next Run At",
+            "description": "Null when off, or while it is being worked out."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "configured",
-          "enabled"
+          "enabled",
+          "next_run_at"
         ],
-        "title": "ScheduleStatus"
+        "title": "ScheduleState"
       },
       "StagedArchive": {
         "properties": {
@@ -5122,6 +5166,56 @@
           "size"
         ],
         "title": "StagedArchive"
+      },
+      "Status": {
+        "properties": {
+          "archive": {
+            "$ref": "#/components/schemas/ArchiveState"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The running job's progress."
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last finished job's result while nothing runs; null while a job runs."
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/QueuedJob"
+            },
+            "type": "array",
+            "title": "Queue",
+            "description": "Jobs waiting behind the running one, in order."
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleState"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "archive",
+          "run",
+          "last_run",
+          "queue",
+          "schedule"
+        ],
+        "title": "Status"
       },
       "StopResult": {
         "properties": {
@@ -5501,12 +5595,16 @@
       "description": "The server's version and when archiving began."
     },
     {
+      "name": "Status",
+      "description": "The archive, the running job, the queue and the schedule, polled or followed as events."
+    },
+    {
       "name": "Jobs",
       "description": "Sync, enrichment and the other jobs the CLI can run."
     },
     {
-      "name": "Activity",
-      "description": "The running job, and the runs and logs of past ones."
+      "name": "Runs",
+      "description": "Job runs: their results and logs, and stopping one."
     }
   ]
 }

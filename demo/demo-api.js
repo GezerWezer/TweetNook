@@ -620,6 +620,18 @@
             };
         }
 
+        // The demo's /status: its replayed jobs, with the schedule and archive as data.
+        function serverStatus() {
+            const synced = currentTweets().map(tweet => fixtureDate(tweet.synced_at)).filter(value => value !== null);
+            const schedule = scheduleStatus();
+            const iso = seconds => new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+            return {
+                archive: {state: 'ready', last_synced_at: synced.length ? iso(Math.max(...synced)) : null, pending_enrichment: 0},
+                ...jobsReplay.status(),
+                schedule: {enabled: schedule.enabled, next_run_at: schedule.next_run_at ? iso(schedule.next_run_at) : null},
+            };
+        }
+
         function statsSnapshot() {
             const tweets = currentTweets();
             const metadata = fixture.demo_metadata || {};
@@ -875,8 +887,6 @@
                 return jsonResponse({success: true});
             }
 
-            if (path.endsWith('/api/stats/latest-sync')) return jsonResponse({latest_sync: statsSnapshot().summary.latest_sync});
-            if (path.endsWith('/api/stats/enrichment-incomplete')) return jsonResponse({incomplete: 0});
             if (path.endsWith('/api/stats')) return jsonResponse(statsSnapshot());
             if (path.endsWith('/api/stats/status')) {
                 const snapshot = statsSnapshot();
@@ -892,10 +902,9 @@
             if (jobMatch && jobMatch[2] === 'queue' && method === 'DELETE') {
                 return replayResponse(jobsReplay.unqueue(jobMatch[1]));
             }
-            if (path.endsWith('/api/v1/activity') && method === 'GET') {
-                return jsonResponse({...jobsReplay.status(), schedule: scheduleStatus()});
-            }
-            if (path.endsWith('/api/v1/activity/stop') && method === 'POST') return replayResponse(jobsReplay.stop(), 202);
+            if (path.endsWith('/api/v1/status') && method === 'GET') return jsonResponse(serverStatus());
+            const stopMatch = path.match(/\/api\/v1\/runs\/([^/]+)\/stop$/);
+            if (stopMatch && method === 'POST') return replayResponse(jobsReplay.stop(decodeURIComponent(stopMatch[1])), 202);
             if (path.endsWith('/api/activity/schedule') && method === 'GET') return jsonResponse(scheduleStatus());
             if (path.endsWith('/api/activity/schedule') && method === 'PUT') {
                 runtime.schedule = {...runtime.schedule, ...body};
@@ -940,7 +949,7 @@
                     archiving_since: synced[0] || null,
                 });
             }
-            if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
+            if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices), version: 0});
             if (path.endsWith('/api/notices/dismiss-all') && method === 'POST') {
                 const unread = runtime.notices.filter(item => !item.dismissed);
                 unread.forEach(item => { item.dismissed = true; });

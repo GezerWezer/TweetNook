@@ -449,7 +449,7 @@ function nookJobsSheet(panel, app) {
 function nookSyncPanel() {
   return {
     view: 'main', viewDir: '', selected: null, lastActiveStep: null, tabsResizeObserver: null,
-    jobs: [], jobsRunning: null, jobsWeekRuns: 0, jobsTimer: null, focusKey: null, moreOpen: false,
+    jobs: [], jobsRunning: null, jobsWeekRuns: 0, focusKey: null, moreOpen: false,
     optKey: null, optValues: {}, jobError: '', jobBusy: false, archiveInfo: null, uploadPct: null,
     history: [], historyLoaded: false,
     // The stat or bar segment under the pointer; both of its views highlight together.
@@ -807,7 +807,7 @@ function nookSyncPanel() {
         const response = await fetch(`/api/v1/jobs/${key}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the job'));
-        if (data.started) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; }
+        if (data.started) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; this.activityStartRunId = data.run_id || null; }
         await new Promise(resolve => setTimeout(resolve, 250));
         await Promise.all([this.fetchActivityStatus(true), this.loadJobs()]);
         return true;
@@ -977,19 +977,20 @@ function nookSyncPanel() {
       // Follow each newly active step, while allowing inspection of other steps between transitions.
       const opened = open => {
         this.mobileSheet.sync();
-        clearInterval(this.jobsTimer);
         if (!open) return;
         this.view = 'main'; this.viewDir = ''; this.selected = null; this.focusKey = null; this.moreOpen = false; this.jobError = '';
         this.loadJobs().then(() => this.$nextTick(() => this.revealStepTab()));
-        // Times and queue positions drift while the panel stays open.
-        this.jobsTimer = setInterval(() => this.loadJobs(), 30000);
         this.$nextTick(() => this.revealStepTab());
       };
       this.$watch('activityDrawerOpen', opened);
       // The panel mounts on first open, after the change the watcher would have seen.
       if (this.activityDrawerOpen) opened(true);
-      // A job starting or finishing changes every row.
-      this.$watch('activity?.run_id', () => { if (this.activityDrawerOpen) this.loadJobs(); });
+      // A job starting or finishing changes every row, the queue their places and the schedule
+      // the next run. Settings and Setup open above the drawer and can change what can run.
+      const reload = () => { if (this.activityDrawerOpen) this.loadJobs(); };
+      this.$watch('activity?.run_id', reload);
+      this.$watch("[...(serverStatus?.queue || []).map(item => item.job), serverStatus?.schedule?.enabled, serverStatus?.schedule?.next_run_at].join('|')", reload);
+      this.$watch('showSettingsModal || showSetupModal', open => { if (!open) reload(); });
       this.$watch('activity', (now, before) => {
         const active = now?.steps?.find(step => step.state === 'active')?.key || null;
         const newRun = now?.run_id !== before?.run_id;
@@ -1008,6 +1009,6 @@ function nookSyncPanel() {
         this.revealStepTab();
       });
     },
-    destroy() { this.mobileSheet?.destroy(); this.tabsResizeObserver?.disconnect(); clearInterval(this.jobsTimer); },
+    destroy() { this.mobileSheet?.destroy(); this.tabsResizeObserver?.disconnect(); },
   };
 }
