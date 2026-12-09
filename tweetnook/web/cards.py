@@ -40,7 +40,3 @@ def annotate_web_link_cards(store: Any, tweets: list[dict[str, Any]]) -> None:
         node["media"] = [
             item for item in node.get("media", []) if item.get("source") != "link_card"
         ]
-    for node in nodes:
-        quote = node.get("quoted_tweet")
-        if isinstance(quote, dict):
-            node["qt_media"] = quote.get("media", [])

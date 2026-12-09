@@ -7,16 +7,38 @@ from typing import Any
 
 from tweetnook.core import fastjson
 from tweetnook.storage.web_cards import write_web_cards
-from tweetnook.web.availability import annotate_web_tweets, slim_web_tweets
+from tweetnook.web.availability import annotate_web_tweets
+from tweetnook.web.post_model import post_model
 
 # One writer, off the request: storing cards must never make a page wait for the
 # write lock, and two writers would only contend with each other.
 _WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tweetnook-web-cards")
 
 
+# Names the shape of a stored card. Changing the post model changes this, so cards
+# stored in an older shape are never served; the next archive write sweeps them.
+CARD_FORMAT = "post-2"
+
+
 def card_scope(collections: set[str] | None) -> str:
     """A post's card depends on which membership the collection filter selected."""
-    return ",".join(sorted(collections)) if collections else "all"
+    return f"{CARD_FORMAT}:{','.join(sorted(collections)) if collections else 'all'}"
+
+
+def build_feed_cards(
+    store: Any, tweet_ids: list[str], collections: set[str] | None
+) -> dict[str, bytes]:
+    """Build the JSON card of each listed post the archive has, by post id."""
+    # The Web UI shows links from the post's own entities, not resolved URL rows.
+    rows = store.fetch_tweets_by_ids(tweet_ids, collections=collections, include_urls=False)
+    for row in rows:
+        row["type"] = "post"
+    annotate_web_tweets(store, rows)
+    return {
+        str(row["tweet_id"]): fastjson.dumps(post_model(row, list_card=True))
+        for row in rows
+        if row.get("tweet_id")
+    }
 
 
 def feed_cards(
@@ -28,13 +50,7 @@ def feed_cards(
     generation, cards = stored(tweet_ids, scope) if stored else (None, {})
     missing = [tweet_id for tweet_id in tweet_ids if tweet_id not in cards]
     if missing:
-        # The Web UI shows links from the post's own entities, not resolved URL rows.
-        rows = store.fetch_tweets_by_ids(missing, collections=collections, include_urls=False)
-        for row in rows:
-            row["type"] = "post"
-        annotate_web_tweets(store, rows)
-        slim_web_tweets(rows, list_cards=True)
-        built = {str(row["tweet_id"]): fastjson.dumps(row) for row in rows if row.get("tweet_id")}
+        built = build_feed_cards(store, missing, collections)
         if built and generation is not None:
             _WRITER.submit(write_web_cards, store.db_path, scope, generation, built)
         cards.update(built)

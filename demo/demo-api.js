@@ -56,6 +56,125 @@
         };
     }
 
+    // The server derives a post's display fields from X's payload (tweetnook/web/post_model.py).
+    // The demo derives them by the same rules from the GraphQL-shaped payload hydrate builds,
+    // which has no flat v1.1 posts, note tweets or captured card pictures.
+    const ENTITY_CHARACTERS = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"};
+
+    function displayRange(legacy) {
+        const text = legacy.full_text;
+        const range = legacy.display_text_range;
+        const valid = Array.isArray(range) && range.length === 2
+            && Number.isInteger(range[0]) && Number.isInteger(range[1])
+            && range[0] >= 0 && range[1] >= range[0]
+            && typeof text === 'string' && range[1] <= text.length;
+        return valid ? range : null;
+    }
+
+    function replyRecipients(legacy, isReply, range) {
+        const recipients = [];
+        const seen = new Set();
+        const add = name => {
+            if (typeof name !== 'string' || !name || seen.has(name.toLowerCase())) return;
+            seen.add(name.toLowerCase());
+            recipients.push(name);
+        };
+        const text = legacy.full_text;
+        if (isReply && range && range[0] > 0) {
+            for (const match of text.slice(0, range[0]).matchAll(/@(\w+)/g)) add(match[1]);
+        } else if (isReply && !range && typeof text === 'string') {
+            const leading = /^(@\w+\s+)+/.exec(text);
+            for (const match of leading?.[0].matchAll(/@(\w+)/g) || []) add(match[1]);
+        }
+        add(legacy.in_reply_to_screen_name);
+        return recipients;
+    }
+
+    function postCard(raw) {
+        const binding = raw.card?.binding_values;
+        const name = raw.card?.name;
+        if (!binding || (name !== 'summary' && name !== 'summary_large_image')) return null;
+        const title = binding.title?.string_value || null;
+        const description = binding.description?.string_value || null;
+        if (!title && !description) return null;
+        const link = binding.card_url?.string_value;
+        const entity = raw.legacy.entities.urls.find(item => item.url === link && item.expanded_url);
+        return {
+            type: name, title, description, domain: binding.vanity_url?.string_value || null,
+            url: entity?.expanded_url || link || null, image: null,
+        };
+    }
+
+    function postFields(tweet, raw) {
+        const legacy = raw.legacy;
+        const range = displayRange(legacy);
+        const isReply = Boolean(legacy.in_reply_to_screen_name || legacy.in_reply_to_status_id_str);
+        let source = tweet.text || legacy.full_text || '';
+        if (isReply && range) {
+            if (range[0] > 0 && source.startsWith(legacy.full_text.slice(0, range[0]))) source = source.slice(range[0]);
+        } else if (isReply) {
+            source = source.replace(/^(@\w+\s+)+/, '');
+        }
+        const attachments = new Set([
+            ...legacy.entities.media.map(media => media.url),
+            legacy.quoted_status_permalink?.url,
+        ].filter(Boolean));
+        const visibleBody = body => {
+            let text = body.trimEnd();
+            for (let tail; attachments.size && (tail = /(?:^|\s)(\S+)$/u.exec(text)) && attachments.has(tail[1]);) {
+                text = text.slice(0, tail.index).trimEnd();
+            }
+            return text.replace(/&(amp|lt|gt|quot|apos);/g, (_, entity) => ENTITY_CHARACTERS[entity]);
+        };
+        const text = visibleBody(source);
+        const short = range ? visibleBody(legacy.full_text.slice(isReply ? range[0] : 0, range[1])) : '';
+        let preview = null;
+        if (short && short.length < text.length && legacy.full_text !== source && text.startsWith(short)) {
+            preview = short;
+        } else if (text.length > 280) {
+            const prefix = text.slice(0, 280).replace(/[\uD800-\uDBFF]$/u, '');
+            const lastSpace = prefix.search(/\s+\S*$/u);
+            preview = lastSpace > 200 ? prefix.slice(0, lastSpace) : prefix.trimEnd();
+        }
+        const links = new Map();
+        for (const entity of legacy.entities.urls) {
+            if (!entity.url) continue;
+            links.set(entity.url, {
+                url: entity.url,
+                href: entity.expanded_url || entity.url,
+                label: entity.display_url || entity.expanded_url || entity.url,
+            });
+        }
+        const note = raw.birdwatch_pivot?.subtitle?.text;
+        const replyId = legacy.in_reply_to_status_id_str || null;
+        const replyName = legacy.in_reply_to_screen_name || null;
+        return {
+            text,
+            text_preview: preview,
+            expandable: null,
+            long_text: source.length > 280,
+            has_attachment: Boolean(tweet.media.length || tweet.quoted_tweet?.media?.length || tweet.quoted_tweet
+                || raw.card || legacy.quoted_status_permalink || legacy.entities.media.length),
+            text_missing: Boolean(tweet.tweet_id) && !tweet.media.length && !tweet.article
+                && !legacy.entities.media.length && !String(tweet.text || legacy.full_text || '').trim(),
+            links: [...links.values()],
+            reply_to: replyRecipients(legacy, isReply, range),
+            in_reply_to: replyId || replyName ? {tweet_id: replyId, username: replyName} : null,
+            metrics: {
+                replies: legacy.reply_count, reposts: legacy.retweet_count, quotes: legacy.quote_count,
+                likes: legacy.favorite_count, bookmarks: legacy.bookmark_count, views: Number(raw.views.count),
+            },
+            card: postCard(raw),
+            note: note ? {text: note, links: [], proposed: false, history: false} : null,
+        };
+    }
+
+    // ISO 8601 UTC to the second, as the server sends post dates.
+    function isoDate(value) {
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) ? new Date(timestamp).toISOString().replace(/\.\d{3}Z$/, 'Z') : value;
+    }
+
     function createStore(fixture, options = {}) {
         const state = clone(fixture);
         const authors = new Map(state.authors.map(author => [String(author.id), author]));
@@ -170,8 +289,11 @@
                     id: author.id,
                     username: author.username,
                     display_name: author.display_name,
+                    ...(author.description ? {description: author.description} : {}),
+                    ...(author.followers_count ? {followers_count: author.followers_count} : {}),
+                    ...(author.following_count ? {following_count: author.following_count} : {}),
                 },
-                created_at: source.created_at,
+                created_at: isoDate(source.created_at),
                 synced_at: source.synced_at,
                 collection: {
                     type: source.collections[0] || null,
@@ -187,13 +309,13 @@
                 media_tags: source.tags?.length || source.description
                     ? {tags: [...(source.tags || [])], description: source.description || ''}
                     : null,
-                qt_media_tags: null,
                 hidden: Boolean(source.hidden),
                 uncaptured: Boolean(source.uncaptured),
                 enrichment_state: source.enrichment_state || null,
                 note_history: Boolean(source.note_history),
-                raw_json: raw,
                 _demo: {
+                    // Demo search filters read the payload a server would have saved.
+                    raw,
                     liked_order: source.liked_order,
                     note_tweet_text: source.note_tweet_text || null,
                     card_name: source.card_name || null,
@@ -203,14 +325,11 @@
                     mentions: [...(source.mentions || [])],
                 },
             };
-            if (quoteLevels > 0 && source.quoted_tweet_id) {
-                const quoted = hydrate(sourceTweets.get(String(source.quoted_tweet_id)), quoteLevels - 1);
-                tweet.quoted_tweet = quoted;
-                tweet.qt_media = clone(quoted?.media || []);
-                tweet.qt_media_tags = clone(quoted?.media_tags || null);
-            } else {
-                tweet.qt_media = [];
-            }
+            tweet.quoted_tweet = quoteLevels > 0 && source.quoted_tweet_id
+                ? hydrate(sourceTweets.get(String(source.quoted_tweet_id)), quoteLevels - 1)
+                : null;
+            tweet.retweeted_tweet = null;
+            Object.assign(tweet, postFields(tweet, raw));
             tweet.local_quote_count = state.tweets.filter(item => item.quoted_tweet_id === source.tweet_id).length;
             return tweet;
         }
@@ -636,6 +755,13 @@
                     .filter(tweet => String(tweet.quoted_tweet_id) === quotesMatch[1])
                     .map(tweet => hydrate(tweet));
                 return jsonResponse({tweets: tweets.slice((page - 1) * limit, page * limit), total: tweets.length, page, limit});
+            }
+
+            const rawMatch = path.match(/\/api\/tweets\/(\d+)\/raw$/);
+            if (rawMatch && method === 'GET') {
+                const source = findSource(rawMatch[1]);
+                if (!source) return errorResponse('Tweet not found', 404);
+                return jsonResponse({tweet_id: rawMatch[1], raw_json: hydrate(source, 0)._demo.raw});
             }
 
             const detailMatch = path.match(/\/api\/tweets\/(\d+)$/);

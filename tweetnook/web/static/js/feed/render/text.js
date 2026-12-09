@@ -3,16 +3,14 @@
  * previews, and the escaping helpers every renderer uses.
  */
 
+// The token pattern for a post without links. matchAll clones the pattern, so sharing
+// one never carries lastIndex between posts.
+const MENTION_OR_HASHTAG = /@\w+|#\w+/g;
+
 function tweetTextMethods() {
     return {
-        decodeTweetText(text) {
-            // Captured tweet text can contain entity escapes. Decode one layer
-            // before HTML escaping; never parse tweet content as markup.
-            const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-            return String(text).replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => entities[name]);
-        },
-
         searchMatchRanges(text) {
+            if (!this.searchHighlightTerms.length) return [];
             const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
             const words = value => Array.from(value.matchAll(/[\p{L}\p{N}\p{M}]+/gu), match => ({
                 value: normalize(match[0]), start: match.index, end: match.index + match[0].length,
@@ -73,94 +71,39 @@ function tweetTextMethods() {
         },
 
         // The phone feed clamps the full body by lines. Web previews use the
-        // short body X sent when the archive has both versions.
+        // collapsed text the server derived: X's short body when the archive has both
+        // versions, else a cut at a word near 280 characters.
         formatText(tweet, forceFull = false, highlightSearch = false, appClamp = false) {
             if (!tweet || this.articleForTweet(tweet)) return '';
             if (this.isPlaceholderTweet(tweet)) return this.renderTweetPlaceholder(tweet);
-            const raw = tweet.raw_json?.raw_json || tweet.raw_json || tweet;
-            const rawLegacy = raw?.legacy || raw || {};
-            let sourceText = tweet.text || rawLegacy.full_text || '';
-            const rawSourceText = rawLegacy.full_text;
-            const displayRange = rawLegacy.display_text_range;
-            const validDisplayRange = Array.isArray(displayRange) && displayRange.length === 2
-                && Number.isInteger(displayRange[0]) && Number.isInteger(displayRange[1])
-                && displayRange[0] >= 0 && displayRange[1] >= displayRange[0]
-                && typeof rawSourceText === 'string' && displayRange[1] <= rawSourceText.length;
-            const isReply = Boolean(
-                this.getReplyTo({ raw_json: raw })
-                || rawLegacy.in_reply_to_status_id_str
-                || raw?.in_reply_to_status_id_str
-            );
-            if (isReply && validDisplayRange) {
-                if (sourceText.startsWith(rawSourceText.slice(0, displayRange[0])) && displayRange[0] > 0) {
-                    sourceText = sourceText.slice(displayRange[0]);
-                }
-            } else if (isReply) {
-                // Keep the historical behavior for archives without valid bounds.
-                sourceText = sourceText.replace(/^(@\w+\s+)+/, '');
-            }
             if (this.isTextPlaceholderTweet(tweet)) {
                 return this.renderContentPlaceholder(
                     'Tweet text was not captured in the local archive.',
                     'text_not_archived',
                 );
             }
-            const entities = rawLegacy.entities?.urls || [];
-            const cardUrl = raw.card?.legacy?.url || raw.card?.url;
-            const attachmentUrls = new Set([
-                ...(rawLegacy.entities?.media || []).map(media => media.url),
-                ...(rawLegacy.extended_entities?.media || []).map(media => media.url),
-                rawLegacy.quoted_status_permalink?.url,
-                cardUrl,
-                ...entities.filter(entity => cardUrl && entity.expanded_url === cardUrl).map(entity => entity.url),
-            ].filter(Boolean));
-            const visibleBody = body => {
-                // A matching link in the prose still belongs to the author.
-                let text = body.trimEnd();
-                if (attachmentUrls.size) {
-                    for (let tail; (tail = /(?:^|\s)(\S+)$/u.exec(text)) && attachmentUrls.has(tail[1]);) {
-                        text = text.slice(0, tail.index).trimEnd();
-                    }
-                }
-                return this.decodeTweetText(text);
-            };
-            let text = visibleBody(sourceText);
-            const tweetId = tweet.tweet_id || raw.rest_id;
+            let text = tweet.text || '';
+            const tweetId = tweet.tweet_id;
             const collapsed = tweetId && !forceFull && !this.expandedTweets[tweetId];
-            const expandable = raw.note_tweet?.is_expandable;
             const clampLines = collapsed && appClamp && this.isPhoneLayout() && text.trim();
-            const hasAttachment = tweet.media?.length || tweet.qt_media?.length || tweet.quoted_tweet
-                || raw.card || rawLegacy.quoted_status_permalink || rawLegacy.entities?.media?.length;
             let isTruncated = false;
-            if (collapsed && !clampLines && expandable !== false) {
-                const shortBody = validDisplayRange
-                    ? visibleBody(rawSourceText.slice(isReply ? displayRange[0] : 0, displayRange[1]))
-                    : '';
-                const capturedPreview = shortBody && shortBody.length < text.length
-                    && (expandable === true || rawSourceText !== sourceText && text.startsWith(shortBody));
-                if (capturedPreview) {
-                    text = shortBody;
-                    isTruncated = true;
-                } else if (text.length > 280) {
-                    const prefix = text.slice(0, 280).replace(/[\uD800-\uDBFF]$/u, '');
-                    const lastSpace = prefix.search(/\s+\S*$/u);
-                    text = lastSpace > 200 ? prefix.slice(0, lastSpace) : prefix.trimEnd();
-                    isTruncated = true;
-                }
+            if (collapsed && !clampLines && typeof tweet.text_preview === 'string') {
+                text = tweet.text_preview;
+                isTruncated = true;
             }
 
             const urlMap = Object.create(null);
-            for (const entity of entities) {
-                if (!entity.url) continue;
-                const label = entity.display_url || entity.expanded_url || entity.url;
-                const displayUrl = rawHTML(this.highlightSearchText(label, highlightSearch));
-                urlMap[entity.url] = html`<a href="${httpURL(entity.expanded_url || entity.url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
+            for (const link of tweet.links || []) {
+                const displayUrl = rawHTML(this.highlightSearchText(link.label, highlightSearch));
+                urlMap[link.url] = html`<a href="${httpURL(link.href)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
             }
-            
+
             // Render source text once. Query matches never touch generated markup,
             // link destinations, data attributes, or escaped entity spellings.
             const urlTokens = Object.keys(urlMap).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-            const pattern = new RegExp([...urlTokens, '@\\w+', '#\\w+'].join('|'), 'g');
+            const pattern = urlTokens.length
+                ? new RegExp([...urlTokens, '@\\w+', '#\\w+'].join('|'), 'g')
+                : MENTION_OR_HASHTAG;
             const ranges = highlightSearch ? this.searchMatchRanges(text) : [];
             // highlightSearchText escapes the text it returns.
             const highlighted = (value, at) => rawHTML(this.highlightSearchText(value, highlightSearch, ranges, at));
@@ -182,7 +125,7 @@ function tweetTextMethods() {
             if (!isTruncated && !clampLines) return text;
             const showMore = html`<button type="button" class="expand-tweet" data-id="${tweetId}">Show more</button>`;
             if (isTruncated) return String(html`${rawHTML(text)} ${showMore}`);
-            const limit = hasAttachment || expandable === true || sourceText.length > 280 ? 9 : 15;
+            const limit = tweet.has_attachment || tweet.expandable === true || tweet.long_text ? 9 : 15;
             return String(html`<span class="tweet-text-clamp" data-lines="${limit}">${rawHTML(text)}</span><span class="tweet-text-more">… ${showMore}</span>`);
         },
 
@@ -215,14 +158,6 @@ function tweetTextMethods() {
                 return false;
             }
             return true;
-        },
-
-        // Card links point at t.co; the tweet's URL entities carry the destination.
-        expandShortURL(raw, url) {
-            if (!url) return url;
-            const note = raw?.note_tweet?.note_tweet_results?.result?.entity_set?.urls;
-            const entities = [...(raw?.legacy?.entities?.urls || []), ...(Array.isArray(note) ? note : [])];
-            return entities.find(entity => entity?.url === url && entity.expanded_url)?.expanded_url || url;
         },
 
         escapeHTML(str) {

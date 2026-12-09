@@ -11,11 +11,19 @@ let avatarRevision = '';
 try { avatarRevision = localStorage.getItem(AVATAR_REVISION_KEY) || ''; } catch (_) { /* Storage can be disabled. */ }
 const avatarInitialSegmenter = typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+// Segmenting costs more than the rest of an avatar; a feed repeats its authors.
+const avatarInitials = new Map();
 function avatarInitial(name) {
     const value = String(name || '');
-    return (avatarInitialSegmenter
-        ? avatarInitialSegmenter.segment(value)[Symbol.iterator]().next().value?.segment
-        : Array.from(value)[0]) || '?';
+    let initial = avatarInitials.get(value);
+    if (initial === undefined) {
+        initial = (avatarInitialSegmenter
+            ? avatarInitialSegmenter.segment(value)[Symbol.iterator]().next().value?.segment
+            : Array.from(value)[0]) || '?';
+        if (avatarInitials.size >= 2000) avatarInitials.clear();
+        avatarInitials.set(value, initial);
+    }
+    return initial;
 }
 // Replies (including nested ones) rendered per batch in a thread; a saved reply tree
 // can hold 250 tweets, and rendering them all at once delays the first paint.

@@ -5,7 +5,8 @@ from contextlib import closing
 from pathlib import Path
 
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.web.availability import annotate_web_tweets, slim_web_tweets
+from tweetnook.web.availability import annotate_web_tweets
+from tweetnook.web.post_model import post_model
 
 
 def _seed(store, tweet_id, *, quote=None, retweet=None, article=False, unavailable=False):
@@ -82,12 +83,12 @@ def _tweet(tweet_id):
     }
 
 
-def test_web_articles_survive_raw_slimming_and_remove_gallery_duplicates(tmp_path):
+def test_web_articles_reach_the_model_and_remove_gallery_duplicates(tmp_path):
     with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
         _seed(store, "1", article=True)
         tweet = store.fetch_tweets_by_ids(["1"], include_objects=True)[0]
         annotate_web_tweets(store, [tweet])
-        slim_web_tweets([tweet])
+        tweet = post_model(tweet)
         assert tweet["media"] == []
         assert tweet["article"]["content_state"]["blocks"][0]["text"] == "Saved article body"
         assert [m["source"] for m in tweet["article"]["media"]] == [
@@ -106,14 +107,14 @@ def test_articles_attach_to_quotes_nested_quotes_retweets_and_context(tmp_path):
         _seed(store, "4", retweet="2")
         tweets = [_tweet("2"), _tweet("3"), _tweet("4")]
         annotate_web_tweets(store, tweets)
-        slim_web_tweets(tweets)
+        tweets = [post_model(tweet) for tweet in tweets]
         direct = tweets[0]["quoted_tweet"]
         nested = tweets[1]["quoted_tweet"]["quoted_tweet"]
         repost = tweets[2]["retweeted_tweet"]["quoted_tweet"]
         for article_tweet in (direct, nested, repost):
             assert article_tweet["article"]["title"] == "Article title"
             assert article_tweet["media"] == []
-        assert tweets[0]["qt_media"] == []
+        assert tweets[0]["quoted_tweet"]["media"] == []
 
 
 def test_deleted_article_keeps_saved_body_with_unavailable_warning(tmp_path):
@@ -160,7 +161,7 @@ def test_real_article_fixture_preserves_rich_body_and_inline_media(tmp_path):
         store.persist_tweet_detail(tweet=focal.tweet, raw_json=payload, http_status=200)
         tweet = store.fetch_tweets_by_ids(["2026531440414925307"], include_objects=True)[0]
         annotate_web_tweets(store, [tweet])
-        slim_web_tweets([tweet])
+        tweet = post_model(tweet)
         assert tweet["media"] == []
         assert len(tweet["article"]["content_text"]) == 17308
         assert len(tweet["article"]["content_state"]["blocks"]) == 115

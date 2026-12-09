@@ -1,5 +1,8 @@
 'use strict';
 
+// The fixture's markup was recorded in UTC, and cards show dates in local time.
+process.env.TZ = 'UTC';
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,12 +38,9 @@ test('tweet counts use grouped detail views and compact action counts', () => {
             const html = app.renderActionBar({
                 tweet_id: '123',
                 text: 'Archived tweet',
-                raw_json: {
-                    legacy: {
-                        reply_count: count, retweet_count: Number(count) || 0, quote_count: 0,
-                        favorite_count: count, bookmark_count: count,
-                    },
-                    views: { count },
+                metrics: {
+                    replies: count, reposts: Number(count) || 0, quotes: 0,
+                    likes: count, bookmarks: count, views: count,
                 },
             }, isMain);
             const labels = [...html.matchAll(/<span class="tweet-action-count">([^<]*)<\/span>/g)]
@@ -72,27 +72,27 @@ test('tweet counts use grouped detail views and compact action counts', () => {
     const html = app.renderActionBar({
         tweet_id: '123',
         text: 'Archived tweet',
-        raw_json: { legacy: { retweet_count: 600000, quote_count: 400000 } },
+        metrics: { reposts: 600000, quotes: 400000 },
     });
     assert.match(html, /tweet-action-count">1M<\/span>/);
     const feed = app.renderActionBar({
         tweet_id: '123', text: 'Archived tweet',
-        raw_json: { legacy: { bookmark_count: 12345 }, views: { count: 692000 } },
+        metrics: { bookmarks: 12345, views: 692000 },
     });
     assert.match(feed, /tweet-icon-bookmark" aria-hidden="true"><\/span>\s*<span class="tweet-action-count">12K<\/span>/);
     assert.match(feed, /tweet-action-count">692K<\/span>/);
-    for (const views of [undefined, { count: 0 }]) {
-        const detail = app.renderActionBar({ tweet_id: '123', text: 'Archived tweet', raw_json: { legacy: {}, ...(views ? { views } : {}) } }, true);
+    for (const views of [null, 0]) {
+        const detail = app.renderActionBar({ tweet_id: '123', text: 'Archived tweet', metrics: { views } }, true);
         assert.equal([...detail.matchAll(/class="tweet-action-count"/g)].length, 4);
         assert.doesNotMatch(detail, /tweet-action-count">(?:0|undefined)/);
     }
     const page = pageHtml();
     for (const prefix of ['threadData.main', 'panelThreadData.main']) {
-        const at = page.indexOf(`class="tweet-timestamp`, page.indexOf(`renderCommunityNote(${prefix}.raw_json, false, true)`));
+        const at = page.indexOf(`class="tweet-timestamp`, page.indexOf(`renderCommunityNote(${prefix}, false, true)`));
         const end = page.indexOf(`renderActionBar(${prefix}, true)`, at);
         const timestamp = page.slice(at, end);
         const count = prefix === 'panelThreadData.main'
-            ? 'panelThreadData?.main?.raw_json?.views?.count' : 'threadData.main.raw_json.views.count';
+            ? 'panelThreadData?.main?.metrics?.views' : 'threadData.main.metrics.views';
         assert.ok(timestamp.includes(`formatViewsCount(${count})`));
         assert.match(timestamp, /<span>Views<\/span>/);
         assert.match(timestamp, /tweet-timestamp-meta[\s\S]*?roll-wrapper[\s\S]*?tweet-detail-views/);
@@ -111,7 +111,7 @@ test('demo reply metadata keeps body mentions out of the automatic recipient lab
     const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'data.json'), 'utf8'));
     const store = context.window.TweetNookDemo.createStore(fixture);
     const reply = store.hydrate('1795129713683255380');
-    assert.deepEqual(Array.from(reply.raw_json.legacy.display_text_range), [13, 42]);
+    assert.deepEqual(Array.from(reply._demo.raw.legacy.display_text_range), [13, 42]);
     assert.equal(app.getReplyTo(reply), 'aleksliving');
     assert.deepEqual(Array.from(app.getReplyRecipients(reply)), ['aleksliving']);
     const body = app.formatText(reply);
@@ -119,92 +119,29 @@ test('demo reply metadata keeps body mentions out of the automatic recipient lab
     assert.doesNotMatch(body, /@aleksliving/);
 });
 
-test('reply recipients use only the captured automatic prefix and retain safe labels', () => {
+test('reply recipients render the model\'s handles safely and open profile cards', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const makeReply = (text, prefix, primary, mentions = null) => ({
-        text,
-        raw_json: { legacy: {
-            full_text: text,
-            in_reply_to_status_id_str: 'parent',
-            in_reply_to_screen_name: primary,
-            ...(prefix === null ? {} : { display_text_range: [prefix, text.length] }),
-            ...(mentions === null ? {} : { entities: { user_mentions: mentions } }),
-        } },
+    const reply = (text, recipients, username = recipients[0]) => ({
+        tweet_id: 'reply', text, reply_to: recipients,
+        in_reply_to: { tweet_id: 'parent', username },
     });
-    const mention = (text, name) => {
-        const start = text.indexOf(`@${name}`);
-        return { screen_name: name, indices: [start, start + name.length + 1] };
-    };
-    const twoText = '@first @second body @bodymention';
-    const two = makeReply(twoText, '@first @second '.length, 'first', [mention(twoText, 'bodymention'), mention(twoText, 'second'), mention(twoText, 'first')]);
+
+    const two = reply('body @bodymention', ['first', 'second']);
     assert.deepEqual(Array.from(app.getReplyRecipients(two)), ['first', 'second']);
     assert.match(app.renderReplyRecipients(two), /Replying to .*@first<\/span> and .*@second<\/span>/);
     assert.match(app.formatText(two), /^body <span[^>]+>@bodymention<\/span>$/);
-    const malformedIndices = makeReply(twoText, '@first @second '.length, 'first', [
-        { screen_name: 'first', indices: { start: 0, end: 6 } },
-        { screen_name: 'second', indices: 7 },
-    ]);
-    assert.deepEqual(Array.from(app.getReplyRecipients(malformedIndices)), ['first', 'second']);
-
-    const threeText = '@first @second @third body';
-    const three = makeReply(threeText, '@first @second @third '.length, 'first', [
-        mention(threeText, 'first'), mention(threeText, 'second'), mention(threeText, 'third'),
-    ]);
-    assert.deepEqual(Array.from(app.getReplyRecipients(three)), ['first', 'second', 'third']);
+    const three = reply('body', ['first', 'second', 'third']);
     assert.match(app.renderReplyRecipients(three), /@first<\/span> .*@second<\/span> and .*@third<\/span>/);
+    const primary = reply('body', ['FIRST', 'second'], 'SECOND');
+    assert.equal(app.getReplyTo(primary), 'SECOND', 'primary reply target');
+    assert.deepEqual(Array.from(app.getReplyRecipients({ text: '@ordinary mention' })), []);
+    assert.equal(app.getReplyTo({ text: 'no reply' }), null);
+    assert.equal(app.renderReplyRecipients({ text: 'no reply', reply_to: [] }), '');
 
-    const duplicateText = '@FIRST @second @first body';
-    const duplicates = makeReply(duplicateText, '@FIRST @second @first '.length, 'SECOND', [
-        mention(duplicateText, 'FIRST'), mention(duplicateText, 'second'), mention(duplicateText, 'first'),
-    ]);
-    assert.deepEqual(Array.from(app.getReplyRecipients(duplicates)), ['FIRST', 'second']);
-    assert.equal(app.getReplyTo(duplicates), 'SECOND', 'primary reply target compatibility');
-
-    const bodyLeading = makeReply('@body is intentional', 0, 'primary', []);
-    assert.deepEqual(Array.from(app.getReplyRecipients(bodyLeading)), ['primary']);
-    assert.match(app.formatText(bodyLeading), /^<span[^>]+>@body<\/span> is intentional$/);
-    assert.deepEqual(Array.from(app.getReplyRecipients({ text: '@ordinary mention', raw_json: { legacy: { full_text: '@ordinary mention' } } })), []);
-    const nonReply = {
-        text: '@ordinary @body',
-        raw_json: { legacy: {
-            full_text: '@ordinary @body', display_text_range: ['@ordinary '.length, 14],
-            entities: { user_mentions: [mention('@ordinary @body', 'ordinary')] },
-        } },
-    };
-    assert.deepEqual(Array.from(app.getReplyRecipients(nonReply)), []);
-
-    const legacy = makeReply('@old @primary body @notrecipient', null, 'primary');
-    assert.deepEqual(Array.from(app.getReplyRecipients(legacy)), ['old', 'primary']);
-    assert.match(app.formatText(legacy), /^body <span[^>]+>@notrecipient<\/span>$/);
-    const nameOnlyFlat = {
-        text: '@old @primary body',
-        raw_json: { full_text: '@old @primary body', in_reply_to_screen_name: 'primary' },
-    };
-    assert.equal(app.formatText(nameOnlyFlat), 'body', 'screen-name-only flat replies use the legacy prefix fallback');
-    const normalizedSource = {
-        text: '@body has an intentional leading mention',
-        raw_json: { legacy: {
-            full_text: '@first @second @body has an intentional leading mention',
-            display_text_range: ['@first @second '.length, '@first @second @body has an intentional leading mention'.length],
-            in_reply_to_status_id_str: 'parent',
-            in_reply_to_screen_name: 'first',
-        } },
-    };
-    assert.match(app.formatText(normalizedSource), /^<span[^>]+>@body<\/span> has an intentional leading mention$/,
-        'valid raw offsets do not strip a normalized source that has a different prefix');
-    assert.deepEqual(Array.from(app.getReplyRecipients({ legacy: three.raw_json.legacy })), ['first', 'second', 'third'], 'flat raw shape');
-    assert.deepEqual(Array.from(app.getReplyRecipients({
-        full_text: threeText,
-        display_text_range: three.raw_json.legacy.display_text_range,
-        in_reply_to_status_id_str: 'parent',
-        in_reply_to_screen_name: 'first',
-    })), ['first', 'second', 'third'], 'flat raw with missing mention entities');
-
-    const hostileText = '@<img src=x onerror=alert(1)> body';
-    const hostile = makeReply(hostileText, '@<img src=x onerror=alert(1)> '.length, '<img src=x onerror=alert(1)>', []);
-    const hostileHtml = app.renderReplyRecipients(hostile);
+    const hostileName = '<img src=x onerror=alert(1)>';
+    const hostileHtml = app.renderReplyRecipients(reply('body', [hostileName]));
     assert.doesNotMatch(hostileHtml, /<img/);
     assert.match(hostileHtml, /&lt;img src=x onerror=alert\(1\)&gt;/);
 
@@ -221,27 +158,21 @@ test('reply recipients use only the captured automatic prefix and retain safe la
     assert.equal(event.stopped, true);
 });
 
-test('tweet text decodes one entity layer before safe rendering and length checks', () => {
+test('tweet text is escaped once, without decoding entities again', () => {
+    // The post model decodes X's entity layer; the renderer only escapes.
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const text = 'Fish &amp; chips &lt;3 &quot;yes&quot; &apos;ok&apos;';
-    const expected = 'Fish &amp; chips &lt;3 &quot;yes&quot; &#039;ok&#039;';
-    assert.equal(app.decodeTweetText(text), 'Fish & chips <3 "yes" \'ok\'');
-    assert.equal(app.formatText({ text }), expected);
-    assert.equal(app.formatText({ raw_json: { legacy: { full_text: text } } }), expected);
-    assert.equal(app.formatText({ legacy: { full_text: text } }), expected); // Raw quote/reply object.
-    assert.equal(app.formatText({ text: 'Already & decoded <3' }), 'Already &amp; decoded &lt;3');
-    assert.equal(app.formatText({ text: '&amp;lt; literal entity' }), '&amp;lt; literal entity');
-    assert.equal(app.formatText({ text: '&unknown;' }), '&amp;unknown;');
-    const attack = app.formatText({ text: '&lt;img src=x onerror=alert(1)&gt; @alice #topic' });
+    assert.equal(app.formatText({ text: 'Fish & chips <3 "yes" \'ok\'' }), 'Fish &amp; chips &lt;3 &quot;yes&quot; &#039;ok&#039;');
+    assert.equal(app.formatText({ text: '&amp; stays literal' }), '&amp;amp; stays literal');
+    const attack = app.formatText({ text: '<img src=x onerror=alert(1)> @alice #topic' });
     assert.match(attack, /^&lt;img src=x onerror=alert\(1\)&gt;/);
     assert.doesNotMatch(attack, /<img/);
     assert.match(attack, /class="mention/);
     assert.match(attack, /class="hashtag/);
-    const shortDecoded = app.formatText({ tweet_id: 'entity-length', text: 'A &amp; '.repeat(40) });
-    assert.doesNotMatch(shortDecoded, /Show more/);
-    assert.equal(shortDecoded, 'A &amp; '.repeat(40).trim());
+    const short = app.formatText({ tweet_id: 'entity-length', text: 'A & '.repeat(40).trim() });
+    assert.doesNotMatch(short, /Show more/);
+    assert.equal(short, 'A &amp; '.repeat(40).trim());
 });
 
 test('result text bolds words, phrases, prefixes and hashtags safely', () => {
@@ -249,7 +180,7 @@ test('result text bolds words, phrases, prefixes and hashtags safely', () => {
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.searchHighlightTerms = ['gif', '"night sky"', 'archiv*', '#python', 'cafe'];
-    const tweet = {text: 'GIF gift gif night sky night blue sky Archives #Python python café Cafe\u0301 <gif> &amp; gif'};
+    const tweet = {text: 'GIF gift gif night sky night blue sky Archives #Python python café Cafe\u0301 <gif> & gif'};
     const html = app.formatText(tweet, false, true);
     assert.match(html, /^<strong>GIF<\/strong> gift <strong>gif<\/strong> <strong>night sky<\/strong> night blue sky <strong>Archives<\/strong>/);
     assert.match(html, /data-tag="Python"><strong>#Python<\/strong><\/span> python <strong>café<\/strong> <strong>Cafe\u0301<\/strong>/);
@@ -269,9 +200,9 @@ test('result bolding preserves link destinations, attributes, entities and place
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.searchHighlightTerms = ['gif', 'amp', 'class', 'script'];
-    const html = app.formatText({text: 'gif &amp; https://t.co/x', raw_json: {legacy: {entities: {urls: [{
-        url: 'https://t.co/x', expanded_url: 'https://example.com/gif?q=class&x=amp', display_url: 'example.com/gif<script>',
-    }]}}}}, false, true);
+    const html = app.formatText({text: 'gif & https://t.co/x', links: [{
+        url: 'https://t.co/x', href: 'https://example.com/gif?q=class&x=amp', label: 'example.com/gif<script>',
+    }]}, false, true);
     assert.match(html, /href="https:\/\/example.com\/gif\?q=class&amp;x=amp"/);
     assert.match(html, />example.com\/<strong>gif<\/strong>&lt;<strong>script<\/strong>&gt;<\/a>/);
     assert.doesNotMatch(html, /<script|&<strong>amp|class="<strong>|href="[^\"]*<strong>/);
@@ -281,7 +212,8 @@ test('result bolding preserves link destinations, attributes, entities and place
 test('feed result bolding applies to quotes and Show more and keeps mention/hashtag clicks', () => {
     const { app, list } = feedListApp();
     app.searchHighlightTerms = ['long', 'alice', '#topic'];
-    app.tweets = [{tweet_id: '1', text: 'long @alice #topic ' + 'long '.repeat(80),
+    app.tweets = [{tweet_id: '1', text: ('long @alice #topic ' + 'long '.repeat(80)).trim(),
+        text_preview: ('long @alice #topic ' + 'long '.repeat(50)).trim(), long_text: true,
         author: {id: '2', username: 'bob', display_name: 'Bob'},
         quoted_tweet: {tweet_id: '3', text: 'long quote', author: {username: 'q', display_name: 'Q'}},
     }];
@@ -306,23 +238,25 @@ test('feed result bolding applies to quotes and Show more and keeps mention/hash
 test('a quote shows its own quote nested inside it, as X does', () => {
     const { app, list } = feedListApp();
     const photo = { type: 'photo', download: { local_path: 'media/n.jpg' } };
+    const note = text => ({ text, links: [], proposed: false, history: false });
     const deepest = {
         tweet_id: '9',
         text: `nested ${'word '.repeat(80)}`,
         author: { id: '7', username: 'n', display_name: 'N' },
-        created_at: 'Fri Oct 09 18:25:33 +0000 2026',
-        raw_json: { birdwatch_pivot: { subtitle: { text: 'nested note' } } },
+        created_at: '2026-10-09T18:25:33Z',
+        note: note('nested note'),
+        media: [photo],
         quoted_tweet: { tweet_id: '10', text: 'too deep', author: { username: 'd' } },
     };
     const quote = {
         tweet_id: '3',
         text: 'middle',
         author: { username: 'q', display_name: 'Q' },
-        raw_json: { birdwatch_pivot: { subtitle: { text: 'middle note' } } },
+        note: note('middle note'),
+        media: [],
         quoted_tweet: deepest,
-        qt_media: [photo],
     };
-    const tweet = { tweet_id: '1', text: 'outer', author: { username: 'a' }, quoted_tweet: quote, qt_media: [] };
+    const tweet = { tweet_id: '1', text: 'outer', author: { username: 'a' }, quoted_tweet: quote };
 
     // A bar-marked block after the quote's content and before its note, with a
     // small thumbnail beside clamped text; nothing deeper and no note of its own.
@@ -336,7 +270,7 @@ test('a quote shows its own quote nested inside it, as X does', () => {
     assert.deepEqual(html.match(/class="avatar w-\d h-\d/g), ['class="avatar w-6 h-6', 'class="avatar w-5 h-5']);
 
     // Without media it is text only; unavailable nested quotes are left out.
-    const textOnly = app.renderNestedQuote({ ...quote, qt_media: [] });
+    const textOnly = app.renderNestedQuote({ ...quote, quoted_tweet: { ...deepest, media: [] } });
     assert.match(textOnly, /^<div class="quote-nested" data-thread-id="9" data-action="quote">/);
     assert.doesNotMatch(textOnly, /quote-thumbnail/);
     const missing = { tweet_id: '9', availability: { placeholder: true } };
@@ -367,7 +301,7 @@ test('a quote shows its own quote nested inside it, as X does', () => {
     const template = pageHtml();
     for (const name of ['threadData?.main', 'panelThreadData?.main']) {
         const slot = `<div x-html="renderNestedQuote(getQuoteTweet(${name}))" @click="openNestedQuote($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>`;
-        const hasMedia = name.endsWith('main') ? name.replace('?.main', '?.main?.qt_media?.length') : `${name}?.qt_media?.length`;
+        const hasMedia = `getQuoteTweet(${name})?.media?.length`;
         assert.equal(template.split(slot).length - 1, name.endsWith('main') ? 1 : 2);
         assert.ok(template.includes(`${slot}\n${' '.repeat(template.split(slot)[0].split('\n').at(-1).length)}<div x-html="renderCommunityNote(getQuoteTweet(${name}), true, false, Boolean(${hasMedia}))"`));
     }
@@ -407,19 +341,7 @@ test('text and card renderers escape HTML and reject active URL schemes', () => 
     const formatted = app.formatText({
         tweet_id: '1',
         text: '<img src=x onerror=alert(1)> @alice #topic https://t.co/x',
-        raw_json: {
-            legacy: {
-                entities: {
-                    urls: [
-                        {
-                            url: 'https://t.co/x',
-                            expanded_url: 'javascript:alert(1)',
-                            display_url: '<svg onload=alert(1)>',
-                        },
-                    ],
-                },
-            },
-        },
+        links: [{ url: 'https://t.co/x', href: 'javascript:alert(1)', label: '<svg onload=alert(1)>' }],
     });
     assert.match(formatted, /&lt;img/);
     assert.match(formatted, /class="mention/);
@@ -429,19 +351,12 @@ test('text and card renderers escape HTML and reject active URL schemes', () => 
     assert.doesNotMatch(formatted, /<img src=x/);
 
     const card = app.renderCard({
-        raw_json: {
-            card: {
-                name: 'summary_large_image',
-                binding_values: [
-                    { key: 'title', value: { string_value: '<img onerror=x>' } },
-                    { key: 'description', value: { string_value: '<script>x</script>' } },
-                    { key: 'card_url', value: { string_value: 'javascript:x' } },
-                    {
-                        key: 'thumbnail_image_original',
-                        value: { image_value: { url: 'data:text/html,x' } },
-                    },
-                ],
-            },
+        card: {
+            type: 'summary_large_image',
+            title: '<img onerror=x>',
+            description: '<script>x</script>',
+            url: 'javascript:x',
+            image: 'data:text/html,x',
         },
     });
     assert.match(card, /href="#"/);
@@ -461,7 +376,7 @@ test('availability placeholders replace content and support normalized attachmen
     const unavailable = {
         tweet_id: 'missing',
         text: 'stale private text',
-        raw_json: { card: { name: 'summary' } },
+        card: { type: 'summary', title: 'stale card' },
         availability: {
             placeholder: true,
             reason: 'protected_account',
@@ -481,13 +396,8 @@ test('availability placeholders replace content and support normalized attachmen
     assert.equal(app.renderActionBar(unavailable), '');
     assert.equal(app.getQuoteTweet(unavailable), null);
 
-    const wrapper = {
-        quoted_tweet: unavailable,
-        retweeted_tweet: unavailable,
-        raw_json: {},
-    };
+    const wrapper = { quoted_tweet: unavailable, retweeted_tweet: unavailable };
     assert.equal(app.getQuoteTweet(wrapper), unavailable);
-    assert.equal(app.getQuoteText(app.getQuoteTweet(wrapper)), unavailable.availability.message);
     assert.equal(app.getRetweet(wrapper), unavailable);
     assert.equal(app.getTweetId(unavailable), 'missing');
 
@@ -498,23 +408,12 @@ test('availability placeholders replace content and support normalized attachmen
     assert.match(quotePlaceholder, /This tweet is from a protected account\. &lt;unsafe&gt;/);
     assert.doesNotMatch(quotePlaceholder, /stale private text/);
 
-    const missingText = app.formatText({
-        tweet_id: 'textless',
-        text: '',
-        raw_json: { rest_id: 'textless', legacy: {} },
-    });
+    const textless = { tweet_id: 'textless', text: '', text_missing: true };
+    const missingText = app.formatText(textless);
     assert.match(missingText, /data-availability-reason="text_not_archived"/);
     assert.match(missingText, /class="post-placeholder"/);
     assert.match(missingText, /Tweet text was not captured in the local archive\./);
-    assert.equal(app.renderActionBar({
-        tweet_id: 'textless',
-        text: '',
-        raw_json: { rest_id: 'textless', legacy: {} },
-    }), '');
-    assert.match(
-        app.formatText({ rest_id: 'quoted-textless', legacy: {} }),
-        /post-placeholder[\s\S]*data-availability-reason="text_not_archived"/,
-    );
+    assert.equal(app.renderActionBar(textless), '');
 });
 
 test('missing tweet placeholders cover terminal, relation, tombstone, and textless variants', () => {
@@ -551,18 +450,12 @@ test('missing tweet placeholders cover terminal, relation, tombstone, and textle
         tweet_id: 'missing-quoted',
         availability: { placeholder: true, reason: 'not_archived', message: 'not captured' },
     };
-    const wrapper = { quoted_tweet: relationOnly, retweeted_tweet: relationOnly, raw_json: {} };
+    const wrapper = { quoted_tweet: relationOnly, retweeted_tweet: relationOnly };
     assert.equal(app.getQuoteTweet(wrapper), relationOnly);
     assert.equal(app.getRetweet(wrapper), relationOnly);
     assert.match(app.renderQuotePlaceholder(app.getQuoteTweet(wrapper)), /post-placeholder-quote/);
     assert.match(app.renderTweetPlaceholder(app.getRetweet(wrapper)), /class="post-placeholder"/);
     assert.match(app.renderQuotePlaceholder(relationOnly), /not captured/);
-
-    const tombstone = { __typename: 'TweetTombstone', rest_id: 'tombstone-1' };
-    assert.equal(app.isPlaceholderTweet(tombstone), true);
-    assert.match(app.formatText(tombstone), /data-post-placeholder="true"/);
-    assert.match(app.formatText(tombstone), /This tweet is unavailable\./);
-    assert.match(app.renderQuotePlaceholder(tombstone), /data-availability-reason="unavailable_unknown"/);
 
     const css = pageCss();
     // X's notice box, drawn in the theme's surface roles so every theme recolors it.
@@ -583,17 +476,12 @@ test('community notes escape text and external links', () => {
     );
     const app = immediateComponent(tweetApp());
     const note = app.renderCommunityNote({
-        birdwatch_pivot: {
-            subtitle: {
-                text: 'Read <img onerror=x>',
-                entities: [
-                    {
-                        fromIndex: 0,
-                        toIndex: 4,
-                        ref: { urlType: 'ExternalUrl', url: '" onmouseover="x' },
-                    },
-                ],
-            },
+        tweet_id: '1',
+        note: {
+            text: 'Read <img onerror=x>',
+            links: [{ start: 0, end: 4, url: '" onmouseover="x' }],
+            proposed: false,
+            history: false,
         },
     });
     assert.match(note, /&lt;img onerror=x&gt;/);
@@ -608,16 +496,16 @@ test('community note links show the whole target unless an unresolved t.co link 
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const text = 'See a.example/long/pa\u2026 b.example/x\u2026';
-    const body = app.formatCommunityNoteText({ text, entities: [
-        { fromIndex: 4, toIndex: 22, ref: { urlType: 'ExternalUrl', url: 'https://www.a.example/long/path/to/page' } },
-        { fromIndex: 23, toIndex: 35, ref: { urlType: 'ExternalUrl', url: 'https://t.co/abc' } },
+    const body = app.formatCommunityNoteText({ text, links: [
+        { start: 4, end: 22, url: 'https://www.a.example/long/path/to/page' },
+        { start: 23, end: 35, url: 'https://t.co/abc' },
     ] });
     assert.match(body, /class="community-note-link"[^>]*>a\.example\/long\/path\/to\/page<\/a>/);
     assert.match(body, /href="https:\/\/t\.co\/abc"[^>]*>b\.example\/x\u2026<\/a>/);
 
     // Once unfurled, the server adds the t.co link's destination.
-    const resolved = app.formatCommunityNoteText({ text: 'b.example/x\u2026', entities: [
-        { fromIndex: 0, toIndex: 12, ref: { urlType: 'ExternalUrl', url: 'https://t.co/abc', expanded_url: 'https://b.example/x/full' } },
+    const resolved = app.formatCommunityNoteText({ text: 'b.example/x\u2026', links: [
+        { start: 0, end: 12, url: 'https://t.co/abc', expanded_url: 'https://b.example/x/full' },
     ] });
     assert.match(resolved, /href="https:\/\/b\.example\/x\/full"[^>]*>b\.example\/x\/full<\/a>/);
 });
@@ -626,12 +514,7 @@ test('proposed community notes are labelled as X labels them', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const raw = { rest_id: '7', birdwatch_pivot: {
-        visualStyle: 'Tentative',
-        note_history: true,
-        subtitle: { text: 'Proposed body', entities: [] },
-        footer: { text: 'Not shown on X \u2022 Needs ratings', entities: [] },
-    } };
+    const raw = { tweet_id: '7', note: { text: 'Proposed body', links: [], proposed: true, history: true } };
     for (const note of [app.renderCommunityNote(raw), app.renderCommunityNote(raw, false, true), app.renderCommunityNote(raw, true)]) {
         assert.match(note, /community-note-proposed/);
         assert.match(note, /<span>Proposed Community Note<\/span>/);
@@ -639,7 +522,7 @@ test('proposed community notes are labelled as X labels them', () => {
         assert.doesNotMatch(note, /Needs ratings|accent-color\)" class="w-\[18px\]/);
         assert.doesNotMatch(note, /Readers added context|community-note-history/);
     }
-    const published = app.renderCommunityNote({ birdwatch_pivot: { subtitle: { text: 'x', entities: [] } } });
+    const published = app.renderCommunityNote({ tweet_id: '7', note: { text: 'x', links: [], proposed: false, history: false } });
     assert.doesNotMatch(published, /community-note-proposed|community-note-status/);
 });
 
@@ -647,34 +530,25 @@ test('community notes use the short heading everywhere and omit footers', () => 
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const raw = { birdwatch_pivot: {
-        title: 'Full <b>title</b>',
-        shorttitle: 'Short title',
-        subtitle: { text: 'Note body\nsecond line', entities: [] },
-        footer: { text: 'Footer information', entities: [] },
-    } };
+    // The model carries only the note's text and links, never X's titles or footer.
+    const raw = { tweet_id: '1', note: { text: 'Note body\nsecond line', links: [], proposed: false, history: false } };
     const feed = app.renderCommunityNote(raw);
     const quote = app.renderCommunityNote(raw, true);
     const detail = app.renderCommunityNote(raw, false, true);
     const quoteWithMedia = app.renderCommunityNote(raw, true, false, true);
     for (const note of [feed, quote, detail]) {
         assert.match(note, /<span>Readers added context<\/span>/);
-        assert.doesNotMatch(note, /Full|Short title/);
     }
-    assert.doesNotMatch(feed, /Footer information/);
     assert.match(quote, /community-note-quote/);
     assert.match(quote, /community-note-quote-spaced/);
     assert.match(quoteWithMedia, /community-note-quote-media/);
     assert.ok(detail.includes('Note body\nsecond line'));
-    assert.doesNotMatch(detail, /Footer information|community-note-footer/);
-    assert.doesNotMatch(quote, /Footer information/);
-
-    const missingText = app.renderCommunityNote({ birdwatch_pivot: { shorttitle: 'No note text' } }, false, true);
-    assert.equal(missingText, '');
+    assert.doesNotMatch(detail, /community-note-footer/);
+    assert.equal(app.renderCommunityNote({ tweet_id: '1', note: null }, false, true), '');
 
     const html = pageHtml();
     for (const prefix of ['threadData.main', 'panelThreadData.main']) {
-        const detailCall = `renderCommunityNote(${prefix}.raw_json, false, true)`;
+        const detailCall = `renderCommunityNote(${prefix}, false, true)`;
         const detailIndex = html.indexOf(detailCall);
         const timestampIndex = html.indexOf('class="tweet-timestamp', detailIndex);
         assert.ok(detailIndex >= 0 && timestampIndex > detailIndex, `${prefix} detail note precedes timestamp`);
@@ -703,12 +577,17 @@ test('tweet bylines size dates from the visible label and truncate handles when 
     assert.ok(card.querySelector('.roll-wrapper').classList.contains('tweet-byline-detail'));
 });
 
-test('abbreviated raw tweet JSON renders exactly like the stored document', () => {
-    const fixture = JSON.parse(fs.readFileSync(
-        path.join(ROOT, 'tests', 'fixtures', 'web_raw_tweets.json'),
-        'utf8',
-    ));
-    const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
+test('post models render the markup recorded from the annotated posts', () => {
+    // The fixture's markup came from the renderer that read each annotated post and its
+    // raw X payload directly; the post model must reproduce it exactly.
+    const NOW = Date.parse('2026-12-08T12:00:00Z');
+    class FixedDate extends Date {
+        constructor(...args) { super(...(args.length ? args : [NOW])); }
+        static now() { return NOW; }
+    }
+    const context = browserContext();
+    context.Date = FixedDate;
+    const { app } = feedListApp(context);
     const event = () => ({
         currentTarget: {
             classList: { contains: () => true },
@@ -722,47 +601,28 @@ test('abbreviated raw tweet JSON renders exactly like the stored document', () =
         app.closeProfileCard();
         return card;
     };
-    const render = source => {
-        const tweetObj = JSON.parse(JSON.stringify(source));
-        const retweet = app.getRetweet(tweetObj);
-        const tweet = retweet ? app.formatRetweetToTweet(tweetObj, retweet) : tweetObj;
-        const quote = app.getQuoteTweet(tweet);
-        const copy = () => JSON.parse(JSON.stringify(tweet));
-        return JSON.stringify([
-            Boolean(retweet), app.getTweetId(tweet), app.formatText(tweet), app.formatText(tweet, true),
-            app.renderMediaGrid(tweet.media), app.renderCard(tweet), app.getReplyTo(tweet),
-            app.renderCommunityNote(tweet.raw_json), app.renderActionBar(copy()),
-            app.renderActionBar(copy(), true), app.getInitial(tweet), app.formatDate(tweet.created_at),
-            app.isTextPlaceholderTweet(tweet), profile(tweet, false),
-            quote && [
-                app.isTombstone(quote), app.renderQuotePlaceholder(quote), app.getQuoteAuthor(quote),
-                app.getTweetId(quote), app.formatDate(quote?.legacy?.created_at || quote?.created_at),
-                app.getReplyTo({ raw_json: quote }), app.formatText(quote),
-                app.renderCard({ raw_json: quote }), app.renderCommunityNote(quote, true),
-                profile(quote, true),
-            ],
-        ]);
-    };
+    const copy = value => JSON.parse(JSON.stringify(value));
 
-    assert.equal(fixture.full.length, fixture.slim.length);
-    fixture.full.forEach((tweet, index) => {
-        assert.ok(JSON.stringify(fixture.slim[index]).length < JSON.stringify(tweet).length);
-        assert.equal(render(fixture.slim[index]), render(tweet), `tweet ${index}`);
+    assert.equal(WEB_FIXTURE.model.length, WEB_FIXTURE.markup.length);
+    WEB_FIXTURE.model.forEach((source, index) => {
+        const expected = WEB_FIXTURE.markup[index];
+        assert.ok(JSON.stringify(source).length < JSON.stringify(WEB_FIXTURE.full[index]).length);
+        assert.equal(app.renderFeedCard(copy(source)), expected.card, `tweet ${index}`);
+        app.expandedTweets[source.tweet_id] = true;
+        assert.equal(app.renderFeedCard(copy(source)), expected.expanded, `expanded tweet ${index}`);
+        delete app.expandedTweets[source.tweet_id];
+        const tweet = copy(source);
+        const retweet = app.getRetweet(tweet);
+        const shown = retweet ? app.formatRetweetToTweet(tweet, retweet) : tweet;
+        // Objects from the page's context have its prototypes; compare them as data.
+        assert.deepEqual(copy(profile(shown)), expected.profile, `profile ${index}`);
     });
 });
 
 test('feed cards render each fixture tweet shape as plain markup', () => {
     const { app } = feedListApp();
     const render = tweet => parseFakeHTML(app.renderFeedCard(JSON.parse(JSON.stringify(tweet))))[0];
-    WEB_FIXTURE.slim.forEach((tweet, index) => {
-        // Abbreviated list JSON renders exactly like the stored document.
-        assert.equal(
-            app.renderFeedCard(JSON.parse(JSON.stringify(tweet))),
-            app.renderFeedCard(JSON.parse(JSON.stringify(WEB_FIXTURE.full[index]))),
-            `tweet ${index}`,
-        );
-    });
-    const [quoted, rawQuoted, retweet, rawRetweet, legacy, tombstoneQuote] = WEB_FIXTURE.slim.map(render);
+    const [quoted, rawQuoted, retweet, rawRetweet, legacy, tombstoneQuote] = WEB_FIXTURE.model.map(render);
 
     for (const card of [quoted, rawQuoted, retweet, rawRetweet, legacy, tombstoneQuote]) {
         assert.ok(card.classList.contains('feed-card'));
@@ -804,7 +664,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     }
     assert.equal(quoted.textContent.includes('Reposted'), false);
 
-    // Legacy v1 tweets resolve their quote and reply target from the raw shape.
+    // A v1.1 payload's quote and reply target reach the model too.
     assert.equal(legacy.querySelector('[data-action="reply-profile"]').dataset.username, 'frank');
     assert.equal(legacy.querySelector('[data-action="quote"]').dataset.threadId, '401');
 
@@ -818,7 +678,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     // notice box, with no actions; the overflow menu stays for History and Hide.
     const unavailable = {
         tweet_id: '900', text: 'stale', author: { id: '77', username: 'alice', display_name: 'Alice' },
-        created_at: '2024-05-01T12:00:00Z', raw_json: null, media: [],
+        created_at: '2024-05-01T12:00:00Z', media: [],
         availability: { placeholder: true, reason: 'deleted_by_author', message: 'Gone.' },
     };
     const placeholder = render(unavailable);
@@ -835,7 +695,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     // A repost of one keeps the reposter's line above the box.
     const repost = render({
         tweet_id: '901', text: '', author: { id: '78', username: 'bob', display_name: 'Bob' },
-        raw_json: {}, media: [], retweeted_tweet: unavailable,
+        media: [], retweeted_tweet: unavailable,
     });
     assert.match(repost.querySelector('.tweet-repost-context').textContent, /^Bob Reposted$/);
     assert.equal(repost.querySelector('.post-placeholder').textContent, 'Gone.');
@@ -854,11 +714,12 @@ test('feed cards escape hostile names, handles, reply targets, dates, sync label
         text: 'Hello',
         author: { id: '"><img>', username: hostile, display_name: hostile },
         collection: { synced_at: '2026-01-01T00:00:00Z' },
-        raw_json: { legacy: { in_reply_to_screen_name: hostile, full_text: 'Hello' } },
+        reply_to: [hostile],
+        in_reply_to: { tweet_id: null, username: hostile },
         quoted_tweet: {
             tweet_id: '2"><b>', text: 'Quoted',
             author: { id: '3', username: hostile, display_name: hostile },
-            raw_json: { legacy: { in_reply_to_screen_name: hostile } },
+            reply_to: [hostile],
         },
         retweeted_tweet: null,
     };
@@ -912,7 +773,9 @@ test('desktop list and post layouts follow X web: strips, page dashes, quotes, S
     // Large link cards hide their text beside an image at every width.
     assert.match(css, /^\.link-card-large:has\(\.link-card-image\) > \.link-card-text \{\s*display: none;/m);
 
-    const long = app.formatText({tweet_id: 'long-show-more', text: 'word '.repeat(80)});
+    const long = app.formatText({
+        tweet_id: 'long-show-more', text: 'word '.repeat(80).trim(), text_preview: 'word '.repeat(56).trim(), long_text: true,
+    });
     assert.doesNotMatch(long, /\.\.\.|…/);
     assert.match(long, /word <button type="button" class="expand-tweet" data-id="long-show-more">Show more<\/button>$/);
 });
@@ -922,18 +785,15 @@ test('collapsed web notes use the captured preview and leave links in the prose'
     const app = loadScripts(context, appScripts(), 'tweetApp')();
     const url = 'https://t.co/story';
     const preview = `An archived preview 🙂 See ${url} for the original.`;
+    // The model of a long post whose card link ended its text (see test_post_model.py).
     const tweet = {
         tweet_id: '123',
-        text: `${preview}\n\nThe saved continuation.\n\n${url}`,
-        raw_json: {
-            note_tweet: {is_expandable: true},
-            card: {url},
-            legacy: {
-                full_text: `${preview} ${url}`,
-                display_text_range: [0, preview.length],
-                entities: {urls: [{url, expanded_url: 'https://example.com/story', display_url: 'example.com/story'}]},
-            },
-        },
+        text: `${preview}\n\nThe saved continuation.`,
+        text_preview: preview,
+        expandable: true,
+        long_text: false,
+        has_attachment: true,
+        links: [{url, href: 'https://example.com/story', label: 'example.com/story'}],
     };
     const collapsed = app.formatText(tweet);
     assert.match(collapsed, /<\/a> for the original\. <button/);
@@ -943,7 +803,7 @@ test('collapsed web notes use the captured preview and leave links in the prose'
     assert.equal((detail.match(/<a /g) || []).length, 1);
     assert.doesNotMatch(detail, /Show more/);
 
-    const sparse = app.formatText({tweet_id: '456', text: 'x'.repeat(279) + '🙂 and more'});
+    const sparse = app.formatText({tweet_id: '456', text: 'x'.repeat(279) + '🙂 and more', text_preview: 'x'.repeat(279), long_text: true});
     assert.match(sparse, /^x{279} <button/);
 });
 
@@ -953,8 +813,9 @@ test('phone previews allow more lines for short posts without attachments', () =
     app.isPhoneLayout = () => true;
     const plain = {tweet_id: '123', text: 'Short post'};
     assert.match(app.formatText(plain, false, false, true), /data-lines="15"/);
-    assert.match(app.formatText({...plain, media: [{}]}, false, false, true), /data-lines="9"/);
-    assert.match(app.formatText({...plain, text: 'long '.repeat(80)}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, has_attachment: true}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, expandable: true}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, text: 'long '.repeat(80).trim(), long_text: true}, false, false, true), /data-lines="9"/);
 });
 
 run();

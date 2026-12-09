@@ -41,24 +41,19 @@ function profileCardMethods() {
             const rect = anchor.getBoundingClientRect();
 
             let name, username, id;
-            let raw;
             if (isQt) {
-                raw = tweet.raw_json || tweet;
                 const authorInfo = this.getQuoteAuthor(tweet);
                 name = authorInfo.name;
                 username = authorInfo.screen_name;
                 id = authorInfo.id;
             } else {
-                raw = tweet.raw_json || {};
                 name = tweet.author?.display_name || 'Unknown';
                 username = tweet.author?.username || 'unknown';
                 id = tweet.author?.id || 'unknown';
             }
-            
-            const core = raw.core || {};
-            const userResult = core.user_results?.result || {};
-            const legacy = userResult.legacy || raw.user || {};
-            
+            // The profile fields the post's capture held.
+            const profile = tweet.author || {};
+
             this.profileCard = {
                 x: rect.left,
                 y: rect.bottom + 8,
@@ -68,10 +63,10 @@ function profileCardMethods() {
                 username,
                 id,
                 initial: avatarInitial(name).toUpperCase(),
-                description: legacy.description || '',
-                followersCount: legacy.followers_count || 0,
-                followingCount: legacy.friends_count || 0,
-                syncDate: tweet.synced_at || (tweet.collection ? tweet.collection.synced_at : null) || raw.synced_at || null,
+                description: profile.description || '',
+                followersCount: profile.followers_count || 0,
+                followingCount: profile.following_count || 0,
+                syncDate: tweet.synced_at || (tweet.collection ? tweet.collection.synced_at : null),
                 snapshots: [],
                 snapshotIndex: 0,
             };

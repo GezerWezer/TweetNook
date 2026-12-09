@@ -43,7 +43,7 @@ function threadReplyMethods() {
                 part(this.renderCard(tweet), ' data-action="stop"'),
                 part(this.renderMediaGrid(tweet.media, 'feed', tweet), ' data-action="media"'),
                 rawHTML(this.renderQuoteCard(tweet, { highlightSearch: false })),
-                part(this.renderCommunityNote(tweet.raw_json), ' data-action="stop"'),
+                part(this.renderCommunityNote(tweet), ' data-action="stop"'),
                 part(this.renderActionBar(tweet)),
                 html`</div></div>`,
             ]}`);

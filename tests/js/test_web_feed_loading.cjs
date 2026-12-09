@@ -699,7 +699,7 @@ test('rebuilt feed cards restore expanded photo galleries independently', () => 
     app.mediaGallery = 'grid';
     app.tweets = [
         { tweet_id: '1', text: 'Photos', media: photos },
-        { tweet_id: '2', text: 'Quote', quoted_tweet: { tweet_id: '20', text: 'Quoted photos' }, qt_media: photos },
+        { tweet_id: '2', text: 'Quote', quoted_tweet: { tweet_id: '20', text: 'Quoted photos', media: photos } },
         { tweet_id: '3', text: 'Collapsed', media: photos },
     ];
     app.renderFeedList(app.tweets);
@@ -765,7 +765,7 @@ test('feed clicks are delegated by data-action like the per-card handlers', () =
     const profiles = [];
     app.openThread = id => opened.push(id);
     app.openProfileCard = (event, tweet, isQt, useClickedAnchor) => profiles.push({ anchor: event.currentTarget, tweet, useClickedAnchor });
-    app.tweets = WEB_FIXTURE.slim.map(tweet => JSON.parse(JSON.stringify(tweet)));
+    app.tweets = WEB_FIXTURE.model.map(tweet => JSON.parse(JSON.stringify(tweet)));
     app.tweets.splice(1, 2);  // one copy of each shape; list ids must be unique
     app.renderFeedList(app.tweets);
     const [quoted, retweet, legacy, tombstoneQuote] = list.children;

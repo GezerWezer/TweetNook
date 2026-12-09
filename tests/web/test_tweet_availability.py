@@ -1,21 +1,15 @@
 from __future__ import annotations
 
-import copy
 import json
-from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.web.availability import (
-    annotate_web_tweets,
-    availability_for_tweet,
-    slim_raw_tweet,
-    slim_web_tweets,
-)
+from tweetnook.web.availability import annotate_web_tweets, availability_for_tweet
 from tweetnook.web.deps import get_store
+from tweetnook.web.post_model import post_model
 from tweetnook.web.routes.tweets import router as tweets_router
 
 PROTECTED_PLACEHOLDER = (
@@ -369,97 +363,22 @@ def test_quotes_attach_their_own_quote_one_level_deeper(tmp_path) -> None:
 
     middle = embedded["quoted_tweet"]
     assert middle["quoted_tweet"]["tweet_id"] == "deepest"
-    assert middle["qt_media"] == middle["quoted_tweet"]["media"]
     assert "quoted_tweet" not in middle["quoted_tweet"]
     stored = by_id["quoted_tweet"]["quoted_tweet"]
     assert (stored["text"], stored["author"]["username"]) == ("stored nested text", "carol")
-    assert by_id["quoted_tweet"]["qt_media"][0]["download"]["local_path"] == "media/nested.jpg"
-    assert by_id["quoted_tweet"]["qt_media"][0]["aspect_ratio"] == [3, 4]
+    assert stored["media"][0]["download"]["local_path"] == "media/nested.jpg"
+    assert stored["media"][0]["aspect_ratio"] == [3, 4]
     retweet_quote = retweet["retweeted_tweet"]["quoted_tweet"]
     assert retweet_quote["quoted_tweet"]["tweet_id"] == "deepest-3"
 
-    slim_web_tweets([embedded])
-    assert "edit_control" not in middle["quoted_tweet"]["raw_json"]
+    # The model carries the quote's own quote, without its X payload.
+    nested_model = post_model(embedded)["quoted_tweet"]["quoted_tweet"]
+    assert nested_model["tweet_id"] == "deepest"
+    assert "raw_json" not in nested_model
     store.close()
 
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "web_raw_tweets.json"
-
-
-def test_abbreviated_fixture_matches_the_current_raw_json_pruning() -> None:
-    fixture = json.loads(FIXTURE.read_text())
-    tweets = copy.deepcopy(fixture["full"])
-
-    slim_web_tweets(tweets)
-
-    # The JS asset suite renders both sides of this fixture and requires identical output.
-    assert tweets == fixture["slim"]
-
-
-def test_slim_raw_tweet_drops_unrendered_fields_and_keeps_shape() -> None:
-    raw = {
-        "__typename": "Tweet",
-        "rest_id": "1",
-        "edit_control": {"edit_tweet_ids": ["1"]},
-        "views": {"count": "5", "state": "EnabledWithCount"},
-        "core": {
-            "user_results": {"result": {"rest_id": "9", "avatar": {}, "legacy": {"name": "A"}}}
-        },
-        "legacy": {
-            "full_text": "@alice",
-            "display_text_range": [0, 6],
-            "lang": "en",
-            "entities": {
-                "hashtags": [{"text": "x"}],
-                "urls": [{"url": "u", "indices": [0, 1]}],
-                "user_mentions": [{"screen_name": "alice", "indices": [0, 6], "id": 9}],
-            },
-            "retweeted_status_result": {"result": {"rest_id": "2", "source": "web"}},
-        },
-        "quoted_status_result": {"result": {"rest_id": "3", "is_translatable": False}},
-    }
-
-    assert slim_raw_tweet(raw) == {
-        "__typename": "Tweet",
-        "rest_id": "1",
-        "views": {"count": "5"},
-        "core": {"user_results": {"result": {"rest_id": "9", "legacy": {"name": "A"}}}},
-        "legacy": {
-            "full_text": "@alice",
-            "display_text_range": [0, 6],
-            "entities": {
-                "urls": [{"url": "u"}],
-                "user_mentions": [{"screen_name": "alice", "indices": [0, 6]}],
-            },
-            "retweeted_status_result": {"result": {"rest_id": "2"}},
-        },
-        "quoted_status_result": {"result": {"rest_id": "3"}},
-    }
-    assert slim_raw_tweet(None) is None and slim_raw_tweet("text") == "text"
-
-
-def test_slim_raw_tweet_keeps_note_tweet_links_for_the_full_text() -> None:
-    legacy_url = {"url": "https://t.co/a", "expanded_url": "https://a.example", "indices": [0, 1]}
-    note_url = {"url": "https://t.co/b", "expanded_url": "https://b.example", "display_url": "b"}
-    raw = {
-        "rest_id": "1",
-        "legacy": {"full_text": "short", "entities": {"urls": [legacy_url]}},
-        "note_tweet": {
-            "is_expandable": True,
-            "note_tweet_results": {
-                "result": {"text": "long", "entity_set": {"urls": [dict(legacy_url), note_url]}}
-            },
-        },
-    }
-
-    assert slim_raw_tweet(raw)["legacy"]["entities"]["urls"] == [
-        {"url": "https://t.co/a", "expanded_url": "https://a.example"},
-        note_url,
-    ]
-    assert slim_raw_tweet(raw)["note_tweet"] == {"is_expandable": True}
-
-
-def test_lists_abbreviate_raw_json_and_raw_endpoint_returns_stored_documents(tmp_path) -> None:
+def test_lists_send_models_and_raw_endpoint_returns_stored_documents(tmp_path) -> None:
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     member_raw = {"rest_id": "1", "edit_control": {"x": 1}, "legacy": {"full_text": "member"}}
     object_raw = {"rest_id": "2", "edit_control": {"x": 2}, "legacy": {"full_text": "context"}}
@@ -494,7 +413,8 @@ def test_lists_abbreviate_raw_json_and_raw_endpoint_returns_stored_documents(tmp
     finally:
         store.close()
 
-    assert listed[0]["raw_json"] == {"rest_id": "1", "legacy": {"full_text": "member"}}
+    assert listed[0]["text"] == "member"
+    assert "raw_json" not in listed[0]
     assert member.json() == {"tweet_id": "1", "raw_json": member_raw}
     assert context.json() == {"tweet_id": "2", "raw_json": object_raw}
     assert missing.status_code == 404
@@ -575,7 +495,7 @@ def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> No
     assert stranger["collection"] is None
     assert stranger["synced_at"] == "2026-10-01T00:00:00+00:00"
     assert stranger["author"]["username"] == "stranger"
-    assert stranger["raw_json"]["legacy"]["full_text"] == "stranger quote"
+    assert stranger["text"] == "stranger quote"
     assert [item["url"] for item in stranger["media"]] == ["https://pbs.twimg.com/media/m1.jpg"]
     assert stranger["availability"]["state"] == "available"
     assert relation_only["tweet_id"] == "303"
@@ -636,45 +556,6 @@ def test_note_observations_reach_nested_quotes_and_retweet_originals(tmp_path, c
         assert saved["birdwatch_pivot"]["subtitle"]["text"] == "Old note"
     finally:
         store.close()
-
-
-def test_list_cards_drop_unread_media_card_and_article_fields() -> None:
-    download = {"state": "done", "local_path": "media/a.mp4", "sha256": "x", "byte_size": 9}
-    media = {"type": "video", "url": "u", "variants": [{"url": "v"}], "download": download}
-    bindings = [
-        {"key": "title", "value": {"string_value": "Title"}},
-        {"key": "player_url", "value": {"string_value": "https://player"}},
-    ]
-    article = {"title": "A", "content_text": "word " * 200, "content_state": {"blocks": []}}
-    tweet = {
-        "tweet_id": "1",
-        "raw_json": {
-            "card": {
-                "rest_id": "card://1",
-                "legacy": {"name": "summary", "binding_values": bindings},
-            }
-        },
-        "media": [media],
-        "urls": [{"short_url": "https://t.co/x"}],
-        "article": copy.deepcopy(article),
-    }
-    thread_tweet = copy.deepcopy(tweet)
-
-    slim_web_tweets([tweet], list_cards=True)
-    slim_web_tweets([thread_tweet])
-
-    assert tweet["media"] == [
-        {"type": "video", "url": "u", "download": {"local_path": "media/a.mp4"}}
-    ]
-    assert "urls" not in tweet
-    assert tweet["raw_json"]["card"] == {
-        "legacy": {"name": "summary", "binding_values": [bindings[0]]}
-    }
-    assert tweet["article"]["content_text"] == ("word " * 200)[:600]
-    assert tweet["article"]["content_preview"] is True
-    assert "content_state" not in tweet["article"]
-    # The post view keeps the full article body.
-    assert thread_tweet["article"] == article
 
 
 def test_checked_note_with_the_saved_text_keeps_the_saved_links(tmp_path):

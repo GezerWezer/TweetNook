@@ -21,88 +21,52 @@ function tweetNookExpandPhotoGrid(button) {
 
 function tweetMediaMethods() {
     return {
+        // A poll or link preview, as the server parsed it from X's card.
         renderCard(tweet, context = 'preview') {
             if (this.isPlaceholderTweet(tweet)) return '';
             if (this.articleForTweet(tweet)) return this.renderArticle(tweet, context === 'detail');
-            if (!tweet || !tweet.raw_json) return '';
-            const raw = tweet.raw_json.raw_json || tweet.raw_json;
-            const card = raw.card;
+            const card = tweet?.card;
             if (!card) return '';
-            const name = card.name || card.legacy?.name || '';
-            const bindingArray = card.binding_values || card.legacy?.binding_values || [];
-            const binding = {};
-            if (Array.isArray(bindingArray)) {
-                bindingArray.forEach(item => {
-                    binding[item.key] = item.value;
-                });
-            } else {
-                Object.assign(binding, bindingArray);
-            }
             const parts = [];
 
-            if (name.startsWith('poll')) {
-                const choices = [];
-                for (let i = 1; i <= 4; i++) {
-                    const choice = binding[`choice${i}_label`];
-                    const count = binding[`choice${i}_count`];
-                    if (choice && choice.string_value) {
-                        const votes = Number.parseInt(count?.string_value, 10);
-                        choices.push({label: choice.string_value, count: Math.max(0, votes || 0)});
-                    }
-                }
-                if (choices.length > 0) {
-                    const total = choices.reduce((sum, choice) => sum + choice.count, 0);
-                    const maxCount = Math.max(...choices.map(c => c.count));
-                    const isFinal = binding.counts_are_final?.boolean_value === true;
-                    
-                    parts.push(html`<div class="tweet-poll mt-3">`);
-                    choices.forEach(c => {
-                        const pct = total ? Math.round((c.count / total) * 100) : 0;
-                        const isWinner = c.count === maxCount && maxCount > 0;
-                        const weightClass = isWinner ? 'font-bold' : 'font-normal';
-                        const barColor = isWinner ? 'bg-[var(--accent-color)] opacity-[0.4]' : 'bg-[var(--border-color)] opacity-[0.6]';
-                        const label = c.label;
-                        
-                        parts.push(html`<div class="tweet-poll-choice">
+            if (card.type === 'poll') {
+                const choices = card.choices;
+                const total = choices.reduce((sum, choice) => sum + choice.count, 0);
+                const maxCount = Math.max(...choices.map(c => c.count));
+
+                parts.push(html`<div class="tweet-poll mt-3">`);
+                choices.forEach(c => {
+                    const pct = total ? Math.round((c.count / total) * 100) : 0;
+                    const isWinner = c.count === maxCount && maxCount > 0;
+                    const weightClass = isWinner ? 'font-bold' : 'font-normal';
+                    const barColor = isWinner ? 'bg-[var(--accent-color)] opacity-[0.4]' : 'bg-[var(--border-color)] opacity-[0.6]';
+                    const label = c.label;
+
+                    parts.push(html`<div class="tweet-poll-choice">
                                     <div class="tweet-poll-bar ${barColor}" style="width: ${pct}%"></div>
                                     <span class="tweet-poll-label ${weightClass}">
                                         <span dir="auto">${label}</span>
                                         <span>${pct}%</span>
                                     </span>
                                  </div>`);
-                    });
-                    const votes = total === 1 ? 'vote' : 'votes';
-                    parts.push(html`<div class="tweet-poll-total">${total.toLocaleString('en-US')} ${votes}${isFinal ? ' · Final results' : ''}</div></div>`);
-                }
-            } else if (name === 'summary' || name === 'summary_large_image') {
-                const title = binding.title?.string_value || '';
-                const desc = binding.description?.string_value || '';
-                const vanityUrl = binding.vanity_url?.string_value || '';
-                const expandedUrl = httpURL(this.expandShortURL(
-                    raw, binding.card_url?.string_value || card.legacy?.url || card.url
-                ) || binding.vanity_url?.string_value || '#');
-                let image = null;
-                
-                const imageKeys = [
-                    'thumbnail_image_original', 'summary_photo_image_original',
-                    'thumbnail_image_x_large', 'thumbnail_image_large', 'thumbnail_image',
-                    'photo_image_full_size', 'summary_photo_image',
-                ];
-                for (const key of imageKeys) {
-                    const localImage = this.localCardImage(tweet, binding[key]?.image_value?.url);
-                    if (!localImage) continue;
-                    image = localImage;
-                    break;
-                }
-                
-                if (title || desc || image) {
-                    const large = name === 'summary_large_image' && image;
-                    // A large card's title sits over its picture.
-                    const overlay = large && title ? html`<span class="link-card-overlay-title">${title}</span>` : '';
-                    const imageHtml = image ? html`<div class="link-card-image bg-[var(--bg-tertiary)] overflow-hidden">
+                });
+                const votes = total === 1 ? 'vote' : 'votes';
+                parts.push(html`<div class="tweet-poll-total">${total.toLocaleString('en-US')} ${votes}${card.final ? ' · Final results' : ''}</div></div>`);
+            } else {
+                const name = card.type;
+                const title = card.title || '';
+                const desc = card.description || '';
+                const vanityUrl = card.domain || '';
+                const expandedUrl = httpURL(card.url || vanityUrl || '#');
+                // The model links only archived card pictures; anything else draws none.
+                const image = typeof card.image === 'string' && card.image.startsWith('/media/') ? card.image : null;
+                const large = name === 'summary_large_image' && image;
+                // A large card's title sits over its picture.
+                const overlay = large && title ? html`<span class="link-card-overlay-title">${title}</span>` : '';
+                const imageHtml = image ? html`<div class="link-card-image bg-[var(--bg-tertiary)] overflow-hidden">
                                     <img src="${image}" alt="" class="w-full h-full object-cover" loading="lazy" onerror="this.parentElement.hidden=true">
                                  ${overlay}</div>` : '';
-                    parts.push(html`<a href="${expandedUrl}" target="_blank" rel="noopener noreferrer" class="link-card${name === 'summary' ? ' link-card-summary' : ''}${large ? ' link-card-large' : ''} mt-3 block border border-[var(--border-color)] rounded-xl overflow-hidden hover-bg transition cursor-pointer">
+                parts.push(html`<a href="${expandedUrl}" target="_blank" rel="noopener noreferrer" class="link-card${name === 'summary' ? ' link-card-summary' : ''}${large ? ' link-card-large' : ''} mt-3 block border border-[var(--border-color)] rounded-xl overflow-hidden hover-bg transition cursor-pointer">
                                 ${imageHtml}
                                 <div class="link-card-text p-3">
                                     ${vanityUrl ? html`<div class="link-card-domain text-[var(--text-secondary)]">${vanityUrl}</div>` : ''}
@@ -111,26 +75,8 @@ function tweetMediaMethods() {
                                 </div>
                                 ${large && vanityUrl ? html`<div class="link-card-from">From ${vanityUrl}</div>` : ''}
                              </a>`);
-                }
             }
             return String(html`${parts}`);
-        },
-
-        localCardImage(tweet, remoteUrl) {
-            if (!remoteUrl) return null;
-            // Quote renderers wrap a normalized tweet in raw_json.
-            const source = tweet.raw_json?.raw_json ? tweet.raw_json : tweet;
-            const media = [...(source.card_media || []), ...(source.media || [])];
-            for (const item of media) {
-                const download = item.download || {};
-                const path = item.thumbnail_url === remoteUrl && download.thumbnail_local_path
-                    ? download.thumbnail_local_path
-                    : (item.url === remoteUrl || item.media_url === remoteUrl) && download.local_path;
-                if (typeof path === 'string' && path.startsWith('media/') && !path.includes('..') && !path.includes('\\')) {
-                    return '/' + path.split('/').map(encodeURIComponent).join('/');
-                }
-            }
-            return null;
         },
 
         avatarUrl(userId) {
@@ -187,10 +133,10 @@ function tweetMediaMethods() {
         // X's app also does this for a quote with media whose own quote shows as a card.
         isMediaQuotingMedia(tweet) {
             const quote = this.getQuoteTweet(tweet);
-            if (this.articleForTweet(quote) || !tweet?.qt_media?.length) return false;
+            if (this.articleForTweet(quote) || !quote?.media?.length) return false;
             if (tweet?.media?.length) return true;
-            const nested = quote && this.getQuoteTweet(quote);
-            return Boolean(nested && !this.isTombstone(nested) && this.isPhoneLayout());
+            const nested = this.getQuoteTweet(quote);
+            return Boolean(nested && !this.isPlaceholderTweet(nested) && this.isPhoneLayout());
         },
 
         mediaSource(m) {

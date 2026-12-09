@@ -80,7 +80,3 @@ def annotate_web_articles(store: Any, tweets: list[dict[str, Any]]) -> None:
             if not str(item.get("source") or "").startswith("article_")
             and item.get("url") not in urls
         ]
-    for node in nodes:
-        quote = node.get("quoted_tweet")
-        if isinstance(quote, dict):
-            node["qt_media"] = quote.get("media", [])

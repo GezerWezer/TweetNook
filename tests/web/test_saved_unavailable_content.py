@@ -8,7 +8,8 @@ import pytest
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.common import UNCAPTURED_TWEET_IDS_SQL
 from tweetnook.storage.search_query import count_posts, search_posts
-from tweetnook.web.availability import UNAVAILABLE_MESSAGES, annotate_web_tweets, slim_web_tweets
+from tweetnook.web.availability import UNAVAILABLE_MESSAGES, annotate_web_tweets
+from tweetnook.web.post_model import post_model
 
 
 def _save(store, tweet_id, *, text="Saved body", reason=None, media=False, article=False):
@@ -88,7 +89,7 @@ def test_saved_text_and_media_survive_every_unavailable_reason(tmp_path, reason)
         _save(store, "saved", reason=reason, media=True)
         tweet = store.fetch_tweets_by_ids(["saved"], include_objects=True)[0]
         annotate_web_tweets(store, [tweet])
-        slim_web_tweets([tweet])
+        tweet = post_model(tweet)
         assert tweet["availability"]["state"] == "unavailable"
         assert tweet["availability"]["reason"] == reason
         assert tweet["availability"]["placeholder"] is False
@@ -110,7 +111,7 @@ def test_saved_content_without_post_text_survives_in_main_and_attached_posts(
             else store.fetch_tweets_by_ids(["saved"], include_objects=True)[0]
         )
         annotate_web_tweets(store, [tweet])
-        slim_web_tweets([tweet])
+        tweet = post_model(tweet)
         saved = (
             tweet[{"quote_of": "quoted_tweet", "retweet_of": "retweeted_tweet"}[relation]]
             if relation

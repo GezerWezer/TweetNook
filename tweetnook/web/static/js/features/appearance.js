@@ -228,8 +228,7 @@ function appearanceMethods() {
         useCarouselForTweet(tweet) {
             if (this.mediaGallery !== 'date') return this.mediaGallery === 'carousel';
             const source = this.getRetweet(tweet) || tweet;
-            const raw = source?.raw_json || source;
-            const created = raw?.legacy?.created_at || raw?.created_at || source?.created_at;
+            const created = source?.created_at;
             // Unknown dates keep the grid; collection and archive dates never
             // tell us when the author composed the attachment layout.
             return typeof created === 'string' && Date.parse(created) >= MEDIA_CAROUSEL_INTRODUCED_AT;

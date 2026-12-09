@@ -16,9 +16,8 @@ const article = {title: 'A <saved> article', summary_text: 'An excerpt', content
 const tweet = {tweet_id: '123', article};
 let cases = 0;
 function test(name, run) {run(); cases++; console.log('ok - ' + name);}
-test('article discovery handles normalized tweets and quote wrappers', () => {
+test('article discovery reads the post model and skips placeholders', () => {
     assert.equal(ui.data(tweet), article);
-    assert.equal(ui.data({raw_json: tweet}), article);
     assert.equal(ui.data({article, availability: {placeholder: true}}), null);
     assert.equal(ui.data({text: 'ordinary long tweet'}), null);
 });
@@ -127,8 +126,8 @@ test('the application renders article feeds, quotes, and full detail through the
     assert.equal(component.formatText(tweet), '');
     assert.match(component.renderCard(tweet), /article-preview/);
     assert.match(component.renderCard(tweet, 'detail'), /Second paragraph/);
-    assert.equal(component.isMediaQuotingMedia({media: [media], qt_media: [media], quoted_tweet: tweet}), false);
-    assert.match(component.renderArticle({raw_json: tweet}), /article-preview/);
+    assert.equal(component.isMediaQuotingMedia({media: [media], quoted_tweet: {...tweet, media: [media]}}), false);
+    assert.match(component.renderArticle(tweet), /article-preview/);
 });
 test('the real electronics article renders all compressed images and native dividers', () => {
     const fixture = JSON.parse(fs.readFileSync(path.join(root, 'demo/data.json'), 'utf8'));

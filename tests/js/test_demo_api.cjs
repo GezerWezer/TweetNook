@@ -159,7 +159,7 @@ async function main() {
     assert.deepEqual(savedReplies.body.tweets.map(tweet => tweet.tweet_id).sort(),
         ['2097587669198934196', '2107978256003510696', '2108662185232679271']);
     assert.ok(!publicFixture.tweets.some(tweet => tweet.tweet_id === '2097889944408588708'));
-    assert.ok(savedReplies.body.tweets.every(tweet => tweet.raw_json.legacy.in_reply_to_status_id_str));
+    assert.ok(savedReplies.body.tweets.every(tweet => tweet.in_reply_to?.tweet_id));
     const yourPosts = await request(publicStore, 'https://example.test/api/tweets?collection=tweets&limit=100');
     assert.equal(yourPosts.body.total, 1);
     assert.equal(yourPosts.body.tweets[0].author.display_name, 'You');
@@ -176,7 +176,7 @@ async function main() {
     assert.equal(qrThread.body.main.author.username, 'CornDogs27USPS');
     assert.equal(qrThread.body.main.text, 'Don’t trust QR codes. They’re hiding something.');
     assert.equal(qrThread.body.main.media.length, 0);
-    assert.equal(qrThread.body.main.raw_json.birdwatch_pivot.subtitle.text, 'this is true');
+    assert.equal(qrThread.body.main.note.text, 'this is true');
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2095945046193234399'));
     const neuroscienceThread = await request(publicStore, 'https://example.test/api/tweets/2097653960811094318');
     assert.equal(neuroscienceThread.body.main.author.username, 'jbohnslav');
@@ -189,7 +189,7 @@ async function main() {
     const flyBrain = await request(publicStore, 'https://example.test/api/tweets/2097527368919470162');
     assert.ok(flyBrain.body.children.length > 0, 'embedded quoted posts have their own expanded replies');
     assert.equal(flyBrain.body.main.collections.length, 0);
-    assert.ok(flyBrain.body.children.every(reply => reply.raw_json.legacy.in_reply_to_status_id_str === '2097527368919470162'));
+    assert.ok(flyBrain.body.children.every(reply => reply.in_reply_to?.tweet_id === '2097527368919470162'));
 
     const practicalShotThread = await request(publicStore, 'https://example.test/api/tweets/2074192621291856126');
     assert.equal(practicalShotThread.body.main.author.username, 'YourAvgBellman');
@@ -226,7 +226,7 @@ async function main() {
     assert.equal(realThread.body.main.author.username, 'aleksliving');
     assert.equal(realThread.body.main.media.length, 3);
     assert.equal(realThread.body.children.length, 23);
-    assert.equal(realThread.body.main.raw_json.core.user_results.result.legacy.description, 'whimsy maxxing');
+    assert.equal(realThread.body.main.author.description, 'whimsy maxxing');
     const realProfile = await request(publicStore, 'https://example.test/api/authors/profile?username=aleksliving');
     assert.equal(realProfile.body.snapshots[0].description, 'whimsy maxxing');
     assert.notEqual(realProfile.body.snapshots[0].fetched_at, publicFixture.generated_at);
@@ -255,7 +255,7 @@ async function main() {
     const articleQuote = await request(store, 'https://example.test/api/tweets/202602160003');
     assert.equal(articleQuote.body.main.media[0].type, 'video');
     assert.equal(articleQuote.body.main.quoted_tweet.article.title, article.body.main.article.title);
-    assert.equal(articleQuote.body.main.qt_media.length, 0);
+    assert.equal(articleQuote.body.main.quoted_tweet.media.length, 0);
     const nestedArticle = await request(store, 'https://example.test/api/tweets/202602160007');
     assert.equal(nestedArticle.body.main.quoted_tweet.quoted_tweet.article.status, 'body_present');
     const previewArticle = await request(store, 'https://example.test/api/tweets/202602160005');
@@ -343,8 +343,8 @@ async function main() {
     const nestedQuote = allTweets.body.tweets.find(tweet => tweet.tweet_id === '202602130101').quoted_tweet;
     assert.equal(nestedQuote.tweet_id, '202602050027');
     assert.equal(nestedQuote.quoted_tweet.tweet_id, '202602100013');
-    assert.deepEqual(nestedQuote.qt_media.map(media => media.type), ['animated_gif']);
-    assert.equal(nestedQuote.quoted_tweet.quoted_tweet, undefined);
+    assert.deepEqual(nestedQuote.quoted_tweet.media.map(media => media.type), ['animated_gif']);
+    assert.equal(nestedQuote.quoted_tweet.quoted_tweet, null);
     assert.deepEqual(await resultIds(store, 'is:thread'), []);
     assert.deepEqual(
         await resultIds(store, 'min_faves:100'),
@@ -393,15 +393,20 @@ async function main() {
     );
 
     const notedTweet = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}`);
-    assert.deepEqual(notedTweet.body.main.raw_json.birdwatch_pivot, {
-        subtitle: {
-            text: 'community notes work too!',
-            entities: [],
-        },
+    assert.deepEqual(notedTweet.body.main.note, {
+        text: 'community notes work too!',
+        links: [],
+        proposed: false,
+        history: false,
     });
+    // Copy raw data reads the payload the demo would have saved, note included.
+    const notedRaw = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}/raw`);
+    assert.equal(notedRaw.body.raw_json.birdwatch_pivot.subtitle.text, 'community notes work too!');
+    assert.equal(notedRaw.body.raw_json.rest_id, ids.quotedStandalone);
+    assert.equal((await store.handle('https://example.test/api/tweets/1/raw')).status, 404);
 
     const videoNote = await request(store, `https://example.test/api/tweets/${ids.video}`);
-    assert.equal(videoNote.body.main.raw_json.birdwatch_pivot, undefined);
+    assert.equal(videoNote.body.main.note, null);
 
     const rootTweets = fixture.tweets.filter(tweet => tweet.reply_to_id === null);
     assert.equal(rootTweets.length, 31);

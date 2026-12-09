@@ -3,12 +3,11 @@
  */
 
 // toLocaleDateString with options builds a new ICU formatter on every call, which
-// is most of the cost of a card's dates. Formatters for fixed options are reused.
+// is most of the cost of a card's dates. Each options object below keeps its formatter.
 const dateFormats = new Map();
 function formatDateParts(date, options) {
-    const key = JSON.stringify(options);
-    let format = dateFormats.get(key);
-    if (!format) dateFormats.set(key, format = new Intl.DateTimeFormat('en-US', options));
+    let format = dateFormats.get(options);
+    if (!format) dateFormats.set(options, format = new Intl.DateTimeFormat('en-US', options));
     return format.format(date);
 }
 const SHORT_DAY = { month: 'short', day: 'numeric' };
@@ -116,44 +115,36 @@ function tweetMetaMethods() {
             return this.formatCount(num, true);
         },
 
-        formatCommunityNoteText(content) {
-            let text = content?.text || '';
+        // The server keeps the note's external links in text order.
+        formatCommunityNoteText(note) {
+            const text = note?.text || '';
             if (!text) return '';
-            let entities = content?.entities || [];
-            
-            entities = [...entities].sort((a, b) => a.fromIndex - b.fromIndex);
-            
             const parts = [];
             let lastIndex = 0;
-            
-            for (const ent of entities) {
-                if (ent.ref?.urlType === 'ExternalUrl' && ent.ref?.url) {
-                    // X cuts each link's text short. Show the whole target when it is known:
-                    // the server adds expanded_url once the unfurl job has followed a t.co
-                    // redirect. CSS cuts the text at the line's end.
-                    const target = ent.ref.expanded_url || ent.ref.url;
-                    const href = httpURL(target);
-                    const whole = /^https?:\/\//i.test(target) && !/^https?:\/\/t\.co\//i.test(target);
-                    const linkText = whole
-                        ? href.replace(/^https?:\/\/(www\.)?/i, '')
-                        : text.substring(ent.fromIndex, ent.toIndex);
-                    parts.push(html`${text.substring(lastIndex, ent.fromIndex)}<a href="${href}" target="_blank" rel="noopener noreferrer" class="community-note-link" @click.stop>${linkText}</a>`);
-                    lastIndex = ent.toIndex;
-                }
+            for (const link of note.links || []) {
+                // X cuts each link's text short. Show the whole target when it is known:
+                // the server adds expanded_url once the unfurl job has followed a t.co
+                // redirect. CSS cuts the text at the line's end.
+                const target = link.expanded_url || link.url;
+                const href = httpURL(target);
+                const whole = /^https?:\/\//i.test(target) && !/^https?:\/\/t\.co\//i.test(target);
+                const linkText = whole
+                    ? href.replace(/^https?:\/\/(www\.)?/i, '')
+                    : text.substring(link.start, link.end);
+                parts.push(html`${text.substring(lastIndex, link.start)}<a href="${href}" target="_blank" rel="noopener noreferrer" class="community-note-link" @click.stop>${linkText}</a>`);
+                lastIndex = link.end;
             }
             return String(html`${parts}${text.substring(lastIndex)}`);
         },
 
-        renderCommunityNote(raw_json, isQuote = false, isDetail = false, quoteHasMedia = false) {
-            raw_json = raw_json?.raw_json || raw_json;
-            if (!raw_json || !raw_json.birdwatch_pivot) return '';
-            const bw = raw_json.birdwatch_pivot;
-            if (!bw.subtitle?.text) return '';
-            
-            const textHtml = this.formatCommunityNoteText(bw.subtitle);
+        renderCommunityNote(tweet, isQuote = false, isDetail = false, quoteHasMedia = false) {
+            const note = tweet?.note;
+            if (!note) return '';
+
+            const textHtml = this.formatCommunityNoteText(note);
             // X shows contributors notes still being rated in the same field; other readers
             // never see them, so they are labelled as X labels them.
-            const proposed = bw.visualStyle === 'Tentative';
+            const proposed = note.proposed;
             const containerClass = isQuote
                 ? `community-note community-note-quote${quoteHasMedia ? ' community-note-quote-media' : ' community-note-quote-spaced'}`
                 : isDetail
@@ -161,12 +152,11 @@ function tweetMetaMethods() {
                     : 'community-note community-note-feed';
 
             const iconSvg = html`<svg viewBox="0 0 24 24" fill="${proposed ? 'var(--text-secondary)' : 'var(--accent-color)'}" class="w-[18px] h-[18px]"><path d="M12 12a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6m-6.24 1A8 8 0 0 0 4 18v1H0v-1a5 5 0 0 1 5-5zM19 13a5 5 0 0 1 5 5v1h-4v-1c0-1.9-.66-3.63-1.76-5zM4.25 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6m15.5 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7" /></svg>`;
-            
+
             // Notes with recorded versions get a history button that opens the Community notes
             // dialog (see the capture listener in init).
-            const noteTweetId = String(raw_json.rest_id || raw_json.legacy?.id_str || '');
-            const historyButton = bw.note_history && /^\d+$/.test(noteTweetId) && !this.isDemo
-                ? html`<button type="button" class="nook-icon-button is-xs is-action community-note-history" data-note-history="${noteTweetId}" aria-label="Community note history" title="Community note history"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg></button>`
+            const historyButton = note.history && !this.isDemo
+                ? html`<button type="button" class="nook-icon-button is-xs is-action community-note-history" data-note-history="${tweet.tweet_id}" aria-label="Community note history" title="Community note history"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg></button>`
                 : '';
             return String(html`
             <div class="${containerClass}${proposed ? ' community-note-proposed' : ''}" ${!isQuote ? html`onclick="event.stopPropagation()"` : ''}>
@@ -182,12 +172,12 @@ function tweetMetaMethods() {
 
         renderActionBar(tweet, isMain = false) {
             if (this.isPlaceholderTweet(tweet) || this.isTextPlaceholderTweet(tweet)) return '';
-            const legacy = tweet.raw_json?.legacy || {};
-            const replyCount = legacy.reply_count || 0;
-            const retweetCount = (legacy.retweet_count || 0) + (legacy.quote_count || 0);
-            const likeCount = legacy.favorite_count || 0;
-            const viewCount = tweet.raw_json?.views?.count || 0;
-            const bmkCount = legacy.bookmark_count || 0;
+            const metrics = tweet.metrics || {};
+            const replyCount = metrics.replies || 0;
+            const retweetCount = (metrics.reposts || 0) + (metrics.quotes || 0);
+            const likeCount = metrics.likes || 0;
+            const viewCount = metrics.views || 0;
+            const bmkCount = metrics.bookmarks || 0;
             
             const formatNum = this.formatActionCount.bind(this);
             
