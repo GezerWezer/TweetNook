@@ -30,7 +30,7 @@ async function main() {
     }
     const fixture = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/demo-synthetic.json'), 'utf8'));
     const store = window.TweetNookDemo.createStore(fixture);
-    const response = await store.handle('https://fixture.test/api/tweets?sort=most_likes&limit=100');
+    const response = await store.handle('https://fixture.test/api/v1/tweets?sort=most_likes&limit=100');
     assert.equal(response.status, 200);
     const page = await response.json();
     assert.ok(page.tweets.length > 5);

@@ -96,19 +96,21 @@ def test_most_likes_count_updates_use_trigger_facts(store):
 
 def test_most_likes_api_and_cursor_context(store):
     with _api_client(store) as client:
-        first = client.get("/api/tweets", params={"sort": "most_likes", "limit": 2, "cursor": ""})
+        first = client.get(
+            "/api/v1/tweets", params={"sort": "most_likes", "limit": 2, "cursor": ""}
+        )
         assert first.status_code == 200
         payload = first.json()
         assert [row["tweet_id"] for row in payload["tweets"]] == ["3", "1"]
         assert payload["total"] == 5
         second = client.get(
-            "/api/tweets",
+            "/api/v1/tweets",
             params={"sort": "most_likes", "limit": 2, "cursor": payload["next_cursor"]},
         )
         assert [row["tweet_id"] for row in second.json()["tweets"]] == ["2", "5"]
         assert (
             client.get(
-                "/api/tweets",
+                "/api/v1/tweets",
                 params={"sort": "newest", "limit": 2, "cursor": payload["next_cursor"]},
             ).status_code
             == 400

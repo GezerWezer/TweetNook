@@ -83,7 +83,7 @@ test('tweet overflow supports copying raw data, untagged tweets, and a one-secon
     context.clearTimeout = timer => { clearedTimer = timer; };
     // Copy raw data copies the stored document the server returns.
     context.fetch = async url => {
-        assert.equal(url, '/api/tweets/2/raw');
+        assert.equal(url, '/api/v1/tweets/2/raw');
         return { ok: true, json: async () => ({ raw_json: { rest_id: '2', legacy: { full_text: 'Hello' } } }) };
     };
     const { tweetApp } = loadScripts(
@@ -199,7 +199,7 @@ test('copy raw prefers the stored document prefetched when the menu opens', asyn
     await app.fullRawTweet({ tweet_id: '7' });
     await app.copyRawTweet({ tweet_id: '7' });
 
-    assert.deepEqual(requests, ['/api/tweets/7/raw']);
+    assert.deepEqual(requests, ['/api/v1/tweets/7/raw']);
     assert.equal(JSON.parse(copiedText).full, true);
 
     // Without the stored document there is nothing to copy.
@@ -291,7 +291,7 @@ test('feed cards share one overflow menu placed over the opening button', async 
     assert.deepEqual([app.listMenu.top, app.listMenu.right], [320, 36]);
     assert.equal(button.getAttribute('aria-expanded'), 'true');
     assert.ok(button.classList.contains('opacity-0'));
-    assert.deepEqual(requests, ['/api/tweets/300/raw'], 'menus prefetch the displayed tweet');
+    assert.deepEqual(requests, ['/api/v1/tweets/300/raw'], 'menus prefetch the displayed tweet');
 
     // The menu follows its button when content above it changes height.
     button.rect = { ...button.rect, top: 520 };
@@ -369,7 +369,7 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     dispatchFeed(list, 'click', retweet.querySelector('[data-action="menu"]'));
     assert.equal(app.listMenu.hidden, false);
     await app.setTweetHidden(app.listMenu.key.slice('list:'.length), !app.listMenu.hidden);
-    assert.deepEqual(requests.at(-1), ['PUT', '/api/tweets/301/hidden']);
+    assert.deepEqual(requests.at(-1), ['PUT', '/api/v1/tweets/301/hidden']);
     assert.equal(app.tweetMenuOpen, null);
     assert.deepEqual(app.tweets.map(tweet => tweet.tweet_id), ['100']);
     assert.deepEqual(list.children, [quoted]);
@@ -381,7 +381,7 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     assert.equal(app.tweets[0].hidden, true);
     assert.deepEqual(list.children, [quoted]);
     await app.setTweetHidden('100', false);
-    assert.deepEqual(requests.at(-1), ['DELETE', '/api/tweets/100/hidden']);
+    assert.deepEqual(requests.at(-1), ['DELETE', '/api/v1/tweets/100/hidden']);
     assert.deepEqual(app.tweets, []);
     assert.equal(app.total, 0);
 

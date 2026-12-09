@@ -21,11 +21,11 @@ from tweetnook.storage.search_query import (
 )
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
-from tweetnook.web.deps import require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_store, verify_credentials
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 
-router = APIRouter()
+router = APIRouter(prefix=API_V1)
 
 # Direct replies that only @mention someone else move behind "Show other
 # replies" unless they have at least this many likes.
@@ -119,7 +119,7 @@ def _collection_param(collection: str) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/api/tweets")
+@router.get("/tweets")
 def api_tweets(
     q: str | None = None,
     collection: str = Query("all"),
@@ -173,7 +173,7 @@ def api_tweets(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/api/tweets/count")
+@router.get("/tweets/count")
 def api_tweets_count(
     q: str | None = None,
     collection: str = Query("all"),
@@ -193,7 +193,7 @@ def api_tweets_count(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/api/tweets/{tweet_id}")
+@router.get("/tweets/{tweet_id}/thread")
 def api_tweet_thread(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -363,7 +363,7 @@ def api_tweet_thread(
     )
 
 
-@router.get("/api/tweets/{tweet_id}/quotes")
+@router.get("/tweets/{tweet_id}/quotes")
 def api_tweet_quotes(
     tweet_id: str,
     page: int = Query(1, ge=1),
@@ -391,7 +391,7 @@ def api_tweet_quotes(
     return _json({"tweets": tweets, "total": total, "page": page, "limit": limit})
 
 
-@router.get("/api/tweets/{tweet_id}/raw")
+@router.get("/tweets/{tweet_id}/raw")
 def api_tweet_raw(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -419,7 +419,7 @@ def api_tweet_raw(
     return _json({"tweet_id": tweet_id, "raw_json": raw_json})
 
 
-@router.get("/api/tweets/{tweet_id}/history")
+@router.get("/tweets/{tweet_id}/history")
 def api_tweet_history(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -431,7 +431,7 @@ def api_tweet_history(
     return _json(tweet_history(store, tweet_id))
 
 
-@router.get("/api/tweets/{tweet_id}/notes")
+@router.get("/tweets/{tweet_id}/notes")
 def api_tweet_notes(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -443,7 +443,7 @@ def api_tweet_notes(
     return _json(tweet_note_history(store, tweet_id))
 
 
-@router.put("/api/tweets/{tweet_id}/hidden")
+@router.put("/tweets/{tweet_id}/hidden")
 def api_hide_tweet(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -454,7 +454,7 @@ def api_hide_tweet(
     return {"hidden": True}
 
 
-@router.delete("/api/tweets/{tweet_id}/hidden")
+@router.delete("/tweets/{tweet_id}/hidden")
 def api_unhide_tweet(
     tweet_id: str,
     store=Depends(require_store),  # noqa: B008
@@ -465,7 +465,7 @@ def api_unhide_tweet(
     return {"hidden": False}
 
 
-@router.get("/api/authors/search")
+@router.get("/authors")
 def search_authors_api(
     q: str = Query(""),
     store=Depends(require_store),  # noqa: B008
@@ -476,7 +476,7 @@ def search_authors_api(
     return {"authors": authors}
 
 
-@router.get("/api/authors/profile")
+@router.get("/authors/profile")
 def author_profile_api(
     author_id: str = Query("", description="Author user ID; takes precedence over username."),
     username: str = Query("", description="Handle to resolve through saved tweets."),

@@ -24,12 +24,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     let stopped = false;
     context.fetch = async (url, options = {}) => {
         calls.push([url, options.method || 'GET']);
-        if (url === '/api/jobs/enrich/run') {
+        if (url === '/api/v1/jobs/enrich/run') {
             active = true;
             stopped = false;
             return { ok: true, json: async () => ({ started: true, kind: 'enrich', run_id: 'run' }) };
         }
-        if (url === '/api/activity/stop') {
+        if (url === '/api/v1/activity/stop') {
             active = false;
             stopped = true;
             return { ok: true, json: async () => ({ stopping: true }) };
@@ -80,12 +80,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     assert.equal(app.lastActivity.title, 'tweetnook import enrich');
     assert.equal(app.activitySchedule.relative, 'Not configured');
     await app.startActivity('enrich');
-    assert.ok(calls.some(([url, method]) => url === '/api/jobs/enrich/run' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/v1/jobs/enrich/run' && method === 'POST'));
     assert.equal(app.activityStartPending, false);
     assert.equal(app.activityStartingKind, null);
     assert.equal(app.activity.title, 'tweetnook import enrich');
     await app.stopActivity();
-    assert.ok(calls.some(([url, method]) => url === '/api/activity/stop' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/v1/activity/stop' && method === 'POST'));
     assert.equal(app.activity, null);
     assert.equal(app.activitySegmentState(app.lastActivity.steps[0]), 'cancelled');
 });

@@ -224,10 +224,10 @@ def test_saved_secondary_content_remains_in_default_feed_and_search(
         from tweetnook.web.routes.tweets import router
 
         client = make_web_client(router, store=store)
-        response = client.get("/api/tweets")
+        response = client.get("/api/v1/tweets")
         assert response.status_code == 200
         assert [tweet["tweet_id"] for tweet in response.json()["tweets"]] == ["saved"]
-        detail = client.get("/api/tweets/saved")
+        detail = client.get("/api/v1/tweets/saved/thread")
         assert detail.status_code == 200
         saved = detail.json()["main"]
         assert saved["availability"]["placeholder"] is False

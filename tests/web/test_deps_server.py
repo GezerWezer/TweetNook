@@ -554,7 +554,7 @@ def test_page_and_static_text_are_served_gzipped_with_their_plain_bytes_inside()
         # The static mount serves text assets precompressed, so the middleware skips them.
         ("/static/js/app.js", False),
         ("/media/photo.jpg", False),
-        ("/api/avatar/1", False),
+        ("/api/v1/authors/1/avatar", False),
         ("/static/font.woff2", False),
     ],
 )

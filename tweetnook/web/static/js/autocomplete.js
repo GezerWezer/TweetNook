@@ -241,7 +241,7 @@ function searchAutocomplete() {
                     }];
                 } else if (basePrefix === 'from:' || basePrefix === 'to:') {
                     if (val.length > 0) {
-                        this.fetchSuggestions('/api/authors/search', val, data => {
+                        this.fetchSuggestions('/api/v1/authors', val, data => {
                             const authorsList = data.authors || [];
                             if (!this.knownAuthors) this.knownAuthors = new Set();
                             authorsList.forEach(a => this.knownAuthors.add(a.username.toLowerCase()));
@@ -261,7 +261,7 @@ function searchAutocomplete() {
                         this.showDropdown = false;
                     }
                 } else if (basePrefix === 'tag:') {
-                    this.fetchSuggestions('/api/tags/autocomplete', val, data => {
+                    this.fetchSuggestions('/api/v1/tags', val, data => {
                         const tags = data.tags || [];
                         if (!this.knownTags) this.knownTags = new Set();
                         tags.forEach(t => this.knownTags.add(t.tag.toLowerCase()));
@@ -953,7 +953,7 @@ function searchAutocomplete() {
         validateTagAsync(tag) {
             if (!this.knownTags) this.knownTags = new Set();
             const lower = tag.toLowerCase();
-            this.lookupSuggestions('/api/tags/autocomplete', tag)
+            this.lookupSuggestions('/api/v1/tags', tag)
                 .then(data => {
                     (data.tags || []).forEach(t => this.knownTags.add(t.tag.toLowerCase()));
                     if (this.knownTags.has(lower)) this.refreshEditor();
@@ -964,7 +964,7 @@ function searchAutocomplete() {
         validateAuthorAsync(username) {
             if (!this.knownAuthors) this.knownAuthors = new Set();
             const lower = username.toLowerCase();
-            this.lookupSuggestions('/api/authors/search', username)
+            this.lookupSuggestions('/api/v1/authors', username)
                 .then(data => {
                     (data.authors || []).forEach(a => this.knownAuthors.add(a.username.toLowerCase()));
                     if (this.knownAuthors.has(lower)) this.refreshEditor();

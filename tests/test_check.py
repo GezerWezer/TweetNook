@@ -642,9 +642,9 @@ def test_first_check_compares_with_the_note_saved_with_the_tweet(
     from tests.tweets_api.conftest import _api_client
 
     with _api_client(store) as client:
-        removed = client.get("/api/tweets/1/notes").json()["versions"]
+        removed = client.get("/api/v1/tweets/1/notes").json()["versions"]
         assert [(note["text"], note["current"]) for note in removed] == [("Saved note", False)]
-        listed = client.get("/api/tweets").json()["tweets"]
+        listed = client.get("/api/v1/tweets").json()["tweets"]
         by_id = {tweet["tweet_id"]: tweet for tweet in listed}
         assert by_id["1"]["note"] is None
         assert by_id["2"]["note"]["text"] == "Newer note"
@@ -788,7 +788,7 @@ def test_feed_shows_the_note_the_check_last_saw(config, paths) -> None:
     client = TestClient(app)
 
     def shown_note():
-        feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
+        feed = client.get("/api/v1/tweets", params={"collection": "bookmarks"}).json()
         note = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")["note"]
         return note["text"] if note else None
 
@@ -880,8 +880,8 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     app.dependency_overrides[verify_credentials] = lambda: True
     client = TestClient(app)
 
-    history = client.get("/api/tweets/4/history").json()
-    feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
+    history = client.get("/api/v1/tweets/4/history").json()
+    feed = client.get("/api/v1/tweets", params={"collection": "bookmarks"}).json()
 
     assert history["status"]["state"] == "missing"
     assert history["status"]["message"] == "This tweet is from a suspended account."
@@ -892,7 +892,7 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     # History only says the note changed; its text is in the Community notes dialog.
     assert all(event["detail"] is None for event in history["events"] if event["status"] == "note")
     assert ("Missing from X", "FxTwitter") not in events
-    assert client.get("/api/tweets/abc/history").status_code == 404
+    assert client.get("/api/v1/tweets/abc/history").status_code == 404
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     # Missing, but shown from the archive with a warning rather than as a placeholder.
     assert saved["availability"]["state"] == "unavailable"
@@ -904,17 +904,17 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert saved["note_history"] is False
     assert saved["note"]["history"] is False
     store.record_community_note("4", {"text": "Context v2"}, seen_at="2026-01-02T00:00:00+00:00")
-    feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
+    feed = client.get("/api/v1/tweets", params={"collection": "bookmarks"}).json()
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     assert saved["note_history"] is True
     assert saved["note"]["history"] is True
-    notes = client.get("/api/tweets/4/notes").json()["versions"]
+    notes = client.get("/api/v1/tweets/4/notes").json()["versions"]
     assert [(note["text"], note["current"]) for note in notes] == [
         ("Context v2", True),
         ("Context", False),
     ]
     assert notes[1]["removed_at"] == "2026-01-02T00:00:00+00:00"
-    assert client.get("/api/tweets/1/notes").json()["versions"] == []
+    assert client.get("/api/v1/tweets/1/notes").json()["versions"] == []
     store.close()
 
 

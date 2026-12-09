@@ -83,7 +83,7 @@ function tweetMediaMethods() {
             if (this.isDemo) return window.TweetNookDemo?.avatarUrl(userId) || '';
             const encodedUserId = encodeURIComponent(userId || 'unknown');
             const revision = avatarRevision ? '&r=' + encodeURIComponent(avatarRevision) : '';
-            return '/api/avatar/' + encodedUserId + '?v=' + AVATAR_URL_VERSION + revision;
+            return '/api/v1/authors/' + encodedUserId + '/avatar?v=' + AVATAR_URL_VERSION + revision;
         },
 
         avatarLoaded(image) {

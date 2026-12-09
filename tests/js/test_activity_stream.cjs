@@ -62,7 +62,7 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         const f = fixture();
         f.app.startActivityPolling();
         assert.equal(f.sources.length, 1);
-        assert.equal(f.sources[0].url, '/api/activity/events');
+        assert.equal(f.sources[0].url, '/api/v1/activity/events');
         f.sources[0].emit(running(1));
         const snapshot = f.app.activity;
         assert.equal(f.requests[0].options.signal.aborted, true);

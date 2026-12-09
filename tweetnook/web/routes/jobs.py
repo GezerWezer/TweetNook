@@ -10,12 +10,12 @@ from pydantic import BaseModel, Field
 from tweetnook.config import AppConfig
 from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
-from tweetnook.web.deps import server_state, verify_credentials
+from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.jobs import jobs_payload
 from tweetnook.web.routes.activity import read_active_snapshot
 from tweetnook.web.setup_coordinator import staged_archive_info
 
-router = APIRouter(prefix="/api/jobs", tags=["jobs"])
+router = APIRouter(prefix=f"{API_V1}/jobs", tags=["jobs"])
 
 
 class RunRequest(BaseModel):

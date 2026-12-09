@@ -22,7 +22,7 @@ def test_empty_search_phrase_is_a_controlled_query_error(tmp_path, make_web_clie
             with pytest.raises(SearchQueryError, match="empty"):
                 execute(store, query)
         client = make_web_client(tweets.router, store=store)
-        for endpoint in ("/api/tweets", "/api/tweets/count"):
+        for endpoint in ("/api/v1/tweets", "/api/v1/tweets/count"):
             response = client.get(endpoint, params={"q": query})
             assert response.status_code == 400
             assert "empty" in response.json()["detail"]

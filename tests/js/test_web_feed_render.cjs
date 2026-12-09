@@ -643,7 +643,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     assert.equal(quote.querySelector('.tweet-byline-name').textContent, 'Carol');
     assert.equal(quote.querySelector('.tweet-byline-detail').textContent, '@carol');
     assert.equal(quote.querySelector('.avatar-initial').textContent, 'C');
-    assert.equal(quote.querySelector('img.avatar-image').getAttribute('src'), '/api/avatar/12?v=3');
+    assert.equal(quote.querySelector('img.avatar-image').getAttribute('src'), '/api/v1/authors/12/avatar?v=3');
     assert.equal(quoted.querySelectorAll('.expand-tweet').length, 1);
     assert.equal(quoted.querySelector('.expand-tweet').closest('[data-action="text"]').closest('[data-action="quote"]'), null);
     assert.ok(quoted.querySelector('.hashtag') && quoted.querySelector('.mention'));
@@ -731,7 +731,7 @@ test('feed cards escape hostile names, handles, reply targets, dates, sync label
     assert.equal(card.querySelector('.tweet-byline-name').textContent, hostile);
     assert.equal(card.querySelector('.tweet-byline-detail').textContent, `@${hostile}`);
     assert.equal(card.querySelector('.avatar-initial').textContent, '<');
-    assert.equal(card.querySelector('img.avatar-image').getAttribute('src'), '/api/avatar/%22%3E%3Cimg%3E?v=3');
+    assert.equal(card.querySelector('img.avatar-image').getAttribute('src'), '/api/v1/authors/%22%3E%3Cimg%3E/avatar?v=3');
     assert.equal(card.querySelector('.roll-item').textContent, '<img src=x onerror=alert(1)>"&');
     assert.equal(card.querySelectorAll('.roll-item')[1].textContent, `Synced <b>"&'`);
     const replies = card.querySelectorAll('[data-action="reply-profile"]');

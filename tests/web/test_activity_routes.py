@@ -32,7 +32,7 @@ def test_activity_status_returns_active_pipeline(tmp_path, make_web_client, monk
     )
     client = make_web_client(activity.router)
 
-    response = client.get("/api/activity/status")
+    response = client.get("/api/v1/activity")
 
     assert response.status_code == 200
     assert response.json()["active"] is True
@@ -46,7 +46,7 @@ def test_finished_availability_check_is_the_last_run(tmp_path, make_web_client) 
     client = make_web_client(activity.router)
 
     _write_snapshot(status_file, pid=os.getpid(), running=False, title="tweetnook check")
-    status = client.get("/api/activity/status").json()
+    status = client.get("/api/v1/activity").json()
 
     assert status["active"] is False
     assert status["last_snapshot"]["title"] == "tweetnook check"
@@ -58,7 +58,7 @@ def test_activity_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_w
     client = make_web_client(activity.router)
 
     _write_snapshot(status_file, pid=os.getpid(), running=False)
-    finished = client.get("/api/activity/status").json()
+    finished = client.get("/api/v1/activity").json()
     assert finished["active"] is False
     assert finished["snapshot"] is None
     assert finished["last_snapshot"]["running"] is False
@@ -70,7 +70,7 @@ def test_activity_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_w
     }
 
     _write_snapshot(status_file, pid=2**31 - 1)
-    orphaned = client.get("/api/activity/status").json()
+    orphaned = client.get("/api/v1/activity").json()
     assert orphaned["active"] is False
     assert orphaned["last_snapshot"]["success"] is None
     assert orphaned["last_snapshot"]["running"] is False
@@ -85,7 +85,7 @@ def test_stop_activity_signals_the_running_worker(make_web_client) -> None:
     server_state["job_supervisor"] = Supervisor()
     client = make_web_client(activity.router)
 
-    response = client.post("/api/activity/stop")
+    response = client.post("/api/v1/activity/stop")
 
     assert response.status_code == 202
     assert response.json() == {"stopping": True, "run_id": "run"}
@@ -105,17 +105,17 @@ def test_activity_history_endpoints_return_manual_cli_logs(tmp_path, make_web_cl
         pipeline.final_note("manual sync complete")
     client = make_web_client(activity.router)
 
-    listing = client.get("/api/activity/runs").json()["runs"]
+    listing = client.get("/api/v1/runs").json()["runs"]
     assert len(listing) == 1
     run_id = listing[0]["run_id"]
     assert listing[0]["origin"] == "cli"
-    assert client.get(f"/api/activity/runs/{run_id}").json()["summary"] == "manual sync complete"
-    assert "tweetnook sync: started" in client.get(f"/api/activity/runs/{run_id}/log").text
-    assert client.get("/api/activity/runs/not-a-run/log").status_code == 404
-    full = client.get(f"/api/activity/runs/{run_id}/log", params={"full": 1})
+    assert client.get(f"/api/v1/runs/{run_id}").json()["summary"] == "manual sync complete"
+    assert "tweetnook sync: started" in client.get(f"/api/v1/runs/{run_id}/log").text
+    assert client.get("/api/v1/runs/not-a-run/log").status_code == 404
+    full = client.get(f"/api/v1/runs/{run_id}/log", params={"full": 1})
     assert full.status_code == 200
     assert "tweetnook sync: started" in full.text
-    assert client.get("/api/activity/runs/not-a-run/log", params={"full": 1}).status_code == 404
+    assert client.get("/api/v1/runs/not-a-run/log", params={"full": 1}).status_code == 404
 
 
 def test_schedule_endpoints_persist_validated_settings(tmp_path, make_web_client) -> None:
@@ -141,7 +141,7 @@ def test_schedule_endpoints_persist_validated_settings(tmp_path, make_web_client
 
     manager = Manager()
     server_state.update({"paths": paths, "schedule_manager": manager})
-    client = make_web_client(activity.router)
+    client = make_web_client(activity.internal_router)
 
     response = client.put(
         "/api/activity/schedule",
@@ -197,27 +197,27 @@ def test_activity_run_log_offset_returns_only_new_complete_lines(tmp_path, make_
     ) as pipeline:
         pipeline.final_note("manual sync complete")
     client = make_web_client(activity.router)
-    run_id = client.get("/api/activity/runs").json()["runs"][0]["run_id"]
+    run_id = client.get("/api/v1/runs").json()["runs"][0]["run_id"]
     run_dir = next(path for path in tmp_path.rglob(run_id) if path.is_dir())
     log = run_dir / "console.log"
     log.write_text("first\nsecond\npart", encoding="utf-8")
 
-    first = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": 0})
+    first = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": 0})
     assert first.text == "first\nsecond\n"
     offset = int(first.headers["X-Log-Offset"])
     assert offset == len("first\nsecond\n")
 
     with log.open("a", encoding="utf-8") as handle:
         handle.write("ial line\nthird\n")
-    second = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": offset})
+    second = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": offset})
     assert second.text == "partial line\nthird\n"
     assert int(second.headers["X-Log-Offset"]) == log.stat().st_size
 
     # A replaced, shorter log starts over instead of returning nothing.
     log.write_text("new\n", encoding="utf-8")
-    restarted = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": offset})
+    restarted = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": offset})
     assert restarted.text == "new\n"
-    assert client.get(f"/api/activity/runs/{run_id}/log", params={"offset": -1}).status_code == 422
+    assert client.get(f"/api/v1/runs/{run_id}/log", params={"offset": -1}).status_code == 422
 
 
 def test_reloaded_status_restores_failed_automatic_import_enrichment_pipeline(
@@ -239,12 +239,12 @@ def test_reloaded_status_restores_failed_automatic_import_enrichment_pipeline(
     # The final run, rather than the ephemeral shared status file, is authoritative.
     paths.activity_status_file.unlink()
     client = make_web_client(activity.router)
-    status = client.get("/api/activity/status").json()
+    status = client.get("/api/v1/activity").json()
     assert status["active"] is False
     assert status["last_snapshot"]["title"] == "tweetnook import enrich"
     assert status["last_snapshot"]["success"] is False
     assert status["last_snapshot"]["steps"][0]["state"] == "failed"
-    history = client.get("/api/activity/runs").json()["runs"]
+    history = client.get("/api/v1/runs").json()["runs"]
     assert history[0]["status"] == "failed"
 
 
@@ -272,7 +272,7 @@ def test_newer_orphaned_run_cannot_be_hidden_by_an_older_success(tmp_path, make_
             }
         )
     )
-    status = make_web_client(activity.router).get("/api/activity/status").json()
+    status = make_web_client(activity.router).get("/api/v1/activity").json()
     assert status["active"] is False
     assert status["last_snapshot"]["run_id"] == "later-unrecorded-run"
     assert status["last_snapshot"]["success"] is None
@@ -286,7 +286,7 @@ def test_schedule_save_error_does_not_echo_submitted_values(
             return {}
 
     server_state.update({"paths": paths, "schedule_manager": Manager()})
-    client = make_web_client(activity.router)
+    client = make_web_client(activity.internal_router)
 
     def invalid(*args, **kwargs):
         WebConfig.model_validate({"port": "secret-bearing-input"})

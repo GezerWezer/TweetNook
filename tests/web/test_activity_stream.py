@@ -204,7 +204,7 @@ def test_idle_stream_caches_history_but_reads_schedule_and_snapshot_changes(tmp_
 
 
 def test_stream_requires_auth_before_subscribing(make_web_client):
-    response = make_web_client(activity.router, password="secret").get("/api/activity/events")
+    response = make_web_client(activity.router, password="secret").get("/api/v1/activity/events")
     assert response.status_code == 401
     assert "activity_stream" not in server_state
 
@@ -229,8 +229,8 @@ async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth
         "http_version": "1.1",
         "method": "GET",
         "scheme": "http",
-        "path": "/api/activity/events",
-        "raw_path": b"/api/activity/events",
+        "path": "/api/v1/activity/events",
+        "raw_path": b"/api/v1/activity/events",
         "query_string": b"",
         "root_path": "",
         "headers": headers,
@@ -277,7 +277,7 @@ def test_stopping_the_server_ends_an_open_activity_stream(caplog):
     while not server.started and time.monotonic() < deadline:
         time.sleep(0.01)
 
-    url = f"http://127.0.0.1:{port}/api/activity/events"
+    url = f"http://127.0.0.1:{port}/api/v1/activity/events"
     with httpx.stream("GET", url, timeout=5) as response:
         frames = response.iter_text()
         assert next(frames).startswith("retry: 2000")

@@ -21,6 +21,10 @@ from tweetnook.core.passwords import RecentPasswordCheck, hash_password, passwor
 
 logger = logging.getLogger(__name__)
 
+# The versioned public API. It changes only additively; internal routes (Setup,
+# configuration, automated tagging) stay under /api/ and may change in any release.
+API_V1 = "/api/v1"
+
 server_state: dict[str, Any] = {}
 security = HTTPBasic(auto_error=False)
 _password_check = RecentPasswordCheck()

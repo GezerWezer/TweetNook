@@ -127,7 +127,7 @@ test('autocomplete requests partial tag fragments together and selects the compl
     };
     component.handleInput();
     await new Promise(resolve => setTimeout(resolve, 150));
-    assert.deepEqual(calls, ['/api/tags/autocomplete?q=rem%20d']);
+    assert.deepEqual(calls, ['/api/v1/tags?q=rem%20d']);
     assert.equal(component.options[0].value, 'REM (Deadlock)');
     assert.equal(component.options[0].query, 'rem d');
     component.handleInput = () => {};
@@ -298,7 +298,7 @@ test('autocomplete keeps unfinished quoted values together across spaces', async
     component.handleInput();
     await new Promise(resolve => setTimeout(resolve, 150));
 
-    assert.equal(calls[0], '/api/tags/autocomplete?q=word%201');
+    assert.equal(calls[0], '/api/v1/tags?q=word%201');
     assert.equal(component.options[0].value, 'Word 1');
 
     component.selectOption();
@@ -369,7 +369,7 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     assert.doesNotMatch(input.innerHTML, /&quot;/);
 
     // Unknown tags are looked up once; a tag the archive has turns blue.
-    assert.deepEqual(tagLookups, ['/api/tags/autocomplete?q=no%20such']);
+    assert.deepEqual(tagLookups, ['/api/v1/tags?q=no%20such']);
     component.formatRichText('tag:"known later"');
     await new Promise(resolve => setTimeout(resolve, 0));
     component.formatRichText('tag:"known later"');
@@ -405,7 +405,7 @@ test('autocomplete fetches author and tag suggestions with encoded queries', asy
     const calls = [];
     context.fetch = async url => {
         calls.push(url);
-        if (url.startsWith('/api/authors')) {
+        if (url.startsWith('/api/v1/authors')) {
             return {
                 ok: true,
                 async json() {
@@ -477,9 +477,9 @@ test('autocomplete fetches author and tag suggestions with encoded queries', asy
         component.cursorPos = query.length;
         component.handleInput();
     }
-    assert.deepEqual(calls, ['/api/tags/autocomplete?q=n']);
+    assert.deepEqual(calls, ['/api/v1/tags?q=n']);
     await new Promise(resolve => setTimeout(resolve, 150));
-    assert.deepEqual(calls, ['/api/tags/autocomplete?q=n', '/api/tags/autocomplete?q=nig']);
+    assert.deepEqual(calls, ['/api/v1/tags?q=n', '/api/v1/tags?q=nig']);
     releases[1]();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(component.options[0].value, 'Reply nig');
@@ -493,7 +493,7 @@ test('autocomplete fetches author and tag suggestions with encoded queries', asy
     component.searchQuery = 'tag:nigh';
     component.cursorPos = component.searchQuery.length;
     component.handleInput();
-    assert.deepEqual(calls, ['/api/tags/autocomplete?q=nigh']);
+    assert.deepEqual(calls, ['/api/v1/tags?q=nigh']);
     releases[0]();
     await new Promise(resolve => setTimeout(resolve, 150));
 
@@ -525,7 +525,7 @@ test('autocomplete fetches author and tag suggestions with encoded queries', asy
     component.searchQuery = 'from:alice';
     component.cursorPos = component.searchQuery.length;
     component.handleInput();
-    assert.deepEqual(calls, ['/api/authors/search?q=alice']);
+    assert.deepEqual(calls, ['/api/v1/authors?q=alice']);
     releases[0]();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(component.options[0].value, 'Alice');

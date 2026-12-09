@@ -96,7 +96,7 @@ def builds(store, monkeypatch) -> list[list[str]]:
 
 
 def _page(client: TestClient, query: str = "collection=all&sort=newest") -> dict:
-    response = client.get(f"/api/tweets?{query}")
+    response = client.get(f"/api/v1/tweets?{query}")
     card_cache._WRITER.submit(lambda: None).result()  # Let the stored cards land.
     return response.json()
 

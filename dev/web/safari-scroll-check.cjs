@@ -24,7 +24,7 @@ const tweets = Array.from({length: 12}, (_, i) => ({
 const server = http.createServer((req, res) => {
     const route = new URL(req.url, 'http://localhost').pathname;
     let data;
-    if (route === '/api/tweets') data = {tweets, page: 1, pages: 1, total: tweets.length};
+    if (route === '/api/v1/tweets') data = {tweets, page: 1, pages: 1, total: tweets.length};
     else if (route === '/api/automated-tagging') data = {installed: true, values: defaults.automatedTagging, accounting: {}};
     else if (route === '/api/setup') data = {required: false, completed: true, web: {password_configured: true}, archive: {ready: true}, auth: {values: {}}};
     else if (route === '/api/config') data = {values: {}, explicit: {}};

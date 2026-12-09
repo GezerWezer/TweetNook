@@ -84,7 +84,7 @@ function aboutMethods() {
             if (this.aboutData) return;
             this.aboutError = false;
             try {
-                const response = await fetch('/api/about');
+                const response = await fetch('/api/v1/about');
                 if (!response.ok) throw new Error(String(response.status));
                 this.aboutData = await response.json();
             } catch (_) {
@@ -96,7 +96,7 @@ function aboutMethods() {
         // install without an archive has none, and the counts stay hidden.
         async fetchAboutSummary() {
             try {
-                const response = await fetch('/api/stats/snapshot');
+                const response = await fetch('/api/v1/stats');
                 if (response.ok) this.aboutSummary = (await response.json()).summary || null;
             } catch (_) { /* Counts are optional. */ }
         },
@@ -108,7 +108,7 @@ function aboutMethods() {
             const seed = Math.floor(Math.random() * 2147483648);
             this.aboutCollageEmpty = false;
             try {
-                const response = await fetch(`/api/tweets?collection=all&sort=random&random_seed=${seed}&limit=${ABOUT_TWEETS}`);
+                const response = await fetch(`/api/v1/tweets?collection=all&sort=random&random_seed=${seed}&limit=${ABOUT_TWEETS}`);
                 if (!response.ok) {
                     this.aboutCollageEmpty = true;
                     return;

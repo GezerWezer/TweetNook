@@ -128,18 +128,18 @@ def test_search_count_endpoint_uses_pooled_private_reader_closed_with_the_store(
 
     store.open_reader = reader
     client = _api_client(store)
-    listing = client.get("/api/tweets", params={"q": "gif is:reply"}).json()
+    listing = client.get("/api/v1/tweets", params={"q": "gif is:reply"}).json()
     assert listing["total"] is None
     assert listing["has_more"] is True
     assert listing["highlight_terms"] == ["gif"]
     response = client.get(
-        "/api/tweets/count", params={"q": "gif is:reply", "collection": "bookmarks"}
+        "/api/v1/tweets/count", params={"q": "gif is:reply", "collection": "bookmarks"}
     )
     assert response.status_code == 200
     assert response.json() == {"total": 24}
     assert readers
     assert all(reader is not store and reader._read_only for reader in readers)
-    assert client.get("/api/tweets/count?q=is:invalid").status_code == 400
+    assert client.get("/api/v1/tweets/count?q=is:invalid").status_code == 400
     # Readers stay open between requests and close with the store.
     assert closed == []
     store.close()
@@ -163,13 +163,13 @@ def test_pooled_reader_is_reused_per_thread_and_closed_with_the_store(tmp_path):
 @pytest.mark.parametrize(
     "url",
     [
-        "/api/tweets?page=0",
-        "/api/tweets?limit=0",
-        "/api/tweets?limit=101",
-        "/api/tweets?random_seed=-1",
-        "/api/tweets?random_seed=2147483648",
-        "/api/tweets/1/quotes?page=0",
-        "/api/tweets/1/quotes?limit=101",
+        "/api/v1/tweets?page=0",
+        "/api/v1/tweets?limit=0",
+        "/api/v1/tweets?limit=101",
+        "/api/v1/tweets?random_seed=-1",
+        "/api/v1/tweets?random_seed=2147483648",
+        "/api/v1/tweets/1/quotes?page=0",
+        "/api/v1/tweets/1/quotes?limit=101",
     ],
 )
 def test_api_query_validation_rejects_out_of_bounds_pagination(url: str):
@@ -184,7 +184,7 @@ def test_authors_search_endpoint_forwards_query_and_limit():
             assert limit == 10
             return [{"id": "1", "username": "alice", "display_name": "Alice"}]
 
-    response = _api_client(AuthorStore()).get("/api/authors/search?q=ali")
+    response = _api_client(AuthorStore()).get("/api/v1/authors?q=ali")
     assert response.status_code == 200
     assert response.json()["authors"][0]["username"] == "alice"
 
@@ -257,21 +257,21 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
                 "fetched_at": "2026-01-01T00:00:00Z",
             },
         ]
-        response = client.get("/api/authors/profile?author_id=42")
+        response = client.get("/api/v1/authors/profile?author_id=42")
         assert response.status_code == 200
         assert response.json() == {"author_id": "42", "snapshots": expected}
 
-        by_handle = client.get("/api/authors/profile?username=@ALICE")
+        by_handle = client.get("/api/v1/authors/profile?username=@ALICE")
         assert by_handle.json() == {"author_id": "42", "snapshots": expected}
 
-        limited = client.get("/api/authors/profile?author_id=42&limit=1")
+        limited = client.get("/api/v1/authors/profile?author_id=42&limit=1")
         assert limited.json()["snapshots"] == expected[:1]
-        assert client.get("/api/authors/profile?username=nobody").json() == {
+        assert client.get("/api/v1/authors/profile?username=nobody").json() == {
             "author_id": None,
             "snapshots": [],
         }
-        assert client.get("/api/authors/profile").json() == {"author_id": None, "snapshots": []}
-        assert client.get("/api/authors/profile?author_id=42&limit=0").status_code == 422
+        assert client.get("/api/v1/authors/profile").json() == {"author_id": None, "snapshots": []}
+        assert client.get("/api/v1/authors/profile?author_id=42&limit=0").status_code == 422
         assert store.author_profile_snapshots("42' OR 1=1 --") == []
     finally:
         store.close()
@@ -280,11 +280,11 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
 @pytest.mark.parametrize(
     "url",
     [
-        "/api/tweets",
-        "/api/tweets/1",
-        "/api/tweets/1/quotes",
-        "/api/authors/search",
-        "/api/authors/profile",
+        "/api/v1/tweets",
+        "/api/v1/tweets/1/thread",
+        "/api/v1/tweets/1/quotes",
+        "/api/v1/authors",
+        "/api/v1/authors/profile",
     ],
 )
 def test_tweet_routes_require_authentication(url: str):
@@ -324,21 +324,24 @@ def test_api_hide_and_unhide_tweet_controls_list_membership_and_flag(tmp_path):
     )
     client = _api_client(store)
 
-    assert client.put("/api/tweets/2/hidden").json() == {"hidden": True}
-    listed = client.get("/api/tweets").json()
-    hidden = client.get("/api/tweets", params={"q": "is:hidden"}).json()
+    assert client.put("/api/v1/tweets/2/hidden").json() == {"hidden": True}
+    listed = client.get("/api/v1/tweets").json()
+    hidden = client.get("/api/v1/tweets", params={"q": "is:hidden"}).json()
     assert [(tweet["tweet_id"], tweet["hidden"]) for tweet in listed["tweets"]] == [("1", False)]
     assert listed["total"] == 1
     assert [(tweet["tweet_id"], tweet["hidden"]) for tweet in hidden["tweets"]] == [("2", True)]
-    assert client.get("/api/tweets/2").json()["main"]["hidden"] is True
+    assert client.get("/api/v1/tweets/2/thread").json()["main"]["hidden"] is True
 
-    assert client.delete("/api/tweets/2/hidden").json() == {"hidden": False}
-    assert [tweet["tweet_id"] for tweet in client.get("/api/tweets").json()["tweets"]] == ["2", "1"]
-    assert client.get("/api/tweets/2").json()["main"]["hidden"] is False
+    assert client.delete("/api/v1/tweets/2/hidden").json() == {"hidden": False}
+    assert [tweet["tweet_id"] for tweet in client.get("/api/v1/tweets").json()["tweets"]] == [
+        "2",
+        "1",
+    ]
+    assert client.get("/api/v1/tweets/2/thread").json()["main"]["hidden"] is False
     store.close()
 
 
-@pytest.mark.parametrize("path", ["/api/tweets", "/api/tweets/count"])
+@pytest.mark.parametrize("path", ["/api/v1/tweets", "/api/v1/tweets/count"])
 def test_unknown_collection_is_rejected_like_the_cli(path: str) -> None:
     response = _api_client(ListingStore([])).get(path, params={"collection": "favorites"})
 

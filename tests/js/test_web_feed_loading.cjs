@@ -47,7 +47,7 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     await app.fetchTweets();
     assert.equal(
         calls[0],
-        '/api/tweets?collection=likes&sort=relevance&page=1&q=from%3Aalice%20night%20sky&cursor=',
+        '/api/v1/tweets?collection=likes&sort=relevance&page=1&q=from%3Aalice%20night%20sky&cursor=',
     );
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1']);
     assert.equal(app.totalPages, 3);
@@ -81,7 +81,7 @@ test('text counts arrive independently, survive append, and ignore an older sear
     const context = browserContext();
     const counts = [];
     context.fetch = async (url, options) => {
-        if (url.startsWith('/api/tweets/count?')) {
+        if (url.startsWith('/api/v1/tweets/count?')) {
             return new Promise(resolve => counts.push({url, options, resolve}));
         }
         return {ok: true, status: 200, json: async () => ({
@@ -96,7 +96,7 @@ test('text counts arrive independently, survive append, and ignore an older sear
     assert.equal(app.loading, false);
     assert.equal(app.tweets.length, 1);
     assert.equal(app.total, null);
-    assert.equal(counts[0].url, '/api/tweets/count?collection=likes&q=gif%20is%3Areply');
+    assert.equal(counts[0].url, '/api/v1/tweets/count?collection=likes&q=gif%20is%3Areply');
     counts[0].resolve({ok: true, json: async () => ({total: 42})});
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.resultCountLabel(), '42 Results');
@@ -404,8 +404,8 @@ test('feeds reuse recent first pages and keep the old list while loading', async
     context.requestIdleCallback = callback => { idle = callback; };
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     const page = ids => ({ tweets: ids.map(tweet_id => ({ tweet_id })), page: 1, pages: 1, total: ids.length, has_more: false });
-    const likes = '/api/tweets?collection=likes&sort=liked_latest&page=1&cursor=';
-    const all = '/api/tweets?collection=all&sort=newest&page=1&cursor=';
+    const likes = '/api/v1/tweets?collection=likes&sort=liked_latest&page=1&cursor=';
+    const all = '/api/v1/tweets?collection=all&sort=newest&page=1&cursor=';
 
     // A startup request made alongside setup is reused by the first load.
     app.requestFeedPage(likes, { speculative: true });
@@ -837,13 +837,13 @@ test('committed collection stages refresh an empty feed and its count while medi
     const context = browserContext();
     let committed = false, feeds = 0;
     context.fetch = async url => {
-        if (url === '/api/activity/status') return {ok: true, json: async () => ({
+        if (url === '/api/v1/activity') return {ok: true, json: async () => ({
             active: true, snapshot: {run_id: 'first-sync', steps: [
                 {key: 'sync:bookmarks:head', state: 'complete'},
                 {key: 'media', state: 'active'},
             ]},
         })};
-        assert.match(url, /^\/api\/tweets\?/);
+        assert.match(url, /^\/api\/v1\/tweets\?/);
         feeds++;
         return {ok: true, json: async () => ({
             tweets: committed ? [{tweet_id: 'saved'}] : [], total: committed ? 227 : 0,

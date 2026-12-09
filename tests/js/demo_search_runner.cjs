@@ -18,9 +18,9 @@ async function run({fixture, requests}) {
     const store = demoAPI().createStore(fixture);
     const results = [];
     for (const params of requests) {
-        const response = await store.handle('https://demo.test/api/tweets?' + new URLSearchParams(params));
+        const response = await store.handle('https://demo.test/api/v1/tweets?' + new URLSearchParams(params));
         const body = await response.json();
-        const count = await store.handle('https://demo.test/api/tweets/count?' + new URLSearchParams(params));
+        const count = await store.handle('https://demo.test/api/v1/tweets/count?' + new URLSearchParams(params));
         results.push({status: response.status, body: {...body, tweets: body.tweets?.map(tweet => tweet.tweet_id)},
             count_status: count.status, count: await count.json()});
     }

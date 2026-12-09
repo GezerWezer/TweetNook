@@ -144,7 +144,7 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     let requests = 0;
     let data = {active: true, snapshot: {run_id: 'one', started_at: 90, steps: []}};
     context.fetch = async url => {
-        if (url === '/api/stats/enrichment-incomplete') return {ok: true, json: async () => ({incomplete: 0})};
+        if (url === '/api/v1/stats/enrichment-incomplete') return {ok: true, json: async () => ({incomplete: 0})};
         requests++;
         return {ok: true, json: async () => JSON.parse(JSON.stringify(data))};
     };
@@ -191,7 +191,7 @@ test('incomplete enrichment starts the fixed Web action and refreshes status', a
     const requests = [];
     context.fetch = async (url, options = {}) => {
         requests.push([url, options.method || 'GET']);
-        if (url === '/api/jobs/enrich/run') {
+        if (url === '/api/v1/jobs/enrich/run') {
             return {ok: true, json: async () => ({started: true, kind: 'enrich', run_id: 'run'})};
         }
         throw new Error(`unexpected request: ${url}`);
@@ -205,7 +205,7 @@ test('incomplete enrichment starts the fixed Web action and refreshes status', a
 
     await app.startActivity('enrich');
 
-    assert.deepEqual(requests, [['/api/jobs/enrich/run', 'POST']]);
+    assert.deepEqual(requests, [['/api/v1/jobs/enrich/run', 'POST']]);
     assert.equal(activityRefreshes, 1);
     assert.equal(enrichmentRefreshes, 1);
     const html = pageHtml();
@@ -216,10 +216,10 @@ test('enrichment completion refreshes pending work before showing a reminder', a
     const context = browserContext();
     let finishCount;
     context.fetch = async url => {
-        if (url === '/api/stats/enrichment-incomplete') {
+        if (url === '/api/v1/stats/enrichment-incomplete') {
             return {ok: true, json: () => new Promise(resolve => { finishCount = resolve; })};
         }
-        assert.equal(url, '/api/activity/status');
+        assert.equal(url, '/api/v1/activity');
         return {ok: true, json: async () => ({active: false})};
     };
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
@@ -519,7 +519,7 @@ test('notification badge counts every unread item and actions use Settings desti
     assert.equal(app.noticeCount, 3);
     await app.dismissNotice('a');
     assert.equal(app.noticeCount, 2);
-    assert.deepEqual(requests, [['/api/notices/a/dismiss', 'POST']]);
+    assert.deepEqual(requests, [['/api/v1/notices/a/dismiss', 'POST']]);
     app.openNotice(app.notices[0]);
     assert.equal(app.showSetupModal, true);
     assert.equal(app.showSettingsModal, false);
@@ -554,9 +554,9 @@ test('notices link to their run log and support bulk dismiss and clearing histor
     assert.equal(app.noticeCount, 0);
     await app.clearDismissedNotices();
     assert.deepEqual(app.notices, []);
-    assert.deepEqual(requests.filter(([url]) => url.startsWith('/api/notices')), [
-        ['/api/notices/dismiss-all', 'POST'],
-        ['/api/notices/dismissed', 'DELETE'],
+    assert.deepEqual(requests.filter(([url]) => url.startsWith('/api/v1/notices')), [
+        ['/api/v1/notices/dismiss-all', 'POST'],
+        ['/api/v1/notices/dismissed', 'DELETE'],
     ]);
 
     assert.equal(nookNoticeWhen({}), '');
@@ -601,7 +601,7 @@ test('activity log view follows a running log by byte offset', async () => {
     const page = Object.assign(nookLogsPage(), { nookLogLines: null });
 
     page.nookLogLines = await page.readLog('run/1', 0);
-    assert.equal(requests[0], '/api/activity/runs/run%2F1/log?offset=0');
+    assert.equal(requests[0], '/api/v1/runs/run%2F1/log?offset=0');
     assert.equal(page.logOffset, 52);
     assert.equal(page.nookLogLines.length, 2);
 
@@ -634,7 +634,7 @@ test('Download saves the full log from the server, whatever the view shows', asy
     page.saveText = (text, filename) => saved.push([text, filename]);
 
     await page.download();
-    assert.deepEqual(requests, ['/api/activity/runs/run%2F1/log?full=1']);
+    assert.deepEqual(requests, ['/api/v1/runs/run%2F1/log?full=1']);
     assert.deepEqual(saved, [['line one\nWARNING: every occurrence\n', 'run/1.log']]);
     assert.equal(page.downloadFailed, false);
 
@@ -666,7 +666,7 @@ test('Verbose shows the full log, is remembered, and shows only its last lines',
     page.toggleVerbose();
     await page.liveRequest?.promise;
     await new Promise(resolve => setImmediate(resolve));
-    assert.ok(requests.includes('/api/activity/runs/r1/log?full=1'));
+    assert.ok(requests.includes('/api/v1/runs/r1/log?full=1'));
     assert.equal(page.nookLogLines.length, 2);
     assert.equal(page.countOf('warning'), 1);
     assert.equal(context.localStorage.getItem('tweetnook.logs.verbose'), '1');

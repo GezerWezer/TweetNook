@@ -102,7 +102,7 @@ def test_cached_avatar_is_returned_without_store_or_network(
     )
     client = make_web_client(avatars.router, store=Store())
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert response.content == JPEG
@@ -133,7 +133,7 @@ def test_core_avatar_wins_over_cache_and_is_not_touched(
     )
     client = make_web_client(avatars.router, store=AvatarStore())
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert response.content == _alpha_png()
@@ -161,7 +161,7 @@ def test_cached_avatar_does_not_refresh_mtime_when_limit_is_disabled(
     )
     client = make_web_client(avatars.router, store=AvatarStore())
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert avatar_path.stat().st_mtime == 1_000.0
@@ -193,7 +193,7 @@ def test_avatar_fetches_high_resolution_url_and_caches_response(
     server_state.update({"paths": paths, "config": config})
     client = make_web_client(avatars.router, store=store)
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert response.content == JPEG
@@ -219,7 +219,7 @@ def test_stale_transparent_fallback_does_not_block_download(
     server_state.update({"paths": paths, "config": AppConfig()})
     client = make_web_client(avatars.router, store=store)
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.content == JPEG
     assert (paths.media_dir / "avatars" / "42.jpg").read_bytes() == JPEG
@@ -244,7 +244,7 @@ def test_avatar_skips_avatarless_rows_and_uses_richer_candidate(
     server_state.update({"paths": paths, "config": AppConfig()})
     client = make_web_client(avatars.router, store=store)
 
-    response = client.get("/api/avatar/77")
+    response = client.get("/api/v1/authors/77/avatar")
 
     assert response.content == JPEG
     assert store.author_ids == ["77"]
@@ -275,7 +275,7 @@ def test_avatar_tries_next_candidate_after_fetch_failure(
     server_state.update({"paths": paths, "config": AppConfig()})
     client = make_web_client(avatars.router, store=store)
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.content == JPEG
     assert calls == [
@@ -303,8 +303,8 @@ def test_disabled_avatar_fetch_returns_briefly_cached_transparent_png(
     server_state.update({"paths": paths, "config": config})
     client = make_web_client(avatars.router, store=store)
 
-    first = client.get("/api/avatar/42")
-    second = client.get("/api/avatar/42")
+    first = client.get("/api/v1/authors/42/avatar")
+    second = client.get("/api/v1/authors/42/avatar")
 
     assert first.content == second.content == avatars.TRANSPARENT_PNG
     assert first.headers["content-type"] == "image/png"
@@ -361,7 +361,7 @@ def test_avatar_lookup_uses_author_index_and_preserves_candidate_order(
     statements = []
     store.conn.set_trace_callback(statements.append)
     try:
-        response = client.get("/api/avatar/target")
+        response = client.get("/api/v1/authors/target/avatar")
     finally:
         store.conn.set_trace_callback(None)
     try:
@@ -400,7 +400,7 @@ def test_missing_malformed_or_failed_avatar_uses_transparent_fallback(
 
     for user_id in ("missing", "malformed", "offline"):
         client = make_web_client(avatars.router, store=next(responses))
-        response = client.get(f"/api/avatar/{user_id}")
+        response = client.get(f"/api/v1/authors/{user_id}/avatar")
         assert response.status_code == 200
         assert response.content == avatars.TRANSPARENT_PNG
         assert response.headers["content-type"] == "image/png"
@@ -414,7 +414,7 @@ def test_avatar_passes_user_id_as_a_value(make_web_client, tmp_path: Path) -> No
     server_state.update({"paths": paths, "config": AppConfig()})
     client = make_web_client(avatars.router, store=store)
 
-    response = client.get("/api/avatar/o%27reilly")
+    response = client.get("/api/v1/authors/o%27reilly/avatar")
 
     assert response.status_code == 200
     assert store.author_ids == ["o'reilly"]
@@ -425,7 +425,7 @@ def test_avatar_route_requires_authentication(make_web_client, tmp_path: Path) -
     server_state.update({"paths": paths, "config": AppConfig()})
     client = make_web_client(avatars.router, store=AvatarStore(), password="secret")
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 401
 
@@ -449,7 +449,7 @@ def test_cached_jpg_placeholder_is_invalidated(
 
     monkeypatch.setattr(avatars.httpx, "get", fetch)
     store = AvatarStore(tweet_rows=[{"raw_json": _raw_avatar("https://pbs.twimg.com/new.jpg")}])
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == (JPEG if fetch_enabled else avatars.TRANSPARENT_PNG)
     assert calls == (["https://pbs.twimg.com/new.jpg"] if fetch_enabled else [])
@@ -474,7 +474,7 @@ def test_downloaded_placeholder_does_not_block_next_source(
         "get",
         lambda *_args, **_kwargs: SimpleNamespace(status_code=200, content=next(replies)),
     )
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == JPEG
     assert (paths.media_dir / "avatars" / "42.jpg").read_bytes() == JPEG
@@ -497,7 +497,7 @@ def test_cached_transparent_png_keeps_alpha_and_uses_png_mime(
         "get",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("cache should win")),
     )
-    response = make_web_client(avatars.router, store=AvatarStore()).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=AvatarStore()).get("/api/v1/authors/42/avatar")
 
     assert response.content == png
     assert response.headers["content-type"] == "image/png"
@@ -514,7 +514,7 @@ def test_downloaded_png_uses_png_extension_and_mime(monkeypatch, make_web_client
         "get",
         lambda *_args, **_kwargs: SimpleNamespace(status_code=200, content=png),
     )
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == png
     assert response.headers["content-type"] == "image/png"
@@ -538,7 +538,7 @@ def test_nonimage_cache_and_download_are_rejected(
         "get",
         lambda *_args, **_kwargs: SimpleNamespace(status_code=200, content=bad_content),
     )
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == avatars.TRANSPARENT_PNG
     assert response.headers["cache-control"] == "no-store, max-age=0"
@@ -605,7 +605,7 @@ def test_distinct_source_limit_does_not_hide_older_working_url(
 
     monkeypatch.setattr(avatars.httpx, "get", fetch)
     try:
-        response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+        response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
         assert response.content == JPEG
         assert calls == ["https://pbs.twimg.com/dead.jpg", "https://pbs.twimg.com/working.jpg"]
         assert store.avatar_source_urls("42' OR 1=1 --") == []
@@ -634,7 +634,7 @@ def test_resize_falls_back_to_captured_or_original_url(
         )
 
     monkeypatch.setattr(avatars.httpx, "get", fetch)
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == png
     assert calls == ["https://pbs.twimg.com/alpha_400x400.png?name=_normal", url] + (
@@ -656,7 +656,7 @@ def test_malformed_url_does_not_prevent_another_source(monkeypatch, make_web_cli
         "get",
         lambda *_args, **_kwargs: SimpleNamespace(status_code=200, content=JPEG),
     )
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
     assert response.content == JPEG
 
 
@@ -677,7 +677,7 @@ def test_redirected_source_is_followed(monkeypatch, make_web_client, tmp_path):
             return client.get(url, **kwargs)
 
     monkeypatch.setattr(avatars.httpx, "get", fetch)
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == _alpha_png()
     assert calls == ["https://images.example/start", "https://images.example/image"]
@@ -699,7 +699,7 @@ def test_exhausted_fetch_budget_stops_attempts(monkeypatch, make_web_client, tmp
         raise httpx.ConnectError("offline")
 
     monkeypatch.setattr(avatars.httpx, "get", fetch)
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.content == avatars.TRANSPARENT_PNG
     assert len(calls) == 1
@@ -719,7 +719,7 @@ def test_avatar_work_runs_outside_the_request_thread_pool(
 
     client = make_web_client(avatars.router, store=Store())
 
-    response = client.get("/api/avatar/42")
+    response = client.get("/api/v1/authors/42/avatar")
 
     assert response.headers["cache-control"] == "no-store, max-age=0"
     assert len(threads) == 1 and threads[0].startswith("tweetnook-avatar")
@@ -742,7 +742,7 @@ def test_eviction_after_cache_read_cannot_break_the_response(
         return False
 
     monkeypatch.setattr(avatars, "mark_avatar_accessed", evict)
-    response = make_web_client(avatars.router, store=AvatarStore()).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=AvatarStore()).get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert response.content == JPEG
@@ -776,7 +776,7 @@ def test_publication_failure_serves_download_once_without_caching(
         return replace(temporary, destination)
 
     monkeypatch.setattr(Path, "replace", full_disk)
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
 
     assert response.status_code == 200
     assert response.content == JPEG
@@ -806,7 +806,7 @@ def test_avatar_can_be_served_when_cache_directory_cannot_be_created(
         "get",
         lambda *args, **kwargs: SimpleNamespace(status_code=200, content=JPEG),
     )
-    response = make_web_client(avatars.router, store=store).get("/api/avatar/42")
+    response = make_web_client(avatars.router, store=store).get("/api/v1/authors/42/avatar")
     assert response.status_code == 200
     assert response.content == JPEG
     assert response.headers["cache-control"] == "no-store, max-age=0"
@@ -820,7 +820,7 @@ def test_nul_avatar_id_uses_fallback_without_store_access(make_web_client, tmp_p
         def avatar_source_urls(self, *args, **kwargs):
             pytest.fail("invalid path segment must not trigger lookups")
 
-    response = make_web_client(avatars.router, store=Store()).get("/api/avatar/a%00b")
+    response = make_web_client(avatars.router, store=Store()).get("/api/v1/authors/a%00b/avatar")
     assert response.status_code == 200
     assert response.content == avatars.TRANSPARENT_PNG
 
@@ -859,10 +859,10 @@ def test_versioned_avatar_urls_are_immutable_and_paths_are_remembered(
         opened.append(str(self.relative_to(avatars_dir)))
         return real_open(self, *args, **kwargs)
 
-    first = client.get("/api/avatar/42?v=3")
+    first = client.get("/api/v1/authors/42/avatar?v=3")
     monkeypatch.setattr(Path, "open", tracking_open)
-    second = client.get("/api/avatar/42?v=3")
-    unversioned = client.get("/api/avatar/42")
+    second = client.get("/api/v1/authors/42/avatar?v=3")
+    unversioned = client.get("/api/v1/authors/42/avatar")
 
     assert first.headers["cache-control"] == "private, max-age=2592000, immutable"
     assert second.content == _alpha_png()
@@ -876,7 +876,7 @@ def test_versioned_avatar_urls_are_immutable_and_paths_are_remembered(
     # A core avatar saved later still wins over the remembered on-demand file.
     (avatars_dir / "core").mkdir()
     (avatars_dir / "core" / "42.jpg").write_bytes(JPEG)
-    assert client.get("/api/avatar/42?v=3").content == JPEG
+    assert client.get("/api/v1/authors/42/avatar?v=3").content == JPEG
     # A remembered file that disappears is found again by a full probe.
     (avatars_dir / "core" / "42.jpg").unlink()
-    assert client.get("/api/avatar/42?v=3").content == _alpha_png()
+    assert client.get("/api/v1/authors/42/avatar?v=3").content == _alpha_png()

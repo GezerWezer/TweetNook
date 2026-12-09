@@ -6,11 +6,11 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from tweetnook.storage import ArchiveStore
-from tweetnook.web.deps import require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_store, verify_credentials
 from tweetnook.web.stats_cache import CachedStatsReport, web_stats_cache
 
 router = APIRouter(
-    prefix="/api/stats",
+    prefix=f"{API_V1}/stats",
     tags=["stats"],
     dependencies=[Depends(verify_credentials)],
 )
@@ -111,7 +111,7 @@ def _cached_status_payload(cached: CachedStatsReport) -> dict[str, Any]:
     }
 
 
-@router.get("/snapshot")
+@router.get("")
 def get_cached_stats_snapshot(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> dict[str, Any]:

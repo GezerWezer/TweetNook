@@ -24,7 +24,7 @@ def test_a_gallery_of_more_than_ten_photos_keeps_all_items_in_post_order(
 
         from tweetnook.web.routes.tweets import router
 
-        response = make_web_client(router, store=store).get("/api/tweets/1")
+        response = make_web_client(router, store=store).get("/api/v1/tweets/1/thread")
         assert response.status_code == 200
         assert [item["url"] for item in response.json()["main"]["media"]] == urls
 
@@ -65,7 +65,7 @@ def test_a_reply_under_a_large_gallery_keeps_its_downloaded_media(
 
         from tweetnook.web.routes.tweets import router
 
-        response = make_web_client(router, store=store).get("/api/tweets/2")
+        response = make_web_client(router, store=store).get("/api/v1/tweets/2/thread")
         assert response.status_code == 200
         media = response.json()["main"]["media"]
         assert [item["url"] for item in media] == [f"https://x.test/2/{i}.jpg" for i in range(8)]

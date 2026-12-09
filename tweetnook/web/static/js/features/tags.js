@@ -26,7 +26,7 @@ function tagMethods() {
         async fetchGlobalTags() {
             this.globalTagsLoading = true;
             try {
-                const res = await fetch('/api/tags/stats');
+                const res = await fetch('/api/v1/tags?limit=0');
                 if (res.ok) {
                     const data = await res.json();
                     this.globalTags = data.tags;
@@ -318,7 +318,7 @@ function tagDialog() {
         async fetchTagAutocomplete(query) {
             const request = ++autocompleteRequest;
             try {
-                const res = await fetch(`/api/tags/autocomplete?q=${encodeURIComponent(query.trim())}`);
+                const res = await fetch(`/api/v1/tags?q=${encodeURIComponent(query.trim())}`);
                 if (res.ok && request === autocompleteRequest) {
                     const data = await res.json();
                     this.tagAutocompleteOptions = data.tags;
@@ -349,7 +349,7 @@ function tagDialog() {
             this.tagSearchDropdown = false;
             this.tagError = '';
             try {
-                const res = await fetch(`/api/tags/${tweetId}`, {
+                const res = await fetch(`/api/v1/tweets/${tweetId}/tags`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ tags, description })
@@ -385,7 +385,7 @@ function tagDialog() {
             this.tagSaving = true;
             this.tagConfirmError = '';
             try {
-                const res = await fetch(`/api/tags/${tweetId}`, { method: 'DELETE' });
+                const res = await fetch(`/api/v1/tweets/${tweetId}/tags`, { method: 'DELETE' });
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
                 this.updateTweetTagData(tweetId, null);
                 if (generation !== dialogGeneration) return;

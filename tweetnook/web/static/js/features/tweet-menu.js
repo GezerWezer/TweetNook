@@ -93,7 +93,7 @@ function tweetMenuMethods() {
                 return Promise.resolve(null);
             }
             if (!rawTweetRequests.has(tweetId)) {
-                rawTweetRequests.set(tweetId, globalThis.fetch(`/api/tweets/${tweetId}/raw`)
+                rawTweetRequests.set(tweetId, globalThis.fetch(`/api/v1/tweets/${tweetId}/raw`)
                     .then(response => (response.ok ? response.json() : null))
                     .then(data => data?.raw_json || null)
                     .catch(() => null)
@@ -147,7 +147,7 @@ function tweetMenuMethods() {
             }
             this.historyLoading = true;
             try {
-                const response = await globalThis.fetch(`/api/tweets/${id}/history`);
+                const response = await globalThis.fetch(`/api/v1/tweets/${id}/history`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
                 if (this.historyTweetId === id) this.historyData = data;
@@ -181,7 +181,7 @@ function tweetMenuMethods() {
             }
             this.notesLoading = true;
             try {
-                const response = await globalThis.fetch(`/api/tweets/${id}/notes`);
+                const response = await globalThis.fetch(`/api/v1/tweets/${id}/notes`);
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const data = await response.json();
                 if (this.notesTweetId === id) this.notesData = data;
@@ -305,7 +305,7 @@ function tweetMenuMethods() {
             this.closeTweetMenu();
             if (!tweetId) return;
             try {
-                const res = await fetch(`/api/tweets/${encodeURIComponent(tweetId)}/hidden`, {
+                const res = await fetch(`/api/v1/tweets/${encodeURIComponent(tweetId)}/hidden`, {
                     method: hidden ? 'PUT' : 'DELETE',
                 });
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);

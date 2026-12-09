@@ -120,9 +120,9 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
             assert detail.status_code == 200
             assert detail.content == root.content
             assert "text/html" in detail.headers["content-type"]
-        assert client.get("/api/activity/status").status_code == 200
-        assert client.get("/api/about").status_code == 200
-        assert client.get("/api/tweets").json()["detail"]["code"] == "setup_required"
+        assert client.get("/api/v1/activity").status_code == 200
+        assert client.get("/api/v1/about").status_code == 200
+        assert client.get("/api/v1/tweets").json()["detail"]["code"] == "setup_required"
         assert client.get("/post/not-a-number").json()["detail"]["code"] == "setup_required"
         assert client.post("/api/setup/complete", json={"skip_auth": True}).status_code == 409
         assert client.post("/api/setup/archive/empty").status_code == 200
@@ -138,10 +138,10 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
         assert "HttpOnly" in response.headers["set-cookie"]
         assert server_state["schedule_manager"] is not None
         assert client.get("/api/setup").status_code == 200
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
         client.cookies.clear()
         assert client.get("/api/setup").status_code == 401
-        assert client.get("/api/tweets", auth=("any", "test-secret")).status_code == 200
+        assert client.get("/api/v1/tweets", auth=("any", "test-secret")).status_code == 200
         before = first_run.setup_state_file.read_bytes()
         assert client.get("/api/setup", auth=("any", "test-secret")).json()["completed"]
         assert first_run.setup_state_file.read_bytes() == before
@@ -159,20 +159,20 @@ def test_setup_can_finish_without_a_password_and_later_remove_one(first_run):
         assert response.status_code == 200
         assert response.json() == {"completed": True, "reload": False}
         assert "set-cookie" not in response.headers
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
         assert client.get("/api/setup").json()["web"]["password_configured"] is False
 
         # Rerunning Setup can add a password, then remove it again.
         added = {"password": "test-secret", "confirm_password": "test-secret"}
         assert client.post("/api/setup/complete", json=added).json()["reload"] is False
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
         client.cookies.clear()
-        assert client.get("/api/tweets").status_code == 401
+        assert client.get("/api/v1/tweets").status_code == 401
         removed = client.post(
             "/api/setup/complete", json={"no_password": True}, auth=("any", "test-secret")
         )
         assert removed.json() == {"completed": True, "reload": False}
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
         assert "password_hash" not in first_run.config_file.read_text(encoding="utf-8")
 
 
@@ -191,14 +191,14 @@ def test_setup_password_change_keeps_only_the_current_browser_authenticated(firs
         assert "; Secure" in changed.headers["set-cookie"]
         assert client.cookies[SESSION_COOKIE] != previous_session
         assert client.get("/api/setup").status_code == 200
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
 
         # A failed change must not replace the session or weaken authentication.
         body.update(password="third", confirm_password="mismatch")
         failed = submit(endpoint, json=body)
         assert failed.status_code == 422
         assert "set-cookie" not in failed.headers
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, previous_session)
         assert client.get("/api/setup").status_code == 401
@@ -281,7 +281,7 @@ def test_archive_copied_in_after_first_start_can_finish_setup(first_run):
         assert status["archive"]["initialization_mode"] is None
         response = client.post("/api/setup/complete", json={"skip_auth": True, "no_password": True})
         assert response.status_code == 200
-        assert client.get("/api/tweets").status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
 
 
 def test_attached_archive_warms_at_start_and_after_each_job(first_run, monkeypatch):
@@ -633,14 +633,14 @@ def test_setup_can_finish_while_import_runs_and_scheduler_waits(first_run):
         )
         assert result.status_code == 200
         assert "schedule_manager" not in server_state
-        assert client.get("/api/stats/snapshot", auth=("x", "secret")).status_code == 503
+        assert client.get("/api/v1/stats", auth=("x", "secret")).status_code == 503
         store = open_archive_store(first_run, create=True)
         store.set_import_manifest("test", archive_generation_date=None, status="completed")
         store.close()
         server_state["job_supervisor"].finish()
         assert server_state["store"] is not None
         assert server_state["schedule_manager"] is not None
-        assert client.get("/api/tweets", auth=("x", "secret")).status_code == 200
+        assert client.get("/api/v1/tweets", auth=("x", "secret")).status_code == 200
 
 
 def test_success_exit_without_import_manifest_is_not_ready(coordinator):

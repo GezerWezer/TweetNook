@@ -110,7 +110,7 @@ def test_server_log_route_returns_the_end_or_everything(
     (tmp_path / "logs" / "server.log.1").write_text("older\n", encoding="utf-8")
     log_file.write_text("newer\n", encoding="utf-8")
     server_state["paths"] = SimpleNamespace(server_log_file=log_file)
-    client = make_web_client(activity.router)
+    client = make_web_client(activity.internal_router)
 
     assert client.get("/api/activity/server-log").text == "newer\n"
     assert client.get("/api/activity/server-log?full=1").text == "older\nnewer\n"
@@ -118,6 +118,6 @@ def test_server_log_route_returns_the_end_or_everything(
 
 def test_server_log_route_needs_the_password(tmp_path, make_web_client) -> None:
     server_state["paths"] = SimpleNamespace(server_log_file=tmp_path / "server.log")
-    client = make_web_client(activity.router, password="secret")
+    client = make_web_client(activity.internal_router, password="secret")
 
     assert client.get("/api/activity/server-log").status_code == 401

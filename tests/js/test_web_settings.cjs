@@ -167,7 +167,7 @@ test('tweet app starts with coherent list, panel, modal, and theme state', () =>
     assert.equal(stats.statsGeneratedAt, null);
     assert.equal(stats.statsRefreshing, false);
     assert.ok(Object.keys(app.THEMES).length >= 15);
-    assert.equal(app.avatarUrl('user/42'), '/api/avatar/user%2F42?v=3');
+    assert.equal(app.avatarUrl('user/42'), '/api/v1/authors/user%2F42/avatar?v=3');
 });
 
 test('saving the avatar download setting changes avatar URLs, here and after reloads', async () => {
@@ -175,15 +175,15 @@ test('saving the avatar download setting changes avatar URLs, here and after rel
     context.fetch = async () => ({ ok: true, json: async () => ({ values: {}, explicit: [] }) });
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     await app.submitConfigChanges({ 'web.avatar_cache_limit_mb': 256 });
-    assert.equal(app.avatarUrl('42'), '/api/avatar/42?v=3', 'other settings keep cached avatars');
+    assert.equal(app.avatarUrl('42'), '/api/v1/authors/42/avatar?v=3', 'other settings keep cached avatars');
     await app.submitConfigChanges({ 'web.fetch_avatars': true });
     const revision = context.localStorage.getItem('tweetnook.avatar-revision');
     assert.ok(revision);
-    assert.equal(app.avatarUrl('42'), `/api/avatar/42?v=3&r=${revision}`);
+    assert.equal(app.avatarUrl('42'), `/api/v1/authors/42/avatar?v=3&r=${revision}`);
     const reload = browserContext();
     reload.localStorage.setItem('tweetnook.avatar-revision', revision);
     const reloaded = immediateComponent(loadScripts(reload, appScripts(), 'tweetApp')());
-    assert.equal(reloaded.avatarUrl('42'), `/api/avatar/42?v=3&r=${revision}`);
+    assert.equal(reloaded.avatarUrl('42'), `/api/v1/authors/42/avatar?v=3&r=${revision}`);
 });
 
 test('themes, accents, fonts, sizes, and split panel persist preferences', () => {
@@ -305,7 +305,7 @@ test('tag settings search all pages and preserve merge selection through paging 
     page.keep = 'Tag 204';
     page.fetchGlobalTags = async () => { page.globalTags = [{ tag: 'Tag 204', count: 310 }]; };
     await page.submitMerge();
-    assert.equal(requests[0][0], '/api/tags/merge');
+    assert.equal(requests[0][0], '/api/v1/tags/merge');
     assert.deepEqual(JSON.parse(requests[0][1].body), { primary_tag: 'Tag 204', merge_tags: ['Tag 104'] });
     assert.equal(page.countOf('Tag 204'), 310);
     assert.equal(page.selected.length, 0);
@@ -336,7 +336,7 @@ test('global tag deletion encodes slashes and reserved characters in the submitt
 
     await page.deleteTag();
 
-    assert.deepEqual(requests, [['/api/tags/global/UI%2FUX%20%3F%23%25', 'DELETE']]);
+    assert.deepEqual(requests, [['/api/v1/tags/UI%2FUX%20%3F%23%25', 'DELETE']]);
     assert.deepEqual(Array.from(page.globalTags, tag => tag.tag), ['Keep']);
     assert.equal(page.confirmDelete, null);
     assert.equal(page.busy, false);
@@ -366,7 +366,7 @@ test('config and stats requests update their matching UI state', async () => {
                 };
             }
             if (url === '/api/config/defaults') return { web: { port: 8000 } };
-            if (url === '/api/stats/latest-sync') return { latest_sync: '2026-07-30T00:00:00Z' };
+            if (url === '/api/v1/stats/latest-sync') return { latest_sync: '2026-07-30T00:00:00Z' };
             return {};
         },
     });
@@ -603,7 +603,7 @@ test('settings for later menus are requested after the first feed page', async (
     let answerFeed;
     context.fetch = url => {
         requests.push(url);
-        if (url.startsWith('/api/tweets?')) return new Promise(resolve => { answerFeed = resolve; });
+        if (url.startsWith('/api/v1/tweets?')) return new Promise(resolve => { answerFeed = resolve; });
         return new Promise(() => {});
     };
     const { tweetApp, nookLoadSyncCollections } = loadScripts(
@@ -832,7 +832,7 @@ test('About loads the version once and reports a failed request', async () => {
     await about.fetchAbout();
     assert.equal(about.aboutError, false);
     assert.equal(about.aboutData.version, '1.5.0');
-    assert.deepEqual(requests.filter(url => url === '/api/about'), ['/api/about', '/api/about']);
+    assert.deepEqual(requests.filter(url => url === '/api/v1/about'), ['/api/v1/about', '/api/v1/about']);
 
     // The archive counts load until a snapshot arrives, then stay.
     reply = { ok: true, json: async () => ({ summary: { unique_posts: 3, oldest_post: 'Mar 05, 2009' } }) };
@@ -851,7 +851,7 @@ test('About loads the version once and reports a failed request', async () => {
     about.aboutCollage = '';
     requests.length = 0;
     await about.fetchAboutCollage();
-    assert.match(requests[0], /^\/api\/tweets\?collection=all&sort=random&random_seed=\d+&limit=30$/);
+    assert.match(requests[0], /^\/api\/v1\/tweets\?collection=all&sort=random&random_seed=\d+&limit=30$/);
     assert.equal(about.aboutCollage.split('<div class="nook-about-strip">').length - 1, 1);
     assert.equal(about.aboutCollage.split('<div class="nook-about-column"').length - 1, 1);
     assert.deepEqual([...about.aboutCollage.matchAll(/\[(\w)\]/g)].map(match => match[1]), ['a', 'b', 'c']);
