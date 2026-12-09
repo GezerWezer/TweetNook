@@ -66,19 +66,20 @@ def _finite_values(value: Any, active: set[int]) -> Any:
 def dumps(value: Any) -> bytes:
     """Serialize to compact UTF-8 JSON, as Starlette's JSONResponse renders it.
 
-    Values orjson cannot encode (integers beyond 64 bits, non-string keys) fall
-    back to the standard library. Unlike JSONResponse, NaN and infinities become
-    null instead of failing the response.
+    Values orjson cannot encode (integers beyond 64 bits, non-string keys, lone
+    surrogates) fall back to the standard library. Unlike JSONResponse, NaN and
+    infinities become null instead of failing the response.
     """
     try:
         return orjson.dumps(value)
     except (orjson.JSONEncodeError, TypeError):
         # An unrelated wide integer or key can select this path for a payload
         # whose nonfinite values the fast encoder would otherwise turn into null.
-        text = json.dumps(
-            _finite_values(value, set()),
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        )
-        return text.encode("utf-8")
+        value = _finite_values(value, set())
+        text = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        try:
+            return text.encode("utf-8")
+        except UnicodeEncodeError:
+            # A lone surrogate, such as text cut between the halves of a pair, has no
+            # UTF-8 form. A \u escape carries it, as JavaScript would.
+            return json.dumps(value, allow_nan=False, separators=(",", ":")).encode("ascii")

@@ -93,6 +93,14 @@ def test_dumps_falls_back_for_values_orjson_cannot_encode() -> None:
     assert fastjson.dumps({"score": math.nan}) == b'{"score":null}'
 
 
+def test_dumps_escapes_a_lone_surrogate_instead_of_failing() -> None:
+    # Half of an emoji's surrogate pair has no UTF-8 form; JSON's \u escape carries it.
+    encoded = fastjson.dumps({"text": "\ude00abc", "ok": "é"})
+
+    assert encoded == b'{"text":"\\ude00abc","ok":"\\u00e9"}'
+    assert json.loads(encoded) == {"text": "\ude00abc", "ok": "é"}
+
+
 @pytest.mark.parametrize("extra", [{"big": 2**70}, {1: "integer key"}])
 def test_fallback_keeps_nonfinite_values_null_without_changing_input(extra):
     payload = {"scores": [math.nan, {"positive": math.inf, "negative": -math.inf}], **extra}
