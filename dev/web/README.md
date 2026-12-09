@@ -10,7 +10,9 @@ npm ci
 npm run build
 ```
 
-The pinned package versions are in `package.json` and its lockfile: Alpine and its collapse/intersect plugins are 3.13.3, and Tailwind is 3.4.17. `build.cjs` copies browser bundles and license files into `tweetnook/web/static/vendor/`, then generates `static/css/tailwind.css` from the Tailwind inputs.
+The pinned package versions are in `package.json` and its lockfile: Alpine and its collapse/intersect plugins are 3.13.3, Tailwind is 3.4.17, and Swagger UI, which draws the API reference at `/api/docs`, is 5.36.0. `build.cjs` copies browser bundles and license files into `tweetnook/web/static/vendor/`, then generates `static/css/tailwind.css` from the Tailwind inputs.
+
+Swagger UI depends on `@scarf/scarf`, whose install script reports the installation to Scarf. `package.json` turns it off with `scarfSettings`; keep that setting when changing dependencies.
 
 Review and commit generated assets when their source inputs or dependency versions change. Keep upstream license text intact. Do not edit a minified bundle as the primary source of a behavior change.
 

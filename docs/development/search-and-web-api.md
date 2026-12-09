@@ -70,13 +70,14 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options, run/start/queue controls and activity streams are in `routes/jobs.py` and `routes/activity.py`.
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
+- `routes/api_docs.py` serves the OpenAPI document and the Swagger UI page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
 Most application routes require `verify_credentials`; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
-Routes and request/response models are defined in `web/routes/`. The [documentation checks](testing.md#documentation-checks) compare this index with registered methods and paths, including router prefixes and replay methods.
+Routes are defined in `web/routes/`, and `/media/{path}` in `web/server.py`. `tests/web/test_api_contract.py` compares these tables with the registered methods and paths, including router prefixes and replay methods.
 
 The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and changes only additively. The browser uses the same endpoints as any other client. `/media/{path}` serves the archived files that payloads name by `download.local_path`.
 
@@ -119,11 +120,13 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | DELETE | `/api/v1/notices/dismissed` | `notices.py` |
 | POST | `/api/v1/notices/{notice_id}/dismiss` | `notices.py` |
 | GET | `/api/v1/about` | `about.py` |
+| GET | `/api/v1/openapi.json` | `api_docs.py` |
 
 Internal routes belong to the app's own Setup, Settings and tagging screens. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
+| GET | `/api/docs` | `api_docs.py` |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |
 | GET | `/api/config/schema` | `config.py` |
@@ -156,6 +159,14 @@ Internal routes belong to the app's own Setup, Settings and tagging screens. The
 | GET | `/api/automated-tagging/tweets` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/test` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/models` | `automated_tagging.py` |
+
+## OpenAPI document
+
+The OpenAPI document lists the public API and `/media`; every other router sets `include_in_schema=False`. It's served at `/api/v1/openapi.json`, and Swagger UI shows it at `/api/docs` (`routes/api_docs.py`), both behind the login. FastAPI's own `/docs`, `/redoc` and `/openapi.json` are turned off because they would be served without a login. Swagger UI is vendored from `swagger-ui-dist` by `dev/web/build.cjs`.
+
+Response models in `web/schemas/` only document responses. Handlers return `json_response` (`web/responses.py`), which serializes with orjson, or stored card bytes. FastAPI validates and re-encodes any other return value against `response_model`, which would cost time on every feed page and turn a model mismatch into a 500. The tests check the models instead: `tests/web/test_api_contract.py` validates real responses from a seeded archive and the recorded post models, and fails on a field the models don't list. Models whose keys vary (`OpenModel`, such as a run's snapshot) are exempt from that check.
+
+`docs/openapi-v1.json` is the committed contract. The contract test fails when the generated document differs from it. It names the changes that would break an existing client: a removed path, parameter or field, a changed type, or a newly required parameter or request field. For an additive change, it asks for the file to be regenerated with `uv run python scripts/export_openapi.py`. Explicit `operation_id`s keep generated client method names stable when a handler is renamed.
 
 ## Response details
 

@@ -164,19 +164,22 @@ async def test_stream_matches_polling_for_completion_stop_and_crash(tmp_path):
         }
         status_file.write_text(json.dumps(snapshot))
 
+    def polled():
+        return json.loads(activity.get_activity_status(True).body)
+
     save()
-    assert await _next_status(events) == activity.get_activity_status(True)
+    assert await _next_status(events) == polled()
     save(running=False, stopped=True, success=False)
     stopped = await _next_status(events)
-    assert stopped == activity.get_activity_status(True)
+    assert stopped == polled()
     assert stopped["last_snapshot"]["stopped"] is True
     save(running=False, success=True)
     complete = await _next_status(events)
-    assert complete == activity.get_activity_status(True)
+    assert complete == polled()
     assert complete["last_snapshot"]["success"] is True
     save(pid=2**31 - 1)
     crashed = await _next_status(events)
-    assert crashed == activity.get_activity_status(True)
+    assert crashed == polled()
     assert not crashed["active"]
     assert crashed["last_snapshot"]["success"] is None
     assert "worker ended" in crashed["last_snapshot"]["summary"]

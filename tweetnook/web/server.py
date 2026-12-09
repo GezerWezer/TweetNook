@@ -46,6 +46,8 @@ from tweetnook.web.processes import forget_web_process, record_web_process
 from tweetnook.web.routes.about import router as about_router
 from tweetnook.web.routes.activity import internal_router as activity_internal_router
 from tweetnook.web.routes.activity import router as activity_router
+from tweetnook.web.routes.api_docs import API_DESCRIPTION, DOCS_PATH, OPENAPI_PATH, OPENAPI_TAGS
+from tweetnook.web.routes.api_docs import router as api_docs_router
 from tweetnook.web.routes.automated_tagging import router as automated_tagging_router
 from tweetnook.web.routes.avatars import router as avatars_router
 from tweetnook.web.routes.config import router as config_router
@@ -58,6 +60,7 @@ from tweetnook.web.routes.stats import router as stats_router
 from tweetnook.web.routes.tags import router as tags_router
 from tweetnook.web.routes.tweets import router as tweets_router
 from tweetnook.web.runtime_config import lifecycle_lock as _lifecycle_lock
+from tweetnook.web.schemas.common import errors
 from tweetnook.web.setup_coordinator import SetupCoordinator
 from tweetnook.web.stats_cache import DailyStatsRefresher, web_stats_cache
 from tweetnook.web.warmup import ArchiveWarmer
@@ -275,7 +278,18 @@ async def lifespan(app: FastAPI):
                     await stream.close()
 
 
-app = FastAPI(title="TweetNook Web UI", lifespan=lifespan)
+app = FastAPI(
+    title="TweetNook API",
+    version="1",
+    description=API_DESCRIPTION,
+    openapi_tags=OPENAPI_TAGS,
+    lifespan=lifespan,
+    # FastAPI's own pages would list every internal route without a login; the reference
+    # (routes/api_docs.py) documents the public API and needs the password.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 def _setup_gate_response(path: str) -> JSONResponse | None:
@@ -286,7 +300,7 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/"))
-        or path == "/api/v1/about"
+        or path in {"/api/v1/about", DOCS_PATH, OPENAPI_PATH}
         or path == "/api/setup"
         or path.startswith("/api/setup/")
         or path == "/api/v1/notices"
@@ -335,6 +349,7 @@ app.include_router(notices_router)
 app.include_router(dev_replay_router)
 app.include_router(fonts_router)
 app.include_router(about_router)
+app.include_router(api_docs_router)
 
 app.include_router(automated_tagging_router)
 
@@ -514,12 +529,12 @@ def _serve_web_app(request: Request) -> Response:
     return HTMLResponse(body, headers=headers)
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def read_root(request: Request, _auth: Annotated[bool, Depends(verify_credentials)]):
     return _serve_web_app(request)
 
 
-@app.get("/post/{tweet_id}", response_class=HTMLResponse)
+@app.get("/post/{tweet_id}", response_class=HTMLResponse, include_in_schema=False)
 def read_post(
     request: Request,
     tweet_id: Annotated[str, PathParameter(pattern=r"^\d+$")],
@@ -528,7 +543,7 @@ def read_post(
     return _serve_web_app(request)
 
 
-@app.get("/post/{tweet_id}/quotes", response_class=HTMLResponse)
+@app.get("/post/{tweet_id}/quotes", response_class=HTMLResponse, include_in_schema=False)
 def read_post_quotes(
     request: Request,
     tweet_id: Annotated[str, PathParameter(pattern=r"^\d+$")],
@@ -542,12 +557,28 @@ class MediaFileResponse(FileResponse):
     chunk_size = 1024 * 1024
 
 
-@app.get("/media/{media_path:path}", response_class=FileResponse)
+@app.get(
+    "/media/{media_path:path}",
+    response_class=FileResponse,
+    operation_id="getMedia",
+    summary="Get an archived media file",
+    tags=["Media"],
+    responses={
+        200: {
+            "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "The file. Byte ranges are supported, for video.",
+        },
+        **errors(401, 404),
+    },
+)
 async def read_media(
-    media_path: str,
+    media_path: Annotated[
+        str, PathParameter(description="A media item's `download.local_path` without `media/`.")
+    ],
     _auth: Annotated[bool, Depends(verify_credentials_async)],
 ):
-    """Serve archive media only after auth and never follow paths outside media_dir."""
+    """A file a payload names by `download.local_path`, served at `/` plus that path."""
+    # Never follows a path outside the media directory.
     paths = server_state.get("paths")
     if paths is None:
         raise HTTPException(status_code=404, detail="Media file not found")

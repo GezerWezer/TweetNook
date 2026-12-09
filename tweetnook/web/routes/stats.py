@@ -4,15 +4,25 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import Response
 
 from tweetnook.storage import ArchiveStore
 from tweetnook.web.deps import API_V1, require_store, verify_credentials
+from tweetnook.web.responses import json_response
+from tweetnook.web.schemas.archive import (
+    EnrichmentIncomplete,
+    LatestSync,
+    Stats,
+    StatsStatus,
+)
+from tweetnook.web.schemas.common import errors
 from tweetnook.web.stats_cache import CachedStatsReport, web_stats_cache
 
 router = APIRouter(
     prefix=f"{API_V1}/stats",
-    tags=["stats"],
+    tags=["Archive"],
     dependencies=[Depends(verify_credentials)],
+    responses=errors(401, 503),
 )
 
 
@@ -111,41 +121,67 @@ def _cached_status_payload(cached: CachedStatsReport) -> dict[str, Any]:
     }
 
 
-@router.get("")
+@router.get(
+    "",
+    response_model=Stats,
+    operation_id="getStats",
+    summary="Get the archive report",
+)
 def get_cached_stats_snapshot(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> dict[str, Any]:
-    """Return the daily Web modal snapshot, waiting only for the first collection."""
-    return _cached_snapshot_payload(web_stats_cache.get(store))
+) -> Response:
+    """The report Analytics shows, collected once a day. The first request after the
+    server starts waits for it to be collected."""
+    return json_response(_cached_snapshot_payload(web_stats_cache.get(store)))
 
 
-@router.get("/status")
+@router.get(
+    "/status",
+    response_model=StatsStatus,
+    operation_id="getStatsStatus",
+    summary="Get the report's age",
+)
 def get_cached_stats_status(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> dict[str, Any]:
-    """Return only cache state for inexpensive browser refresh polling."""
-    return _cached_status_payload(web_stats_cache.get(store))
+) -> Response:
+    """When the report was collected and whether a refresh is running; cheap to poll."""
+    return json_response(_cached_status_payload(web_stats_cache.get(store)))
 
 
-@router.post("/refresh")
+@router.post(
+    "/refresh",
+    response_model=StatsStatus,
+    operation_id="refreshStats",
+    summary="Collect the report again",
+)
 def refresh_cached_stats(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> dict[str, Any]:
-    """Start a manual refresh while retaining the currently displayed snapshot."""
-    return _cached_status_payload(web_stats_cache.refresh(store))
+) -> Response:
+    """Start collecting a new report; the current one is served until it is ready."""
+    return json_response(_cached_status_payload(web_stats_cache.refresh(store)))
 
 
-@router.get("/enrichment-incomplete")
+@router.get(
+    "/enrichment-incomplete",
+    response_model=EnrichmentIncomplete,
+    operation_id="getEnrichmentIncomplete",
+    summary="Count posts waiting for enrichment",
+)
 def get_enrichment_incomplete(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> dict[str, int]:
-    """Return the inexpensive status-banner count."""
-    return {"incomplete": store.count_incomplete_initial_enrichment()}
+) -> Response:
+    """Saved posts whose details haven't been fetched yet; cheap to poll."""
+    return json_response({"incomplete": store.count_incomplete_initial_enrichment()})
 
 
-@router.get("/latest-sync")
+@router.get(
+    "/latest-sync",
+    response_model=LatestSync,
+    operation_id="getLatestSync",
+    summary="Get the last sync's date",
+)
 def get_latest_sync(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> dict[str, str | None]:
-    """Return only the inexpensive page-header sync timestamp."""
-    return {"latest_sync": _format_ts(store.latest_sync_at())}
+) -> Response:
+    """The day of the last completed sync; cheap to poll."""
+    return json_response({"latest_sync": _format_ts(store.latest_sync_at())})

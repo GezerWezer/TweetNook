@@ -16,6 +16,13 @@ for (const [pkg, name] of [
 // Alpine's npm archives omit the license; retain the upstream v3.13.3 license.
 fs.copyFileSync(path.join(__dirname, 'alpine.LICENSE.md'), path.join(vendor, 'alpine.LICENSE.md'));
 fs.copyFileSync(path.join(__dirname, 'node_modules/tailwindcss/LICENSE'), path.join(vendor, 'tailwind.LICENSE'));
+// Swagger UI for the API reference page (/api/docs), with its license, notice and the
+// licenses of what its bundle includes.
+const swagger = path.join(vendor, 'swagger-ui');
+fs.mkdirSync(swagger, { recursive: true });
+for (const name of ['swagger-ui-bundle.js', 'swagger-ui-bundle.js.LICENSE.txt', 'swagger-ui.css', 'LICENSE', 'NOTICE']) {
+    fs.copyFileSync(path.join(__dirname, 'node_modules/swagger-ui-dist', name), path.join(swagger, name));
+}
 execFileSync(process.execPath, [
     require.resolve('tailwindcss/lib/cli.js'),
     '-c', path.join(__dirname, 'tailwind.config.cjs'),

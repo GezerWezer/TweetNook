@@ -1,0 +1,6242 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TweetNook API",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": ...}`: a message, or `{\"code\", \"message\"}`. Until Setup is\ncomplete, archive endpoints answer 409 with code `setup_required`; while the archive opens,\n503 with code `archive_not_ready`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "version": "1"
+  },
+  "paths": {
+    "/api/v1/tweets": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "List or search posts",
+        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection and order: a 409 means the like order changed under it, so start over.",
+        "operationId": "listTweets",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything.",
+              "title": "Q"
+            },
+            "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "default": "all",
+              "title": "Collection"
+            },
+            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them.",
+              "default": "default",
+              "title": "Sort"
+            },
+            "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "For page-number paging; cursors are faster.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "For page-number paging; cursors are faster."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "random_seed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keeps `random` order stable across pages.",
+              "title": "Random Seed"
+            },
+            "description": "Keeps `random` order stable across pages."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An empty value starts cursor paging; then pass each page's `next_cursor` with the same other parameters.",
+              "title": "Cursor"
+            },
+            "description": "An empty value starts cursor paging; then pass each page's `next_cursor` with the same other parameters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TweetPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search query, cursor or collection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state; the message says how.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/count": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Count the posts a search matches",
+        "description": "The exact number of posts `/tweets` would list for the same query and collection.",
+        "operationId": "countTweets",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything.",
+              "title": "Q"
+            },
+            "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "default": "all",
+              "title": "Collection"
+            },
+            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TweetCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search query, cursor or collection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get one post",
+        "description": "One post as lists show it, saved or not: a quoted post, a reply or a conversation's\npost has an ID too. An Article is an excerpt here; `/thread` carries all of it.",
+        "operationId": "getTweet",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/thread": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get a post's conversation",
+        "operationId": "getThread",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/quotes": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "List posts quoting a post",
+        "description": "Saved posts that quote it. A quote whose post wasn't captured keeps its place as a\nplaceholder, so pages add up to `total`.",
+        "operationId": "listQuotes",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuotePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/raw": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get X's own JSON for a post",
+        "description": "The captured X document the post model is built from: for a saved post, the copy\nlists show; for any other post, its stored object.",
+        "operationId": "getRawTweet",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawTweet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/history": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get a post's availability history",
+        "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.",
+        "operationId": "getTweetHistory",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TweetHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/notes": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get a post's Community Note versions",
+        "description": "Every recorded version of the post's Community Note, removed ones included.",
+        "operationId": "getTweetNotes",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/hidden": {
+      "put": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Hide a post",
+        "description": "Hide a post from lists and searches; `is:hidden` still finds it.",
+        "operationId": "hideTweet",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Show a hidden post again",
+        "description": "Show a hidden post in lists and searches again.",
+        "operationId": "unhideTweet",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiddenState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/authors": {
+      "get": {
+        "tags": [
+          "Authors"
+        ],
+        "summary": "Search authors",
+        "description": "Up to ten authors of saved posts whose handle or name contains `q`, exact handles\nfirst.",
+        "operationId": "searchAuthors",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Part of a handle or display name.",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Part of a handle or display name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/authors/profile": {
+      "get": {
+        "tags": [
+          "Authors"
+        ],
+        "summary": "Get an author's captured profiles",
+        "description": "Return an author's captured profile snapshots, most recently fetched first.",
+        "operationId": "getAuthorProfile",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Author user ID; takes precedence over username.",
+              "default": "",
+              "title": "Author Id"
+            },
+            "description": "Author user ID; takes precedence over username."
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Handle to resolve through saved tweets.",
+              "default": "",
+              "title": "Username"
+            },
+            "description": "Handle to resolve through saved tweets."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Most snapshots to return.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Most snapshots to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/tags": {
+      "delete": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Remove a post's tags",
+        "description": "Remove the post's tags and description.",
+        "operationId": "deleteTweetTags",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Set a post's tags",
+        "description": "Replace the post's tags, and its description when one is given.",
+        "operationId": "setTweetTags",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedTags"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "List tags",
+        "description": "Tags in use, most-used first, with how many posts carry each.",
+        "operationId": "listTags",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Words every listed tag contains, in any case.",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Words every listed tag contains, in any case."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Most tags to return; 0 returns every tag.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Most tags to return; 0 returns every tag."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/{tag}": {
+      "delete": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "Delete a tag from every post",
+        "operationId": "deleteTag",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The tag, encoded once; it may contain slashes.",
+              "title": "Tag"
+            },
+            "description": "The tag, encoded once; it may contain slashes."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/merge": {
+      "post": {
+        "tags": [
+          "Tags"
+        ],
+        "summary": "Merge tags into one",
+        "operationId": "mergeTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagMergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Success"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Get the archive report",
+        "description": "The report Analytics shows, collected once a day. The first request after the\nserver starts waits for it to be collected.",
+        "operationId": "getStats",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats/status": {
+      "get": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Get the report's age",
+        "description": "When the report was collected and whether a refresh is running; cheap to poll.",
+        "operationId": "getStatsStatus",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats/refresh": {
+      "post": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Collect the report again",
+        "description": "Start collecting a new report; the current one is served until it is ready.",
+        "operationId": "refreshStats",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats/enrichment-incomplete": {
+      "get": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Count posts waiting for enrichment",
+        "description": "Saved posts whose details haven't been fetched yet; cheap to poll.",
+        "operationId": "getEnrichmentIncomplete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrichmentIncomplete"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stats/latest-sync": {
+      "get": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Get the last sync's date",
+        "description": "The day of the last completed sync; cheap to poll.",
+        "operationId": "getLatestSync",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestSync"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/authors/{user_id}/avatar": {
+      "get": {
+        "tags": [
+          "Authors"
+        ],
+        "summary": "Get an author's avatar",
+        "description": "A saved avatar, or one fetched on first request when Settings allows it.",
+        "operationId": "getAuthorAvatar",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The author's X user ID.",
+              "title": "User Id"
+            },
+            "description": "The author's X user ID."
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any value marks the URL as versioned, so it is cached for a month.",
+              "title": "V"
+            },
+            "description": "Any value marks the URL as versioned, so it is cached for a month."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image, or a transparent pixel when there is none.",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get the running job's progress",
+        "description": "The running job, or else the last finished one, and the next scheduled sync.",
+        "operationId": "getActivity",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/activity/events": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Follow job progress",
+        "operationId": "streamActivity",
+        "responses": {
+          "200": {
+            "description": "Server-sent events, each carrying `/activity`'s JSON as it changes.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/activity/stop": {
+      "post": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Stop the running job",
+        "description": "Ask the running job to stop; it saves its progress first.",
+        "operationId": "stopActivity",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state; the message says how.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/runs": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "List job runs",
+        "description": "Retained runs of every job, newest first.",
+        "operationId": "listRuns",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "description": "1 to 200.",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "1 to 200."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get a job run",
+        "description": "The run and its final, or latest, progress snapshot.",
+        "operationId": "getRun",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/log": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get a job run's log",
+        "description": "The run's log. With ``offset``, only complete lines written since that byte offset;\n``X-Log-Offset`` gives the offset to pass next, so a live view can follow a long run.\nWith ``full``, the whole log with every occurrence of repeated issues and the tracebacks\nof handled errors.",
+        "operationId": "getRunLog",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Full"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The log as text.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "X-Log-Offset": {
+                "description": "With `offset`: the offset to ask for next.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "List jobs",
+        "description": "Every job the CLI can run, with its state, options, last run and next run.",
+        "operationId": "listJobs",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{key}/run": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Run a job",
+        "description": "Start a job now, or queue it behind the one that's running.",
+        "operationId": "runJob",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state; the message says how.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{key}/queue": {
+      "delete": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Take a job out of the queue",
+        "description": "Take a waiting job out of the queue; a deferred check skips the due run.",
+        "operationId": "unqueueJob",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unqueued"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state; the message says how.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notices": {
+      "get": {
+        "tags": [
+          "Notices"
+        ],
+        "summary": "List notices",
+        "description": "Problems the server reported, such as a failed job, newest first.",
+        "operationId": "listNotices",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notices/dismiss-all": {
+      "post": {
+        "tags": [
+          "Notices"
+        ],
+        "summary": "Dismiss every notice",
+        "operationId": "dismissAllNotices",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DismissedCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notices/dismissed": {
+      "delete": {
+        "tags": [
+          "Notices"
+        ],
+        "summary": "Delete dismissed notices",
+        "operationId": "clearDismissedNotices",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearedCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/api/v1/notices/{notice_id}/dismiss": {
+      "post": {
+        "tags": [
+          "Notices"
+        ],
+        "summary": "Dismiss a notice",
+        "operationId": "dismissNotice",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "notice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Notice Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dismissed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/about": {
+      "get": {
+        "tags": [
+          "Archive"
+        ],
+        "summary": "Get the server's version",
+        "description": "The installed version, its Python, and when this archive started saving.",
+        "operationId": "getAbout",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ]
+      }
+    },
+    "/media/{media_path}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Get an archived media file",
+        "description": "A file a payload names by `download.local_path`, served at `/` plus that path.",
+        "operationId": "getMedia",
+        "security": [
+          {
+            "HTTPBasic": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "media_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "A media item's `download.local_path` without `media/`.",
+              "title": "Media Path"
+            },
+            "description": "A media item's `download.local_path` without `media/`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file. Byte ranges are supported, for video.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "About": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "TweetNook's version, or `unknown` in a source checkout."
+          },
+          "python": {
+            "type": "string",
+            "title": "Python"
+          },
+          "archiving_since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archiving Since"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "version",
+          "python",
+          "archiving_since"
+        ],
+        "title": "About"
+      },
+      "ActivitySnapshot": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "`web`, `schedule` or `cli`."
+          },
+          "running": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Running"
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Seconds"
+          },
+          "active_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Step"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ActivitySnapshot",
+        "description": "A run's progress, as its worker last reported it."
+      },
+      "ActivityStatus": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "A job is running."
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The running job's progress."
+          },
+          "last_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last finished job's result."
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleStatus"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "active",
+          "snapshot",
+          "last_snapshot",
+          "schedule"
+        ],
+        "title": "ActivityStatus"
+      },
+      "Article": {
+        "properties": {
+          "article_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "summary_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Text"
+          },
+          "content_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Text"
+          },
+          "content_preview": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Preview",
+            "description": "`content_text` is an excerpt."
+          },
+          "content_state": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content State",
+            "description": "X's structured body, in X's own format."
+          },
+          "canonical_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Url"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            },
+            "type": "array",
+            "title": "Media"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Article",
+        "description": "An X Article. Lists carry an excerpt; a conversation's main post carries all of it."
+      },
+      "Author": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "The handle, without @."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The bio, when the post captured it."
+          },
+          "followers_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followers Count",
+            "description": "When the post captured it."
+          },
+          "following_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Following Count",
+            "description": "When the post captured it."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "title": "Author"
+      },
+      "AuthorList": {
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorMatch"
+            },
+            "type": "array",
+            "title": "Authors"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "authors"
+        ],
+        "title": "AuthorList"
+      },
+      "AuthorMatch": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "title": "AuthorMatch"
+      },
+      "AuthorProfile": {
+        "properties": {
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id",
+            "description": "Null when the handle matches no saved post."
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSnapshot"
+            },
+            "type": "array",
+            "title": "Snapshots",
+            "description": "Distinct states, newest capture first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "author_id",
+          "snapshots"
+        ],
+        "title": "AuthorProfile"
+      },
+      "Availability": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable",
+              "incomplete",
+              "not_archived"
+            ],
+            "title": "State"
+          },
+          "placeholder": {
+            "type": "boolean",
+            "title": "Placeholder",
+            "description": "Nothing was captured to show in its place."
+          },
+          "enrichment_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrichment State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it is unavailable, such as `deleted_by_author`."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed",
+            "description": "X confirmed the state."
+          },
+          "retryable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryable"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "state",
+          "placeholder"
+        ],
+        "title": "Availability"
+      },
+      "ClearedCount": {
+        "properties": {
+          "cleared": {
+            "type": "integer",
+            "title": "Cleared"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "cleared"
+        ],
+        "title": "ClearedCount"
+      },
+      "Collection": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "like",
+              "bookmark",
+              "tweet"
+            ],
+            "title": "Type"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "sort_index": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Index"
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At"
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "type",
+          "folder_id",
+          "sort_index",
+          "added_at",
+          "synced_at"
+        ],
+        "title": "Collection",
+        "description": "The membership a list chose for the post."
+      },
+      "Dismissed": {
+        "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "title": "Dismissed"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "dismissed"
+        ],
+        "title": "Dismissed"
+      },
+      "DismissedCount": {
+        "properties": {
+          "dismissed": {
+            "type": "integer",
+            "title": "Dismissed"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "dismissed"
+        ],
+        "title": "DismissedCount"
+      },
+      "EnrichmentIncomplete": {
+        "properties": {
+          "incomplete": {
+            "type": "integer",
+            "title": "Incomplete",
+            "description": "Saved posts still waiting for their first enrichment."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "incomplete"
+        ],
+        "title": "EnrichmentIncomplete"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "A stable identifier, such as `setup_required`."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValidationIssue"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Detail",
+            "description": "A message, a coded error, or the request's validation problems."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HiddenState": {
+        "properties": {
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "title": "HiddenState"
+      },
+      "HistoryEvent": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "event": {
+            "type": "string",
+            "title": "Event"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`available`, `missing`, `protected`, `note` or `info`."
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "at",
+          "event",
+          "source",
+          "status",
+          "detail"
+        ],
+        "title": "HistoryEvent"
+      },
+      "HistoryStatus": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "available",
+              "missing"
+            ],
+            "title": "State"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "next_login_check_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Login Check At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "state",
+          "message",
+          "last_checked_at",
+          "next_login_check_at"
+        ],
+        "title": "HistoryStatus"
+      },
+      "InReplyTo": {
+        "properties": {
+          "tweet_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tweet Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "username"
+        ],
+        "title": "InReplyTo"
+      },
+      "Job": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Used in `/jobs/{key}/run`."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command",
+            "description": "The CLI command the job runs."
+          },
+          "scheduled": {
+            "type": "boolean",
+            "title": "Scheduled"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "`never`, `ok`, `failed`, `queued`, `running` or `in_sync` (running as a step of a sync)."
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "$ref": "#/components/schemas/NextRun"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueuePlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "The options `run` accepts."
+          },
+          "defaults": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Defaults"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "command",
+          "scheduled",
+          "state",
+          "available",
+          "unavailable_reason",
+          "last",
+          "last_snapshot",
+          "next",
+          "queue",
+          "options",
+          "defaults"
+        ],
+        "title": "Job"
+      },
+      "JobList": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "type": "array",
+            "title": "Jobs"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runs_this_week": {
+            "type": "integer",
+            "title": "Runs This Week"
+          },
+          "now": {
+            "type": "number",
+            "title": "Now"
+          },
+          "archive": {
+            "$ref": "#/components/schemas/StagedArchive",
+            "description": "An X archive Setup uploaded for import."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "jobs",
+          "running",
+          "runs_this_week",
+          "now",
+          "archive"
+        ],
+        "title": "JobList"
+      },
+      "JobStarted": {
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "title": "Started"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "When it started."
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "queued": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued",
+            "description": "When it waits behind the running job."
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "started",
+          "kind",
+          "command"
+        ],
+        "title": "JobStarted"
+      },
+      "LatestSync": {
+        "properties": {
+          "latest_sync": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Sync",
+            "description": "The last sync's date, such as `Mar 14, 2026`."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "latest_sync"
+        ],
+        "title": "LatestSync"
+      },
+      "Link": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The t.co link as it appears in X's text."
+          },
+          "href": {
+            "type": "string",
+            "title": "Href",
+            "description": "Where it leads."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The shortened destination X shows in its place."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "url",
+          "href",
+          "label"
+        ],
+        "title": "Link"
+      },
+      "LinkCard": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "summary_large_image"
+            ],
+            "title": "Type"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The page the card links to."
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image",
+            "description": "The archived picture as a `/media/...` path, never a remote address."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "description",
+          "domain",
+          "url",
+          "image"
+        ],
+        "title": "LinkCard"
+      },
+      "Media": {
+        "properties": {
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type",
+            "description": "`photo`, `video` or `animated_gif`."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where it came from: the post itself, a link card or an Article."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The original address on X's servers."
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "duration_millis": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Millis"
+          },
+          "aspect_ratio": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aspect Ratio",
+            "description": "A video's `[width, height]`."
+          },
+          "media_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Key"
+          },
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "alt_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alt Text"
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaDownload"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Media",
+        "description": "Keys the capture didn't have are left out."
+      },
+      "MediaDownload": {
+        "properties": {
+          "local_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Path",
+            "description": "The archived file, relative to the data folder (`media/...`); fetch it at `/` plus this path. Null until the file is downloaded."
+          },
+          "thumbnail_local_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Local Path",
+            "description": "A video's archived poster."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "MediaDownload"
+      },
+      "MediaTags": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "title": "MediaTags"
+      },
+      "Metrics": {
+        "properties": {
+          "replies": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replies"
+          },
+          "reposts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reposts"
+          },
+          "quotes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quotes"
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likes"
+          },
+          "bookmarks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bookmarks"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "replies",
+          "reposts",
+          "quotes",
+          "likes",
+          "bookmarks",
+          "views"
+        ],
+        "title": "Metrics",
+        "description": "Counts as X last reported them; null when the capture had none."
+      },
+      "NextRun": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Shown instead of a time: `Off`, `With sync`."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "at",
+          "label"
+        ],
+        "title": "NextRun"
+      },
+      "Note": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/NoteLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "proposed": {
+            "type": "boolean",
+            "title": "Proposed",
+            "description": "Shown to raters only, not yet to everyone."
+          },
+          "history": {
+            "type": "boolean",
+            "title": "History",
+            "description": "Earlier versions exist at `/notes`."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "text",
+          "links",
+          "proposed",
+          "history"
+        ],
+        "title": "Note",
+        "description": "The Community Note X showed on the post."
+      },
+      "NoteHistory": {
+        "properties": {
+          "tweet_id": {
+            "type": "string",
+            "title": "Tweet Id"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/NoteVersion"
+            },
+            "type": "array",
+            "title": "Versions",
+            "description": "Newest first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "versions"
+        ],
+        "title": "NoteHistory"
+      },
+      "NoteLink": {
+        "properties": {
+          "start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "UTF-16 offset into the note's text."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "expanded_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expanded Url"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "url",
+          "expanded_url"
+        ],
+        "title": "NoteLink"
+      },
+      "NoteVersion": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "entities": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Entities",
+            "description": "X's link entities for the text."
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "text",
+          "entities",
+          "first_seen_at",
+          "last_seen_at",
+          "removed_at",
+          "current",
+          "source"
+        ],
+        "title": "NoteVersion"
+      },
+      "Notice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity",
+            "description": "`error` or `warning`."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "dismissed": {
+            "type": "boolean",
+            "title": "Dismissed"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "description": "The screen that resolves it: `activity`, `setup`, ..."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "The run whose log explains it."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "severity",
+          "title",
+          "message",
+          "created_at",
+          "dismissed",
+          "action"
+        ],
+        "title": "Notice"
+      },
+      "NoticeList": {
+        "properties": {
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array",
+            "title": "Notices",
+            "description": "Newest first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "notices"
+        ],
+        "title": "NoticeList"
+      },
+      "PollCard": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "poll",
+            "title": "Type"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PollChoice"
+            },
+            "type": "array",
+            "title": "Choices"
+          },
+          "final": {
+            "type": "boolean",
+            "title": "Final",
+            "description": "Whether voting had ended when the post was captured."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "type",
+          "choices",
+          "final"
+        ],
+        "title": "PollCard"
+      },
+      "PollChoice": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "label",
+          "count"
+        ],
+        "title": "PollChoice"
+      },
+      "Post": {
+        "properties": {
+          "tweet_id": {
+            "type": "string",
+            "title": "Tweet Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/Author"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At",
+            "description": "ISO 8601 UTC to the second; a date that can't be read is passed through."
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The display text: entities decoded, leading reply handles and the media, quote and card links X appends removed."
+          },
+          "text_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Preview",
+            "description": "The collapsed text, when the post shows less than `text` until expanded."
+          },
+          "expandable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expandable",
+            "description": "X's own flag for a long post."
+          },
+          "long_text": {
+            "type": "boolean",
+            "title": "Long Text"
+          },
+          "has_attachment": {
+            "type": "boolean",
+            "title": "Has Attachment"
+          },
+          "text_missing": {
+            "type": "boolean",
+            "title": "Text Missing",
+            "description": "No text, media, link picture or Article was saved."
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "reply_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reply To",
+            "description": "The handles a reply answers, in display order."
+          },
+          "in_reply_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InReplyTo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/Metrics"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            },
+            "type": "array",
+            "title": "Media"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PollCard"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LinkCard"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "poll": "#/components/schemas/PollCard",
+                    "summary": "#/components/schemas/LinkCard",
+                    "summary_large_image": "#/components/schemas/LinkCard"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card"
+          },
+          "article": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Article"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Note"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note_history": {
+            "type": "boolean",
+            "title": "Note History"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Availability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media_tags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaTags"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The post's tags and description."
+          },
+          "quoted_tweet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Post"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retweeted_tweet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Post"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a repost, the post it reposts."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "post"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Collection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collections": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections",
+            "description": "Every collection the post is saved in."
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "match_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match Score",
+            "description": "Relevance, for a text search."
+          },
+          "local_quote_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Quote Count",
+            "description": "Saved posts quoting it (conversation main post)."
+          },
+          "thread_depth": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Depth",
+            "description": "Depth below the conversation's post."
+          },
+          "parent_tweet_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Tweet Id"
+          },
+          "op_replies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Post"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Op Replies",
+            "description": "A direct reply's own replies, depth-first, to the conversation's limit."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "author",
+          "created_at",
+          "synced_at",
+          "text",
+          "text_preview",
+          "expandable",
+          "long_text",
+          "has_attachment",
+          "text_missing",
+          "links",
+          "reply_to",
+          "in_reply_to",
+          "metrics",
+          "media",
+          "card",
+          "article",
+          "note",
+          "note_history",
+          "availability",
+          "media_tags",
+          "quoted_tweet",
+          "retweeted_tweet"
+        ],
+        "title": "Post"
+      },
+      "ProfileSnapshot": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "followers_count": {
+            "type": "integer",
+            "title": "Followers Count"
+          },
+          "following_count": {
+            "type": "integer",
+            "title": "Following Count"
+          },
+          "fetched_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fetched At",
+            "description": "When this state was captured."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "display_name",
+          "username",
+          "description",
+          "followers_count",
+          "following_count",
+          "fetched_at"
+        ],
+        "title": "ProfileSnapshot"
+      },
+      "QueuePlace": {
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At"
+          },
+          "removable": {
+            "type": "boolean",
+            "title": "Removable"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "position",
+          "retry_at",
+          "removable"
+        ],
+        "title": "QueuePlace"
+      },
+      "QuotePage": {
+        "properties": {
+          "tweets": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Tweets"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweets",
+          "total",
+          "page",
+          "limit"
+        ],
+        "title": "QuotePage"
+      },
+      "RawTweet": {
+        "properties": {
+          "tweet_id": {
+            "type": "string",
+            "title": "Tweet Id"
+          },
+          "raw_json": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Raw Json",
+            "description": "X's own JSON for the post, as captured. Its shape is X's and is not covered by this API's stability promise."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "raw_json"
+        ],
+        "title": "RawTweet"
+      },
+      "Run": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "description": "Arguments, secrets redacted."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "`starting`, `running`, `completed`, `failed`, `stopped`, ..."
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "Run"
+      },
+      "RunDetail": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "description": "Arguments, secrets redacted."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "`starting`, `running`, `completed`, `failed`, `stopped`, ..."
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "RunDetail"
+      },
+      "RunList": {
+        "properties": {
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": "array",
+            "title": "Runs",
+            "description": "Newest first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "runs"
+        ],
+        "title": "RunList"
+      },
+      "RunRequest": {
+        "properties": {
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Options",
+            "description": "Option values by name, as the job's `options` list describes them."
+          }
+        },
+        "type": "object",
+        "title": "RunRequest"
+      },
+      "RunSummary": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "success": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Success"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "run_id",
+          "title",
+          "origin",
+          "status",
+          "success",
+          "started_at",
+          "completed_at",
+          "summary"
+        ],
+        "title": "RunSummary"
+      },
+      "RunningJob": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "run_id",
+          "origin",
+          "started_at"
+        ],
+        "title": "RunningJob"
+      },
+      "SavedTags": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "media_tags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaTags"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was saved; null once nothing is left."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "success",
+          "media_tags"
+        ],
+        "title": "SavedTags"
+      },
+      "ScheduleStatus": {
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "relative": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "configured",
+          "enabled"
+        ],
+        "title": "ScheduleStatus"
+      },
+      "StagedArchive": {
+        "properties": {
+          "uploaded": {
+            "type": "boolean",
+            "title": "Uploaded"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "uploaded",
+          "filename",
+          "size"
+        ],
+        "title": "StagedArchive"
+      },
+      "Stats": {
+        "properties": {
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "age_seconds": {
+            "type": "number",
+            "title": "Age Seconds"
+          },
+          "refreshing": {
+            "type": "boolean",
+            "title": "Refreshing"
+          },
+          "refresh_failed": {
+            "type": "boolean",
+            "title": "Refresh Failed"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Summary",
+            "description": "Post, author and date totals."
+          },
+          "collections": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Collections",
+            "description": "One row per collection."
+          },
+          "health": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Health",
+            "description": "Enrichment and availability counts."
+          },
+          "storage": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Storage",
+            "description": "Space used, by kind."
+          },
+          "tags": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Tags",
+            "description": "Tag coverage and the most-used tags."
+          },
+          "insights": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Insights",
+            "description": "Highlights such as posting times (UTC)."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "generated_at",
+          "age_seconds",
+          "refreshing",
+          "refresh_failed",
+          "summary",
+          "collections",
+          "health",
+          "storage",
+          "tags",
+          "insights"
+        ],
+        "title": "Stats",
+        "description": "The daily archive report. Sections list their main figures; more may appear."
+      },
+      "StatsStatus": {
+        "properties": {
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "age_seconds": {
+            "type": "number",
+            "title": "Age Seconds"
+          },
+          "refreshing": {
+            "type": "boolean",
+            "title": "Refreshing"
+          },
+          "refresh_failed": {
+            "type": "boolean",
+            "title": "Refresh Failed"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "generated_at",
+          "age_seconds",
+          "refreshing",
+          "refresh_failed"
+        ],
+        "title": "StatsStatus"
+      },
+      "StopResult": {
+        "properties": {
+          "stopping": {
+            "type": "boolean",
+            "title": "Stopping"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "stopping",
+          "run_id"
+        ],
+        "title": "StopResult"
+      },
+      "Success": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "title": "Success"
+      },
+      "TagCount": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Posts carrying the tag."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tag",
+          "count"
+        ],
+        "title": "TagCount"
+      },
+      "TagList": {
+        "properties": {
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Most-used first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "title": "TagList"
+      },
+      "TagMergeRequest": {
+        "properties": {
+          "primary_tag": {
+            "type": "string",
+            "title": "Primary Tag",
+            "description": "The tag that remains."
+          },
+          "merge_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Merge Tags",
+            "description": "Tags folded into it, on every post."
+          }
+        },
+        "type": "object",
+        "required": [
+          "primary_tag",
+          "merge_tags"
+        ],
+        "title": "TagMergeRequest"
+      },
+      "TagUpdateRequest": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Every tag the post should have; duplicates fold."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Omit to keep the saved description."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "title": "TagUpdateRequest"
+      },
+      "Thread": {
+        "properties": {
+          "main": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Parents",
+            "description": "Saved posts above it, oldest first."
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Children",
+            "description": "Replies, each with its own replies."
+          },
+          "other_children": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Other Children",
+            "description": "Low-engagement replies that only mention other accounts."
+          },
+          "reply_tree_truncated": {
+            "type": "boolean",
+            "title": "Reply Tree Truncated"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "main",
+          "parents",
+          "children",
+          "other_children",
+          "reply_tree_truncated"
+        ],
+        "title": "Thread"
+      },
+      "TweetCount": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "TweetCount"
+      },
+      "TweetHistory": {
+        "properties": {
+          "tweet_id": {
+            "type": "string",
+            "title": "Tweet Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/HistoryStatus"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "Newest first."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "status",
+          "events"
+        ],
+        "title": "TweetHistory"
+      },
+      "TweetPage": {
+        "properties": {
+          "tweets": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Tweets"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Matching posts, or null when only `/count` can say (text searches) and on continuation pages."
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
+          "highlight_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlight Terms",
+            "description": "Words a client may highlight."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweets",
+          "total",
+          "page",
+          "pages",
+          "has_more",
+          "next_cursor",
+          "truncated",
+          "highlight_terms"
+        ],
+        "title": "TweetPage"
+      },
+      "Unqueued": {
+        "properties": {
+          "removed": {
+            "type": "boolean",
+            "title": "Removed"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "removed",
+          "key"
+        ],
+        "title": "Unqueued"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValidationIssue": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationIssue"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBasic": {
+        "type": "http",
+        "scheme": "basic"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Posts",
+      "description": "Saved posts and the posts around them."
+    },
+    {
+      "name": "Tags",
+      "description": "The archive's tags."
+    },
+    {
+      "name": "Authors",
+      "description": "Authors of saved posts."
+    },
+    {
+      "name": "Media",
+      "description": "Archived images and videos."
+    },
+    {
+      "name": "Archive",
+      "description": "The archive's report and the server's version."
+    },
+    {
+      "name": "Jobs",
+      "description": "Sync, enrichment and the other jobs the CLI can run."
+    },
+    {
+      "name": "Activity",
+      "description": "The running job, and the runs and logs of past ones."
+    },
+    {
+      "name": "Notices",
+      "description": "Problems the server reported."
+    }
+  ]
+}

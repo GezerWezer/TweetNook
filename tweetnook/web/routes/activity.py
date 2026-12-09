@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 from tweetnook.config import ScheduleConfig, config_error_message
 from tweetnook.core.process_identity import ProcessIdentity
@@ -29,12 +29,15 @@ from tweetnook.jobs.catalog import JOBS
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.activity_stream import ActivityStream
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
+from tweetnook.web.responses import json_response
 from tweetnook.web.runtime_config import save_server_config
+from tweetnook.web.schemas.archive import ActivityStatus, RunDetail, RunList, StopResult
+from tweetnook.web.schemas.common import errors
 from tweetnook.web.server_log import read_full_server_log, read_server_log
 
-router = APIRouter(prefix=API_V1, tags=["activity"])
+router = APIRouter(prefix=API_V1, tags=["Activity"], responses=errors(401))
 # The schedule and the server log belong to Settings forms, outside the public API.
-internal_router = APIRouter(prefix="/api/activity", tags=["activity"])
+internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 # Every job the Web jobs list can run reports through the same pipeline.
 ARCHIVE_PIPELINE_TITLES = {job.title for job in JOBS}
 
@@ -165,14 +168,31 @@ def activity_status_payload(
     }
 
 
-@router.get("/activity")
+@router.get(
+    "/activity",
+    response_model=ActivityStatus,
+    operation_id="getActivity",
+    summary="Get the running job's progress",
+)
 def get_activity_status(
     _auth: Annotated[bool, Depends(verify_credentials)],
-) -> dict[str, Any]:
-    return activity_status_payload()
+) -> Response:
+    """The running job, or else the last finished one, and the next scheduled sync."""
+    return json_response(activity_status_payload())
 
 
-@router.get("/activity/events")
+@router.get(
+    "/activity/events",
+    operation_id="streamActivity",
+    summary="Follow job progress",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+            "description": "Server-sent events, each carrying `/activity`'s JSON as it changes.",
+        }
+    },
+)
 async def activity_events(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> StreamingResponse:
@@ -214,14 +234,22 @@ def _stream_snapshot_reader() -> Callable[[], dict[str, Any]]:
     return lambda: activity_status_payload(finished_snapshot=read_history)
 
 
-@router.post("/activity/stop", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/activity/stop",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=StopResult,
+    operation_id="stopActivity",
+    summary="Stop the running job",
+    responses=errors(409),
+)
 def stop_activity(
     _auth: Annotated[bool, Depends(verify_credentials)],
-) -> dict[str, Any]:
+) -> Response:
+    """Ask the running job to stop; it saves its progress first."""
     supervisor = server_state.get("job_supervisor")
     if supervisor is not None:
         try:
-            return supervisor.stop()
+            return json_response(supervisor.stop(), status_code=status.HTTP_202_ACCEPTED)
         except JobConflictError:
             pass
 
@@ -244,32 +272,44 @@ def stop_activity(
             status_code=status.HTTP_409_CONFLICT,
             detail="The task could not be stopped.",
         ) from exc
-    return {"stopping": True, "run_id": snapshot.get("run_id")}
+    return json_response(
+        {"stopping": True, "run_id": snapshot.get("run_id")}, status_code=status.HTTP_202_ACCEPTED
+    )
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=RunList, operation_id="listRuns", summary="List job runs")
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_credentials)],
-    limit: int = 50,
+    limit: Annotated[int, Query(description="1 to 200.")] = 50,
     offset: int = 0,
-) -> dict[str, Any]:
+) -> Response:
+    """Retained runs of every job, newest first."""
     paths = server_state.get("paths")
     if paths is None:
-        return {"runs": []}
-    return {
-        "runs": list_runs(
-            paths.data_dir,
-            limit=min(max(limit, 1), 200),
-            offset=max(offset, 0),
-        )
-    }
+        return json_response({"runs": []})
+    return json_response(
+        {
+            "runs": list_runs(
+                paths.data_dir,
+                limit=min(max(limit, 1), 200),
+                offset=max(offset, 0),
+            )
+        }
+    )
 
 
-@router.get("/runs/{run_id}")
+@router.get(
+    "/runs/{run_id}",
+    response_model=RunDetail,
+    operation_id="getRun",
+    summary="Get a job run",
+    responses=errors(404),
+)
 def activity_run(
     run_id: str,
     _auth: Annotated[bool, Depends(verify_credentials)],
-) -> dict[str, Any]:
+) -> Response:
+    """The run and its final, or latest, progress snapshot."""
     paths = server_state.get("paths")
     try:
         run = read_run(paths.data_dir, run_id) if paths is not None else None
@@ -277,10 +317,28 @@ def activity_run(
         raise HTTPException(status_code=404, detail="Run not found.") from exc
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
-    return run
+    return json_response(run)
 
 
-@router.get("/runs/{run_id}/log", response_class=PlainTextResponse)
+@router.get(
+    "/runs/{run_id}/log",
+    response_class=PlainTextResponse,
+    operation_id="getRunLog",
+    summary="Get a job run's log",
+    responses={
+        200: {
+            "content": {"text/plain": {"schema": {"type": "string"}}},
+            "headers": {
+                "X-Log-Offset": {
+                    "description": "With `offset`: the offset to ask for next.",
+                    "schema": {"type": "integer"},
+                }
+            },
+            "description": "The log as text.",
+        },
+        **errors(404),
+    },
+)
 def activity_run_log(
     run_id: str,
     _auth: Annotated[bool, Depends(verify_credentials)],

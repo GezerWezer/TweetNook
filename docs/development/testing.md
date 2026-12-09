@@ -32,6 +32,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/test_job_resource_ownership.py` |
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |
 | Post model and feed cards | `tests/web/test_post_model.py`, `tests/web/test_tweet_availability.py`, `tests/web/test_card_cache.py` (stored cards and what retires them), `tests/js/test_web_feed_render.cjs`. A change meant to alter cards updates the `model` or `markup` recorded in `tests/fixtures/web_raw_tweets.json` in the same commit |
+| Public API (`/api/v1`) | `tests/web/test_api_contract.py`: the OpenAPI contract, and responses checked against the models in `web/schemas/`. A change to a public response updates its model and `docs/openapi-v1.json` |
 | Replay and server lifecycle | `tests/test_dev_replay.py`, `tests/web/test_dev_replay_routes.py`, `tests/web/test_server_first.py`, `tests/web/test_deps_server.py` |
 | Chirp font download and route | `tests/web/test_chirp_font.py` |
 | Installer or release | Installer/system-install/service, package and demo tests |
@@ -65,7 +66,7 @@ uv run python scripts/build_setup_help.py
 uv run pytest tests/test_setup_help.py tests/test_web_assets.py
 ```
 
-Validate local links and heading fragments, parse fenced TOML/JSON, and run `bash -n` over shell examples. Walk visible CLI `--help` pages in isolated XDG roots. Compare the configuration reference against `AppConfig` defaults, flags against the command tree, and the API index against route decorators and router prefixes. Update those references when their source definitions change. Help should not create a config just by being viewed.
+Validate local links and heading fragments, parse fenced TOML/JSON, and run `bash -n` over shell examples. Walk visible CLI `--help` pages in isolated XDG roots. Compare the configuration reference against `AppConfig` defaults and flags against the command tree. `tests/web/test_api_contract.py` compares the API index with the registered routes and the OpenAPI document with `docs/openapi-v1.json`. Update those references when their source definitions change. Help should not create a config just by being viewed.
 
 Preserve the browser section/step structure consumed by the Setup-help builder, including slash-separated browser aliases used for tab labels. Cookie names need to appear as individual code blocks for each supported browser, and the generated caution needs to explain password-level sensitivity.
 

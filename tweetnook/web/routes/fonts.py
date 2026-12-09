@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, Response
 from tweetnook.web.chirp_font import CHIRP_WEIGHTS, chirp_font_path
 from tweetnook.web.deps import server_state
 
-router = APIRouter()
+router = APIRouter(include_in_schema=False)
 # Like the static assets, the font is public and served before login and Setup.
 FONT_CACHE_HEADERS = {"Cache-Control": "public, max-age=2592000"}
 # A first install is still downloading, so the browser asks again on the next load.

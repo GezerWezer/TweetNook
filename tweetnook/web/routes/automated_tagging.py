@@ -21,7 +21,7 @@ from tweetnook.tagging.sdk import (
 from tweetnook.web.deps import mask_secrets, require_store, unmask, verify_credentials
 from tweetnook.web.runtime_config import save_server_config
 
-router = APIRouter()
+router = APIRouter(include_in_schema=False)
 
 
 class AutomatedTaggingUpdate(BaseModel):

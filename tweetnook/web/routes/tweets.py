@@ -4,6 +4,7 @@ import html
 import json
 import re
 import unicodedata
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -24,23 +25,38 @@ from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.deps import API_V1, require_store, verify_credentials
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
+from tweetnook.web.responses import json_response
+from tweetnook.web.schemas.archive import AuthorList, AuthorProfile
+from tweetnook.web.schemas.common import PostId, errors
+from tweetnook.web.schemas.posts import (
+    HiddenState,
+    NoteHistory,
+    Post,
+    QuotePage,
+    RawTweet,
+    Thread,
+    TweetCount,
+    TweetHistory,
+    TweetPage,
+)
 
-router = APIRouter(prefix=API_V1)
+router = APIRouter(prefix=API_V1, responses=errors(401, 503))
+POSTS = ["Posts"]
+AUTHORS = ["Authors"]
+SearchText = Annotated[
+    str | None,
+    Query(
+        description='A search, in the syntax of the app\'s search box: words, "phrases", '
+        "`from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
+    ),
+]
+_COLLECTION = Query("all", description="`all`, `likes`, `bookmarks` or `tweets`.")
 
 # Direct replies that only @mention someone else move behind "Show other
 # replies" unless they have at least this many likes.
 OTHER_REPLY_LIKE_THRESHOLD = 5
 _MENTION_RE = re.compile(r"(?<![\w@])@(\w{1,15})", re.ASCII)
 _LEADING_MENTIONS_RE = re.compile(r"^(?:\s*@\w{1,15})+\s*", re.ASCII)
-
-
-def _json(payload: dict) -> Response:
-    """Serialize plain JSON data directly with orjson, skipping FastAPI's encoder.
-
-    Tweet payloads are large nested trees of JSON-native values; the generic
-    encoder costs several times the serialization itself.
-    """
-    return Response(fastjson.dumps(payload), media_type="application/json")
 
 
 def _reply_body(legacy: dict) -> str:
@@ -119,19 +135,43 @@ def _collection_param(collection: str) -> str:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/tweets")
+@router.get(
+    "/tweets",
+    response_model=TweetPage,
+    operation_id="listTweets",
+    summary="List or search posts",
+    tags=POSTS,
+    responses=errors(400, 409),
+)
 def api_tweets(
-    q: str | None = None,
-    collection: str = Query("all"),
-    sort: str = Query("default"),
-    page: int = Query(1, ge=1),
+    q: SearchText = None,
+    collection: str = _COLLECTION,
+    sort: str = Query(
+        "default",
+        description="`default` (relevance for a text search, else newest), `newest`, "
+        "`oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and "
+        "`liked_earliest`, the order you liked them.",
+    ),
+    page: int = Query(1, ge=1, description="For page-number paging; cursors are faster."),
     limit: int = Query(20, ge=1, le=100),
-    random_seed: int | None = Query(None, ge=0, le=2_147_483_647),
-    cursor: str | None = None,
+    random_seed: int | None = Query(
+        None, ge=0, le=2_147_483_647, description="Keeps `random` order stable across pages."
+    ),
+    cursor: Annotated[
+        str | None,
+        Query(
+            description="An empty value starts cursor paging; then pass each page's "
+            "`next_cursor` with the same other parameters."
+        ),
+    ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Fetch tweets with pagination, collection filtering, and advanced search."""
+    """Saved posts, newest first, or the matches of a search.
+
+    A text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its
+    query, collection and order: a 409 means the like order changed under it, so start over.
+    """
     try:
         internal_col = _collection_param(collection)
 
@@ -173,14 +213,21 @@ def api_tweets(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/tweets/count")
+@router.get(
+    "/tweets/count",
+    response_model=TweetCount,
+    operation_id="countTweets",
+    summary="Count the posts a search matches",
+    tags=POSTS,
+    responses=errors(400),
+)
 def api_tweets_count(
-    q: str | None = None,
-    collection: str = Query("all"),
+    q: SearchText = None,
+    collection: str = _COLLECTION,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Count a search separately so the first page can render immediately."""
+    """The exact number of posts `/tweets` would list for the same query and collection."""
     try:
         internal_col = _collection_param(collection)
         total = count_posts(
@@ -188,18 +235,26 @@ def api_tweets_count(
             q,
             collections={internal_col} if internal_col != "all" else None,
         )
-        return {"total": total}
+        return json_response({"total": total})
     except SearchQueryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/tweets/{tweet_id}")
+@router.get(
+    "/tweets/{tweet_id}",
+    response_model=Post,
+    operation_id="getTweet",
+    summary="Get one post",
+    tags=POSTS,
+    responses=errors(404),
+)
 def api_tweet(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """One post as the feed shows it: a saved post's stored card, else its stored object."""
+    """One post as lists show it, saved or not: a quoted post, a reply or a conversation's
+    post has an ID too. An Article is an excerpt here; `/thread` carries all of it."""
     for _tweet_id, card in feed_cards(store, [tweet_id], None):
         return Response(card, media_type="application/json")
     # Posts outside every collection (quoted, replied to, in a conversation) have no stored
@@ -211,12 +266,19 @@ def api_tweet(
         raise HTTPException(status_code=404, detail="Tweet not found")
     rows[0]["type"] = "post"
     annotate_web_tweets(store, rows)
-    return _json(post_model(rows[0], list_card=True))
+    return json_response(post_model(rows[0], list_card=True))
 
 
-@router.get("/tweets/{tweet_id}/thread")
+@router.get(
+    "/tweets/{tweet_id}/thread",
+    response_model=Thread,
+    operation_id="getThread",
+    summary="Get a post's conversation",
+    tags=POSTS,
+    responses=errors(404),
+)
 def api_tweet_thread(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
@@ -373,7 +435,7 @@ def api_tweet_thread(
         other_ids = {child["tweet_id"] for child in other_children}
         children = [child for child in children if child["tweet_id"] not in other_ids]
 
-    return _json(
+    return json_response(
         {
             "main": post_model(main_tweet),
             "parents": [post_model(tweet) for tweet in parents],
@@ -384,15 +446,22 @@ def api_tweet_thread(
     )
 
 
-@router.get("/tweets/{tweet_id}/quotes")
+@router.get(
+    "/tweets/{tweet_id}/quotes",
+    response_model=QuotePage,
+    operation_id="listQuotes",
+    summary="List posts quoting a post",
+    tags=POSTS,
+)
 def api_tweet_quotes(
-    tweet_id: str,
+    tweet_id: PostId,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Fetch quotes of a specific tweet."""
+    """Saved posts that quote it. A quote whose post wasn't captured keeps its place as a
+    placeholder, so pages add up to `total`."""
     start = (page - 1) * limit
 
     total = store.quote_count(tweet_id)
@@ -409,20 +478,24 @@ def api_tweet_quotes(
     paginated_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in paginated_ids]
     annotate_web_tweets(store, paginated_tweets)
     tweets = [post_model(tweet, list_card=True) for tweet in paginated_tweets]
-    return _json({"tweets": tweets, "total": total, "page": page, "limit": limit})
+    return json_response({"tweets": tweets, "total": total, "page": page, "limit": limit})
 
 
-@router.get("/tweets/{tweet_id}/raw")
+@router.get(
+    "/tweets/{tweet_id}/raw",
+    response_model=RawTweet,
+    operation_id="getRawTweet",
+    summary="Get X's own JSON for a post",
+    tags=POSTS,
+    responses=errors(404),
+)
 def api_tweet_raw(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Return the complete stored tweet JSON that list and thread views abbreviate.
-
-    A collection tweet returns the same canonical document the list shows; other
-    archived tweets return their stored object.
-    """
+    """The captured X document the post model is built from: for a saved post, the copy
+    lists show; for any other post, its stored object."""
     tweets = store.fetch_tweets_by_ids([tweet_id], parse_raw_json=False)
     if tweets:
         annotate_web_tweets(store, tweets)
@@ -437,67 +510,106 @@ def api_tweet_raw(
                 raw_json = None
     if not isinstance(raw_json, dict):
         raise HTTPException(status_code=404, detail="No stored JSON for this tweet")
-    return _json({"tweet_id": tweet_id, "raw_json": raw_json})
+    return json_response({"tweet_id": tweet_id, "raw_json": raw_json})
 
 
-@router.get("/tweets/{tweet_id}/history")
+@router.get(
+    "/tweets/{tweet_id}/history",
+    response_model=TweetHistory,
+    operation_id="getTweetHistory",
+    summary="Get a post's availability history",
+    tags=POSTS,
+    responses=errors(404),
+)
 def api_tweet_history(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Availability checks, lookups, copies, and community-note versions for one tweet."""
+    """When it was saved, checked, looked up, copied, and when its Community Note changed."""
     if not tweet_id.isdigit():
         raise HTTPException(status_code=404, detail="Unknown tweet")
-    return _json(tweet_history(store, tweet_id))
+    return json_response(tweet_history(store, tweet_id))
 
 
-@router.get("/tweets/{tweet_id}/notes")
+@router.get(
+    "/tweets/{tweet_id}/notes",
+    response_model=NoteHistory,
+    operation_id="getTweetNotes",
+    summary="Get a post's Community Note versions",
+    tags=POSTS,
+    responses=errors(404),
+)
 def api_tweet_notes(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Every recorded version of one tweet's community note."""
+    """Every recorded version of the post's Community Note, removed ones included."""
     if not tweet_id.isdigit():
         raise HTTPException(status_code=404, detail="Unknown tweet")
-    return _json(tweet_note_history(store, tweet_id))
+    return json_response(tweet_note_history(store, tweet_id))
 
 
-@router.put("/tweets/{tweet_id}/hidden")
+@router.put(
+    "/tweets/{tweet_id}/hidden",
+    response_model=HiddenState,
+    operation_id="hideTweet",
+    summary="Hide a post",
+    tags=POSTS,
+)
 def api_hide_tweet(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
-) -> dict[str, bool]:
-    """Hide a tweet from lists and searches; `is:hidden` still finds it."""
+) -> Response:
+    """Hide a post from lists and searches; `is:hidden` still finds it."""
     store.set_tweet_hidden(tweet_id, True)
-    return {"hidden": True}
+    return json_response({"hidden": True})
 
 
-@router.delete("/tweets/{tweet_id}/hidden")
+@router.delete(
+    "/tweets/{tweet_id}/hidden",
+    response_model=HiddenState,
+    operation_id="unhideTweet",
+    summary="Show a hidden post again",
+    tags=POSTS,
+)
 def api_unhide_tweet(
-    tweet_id: str,
+    tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
-) -> dict[str, bool]:
-    """Show a hidden tweet in lists and searches again."""
+) -> Response:
+    """Show a hidden post in lists and searches again."""
     store.set_tweet_hidden(tweet_id, False)
-    return {"hidden": False}
+    return json_response({"hidden": False})
 
 
-@router.get("/authors")
+@router.get(
+    "/authors",
+    response_model=AuthorList,
+    operation_id="searchAuthors",
+    summary="Search authors",
+    tags=AUTHORS,
+)
 def search_authors_api(
-    q: str = Query(""),
+    q: str = Query("", description="Part of a handle or display name."),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Search for authors by username or display name."""
+    """Up to ten authors of saved posts whose handle or name contains `q`, exact handles
+    first."""
     authors = store.search_authors(q, limit=10)
-    return {"authors": authors}
+    return json_response({"authors": authors})
 
 
-@router.get("/authors/profile")
+@router.get(
+    "/authors/profile",
+    response_model=AuthorProfile,
+    operation_id="getAuthorProfile",
+    summary="Get an author's captured profiles",
+    tags=AUTHORS,
+)
 def author_profile_api(
     author_id: str = Query("", description="Author user ID; takes precedence over username."),
     username: str = Query("", description="Handle to resolve through saved tweets."),
@@ -510,4 +622,4 @@ def author_profile_api(
         store.resolve_author_id(username.strip()) if username.strip() else None
     )
     snapshots = store.author_profile_snapshots(resolved, limit=limit) if resolved else []
-    return {"author_id": resolved, "snapshots": snapshots}
+    return json_response({"author_id": resolved, "snapshots": snapshots})

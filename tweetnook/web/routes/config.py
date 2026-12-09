@@ -9,7 +9,7 @@ from tweetnook.config import config_error_message
 from tweetnook.web.deps import SECRET_FIELDS, mask_secrets, verify_credentials, without_masked
 from tweetnook.web.runtime_config import save_server_config
 
-router = APIRouter()
+router = APIRouter(include_in_schema=False)
 
 
 class ConfigUpdateRequest(BaseModel):

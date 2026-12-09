@@ -1,0 +1,292 @@
+"""The post model (``web/post_model.py``) and the payloads that carry posts."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import Field
+
+from tweetnook.web.schemas.common import ApiModel, OpenModel
+
+
+class Author(ApiModel):
+    id: str | None
+    username: str | None = Field(description="The handle, without @.")
+    display_name: str | None
+    description: str | None = Field(None, description="The bio, when the post captured it.")
+    followers_count: int | None = Field(None, description="When the post captured it.")
+    following_count: int | None = Field(None, description="When the post captured it.")
+
+
+class Link(ApiModel):
+    url: str = Field(description="The t.co link as it appears in X's text.")
+    href: str = Field(description="Where it leads.")
+    label: str = Field(description="The shortened destination X shows in its place.")
+
+
+class InReplyTo(ApiModel):
+    tweet_id: str | None
+    username: str | None
+
+
+class Metrics(ApiModel):
+    """Counts as X last reported them; null when the capture had none."""
+
+    replies: int | None
+    reposts: int | None
+    quotes: int | None
+    likes: int | None
+    bookmarks: int | None
+    views: int | None
+
+
+class MediaDownload(ApiModel):
+    local_path: str | None = Field(
+        None,
+        description="The archived file, relative to the data folder (`media/...`); fetch it "
+        "at `/` plus this path. Null until the file is downloaded.",
+    )
+    thumbnail_local_path: str | None = Field(None, description="A video's archived poster.")
+
+
+class Media(ApiModel):
+    """Keys the capture didn't have are left out."""
+
+    type: str | None = Field(None, description="`photo`, `video` or `animated_gif`.")
+    source: str | None = Field(
+        None, description="Where it came from: the post itself, a link card or an Article."
+    )
+    url: str | None = Field(None, description="The original address on X's servers.")
+    thumbnail_url: str | None = None
+    width: int | None = None
+    height: int | None = None
+    duration_millis: int | None = None
+    aspect_ratio: list[float] | None = Field(None, description="A video's `[width, height]`.")
+    media_key: str | None = None
+    media_id: str | None = None
+    alt_text: str | None = None
+    download: MediaDownload | None = None
+
+
+class PollChoice(ApiModel):
+    label: str
+    count: int
+
+
+class PollCard(ApiModel):
+    type: Literal["poll"]
+    choices: list[PollChoice]
+    final: bool = Field(description="Whether voting had ended when the post was captured.")
+
+
+class LinkCard(ApiModel):
+    type: Literal["summary", "summary_large_image"]
+    title: str | None
+    description: str | None
+    domain: str | None
+    url: str | None = Field(description="The page the card links to.")
+    image: str | None = Field(
+        description="The archived picture as a `/media/...` path, never a remote address."
+    )
+
+
+class NoteLink(ApiModel):
+    start: int | None = Field(description="UTF-16 offset into the note's text.")
+    end: int | None
+    url: str
+    expanded_url: str | None
+
+
+class Note(ApiModel):
+    """The Community Note X showed on the post."""
+
+    text: str
+    links: list[NoteLink]
+    proposed: bool = Field(description="Shown to raters only, not yet to everyone.")
+    history: bool = Field(description="Earlier versions exist at `/notes`.")
+
+
+class Availability(ApiModel):
+    state: Literal["available", "unavailable", "incomplete", "not_archived"]
+    placeholder: bool = Field(description="Nothing was captured to show in its place.")
+    enrichment_state: str | None = None
+    reason: str | None = Field(
+        None, description="Why it is unavailable, such as `deleted_by_author`."
+    )
+    message: str | None = None
+    confirmed: bool | None = Field(None, description="X confirmed the state.")
+    retryable: bool | None = None
+    checked_at: str | None = None
+
+
+class MediaTags(OpenModel):
+    tags: list[str]
+    description: str | None = None
+
+
+class Collection(ApiModel):
+    """The membership a list chose for the post."""
+
+    type: Literal["like", "bookmark", "tweet"]
+    folder_id: str | None
+    sort_index: str | None
+    added_at: str | None
+    synced_at: str | None
+
+
+class Article(OpenModel):
+    """An X Article. Lists carry an excerpt; a conversation's main post carries all of it."""
+
+    article_id: str | None = None
+    title: str | None = None
+    summary_text: str | None = None
+    content_text: str | None = None
+    content_preview: bool | None = Field(None, description="`content_text` is an excerpt.")
+    content_state: dict[str, Any] | None = Field(
+        None, description="X's structured body, in X's own format."
+    )
+    canonical_url: str | None = None
+    published_at: str | None = None
+    status: str | None = None
+    media: list[Media] = Field(default_factory=list)
+
+
+class Post(ApiModel):
+    tweet_id: str
+    author: Author
+    created_at: str | None = Field(
+        description="ISO 8601 UTC to the second; a date that can't be read is passed through."
+    )
+    synced_at: str | None
+    text: str = Field(
+        description="The display text: entities decoded, leading reply handles and the media, "
+        "quote and card links X appends removed."
+    )
+    text_preview: str | None = Field(
+        description="The collapsed text, when the post shows less than `text` until expanded."
+    )
+    expandable: bool | None = Field(description="X's own flag for a long post.")
+    long_text: bool
+    has_attachment: bool
+    text_missing: bool = Field(description="No text, media, link picture or Article was saved.")
+    links: list[Link]
+    reply_to: list[str] = Field(description="The handles a reply answers, in display order.")
+    in_reply_to: InReplyTo | None
+    metrics: Metrics
+    media: list[Media]
+    card: PollCard | LinkCard | None = Field(discriminator="type")
+    article: Article | None
+    note: Note | None
+    note_history: bool
+    availability: Availability | None
+    media_tags: MediaTags | None = Field(description="The post's tags and description.")
+    quoted_tweet: Post | None
+    retweeted_tweet: Post | None = Field(description="For a repost, the post it reposts.")
+    type: Literal["post"] | None = None
+    collection: Collection | None = None
+    collections: list[str] | None = Field(
+        None, description="Every collection the post is saved in."
+    )
+    hidden: bool | None = None
+    match_score: float | None = Field(None, description="Relevance, for a text search.")
+    local_quote_count: int | None = Field(
+        None, description="Saved posts quoting it (conversation main post)."
+    )
+    thread_depth: int | None = Field(None, description="Depth below the conversation's post.")
+    parent_tweet_id: str | None = None
+    op_replies: list[Post] | None = Field(
+        None,
+        description="A direct reply's own replies, depth-first, to the conversation's limit.",
+    )
+
+
+class TweetPage(ApiModel):
+    tweets: list[Post]
+    total: int | None = Field(
+        description="Matching posts, or null when only `/count` can say (text searches) and "
+        "on continuation pages."
+    )
+    page: int
+    pages: int | None
+    has_more: bool
+    next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
+    truncated: bool
+    highlight_terms: list[str] = Field(description="Words a client may highlight.")
+
+
+class TweetCount(ApiModel):
+    total: int
+
+
+class Thread(ApiModel):
+    main: Post
+    parents: list[Post] = Field(description="Saved posts above it, oldest first.")
+    children: list[Post] = Field(description="Replies, each with its own replies.")
+    other_children: list[Post] = Field(
+        description="Low-engagement replies that only mention other accounts."
+    )
+    reply_tree_truncated: bool
+
+
+class QuotePage(ApiModel):
+    tweets: list[Post]
+    total: int
+    page: int
+    limit: int
+
+
+class RawTweet(ApiModel):
+    tweet_id: str
+    raw_json: dict[str, Any] = Field(
+        description="X's own JSON for the post, as captured. Its shape is X's and is not "
+        "covered by this API's stability promise."
+    )
+
+
+class HistoryStatus(ApiModel):
+    state: Literal["available", "missing"]
+    message: str | None
+    last_checked_at: str | None
+    next_login_check_at: str | None
+
+
+class HistoryEvent(ApiModel):
+    at: str | None
+    event: str
+    source: str
+    status: str = Field(description="`available`, `missing`, `protected`, `note` or `info`.")
+    detail: str | None
+
+
+class TweetHistory(ApiModel):
+    tweet_id: str
+    status: HistoryStatus
+    events: list[HistoryEvent] = Field(description="Newest first.")
+
+
+class NoteVersion(ApiModel):
+    text: str
+    entities: list[dict[str, Any]] = Field(description="X's link entities for the text.")
+    first_seen_at: str | None
+    last_seen_at: str | None
+    removed_at: str | None
+    current: bool
+    source: str
+
+
+class NoteHistory(ApiModel):
+    tweet_id: str
+    versions: list[NoteVersion] = Field(description="Newest first.")
+
+
+class HiddenState(ApiModel):
+    hidden: bool
+
+
+class Success(ApiModel):
+    success: bool
+
+
+class SavedTags(ApiModel):
+    success: bool
+    media_tags: MediaTags | None = Field(description="What was saved; null once nothing is left.")

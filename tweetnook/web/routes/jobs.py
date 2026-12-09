@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from tweetnook.config import AppConfig
@@ -12,22 +13,29 @@ from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.jobs import jobs_payload
+from tweetnook.web.responses import json_response
 from tweetnook.web.routes.activity import read_active_snapshot
+from tweetnook.web.schemas.archive import JobList, JobStarted, Unqueued
+from tweetnook.web.schemas.common import errors
 from tweetnook.web.setup_coordinator import staged_archive_info
 
-router = APIRouter(prefix=f"{API_V1}/jobs", tags=["jobs"])
+router = APIRouter(prefix=f"{API_V1}/jobs", tags=["Jobs"], responses=errors(401, 503))
 
 
 class RunRequest(BaseModel):
-    options: dict[str, Any] = Field(default_factory=dict)
+    options: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Option values by name, as the job's `options` list describes them.",
+    )
 
 
 def _config() -> AppConfig:
     return server_state.get("config") or AppConfig()
 
 
-@router.get("")
-def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> dict[str, Any]:
+@router.get("", response_model=JobList, operation_id="listJobs", summary="List jobs")
+def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
+    """Every job the CLI can run, with its state, options, last run and next run."""
     paths = server_state.get("paths")
     if paths is None:
         raise HTTPException(status_code=503, detail="The job service is not initialized.")
@@ -46,15 +54,22 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> dict[str, 
     )
     # The archive Setup staged for import (uploaded through /api/setup/archive).
     payload["archive"] = staged_archive_info(paths.staged_archive_file)
-    return payload
+    return json_response(payload)
 
 
-@router.post("/{key}/run", status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/{key}/run",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=JobStarted,
+    operation_id="runJob",
+    summary="Run a job",
+    responses=errors(404, 409, 422),
+)
 def run_job(
     key: str,
     request: RunRequest,
     _auth: Annotated[bool, Depends(verify_credentials)],
-) -> dict[str, Any]:
+) -> Response:
     """Start a job now, or queue it behind the one that's running."""
 
     job = JOBS_BY_KEY.get(key)
@@ -80,14 +95,22 @@ def run_job(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=503, detail=f"Could not start the job: {exc}") from exc
-    return {**result, "command": " ".join(("tweetnook", *args))}
+    return json_response(
+        {**result, "command": " ".join(("tweetnook", *args))}, status_code=status.HTTP_202_ACCEPTED
+    )
 
 
-@router.delete("/{key}/queue")
+@router.delete(
+    "/{key}/queue",
+    response_model=Unqueued,
+    operation_id="unqueueJob",
+    summary="Take a job out of the queue",
+    responses=errors(404, 409),
+)
 def unqueue_job(
     key: str,
     _auth: Annotated[bool, Depends(verify_credentials)],
-) -> dict[str, Any]:
+) -> Response:
     """Take a waiting job out of the queue; a deferred check skips the due run."""
 
     if key not in JOBS_BY_KEY:
@@ -99,4 +122,4 @@ def unqueue_job(
         removed = manager.skip_deferred_check()
     if not removed:
         raise HTTPException(status_code=409, detail="That job isn't waiting.")
-    return {"removed": True, "key": key}
+    return json_response({"removed": True, "key": key})

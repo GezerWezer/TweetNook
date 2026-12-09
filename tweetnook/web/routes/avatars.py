@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from fastapi import Path as PathParameter
 from fastapi.responses import Response
 
 from tweetnook.config import XDGPaths
@@ -25,8 +26,9 @@ from tweetnook.enrichment.avatars import (
 )
 from tweetnook.web.avatar_cache import mark_avatar_accessed
 from tweetnook.web.deps import API_V1, require_store, server_state, verify_credentials
+from tweetnook.web.schemas.common import errors
 
-router = APIRouter(prefix=API_V1)
+router = APIRouter(prefix=API_V1, tags=["Authors"], responses=errors(401, 503))
 logger = logging.getLogger(__name__)
 # Avatars rarely change; reuse them for a day, then refresh in the background.
 AVATAR_CACHE_HEADERS = {"Cache-Control": "private, max-age=86400, stale-while-revalidate=604800"}
@@ -59,13 +61,28 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
         return client.get(url, timeout=timeout, follow_redirects=True)
 
 
-@router.get("/authors/{user_id}/avatar")
+@router.get(
+    "/authors/{user_id}/avatar",
+    operation_id="getAuthorAvatar",
+    summary="Get an author's avatar",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "The image, or a transparent pixel when there is none.",
+        }
+    },
+)
 async def get_avatar(
-    user_id: str,
+    user_id: Annotated[str, PathParameter(description="The author's X user ID.")],
     store: Annotated[Any, Depends(require_store)],
     _auth: Annotated[bool, Depends(verify_credentials)],
-    v: str | None = None,
+    v: Annotated[
+        str | None,
+        Query(description="Any value marks the URL as versioned, so it is cached for a month."),
+    ] = None,
 ):
+    """A saved avatar, or one fetched on first request when Settings allows it."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
         _AVATAR_EXECUTOR, _avatar_response, user_id, store, v is not None
