@@ -1,0 +1,75 @@
+# API
+
+Your TweetNook server has an HTTP API for scripts and apps. It's the same API the web app uses, so anything you can read or do in the browser, a program can too: list and search your posts, open conversations, fetch media, edit tags and start jobs.
+
+## The reference
+
+Open `/api/docs` on your server, such as `http://localhost:8000/api/docs`, and log in. The page lists every endpoint with its parameters and the shape of its response, and **Try it out** sends a real request.
+
+The same description is machine-readable at `/api/v1/openapi.json`, in the OpenAPI format that client generators read. A copy for the current release is in this repository as [openapi-v1.json](openapi-v1.json).
+
+## Logging in
+
+Send your web password with HTTP Basic authentication. The user name is ignored. A server without a password needs nothing.
+
+```bash
+curl -u tweetnook:yourpassword "http://localhost:8000/api/v1/tweets?limit=5"
+```
+
+The response also sets the session cookie the browser uses. A client that keeps cookies, such as curl with `-c` and `-b`, or a `requests.Session` in Python, skips the password check on later requests.
+
+```bash
+curl -c cookies.txt -u tweetnook:yourpassword "http://localhost:8000/api/v1/about"
+curl -b cookies.txt "http://localhost:8000/api/v1/tags"
+```
+
+Keep the password out of scripts you share. Anyone with it can read and change your archive.
+
+## Reading posts
+
+`GET /api/v1/tweets` lists posts, newest first. `q` takes a search in the same language as the search box (see [Search](search.md)), and `collection` narrows it to `likes`, `bookmarks` or `tweets`.
+
+```bash
+curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
+```
+
+To read every page, pass an empty `cursor` on the first request, then each response's `next_cursor`, keeping the other parameters the same. Stop when `has_more` is false. Cursors are faster than page numbers on a large archive. A text search returns no `total`; `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/v1/tweets/{id}` | One post, as it appears in a list. |
+| `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
+| `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
+| `GET /api/v1/tweets/{id}/history` | Whether it's still on X, and when that was checked. |
+| `GET /api/v1/tags` | Tags in use, most-used first. |
+| `GET /api/v1/stats` | The report the Analytics panel shows. |
+
+Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and the collections it's saved in. The reference describes each field.
+
+## Media
+
+A media item's `download.local_path`, such as `media/1234/photo.jpg`, is the archived file. Fetch it at `/` plus that path, with the same login. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
+
+```bash
+curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
+```
+
+## Changing things
+
+Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app.
+
+## Errors
+
+An error response has a `detail` field: a message, or an object with a `code` and a `message`. Before Setup is complete, archive endpoints answer 409 with the code `setup_required`. While the server is still opening the archive, they answer 503 with `archive_not_ready`; try again shortly. A search with a mistake in it answers 400 with the reason.
+
+## What stays the same
+
+Endpoints under `/api/v1` change only by adding things: new endpoints, new optional parameters and new fields. A program that ignores fields it doesn't know keeps working across updates. Changes that would break it wait for a new version at `/api/v2`.
+
+Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions.
+
+Other routes under `/api/` belong to the web app's Setup and Settings screens. They aren't in the reference and may change in any release.
+
+## Calling it from a web page
+
+The server answers only its own pages' scripts, so a script on another website can't call it from a visitor's browser. Call the API from a server, a script or an app instead.
