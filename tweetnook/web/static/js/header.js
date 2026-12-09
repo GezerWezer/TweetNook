@@ -806,7 +806,7 @@ function nookSyncPanel() {
       try {
         const response = await fetch(`/api/v1/jobs/${key}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.detail || 'Could not start the job');
+        if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the job'));
         if (data.started) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; }
         await new Promise(resolve => setTimeout(resolve, 250));
         await Promise.all([this.fetchActivityStatus(true), this.loadJobs()]);
@@ -915,7 +915,7 @@ function nookSyncPanel() {
         let data = {};
         try { data = JSON.parse(request.responseText || '{}'); } catch (_) { /* keep empty */ }
         if (request.status >= 200 && request.status < 300) this.archiveInfo = data;
-        else this.jobError = data.detail || 'Could not upload the archive';
+        else this.jobError = apiErrorMessage(data, 'Could not upload the archive');
       };
       request.onerror = () => { this.uploadPct = null; this.jobError = 'Could not upload the archive'; };
       request.send(file);

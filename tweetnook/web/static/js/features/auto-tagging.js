@@ -293,7 +293,7 @@ function automatedTaggingMethods() {
                     }),
                 });
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.detail || 'Could not load Gemini models');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load Gemini models'));
                 this.automatedTaggingModels = data.models || [];
                 this.automatedTaggingModelCache = [...this.automatedTaggingModels];
                 this.automatedTaggingModelCacheKey = cacheKey;
@@ -325,7 +325,7 @@ function automatedTaggingMethods() {
                     body: JSON.stringify({ values }),
                 });
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.detail || 'Could not save settings');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not save settings'));
                 this.automatedTagging = JSON.parse(JSON.stringify(data.values));
                 this.automatedTaggingOriginal = JSON.parse(JSON.stringify(data.values));
                 this.syncAutomatedTaggingSpendState(false);
@@ -444,7 +444,7 @@ function automatedTaggingMethods() {
             try {
                 const response = await fetch(`/api/automated-tagging/tweets?q=${encodeURIComponent(tweetId)}`);
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.detail || 'Could not load archived tweet');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load archived tweet'));
                 if (tweetId === this.automatedTaggingTweetId.trim()) {
                     const tweet = Array.isArray(data.tweets) ? data.tweets[0] : null;
                     if (tweet) {
@@ -484,7 +484,7 @@ function automatedTaggingMethods() {
                     }),
                 });
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(data.detail || 'Test run failed');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Test run failed'));
                 this.automatedTaggingTestResult = data;
                 if (data.accounting) this.automatedTaggingAccounting = data.accounting;
                 if (!data.success) {

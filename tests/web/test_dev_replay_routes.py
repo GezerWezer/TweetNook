@@ -34,6 +34,7 @@ from tweetnook.storage import open_archive_store
 from tweetnook.sync.collection import sync_collection
 from tweetnook.web.config_schema import get_config_ui_schema
 from tweetnook.web.deps import server_state
+from tweetnook.web.errors import install_error_handlers
 from tweetnook.web.notices import NoticeStore
 from tweetnook.web.replay_placeholders import placeholder_bytes
 from tweetnook.web.routes import dev_replay as dev_replay_routes
@@ -128,6 +129,7 @@ def _source_app(monkeypatch, paths: XDGPaths, *, enabled: bool = True, password:
     if password:
         server_state["password_hash"] = hashlib.sha256(PASSWORD.encode()).hexdigest()
     app = FastAPI()
+    install_error_handlers(app)
     app.include_router(dev_replay_routes.router)
     return app
 
@@ -149,7 +151,7 @@ def test_replay_refuses_without_web_password(monkeypatch, source_paths) -> None:
     client = TestClient(_source_app(monkeypatch, source_paths, password=False))
     response = client.get("/api/dev/replay/status")
     assert response.status_code == 403
-    assert "Web password" in response.json()["detail"]
+    assert "Web password" in response.json()["detail"]["message"]
 
 
 def test_replay_requires_source_password(monkeypatch, source_paths) -> None:
@@ -180,7 +182,7 @@ def test_config_refuses_enabling_replay_source_without_password(make_web_client)
     client = make_web_client(config_routes.router)
     response = client.post("/api/config", json={"changes": {"web.dev_replay_source": True}})
     assert response.status_code == 400
-    assert "Web password" in response.json()["detail"]
+    assert "Web password" in response.json()["detail"]["message"]
     schema = get_config_ui_schema()
     assert "web.dev_replay_source" not in schema["whitelist"]
     assert "web.dev_replay_source" not in schema["blacklist"]
@@ -562,7 +564,7 @@ def test_dev_tools_without_replay_still_probes_cookies(monkeypatch, tmp_path, ma
     client = make_web_client(setup.router)
     rejected = client.put("/api/setup/auth", json={"auth_token": "anything", "ct0": "anything"})
     assert rejected.status_code == 422
-    assert "invalid cookies" in rejected.json()["detail"]
+    assert "invalid cookies" in rejected.json()["detail"]["message"]
     assert client.put("/api/setup/auth", json={"auth_token": "", "ct0": ""}).status_code == 422
     assert config_module.load_config()[0].auth.auth_token is None
 
@@ -580,7 +582,7 @@ def test_replay_setup_tests_saves_toggles_and_disconnects(
 
     bad = client.put("/api/setup/replay", json={"url": "source.test:8000", "password": "nope"})
     assert bad.status_code == 422
-    assert "rejected the password" in bad.json()["detail"]
+    assert "rejected the password" in bad.json()["detail"]["message"]
     assert config_module.load_config()[0].replay.url is None
     missing = client.put("/api/setup/replay", json={"url": "source.test:8000"})
     assert missing.status_code == 422
@@ -680,7 +682,7 @@ def test_replay_setup_reports_a_source_that_is_not_serving(
     response = client.put("/api/setup/replay", json={"url": "source.test", "password": PASSWORD})
 
     assert response.status_code == 422
-    assert "Serve as replay source" in response.json()["detail"]
+    assert "Serve as replay source" in response.json()["detail"]["message"]
     assert config_module.load_config()[0].replay.url is None
 
 
@@ -699,7 +701,7 @@ def test_replay_setup_reports_an_unreachable_source(monkeypatch, tmp_path, make_
     response = client.put("/api/setup/replay", json={"url": "10.0.0.9:8000", "password": "pw"})
 
     assert response.status_code == 422
-    assert "Could not reach the replay source" in response.json()["detail"]
+    assert "Could not reach the replay source" in response.json()["detail"]["message"]
 
 
 def test_auth_probe_subprocess_receives_replay_config(monkeypatch) -> None:

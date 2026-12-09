@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from tweetnook.web.deps import get_store, server_state
+from tweetnook.web.errors import install_error_handlers
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +28,7 @@ def make_web_client():
         router, *, store=None, password: str | None = None, raise_server_exceptions=True
     ) -> TestClient:
         app = FastAPI()
+        install_error_handlers(app)
         app.include_router(router)
         if store is not None:
             app.dependency_overrides[get_store] = lambda: store

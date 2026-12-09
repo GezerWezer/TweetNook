@@ -231,7 +231,7 @@ def test_setup_auth_is_saved_only_after_successful_candidate_probe(
         },
     )
     assert failed.status_code == 422
-    assert "candidate rejected" in failed.json()["detail"]
+    assert "candidate rejected" in failed.json()["detail"]["message"]
     assert verification.auth_verified is False
     config, _ = load_test_config()
     assert config.auth.auth_token == "secret"
@@ -370,7 +370,7 @@ def test_confirmed_collections_require_id_only_when_connected(
     payload = {"schedule": config_module.ScheduleConfig().model_dump(), "collections": ["likes"]}
     response = client.put("/api/setup/schedule", json=payload)
     assert response.status_code == 422
-    assert "numeric X user ID" in response.json()["detail"]
+    assert "numeric X user ID" in response.json()["detail"]["message"]
     payload["collections"] = ["bookmarks"]
     assert client.put("/api/setup/schedule", json=payload).status_code == 200
     server_state["setup_coordinator"].state.auth_verified = False

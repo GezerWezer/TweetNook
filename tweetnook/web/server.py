@@ -39,6 +39,7 @@ from tweetnook.web.deps import (
     verify_credentials,
     watch_saved_password,
 )
+from tweetnook.web.errors import error_body, install_error_handlers
 from tweetnook.web.notices import NoticeStore
 from tweetnook.web.page import assemble_page, bundle_assets
 from tweetnook.web.processes import forget_web_process, record_web_process
@@ -289,6 +290,7 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+install_error_handlers(app)
 
 
 def _setup_gate_response(path: str) -> JSONResponse | None:
@@ -309,7 +311,7 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
     if not coordinator.state.completed and not safe:
         return JSONResponse(
             status_code=409,
-            content={"detail": {"code": "setup_required", "message": "Complete Setup first."}},
+            content=error_body("setup_required", "Complete Setup first."),
         )
     return None
 

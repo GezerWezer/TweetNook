@@ -81,6 +81,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `jobs/supervisor.py`, `jobs/scheduler.py` | Worker/queue ownership and scheduled submission. |
 | `jobs/reminders.py`, `jobs/interactive.py` | Notices and terminal interaction. |
 | `web/server.py`, `web/deps.py` | FastAPI lifecycle, shared state, sessions and archive readiness. |
+| `web/errors.py` | The one JSON error shape, `{"detail": {"code", "message"}}`, for every route. |
 | `web/server_log.py` | The Web server's rotating log file and reading it for Settings > Logs. |
 | `web/processes.py` | Archive-scoped process records used by personal Web commands and server startup. |
 | `web/runtime_config.py` | Apply saved settings to running services under the shared lifecycle lock. |
@@ -95,6 +96,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/index.html`, `web/fragments/`, `web/page.py` | The page shell and per-feature markup, assembled when served. |
 | `web/static/js/app.js` | `tweetApp()`, the page's Alpine component: shared state and the merge of the feature method factories. See [architecture](architecture.md#browser-ui). |
 | `web/static/js/core/html.js` | The escaping `html` template, `rawHTML` and `escapeHTML`. |
+| `web/static/js/core/http.js` | `apiErrorMessage` and `apiErrorCode`, which read that error shape. |
 | `web/static/js/feed/` | The post list, evicting distant cards, routes and navigation, conversations and quotes; `render/` builds feed card markup. |
 | `web/static/js/media/` | Feed video playback and players, the media viewer, and the motion of the viewer and phone post layer. |
 | `web/static/js/features/` | One file per feature: Jobs and activity, Stats, tags, Setup (`setup.js` in the app, `setup-dialog.js` the dialog), Configuration, Schedule, Appearance, notices, automated tagging, the tweet menu and the profile card. |

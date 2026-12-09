@@ -142,6 +142,9 @@ def test_tag_store_failures_return_500_without_internals(
     response = request(path, json=json_body) if json_body is not None else request(path)
 
     assert response.status_code == 500
+    assert response.json() == {
+        "detail": {"code": "internal_error", "message": "The server failed to handle the request."}
+    }
     assert "tag database unavailable" not in response.text
 
 

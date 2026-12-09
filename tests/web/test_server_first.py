@@ -1120,7 +1120,7 @@ def test_archive_upload_reports_a_full_disk(first_run, monkeypatch):
             archive.writestr("data/manifest.js", "window.__THAR_CONFIG = {};\n")
         response = client.put("/api/setup/archive", content=output.getvalue())
         assert response.status_code == 503
-        assert "storage" in response.json()["detail"]
+        assert "storage" in response.json()["detail"]["message"]
         assert not first_run.staged_archive_file.exists()
 
 

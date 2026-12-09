@@ -19,8 +19,10 @@
         return new Response(text, {status: 200, headers: {'Content-Type': 'text/plain; charset=utf-8', ...headers}});
     }
 
-    function errorResponse(detail, status = 400) {
-        return jsonResponse({detail}, status);
+    // The server's error shape (tweetnook/web/errors.py), with the code it gives each status.
+    const ERROR_CODES = {400: 'bad_request', 404: 'not_found', 409: 'conflict', 422: 'invalid_request', 503: 'unavailable'};
+    function errorResponse(message, status = 400) {
+        return jsonResponse({detail: {code: ERROR_CODES[status] || 'error', message}}, status);
     }
 
     function fixtureDate(value) {
