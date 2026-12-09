@@ -71,7 +71,7 @@ def test_paid_settings_require_limit_or_unlimited(monkeypatch, make_web_client) 
     )
 
     assert response.status_code == 400
-    assert "spending limit or Unlimited" in response.json()["detail"]
+    assert "spending limit or Unlimited" in response.json()["detail"]["message"]
 
 
 def test_catalog_uses_live_metadata_without_static_model_table(

@@ -349,7 +349,7 @@ test('setup replay source connects, toggles placeholder media, and disconnects',
         const body = options.body ? JSON.parse(options.body) : undefined;
         requests.push([url, options.method, body]);
         if (url === '/api/setup/replay' && options.method === 'PUT') {
-            if (fail) return { ok: false, async json() { return { detail: 'The replay source rejected the password (its Web password).' }; } };
+            if (fail) return { ok: false, async json() { return { detail: { code: 'invalid_request', message: 'The replay source rejected the password (its Web password).' } }; } };
             skipQuotes = body.skip_quote_expansion;
             skipPreviews = body.skip_link_previews;
             return { ok: true, async json() { return replay(true, body.placeholder_media); } };
@@ -695,7 +695,7 @@ test('setup completion survives the password reload once and supports both real 
 
 test('failed setup completion neither reloads nor queues the explanation', async () => {
     const context = browserContext();
-    context.fetch = async () => ({ ok: false, json: async () => ({ detail: 'Cannot finish' }) });
+    context.fetch = async () => ({ ok: false, json: async () => ({ detail: { code: 'conflict', message: 'Cannot finish' } }) });
     let reloads = 0;
     context.window.location.reload = () => reloads++;
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -879,7 +879,7 @@ test('enrichment status waits for setup and tolerates the archive attachment rac
     let calls = 0, errors = 0;
     context.console.error = () => { errors++; };
     context.fetch = async () => { calls++; return {
-        ok: false, status: 503, json: async () => ({detail: {code: 'archive_not_ready'}}),
+        ok: false, status: 503, json: async () => ({detail: {code: 'archive_not_ready', message: 'The archive is still being initialized.'}}),
     }; };
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());

@@ -60,7 +60,13 @@ Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidd
 
 ## Errors
 
-An error response has a `detail` field: a message, or an object with a `code` and a `message`. Before Setup is complete, archive endpoints answer 409 with the code `setup_required`. While the server is still opening the archive, they answer 503 with `archive_not_ready`; try again shortly. A search with a mistake in it answers 400 with the reason.
+Every error response has the same shape:
+
+```json
+{"detail": {"code": "not_found", "message": "Tweet not found"}}
+```
+
+`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body the server can't accept answers 422 with `invalid_request`, and `detail.errors` lists each problem.
 
 ## What stays the same
 

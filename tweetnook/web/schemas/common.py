@@ -25,21 +25,28 @@ class OpenModel(ApiModel):
     open: ClassVar[bool] = True
 
 
-class ErrorDetail(ApiModel):
-    code: str = Field(description="A stable identifier, such as `setup_required`.")
-    message: str
-
-
 class ValidationIssue(OpenModel):
     loc: list[str | int]
     msg: str
     type: str
 
 
-class ErrorResponse(ApiModel):
-    detail: str | ErrorDetail | list[ValidationIssue] = Field(
-        description="A message, a coded error, or the request's validation problems."
+class ErrorDetail(ApiModel):
+    code: str = Field(
+        description=(
+            "A stable identifier. Specific codes such as `setup_required` or "
+            "`archive_not_ready` name a state; otherwise it names the status, such as "
+            "`not_found`, `conflict` or `invalid_request`."
+        )
     )
+    message: str = Field(description="A sentence for people; don't parse it.")
+    errors: list[ValidationIssue] | None = Field(
+        None, description="With `invalid_request`: each invalid parameter or body field."
+    )
+
+
+class ErrorResponse(ApiModel):
+    detail: ErrorDetail
 
 
 def errors(*codes: int) -> dict[int | str, dict[str, Any]]:

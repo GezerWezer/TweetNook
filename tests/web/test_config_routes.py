@@ -290,7 +290,7 @@ def test_post_config_rejects_blocked_unknown_and_invalid_values(
     response = client.post("/api/config", json={"changes": changes})
 
     assert response.status_code == 400
-    assert message in response.json()["detail"]
+    assert message in response.json()["detail"]["message"]
 
 
 def test_post_config_keeps_saved_secrets_that_come_back_masked(
@@ -389,7 +389,7 @@ def test_post_config_translates_write_failure_to_400(
     client = make_web_client(config_routes.router)
     response = client.post("/api/config", json={"changes": {"web.port": 8123}})
     assert response.status_code == 400
-    assert response.json() == {"detail": "read-only config"}
+    assert response.json() == {"detail": {"code": "bad_request", "message": "read-only config"}}
 
 
 def test_config_endpoints_require_authentication(make_web_client) -> None:
@@ -422,7 +422,7 @@ def test_validation_errors_do_not_echo_saved_secret(
         else client.put(endpoint, json=payload)
     )
     assert response.status_code == 400
-    assert "daily spending limit" in response.json()["detail"]
+    assert "daily spending limit" in response.json()["detail"]["message"]
     assert secret not in response.text
     assert secret not in capsys.readouterr().err
     assert load_config(_env(tmp_path))[0].tagging.enabled is False

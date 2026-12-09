@@ -178,11 +178,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -277,11 +277,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -357,11 +357,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -436,11 +436,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -529,11 +529,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -609,11 +609,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -689,11 +689,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -769,11 +769,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -839,11 +839,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -907,11 +907,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -978,11 +978,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1075,11 +1075,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1145,11 +1145,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1223,11 +1223,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1307,11 +1307,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1376,11 +1376,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1437,11 +1437,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1766,11 +1766,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1957,11 +1957,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2025,11 +2025,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2128,11 +2128,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2361,11 +2361,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2527,11 +2527,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -2635,11 +2635,11 @@
             }
           },
           "422": {
-            "description": "Validation Error",
+            "description": "A parameter or the request body is invalid.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3423,11 +3423,27 @@
           "code": {
             "type": "string",
             "title": "Code",
-            "description": "A stable identifier, such as `setup_required`."
+            "description": "A stable identifier. Specific codes such as `setup_required` or `archive_not_ready` name a state; otherwise it names the status, such as `not_found`, `conflict` or `invalid_request`."
           },
           "message": {
             "type": "string",
-            "title": "Message"
+            "title": "Message",
+            "description": "A sentence for people; don't parse it."
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValidationIssue"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors",
+            "description": "With `invalid_request`: each invalid parameter or body field."
           }
         },
         "additionalProperties": true,
@@ -3441,22 +3457,7 @@
       "ErrorResponse": {
         "properties": {
           "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "$ref": "#/components/schemas/ErrorDetail"
-              },
-              {
-                "items": {
-                  "$ref": "#/components/schemas/ValidationIssue"
-                },
-                "type": "array"
-              }
-            ],
-            "title": "Detail",
-            "description": "A message, a coded error, or the request's validation problems."
+            "$ref": "#/components/schemas/ErrorDetail"
           }
         },
         "additionalProperties": true,
@@ -3465,19 +3466,6 @@
           "detail"
         ],
         "title": "ErrorResponse"
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "title": "HTTPValidationError"
       },
       "HiddenState": {
         "properties": {
@@ -6122,46 +6110,6 @@
           "key"
         ],
         "title": "Unqueued"
-      },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
       },
       "ValidationIssue": {
         "properties": {

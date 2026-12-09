@@ -147,7 +147,7 @@ function setupDialog() {
                     }),
                 });
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not save schedule');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not save schedule'));
                 this.scheduleSettings = data;
                 this.scheduleForm = this.normalizeScheduleConfig(data.config);
                 this.syncScheduleTimePicker();
@@ -369,7 +369,7 @@ function setupDialog() {
                     body: body === undefined ? undefined : JSON.stringify(body),
                 });
                 const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The replay source could not be updated.');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'The replay source could not be updated.'));
                 this.setupData = { ...this.setupData, dev: data };
                 return true;
             } catch (error) {
@@ -436,7 +436,7 @@ function setupDialog() {
             try {
                 const response = await fetch('/api/setup/migrate', { method: 'POST' });
                 const data = await response.json();
-                if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not start the migration');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the migration'));
                 this.setupArchiveChoice = null;
                 this.goToSetupStep(2);
                 await this.fetchSetup();
@@ -470,8 +470,8 @@ function setupDialog() {
                 // The empty-archive choice is applied only now, so it could be changed until here.
                 if (this.setupArchiveChoice === 'empty' && !this.setupData?.archive?.initialization_mode) {
                     const created = await fetch('/api/setup/archive/empty', { method: 'POST' });
-                    const detail = (await created.json().catch(() => ({}))).detail;
-                    if (!created.ok) throw new Error(detail?.message || detail || 'Could not create the archive');
+                    const failure = await created.json().catch(() => ({}));
+                    if (!created.ok) throw new Error(apiErrorMessage(failure, 'Could not create the archive'));
                     this.setupArchiveChoice = null;
                 }
                 const body = { skip_auth: this.setupSkipAuth };
@@ -484,7 +484,7 @@ function setupDialog() {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
                 });
                 const data = await response.json();
-                if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Could not finish Setup');
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not finish Setup'));
                 this.setupPassword = '';
                 this.setupPasswordConfirm = '';
                 this.setupForced = false;
@@ -606,7 +606,7 @@ function setupDialog() {
                         let data = {};
                         try { data = JSON.parse(xhr.responseText || '{}'); } catch (_) { /* Non-JSON error page. */ }
                         if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-                        else reject(new Error(typeof data.detail === 'string' ? data.detail : 'Could not upload archive.zip.'));
+                        else reject(new Error(apiErrorMessage(data, 'Could not upload archive.zip.')));
                     };
                     xhr.onerror = () => reject(new Error('The upload was interrupted. Check that TweetNook is still running and try again.'));
                     xhr.onabort = () => resolve(null);
@@ -648,7 +648,7 @@ function setupDialog() {
                 const response = await fetch('/api/setup/archive', { method: 'DELETE' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    throw new Error(data.detail || 'Could not remove archive.zip');
+                    throw new Error(apiErrorMessage(data, 'Could not remove archive.zip'));
                 }
                 this.setupData.archive = await response.json();
                 this.setupArchiveFresh = false;
@@ -666,7 +666,7 @@ function setupDialog() {
                 const response = await fetch('/api/setup/archive/import', { method: 'POST' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    throw new Error(data.detail || 'Could not start archive import');
+                    throw new Error(apiErrorMessage(data, 'Could not start archive import'));
                 }
                 this.setupArchiveFresh = false;
                 this.goToSetupStep(2);

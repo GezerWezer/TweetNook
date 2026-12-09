@@ -69,7 +69,7 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
         ok: false,
         status: 503,
         async json() {
-            return { detail: 'temporarily unavailable' };
+            return { detail: { code: 'unavailable', message: 'temporarily unavailable' } };
         },
     });
     await app.fetchTweets();
@@ -114,7 +114,7 @@ test('text counts arrive independently, survive append, and ignore an older sear
     assert.equal(app.total, 8);
 
     await app.fetchTweets();
-    counts[3].resolve({ok: false, json: async () => ({detail: 'failed'})});
+    counts[3].resolve({ok: false, json: async () => ({detail: {code: 'error', message: 'failed'}})});
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.resultCountLabel(), 'Count unavailable · Results');
     assert.equal(app.tweets.length, 1);
@@ -246,7 +246,7 @@ test('expired like cursor reloads the list once with a fresh cursor', async () =
         calls.push(url);
         const expired = calls.length === 2;
         return {ok: !expired, status: expired ? 409 : 200, json: async () => expired
-            ? {detail: 'Like order changed.'}
+            ? {detail: {code: 'conflict', message: 'Like order changed.'}}
             : {tweets: [{tweet_id: String(calls.length)}], page: 1, pages: 2, total: 30, has_more: true, next_cursor: 'next'}};
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -557,7 +557,7 @@ test('feed list replaces pages, appends only new tweets, and ignores stale respo
     assert.deepEqual(ids(), ['9']);
 
     // A failed list clears the cards along with the data.
-    context.fetch = async () => ({ ok: false, status: 500, json: async () => ({ detail: 'down' }) });
+    context.fetch = async () => ({ ok: false, status: 500, json: async () => ({ detail: { code: 'error', message: 'down' } }) });
     app.searchQuery = 'broken';
     await app.fetchTweets();
     assert.equal(app.error, 'down');

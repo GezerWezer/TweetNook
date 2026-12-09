@@ -272,7 +272,7 @@ function activityMethods() {
                 });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    throw new Error(data.detail || 'Could not start sync');
+                    throw new Error(apiErrorMessage(data, 'Could not start sync'));
                 }
                 await new Promise(resolve => setTimeout(resolve, 250));
                 await this.fetchActivityStatus(true);
@@ -291,7 +291,7 @@ function activityMethods() {
                 const response = await fetch('/api/v1/activity/stop', { method: 'POST' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    throw new Error(data.detail || 'Could not stop task');
+                    throw new Error(apiErrorMessage(data, 'Could not stop task'));
                 }
                 await new Promise(resolve => setTimeout(resolve, 100));
                 await this.fetchActivityStatus(true);

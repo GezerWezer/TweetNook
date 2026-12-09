@@ -273,7 +273,7 @@ function feedMethods() {
                     return await this.fetchTweets();
                 }
                 if (!result.ok) {
-                    throw new Error(data.detail || `Server error: ${result.status}`);
+                    throw new Error(apiErrorMessage(data, `Server error: ${result.status}`));
                 }
 
                 if (append) {

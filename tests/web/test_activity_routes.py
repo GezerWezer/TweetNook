@@ -294,5 +294,5 @@ def test_schedule_save_error_does_not_echo_submitted_values(
     monkeypatch.setattr(activity, "save_server_config", invalid)
     response = client.put("/api/activity/schedule", json={"enabled": False})
     assert response.status_code == 400
-    assert "secret-bearing-input" not in response.json()["detail"]
-    assert "port" in response.json()["detail"]
+    assert "secret-bearing-input" not in response.json()["detail"]["message"]
+    assert "port" in response.json()["detail"]["message"]

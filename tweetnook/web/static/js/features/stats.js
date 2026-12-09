@@ -77,7 +77,7 @@ function statsMethods() {
                 if (!response.ok) {
                     if (response.status === 503 || response.status === 409) {
                         const pending = await response.json().catch(() => ({}));
-                        if (['archive_not_ready', 'setup_required'].includes(pending.detail?.code)) return;
+                        if (['archive_not_ready', 'setup_required'].includes(apiErrorCode(pending))) return;
                     }
                     throw new Error('Could not load archive enrichment status');
                 }
