@@ -37,7 +37,6 @@ from tweetnook.web.deps import (
     WebSessionMiddleware,
     server_state,
     verify_credentials,
-    verify_credentials_async,
     watch_saved_password,
 )
 from tweetnook.web.notices import NoticeStore
@@ -575,7 +574,7 @@ async def read_media(
     media_path: Annotated[
         str, PathParameter(description="A media item's `download.local_path` without `media/`.")
     ],
-    _auth: Annotated[bool, Depends(verify_credentials_async)],
+    _auth: Annotated[bool, Depends(verify_credentials)],
 ):
     """A file a payload names by `download.local_path`, served at `/` plus that path."""
     # Never follows a path outside the media directory.
