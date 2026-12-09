@@ -10,6 +10,7 @@ const {
     immediateComponent,
     loadScripts,
     nookMergeScope,
+    serverRun,
     serverStatus,
     statusFetch,
     test,
@@ -19,39 +20,40 @@ const {
 test('activity updates retain unchanged rows and handle removal, cancellation, and new runs', async () => {
     const context = browserContext();
     let data = serverStatus({
-        run: {
+        run: serverRun({
             run_id: 'one', active_step: 'media',
             steps: [
                 {key: 'media', state: 'active', completed: 1, total: 10, counters: 'old', metrics: {downloaded: 1, failed: 1}},
                 {key: 'articles', state: 'pending', completed: 0, total: 10},
             ],
             issues: [{level: 'warning', message: 'Retry', count: 1}],
-        },
+        }),
     });
     context.fetch = statusFetch(() => data);
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     await app.fetchActivityStatus();
     const original = app.activity;
-    const steps = original.steps;
+    const steps = original.progress.steps;
     const media = steps[0];
     const articles = steps[1];
     const metrics = media.metrics;
-    const issues = original.issues;
+    const issues = original.progress.issues;
     await app.fetchActivityStatus();
     assert.equal(app.activity, original);
-    assert.equal(app.activity.steps, steps);
-    assert.equal(app.activity.steps[0], media);
-    assert.equal(app.activity.issues, issues);
+    assert.equal(app.activity.progress.steps, steps);
+    assert.equal(app.activity.progress.steps[0], media);
+    assert.equal(app.activity.progress.issues, issues);
 
-    data.run.steps[0].completed = 2;
-    data.run.steps[0].metrics.downloaded = 2;
-    delete data.run.steps[0].metrics.failed;
-    delete data.run.steps[0].counters;
-    data.run.issues[0].count = 2;
+    const sent = data.run.progress;
+    sent.steps[0].completed = 2;
+    sent.steps[0].metrics.downloaded = 2;
+    delete sent.steps[0].metrics.failed;
+    delete sent.steps[0].counters;
+    sent.issues[0].count = 2;
     await app.fetchActivityStatus();
-    assert.equal(app.activity.steps[0], media);
-    assert.equal(app.activity.steps[1], articles);
+    assert.equal(app.activity.progress.steps[0], media);
+    assert.equal(app.activity.progress.steps[1], articles);
     assert.equal(media.completed, 2);
     assert.equal(media.metrics, metrics);
     assert.equal(metrics.downloaded, 2);
@@ -59,31 +61,31 @@ test('activity updates retain unchanged rows and handle removal, cancellation, a
     assert.equal(Object.hasOwn(media, 'counters'), false);
     assert.equal(issues[0].count, 2);
 
-    data.run.steps[0].metrics = null;
+    sent.steps[0].metrics = null;
     await app.fetchActivityStatus();
     assert.equal(media.metrics, null);
-    data.run.steps.reverse();
+    sent.steps.reverse();
     await app.fetchActivityStatus();
-    assert.deepEqual(Array.from(app.activity.steps, step => step.key), ['articles', 'media']);
-    data.run.steps.push({key: 'tag', state: 'pending'});
+    assert.deepEqual(Array.from(app.activity.progress.steps, step => step.key), ['articles', 'media']);
+    sent.steps.push({key: 'tag', state: 'pending'});
     await app.fetchActivityStatus();
-    assert.equal(app.activity.steps.length, 3);
+    assert.equal(app.activity.progress.steps.length, 3);
 
-    data = {...data, run: null, last_run: {...data.run, stopped: true, success: false}};
-    data.last_run.steps[1].state = 'failed';
+    data = {...data, run: null, last_run: {...data.run, state: 'stopped'}};
+    sent.steps[1].state = 'failed';
     app.activityError = 'Temporary connection failure';
     await app.fetchActivityStatus();
     assert.equal(app.activity, null);
     assert.equal(app.activityError, null);
-    assert.equal(app.activitySegmentState(app.lastActivity.steps[1]), 'cancelled');
+    assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[1]), 'cancelled');
     const finished = app.lastActivity;
     await app.fetchActivityStatus();
     assert.equal(app.lastActivity, finished);
 
-    data = {...data, run: {run_id: 'two', steps: [{key: 'prepare', state: 'active'}]}, last_run: null};
+    data = {...data, run: serverRun({run_id: 'two', steps: [{key: 'prepare', state: 'active'}]}), last_run: null};
     await app.fetchActivityStatus();
     assert.equal(app.activity.run_id, 'two');
-    assert.equal(Object.hasOwn(app.activity, 'stopped'), false);
+    assert.equal(app.activity.state, 'running');
 });
 
 test('activity requests coalesce and superseded responses cannot revive a finished run', async () => {
@@ -98,11 +100,11 @@ test('activity requests coalesce and superseded responses cannot revive a finish
     const newer = app.fetchActivityStatus(true);
     assert.equal(requests.length, 2);
     assert.equal(requests[0].signal.aborted, true);
-    requests[1].resolve({ok: true, json: async () => serverStatus({last_run: {run_id: 'one', success: true, steps: []}})});
+    requests[1].resolve({ok: true, json: async () => serverStatus({last_run: serverRun({run_id: 'one', state: 'succeeded'})})});
     await newer;
     const finished = app.lastActivity;
     // Ignore abort on purpose: late response/body completion must still be harmless.
-    requests[0].resolve({ok: true, json: async () => serverStatus({run: {run_id: 'one', steps: [{key: 'media', state: 'active', completed: 100}]}})});
+    requests[0].resolve({ok: true, json: async () => serverStatus({run: serverRun({run_id: 'one', steps: [{key: 'media', state: 'active', completed: 100}]})})});
     await Promise.all([older, shared]);
     assert.equal(app.activity, null);
     assert.equal(app.lastActivity, finished);
@@ -140,7 +142,7 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     context.setInterval = (callback, delay) => { const id = ++nextId; intervals.set(id, {callback, delay}); return id; };
     context.clearInterval = id => intervals.delete(id);
     let requests = 0;
-    let data = serverStatus({run: {run_id: 'one', started_at: 90, steps: []}});
+    let data = serverStatus({run: serverRun({run_id: 'one', started_at: '1970-01-01T00:01:30.000Z'})});
     const answer = statusFetch(() => data);
     context.fetch = async url => {
         if (url === '/api/v1/status') requests++;
@@ -161,9 +163,9 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     assert.equal(app.activity, original);
     const html = pageHtml();
     const headerJs = fs.readFileSync(path.join(JS_DIR, 'header.js'), 'utf8');
-    assert.match(headerJs, /this\.formatActivityDuration\(this\.activityNowSeconds - this\.activity\.started_at\)/);
+    assert.match(headerJs, /this\.formatActivityDuration\(this\.activityNowSeconds - runSeconds\(this\.activity\.started_at\)\)/);
 
-    data = serverStatus({last_run: {run_id: 'one', success: true, steps: []}});
+    data = serverStatus({last_run: serverRun({run_id: 'one', state: 'succeeded'})});
     await app.fetchActivityStatus();
     assert.deepEqual([...timers.values()].map(timer => timer.delay), [5000]);
     context.document.hidden = true;
@@ -190,9 +192,9 @@ test('incomplete enrichment starts the fixed Web action, refreshes status and ca
     context.fetch = async (url, options = {}) => {
         requests.push([url, options.method || 'GET']);
         if (url === '/api/v1/jobs/enrich/run') {
-            return {ok: true, json: async () => ({started: true, kind: 'enrich', run_id: 'run-1'})};
+            return {ok: true, json: async () => ({run: serverRun({run_id: 'run-1', job: 'enrich', command: 'tweetnook import enrich'})})};
         }
-        if (url === '/api/v1/runs/run-1/stop') return {ok: true, json: async () => ({stopping: true, run_id: 'run-1'})};
+        if (url === '/api/v1/runs/run-1/stop') return {ok: true, json: async () => ({run: serverRun({run_id: 'run-1', job: 'enrich'})})};
         throw new Error(`unexpected request: ${url}`);
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -217,13 +219,13 @@ test("a job's end brings the pending enrichment count with it", async () => {
     const context = browserContext();
     context.fetch = statusFetch(() => serverStatus({
         archive: {state: 'ready', last_synced_at: null, pending_enrichment: 0},
-        last_run: {run_id: 'enrichment', title: 'tweetnook import enrich', success: true, steps: []},
+        last_run: serverRun({run_id: 'enrichment', job: 'enrich', command: 'tweetnook import enrich', state: 'succeeded'}),
     }));
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.setupForced = false;
     app.archiveEnrichmentIncomplete = 10;
-    app.activity = {run_id: 'enrichment', title: 'tweetnook import enrich'};
+    app.activity = serverRun({run_id: 'enrichment', job: 'enrich', command: 'tweetnook import enrich'});
     assert.equal(app.showArchiveEnrichmentReminder, false);
     await app.fetchActivityStatus();
     assert.equal(app.activity, null);
@@ -329,8 +331,7 @@ test('activity issues, stage states, drawer toggling and command labels', () => 
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    app.activity = {
-        title: 'tweetnook sync',
+    app.activity = serverRun({
         steps: [
             { key: 'one', title: 'First step', state: 'complete', summary: 'done' },
             { key: 'three', title: 'Current step', state: 'active', completed: 2, total: 4 },
@@ -339,31 +340,31 @@ test('activity issues, stage states, drawer toggling and command labels', () => 
             { level: 'warning', message: 'Retrying one item', count: 2 },
             { level: 'error', message: 'One item failed', count: 1 },
         ],
-    };
+    });
 
     assert.equal(app.activityIssues().length, 2);
     assert.equal(app.activityIssueCount(), 3);
-    assert.equal(app.activitySegmentState(app.activity.steps[1]), 'active');
+    assert.equal(app.activitySegmentState(app.activity.progress.steps[1]), 'active');
     app.openActivityDrawer();
     assert.equal(app.activityDrawerOpen, true);
     app.toggleActivityDrawer();
     assert.equal(app.activityDrawerOpen, false);
     assert.equal(app.activityCommandLabel(), 'Archive Sync');
 
-    app.activity.title = 'tweetnook import enrich';
+    app.activity.command = 'tweetnook import enrich';
     assert.equal(app.activityCommandLabel(), 'Archive Preparation');
-    app.activity.title = 'tweetnook media download';
+    app.activity.command = 'tweetnook media download';
     assert.equal(app.activityCommandLabel(), 'Media Download');
     app.activityStartPending = true;
     app.activityStartingKind = 'enrich';
     assert.equal(app.activityCommandLabel(), 'Archive Preparation');
 
     app.activity = null;
-    app.lastActivity = {
-        run_id: 'stopped', running: false, success: false, stopped: true,
+    app.lastActivity = serverRun({
+        run_id: 'stopped', state: 'stopped',
         steps: [{ key: 'three', title: 'Stopped step', state: 'failed', completed: 2, total: 4 }],
-    };
-    assert.equal(app.activitySegmentState(app.lastActivity.steps[0]), 'cancelled');
+    });
+    assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[0]), 'cancelled');
 });
 
 test('inactive unknown results are interrupted across the drawer and run history', () => {
@@ -371,18 +372,18 @@ test('inactive unknown results are interrupted across the drawer and run history
     const { tweetApp, nookSyncPanel, nookLogsPage } = loadScripts(context,
         appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookSyncPanel, nookLogsPage})');
     const app = immediateComponent(tweetApp());
-    app.lastActivity = {run_id: 'unknown', running: false, success: null, steps: []};
+    app.lastActivity = serverRun({run_id: 'unknown', state: 'interrupted'});
     const panel = nookMergeScope(app, nookSyncPanel());
     assert.equal(panel.headTitle(), 'Sync interrupted');
     app.lastSyncFormatted = 'Oct 17, 2026';
     assert.equal(app.activityHeaderText(), 'Sync interrupted — open Activity');
     const logs = nookLogsPage();
-    assert.equal(logs.statusLabel({status: 'interrupted'}), 'Interrupted');
-    assert.equal(logs.statusKind({status: 'interrupted'}), 'failed');
-    app.lastActivity.success = false;
+    assert.equal(logs.statusLabel({state: 'interrupted'}), 'Interrupted');
+    assert.equal(logs.statusKind({state: 'interrupted'}), 'failed');
+    app.lastActivity.state = 'failed';
     assert.equal(panel.headTitle(), 'Sync failed');
     assert.equal(app.activityHeaderText(), 'Sync failed — open Activity');
-    app.lastActivity.success = true;
+    app.lastActivity.state = 'succeeded';
     assert.equal(panel.headTitle(), 'Synced');
     assert.equal(app.activityHeaderText(), 'Synced Oct 17, 2026');
 });
@@ -415,10 +416,10 @@ test('activity run summary turns structured outcomes into analytics-style cards'
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    app.lastActivity = {
-        running: false,
-        success: true,
-        elapsed_seconds: 180,
+    app.lastActivity = serverRun({
+        state: 'succeeded',
+        started_at: '2026-12-09T03:00:00.000Z',
+        finished_at: '2026-12-09T03:03:00.000Z',
         issues: [{ level: 'warning', message: 'One retry', count: 2 }],
         steps: [
             { key: 'sync:bookmarks:head', metrics: { new_tweets: 12, tweets_seen: 20, pages: 1 } },
@@ -429,7 +430,7 @@ test('activity run summary turns structured outcomes into analytics-style cards'
             { key: 'urls', metrics: { updated: 2, failed: 0 } },
             { key: 'articles', state: 'skipped', metrics: {} },
         ],
-    };
+    });
 
     const cards = Object.fromEntries(
         app.activitySummaryMetrics().map(card => [card.key, card]),
@@ -466,12 +467,7 @@ test('activity run summary turns structured outcomes into analytics-style cards'
     assert.equal(cards.issues.value, '2');
     assert.equal(Object.keys(cards).length, 21);
 
-    app.activity = {
-        running: true,
-        elapsed_seconds: 0,
-        steps: [{ key: 'media', state: 'pending', metrics: {} }],
-        issues: [],
-    };
+    app.activity = serverRun({ steps: [{ key: 'media', state: 'pending', metrics: {} }] });
     app.lastActivity = null;
     const plannedCards = Object.fromEntries(
         app.activitySummaryMetrics().map(card => [card.key, card]),
@@ -629,7 +625,7 @@ test('Verbose shows the full log, is remembered, and shows only its last lines',
         requests.push(url);
         if (url.endsWith('/log?full=1')) return { ok: true, async text() { return body; } };
         if (url.includes('/log?offset=')) return { ok: true, async text() { return 'tweetnook sync: started\n'; }, headers: { get: () => '24' } };
-        return { ok: true, async json() { return { status: 'completed' }; } };
+        return { ok: true, async json() { return { state: 'succeeded' }; } };
     };
     const { nookLogsPage } = loadScripts(context, ['settings.js'], '({nookLogsPage})');
     const page = Object.assign(nookLogsPage(), { showSettingsModal: true, settingsTab: 'logs', $nextTick() {} });
@@ -725,9 +721,9 @@ test('combined archive preparation keeps its name through enrichment, sync, medi
     const { tweetApp, nookRunTitle } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp, nookRunTitle})');
     const app = immediateComponent(tweetApp());
     for (const key of ['archive-enrich', 'sync:likes:head', 'media']) {
-        app.activity = { title: 'tweetnook import enrich', steps: [{key, state: 'active'}] };
+        app.activity = serverRun({ job: 'enrich', command: 'tweetnook import enrich', steps: [{key, state: 'active'}] });
         assert.equal(app.activityHeaderText(), 'Archive Preparation in progress…');
-        assert.equal(nookRunTitle(app.activity.title), 'Archive preparation');
+        assert.equal(nookRunTitle(app.activity.command), 'Archive preparation');
     }
     app.activity = null;
     app.activityStartPending = true;
@@ -748,15 +744,15 @@ test('log restoration shares in-flight reads and ignores responses from a replac
     Object.assign(page, {showSettingsModal: true, settingsTab: 'logs', activityRuns: []});
     page.$watch = (key, callback) => { watchers[key] = callback; };
     page.init();
-    const opening = page.open({run_id: 'old', status: 'running'});
+    const opening = page.open({run_id: 'old', state: 'running'});
     page.showSettingsModal = false;
     await watchers.showSettingsModal();
     page.showSettingsModal = true;
     const restoring = watchers.showSettingsModal();
     assert.equal(pending.length, 2); // No competing poll while the first request is in flight.
-    const switching = page.open({run_id: 'new', status: 'starting'});
-    const resolve = (start, status, text) => {
-        pending[start].resolve({ok: true, json: async () => ({status})});
+    const switching = page.open({run_id: 'new', state: 'running'});
+    const resolve = (start, state, text) => {
+        pending[start].resolve({ok: true, json: async () => ({state})});
         pending[start + 1].resolve({ok: true, text: async () => text, headers: {get: () => String(text.length)}});
     };
     resolve(2, 'running', 'New run\n');
@@ -764,7 +760,7 @@ test('log restoration shares in-flight reads and ignores responses from a replac
     resolve(0, 'failed', 'Old run failed with a much longer log\n');
     await Promise.all([opening, restoring]);
     assert.equal(page.nookLogRun.run_id, 'new');
-    assert.equal(page.nookLogRun.status, 'running');
+    assert.equal(page.nookLogRun.state, 'running');
     assert.equal(page.logOffset, 8);
     assert.equal(page.nookLogLines.length, 1);
     assert.equal(page.nookLogLines[0].raw, 'New run');
@@ -782,8 +778,8 @@ test('historical activity on first load does not announce fresh content in demos
         for (const feedLoaded of [true, false]) {
             const context = browserContext();
             context.window.TWEETNOOK_DEMO = isDemo;
-            const history = {run_id: 'saved-sync', running: false, success: true,
-                steps: [{key: 'sync:likes:head', state: 'complete'}, {key: 'media', state: 'complete'}]};
+            const history = serverRun({run_id: 'saved-sync', state: 'succeeded',
+                steps: [{key: 'sync:likes:head', state: 'complete'}, {key: 'media', state: 'complete'}]});
             let snapshot = history;
             context.fetch = statusFetch(() => serverStatus({last_run: snapshot}));
             const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
@@ -819,7 +815,7 @@ test('a run finishing between initial status polls still announces new content',
     app.tweets = [{tweet_id: 'reading'}];
     await app.fetchActivityStatus();
     assert.equal(app.feedUpdateAvailable, false);
-    snapshot = {run_id: 'new-sync', steps: [{key: 'sync:likes:head', state: 'complete'}]};
+    snapshot = serverRun({run_id: 'new-sync', state: 'succeeded', steps: [{key: 'sync:likes:head', state: 'complete'}]});
     await app.fetchActivityStatus();
     assert.equal(app.feedUpdateAvailable, true);
     assert.equal(app.feedContentRevision, 1);
@@ -828,7 +824,7 @@ test('a run finishing between initial status polls still announces new content',
 test('a task started before the first status response still announces its saved content', async () => {
     const context = browserContext();
     context.fetch = statusFetch(() => serverStatus({
-        last_run: {run_id: 'requested-sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
+        last_run: serverRun({run_id: 'requested-sync', state: 'succeeded', steps: [{key: 'sync:likes:head', state: 'complete'}]}),
     }));
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     app.archiveReady = true;
@@ -842,7 +838,7 @@ test('a task started before the first status response still announces its saved 
 test('committed content offers a refresh without disturbing a populated feed', async () => {
     const context = browserContext();
     context.fetch = statusFetch(() => serverStatus({
-        run: {run_id: 'sync', steps: [{key: 'sync:likes:head', state: 'complete'}]},
+        run: serverRun({run_id: 'sync', steps: [{key: 'sync:likes:head', state: 'complete'}]}),
     }));
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());

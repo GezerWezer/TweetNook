@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
     else if (route === '/api/automated-tagging') data = { installed: true, values: { ...defaults.automatedTagging, api_key: 'fixture-key' }, accounting: {} };
     else if (route === '/api/v1/tags') data = { tags: [] };
     else if (route === '/api/v1/status') data = {"archive":{"state":"ready","last_synced_at":null,"pending_enrichment":0},"run":null,"last_run":null,"queue":[],"schedule":{"enabled":false,"next_run_at":null}};
-    else if (route === '/api/v1/runs') data = { runs: [] };
+    else if (route === '/api/v1/runs') data = { runs: [], next_cursor: null };
     else if (route === '/api/activity/schedule') data = { config: { enabled: false, cadence: 'daily', hour: 12, minute: 0 } };
     else if (route === '/api/config/schema') data = {};
     else if (route === '/api/config/defaults') data = {};

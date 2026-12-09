@@ -51,7 +51,7 @@ def test_latest_matching_snapshot_searches_all_retained_runs(tmp_path, filters, 
         assert result["title"] == expected_title
         assert result["started_at"] == (101 if expected_title == "tweetnook sync" else 100)
     assert len(list_runs(tmp_path, limit=25)) == 25
-    assert [run["started_at"] for run in list_runs(tmp_path, limit=2, offset=25)] == [105, 104]
+    assert [run["started_at"] for run in list_runs(tmp_path, limit=27)][25:] == [105, 104]
 
 
 def test_job_catalog_uses_all_retained_history_for_latest_result_and_weekly_count(
@@ -74,6 +74,6 @@ def test_job_catalog_uses_all_retained_history_for_latest_result_and_weekly_coun
     )
     media = next(job for job in result["jobs"] if job["key"] == "media")
     assert media["state"] == "failed"
-    assert media["last"]["started_at"] == 1799999000
-    assert media["last_snapshot"]["success"] is False
+    assert media["last_run"]["started_at"] == "2027-01-15T07:43:20.000Z"
+    assert media["last_run"]["state"] == "failed"
     assert result["runs_this_week"] == 203

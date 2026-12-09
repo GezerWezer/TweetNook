@@ -78,7 +78,7 @@ function activityMethods() {
         },
 
         applyActivityStatus(data) {
-            const priorCommittedStages = new Set((this.displayActivity?.steps || [])
+            const priorCommittedStages = new Set(runSteps(this.displayActivity)
                 .filter(step => step.state === 'complete')
                 .map(step => `${this.displayActivity.run_id}:${step.key}`));
             // A completed run returned on startup is history, not a new
@@ -99,11 +99,14 @@ function activityMethods() {
                 if (this.activity) this.discardCachedPages();
                 const previous = this.activity;
                 const interrupted = previous ? {
-                    ...previous, running: false, success: null, active_step: null,
+                    ...previous, state: 'interrupted',
                     summary: 'The worker ended before its final result was saved. Review Activity and check disk space before resuming.',
-                    steps: (previous.steps || []).map(step => step.state === 'active'
-                        ? {...step, state: 'failed', reason: 'The worker ended before this step finished.'}
-                        : step.state === 'pending' ? {...step, state: 'skipped'} : step),
+                    progress: {
+                        ...previous.progress, active_step: null,
+                        steps: runSteps(previous).map(step => step.state === 'active'
+                            ? {...step, state: 'failed', reason: 'The worker ended before this step finished.'}
+                            : step.state === 'pending' ? {...step, state: 'skipped'} : step),
+                    },
                 } : null;
                 const lastActivity = data.last_run || interrupted || this.lastActivity;
                 this.lastActivity = this.lastActivity?.run_id === lastActivity?.run_id
@@ -111,7 +114,7 @@ function activityMethods() {
                 this.activity = null;
             }
             const committed = data.run || data.last_run;
-            if (checkForNewContent && (committed?.steps || []).some(step => step.state === 'complete'
+            if (checkForNewContent && runSteps(committed).some(step => step.state === 'complete'
                 && (step.key?.startsWith('sync:') || ['archive-enrich', 'threads', 'resurrection', 'articles', 'media', 'urls'].includes(step.key))
                 && !priorCommittedStages.has(`${committed.run_id}:${step.key}`))) {
                 this.discardCachedPages();
@@ -324,8 +327,7 @@ function activityMethods() {
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start sync'));
-                this.activityStartRunId = data.run_id || null;
-                await new Promise(resolve => setTimeout(resolve, 250));
+                this.activityStartRunId = data.run?.run_id || null;
                 await this.fetchActivityStatus(true);
             } catch (error) {
                 this.activityError = error.message;

@@ -17,7 +17,6 @@ function nookSetupCompletion(app) {
         ? collections.slice(0, -1).join(', ') + ' and ' + collections.at(-1)
         : collections[0] || 'posts';
     const run = app.activity || app.lastActivity;
-    const runKind = run?.kind || (run?.title === 'tweetnook import enrich' ? 'enrich' : run?.title === 'tweetnook sync' ? 'sync' : null);
     // Import includes enrichment; media then downloads without an account; the first sync needs one.
     const mediaState = imported ? archive.media_state || 'not_started' : 'not_applicable';
     const mediaRunning = mediaState === 'running';
@@ -25,9 +24,9 @@ function nookSetupCompletion(app) {
     const mediaFailed = ['failed', 'stopped'].includes(mediaState);
     const mediaSettled = !imported || !(mediaRunning || mediaWaiting);
     const syncRun = !importing && !importFailed && mediaSettled
-        && run && (runKind === 'sync' || runKind === 'enrich');
-    const syncDone = archive.followup_state === 'complete' || (!!syncRun && run.success === true);
-    const syncFailed = !syncDone && (archive.followup_state === 'failed' || (!!syncRun && (run.success === false || run.stopped || (!app.activity && run.success !== true))));
+        && run && (run.job === 'sync' || run.job === 'enrich');
+    const syncDone = archive.followup_state === 'complete' || (!!syncRun && run.state === 'succeeded');
+    const syncFailed = !syncDone && (archive.followup_state === 'failed' || (!!syncRun && (run.state === 'failed' || run.state === 'stopped' || (!app.activity && run.state !== 'succeeded'))));
     const syncRunning = !syncDone && !syncFailed && (archive.followup_state === 'running' || (!!syncRun && !!app.activity));
     const stages = [];
     const stage = (key, title, description, state, label, icon) => {

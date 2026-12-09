@@ -73,17 +73,17 @@ function activityViewMethods() {
         },
 
         activitySegmentState(page) {
-            if (this.displayActivity?.stopped && page?.state === 'failed') return 'cancelled';
+            if (this.displayActivity?.state === 'stopped' && page?.state === 'failed') return 'cancelled';
             return page?.state || 'pending';
         },
 
         activitySteps() {
-            return this.displayActivity?.steps || [];
+            return runSteps(this.displayActivity);
         },
 
         // The availability check shares the sync drawer; its wording follows the run.
         activityIsCheck(run = this.displayActivity) {
-            return !this.activityStartPending && /^tweetnook\s+check$/i.test(String(run?.title || '').trim());
+            return !this.activityStartPending && run?.job === 'check';
         },
 
         activityCommandLabel() {
@@ -91,7 +91,7 @@ function activityViewMethods() {
             const rawTitle = String(
                 this.activityStartPending && this.activityStartingKind
                     ? `tweetnook ${pending}`
-                    : this.displayActivity?.title || `tweetnook ${pending}`
+                    : this.displayActivity?.command || `tweetnook ${pending}`
             );
             const command = rawTitle.replace(/^tweetnook\s+/i, '').trim().toLowerCase();
             const labels = {
@@ -112,7 +112,7 @@ function activityViewMethods() {
         },
 
         activityIssues() {
-            return Array.isArray(this.displayActivity?.issues) ? this.displayActivity.issues : [];
+            return this.displayActivity?.progress?.issues || [];
         },
 
         activityIssueCount() {
@@ -125,11 +125,10 @@ function activityViewMethods() {
         activityHeaderText() {
             if (this.activity || this.activityStartPending) return this.activityCommandLabel() + ' in progress…';
             const last = this.lastActivity;
-            const command = String(last?.title || '').replace(/^tweetnook\s+/i, '').trim();
-            const noun = this.activityIsCheck(last) ? 'Check' : !command || command === 'sync' ? 'Sync' : 'Job';
-            if (last?.stopped) return `${noun} stopped — open Activity`;
-            if (last?.success === false) return `${noun} failed — open Activity`;
-            if (last && last.success !== true) return `${noun} interrupted — open Activity`;
+            const noun = this.activityIsCheck(last) ? 'Check' : !last?.command || last.job === 'sync' ? 'Sync' : 'Job';
+            if (last?.state === 'stopped') return `${noun} stopped — open Activity`;
+            if (last?.state === 'failed') return `${noun} failed — open Activity`;
+            if (last && last.state !== 'succeeded') return `${noun} interrupted — open Activity`;
             return this.lastSyncFormatted ? 'Synced ' + this.lastSyncFormatted : 'Open the Jobs panel to start a sync.';
         },
 
@@ -362,7 +361,7 @@ function activityViewMethods() {
             add(
                 'duration',
                 'Duration',
-                this.formatActivityDuration(this.displayActivity?.elapsed_seconds),
+                this.formatActivityDuration(runElapsedSeconds(this.displayActivity)),
                 'Total runtime',
             );
             const issueCount = this.activityIssueCount();

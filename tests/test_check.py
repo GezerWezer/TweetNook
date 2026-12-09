@@ -883,8 +883,8 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     history = client.get("/api/v1/tweets/4/history").json()
     feed = client.get("/api/v1/tweets", params={"collection": "bookmarks"}).json()
 
-    assert history["status"]["state"] == "missing"
-    assert history["status"]["message"] == "This tweet is from a suspended account."
+    assert history["status"]["state"] == "unavailable"
+    assert history["status"]["reason"] == "suspended_account"
     events = [(event["event"], event["source"]) for event in history["events"]]
     assert ("Missing from X", "Availability check") in events
     assert ("Saved to bookmarks", "Archive") in events

@@ -900,7 +900,8 @@
                 return replayResponse(jobsReplay.start(jobMatch[1], body.options ?? {}), 202);
             }
             if (jobMatch && jobMatch[2] === 'queue' && method === 'DELETE') {
-                return replayResponse(jobsReplay.unqueue(jobMatch[1]));
+                const result = jobsReplay.unqueue(jobMatch[1]);
+                return result.error ? replayResponse(result) : new Response(null, {status: 204});
             }
             if (path.endsWith('/api/v1/status') && method === 'GET') return jsonResponse(serverStatus());
             const stopMatch = path.match(/\/api\/v1\/runs\/([^/]+)\/stop$/);
@@ -912,8 +913,13 @@
             }
 
             if (path.endsWith('/api/v1/runs') && method === 'GET') {
-                const limit = Math.max(1, Number(url.searchParams.get('limit')) || 100);
-                return jsonResponse({runs: jobsReplay.runs().slice(0, limit)});
+                const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
+                const job = url.searchParams.get('job');
+                // The demo's cursor is the next run's index; the server's is opaque too.
+                const from = Math.max(0, Number(url.searchParams.get('cursor')) || 0);
+                const runs = jobsReplay.runs().filter(run => !job || run.job === job);
+                const more = runs.length > from + limit;
+                return jsonResponse({runs: runs.slice(from, from + limit), next_cursor: more ? String(from + limit) : null});
             }
             if (path.endsWith('/api/activity/server-log') && method === 'GET') return textResponse(serverLog());
             const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);

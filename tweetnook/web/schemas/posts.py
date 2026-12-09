@@ -244,8 +244,10 @@ class RawTweet(ApiModel):
 
 
 class HistoryStatus(ApiModel):
-    state: Literal["available", "missing"]
-    message: str | None
+    state: Literal["available", "unavailable"]
+    reason: str | None = Field(
+        description="Why it is unavailable, in the codes of a post's `availability.reason`."
+    )
     last_checked_at: str | None
     next_login_check_at: str | None
 
@@ -254,7 +256,10 @@ class HistoryEvent(ApiModel):
     at: str | None
     event: str
     source: str
-    status: str = Field(description="`available`, `missing`, `protected`, `note` or `info`.")
+    status: str = Field(
+        description="`available`, `unavailable`, `protected`, `note` or `info`; `detail` "
+        "says why a post was unavailable."
+    )
     detail: str | None
 
 

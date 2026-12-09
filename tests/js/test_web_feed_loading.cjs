@@ -9,6 +9,7 @@ const {
     feedListApp,
     immediateComponent,
     loadScripts,
+    serverRun,
     serverStatus,
     test,
     run,
@@ -838,10 +839,10 @@ test('committed collection stages refresh an empty feed and its count while medi
     let committed = false, feeds = 0;
     context.fetch = async url => {
         if (url === '/api/v1/status') return {ok: true, json: async () => serverStatus({
-            run: {run_id: 'first-sync', steps: [
+            run: serverRun({run_id: 'first-sync', steps: [
                 {key: 'sync:bookmarks:head', state: 'complete'},
                 {key: 'media', state: 'active'},
-            ]},
+            ]}),
         })};
         if (url === '/api/activity/schedule') return {ok: false, json: async () => ({})};
         assert.match(url, /^\/api\/v1\/tweets\?/);
@@ -859,13 +860,13 @@ test('committed collection stages refresh an empty feed and its count while medi
     app.scheduleFeedPrefetch = () => {};
     await app.fetchTweets();
     assert.equal(app.total, 0);
-    app.activity = {run_id: 'first-sync', steps: [{key: 'sync:bookmarks:head', state: 'active'}]};
+    app.activity = serverRun({run_id: 'first-sync', steps: [{key: 'sync:bookmarks:head', state: 'active'}]});
     committed = true;
     await app.fetchActivityStatus();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.total, 227);
     assert.equal(app.tweets[0].tweet_id, 'saved');
-    assert.equal(app.activity.steps[1].state, 'active');
+    assert.equal(app.activity.progress.steps[1].state, 'active');
     assert.equal(app.feedUpdateAvailable, false);
     assert.equal(feeds, 2);
     await app.fetchActivityStatus();

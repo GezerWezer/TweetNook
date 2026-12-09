@@ -8,22 +8,7 @@ from typing import Any
 from tweetnook.config import AppConfig
 from tweetnook.jobs.activity_history import list_runs, read_run
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
-
-
-def _run_record(run: dict[str, Any]) -> dict[str, Any]:
-    return {
-        key: run.get(key)
-        for key in (
-            "run_id",
-            "title",
-            "origin",
-            "status",
-            "success",
-            "started_at",
-            "completed_at",
-            "summary",
-        )
-    }
+from tweetnook.web.runs import iso_time, run_state, saved_run_model
 
 
 def jobs_payload(
@@ -49,24 +34,18 @@ def jobs_payload(
         job = JOBS_BY_TITLE.get(str(run.get("title") or ""))
         if job is None or job.key in last or run.get("status") in {"starting", "running"}:
             continue
-        last[job.key] = _run_record(run)
+        last[job.key] = run
     running_key = JOBS_BY_TITLE.get(str((active or {}).get("title") or ""))
     running_key = running_key.key if running_key else None
     active_steps = {
         step.get("key"): step.get("state") for step in (active or {}).get("steps") or []
     }
     queued = {item["kind"]: index for index, item in enumerate(queue)}
-    now = time.time()
     jobs = []
     for job in JOBS:
         record = last.get(job.key)
-        state = "never" if record is None else "ok"
-        if (
-            record is not None
-            and record.get("success") is False
-            and record.get("status") != "stopped"
-        ):
-            state = "failed"
+        # An idle job shows how its last run ended, in the runs' own words.
+        state = "never" if record is None else run_state(record)
         queue_info = None
         if job.key in queued:
             state = "queued"
@@ -76,12 +55,16 @@ def jobs_payload(
             queue_info = {"position": None, "retry_at": None, "removable": False}
         if job.key == "check" and check.get("deferred"):
             state = "queued"
-            queue_info = {"position": None, "retry_at": check.get("next_run_at"), "removable": True}
+            queue_info = {
+                "position": None,
+                "retry_at": iso_time(check.get("next_run_at")),
+                "removable": True,
+            }
         if job.key == "sync" and sync_deferred and schedule.get("next_run_at"):
             state = "queued"
             queue_info = {
                 "position": None,
-                "retry_at": schedule.get("next_run_at"),
+                "retry_at": iso_time(schedule.get("next_run_at")),
                 "removable": False,
             }
         if running_key == job.key:
@@ -90,25 +73,22 @@ def jobs_payload(
             running_key == "sync" and job.sync_step and active_steps.get(job.sync_step) == "active"
         ):
             state = "in_sync"
+        next_at = None
         if job.key == "sync":
             next_at = schedule.get("next_run_at") if schedule.get("enabled") else None
-            next_info = {"at": next_at, "label": None if next_at else "Off"}
         elif job.key == "check":
             next_at = check.get("next_run_at")
-            next_info = {"at": next_at, "label": None if next_at else "Off"}
-        elif job.sync_step and (job.key != "tagging" or config.tagging.enabled):
-            next_info = {"at": None, "label": "With sync"}
-        else:
-            next_info = {"at": None, "label": None}
+        with_sync = bool(job.sync_step) and (job.key != "tagging" or config.tagging.enabled)
         available, reason = True, None
         if job.key == "check" and not config.fx_enabled:
             available, reason = False, "Needs FxTwitter"
-        snapshot = None
+        last_run = None
         if record is not None and data_dir is not None:
             try:
-                snapshot = (read_run(data_dir, str(record["run_id"])) or {}).get("snapshot")
+                saved = read_run(data_dir, str(record["run_id"]))
             except ValueError:
-                snapshot = None
+                saved = None
+            last_run = saved_run_model(saved or record)
         jobs.append(
             {
                 "key": job.key,
@@ -119,9 +99,9 @@ def jobs_payload(
                 "state": state,
                 "available": available,
                 "unavailable_reason": reason,
-                "last": record,
-                "last_snapshot": snapshot,
-                "next": next_info,
+                "last_run": last_run,
+                "next_run_at": iso_time(next_at),
+                "with_sync": with_sync,
                 "queue": queue_info,
                 "options": [option.as_dict(config) for option in job.options],
                 "defaults": option_defaults(job, config),
@@ -129,16 +109,5 @@ def jobs_payload(
         )
     return {
         "jobs": jobs,
-        "running": (
-            {
-                "key": running_key,
-                "run_id": active.get("run_id"),
-                "origin": active.get("origin"),
-                "started_at": active.get("started_at"),
-            }
-            if active and running_key
-            else None
-        ),
         "runs_this_week": sum(1 for run in runs if (run.get("started_at") or 0) >= week_ago),
-        "now": now,
     }

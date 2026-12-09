@@ -17,11 +17,13 @@ from tweetnook.jobs.activity_history import (
     read_run_log,
     read_run_log_since,
 )
+from tweetnook.jobs.catalog import JOBS_BY_KEY
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.responses import json_response
+from tweetnook.web.runs import cursor_key, run_cursor, run_summary, saved_run_model
 from tweetnook.web.runtime_config import save_server_config
-from tweetnook.web.schemas.archive import RunDetail, RunList, StopResult
+from tweetnook.web.schemas.archive import Run, RunAccepted, RunList
 from tweetnook.web.schemas.common import errors
 from tweetnook.web.server_log import read_full_server_log, read_server_log
 from tweetnook.web.status import read_active_snapshot
@@ -31,30 +33,57 @@ router = APIRouter(prefix=API_V1, tags=["Runs"], responses=errors(401))
 internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 
 
-@router.get("/runs", response_model=RunList, operation_id="listRuns", summary="List job runs")
+@router.get(
+    "/runs",
+    response_model=RunList,
+    operation_id="listRuns",
+    summary="List job runs",
+    responses=errors(400, 404),
+)
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_credentials)],
-    limit: Annotated[int, Query(description="1 to 200.")] = 50,
-    offset: int = 0,
+    job: Annotated[str | None, Query(description="Only this job's runs, by its `key`.")] = None,
+    limit: Annotated[int, Query(description="1 to 200; 50 by default.")] = 50,
+    cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
 ) -> Response:
-    """Retained runs of every job, newest first."""
+    """Retained runs, newest first."""
+    title = None
+    if job is not None:
+        if job not in JOBS_BY_KEY:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        title = JOBS_BY_KEY[job].title
+    after = None
+    if cursor:  # an empty cursor asks for the first page, as on the post list
+        try:
+            after = cursor_key(cursor)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     paths = server_state.get("paths")
-    if paths is None:
-        return json_response({"runs": []})
+    records = list_runs(paths.data_dir, limit=None) if paths is not None else []
+    limit = min(max(limit, 1), 200)
+    page: list[dict[str, Any]] = []
+    more = False
+    for record in records:
+        if title is not None and record.get("title") != title:
+            continue
+        key = (record.get("started_at") or 0, record.get("run_id") or "")
+        if after is not None and key >= after:
+            continue
+        if len(page) == limit:
+            more = True
+            break
+        page.append(record)
     return json_response(
         {
-            "runs": list_runs(
-                paths.data_dir,
-                limit=min(max(limit, 1), 200),
-                offset=max(offset, 0),
-            )
+            "runs": [run_summary(record) for record in page],
+            "next_cursor": run_cursor(page[-1]) if more else None,
         }
     )
 
 
 @router.get(
     "/runs/{run_id}",
-    response_model=RunDetail,
+    response_model=Run,
     operation_id="getRun",
     summary="Get a job run",
     responses=errors(404),
@@ -63,7 +92,7 @@ def activity_run(
     run_id: str,
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> Response:
-    """The run and its final, or latest, progress snapshot."""
+    """The run with its progress: final once it has finished."""
     paths = server_state.get("paths")
     try:
         run = read_run(paths.data_dir, run_id) if paths is not None else None
@@ -71,13 +100,25 @@ def activity_run(
         raise HTTPException(status_code=404, detail="Run not found.") from exc
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found.")
-    return json_response(run)
+    return json_response(saved_run_model(run))
+
+
+def _stopping(run_id: str) -> Response:
+    paths = server_state.get("paths")
+    try:
+        run = read_run(paths.data_dir, run_id) if paths is not None else None
+    except ValueError:
+        run = None
+    # The worker reserved its run before it started, so a missing record is a gone data dir.
+    record = run if run is not None else {"run_id": run_id, "running": True}
+    summary = run_summary(record)
+    return json_response({"run": summary}, status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post(
     "/runs/{run_id}/stop",
     status_code=status.HTTP_202_ACCEPTED,
-    response_model=StopResult,
+    response_model=RunAccepted,
     operation_id="stopRun",
     summary="Stop a running job",
     responses=errors(404, 409),
@@ -86,11 +127,13 @@ def stop_run(
     run_id: str,
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> Response:
-    """Ask the run's worker to stop; it saves its progress first."""
+    """Ask the run's worker to stop; it saves its progress first. The run stays `running`
+    until its worker exits."""
     supervisor = server_state.get("job_supervisor")
     if supervisor is not None and supervisor.active_run_id == run_id:
         try:
-            return json_response(supervisor.stop(), status_code=status.HTTP_202_ACCEPTED)
+            supervisor.stop()
+            return _stopping(run_id)
         except JobConflictError:
             pass
 
@@ -125,9 +168,7 @@ def stop_run(
             status_code=status.HTTP_409_CONFLICT,
             detail="The task could not be stopped.",
         ) from exc
-    return json_response(
-        {"stopping": True, "run_id": snapshot.get("run_id")}, status_code=status.HTTP_202_ACCEPTED
-    )
+    return _stopping(run_id)
 
 
 @router.get(

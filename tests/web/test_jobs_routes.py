@@ -273,14 +273,24 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
         "import",
         "enrich",
     ]
-    assert by_key["sync"]["next"] == {"at": 5_000.0, "label": None}
-    assert by_key["check"]["next"] == {"at": None, "label": "Off"}
-    assert by_key["media"]["state"] == "ok"
-    assert by_key["media"]["last"]["summary"] == "412 files downloaded"
-    assert by_key["media"]["next"]["label"] == "With sync"
+    assert (by_key["sync"]["next_run_at"], by_key["sync"]["with_sync"]) == (
+        "1970-01-01T01:23:20Z",
+        False,
+    )
+    assert (by_key["check"]["next_run_at"], by_key["check"]["with_sync"]) == (None, False)
+    assert by_key["media"]["state"] == "succeeded"
+    last = by_key["media"]["last_run"]
+    assert (last["job"], last["state"], last["summary"]) == (
+        "media",
+        "succeeded",
+        "412 files downloaded",
+    )
+    assert (by_key["media"]["next_run_at"], by_key["media"]["with_sync"]) == (None, True)
     assert by_key["urls"]["state"] == "queued"
-    assert by_key["urls"]["queue"]["position"] == 1
-    assert by_key["import"]["next"]["label"] is None
+    assert by_key["urls"]["queue"] == {"position": 1, "retry_at": None, "removable": True}
+    assert (by_key["import"]["next_run_at"], by_key["import"]["with_sync"]) == (None, False)
+    # Tagging runs with sync only when it is turned on.
+    assert by_key["tagging"]["with_sync"] is False
     assert by_key["threads"]["defaults"]["max_linked_depth"] == 50
     assert {option["key"] for option in by_key["media"]["options"]} == {
         "photos_only",
@@ -291,7 +301,7 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     media_limit = next(option for option in by_key["media"]["options"] if option["key"] == "limit")
     assert media_limit["unit"] == "items"
     assert "poster files" in media_limit["help"]
-    assert data["archive"] == {"uploaded": False, "filename": None, "size": None}
+    assert set(data) == {"jobs", "runs_this_week"}
 
 
 def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
@@ -314,7 +324,7 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
 
     assert response.status_code == 202
-    assert response.json()["command"] == "tweetnook media download --photos-only"
+    assert response.json() == {"run": None, "queue": {"job": "media", "position": 1}}
     assert calls == [
         {
             "kind": "media",
@@ -326,8 +336,30 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     assert client.post("/api/v1/jobs/media/run", json={"options": {"limit": -1}}).status_code == 422
     assert client.post("/api/v1/jobs/import/run", json={}).status_code == 422
     assert client.post("/api/v1/jobs/nope/run", json={}).status_code == 404
-    assert client.delete("/api/v1/jobs/media/queue").json() == {"removed": True, "key": "media"}
+    removed = client.delete("/api/v1/jobs/media/queue")
+    assert (removed.status_code, removed.content) == (204, b"")
     assert client.delete("/api/v1/jobs/urls/queue").status_code == 409
+
+
+def test_run_endpoint_answers_with_the_started_run(tmp_path, make_web_client) -> None:
+    server_state["paths"] = _paths(tmp_path)
+    server_state["config"] = AppConfig()
+
+    class Supervisor:
+        def enqueue(self, **kwargs):
+            return {"started": True, "kind": kwargs["kind"], "run_id": "run-1"}
+
+    server_state["job_supervisor"] = Supervisor()
+    server_state["schedule_manager"] = None
+    client = make_web_client(jobs.router)
+
+    response = client.post("/api/v1/jobs/media/run", json={})
+
+    assert response.status_code == 202
+    body = response.json()
+    # Both keys are always present; the one that doesn't apply is null.
+    assert body["queue"] is None
+    assert (body["run"]["run_id"], body["run"]["state"]) == ("run-1", "running")
 
 
 @pytest.mark.parametrize("key", ["import", "enrich"])
@@ -364,11 +396,11 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
     for _ in range(2):  # New requests recover the run from durable history.
         data = client.get("/api/v1/jobs").json()
         retained = next(item for item in data["jobs"] if item["key"] == key)
-        assert retained["state"] == ("failed" if failed else "ok")
-        snapshot = retained["last_snapshot"]
-        assert snapshot["run_id"] == retained["last"]["run_id"]
-        assert snapshot["title"] == job.title
-        assert snapshot["success"] is not failed
-        assert snapshot["steps"][0]["state"] == ("failed" if failed else "complete")
+        assert retained["state"] == ("failed" if failed else "succeeded")
+        run = retained["last_run"]
+        assert (run["job"], run["command"]) == (key, job.title)
+        assert run["state"] == ("failed" if failed else "succeeded")
+        step = run["progress"]["steps"][0]
+        assert step["state"] == ("failed" if failed else "complete")
         if failed:
-            assert "Replay source unavailable" in snapshot["steps"][0]["reason"]
+            assert "Replay source unavailable" in step["reason"]

@@ -39,8 +39,12 @@ def test_status_returns_the_running_job(tmp_path, make_web_client, monkeypatch) 
     response = client.get("/api/v1/status")
 
     assert response.status_code == 200
-    assert response.json()["run"] is not None
-    assert response.json()["run"]["title"] == "tweetnook import enrich"
+    run = response.json()["run"]
+    assert (run["job"], run["command"], run["state"]) == (
+        "enrich",
+        "tweetnook import enrich",
+        "running",
+    )
     assert response.json()["last_run"] is None
 
 
@@ -53,7 +57,7 @@ def test_finished_availability_check_is_the_last_run(tmp_path, make_web_client) 
     status = client.get("/api/v1/status").json()
 
     assert status["run"] is None
-    assert status["last_run"]["title"] == "tweetnook check"
+    assert status["last_run"]["job"] == "check"
 
 
 def test_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_web_client) -> None:
@@ -64,8 +68,8 @@ def test_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_web_client
     _write_snapshot(status_file, pid=os.getpid(), running=False)
     finished = client.get("/api/v1/status").json()
     assert finished["run"] is None
-    assert finished["run"] is None
-    assert finished["last_run"]["running"] is False
+    # It finished without recording a result.
+    assert finished["last_run"]["state"] == "interrupted"
     assert finished["schedule"] == {"enabled": False, "next_run_at": None}
     assert finished["archive"] == {
         "state": "none",
@@ -77,8 +81,7 @@ def test_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_web_client
     _write_snapshot(status_file, pid=2**31 - 1)
     orphaned = client.get("/api/v1/status").json()
     assert orphaned["run"] is None
-    assert orphaned["last_run"]["success"] is None
-    assert orphaned["last_run"]["running"] is False
+    assert orphaned["last_run"]["state"] == "interrupted"
 
 
 def test_reloaded_status_restores_failed_automatic_import_enrichment_pipeline(
@@ -102,11 +105,11 @@ def test_reloaded_status_restores_failed_automatic_import_enrichment_pipeline(
     client = make_web_client([activity.router, status_routes.router])
     status = client.get("/api/v1/status").json()
     assert status["run"] is None
-    assert status["last_run"]["title"] == "tweetnook import enrich"
-    assert status["last_run"]["success"] is False
-    assert status["last_run"]["steps"][0]["state"] == "failed"
+    assert status["last_run"]["command"] == "tweetnook import enrich"
+    assert status["last_run"]["state"] == "failed"
+    assert status["last_run"]["progress"]["steps"][0]["state"] == "failed"
     history = client.get("/api/v1/runs").json()["runs"]
-    assert history[0]["status"] == "failed"
+    assert history[0]["state"] == "failed"
 
 
 def test_newer_orphaned_run_cannot_be_hidden_by_an_older_success(tmp_path, make_web_client):
@@ -136,7 +139,7 @@ def test_newer_orphaned_run_cannot_be_hidden_by_an_older_success(tmp_path, make_
     status = make_web_client(status_routes.router).get("/api/v1/status").json()
     assert status["run"] is None
     assert status["last_run"]["run_id"] == "later-unrecorded-run"
-    assert status["last_run"]["success"] is None
+    assert status["last_run"]["state"] == "interrupted"
 
 
 class _Store:

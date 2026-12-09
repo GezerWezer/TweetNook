@@ -243,16 +243,16 @@ async def test_stream_matches_polling_for_completion_stop_and_crash(tmp_path):
     stopped = await _next_status(events)
     assert stopped == polled()
     assert stopped["run"] is None
-    assert stopped["last_run"]["stopped"] is True
+    assert stopped["last_run"]["state"] == "stopped"
     save(running=False, success=True)
     complete = await _next_status(events)
     assert complete == polled()
-    assert complete["last_run"]["success"] is True
+    assert complete["last_run"]["state"] == "succeeded"
     save(pid=2**31 - 1)
     crashed = await _next_status(events)
     assert crashed == polled()
     assert crashed["run"] is None
-    assert crashed["last_run"]["success"] is None
+    assert crashed["last_run"]["state"] == "interrupted"
     assert "worker ended" in crashed["last_run"]["summary"]
     await events.aclose()
 

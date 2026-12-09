@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import Field
 
-from tweetnook.web.schemas.common import ApiModel, OpenModel
+from tweetnook.web.schemas.common import ApiModel
 
 
 class TagCount(ApiModel):
@@ -48,24 +48,70 @@ class About(ApiModel):
     archiving_since: str | None
 
 
-class ActivitySnapshot(OpenModel):
-    """A run's progress, as its worker last reported it."""
+TIME = "ISO 8601 UTC, to the millisecond."
 
-    run_id: str | None = None
-    title: str | None = None
-    origin: str | None = Field(None, description="`web`, `schedule` or `cli`.")
-    running: bool | None = None
-    success: bool | None = None
-    outcome: str | None = None
-    stopped: bool | None = None
-    summary: str | None = None
-    started_at: float | None = None
-    updated_at: float | None = None
-    completed_at: float | None = None
-    elapsed_seconds: float | None = None
-    active_step: str | None = None
-    steps: list[dict[str, Any]] | None = None
-    issues: list[dict[str, Any]] | None = None
+
+class RunStep(ApiModel):
+    """One step of a run. `title`, `activity`, `counters`, `detail`, `summary` and `reason`
+    are display-only text, as the CLI shows them; the numbers are the data."""
+
+    key: str = Field(description="Stable within a job, such as `sync:likes:head` or `media`.")
+    title: str
+    state: str = Field(description="`pending`, `active`, `complete`, `failed` or `skipped`.")
+    completed: int | float
+    total: int | float | None = Field(description="Null when the amount of work is unknown.")
+    unit: str
+    activity: str
+    counters: str
+    detail: str
+    summary: str
+    reason: str = Field(description="Why the step failed or was skipped.")
+    paused: bool = Field(description="Stopped at a limit the next run resumes from.")
+    recoverable: bool
+    metrics: dict[str, Any] = Field(description="Named counts, such as `downloaded`.")
+    elapsed_seconds: float | None
+    rate: float | None
+    rate_unit: str
+    eta_seconds: float | None
+    progress_at: str | None = Field(description="When the step last made progress. " + TIME)
+    show_progress: bool = Field(description="Whether `completed` of `total` is meaningful.")
+
+
+class RunIssue(ApiModel):
+    level: str = Field(description="`warning` or `error`.")
+    message: str
+    count: int = Field(description="How many times it happened.")
+    latest: str | None = Field(description="The newest occurrence's message, when it differs.")
+    step: str | None = Field(description="The step's `key`.")
+
+
+class RunProgress(ApiModel):
+    active_step: str | None = Field(description="The running step's `key`.")
+    steps: list[RunStep]
+    issues: list[RunIssue]
+
+
+class RunSummary(ApiModel):
+    run_id: str | None = Field(description="Null only when the run's history couldn't be saved.")
+    job: str | None = Field(
+        description="The job's `key`, or null for a command outside the jobs list, such as "
+        "Setup's archive migration."
+    )
+    command: str | None = Field(description="The CLI command, such as `tweetnook sync`.")
+    origin: str | None = Field(description="`web`, `schedule` or `cli`.")
+    state: str = Field(
+        description="`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its "
+        "worker ended without recording a result. A run that stopped at a limit it resumes "
+        "from succeeded."
+    )
+    started_at: str | None = Field(description=TIME)
+    finished_at: str | None = Field(description=TIME)
+    summary: str = Field(description="Display-only.")
+
+
+class Run(RunSummary):
+    updated_at: str | None = Field(description="When its worker last reported. " + TIME)
+    progress: RunProgress
 
 
 class ArchiveState(ApiModel):
@@ -94,63 +140,28 @@ class ScheduleState(ApiModel):
 
 class Status(ApiModel):
     archive: ArchiveState
-    run: ActivitySnapshot | None = Field(description="The running job's progress.")
-    last_run: ActivitySnapshot | None = Field(
+    run: Run | None = Field(description="The running job.")
+    last_run: Run | None = Field(
         description="The last finished job's result while nothing runs; null while a job runs."
     )
     queue: list[QueuedJob] = Field(description="Jobs waiting behind the running one, in order.")
     schedule: ScheduleState
 
 
-class StopResult(ApiModel):
-    stopping: bool
-    run_id: str | None
-
-
-class Run(OpenModel):
-    run_id: str
-    title: str | None = None
-    command: list[str] | None = Field(None, description="Arguments, secrets redacted.")
-    origin: str | None = None
-    status: str | None = Field(
-        None, description="`starting`, `running`, `completed`, `failed`, `stopped`, ..."
-    )
-    success: bool | None = None
-    outcome: str | None = None
-    started_at: float | None = None
-    completed_at: float | None = None
-    pid: int | None = None
-    exit_code: int | None = None
-    summary: str | None = None
-
-
 class RunList(ApiModel):
-    runs: list[Run] = Field(description="Newest first.")
+    runs: list[RunSummary] = Field(description="Newest first.")
+    next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
 
 
-class RunDetail(Run):
-    snapshot: ActivitySnapshot | None = None
+class RunAccepted(ApiModel):
+    """The run a request acted on, as it stands when the request is accepted."""
 
-
-class RunSummary(ApiModel):
-    run_id: str | None
-    title: str | None
-    origin: str | None
-    status: str | None
-    success: bool | None
-    started_at: float | None
-    completed_at: float | None
-    summary: str | None
-
-
-class NextRun(ApiModel):
-    at: float | None
-    label: str | None = Field(description="Shown instead of a time: `Off`, `With sync`.")
+    run: RunSummary
 
 
 class QueuePlace(ApiModel):
-    position: int | None
-    retry_at: float | None
+    position: int | None = Field(description="Null for a job Setup or the scheduler will start.")
+    retry_at: str | None = Field(description="When a deferred run is due. " + TIME)
     removable: bool
 
 
@@ -161,50 +172,34 @@ class Job(ApiModel):
     command: str = Field(description="The CLI command the job runs.")
     scheduled: bool
     state: str = Field(
-        description="`never`, `ok`, `failed`, `queued`, `running` or `in_sync` (running as a "
-        "step of a sync)."
+        description="`running`, `in_sync` (running as a step of a sync) or `queued`; when "
+        "idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or "
+        "`never`."
     )
     available: bool
     unavailable_reason: str | None
-    last: RunSummary | None
-    last_snapshot: ActivitySnapshot | None
-    next: NextRun
+    last_run: Run | None
+    next_run_at: str | None = Field(description="Its next scheduled run. " + TIME)
+    with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuePlace | None
     options: list[dict[str, Any]] = Field(description="The options `run` accepts.")
     defaults: dict[str, Any]
 
 
-class RunningJob(ApiModel):
-    key: str
-    run_id: str | None
-    origin: str | None
-    started_at: float | None
-
-
-class StagedArchive(ApiModel):
-    uploaded: bool
-    filename: str | None
-    size: int | None
-
-
 class JobList(ApiModel):
     jobs: list[Job]
-    running: RunningJob | None
     runs_this_week: int
-    now: float
-    archive: StagedArchive = Field(description="An X archive Setup uploaded for import.")
 
 
-class JobStarted(ApiModel):
-    started: bool
-    kind: str
-    command: str
-    run_id: str | None = Field(None, description="When it started.")
-    pid: int | None = None
-    queued: bool | None = Field(None, description="When it waits behind the running job.")
-    position: int | None = None
+class JobQueued(ApiModel):
+    job: str
+    position: int
 
 
-class Unqueued(ApiModel):
-    removed: bool
-    key: str
+class JobRun(ApiModel):
+    """Exactly one of the two is set."""
+
+    run: RunSummary | None = Field(description="The run, when the job started; otherwise null.")
+    queue: JobQueued | None = Field(
+        description="Its place, when it waits behind the running job; otherwise null."
+    )

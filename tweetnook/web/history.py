@@ -51,7 +51,7 @@ def _check_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
                     row["checked_at"],
                     "Missing from X",
                     CHECK_SOURCE,
-                    "missing",
+                    "unavailable",
                     _reason_message(row.get("reason")),
                 )
             )
@@ -74,7 +74,9 @@ def _login_event(tweet_id: str, capture: dict[str, Any]) -> dict[str, Any] | Non
     at = capture.get("captured_at")
     thread = capture.get("operation") == THREAD_EXPAND_DETAIL
     if "http_status" in payload and "data" not in payload:
-        return _event(at, "Missing from X", "Your login", "missing", _reason_message("not_found"))
+        return _event(
+            at, "Missing from X", "Your login", "unavailable", _reason_message("not_found")
+        )
     focal = parse_tweet_detail_response(payload, tweet_id)
     if focal.kind == FocalResultKind.AVAILABLE:
         return _event(at, "Thread saved" if thread else "Fetched", "Your login", "available")
@@ -84,7 +86,7 @@ def _login_event(tweet_id: str, capture: dict[str, Any]) -> dict[str, Any] | Non
             at,
             "Missing from X",
             "Your login",
-            "missing",
+            "unavailable",
             _reason_message(focal.unavailable.reason),
         )
     return _event(at, "Lookup didn't return the tweet", "Your login", "info")
@@ -98,7 +100,7 @@ def _fx_copy_events(
     check_times = [
         moment
         for event in check_events
-        if event["status"] in {"available", "missing"}
+        if event["status"] in {"available", "unavailable"}
         and (moment := _parse_time(event["at"])) is not None
     ]
     events = []
@@ -119,7 +121,7 @@ def _fx_copy_events(
             )
         else:
             events.append(
-                _event(capture.get("captured_at"), "Missing from X", "FxTwitter", "missing")
+                _event(capture.get("captured_at"), "Missing from X", "FxTwitter", "unavailable")
             )
     return events
 
@@ -172,12 +174,16 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
 
     row = store.get_tweet_object_rows([tweet_id]).get(tweet_id) or {}
     missing = row.get("enrichment_state") == "terminal_unavailable"
+    reason = row.get("enrichment_reason")
     last_check = store.get_tweet_check(tweet_id)
     return {
         "tweet_id": tweet_id,
         "status": {
-            "state": "missing" if missing else "available",
-            "message": _reason_message(row.get("enrichment_reason")) if missing else None,
+            "state": "unavailable" if missing else "available",
+            # The same codes as a post's availability, unknown ones folded the same way.
+            "reason": (reason if reason in UNAVAILABLE_MESSAGES else "unavailable_unknown")
+            if missing
+            else None,
             "last_checked_at": (last_check or {}).get("checked_at"),
             "next_login_check_at": row.get("enrichment_next_retry_at") if missing else None,
         },

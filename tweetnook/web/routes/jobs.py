@@ -9,14 +9,15 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from tweetnook.config import AppConfig
+from tweetnook.jobs.activity_history import read_run
 from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.jobs import jobs_payload
 from tweetnook.web.responses import json_response
-from tweetnook.web.schemas.archive import JobList, JobStarted, Unqueued
+from tweetnook.web.runs import run_summary
+from tweetnook.web.schemas.archive import JobList, JobRun
 from tweetnook.web.schemas.common import errors
-from tweetnook.web.setup_coordinator import staged_archive_info
 from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix=f"{API_V1}/jobs", tags=["Jobs"], responses=errors(401, 503))
@@ -52,15 +53,13 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
         sync_deferred=bool(manager and manager.sync_deferred()),
         setup_queue=coordinator.pending_jobs() if coordinator is not None else [],
     )
-    # The archive Setup staged for import (uploaded through /api/setup/archive).
-    payload["archive"] = staged_archive_info(paths.staged_archive_file)
     return json_response(payload)
 
 
 @router.post(
     "/{key}/run",
     status_code=status.HTTP_202_ACCEPTED,
-    response_model=JobStarted,
+    response_model=JobRun,
     operation_id="runJob",
     summary="Run a job",
     responses=errors(404, 409, 422),
@@ -70,7 +69,7 @@ def run_job(
     request: RunRequest,
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> Response:
-    """Start a job now, or queue it behind the one that's running."""
+    """Start a job now (`run`), or queue it behind the one that's running (`queue`)."""
 
     job = JOBS_BY_KEY.get(key)
     if job is None:
@@ -95,14 +94,27 @@ def run_job(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=503, detail=f"Could not start the job: {exc}") from exc
-    return json_response(
-        {**result, "command": " ".join(("tweetnook", *args))}, status_code=status.HTTP_202_ACCEPTED
-    )
+    if not result.get("started"):
+        body: dict[str, Any] = {
+            "run": None,
+            "queue": {"job": job.key, "position": result["position"]},
+        }
+    else:
+        try:
+            run = read_run(paths.data_dir, str(result["run_id"]))
+        except ValueError:
+            run = None
+        body = {
+            "run": run_summary(run or {"run_id": result["run_id"], "running": True}),
+            "queue": None,
+        }
+    return json_response(body, status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.delete(
     "/{key}/queue",
-    response_model=Unqueued,
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
     operation_id="unqueueJob",
     summary="Take a job out of the queue",
     responses=errors(404, 409),
@@ -122,4 +134,4 @@ def unqueue_job(
         removed = manager.skip_deferred_check()
     if not removed:
         raise HTTPException(status_code=409, detail="That job isn't waiting.")
-    return json_response({"removed": True, "key": key})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
