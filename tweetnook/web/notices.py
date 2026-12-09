@@ -14,6 +14,8 @@ class NoticeStore:
     def __init__(self, path: Path):
         self.path = path
         self.lock = threading.RLock()
+        # Counts changes, so the event stream can tell the web app to fetch notices again.
+        self.version = 0
         try:
             items = json.loads(path.read_text())
             self.items = items if isinstance(items, list) else []
@@ -21,6 +23,7 @@ class NoticeStore:
             self.items = []
 
     def _save(self):
+        self.version += 1
         try:
             atomic_write_json(self.path, self.items)
         except OSError:

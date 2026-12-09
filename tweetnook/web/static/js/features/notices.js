@@ -5,6 +5,7 @@
 function noticeMethods() {
     return {
         notices: [],
+        noticesVersion: null,
 
         get noticeCount() {
             return this.notices.filter(n => !n.dismissed).length;
@@ -13,8 +14,16 @@ function noticeMethods() {
         async fetchNotices() {
             try {
                 const response = await fetch('/api/notices');
-                if (response.ok) this.notices = (await response.json()).notices || [];
-            } catch (_) { /* Retry on the next status poll. */ }
+                if (!response.ok) return;
+                const data = await response.json();
+                this.notices = data.notices || [];
+                this.noticesVersion = data.version ?? null;
+            } catch (_) { /* The next notices event retries. */ }
+        },
+
+        // The event stream's `notices` event says when the list changed.
+        applyNoticesVersion(version) {
+            if (version !== this.noticesVersion) this.fetchNotices();
         },
 
         async dismissNotice(id) {

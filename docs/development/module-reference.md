@@ -89,7 +89,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
 | `web/chirp_font.py` | Downloads X's Chirp font into the cache on start as the themes' default font, since TweetNook can't ship it; `routes/fonts.py` serves it. |
-| `web/activity_stream.py`, `web/notices.py` | Live activity snapshots and durable notifications. |
+| `web/status.py`, `web/event_stream.py`, `web/notices.py` | What `/status` reports, the shared watcher behind `/events`, and durable notifications. |
 | `web/replay_source.py`, `web/replay_placeholders.py` | Source-side replay and placeholder media. |
 | `web/routes/` | HTTP resource groups; see the [API guide](search-and-web-api.md). |
 | `web/index.html`, `web/fragments/`, `web/page.py` | The page shell and per-feature markup, assembled when served. |

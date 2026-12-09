@@ -15,6 +15,7 @@ const {
     nookMergeScope,
     test,
     run,
+    serverStatus,
 } = require('./web_harness.cjs');
 
 test('activity drawer loads any pipeline and starts production jobs', async () => {
@@ -22,23 +23,25 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     const calls = [];
     let active = true;
     let stopped = false;
+    const schedule = { configured: false, enabled: false, relative: 'Not configured', date: 'Use cron or a service timer' };
     context.fetch = async (url, options = {}) => {
         calls.push([url, options.method || 'GET']);
         if (url === '/api/v1/jobs/enrich/run') {
             active = true;
             stopped = false;
-            return { ok: true, json: async () => ({ started: true, kind: 'enrich', run_id: 'run' }) };
+            return { ok: true, json: async () => ({ started: true, kind: 'enrich', run_id: 'active-run' }) };
         }
-        if (url === '/api/v1/activity/stop') {
+        if (url === '/api/v1/runs/active-run/stop') {
             active = false;
             stopped = true;
-            return { ok: true, json: async () => ({ stopping: true }) };
+            return { ok: true, json: async () => ({ stopping: true, run_id: 'active-run' }) };
         }
+        if (url === '/api/activity/schedule') return { ok: true, json: async () => schedule };
+        assert.equal(url, '/api/v1/status');
         return {
             ok: true,
-            json: async () => active ? {
-                active: true,
-                snapshot: {
+            json: async () => serverStatus(active ? {
+                run: {
                     run_id: 'active-run',
                     title: 'tweetnook import enrich',
                     started_at: Date.now() / 1000,
@@ -46,11 +49,8 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
                     steps: [{ key: 'enrich', state: 'active', completed: 5, total: 10 }],
                     issues: [],
                 },
-                schedule: { configured: false, relative: 'Not configured', date: 'Use cron or a service timer' },
             } : {
-                active: false,
-                snapshot: null,
-                last_snapshot: {
+                last_run: {
                     run_id: 'active-run',
                     title: 'tweetnook import enrich',
                     completed_at: Date.now() / 1000,
@@ -64,8 +64,7 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
                     }],
                     issues: [],
                 },
-                schedule: { configured: false, relative: 'Not configured', date: 'Use cron or a service timer' },
-            },
+            }),
         };
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -76,16 +75,18 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
 
     active = false;
     await app.fetchActivityStatus();
+    await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.activity, null);
     assert.equal(app.lastActivity.title, 'tweetnook import enrich');
     assert.equal(app.activitySchedule.relative, 'Not configured');
+    assert.equal(calls.filter(([url]) => url === '/api/activity/schedule').length, 1, 'an unchanged schedule is fetched once');
     await app.startActivity('enrich');
     assert.ok(calls.some(([url, method]) => url === '/api/v1/jobs/enrich/run' && method === 'POST'));
     assert.equal(app.activityStartPending, false);
     assert.equal(app.activityStartingKind, null);
     assert.equal(app.activity.title, 'tweetnook import enrich');
     await app.stopActivity();
-    assert.ok(calls.some(([url, method]) => url === '/api/v1/activity/stop' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/v1/runs/active-run/stop' && method === 'POST'));
     assert.equal(app.activity, null);
     assert.equal(app.activitySegmentState(app.lastActivity.steps[0]), 'cancelled');
 });
@@ -405,13 +406,70 @@ test('Jobs shade and tint share one animation value through close reversal and t
     assert.equal(frames.size, 0);
 });
 
+test('an open Jobs drawer reloads when status changes its rows, not on a timer', () => {
+    const context = browserContext();
+    context.ResizeObserver = class { observe() {} disconnect() {} };
+    const intervals = [];
+    context.setInterval = (callback, delay) => { intervals.push(delay); return intervals.length; };
+    // The drawer's Nook animation also follows it open and closed.
+    context.requestAnimationFrame = () => 0;
+    context.cancelAnimationFrame = () => {};
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    vm.runInContext('nookJobsSheet = () => ({sync() {}, destroy() {}})', context);
+    const app = immediateComponent(tweetApp());
+    const panel = nookMergeScope(app, nookSyncPanel()), watchers = [];
+    panel.$root = {};
+    panel.$nextTick = () => {};
+    // Evaluates each watched expression against the panel, as Alpine would.
+    panel.$watch = (expression, callback) => watchers.push({expression, callback});
+    let loads = 0;
+    panel.loadJobs = async () => { loads++; };
+    panel.revealStepTab = () => {};
+    panel.init();
+    const evaluate = expression => new Function('scope', `with (scope) { return (${expression}); }`)(panel);
+    for (const watcher of watchers) watcher.value = evaluate(watcher.expression);
+    const settle = () => {
+        for (const watcher of watchers) {
+            const value = evaluate(watcher.expression);
+            if (value !== watcher.value) { watcher.value = value; watcher.callback(value); }
+        }
+    };
+    const status = (queue, nextRun = null) => {
+        app.serverStatus = serverStatus({queue: queue.map(job => ({job, origin: 'web', queued_at: null})),
+            schedule: {enabled: Boolean(nextRun), next_run_at: nextRun}});
+        settle();
+    };
+    status([]);
+    assert.equal(loads, 0, 'a closed drawer loads nothing');
+    app.activityDrawerOpen = true;
+    settle();
+    const opened = loads;
+    assert.ok(opened >= 1, 'opening loads the rows');
+    assert.deepEqual(intervals.filter(delay => delay >= 1000), [], 'no reload timer');
+    status([]);
+    assert.equal(loads, opened, 'an unchanged status does not reload');
+    status(['check']);
+    assert.equal(loads, opened + 1, 'a queued job reloads');
+    status(['check'], '2026-12-10T03:00:00Z');
+    assert.equal(loads, opened + 2, 'a schedule change reloads');
+    app.showSettingsModal = true;
+    settle();
+    assert.equal(loads, opened + 2);
+    app.showSettingsModal = false;
+    settle();
+    assert.equal(loads, opened + 3, 'closing Settings reloads what can run');
+    app.activityDrawerOpen = false;
+    settle();
+    status([]);
+    assert.equal(loads, opened + 3, 'a closed drawer stays quiet');
+});
+
 test('Jobs keeps stage details and tab selection together through live stage gaps', () => {
     const context = browserContext();
     context.ResizeObserver = class { observe() {} disconnect() {} };
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
     vm.runInContext('nookJobsSheet = () => ({sync() {}, destroy() {}})', context);
     const app = immediateComponent(tweetApp());
-    app.fetchArchiveEnrichmentStatus = () => {};
     const panel = nookMergeScope(app, nookSyncPanel()), watchers = new Map();
     panel.$root = {};
     panel.$watch = (key, callback) => watchers.set(key, callback);
@@ -429,7 +487,7 @@ test('Jobs keeps stage details and tab selection together through live stage gap
         app.applyActivityStatus(data);
         watchers.get('activity')(app.activity, before);
     };
-    const show = (index, state, runId) => apply({active: true, snapshot: snapshot(index, state, runId)});
+    const show = (index, state, runId) => apply(serverStatus({run: snapshot(index, state, runId)}));
     const assertStep = (index, state) => {
         assert.equal(panel.focusIndex(), index);
         assert.equal(panel.selectedStep().key, keys[index]);
@@ -449,14 +507,14 @@ test('Jobs keeps stage details and tab selection together through live stage gap
         if (index === 1) {
             const gap = snapshot(index, 'complete');
             gap.steps[2].state = 'skipped';
-            apply({active: true, snapshot: gap});
+            apply(serverStatus({run: gap}));
             assertStep(index, 'complete');
         }
     }
     // The header names the live stage and carries only what its hidden caption row held.
     const timed = snapshot(1, 'active');
     timed.steps[1].eta_seconds = 300;
-    apply({active: true, snapshot: timed});
+    apply(serverStatus({run: timed}));
     assert.equal(panel.headTitle(), 'Expand conversations');
     assert.equal(panel.headLine(), 'Finding replies and quotes for saved posts.');
     assert.equal(panel.headEta(), '~5m left');
@@ -484,7 +542,7 @@ test('Jobs keeps stage details and tab selection together through live stage gap
     show(2, 'complete', 'sync-two');
     assertStep(2, 'complete');
     for (const success of [true, false]) {
-        apply({active: false, last_snapshot: {...snapshot(4, 'complete', 'sync-two'), running: false, success}});
+        apply(serverStatus({last_run: {...snapshot(4, 'complete', 'sync-two'), running: false, success}}));
         assert.equal(panel.focusIndex(), null);
         assert.equal(panel.selectedStep(), null);
         assert.equal(panel.caption().detailLabel, 'Run result');

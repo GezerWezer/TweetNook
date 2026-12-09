@@ -85,8 +85,6 @@ test('demo follows system appearance until an explicit theme is chosen', () => {
             app.fetchNotices = async () => {};
             app.fetchActivityStatus = async () => {};
             app.fetchTweets = async () => {};
-            app.fetchStats = async () => {};
-            app.fetchArchiveEnrichmentStatus = async () => {};
             app.fetchAutomatedTagging = async () => {};
             app.initApp();
             return app;
@@ -133,8 +131,6 @@ test('desktop split-panel defaults respect saved layout and theme choices in dem
             app.fetchNotices = async () => {};
             app.fetchActivityStatus = async () => {};
             app.fetchTweets = async () => {};
-            app.fetchStats = async () => {};
-            app.fetchArchiveEnrichmentStatus = async () => {};
             app.fetchAutomatedTagging = async () => {};
             app.initApp();
             assert.equal(app.currentTheme, 'classic-dark');
@@ -342,7 +338,7 @@ test('global tag deletion encodes slashes and reserved characters in the submitt
     assert.equal(page.busy, false);
 });
 
-test('config and stats requests update their matching UI state', async () => {
+test('config requests update their matching UI state', async () => {
     const context = browserContext();
     context.fetch = async url => ({
         ok: true,
@@ -366,7 +362,6 @@ test('config and stats requests update their matching UI state', async () => {
                 };
             }
             if (url === '/api/config/defaults') return { web: { port: 8000 } };
-            if (url === '/api/stats/latest-sync') return { latest_sync: '2026-07-30T00:00:00Z' };
             return {};
         },
     });
@@ -383,9 +378,6 @@ test('config and stats requests update their matching UI state', async () => {
     assert.equal(app.configDefaults.web.port, 8000);
     assert.deepEqual(Array.from(app.configExplicit), ['web.host']);
     assert.equal(app.getFieldType('web', 'port'), 'number');
-
-    await app.fetchStats();
-    assert.equal(app.lastSyncFormatted, '2026-07-30T00:00:00Z');
 });
 
 test('config saves only diffs and resets only eligible explicit fields', async () => {
@@ -803,7 +795,7 @@ test('all media layout preferences restore after initialization, with a safe def
         const context = browserContext();
         if (saved !== null) context.localStorage.setItem('tvx-media-gallery', saved);
         const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-        for (const method of ['fetchSetup', 'fetchNotices', 'fetchActivityStatus', 'fetchTweets', 'fetchStats', 'fetchArchiveEnrichmentStatus', 'fetchAutomatedTagging']) app[method] = async () => {};
+        for (const method of ['fetchSetup', 'fetchNotices', 'fetchActivityStatus', 'fetchTweets', 'fetchAutomatedTagging']) app[method] = async () => {};
         app.initApp();
         assert.equal(app.mediaGallery, ['grid', 'carousel', 'date'].includes(saved) ? saved : 'date');
     }

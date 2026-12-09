@@ -37,6 +37,7 @@ class Supervisor:
     active_kind = None
     active_pid = None
     active_origin = "web"
+    queue = ()
 
     def __init__(self, paths, config, **callbacks):
         self.paths, self.config, self.callbacks = paths, config, callbacks
@@ -120,7 +121,7 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
             assert detail.status_code == 200
             assert detail.content == root.content
             assert "text/html" in detail.headers["content-type"]
-        assert client.get("/api/v1/activity").status_code == 200
+        assert client.get("/api/v1/status").status_code == 200
         assert client.get("/api/v1/about").status_code == 200
         assert client.get("/api/v1/tweets").json()["detail"]["code"] == "setup_required"
         assert client.get("/post/not-a-number").json()["detail"]["code"] == "setup_required"

@@ -67,7 +67,8 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Tweet, thread, quote, author and search routes are in `routes/tweets.py`.
 - Tags, both a post's and the archive's tag list, are in `routes/tags.py`.
 - Setup, credentials, import staging and replay connection are in `routes/setup.py`.
-- Worker/job options, run/start/queue controls and activity streams are in `routes/jobs.py` and `routes/activity.py`.
+- Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
+- `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the Swagger UI page.
@@ -101,11 +102,11 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
 | POST | `/api/v1/tags/merge` | `tags.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
-| GET | `/api/v1/activity` | `activity.py` |
-| GET | `/api/v1/activity/events` | `activity.py` |
-| POST | `/api/v1/activity/stop` | `activity.py` |
+| GET | `/api/v1/status` | `status.py` |
+| GET | `/api/v1/events` | `status.py` |
 | GET | `/api/v1/runs` | `activity.py` |
 | GET | `/api/v1/runs/{run_id}` | `activity.py` |
+| POST | `/api/v1/runs/{run_id}/stop` | `activity.py` |
 | GET | `/api/v1/runs/{run_id}/log` | `activity.py` |
 | GET | `/api/v1/jobs` | `jobs.py` |
 | POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
@@ -125,8 +126,6 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 | GET | `/api/stats` | `stats.py` |
 | GET | `/api/stats/status` | `stats.py` |
 | POST | `/api/stats/refresh` | `stats.py` |
-| GET | `/api/stats/enrichment-incomplete` | `stats.py` |
-| GET | `/api/stats/latest-sync` | `stats.py` |
 | GET | `/api/notices` | `notices.py` |
 | POST | `/api/notices/dismiss-all` | `notices.py` |
 | DELETE | `/api/notices/dismissed` | `notices.py` |

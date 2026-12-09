@@ -29,7 +29,8 @@ def make_web_client():
     ) -> TestClient:
         app = FastAPI()
         install_error_handlers(app)
-        app.include_router(router)
+        for item in router if isinstance(router, list | tuple) else [router]:
+            app.include_router(item)
         if store is not None:
             app.dependency_overrides[get_store] = lambda: store
         if password is not None:

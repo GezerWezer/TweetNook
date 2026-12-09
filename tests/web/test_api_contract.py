@@ -382,8 +382,9 @@ def test_archive_responses_match_their_models(api) -> None:
 
     jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
     assert next(job for job in jobs.jobs if job.key == "sync").last.run_id == run_id
-    activity = conforms(archive_models.ActivityStatus, _json(client, "GET", "/api/v1/activity"))
-    assert activity.active is False
+    status = conforms(archive_models.Status, _json(client, "GET", "/api/v1/status"))
+    assert status.run is None
+    assert status.last_run is not None and status.last_run.run_id == run_id
     runs = conforms(archive_models.RunList, _json(client, "GET", "/api/v1/runs"))
     assert [run.run_id for run in runs.runs] == [run_id]
     detail = conforms(archive_models.RunDetail, _json(client, "GET", f"/api/v1/runs/{run_id}"))

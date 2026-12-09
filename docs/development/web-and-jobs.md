@@ -46,7 +46,11 @@ Wildcard discovery skips IPv6 link-local candidates, including scoped socket res
 
 `PipelineReporter` publishes stages and one final `Outcome` (`jobs/outcome.py`): `succeeded`, `no_work`, `paused`, `partial`, `failed` or `stopped`. Its `finish` is the only terminal transition, and no step stays open after it. `JobSupervisor` settles the reported outcome against the exit status, which wins when nonzero, and passes both to its completion callback as a `JobCompletion`. A run with no outcome was never verified, such as a worker that vanished, and shows as `interrupted`. `jobs/activity_history.py` keeps per-run records and logs under `activity/runs/`; retention is configurable. Worker logs receive timestamps. Notifications identify events that require attention and can link to a run.
 
-The browser receives live activity over an event stream, with polling as a fallback. `/api/v1/jobs` returns each job's latest saved result, including import and enrichment. Jobs follows active work, then shows an unsuccessful run or the most recent result. Saved results remain available after reconnecting or restarting the server.
+`web/status.py` builds `/api/v1/status`: the archive's state and counts, the running job's snapshot or else the last finished one, the queue and the schedule. It reads memory and a few file stats rather than the archive or every run: `read_run` keeps finished runs, checked against their directory's mtime, and the activity status file is parsed again only when it is replaced. The archive's counts are queried again when a job starts or ends, and every 30 seconds while one runs.
+
+`/api/v1/events` sends `status` events from one watcher (`web/event_stream.py`) shared by every subscriber, which exists only while one is connected. It reads status four times a second while a job runs and once a second otherwise, or at once when the supervisor's run or queue, the notices or the archive changes. Each event goes out only when its JSON changes. The `notices` event carries the notice list's version, so the web app fetches notices only when they change.
+
+The web app gets status from the stream, with polling as a fallback, and fetches Setup's state while Setup is open or the archive isn't ready, and otherwise when a job starts or ends. `/api/v1/jobs` returns each job's latest saved result, including import and enrichment. Jobs follows active work, then shows an unsuccessful run or the most recent result. Saved results remain available after reconnecting or restarting the server.
 
 ## Shutdown
 

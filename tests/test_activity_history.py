@@ -1,16 +1,24 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from io import StringIO
 
 import pytest
 from rich.console import Console
 
+from tweetnook.jobs import activity_history
 from tweetnook.jobs.activity_history import (
+    cleanup_runs,
+    get_run_dir,
     list_runs,
+    new_run_id,
     read_full_run_log,
     read_run,
     read_run_log,
+    reserve_run,
+    update_run_metadata,
 )
 from tweetnook.jobs.pipeline import PipelineReporter
 
@@ -104,7 +112,9 @@ def test_full_volume_releases_reserved_space_before_terminal_snapshot(tmp_path, 
             finally:
                 connection.close()
 
-    history._TERMINAL_RESULTS.clear()  # Reload solely from disk, as after server restart.
+    # Reload solely from disk, as after server restart.
+    history._TERMINAL_RESULTS.clear()
+    history._FINISHED_RUNS.clear()
     run = history.read_run(tmp_path, reporter.run_id)
     assert run["status"] == "failed"
     assert run["snapshot"]["success"] is False
@@ -140,6 +150,7 @@ def test_history_retains_fallback_when_all_writes_fail_and_repairs_after_restart
         assert "could not be saved" in result["snapshot"]["history_warning"]
 
     history._TERMINAL_RESULTS.clear()
+    history._FINISHED_RUNS.clear()
     repaired = history.read_run(tmp_path, writer.run_id)
     assert repaired["status"] == "interrupted"
     assert repaired["snapshot"]["success"] is None
@@ -246,6 +257,7 @@ def test_a_worker_gone_without_a_supervisor_still_ends_its_log(tmp_path):
     # The pid recorded by _killed_mid_step belongs to no process.
     assert history.read_run(tmp_path, writer.run_id)["status"] == "interrupted"
     history._TERMINAL_RESULTS.clear()
+    history._FINISHED_RUNS.clear()
     history.read_run(tmp_path, writer.run_id)
 
     lines = (writer.run_dir / "console.log").read_text().splitlines()
@@ -390,3 +402,73 @@ def test_the_full_log_merges_by_time_and_keeps_a_stack_dump_with_its_line(tmp_pa
         "2026-01-01T00:00:04Z WARNING: after the dump",
         "2026-01-01T00:00:05Z last",
     ]
+
+
+def _finished_run(data_dir, *, age_seconds: float = 60, started_at: float | None = None) -> str:
+    run_id = new_run_id()
+    reserve_run(
+        data_dir,
+        run_id=run_id,
+        title="tweetnook sync",
+        command=["sync"],
+        origin="web",
+        started_at=started_at,
+    )
+    update_run_metadata(
+        data_dir, run_id, status="completed", success=True, completed_at=time.time(), summary="done"
+    )
+    run_dir = get_run_dir(data_dir, run_id)
+    (run_dir / "final.reserve").unlink()
+    then = time.time() - age_seconds
+    os.utime(run_dir, (then, then))
+    return run_id
+
+
+def _count_reads(monkeypatch) -> list[str]:
+    reads: list[str] = []
+    real = activity_history._read_json
+
+    def counting(path):
+        reads.append(path.name)
+        return real(path)
+
+    monkeypatch.setattr(activity_history, "_read_json", counting)
+    return reads
+
+
+def test_a_finished_run_is_read_from_disk_once(tmp_path, monkeypatch) -> None:
+    run_id = _finished_run(tmp_path)
+    reads = _count_reads(monkeypatch)
+    first = read_run(tmp_path, run_id)
+    assert list_runs(tmp_path) == [{k: v for k, v in first.items() if k != "snapshot"}]
+    assert read_run(tmp_path, run_id) is first
+    assert reads.count("metadata.json") == 1
+
+
+def test_a_rewritten_finished_run_is_read_again(tmp_path, monkeypatch) -> None:
+    run_id = _finished_run(tmp_path)
+    assert read_run(tmp_path, run_id)["summary"] == "done"
+    update_run_metadata(tmp_path, run_id, summary="corrected")
+    reads = _count_reads(monkeypatch)
+    assert read_run(tmp_path, run_id)["summary"] == "corrected"
+    assert reads.count("metadata.json") == 1
+
+
+def test_a_run_changed_within_the_last_second_is_not_cached(tmp_path, monkeypatch) -> None:
+    run_id = _finished_run(tmp_path, age_seconds=0)
+    reads = _count_reads(monkeypatch)
+    read_run(tmp_path, run_id)
+    read_run(tmp_path, run_id)
+    assert reads.count("metadata.json") == 2
+
+
+def test_cleanup_forgets_the_runs_it_deletes(tmp_path) -> None:
+    kept = _finished_run(tmp_path)
+    deleted = _finished_run(tmp_path, started_at=1.0)
+    assert len(list_runs(tmp_path)) == 2
+    cleanup_runs(tmp_path, max_runs=1, retention_days=180)
+    assert [run["run_id"] for run in list_runs(tmp_path)] == [kept]
+    root = str(tmp_path.resolve())
+    cached = [run_id for key, run_id in activity_history._FINISHED_RUNS if key == root]
+    assert cached == [kept]
+    assert deleted not in cached

@@ -27,18 +27,16 @@ const server = http.createServer((req, res) => {
     const route = url.pathname;
     requests.push(req.url);
     let data;
-    if (route === '/api/v1/activity/events') {
+    if (route === '/api/v1/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        res.write('event: activity\ndata: {"active":false}\n\n');
+        res.write('event: status\ndata: {"archive":{"state":"ready","last_synced_at":null,"pending_enrichment":0},"run":null,"last_run":null,"queue":[],"schedule":{"enabled":false,"next_run_at":null}}\n\n');
         return;
     }
     if (route === '/api/v1/tweets') data = { tweets: [tweet], page: 1, pages: 1, total: 1 };
     else if (route === '/api/v1/tweets/100/thread') data = { main: tweet, parents: [], children: [], op_replies: [] };
     else if (route === '/api/automated-tagging') data = { installed: true, values: { ...defaults.automatedTagging, api_key: 'fixture-key' }, accounting: {} };
     else if (route === '/api/v1/tags') data = { tags: [] };
-    else if (route === '/api/stats/latest-sync') data = {};
-    else if (route === '/api/stats/enrichment-incomplete') data = { incomplete: 0 };
-    else if (route === '/api/v1/activity') data = { active: false };
+    else if (route === '/api/v1/status') data = {"archive":{"state":"ready","last_synced_at":null,"pending_enrichment":0},"run":null,"last_run":null,"queue":[],"schedule":{"enabled":false,"next_run_at":null}};
     else if (route === '/api/v1/runs') data = { runs: [] };
     else if (route === '/api/activity/schedule') data = { config: { enabled: false, cadence: 'daily', hour: 12, minute: 0 } };
     else if (route === '/api/config/schema') data = {};

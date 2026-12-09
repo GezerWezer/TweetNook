@@ -29,7 +29,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Availability and note history | FxTwitter, check, resurrection and web availability suites |
 | Enrichment and local assets | `tests/threads/`, `tests/test_articles.py`, `tests/test_media.py`, `tests/test_core_avatars.py`, `tests/test_unfurl.py`, `tests/test_resource_failure.py` |
 | Gemini | Optional tagging, SDK, prompts, media tags, RPD and web tagging suites |
-| Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/test_job_resource_ownership.py` |
+| Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/web/test_status_routes.py` and `tests/web/test_event_stream.py` (`/status`, `/events`); `tests/test_job_resource_ownership.py` |
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |
 | Post model and feed cards | `tests/web/test_post_model.py`, `tests/web/test_tweet_availability.py`, `tests/web/test_card_cache.py` (stored cards and what retires them), `tests/js/test_web_feed_render.cjs`. A change meant to alter cards updates the `model` or `markup` recorded in `tests/fixtures/web_raw_tweets.json` in the same commit |
 | Public API (`/api/v1`) | `tests/web/test_api_contract.py`: the OpenAPI contract, and responses checked against the models in `web/schemas/`. A change to a public response updates its model and `docs/openapi-v1.json`. `tests/web/test_errors.py`: the error shape |

@@ -200,8 +200,6 @@ function tweetApp() {
                 this.archiveResourcesLoaded = true;
                 Promise.all([
                     this.fetchTweets(),
-                    this.fetchStats(),
-                    this.fetchArchiveEnrichmentStatus(),
                     this.fetchAutomatedTagging(),
                 ]).then(() => {
                     if (this.pendingRoute) {
@@ -248,27 +246,23 @@ function tweetApp() {
                 const tweetId = threadTarget(event);
                 if (tweetId) hoverTimer = setTimeout(() => this.prefetchThread(tweetId), THREAD_HOVER_PREFETCH_MS);
             }, { passive: true });
-            // Background polling pauses while the tab is hidden and catches up on return.
-            let lastPoll = 0;
-            const pollStatus = () => {
-                lastPoll = Date.now();
-                if (!this.isDemo) this.fetchSetup();
-                this.fetchNotices();
-            };
-            document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) pollStatus();
-                this.autoplayNextVideo();
-            });
-            // Setup progress and notices change quickly only while setup or a job runs; a
-            // finished, idle archive is checked once a minute (and whenever the tab returns).
+            document.addEventListener('visibilitychange', () => this.autoplayNextVideo());
+            // Setup's progress changes quickly while Setup is open or its archive isn't ready.
+            // Otherwise it changes when a job starts or ends or the archive opens, which the
+            // server's status reports (applyStatus), and notices follow the event stream.
+            // Without the stream (the demo, or a browser without EventSource) notices are
+            // checked once a minute. Nothing is polled while the tab is hidden.
+            let lastNoticesPoll = Date.now();
             setInterval(() => {
                 if (document.hidden) return;
-                const idle = this.setupData?.completed && !this.setupForced && !this.activity;
-                if (!idle || Date.now() - lastPoll >= 60000) pollStatus();
+                const setupLive = !this.setupData?.completed || this.setupForced
+                    || !this.archiveReady || this.showSetupModal;
+                if (setupLive && !this.isDemo) this.fetchSetup();
+                if (!this.activityStreamConnected() && Date.now() - lastNoticesPoll >= 60000) {
+                    lastNoticesPoll = Date.now();
+                    this.fetchNotices();
+                }
             }, 3000);
-            setInterval(() => {
-                if (!document.hidden && this.archiveResourcesLoaded) this.fetchArchiveEnrichmentStatus();
-            }, 60000);
             this.startActivityPolling();
 
             this.$watch('showStatsModal', () => {

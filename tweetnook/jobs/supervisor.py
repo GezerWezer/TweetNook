@@ -103,6 +103,15 @@ class JobSupervisor:
             return self._run_id
 
     @property
+    def change_key(self) -> tuple[Any, ...]:
+        """The current run and the queued jobs, read without the lock, which a launch holds.
+
+        For callers on an event loop that only need to notice a change; the value can be a
+        moment out of date.
+        """
+        return (self._run_id, tuple(item["kind"] for item in list(self._queue)))
+
+    @property
     def active_pid(self) -> int | None:
         with self._lock:
             return self._process.pid if self.active and self._process is not None else None

@@ -274,7 +274,10 @@
 
         function status() {
             const current = advance();
-            return {active: Boolean(current), snapshot: current, last_snapshot: lastActivity};
+            return {
+                run: current, last_run: current ? null : lastActivity,
+                queue: queue.map(key => ({job: key, origin: 'web', queued_at: null})),
+            };
         }
 
         function jobs() {
@@ -309,10 +312,9 @@
             return {started: true, kind: key, run_id: active.runId, command: command(key)};
         }
 
-        function stop() {
+        function stop(runId) {
             advance();
-            if (!active) return {error: 'No task is running.', status: 409};
-            const runId = active.runId;
+            if (!active || active.runId !== runId) return {error: 'That run has finished.', status: 409};
             active.stoppedAt = now(); advance();
             return {stopping: true, run_id: runId};
         }

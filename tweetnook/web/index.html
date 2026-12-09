@@ -6,12 +6,12 @@
     <meta name="theme-color" content="#000000">
     <title>TweetNook</title>
     <script>
-        // Ask for the first feed page, and a linked conversation, while the page and its
-        // scripts load; app.js adopts each response by URL (takeStartupRequest).
+        // Ask for the first feed page, the server's status, and a linked conversation, while
+        // the page and its scripts load; app.js adopts each response by URL (takeStartupRequest).
         if (window.TWEETNOOK_DEMO !== true && typeof fetch === 'function') {
             window.TWEETNOOK_STARTUP = {};
             const linked = /^\/post\/(\d+)$/.exec(location.pathname);
-            for (const url of ['/api/v1/tweets?collection=likes&sort=liked_latest&page=1&cursor=', linked && `/api/v1/tweets/${linked[1]}/thread`]) {
+            for (const url of ['/api/v1/tweets?collection=likes&sort=liked_latest&page=1&cursor=', '/api/v1/status', linked && `/api/v1/tweets/${linked[1]}/thread`]) {
                 if (!url) continue;
                 window.TWEETNOOK_STARTUP[url] = fetch(url);
                 window.TWEETNOOK_STARTUP[url].catch(() => {});

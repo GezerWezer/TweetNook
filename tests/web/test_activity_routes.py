@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import json
-import os
 from io import StringIO
-from types import SimpleNamespace
 
-import pytest
 from rich.console import Console
 
 from tweetnook.config import WebConfig, XDGPaths
@@ -21,74 +18,37 @@ def _write_snapshot(path, *, pid: int, running: bool = True, title: str = "tweet
     )
 
 
-def test_activity_status_returns_active_pipeline(tmp_path, make_web_client, monkeypatch) -> None:
-    status_file = tmp_path / "activity-status.json"
-    _write_snapshot(status_file, pid=os.getpid(), title="tweetnook import enrich")
-    server_state["paths"] = SimpleNamespace(activity_status_file=status_file, data_dir=tmp_path)
-    monkeypatch.setattr(
-        activity,
-        "latest_finished_snapshot",
-        lambda *_args, **_kwargs: pytest.fail("active status must not scan finished-run history"),
-    )
-    client = make_web_client(activity.router)
-
-    response = client.get("/api/v1/activity")
-
-    assert response.status_code == 200
-    assert response.json()["active"] is True
-    assert response.json()["snapshot"]["title"] == "tweetnook import enrich"
-    assert response.json()["last_snapshot"] is None
-
-
-def test_finished_availability_check_is_the_last_run(tmp_path, make_web_client) -> None:
-    status_file = tmp_path / "activity-status.json"
-    server_state["paths"] = SimpleNamespace(activity_status_file=status_file, data_dir=tmp_path)
-    client = make_web_client(activity.router)
-
-    _write_snapshot(status_file, pid=os.getpid(), running=False, title="tweetnook check")
-    status = client.get("/api/v1/activity").json()
-
-    assert status["active"] is False
-    assert status["last_snapshot"]["title"] == "tweetnook check"
-
-
-def test_activity_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_web_client) -> None:
-    status_file = tmp_path / "activity-status.json"
-    server_state["paths"] = SimpleNamespace(activity_status_file=status_file, data_dir=tmp_path)
-    client = make_web_client(activity.router)
-
-    _write_snapshot(status_file, pid=os.getpid(), running=False)
-    finished = client.get("/api/v1/activity").json()
-    assert finished["active"] is False
-    assert finished["snapshot"] is None
-    assert finished["last_snapshot"]["running"] is False
-    assert finished["schedule"] == {
-        "configured": False,
-        "enabled": False,
-        "relative": "Not configured",
-        "date": "Set up scheduling in Settings",
-    }
-
-    _write_snapshot(status_file, pid=2**31 - 1)
-    orphaned = client.get("/api/v1/activity").json()
-    assert orphaned["active"] is False
-    assert orphaned["last_snapshot"]["success"] is None
-    assert orphaned["last_snapshot"]["running"] is False
-
-
-def test_stop_activity_signals_the_running_worker(make_web_client) -> None:
+def test_stop_signals_the_running_worker(make_web_client) -> None:
     class Supervisor:
+        active_run_id = "20261209T030002Z-6b1f491e81e1"
+
         @staticmethod
         def stop():
-            return {"stopping": True, "run_id": "run"}
+            return {"stopping": True, "run_id": Supervisor.active_run_id}
 
     server_state["job_supervisor"] = Supervisor()
     client = make_web_client(activity.router)
 
-    response = client.post("/api/v1/activity/stop")
+    response = client.post(f"/api/v1/runs/{Supervisor.active_run_id}/stop")
 
     assert response.status_code == 202
-    assert response.json() == {"stopping": True, "run_id": "run"}
+    assert response.json() == {"stopping": True, "run_id": Supervisor.active_run_id}
+
+
+def test_stop_refuses_a_finished_or_unknown_run(paths, make_web_client) -> None:
+    server_state["paths"] = paths
+    with PipelineReporter(
+        Console(file=StringIO()), "tweetnook sync", state_path=paths.activity_status_file
+    ) as pipeline:
+        run_id = pipeline.run_id
+    client = make_web_client(activity.router)
+
+    finished = client.post(f"/api/v1/runs/{run_id}/stop")
+    assert finished.status_code == 409
+    assert finished.json()["detail"]["code"] == "not_running"
+    unknown = client.post("/api/v1/runs/20261209T030002Z-000000000000/stop")
+    assert unknown.status_code == 404
+    assert client.post("/api/v1/runs/not-a-run/stop").status_code == 404
 
 
 def test_activity_history_endpoints_return_manual_cli_logs(tmp_path, make_web_client) -> None:
@@ -218,64 +178,6 @@ def test_activity_run_log_offset_returns_only_new_complete_lines(tmp_path, make_
     restarted = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": offset})
     assert restarted.text == "new\n"
     assert client.get(f"/api/v1/runs/{run_id}/log", params={"offset": -1}).status_code == 422
-
-
-def test_reloaded_status_restores_failed_automatic_import_enrichment_pipeline(
-    tmp_path, make_web_client
-):
-    paths = XDGPaths(
-        config_dir=tmp_path / "config", data_dir=tmp_path, cache_dir=tmp_path / "cache"
-    )
-    server_state["paths"] = paths
-    with PipelineReporter(
-        Console(file=StringIO()),
-        "tweetnook import enrich",
-        interactive=False,
-        state_path=paths.activity_status_file,
-    ) as pipeline:
-        pipeline.add_step("media", "Media", total=4, unit="files")
-        pipeline.start_step("media", activity="Downloading")
-        pipeline.fail_step("media", "Storage is full. Free or add disk space, then resume.")
-    # The final run, rather than the ephemeral shared status file, is authoritative.
-    paths.activity_status_file.unlink()
-    client = make_web_client(activity.router)
-    status = client.get("/api/v1/activity").json()
-    assert status["active"] is False
-    assert status["last_snapshot"]["title"] == "tweetnook import enrich"
-    assert status["last_snapshot"]["success"] is False
-    assert status["last_snapshot"]["steps"][0]["state"] == "failed"
-    history = client.get("/api/v1/runs").json()["runs"]
-    assert history[0]["status"] == "failed"
-
-
-def test_newer_orphaned_run_cannot_be_hidden_by_an_older_success(tmp_path, make_web_client):
-    paths = XDGPaths(
-        config_dir=tmp_path / "config", data_dir=tmp_path, cache_dir=tmp_path / "cache"
-    )
-    server_state["paths"] = paths
-    with PipelineReporter(
-        Console(file=StringIO()),
-        "tweetnook sync",
-        interactive=False,
-        state_path=paths.activity_status_file,
-    ):
-        pass
-    paths.activity_status_file.write_text(
-        json.dumps(
-            {
-                "run_id": "later-unrecorded-run",
-                "title": "tweetnook import enrich",
-                "pid": 2**31 - 1,
-                "running": True,
-                "started_at": 2**40,
-                "steps": [],
-            }
-        )
-    )
-    status = make_web_client(activity.router).get("/api/v1/activity").json()
-    assert status["active"] is False
-    assert status["last_snapshot"]["run_id"] == "later-unrecorded-run"
-    assert status["last_snapshot"]["success"] is None
 
 
 def test_schedule_save_error_does_not_echo_submitted_values(

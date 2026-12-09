@@ -134,19 +134,3 @@ def refresh_cached_stats(
 ) -> Response:
     """Start collecting a new report; the current one is served until it is ready."""
     return json_response(_cached_status_payload(web_stats_cache.refresh(store)))
-
-
-@router.get("/enrichment-incomplete")
-def get_enrichment_incomplete(
-    store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> Response:
-    """Saved posts whose details haven't been fetched yet; cheap to poll."""
-    return json_response({"incomplete": store.count_incomplete_initial_enrichment()})
-
-
-@router.get("/latest-sync")
-def get_latest_sync(
-    store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-) -> Response:
-    """The day of the last completed sync; cheap to poll."""
-    return json_response({"latest_sync": _format_ts(store.latest_sync_at())})
