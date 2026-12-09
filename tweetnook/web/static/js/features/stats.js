@@ -17,7 +17,7 @@ function statsMethods() {
 
         async fetchStats() {
             try {
-                const res = await fetch('/api/v1/stats/latest-sync');
+                const res = await fetch('/api/stats/latest-sync');
                 const data = await res.json();
                 if (data.latest_sync) {
                     this.lastSyncFormatted = data.latest_sync;
@@ -73,7 +73,7 @@ function statsMethods() {
             const requestId = ++this.archiveEnrichmentRequestId;
             this.archiveEnrichmentRefreshing = true;
             try {
-                const response = await fetch('/api/v1/stats/enrichment-incomplete');
+                const response = await fetch('/api/stats/enrichment-incomplete');
                 if (!response.ok) {
                     if (response.status === 503 || response.status === 409) {
                         const pending = await response.json().catch(() => ({}));
@@ -177,7 +177,7 @@ function statsDialog() {
             const showSkeletons = !this.statsGeneratedAt;
             if (showSkeletons) this.setStatsLoading(true);
             try {
-                const res = await fetch('/api/v1/stats');
+                const res = await fetch('/api/stats');
                 if (!res.ok) throw new Error(`Statistics request failed (${res.status})`);
                 this.applyStatsSnapshot(await res.json());
                 if (this.statsRefreshing) {
@@ -197,7 +197,7 @@ function statsDialog() {
             this.statsRefreshing = true;
             this.statsRefreshFailed = false;
             try {
-                const res = await fetch('/api/v1/stats/refresh', { method: 'POST' });
+                const res = await fetch('/api/stats/refresh', { method: 'POST' });
                 if (!res.ok) throw new Error(`Statistics refresh failed (${res.status})`);
                 const snapshot = await res.json();
                 if (snapshot.generated_at !== this.statsGeneratedAt) {
@@ -232,7 +232,7 @@ function statsDialog() {
             this.statsRefreshPollTimer = null;
             if (!this.showStatsModal) return;
             try {
-                const res = await fetch('/api/v1/stats/status');
+                const res = await fetch('/api/stats/status');
                 if (!res.ok) throw new Error(`Statistics refresh poll failed (${res.status})`);
                 const status = await res.json();
                 if (status.generated_at !== this.statsGeneratedAt) {

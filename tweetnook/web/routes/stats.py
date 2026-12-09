@@ -1,4 +1,4 @@
-"""Archive statistics endpoints backed by the shared report registry."""
+"""Analytics endpoints backed by the shared report registry. Internal: the web UI's own."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -7,22 +7,12 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 
 from tweetnook.storage import ArchiveStore
-from tweetnook.web.deps import API_V1, require_store, verify_credentials
+from tweetnook.web.deps import require_store, verify_credentials
 from tweetnook.web.responses import json_response
-from tweetnook.web.schemas.archive import (
-    EnrichmentIncomplete,
-    LatestSync,
-    Stats,
-    StatsStatus,
-)
-from tweetnook.web.schemas.common import errors
 from tweetnook.web.stats_cache import CachedStatsReport, web_stats_cache
 
 router = APIRouter(
-    prefix=f"{API_V1}/stats",
-    tags=["Archive"],
-    dependencies=[Depends(verify_credentials)],
-    responses=errors(401, 503),
+    prefix="/api/stats", include_in_schema=False, dependencies=[Depends(verify_credentials)]
 )
 
 
@@ -121,12 +111,7 @@ def _cached_status_payload(cached: CachedStatsReport) -> dict[str, Any]:
     }
 
 
-@router.get(
-    "",
-    response_model=Stats,
-    operation_id="getStats",
-    summary="Get the archive report",
-)
+@router.get("")
 def get_cached_stats_snapshot(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> Response:
@@ -135,12 +120,7 @@ def get_cached_stats_snapshot(
     return json_response(_cached_snapshot_payload(web_stats_cache.get(store)))
 
 
-@router.get(
-    "/status",
-    response_model=StatsStatus,
-    operation_id="getStatsStatus",
-    summary="Get the report's age",
-)
+@router.get("/status")
 def get_cached_stats_status(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> Response:
@@ -148,12 +128,7 @@ def get_cached_stats_status(
     return json_response(_cached_status_payload(web_stats_cache.get(store)))
 
 
-@router.post(
-    "/refresh",
-    response_model=StatsStatus,
-    operation_id="refreshStats",
-    summary="Collect the report again",
-)
+@router.post("/refresh")
 def refresh_cached_stats(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> Response:
@@ -161,12 +136,7 @@ def refresh_cached_stats(
     return json_response(_cached_status_payload(web_stats_cache.refresh(store)))
 
 
-@router.get(
-    "/enrichment-incomplete",
-    response_model=EnrichmentIncomplete,
-    operation_id="getEnrichmentIncomplete",
-    summary="Count posts waiting for enrichment",
-)
+@router.get("/enrichment-incomplete")
 def get_enrichment_incomplete(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> Response:
@@ -174,12 +144,7 @@ def get_enrichment_incomplete(
     return json_response({"incomplete": store.count_incomplete_initial_enrichment()})
 
 
-@router.get(
-    "/latest-sync",
-    response_model=LatestSync,
-    operation_id="getLatestSync",
-    summary="Get the last sync's date",
-)
+@router.get("/latest-sync")
 def get_latest_sync(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
 ) -> Response:

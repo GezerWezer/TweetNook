@@ -378,21 +378,7 @@ def test_archive_responses_match_their_models(api) -> None:
         archive_models.AuthorProfile,
         _json(client, "GET", "/api/v1/authors/profile?username=user100"),
     )
-    stats = conforms(archive_models.Stats, _json(client, "GET", "/api/v1/stats"))
-    assert stats.generated_at
-    conforms(archive_models.StatsStatus, _json(client, "GET", "/api/v1/stats/status"))
-    conforms(archive_models.LatestSync, _json(client, "GET", "/api/v1/stats/latest-sync"))
-    conforms(
-        archive_models.EnrichmentIncomplete,
-        _json(client, "GET", "/api/v1/stats/enrichment-incomplete"),
-    )
     conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
-
-    notices = conforms(archive_models.NoticeList, _json(client, "GET", "/api/v1/notices"))
-    assert notices.notices[0].run_id == run_id
-    conforms(archive_models.Dismissed, _json(client, "POST", "/api/v1/notices/job-x/dismiss"))
-    conforms(archive_models.DismissedCount, _json(client, "POST", "/api/v1/notices/dismiss-all"))
-    conforms(archive_models.ClearedCount, _json(client, "DELETE", "/api/v1/notices/dismissed"))
 
     jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
     assert next(job for job in jobs.jobs if job.key == "sync").last.run_id == run_id

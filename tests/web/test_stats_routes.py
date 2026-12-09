@@ -23,7 +23,7 @@ def fresh_stats_cache(monkeypatch):
 
 
 def _snapshot_section(client, key: str):
-    response = client.get("/api/v1/stats")
+    response = client.get("/api/stats")
     assert response.status_code == 200
     return response.json()[key]
 
@@ -186,9 +186,9 @@ def test_cached_snapshot_serves_old_data_during_manual_refresh(
     monkeypatch.setattr(stats_routes, "web_stats_cache", cache)
     client = make_web_client(stats_routes.router, store=store)
 
-    initial = client.get("/api/v1/stats").json()
+    initial = client.get("/api/stats").json()
     _seed_tag_stats_tweet(store, "t2")
-    refreshing = client.post("/api/v1/stats/refresh").json()
+    refreshing = client.post("/api/stats/refresh").json()
 
     assert refresh_started.wait(timeout=2)
     assert initial["summary"]["unique_posts"] == 1
@@ -203,7 +203,7 @@ def test_cached_snapshot_serves_old_data_during_manual_refresh(
 
     allow_refresh.set()
     cache.wait_for_refreshes()
-    refreshed = client.get("/api/v1/stats").json()
+    refreshed = client.get("/api/stats").json()
 
     assert refreshed["summary"]["unique_posts"] == 2
     assert refreshed["refreshing"] is False
@@ -221,9 +221,9 @@ def test_cached_status_returns_refresh_metadata_without_report_sections(
     cache = WebStatsCache()
     monkeypatch.setattr(stats_routes, "web_stats_cache", cache)
     client = make_web_client(stats_routes.router, store=store)
-    initial = client.get("/api/v1/stats").json()
+    initial = client.get("/api/stats").json()
 
-    response = client.get("/api/v1/stats/status")
+    response = client.get("/api/stats/status")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -242,7 +242,7 @@ def test_enrichment_banner_uses_the_lightweight_shared_count(tmp_path, make_web_
     )
     client = make_web_client(stats_routes.router, store=store)
 
-    response = client.get("/api/v1/stats/enrichment-incomplete")
+    response = client.get("/api/stats/enrichment-incomplete")
 
     assert response.status_code == 200
     assert response.json() == {"incomplete": 2}
@@ -269,7 +269,7 @@ def test_latest_sync_endpoint_avoids_full_statistics_collection(
     )
     client = make_web_client(stats_routes.router, store=store)
 
-    response = client.get("/api/v1/stats/latest-sync")
+    response = client.get("/api/stats/latest-sync")
 
     assert response.status_code == 200
     assert response.json() == {"latest_sync": "Aug 10, 2026"}
@@ -601,6 +601,6 @@ def test_stats_routes_require_authentication(tmp_path, make_web_client) -> None:
         password="secret",
     )
 
-    response = client.get("/api/v1/stats")
+    response = client.get("/api/stats")
 
     assert response.status_code == 401

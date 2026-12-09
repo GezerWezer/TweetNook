@@ -80,7 +80,7 @@ async function resultIds(store, query, extra = '') {
 async function main() {
     const publicFixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'data.json'), 'utf8'));
     const publicStore = api.createStore(publicFixture);
-    const publicStats = (await request(publicStore, 'https://example.test/api/v1/stats')).body;
+    const publicStats = (await request(publicStore, 'https://example.test/api/stats')).body;
     assert.equal(publicStats.summary.unique_posts, 366);
     assert.equal(publicStats.summary.owner_user_id, publicFixture.owner_user_id);
     assert.equal(publicStats.summary.profiles, publicFixture.authors.length);
@@ -101,7 +101,7 @@ async function main() {
     assert.equal(publicStats.tags.eligible_tweets, likedPosts.length);
     assert.equal(publicStats.tags.tagged_tweets, 11);
     assert.equal(publicStats.tags.coverage_pct, 100);
-    assert.equal((await request(publicStore, 'https://example.test/api/v1/stats/latest-sync')).body.latest_sync, publicStats.summary.latest_sync);
+    assert.equal((await request(publicStore, 'https://example.test/api/stats/latest-sync')).body.latest_sync, publicStats.summary.latest_sync);
     // Highlights over the 15 saved demo posts, counted by hand from demo/data.json.
     const insights = publicStats.insights;
     assert.equal(insights.activity.all.total, 15);
@@ -516,7 +516,7 @@ async function main() {
         (await request(freshStore, 'https://example.test/api/v1/tags?q=guide')).body.tags,
         [{tag: 'guide tweet', count: 3}],
     );
-    const initialStats = await request(freshStore, 'https://example.test/api/v1/stats');
+    const initialStats = await request(freshStore, 'https://example.test/api/stats');
     assert.equal(initialStats.body.summary.unique_posts, 99);
     assert.equal(initialStats.body.summary.articles, 3);
     assert.equal(initialStats.body.summary.missing_archive_tweets, 0);
@@ -531,7 +531,7 @@ async function main() {
     assert.equal((await request(freshStore, `https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {method: 'DELETE'})).response.status, 200);
     assert.equal(freshStore.hydrate(ids.ownerRoot).media_tags, null);
 
-    const stats = await request(freshStore, 'https://example.test/api/v1/stats');
+    const stats = await request(freshStore, 'https://example.test/api/stats');
     assert.equal(stats.body.summary.unique_posts, 99);
     assert.equal(stats.body.health.enrichment.incomplete, 0);
     assert.equal(stats.body.tags.tagged_tweets, likedFixture.length);
@@ -721,13 +721,13 @@ async function main() {
     assert.deepEqual(collectionStore.snapshot().tweets.map(tweet => tweet.tags), fixture.tweets.map(tweet => tweet.tags));
 
     // Notices: a sample that can be dismissed.
-    const notices = await request(activityStore, 'https://example.test/api/v1/notices');
+    const notices = await request(activityStore, 'https://example.test/api/notices');
     assert.equal(notices.body.notices.filter(notice => !notice.dismissed).length, 1);
-    await request(activityStore, `https://example.test/api/v1/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
-    assert.equal((await request(activityStore, 'https://example.test/api/v1/notices')).body.notices[0].dismissed, true);
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices/dismiss-all', {method: 'POST'})).body, {dismissed: 0});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices/dismissed', {method: 'DELETE'})).body, {cleared: 1});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices')).body.notices, []);
+    await request(activityStore, `https://example.test/api/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
+    assert.equal((await request(activityStore, 'https://example.test/api/notices')).body.notices[0].dismissed, true);
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, {dismissed: 0});
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {cleared: 1});
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body.notices, []);
 
     // Configuration: served only when the schema is provided; saves stay in this session.
     assert.equal((await api.createStore(fixture).handle('https://example.test/api/config')).status, 404);

@@ -366,7 +366,7 @@ test('config and stats requests update their matching UI state', async () => {
                 };
             }
             if (url === '/api/config/defaults') return { web: { port: 8000 } };
-            if (url === '/api/v1/stats/latest-sync') return { latest_sync: '2026-07-30T00:00:00Z' };
+            if (url === '/api/stats/latest-sync') return { latest_sync: '2026-07-30T00:00:00Z' };
             return {};
         },
     });

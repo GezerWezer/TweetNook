@@ -10,11 +10,11 @@ def test_notice_routes_list_and_persist_dismissal(tmp_path, make_web_client) -> 
     server_state["notices"] = store
     client = make_web_client(notices.router)
 
-    listing = client.get("/api/v1/notices")
+    listing = client.get("/api/notices")
     assert listing.status_code == 200
     assert [item["id"] for item in listing.json()["notices"]] == ["two", "one"]
 
-    dismissed = client.post("/api/v1/notices/one/dismiss")
+    dismissed = client.post("/api/notices/one/dismiss")
     assert dismissed.status_code == 200
     assert dismissed.json() == {"dismissed": True}
 
@@ -32,11 +32,11 @@ def test_notice_routes_dismiss_all_and_clear_history(tmp_path, make_web_client) 
     server_state["notices"] = store
     client = make_web_client(notices.router)
 
-    assert client.post("/api/v1/notices/dismiss-all").json() == {"dismissed": 2}
-    assert client.post("/api/v1/notices/dismiss-all").json() == {"dismissed": 0}
+    assert client.post("/api/notices/dismiss-all").json() == {"dismissed": 2}
+    assert client.post("/api/notices/dismiss-all").json() == {"dismissed": 0}
     store.add("four", "Fourth", "Still unread")
 
-    assert client.delete("/api/v1/notices/dismissed").json() == {"cleared": 3}
+    assert client.delete("/api/notices/dismissed").json() == {"cleared": 3}
     restarted = NoticeStore(tmp_path / "notices.json")
     assert [(item["id"], item["dismissed"]) for item in restarted.list()] == [("four", False)]
 

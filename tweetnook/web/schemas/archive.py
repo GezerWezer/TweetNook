@@ -42,63 +42,10 @@ class AuthorProfile(ApiModel):
     snapshots: list[ProfileSnapshot] = Field(description="Distinct states, newest capture first.")
 
 
-class StatsStatus(ApiModel):
-    generated_at: str | None
-    age_seconds: float
-    refreshing: bool
-    refresh_failed: bool
-
-
-class Stats(StatsStatus):
-    """The daily archive report. Sections list their main figures; more may appear."""
-
-    summary: dict[str, Any] = Field(description="Post, author and date totals.")
-    collections: list[dict[str, Any]] = Field(description="One row per collection.")
-    health: dict[str, Any] = Field(description="Enrichment and availability counts.")
-    storage: dict[str, Any] = Field(description="Space used, by kind.")
-    tags: dict[str, Any] = Field(description="Tag coverage and the most-used tags.")
-    insights: dict[str, Any] = Field(description="Highlights such as posting times (UTC).")
-
-
-class LatestSync(ApiModel):
-    latest_sync: str | None = Field(description="The last sync's date, such as `Mar 14, 2026`.")
-
-
-class EnrichmentIncomplete(ApiModel):
-    incomplete: int = Field(description="Saved posts still waiting for their first enrichment.")
-
-
 class About(ApiModel):
     version: str = Field(description="TweetNook's version, or `unknown` in a source checkout.")
     python: str
     archiving_since: str | None
-
-
-class Notice(ApiModel):
-    id: str
-    severity: str = Field(description="`error` or `warning`.")
-    title: str
-    message: str
-    created_at: str
-    dismissed: bool
-    action: str = Field(description="The screen that resolves it: `activity`, `setup`, ...")
-    run_id: str | None = Field(None, description="The run whose log explains it.")
-
-
-class NoticeList(ApiModel):
-    notices: list[Notice] = Field(description="Newest first.")
-
-
-class Dismissed(ApiModel):
-    dismissed: bool
-
-
-class DismissedCount(ApiModel):
-    dismissed: int
-
-
-class ClearedCount(ApiModel):
-    cleared: int
 
 
 class ActivitySnapshot(OpenModel):

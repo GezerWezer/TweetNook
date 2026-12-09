@@ -148,7 +148,7 @@ test('analytics uses one cached snapshot and retains it during manual refresh', 
             ok: true,
             status: 200,
             async json() {
-                return url === '/api/v1/stats/refresh'
+                return url === '/api/stats/refresh'
                     ? { ...snapshot, refreshing: true }
                     : snapshot;
             },
@@ -172,7 +172,7 @@ test('analytics uses one cached snapshot and retains it during manual refresh', 
     await new Promise(resolve => setTimeout(resolve, 0));
 
     assert.equal(calls.length, 1);
-    assert.equal(calls[0][0], '/api/v1/stats');
+    assert.equal(calls[0][0], '/api/stats');
     assert.equal(stats.statsSummary.unique_posts, 12);
     assert.equal(stats.statsCollections[0].collection, 'Bookmarks');
     assert.equal(stats.storageData.total_bytes, 42);
@@ -184,7 +184,7 @@ test('analytics uses one cached snapshot and retains it during manual refresh', 
 
     await stats.refreshStats();
 
-    assert.equal(calls[1][0], '/api/v1/stats/refresh');
+    assert.equal(calls[1][0], '/api/stats/refresh');
     assert.equal(calls[1][1].method, 'POST');
     assert.equal(stats.statsSummary.unique_posts, 12);
     assert.equal(stats.statsRefreshing, true);
@@ -213,7 +213,7 @@ test('analytics loads its report when the dialog first mounts already open', asy
     stats.init();
     await new Promise(resolve => setTimeout(resolve, 0));
 
-    assert.deepEqual(calls, ['/api/v1/stats']);
+    assert.deepEqual(calls, ['/api/stats']);
     assert.equal(stats.statsSummary.unique_posts, 5);
 });
 
@@ -272,7 +272,7 @@ test('analytics refresh polling does not replace an unchanged report', async () 
 
     await stats.pollStatsRefresh();
 
-    assert.deepEqual(calls, ['/api/v1/stats/status']);
+    assert.deepEqual(calls, ['/api/stats/status']);
     assert.equal(stats.statsSummary, originalSummary);
     assert.equal(stats.statsRefreshing, true);
 });

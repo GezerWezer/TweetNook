@@ -875,14 +875,14 @@
                 return jsonResponse({success: true});
             }
 
-            if (path.endsWith('/api/v1/stats/latest-sync')) return jsonResponse({latest_sync: statsSnapshot().summary.latest_sync});
-            if (path.endsWith('/api/v1/stats/enrichment-incomplete')) return jsonResponse({incomplete: 0});
-            if (path.endsWith('/api/v1/stats')) return jsonResponse(statsSnapshot());
-            if (path.endsWith('/api/v1/stats/status')) {
+            if (path.endsWith('/api/stats/latest-sync')) return jsonResponse({latest_sync: statsSnapshot().summary.latest_sync});
+            if (path.endsWith('/api/stats/enrichment-incomplete')) return jsonResponse({incomplete: 0});
+            if (path.endsWith('/api/stats')) return jsonResponse(statsSnapshot());
+            if (path.endsWith('/api/stats/status')) {
                 const snapshot = statsSnapshot();
                 return jsonResponse({generated_at: snapshot.generated_at, age_seconds: 0, stale: false, refreshing: false, refresh_failed: false});
             }
-            if (path.endsWith('/api/v1/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
+            if (path.endsWith('/api/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
 
             if (path.endsWith('/api/v1/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
             const jobMatch = path.match(/\/api\/v1\/jobs\/([^/]+)\/(run|queue)$/);
@@ -940,18 +940,18 @@
                     archiving_since: synced[0] || null,
                 });
             }
-            if (path.endsWith('/api/v1/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
-            if (path.endsWith('/api/v1/notices/dismiss-all') && method === 'POST') {
+            if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
+            if (path.endsWith('/api/notices/dismiss-all') && method === 'POST') {
                 const unread = runtime.notices.filter(item => !item.dismissed);
                 unread.forEach(item => { item.dismissed = true; });
                 return jsonResponse({dismissed: unread.length});
             }
-            if (path.endsWith('/api/v1/notices/dismissed') && method === 'DELETE') {
+            if (path.endsWith('/api/notices/dismissed') && method === 'DELETE') {
                 const before = runtime.notices.length;
                 runtime.notices = runtime.notices.filter(item => !item.dismissed);
                 return jsonResponse({cleared: before - runtime.notices.length});
             }
-            const dismissMatch = path.match(/\/api\/v1\/notices\/([^/]+)\/dismiss$/);
+            const dismissMatch = path.match(/\/api\/notices\/([^/]+)\/dismiss$/);
             if (dismissMatch && method === 'POST') {
                 const notice = runtime.notices.find(item => item.id === decodeURIComponent(dismissMatch[1]));
                 if (notice) notice.dismissed = true;

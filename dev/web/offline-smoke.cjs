@@ -36,8 +36,8 @@ const server = http.createServer((req, res) => {
     else if (route === '/api/v1/tweets/100/thread') data = { main: tweet, parents: [], children: [], op_replies: [] };
     else if (route === '/api/automated-tagging') data = { installed: true, values: { ...defaults.automatedTagging, api_key: 'fixture-key' }, accounting: {} };
     else if (route === '/api/v1/tags') data = { tags: [] };
-    else if (route === '/api/v1/stats/latest-sync') data = {};
-    else if (route === '/api/v1/stats/enrichment-incomplete') data = { incomplete: 0 };
+    else if (route === '/api/stats/latest-sync') data = {};
+    else if (route === '/api/stats/enrichment-incomplete') data = { incomplete: 0 };
     else if (route === '/api/v1/activity') data = { active: false };
     else if (route === '/api/v1/runs') data = { runs: [] };
     else if (route === '/api/activity/schedule') data = { config: { enabled: false, cadence: 'daily', hour: 12, minute: 0 } };
@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => {
     else if (route === '/api/config/defaults') data = {};
     else if (route === '/api/config') data = { values: {}, explicit: [] };
     else if (route === '/api/setup') data = { required: false, completed: true, web: {password_configured: true}, auth: {values: {}}, archive: {ready: true} };
-    else if (route === '/api/v1/notices') data = {notices: []};
+    else if (route === '/api/notices') data = {notices: []};
     else if (/^\/api\/v1\/authors\/[^/]+\/avatar$/.test(route)) {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
         res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');

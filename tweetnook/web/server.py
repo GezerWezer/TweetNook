@@ -304,8 +304,8 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         or path in {"/api/v1/about", DOCS_PATH, OPENAPI_PATH}
         or path == "/api/setup"
         or path.startswith("/api/setup/")
-        or path == "/api/v1/notices"
-        or path.startswith("/api/v1/notices/")
+        or path == "/api/notices"
+        or path.startswith("/api/notices/")
         or path in {"/api/v1/activity", "/api/v1/activity/events", "/api/v1/activity/stop"}
     )
     if not coordinator.state.completed and not safe:

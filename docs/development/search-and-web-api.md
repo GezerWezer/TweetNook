@@ -100,11 +100,6 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tags` | `tags.py` |
 | DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
 | POST | `/api/v1/tags/merge` | `tags.py` |
-| GET | `/api/v1/stats` | `stats.py` |
-| GET | `/api/v1/stats/status` | `stats.py` |
-| POST | `/api/v1/stats/refresh` | `stats.py` |
-| GET | `/api/v1/stats/enrichment-incomplete` | `stats.py` |
-| GET | `/api/v1/stats/latest-sync` | `stats.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
 | GET | `/api/v1/activity` | `activity.py` |
 | GET | `/api/v1/activity/events` | `activity.py` |
@@ -115,14 +110,10 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/jobs` | `jobs.py` |
 | POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
 | DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
-| GET | `/api/v1/notices` | `notices.py` |
-| POST | `/api/v1/notices/dismiss-all` | `notices.py` |
-| DELETE | `/api/v1/notices/dismissed` | `notices.py` |
-| POST | `/api/v1/notices/{notice_id}/dismiss` | `notices.py` |
 | GET | `/api/v1/about` | `about.py` |
 | GET | `/api/v1/openapi.json` | `api_docs.py` |
 
-Internal routes belong to the app's own Setup, Settings and tagging screens. They stay under `/api/` and may change in any release.
+Internal routes belong to the app's own screens: Setup, Settings, Analytics, notices and tagging. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
@@ -131,6 +122,15 @@ Internal routes belong to the app's own Setup, Settings and tagging screens. The
 | GET | `/api/config/defaults` | `config.py` |
 | GET | `/api/config/schema` | `config.py` |
 | POST | `/api/config` | `config.py` |
+| GET | `/api/stats` | `stats.py` |
+| GET | `/api/stats/status` | `stats.py` |
+| POST | `/api/stats/refresh` | `stats.py` |
+| GET | `/api/stats/enrichment-incomplete` | `stats.py` |
+| GET | `/api/stats/latest-sync` | `stats.py` |
+| GET | `/api/notices` | `notices.py` |
+| POST | `/api/notices/dismiss-all` | `notices.py` |
+| DELETE | `/api/notices/dismissed` | `notices.py` |
+| POST | `/api/notices/{notice_id}/dismiss` | `notices.py` |
 | GET | `/api/activity/server-log` | `activity.py` |
 | GET | `/api/activity/schedule` | `activity.py` |
 | PUT | `/api/activity/schedule` | `activity.py` |
@@ -172,7 +172,7 @@ Response models in `web/schemas/` only document responses. Handlers return `json
 
 ## Response details
 
-The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/v1/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
+The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
 
 Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort, seed and limit between requests. An empty `cursor=` starts cursor paging.
 

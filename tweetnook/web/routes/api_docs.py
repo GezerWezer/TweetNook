@@ -37,10 +37,9 @@ OPENAPI_TAGS = [
     {"name": "Tags", "description": "The archive's tags."},
     {"name": "Authors", "description": "Authors of saved posts."},
     {"name": "Media", "description": "Archived images and videos."},
-    {"name": "Archive", "description": "The archive's report and the server's version."},
+    {"name": "Archive", "description": "The server's version and when archiving began."},
     {"name": "Jobs", "description": "Sync, enrichment and the other jobs the CLI can run."},
     {"name": "Activity", "description": "The running job, and the runs and logs of past ones."},
-    {"name": "Notices", "description": "Problems the server reported."},
 ]
 
 router = APIRouter(include_in_schema=False, dependencies=[Depends(verify_credentials)])

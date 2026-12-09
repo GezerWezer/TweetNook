@@ -144,7 +144,7 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     let requests = 0;
     let data = {active: true, snapshot: {run_id: 'one', started_at: 90, steps: []}};
     context.fetch = async url => {
-        if (url === '/api/v1/stats/enrichment-incomplete') return {ok: true, json: async () => ({incomplete: 0})};
+        if (url === '/api/stats/enrichment-incomplete') return {ok: true, json: async () => ({incomplete: 0})};
         requests++;
         return {ok: true, json: async () => JSON.parse(JSON.stringify(data))};
     };
@@ -216,7 +216,7 @@ test('enrichment completion refreshes pending work before showing a reminder', a
     const context = browserContext();
     let finishCount;
     context.fetch = async url => {
-        if (url === '/api/v1/stats/enrichment-incomplete') {
+        if (url === '/api/stats/enrichment-incomplete') {
             return {ok: true, json: () => new Promise(resolve => { finishCount = resolve; })};
         }
         assert.equal(url, '/api/v1/activity');
@@ -519,7 +519,7 @@ test('notification badge counts every unread item and actions use Settings desti
     assert.equal(app.noticeCount, 3);
     await app.dismissNotice('a');
     assert.equal(app.noticeCount, 2);
-    assert.deepEqual(requests, [['/api/v1/notices/a/dismiss', 'POST']]);
+    assert.deepEqual(requests, [['/api/notices/a/dismiss', 'POST']]);
     app.openNotice(app.notices[0]);
     assert.equal(app.showSetupModal, true);
     assert.equal(app.showSettingsModal, false);
@@ -554,9 +554,9 @@ test('notices link to their run log and support bulk dismiss and clearing histor
     assert.equal(app.noticeCount, 0);
     await app.clearDismissedNotices();
     assert.deepEqual(app.notices, []);
-    assert.deepEqual(requests.filter(([url]) => url.startsWith('/api/v1/notices')), [
-        ['/api/v1/notices/dismiss-all', 'POST'],
-        ['/api/v1/notices/dismissed', 'DELETE'],
+    assert.deepEqual(requests.filter(([url]) => url.startsWith('/api/notices')), [
+        ['/api/notices/dismiss-all', 'POST'],
+        ['/api/notices/dismissed', 'DELETE'],
     ]);
 
     assert.equal(nookNoticeWhen({}), '');

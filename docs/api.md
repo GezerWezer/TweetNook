@@ -42,7 +42,6 @@ To read every page, pass an empty `cursor` on the first request, then each respo
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
 | `GET /api/v1/tweets/{id}/history` | Whether it's still on X, and when that was checked. |
 | `GET /api/v1/tags` | Tags in use, most-used first. |
-| `GET /api/v1/stats` | The report the Analytics panel shows. |
 
 Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and the collections it's saved in. The reference describes each field.
 
