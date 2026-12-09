@@ -31,7 +31,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Gemini | Optional tagging, SDK, prompts, media tags, RPD and web tagging suites |
 | Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/test_job_resource_ownership.py` |
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |
-| Post model and feed cards | `tests/web/test_post_model.py`, `tests/web/test_tweet_availability.py`, `tests/js/test_web_feed_render.cjs`. A change meant to alter cards updates the `model` or `markup` recorded in `tests/fixtures/web_raw_tweets.json` in the same commit |
+| Post model and feed cards | `tests/web/test_post_model.py`, `tests/web/test_tweet_availability.py`, `tests/web/test_card_cache.py` (stored cards and what retires them), `tests/js/test_web_feed_render.cjs`. A change meant to alter cards updates the `model` or `markup` recorded in `tests/fixtures/web_raw_tweets.json` in the same commit |
 | Replay and server lifecycle | `tests/test_dev_replay.py`, `tests/web/test_dev_replay_routes.py`, `tests/web/test_server_first.py`, `tests/web/test_deps_server.py` |
 | Chirp font download and route | `tests/web/test_chirp_font.py` |
 | Installer or release | Installer/system-install/service, package and demo tests |
