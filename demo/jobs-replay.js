@@ -221,11 +221,19 @@
             };
         }
 
-        function record(snapshot) {
-            return {run_id: snapshot.run_id, title: snapshot.title, origin: 'demo',
-                status: snapshot.running ? 'running' : snapshot.stopped ? 'stopped' : 'completed',
-                success: snapshot.success, started_at: snapshot.started_at, completed_at: snapshot.completed_at,
-                exit_code: snapshot.running ? null : snapshot.stopped ? 1 : 0, summary: snapshot.summary};
+        // The API's runs, mapped from these snapshots as tweetnook/web/runs.py maps a worker's.
+        const iso = seconds => seconds == null ? null : new Date(seconds * 1000).toISOString();
+        function runSummary(snapshot) {
+            return {run_id: snapshot.run_id, job: made.get(snapshot.run_id).key, command: snapshot.title, origin: 'demo',
+                state: snapshot.running ? 'running' : snapshot.stopped ? 'stopped' : 'succeeded',
+                started_at: iso(snapshot.started_at), finished_at: iso(snapshot.completed_at), summary: snapshot.summary};
+        }
+        function runModel(snapshot) {
+            return {...runSummary(snapshot), updated_at: iso(snapshot.updated_at), progress: {
+                active_step: snapshot.active_step,
+                steps: snapshot.steps.map(step => ({...copy(step), recoverable: false, progress_at: iso(step.progress_at)})),
+                issues: snapshot.issues.map(issue => ({latest: null, ...issue})),
+            }};
         }
 
         // The log is rebuilt from the timeline on each read. Entries only ever join at the
@@ -274,8 +282,9 @@
 
         function status() {
             const current = advance();
+            const last = current ? null : lastActivity;
             return {
-                run: current, last_run: current ? null : lastActivity,
+                run: current && runModel(current), last_run: last && runModel(last),
                 queue: queue.map(key => ({job: key, origin: 'web', queued_at: null})),
             };
         }
@@ -283,21 +292,19 @@
         function jobs() {
             const current = advance(), syncSchedule = schedule();
             return {
-                jobs: specs.filter(job => job.key !== 'tagging').map(spec => {
+                jobs: specs.filter(job => job.key !== 'tagging').map(({sync_step: syncStep, ...spec}) => {
                     const saved = history.find(run => run.title === spec.command) || null;
                     const available = ['sync', 'check'].includes(spec.key);
                     const position = queue.indexOf(spec.key);
-                    const inSync = active?.key === 'sync' && current?.steps.some(step => step.key === spec.sync_step && step.state === 'active');
+                    const inSync = active?.key === 'sync' && current?.steps.some(step => step.key === syncStep && step.state === 'active');
                     return {...copy(spec), state: active?.key === spec.key ? 'running' : position >= 0 ? 'queued' : inSync ? 'in_sync' : saved ? 'ok' : 'never',
                         available, unavailable_reason: available ? null : 'Demo replay is available for Sync and Availability check',
-                        last: saved ? record(saved) : null, last_snapshot: saved,
-                        next: {at: spec.key === 'sync' && syncSchedule.enabled ? syncSchedule.next_run_at : null,
-                            label: spec.scheduled ? (spec.key === 'sync' && syncSchedule.enabled ? null : 'Off') : spec.sync_step ? 'With sync' : null},
+                        last_run: saved ? runModel(saved) : null,
+                        next_run_at: spec.key === 'sync' && syncSchedule.enabled ? iso(syncSchedule.next_run_at) : null,
+                        with_sync: Boolean(syncStep),
                         queue: position >= 0 ? {position: position + 1, retry_at: null, removable: true} : null};
                 }),
-                running: active ? {key: active.key, run_id: active.runId, origin: 'demo', started_at: active.startedAt} : null,
                 runs_this_week: history.filter(run => run.started_at >= now() - 7 * 86400).length + (current ? 1 : 0),
-                now: now(), archive: {uploaded: false, filename: null, size: null},
             };
         }
 
@@ -307,16 +314,17 @@
             if (!['sync', 'check'].includes(key)) return {error: 'Only Sync and Availability check have demo replays.', status: 409};
             if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422};
             if (active?.key === key || queue.includes(key)) return {error: 'That job is already running or queued.', status: 409};
-            if (active) { queue.push(key); return {queued: true, key, position: queue.length, command: command(key)}; }
+            if (active) { queue.push(key); return {queue: {job: key, position: queue.length}}; }
             active = makeRun(key, now(), `demo-${++serial}-${now()}`);
-            return {started: true, kind: key, run_id: active.runId, command: command(key)};
+            return {run: runSummary(snapshot(active, now()))};
         }
 
         function stop(runId) {
             advance();
             if (!active || active.runId !== runId) return {error: 'That run has finished.', status: 409};
             active.stoppedAt = now(); advance();
-            return {stopping: true, run_id: runId};
+            // A replay stops at once; a real worker stays running until it saves its progress.
+            return {run: runSummary(history.find(run => run.run_id === runId))};
         }
 
         function unqueue(key) {
@@ -324,18 +332,18 @@
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
             const index = queue.indexOf(key);
             if (index < 0) return {error: "That job isn't waiting.", status: 409};
-            queue.splice(index, 1); return {removed: true, key};
+            queue.splice(index, 1); return {};
         }
 
         function runs() {
             const current = advance();
-            return [...(current ? [current] : []), ...history].map(record);
+            return [...(current ? [current] : []), ...history].map(runSummary);
         }
 
         function findRun(runId) {
             const current = advance();
             const found = current?.run_id === runId ? current : history.find(run => run.run_id === runId);
-            return found ? {run: {...record(found), snapshot: copy(found)}, log: log(made.get(runId), now())} : null;
+            return found ? {run: runModel(found), log: log(made.get(runId), now())} : null;
         }
 
         return {status, jobs, start, stop, unqueue, runs, findRun};

@@ -291,8 +291,17 @@ def api(tmp_path, monkeypatch):
     run_dir = reserve_run(
         paths.data_dir, run_id=run_id, title="tweetnook sync", command=["sync"], origin="cli"
     )
+    # A run saved with fewer step fields than the worker writes now still has every one.
     (run_dir / "final.json").write_text(
-        json.dumps({"run_id": run_id, "running": False, "success": True, "steps": []})
+        json.dumps(
+            {
+                "run_id": run_id,
+                "running": False,
+                "success": True,
+                "steps": [{"key": "sync:likes:head", "title": "Likes", "state": "complete"}],
+                "issues": [{"level": "warning", "message": "Rate limited"}],
+            }
+        )
     )
     mark_run_process_result(paths.data_dir, run_id, exit_code=0, stopped=False)
     notices = NoticeStore(paths.notices_file)
@@ -381,14 +390,15 @@ def test_archive_responses_match_their_models(api) -> None:
     conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
 
     jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
-    assert next(job for job in jobs.jobs if job.key == "sync").last.run_id == run_id
+    sync_job = next(job for job in jobs.jobs if job.key == "sync")
+    assert sync_job.last_run is not None and sync_job.last_run.run_id == run_id
     status = conforms(archive_models.Status, _json(client, "GET", "/api/v1/status"))
     assert status.run is None
     assert status.last_run is not None and status.last_run.run_id == run_id
     runs = conforms(archive_models.RunList, _json(client, "GET", "/api/v1/runs"))
     assert [run.run_id for run in runs.runs] == [run_id]
-    detail = conforms(archive_models.RunDetail, _json(client, "GET", f"/api/v1/runs/{run_id}"))
-    assert detail.snapshot is not None
+    detail = conforms(archive_models.Run, _json(client, "GET", f"/api/v1/runs/{run_id}"))
+    assert detail.state == "succeeded" and detail.progress.steps
     log = client.get(f"/api/v1/runs/{run_id}/log?offset=0")
     assert log.status_code == 200 and log.headers["x-log-offset"].isdigit()
     conforms(ErrorResponse, _json(client, "GET", "/api/v1/runs/missing", status=404))

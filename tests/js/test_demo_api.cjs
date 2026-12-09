@@ -144,7 +144,7 @@ async function main() {
     await request(publicReplayStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'});
     publicReplayClock += 42;
     const publicReplay = (await request(publicReplayStore, 'https://example.test/api/v1/status')).body.last_run;
-    const publicStep = key => publicReplay.steps.find(step => step.key === key);
+    const publicStep = key => publicReplay.progress.steps.find(step => step.key === key);
     assert.equal(publicStep('sync:bookmarks:head').total, 20);
     assert.equal(publicStep('sync:likes:head').total, 20);
     assert.equal(publicStep('threads').total, 7);
@@ -554,10 +554,15 @@ async function main() {
     const status = () => request(activityStore, 'https://example.test/api/v1/status');
     const jobs = () => request(activityStore, 'https://example.test/api/v1/jobs');
     const startJob = key => request(activityStore, `https://example.test/api/v1/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
+    // Runs come in the API's shape: ISO times to the millisecond, steps under progress.
+    const steps = run => run.progress.steps;
+    const seconds = iso => Date.parse(iso) / 1000;
+    const elapsed = run => seconds(run.finished_at ?? run.updated_at) - seconds(run.started_at);
+    const closeMs = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.0011, `${actual} != ${expected}`);
     const seeded = (await status()).body;
     assert.equal(seeded.run, null);
-    assert.equal(seeded.last_run.success, true);
-    assert.equal(seeded.last_run.elapsed_seconds, 41.11);
+    assert.equal(seeded.last_run.state, 'succeeded');
+    closeMs(elapsed(seeded.last_run), 41.11);
     const initialJobs = (await jobs()).body;
     assert.equal(initialJobs.jobs.length, demoConfig.jobs.length);
     assert.ok(!initialJobs.jobs.some(job => job.key === 'tagging'));
@@ -580,40 +585,41 @@ async function main() {
     for (const [offset, key, began] of [[0, expectedKeys[0], 0], [1, expectedKeys[1], 0.62], [2, 'threads', 1.925], [37, 'media', 29.99]]) {
         clock = startedAt + offset;
         const current = (await status()).body.run;
-        assert.equal(current.active_step, key);
-        assert.deepEqual(current.steps.map(step => step.key), expectedKeys);
-        assert.equal(current.elapsed_seconds, offset);
-        assert.equal((await jobs()).body.running.key, 'sync');
-        const step = current.steps.find(step => step.state === 'active');
+        assert.equal(current.progress.active_step, key);
+        assert.deepEqual(steps(current).map(step => step.key), expectedKeys);
+        closeMs(elapsed(current), offset);
+        assert.equal((await jobs()).body.jobs.find(job => job.key === 'sync').state, 'running');
+        const step = steps(current).find(step => step.state === 'active');
         close(step.elapsed_seconds, offset - began);
         if (offset === 2) assert.match(step.activity, /Loading archived/);
         if (offset === 37) {
             // Items land one at a time between readings of 14 at 36.82 s and 18 at 37.03 s.
             assert.equal(step.completed, 17);
             // The 17th item lands a quarter of the way from 36.82 s to 37.03 s.
-            close(step.progress_at - startedAt, 36.82 + 0.21 * 3 / 4);
+            closeMs(seconds(step.progress_at) - startedAt, 36.82 + 0.21 * 3 / 4);
             assert.ok(step.rate > 0 && step.eta_seconds > 0);
             assert.equal((await jobs()).body.jobs.find(job => job.key === 'media').state, 'in_sync');
         }
     }
     // The thread total stays unknown until candidate selection ends at 8.08 s.
     clock = startedAt + 8;
-    assert.equal((await status()).body.run.steps[3].total, 0);
+    assert.equal(steps((await status()).body.run)[3].total, 0);
     clock = startedAt + 8.5;
-    assert.equal((await status()).body.run.steps[3].total, 7);
+    assert.equal(steps((await status()).body.run)[3].total, 7);
     clock = startedAt + 42;
     const completed = (await status()).body.last_run;
-    assert.equal(completed.elapsed_seconds, 41.11);
-    [0.61, 0.75, 0.53, 27.965, 0.1, 8.03, 2.98].forEach((seconds, index) => close(completed.steps[index].elapsed_seconds, seconds));
-    assert.deepEqual(completed.steps.find(step => step.key === 'threads').metrics, {expanded: 6, already_known: 15936, failed: 1});
-    const mediaMetrics = completed.steps.find(step => step.key === 'media').metrics;
+    assert.equal(completed.state, 'succeeded');
+    closeMs(elapsed(completed), 41.11);
+    [0.61, 0.75, 0.53, 27.965, 0.1, 8.03, 2.98].forEach((stepSeconds, index) => close(steps(completed)[index].elapsed_seconds, stepSeconds));
+    assert.deepEqual(steps(completed).find(step => step.key === 'threads').metrics, {expanded: 6, already_known: 15936, failed: 1});
+    const mediaMetrics = steps(completed).find(step => step.key === 'media').metrics;
     assert.deepEqual([mediaMetrics.downloaded, mediaMetrics.failed, mediaMetrics.avatars], [30, 3, 2]);
     assert.equal((mediaMetrics.downloaded_bytes / 1048576).toFixed(1), '21.4');
-    assert.deepEqual(completed.issues.map(issue => [issue.step, issue.count]), [['threads', 1], ['media', 3]]);
-    assert.deepEqual(completed.steps.filter(step => step.state === 'skipped').map(step => step.key), ['articles']);
-    assert.ok(!completed.steps.some(step => step.key === 'tagging'));
+    assert.deepEqual(completed.progress.issues.map(issue => [issue.step, issue.count]), [['threads', 1], ['media', 3]]);
+    assert.deepEqual(steps(completed).filter(step => step.state === 'skipped').map(step => step.key), ['articles']);
+    assert.ok(!steps(completed).some(step => step.key === 'tagging'));
     assert.equal(completed.summary, '4 new likes · 6 threads expanded · 32 items downloaded · 3 link previews updated');
-    assert.equal((await jobs()).body.jobs.find(job => job.key === 'sync').last_snapshot.run_id, completed.run_id);
+    assert.equal((await jobs()).body.jobs.find(job => job.key === 'sync').last_run.run_id, completed.run_id);
 
     // Check runs one FxTwitter pass over saved and unavailable tweets, then X login lookups.
     const checkStart = clock;
@@ -621,64 +627,66 @@ async function main() {
     for (const offset of [0, 0.1, 0.3, 1, 3, 5, 10, 11.4, 11.5, 12, 14, 14.8]) {
         clock = checkStart + offset;
         const current = (await status()).body.run;
-        assert.equal(current.title, 'tweetnook check');
-        assert.equal(current.active_step, offset < 0.29 ? 'check:prepare' : offset < 11.43 ? 'check:saves' : 'resurrection');
-        const step = current.steps.find(step => step.state === 'active');
+        assert.equal(current.job, 'check');
+        assert.equal(current.progress.active_step, offset < 0.29 ? 'check:prepare' : offset < 11.43 ? 'check:saves' : 'resurrection');
+        const step = steps(current).find(step => step.state === 'active');
         assert.ok(step.completed <= step.total || step.total === 0);
         if (step.key === 'check:saves') assert.equal(Object.values(step.metrics).reduce((sum, n) => sum + n, 0), step.completed);
         if (step.rate) assert.ok(Math.abs(step.eta_seconds - (step.total - step.completed) / step.rate) < 1e-8);
     }
     clock = checkStart + 10.001;
-    assert.equal((await status()).body.run.steps[1].completed, 100);
+    assert.equal(steps((await status()).body.run)[1].completed, 100);
     // Results land one at a time: sampled every 10 ms, the count never moves by more than one.
     let previous = 0;
     for (let offset = 0.3; offset < 11.43; offset += 0.01) {
         clock = checkStart + offset;
-        const count = (await status()).body.run.steps[1].completed;
+        const count = steps((await status()).body.run)[1].completed;
         assert.ok(count - previous <= 1 && count >= previous, `${previous} -> ${count} at ${offset}`);
         previous = count;
     }
     clock = checkStart + 15;
     const checked = (await status()).body.last_run;
-    assert.equal(checked.elapsed_seconds, 14.9);
-    assert.deepEqual(checked.steps.map(step => step.key), ['check:prepare', 'check:saves', 'resurrection']);
-    [0.29, 11.14, 3.47].forEach((seconds, index) => close(checked.steps[index].elapsed_seconds, seconds));
-    assert.deepEqual(checked.steps.map(step => step.total), [0, 116, 2]);
-    assert.deepEqual(checked.steps[1].metrics, {still_available: 92, restored: 2, unavailable: 10, retry_later: 1, protected: 4, failed: 7});
-    assert.deepEqual(checked.issues.map(issue => [issue.step, issue.count]), [['check:saves', 7]]);
-    assert.deepEqual(checked.steps[2].metrics, {restored: 0, still_unavailable: 2, retry_later: 0, remaining_due: 1});
+    closeMs(elapsed(checked), 14.9);
+    assert.deepEqual(steps(checked).map(step => step.key), ['check:prepare', 'check:saves', 'resurrection']);
+    [0.29, 11.14, 3.47].forEach((stepSeconds, index) => close(steps(checked)[index].elapsed_seconds, stepSeconds));
+    assert.deepEqual(steps(checked).map(step => step.total), [0, 116, 2]);
+    assert.deepEqual(steps(checked)[1].metrics, {still_available: 92, restored: 2, unavailable: 10, retry_later: 1, protected: 4, failed: 7});
+    assert.deepEqual(checked.progress.issues.map(issue => [issue.step, issue.count]), [['check:saves', 7]]);
+    assert.deepEqual(steps(checked)[2].metrics, {restored: 0, still_unavailable: 2, retry_later: 0, remaining_due: 1});
     assert.equal(checked.summary, '116 checked through FxTwitter · 2 restored · X login: 2 checked, 0 restored');
 
     // Queue contracts, duplicate protection, natural and stopped handoffs.
-    assert.equal((await startJob('sync')).body.started, true);
-    assert.equal((await startJob('check')).body.queued, true);
+    const started = (await startJob('sync')).body.run;
+    assert.deepEqual([started.job, started.state], ['sync', 'running']);
+    assert.deepEqual((await startJob('check')).body, {queue: {job: 'check', position: 1}});
     assert.equal((await startJob('check')).response.status, 409);
     assert.equal((await jobs()).body.jobs.find(job => job.key === 'check').queue.position, 1);
-    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'})).body.removed, true);
+    const unqueued = await activityStore.handle('https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'});
+    assert.deepEqual([unqueued.status, await unqueued.text()], [204, '']);
     assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'})).response.status, 409);
     await startJob('check');
     const queuedAt = clock;
     clock += 51.11;
     let current = (await status()).body.run;
-    assert.equal(current.title, 'tweetnook check');
-    assert.equal(current.started_at, queuedAt + 41.11);
-    close(current.elapsed_seconds, 10);
+    assert.equal(current.job, 'check');
+    closeMs(seconds(current.started_at), queuedAt + 41.11);
+    closeMs(elapsed(current), 10);
     await startJob('sync');
     assert.deepEqual((await status()).body.queue, [{job: 'sync', origin: 'web', queued_at: null}]);
     const stoppedRun = current.run_id;
     const stopRun = runId => request(activityStore, `https://example.test/api/v1/runs/${runId}/stop`, {method: 'POST'});
     const stopResult = await stopRun(stoppedRun);
-    assert.equal(stopResult.body.run_id, stoppedRun);
+    assert.deepEqual([stopResult.body.run.run_id, stopResult.body.run.state], [stoppedRun, 'stopped']);
     assert.equal((await stopRun(stoppedRun)).response.status, 409, 'a finished run cannot be stopped');
     const syncRun = (await status()).body.run;
-    assert.equal(syncRun.title, 'tweetnook sync');
-    const stoppedCheck = (await jobs()).body.jobs.find(job => job.key === 'check').last_snapshot;
-    assert.equal(stoppedCheck.stopped, true);
-    close(stoppedCheck.elapsed_seconds, 10);
-    assert.deepEqual(stoppedCheck.steps.map(step => step.state), ['complete', 'failed', 'skipped']);
-    assert.equal(stoppedCheck.steps[2].elapsed_seconds, 0);
+    assert.equal(syncRun.job, 'sync');
+    const stoppedCheck = (await jobs()).body.jobs.find(job => job.key === 'check').last_run;
+    assert.equal(stoppedCheck.state, 'stopped');
+    closeMs(elapsed(stoppedCheck), 10);
+    assert.deepEqual(steps(stoppedCheck).map(step => step.state), ['complete', 'failed', 'skipped']);
+    assert.equal(steps(stoppedCheck)[2].elapsed_seconds, 0);
     clock += 50;
-    close((await jobs()).body.jobs.find(job => job.key === 'check').last_snapshot.elapsed_seconds, 10);
+    closeMs(elapsed((await jobs()).body.jobs.find(job => job.key === 'check').last_run), 10);
     // The queued sync has finished by now, so it can't be stopped.
     assert.equal((await status()).body.run, null);
     assert.equal((await status()).body.last_run.run_id, syncRun.run_id);
@@ -687,7 +695,7 @@ async function main() {
 
     // Logs preserve incremental offsets and every completed run remains inspectable.
     const logStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
-    const logRun = (await request(logStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'})).body.run_id;
+    const logRun = (await request(logStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'})).body.run.run_id;
     const readLive = async offset => {
         const response = await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log?offset=${offset}`);
         return {text: await response.text(), next: Number(response.headers.get('X-Log-Offset'))};
@@ -708,10 +716,12 @@ async function main() {
     const runs = (await request(activityStore, 'https://example.test/api/v1/runs?limit=100')).body.runs;
     assert.equal(new Set(runs.map(run => run.run_id)).size, runs.length);
     assert.ok(runs.length >= 6);
-    assert.ok(runs.every(run => ['tweetnook sync', 'tweetnook check'].includes(run.title) && run.origin === 'demo'));
+    assert.ok(runs.every(run => ['tweetnook sync', 'tweetnook check'].includes(run.command) && run.origin === 'demo'));
+    assert.ok(runs.every(run => !('progress' in run)), 'the list holds summaries');
     for (const run of runs) {
         const detail = (await request(activityStore, `https://example.test/api/v1/runs/${run.run_id}`)).body;
-        assert.equal(detail.snapshot.run_id, run.run_id);
+        assert.equal(detail.run_id, run.run_id);
+        assert.ok(steps(detail).length > 0);
         const response = await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=0`);
         const text = await response.text(), next = Number(response.headers.get('X-Log-Offset'));
         assert.match(text, /^DEMO REPLAY:/);

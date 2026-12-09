@@ -15,6 +15,7 @@ const {
     nookMergeScope,
     test,
     run,
+    serverRun,
     serverStatus,
 } = require('./web_harness.cjs');
 
@@ -29,41 +30,40 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
         if (url === '/api/v1/jobs/enrich/run') {
             active = true;
             stopped = false;
-            return { ok: true, json: async () => ({ started: true, kind: 'enrich', run_id: 'active-run' }) };
+            return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
         }
         if (url === '/api/v1/runs/active-run/stop') {
             active = false;
             stopped = true;
-            return { ok: true, json: async () => ({ stopping: true, run_id: 'active-run' }) };
+            return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
         }
         if (url === '/api/activity/schedule') return { ok: true, json: async () => schedule };
         assert.equal(url, '/api/v1/status');
         return {
             ok: true,
             json: async () => serverStatus(active ? {
-                run: {
+                run: serverRun({
                     run_id: 'active-run',
-                    title: 'tweetnook import enrich',
-                    started_at: Date.now() / 1000,
+                    job: 'enrich',
+                    command: 'tweetnook import enrich',
+                    started_at: new Date().toISOString(),
                     active_step: 'enrich',
                     steps: [{ key: 'enrich', state: 'active', completed: 5, total: 10 }],
-                    issues: [],
-                },
+                }),
             } : {
-                last_run: {
+                last_run: serverRun({
                     run_id: 'active-run',
-                    title: 'tweetnook import enrich',
-                    completed_at: Date.now() / 1000,
-                    stopped,
-                    success: !stopped,
+                    job: 'enrich',
+                    command: 'tweetnook import enrich',
+                    state: stopped ? 'stopped' : 'succeeded',
+                    finished_at: new Date().toISOString(),
                     steps: [{
                         key: 'enrich',
                         state: stopped ? 'failed' : 'complete',
                         completed: stopped ? 5 : 10,
                         total: 10,
                     }],
-                    issues: [],
-                },
+                }),
             }),
         };
     };
@@ -71,24 +71,24 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     const app = immediateComponent(tweetApp());
 
     await app.fetchActivityStatus();
-    assert.equal(app.activity.title, 'tweetnook import enrich');
+    assert.equal(app.activity.command, 'tweetnook import enrich');
 
     active = false;
     await app.fetchActivityStatus();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(app.activity, null);
-    assert.equal(app.lastActivity.title, 'tweetnook import enrich');
+    assert.equal(app.lastActivity.command, 'tweetnook import enrich');
     assert.equal(app.activitySchedule.relative, 'Not configured');
     assert.equal(calls.filter(([url]) => url === '/api/activity/schedule').length, 1, 'an unchanged schedule is fetched once');
     await app.startActivity('enrich');
     assert.ok(calls.some(([url, method]) => url === '/api/v1/jobs/enrich/run' && method === 'POST'));
     assert.equal(app.activityStartPending, false);
     assert.equal(app.activityStartingKind, null);
-    assert.equal(app.activity.title, 'tweetnook import enrich');
+    assert.equal(app.activity.command, 'tweetnook import enrich');
     await app.stopActivity();
     assert.ok(calls.some(([url, method]) => url === '/api/v1/runs/active-run/stop' && method === 'POST'));
     assert.equal(app.activity, null);
-    assert.equal(app.activitySegmentState(app.lastActivity.steps[0]), 'cancelled');
+    assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[0]), 'cancelled');
 });
 
 test('what to sync is the server sync.collections setting, shared by the sync panel and Schedule', async () => {
@@ -475,8 +475,8 @@ test('Jobs keeps stage details and tab selection together through live stage gap
     panel.$watch = (key, callback) => watchers.set(key, callback);
     panel.init();
     const keys = ['sync:bookmarks:head', 'threads', 'articles', 'media'];
-    const snapshot = (index, state, runId = 'sync-one') => ({
-        run_id: runId, title: 'tweetnook sync', running: true, success: null, issues: [],
+    const snapshot = (index, state, runId = 'sync-one') => serverRun({
+        run_id: runId,
         steps: keys.map((key, i) => ({
             key, title: key, state: i < index ? 'complete' : i === index ? state : 'pending',
             summary: 'Finished.', activity: 'Working',
@@ -506,14 +506,14 @@ test('Jobs keeps stage details and tab selection together through live stage gap
         // Other stages can be skipped while the next worker is preparing.
         if (index === 1) {
             const gap = snapshot(index, 'complete');
-            gap.steps[2].state = 'skipped';
+            gap.progress.steps[2].state = 'skipped';
             apply(serverStatus({run: gap}));
             assertStep(index, 'complete');
         }
     }
     // The header names the live stage and carries only what its hidden caption row held.
     const timed = snapshot(1, 'active');
-    timed.steps[1].eta_seconds = 300;
+    timed.progress.steps[1].eta_seconds = 300;
     apply(serverStatus({run: timed}));
     assert.equal(panel.headTitle(), 'Expand conversations');
     assert.equal(panel.headLine(), 'Finding replies and quotes for saved posts.');
@@ -541,8 +541,8 @@ test('Jobs keeps stage details and tab selection together through live stage gap
     assertStep(2, 'active');
     show(2, 'complete', 'sync-two');
     assertStep(2, 'complete');
-    for (const success of [true, false]) {
-        apply(serverStatus({last_run: {...snapshot(4, 'complete', 'sync-two'), running: false, success}}));
+    for (const result of ['succeeded', 'failed']) {
+        apply(serverStatus({last_run: {...snapshot(4, 'complete', 'sync-two'), state: result}}));
         assert.equal(panel.focusIndex(), null);
         assert.equal(panel.selectedStep(), null);
         assert.equal(panel.caption().detailLabel, 'Run result');
@@ -580,14 +580,13 @@ test('sync panel shows paused and skipped reasons, new tweets, and the server sc
     assert.equal(panel.describe(skipped).status, 'No article rows requiring refresh');
 
     app.activity = null;
-    app.lastActivity = {
-        run_id: 'one', success: true, completed_at: 100,
+    app.lastActivity = serverRun({
+        run_id: 'one', state: 'succeeded', finished_at: '2026-12-09T03:01:40.000Z',
         steps: [
             { key: 'sync:bookmarks:head', title: 'Bookmarks', state: 'complete', metrics: { new_tweets: 2 } },
             { key: 'sync:tweets:head', title: 'Your tweets', state: 'complete', metrics: { new_tweets: 1 } },
         ],
-        issues: [],
-    };
+    });
     assert.equal(panel.caption().left, '2 bookmarks and 1 tweet added');
 
     app.activitySchedule = { configured: true, label: 'Daily at 3:00 AM', description: 'Every day · randomized delay' };
@@ -600,23 +599,23 @@ test('jobs panel retains import and enrichment results and keeps them selectable
     const context = browserContext();
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
     for (const key of ['import', 'enrich']) {
-        for (const success of [true, false, null]) {
+        for (const result of ['succeeded', 'failed', 'interrupted']) {
+            const success = result === 'succeeded';
             const app = immediateComponent(tweetApp());
             const panel = nookMergeScope(app, nookSyncPanel());
             const title = `tweetnook import ${key === 'import' ? 'x-archive' : 'enrich'}`;
-            const snapshot = {
-                run_id: `${key}-run`, title, started_at: 100, completed_at: 200,
-                success, summary: success ? '12 posts enriched' : 'Replay source unavailable',
+            const snapshot = serverRun({
+                run_id: `${key}-run`, job: key, command: title, state: result,
+                started_at: '2026-12-09T03:01:40.000Z', finished_at: '2026-12-09T03:03:20.000Z',
+                summary: success ? '12 posts enriched' : 'Replay source unavailable',
                 steps: [{key: 'archive-enrich', title: 'Enrichment', state: success ? 'complete' : 'failed', reason: success ? null : 'Replay source unavailable'}],
-                issues: [],
-            };
+            });
             panel.jobs = [
                 {key: 'sync', command: 'tweetnook sync', name: 'Sync', scheduled: true, state: 'never'},
                 {key, command: title, name: key === 'import' ? 'Import X archive' : 'Enrich archive', scheduled: false, state: 'running'},
                 {key: 'media', command: 'tweetnook media download', name: 'Download media', scheduled: false, state: 'never'},
             ];
-            app.activity = {...snapshot, running: true, success: null};
-            panel.jobsRunning = {key: 'media'}; // Previous Jobs response during a Setup handoff.
+            app.activity = {...snapshot, state: 'running'};
             assert.equal(panel.shownKey(), key);
             assert.equal(panel.live(), true);
             assert.equal(panel.runningKey(), key);
@@ -625,17 +624,18 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             app.activity = null;
             assert.equal(panel.shownKey(), key);
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
-            panel.jobs[1] = {...panel.jobs[1], state: success ? 'ok' : 'failed', last: snapshot, last_snapshot: snapshot};
+            panel.jobs[1] = {...panel.jobs[1], state: success ? 'ok' : 'failed', last_run: snapshot};
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
             assert.equal(panel.steps()[0].key, 'archive-enrich');
-            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} ${success ? 'finished' : success === false ? 'failed' : 'interrupted'}`);
+            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} ${{succeeded: 'finished', failed: 'failed', interrupted: 'interrupted'}[result]}`);
             assert.equal(panel.overview().status, success ? 'All steps finished.' : snapshot.summary);
             assert.ok(!/Sync|Nothing new/.test(panel.overview().left));
             assert.equal(panel.onDemandShown().length, success ? 0 : 1);
             assert.equal(panel.isFocused(panel.jobs[1]), true);
             // A following Setup job must not erase the import's retained details.
-            const media = {run_id: 'media-run', title: 'tweetnook media download', started_at: 300, completed_at: 400, success: true, steps: []};
-            panel.jobs[2] = {...panel.jobs[2], state: 'ok', last: media, last_snapshot: media};
+            const media = serverRun({run_id: 'media-run', job: 'media', command: 'tweetnook media download', state: 'succeeded',
+                started_at: '2026-12-09T03:05:00.000Z', finished_at: '2026-12-09T03:06:40.000Z'});
+            panel.jobs[2] = {...panel.jobs[2], state: 'ok', last_run: media};
             app.lastActivity = media;
             panel.focus(key);
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
@@ -643,13 +643,12 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             app.lastActivity = null; // Reload: only persisted Jobs data remains.
             panel.focusKey = null;
             assert.equal(panel.shownKey(), success ? 'media' : key);
-            snapshot.stopped = true;
-            snapshot.success = false;
+            snapshot.state = 'stopped';
             panel.focus(key);
             assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} stopped`);
             panel.focusKey = null;
             assert.equal(panel.shownKey(), 'media');
-            panel.jobs[1] = {...panel.jobs[1], last: null, last_snapshot: null, state: 'never'};
+            panel.jobs[1] = {...panel.jobs[1], last_run: null, state: 'never'};
             panel.focus(key);
             assert.match(panel.overview().left, /hasn’t run yet/);
             assert.equal(panel.onDemandShown().length, 0);
@@ -665,14 +664,14 @@ test('collapsed On demand shows only failed jobs and expands to all run options'
     const panel = nookMergeScope(immediateComponent(tweetApp()), nookSyncPanel());
     panel.jobs = [
         {key: 'sync', scheduled: true, state: 'failed'},
-        {key: 'threads', state: 'ok', last: {success: true}, last_snapshot: {success: true, issues: [{message: 'One post unavailable'}]}},
-        {key: 'media', state: 'failed', last: {success: false}},
+        {key: 'threads', state: 'ok', last_run: serverRun({job: 'threads', state: 'succeeded', issues: [{message: 'One post unavailable'}]})},
+        {key: 'media', state: 'failed', last_run: serverRun({job: 'media', state: 'failed'})},
         {key: 'urls', state: 'never'},
-        {key: 'articles', state: 'running', last: {success: false}},
-        {key: 'enrich', state: 'queued', last: {success: false}},
+        {key: 'articles', state: 'running', last_run: serverRun({job: 'articles', state: 'failed'})},
+        {key: 'enrich', state: 'queued', last_run: serverRun({job: 'enrich', state: 'failed'})},
         {key: 'resurrection', state: 'in_sync'},
-        {key: 'import', state: 'ok', last: {success: false, status: 'stopped'}},
-        {key: 'rehydrate', state: 'ok', last: {success: null, status: 'interrupted'}},
+        {key: 'import', state: 'ok', last_run: serverRun({job: 'import', state: 'stopped'})},
+        {key: 'rehydrate', state: 'ok', last_run: serverRun({job: 'rehydrate', state: 'interrupted'})},
     ];
     assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['media']);
     assert.equal(panel.moreLabel(), '7 more');
@@ -686,6 +685,69 @@ test('collapsed On demand shows only failed jobs and expands to all run options'
     assert.equal(panel.moreLabel(), '8 more');
     panel.jobs[2].state = 'ok';
     assert.equal(panel.onDemandShown().length, 0);
+});
+
+test('job rows, run history and Logs read run states and ISO times', () => {
+    const context = browserContext();
+    const { tweetApp, nookSyncPanel, nookLogsPage, NOOK_JOB_ICONS } = loadScripts(context,
+        appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookSyncPanel, nookLogsPage, NOOK_JOB_ICONS})');
+    const app = immediateComponent(tweetApp());
+    const panel = nookMergeScope(app, nookSyncPanel());
+    // Noon yesterday, local time, so the label doesn't depend on when the test runs.
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    yesterday.setHours(12, 0, 0, 0);
+    const started = yesterday.toISOString();
+    const finished = new Date(yesterday.getTime() + 42600).toISOString();
+    const ran = (fields = {}) => serverRun({ job: 'media', command: 'tweetnook media download', state: 'succeeded', started_at: started, finished_at: finished, ...fields });
+    panel.jobs = [
+        { key: 'sync', name: 'Sync', scheduled: true, available: true, state: 'ok', with_sync: false, next_run_at: null, last_run: null },
+        { key: 'media', name: 'Download media', scheduled: false, available: true, state: 'ok', with_sync: true, next_run_at: null, last_run: ran() },
+        { key: 'urls', name: 'Refresh link previews', scheduled: false, available: true, state: 'failed', with_sync: false, next_run_at: null,
+            last_run: ran({ job: 'urls', state: 'failed', summary: 'Network unreachable.' }) },
+        { key: 'import', name: 'Import X archive', scheduled: false, available: true, state: 'ok', with_sync: false, next_run_at: null,
+            last_run: ran({ job: 'import', state: 'stopped' }) },
+    ];
+    const [sync, media, urls, imported] = panel.jobs;
+
+    assert.equal(panel.jobSub(sync), 'Never run');
+    assert.equal(panel.jobSub(media), 'Yesterday · Finished');
+    assert.equal(panel.jobSub(urls), 'Yesterday · Network unreachable');
+    assert.equal(panel.jobSub(imported), 'Yesterday · Stopped');
+    assert.equal(panel.jobNext(sync), 'Off');
+    assert.equal(panel.jobNext(media), 'With sync');
+    assert.equal(panel.jobNext(urls), '');
+    assert.equal(panel.jobNext({ ...urls, state: 'queued', queue: { position: 1, retry_at: null } }), 'Next');
+    assert.match(panel.jobNext({ ...urls, state: 'queued', queue: { position: null, retry_at: started } }), /^\d{1,2}:\d{2}/);
+    assert.match(panel.jobNext({ ...sync, next_run_at: new Date(Date.now() + 3600000).toISOString() }), /^\d{1,2}:\d{2}/);
+
+    // A running job's row says who started it, from status.
+    app.activity = serverRun({ job: 'media', origin: 'schedule', started_at: started });
+    assert.match(panel.startedBy(), /^Scheduled · \d{1,2}:\d{2}/);
+    assert.equal(panel.runningKey(), 'media');
+
+    // History rows: a run outside the jobs list keeps its command's name.
+    const migrate = ran({ job: null, command: 'tweetnook migrate', summary: '' });
+    assert.equal(panel.runName(media.last_run), 'Download media');
+    assert.equal(panel.runName(migrate), 'migrate');
+    assert.equal(panel.runGlyph(media.last_run), NOOK_JOB_ICONS.media);
+    assert.equal(panel.runGlyph(urls.last_run), NOOK_JOB_ICONS.failed);
+    assert.equal(panel.runGlyph(migrate), NOOK_JOB_ICONS.history);
+    assert.equal(panel.runTone(urls.last_run), 'is-danger');
+    assert.equal(panel.runTone(imported.last_run), '');
+    assert.equal(panel.runResult(urls.last_run), 'Network unreachable.');
+    assert.deepEqual(['running', 'stopped', 'succeeded', 'failed', 'interrupted'].map(state => panel.runResult(ran({ state, summary: '' }))),
+        ['Running', 'Stopped', 'Finished', 'Failed', 'Interrupted']);
+    assert.equal(panel.runDuration(media.last_run), '43s');
+    assert.equal(panel.runDuration(ran({ state: 'running', finished_at: null })), '');
+
+    const logs = nookLogsPage();
+    assert.deepEqual(['succeeded', 'failed', 'interrupted', 'stopped', 'running'].map(state => logs.statusLabel({ state })),
+        ['Completed', 'Failed', 'Interrupted', 'Stopped', 'Running']);
+    assert.equal(logs.statusKind({ state: 'succeeded' }), 'ok');
+    assert.equal(logs.durationLabel(media.last_run), '43s');
+    assert.equal(logs.durationLabel(ran({ state: 'running', finished_at: null })), '');
+    assert.match(logs.whenLabel(started), /^Yesterday, /);
 });
 
 test('sync panel labels unknown progress without fabricated fractions and animates active work', () => {

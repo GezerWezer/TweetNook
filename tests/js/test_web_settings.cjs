@@ -628,10 +628,10 @@ test('Settings tabs use the requested order and Appearance is the default', () =
 });
 
 test('restored Settings logs catch up, resume a single poll and show results finished while closed', async () => {
-    for (const status of ['failed', 'completed']) {
+    for (const state of ['failed', 'succeeded']) {
         const context = browserContext();
         const timers = new Map(), watchers = {};
-        let nextTimer = 0, output = 'Likes: progress · 61 pages\n', result = {status: 'running'};
+        let nextTimer = 0, output = 'Likes: progress · 61 pages\n', result = {state: 'running'};
         const offsets = [];
         context.setTimeout = callback => { timers.set(++nextTimer, callback); return nextTimer; };
         context.clearTimeout = timer => timers.delete(timer);
@@ -645,7 +645,7 @@ test('restored Settings logs catch up, resume a single poll and show results fin
         Object.assign(page, {showSettingsModal: true, settingsTab: 'logs', activityRuns: []});
         page.$watch = (key, callback) => { watchers[key] = callback; };
         page.init();
-        await page.open({run_id: 'first-sync', status: 'running'});
+        await page.open({run_id: 'first-sync', state: 'running'});
         assert.equal(timers.size, 1);
         assert.equal(page.nookLogLines.length, 1);
         page.openFolds = [0];
@@ -671,14 +671,13 @@ test('restored Settings logs catch up, resume a single poll and show results fin
         assert.equal(timers.size, 1);
         page.showSettingsModal = false;
         await watchers.showSettingsModal();
-        result = {status, completed_at: 1000, exit_code: status === 'failed' ? 2 : 0,
-            summary: status === 'failed' ? 'Storage is full. Free disk space, then resume.' : 'Complete'};
+        result = {state, finished_at: '2026-12-09T03:16:40.000Z',
+            summary: state === 'failed' ? 'Storage is full. Free disk space, then resume.' : 'Complete'};
         output += result.summary + '\n';
         page.showSettingsModal = true;
         await watchers.showSettingsModal();
-        assert.equal(page.nookLogRun.status, status);
-        assert.equal(page.nookLogRun.exit_code, result.exit_code);
-        assert.equal(page.nookLogRun.completed_at, 1000);
+        assert.equal(page.nookLogRun.state, state);
+        assert.equal(page.nookLogRun.finished_at, '2026-12-09T03:16:40.000Z');
         assert.equal(page.nookLogRun.summary, result.summary);
         assert.match(page.nookLogLines.at(-1).raw, new RegExp(result.summary));
         assert.equal(timers.size, 0);

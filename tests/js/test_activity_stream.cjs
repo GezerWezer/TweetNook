@@ -59,9 +59,13 @@ const idle = {
     archive: { state: 'ready', last_synced_at: null, pending_enrichment: 0 },
     run: null, last_run: null, queue: [], schedule: { enabled: false, next_run_at: null },
 };
-const running = count => ({ ...idle, run: {
-    run_id: 'stream-run', running: true, steps: [{ key: 'media', state: 'active', completed: count }],
-} });
+const run = (state, steps) => ({
+    run_id: 'stream-run', job: 'media', command: 'tweetnook media download', origin: 'web', state,
+    started_at: '2026-12-09T03:00:00.000Z', finished_at: state === 'running' ? null : '2026-12-09T03:01:00.000Z',
+    summary: '', updated_at: null, progress: { active_step: null, steps, issues: [] },
+});
+const running = count => ({ ...idle, run: run('running', [{ key: 'media', state: 'active', completed: count }]) });
+const succeeded = (steps = []) => run('succeeded', steps);
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
 (async () => {
@@ -76,21 +80,18 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         assert.equal(f.requests[0].options.signal.aborted, true);
         f.requests[0].resolve(idle);
         await flush();
-        assert.equal(f.app.activity.steps[0].completed, 1, 'late poll must not replace newer stream');
+        assert.equal(f.app.activity.progress.steps[0].completed, 1, 'late poll must not replace newer stream');
         assert.equal(f.app.activityPollTimer, null);
         f.sources[0].emit(running(2));
         assert.equal(f.app.activity, snapshot, 'renderer preserves reactive snapshot identity');
-        assert.equal(f.app.activity.steps[0].completed, 2);
+        assert.equal(f.app.activity.progress.steps[0].completed, 2);
         const originalWatchdog = [...f.timers.entries()].find(([,timer]) => timer.delay === 45000);
         assert.ok(originalWatchdog, 'open streams need an inactivity watchdog');
         f.sources[0].heartbeat({data:'{}'});
         assert.equal(f.timers.has(originalWatchdog[0]), false, 'heartbeat renews watchdog');
-        f.sources[0].emit({ ...idle, last_run: {
-            ...running(2).run, running: false, success: true,
-            steps: [{ key: 'media', state: 'complete' }],
-        } });
+        f.sources[0].emit({ ...idle, last_run: succeeded([{ key: 'media', state: 'complete' }]) });
         assert.equal(f.app.activity, null);
-        assert.equal(f.app.lastActivity.success, true);
+        assert.equal(f.app.lastActivity.state, 'succeeded');
         assert.equal(f.app.feedContentRevision, 1);
         f.app.stopActivityPolling();
         assert.equal(f.sources[0].closed, true);
@@ -146,7 +147,7 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         f.sources[0].emit(running(99));
         assert.equal(f.app.activity, null, 'closed source events are ignored');
         f.sources[1].emit(running(4));
-        assert.equal(f.app.activity.steps[0].completed, 4);
+        assert.equal(f.app.activity.progress.steps[0].completed, 4);
         assert.equal(f.requests.length, 1, "a reopened stream's first event replaces refetching status");
         assert.equal(f.calls.notices, 0, 'and notices, which follow the notices event');
         f.app.stopActivityPolling();
@@ -184,9 +185,9 @@ const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve();
         assert.equal(f.calls.setup, 1, 'a job starting refetches Setup');
         f.sources[0].emit(running(2));
         assert.equal(f.calls.setup, 1, 'progress does not');
-        f.sources[0].emit({ ...idle, last_run: { ...running(2).run, running: false, success: true } });
+        f.sources[0].emit({ ...idle, last_run: succeeded() });
         assert.equal(f.calls.setup, 2, 'a job ending refetches Setup');
-        f.sources[0].emit({ ...idle, last_run: { ...running(2).run, running: false, success: true }, schedule: { enabled: true, next_run_at: '2026-12-10T03:00:00Z' } });
+        f.sources[0].emit({ ...idle, last_run: succeeded(), schedule: { enabled: true, next_run_at: '2026-12-10T03:00:00Z' } });
         assert.equal(f.calls.schedule, 2, 'a schedule change refetches its wording');
         f.app.noticesVersion = 4;
         f.sources[0].emitNotices(4);

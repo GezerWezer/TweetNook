@@ -10,9 +10,9 @@
                             <div x-show="activityRunsLoading && !activityRuns.length" class="nook-empty"><span>Loading logs…</span></div>
                             <div x-show="!activityRunsLoading && !activityRuns.length" class="nook-empty"><strong>No logs yet</strong><span>Runs appear here after your first sync or import.</span></div>
                             <template x-for="run in activityRuns" :key="run.run_id">
-                                <button type="button" class="nook-log-row" :data-run="run.run_id" @click="open(run)" :aria-label="nookRunTitle(run.title) + ', ' + metaText(run)">
+                                <button type="button" class="nook-log-row" :data-run="run.run_id" @click="open(run)" :aria-label="nookRunTitle(run.command) + ', ' + metaText(run)">
                                     <span class="nook-log-copy">
-                                        <strong x-text="nookRunTitle(run.title)"></strong>
+                                        <strong x-text="nookRunTitle(run.command)"></strong>
                                         <span class="nook-log-meta"><span x-text="originLabel(run.origin)"></span> · <span class="nook-log-state" :class="'is-' + statusKind(run)" x-text="statusLabel(run)"></span> · <span x-text="whenLabel(run.started_at)"></span><span x-show="durationLabel(run)" x-text="' · ' + durationLabel(run)"></span></span>
                                     </span>
                                     <span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -29,7 +29,7 @@
                                 <template x-if="nookLogRun">
                                     <div>
                                         <p class="nook-log-summary" x-show="nookLogRun.summary" x-text="nookLogRun.summary"></p>
-                                        <p class="nook-log-meta"><span x-text="originLabel(nookLogRun.origin)"></span> · <span class="nook-log-state" :class="'is-' + statusKind(nookLogRun)" x-text="statusLabel(nookLogRun)"></span> · <span x-text="fullTime(nookLogRun.started_at)"></span><span x-show="durationLabel(nookLogRun)" x-text="' · ' + durationLabel(nookLogRun)"></span><span x-show="nookLogRun.exit_code" x-text="' · exit code ' + nookLogRun.exit_code"></span></p>
+                                        <p class="nook-log-meta"><span x-text="originLabel(nookLogRun.origin)"></span> · <span class="nook-log-state" :class="'is-' + statusKind(nookLogRun)" x-text="statusLabel(nookLogRun)"></span> · <span x-text="fullTime(nookLogRun.started_at)"></span><span x-show="durationLabel(nookLogRun)" x-text="' · ' + durationLabel(nookLogRun)"></span></p>
                                     </div>
                                 </template>
                                 <p class="nook-log-meta" x-show="!nookLogRun">What the server did outside a run: starting up, scheduling syncs, launching jobs, and errors.</p>

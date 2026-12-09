@@ -7,13 +7,13 @@ import json
 import os
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from tweetnook.jobs.activity_history import latest_finished_snapshot, runs_root, terminal_snapshot
-from tweetnook.jobs.catalog import JOBS
+from tweetnook.jobs.catalog import JOBS, JOBS_BY_KEY
 from tweetnook.web.deps import server_state
+from tweetnook.web.runs import iso_time, run_model
 
 # Every job the Web jobs list can run reports through the same pipeline.
 ARCHIVE_PIPELINE_TITLES = {job.title for job in JOBS}
@@ -81,7 +81,8 @@ def read_active_snapshot() -> dict[str, Any] | None:
         "run_id": supervisor.active_run_id,
         "origin": supervisor.active_origin or "web",
         "pid": supervisor.active_pid,
-        "title": getattr(supervisor, "active_title", None) or f"tweetnook {kind}",
+        "title": supervisor.active_title
+        or (JOBS_BY_KEY[kind].title if kind in JOBS_BY_KEY else f"tweetnook {kind}"),
         "running": True,
         "success": None,
         "outcome": None,
@@ -96,26 +97,10 @@ def read_active_snapshot() -> dict[str, Any] | None:
     }
 
 
-def _iso(value: Any) -> str | None:
-    """An epoch number or ISO string as ISO 8601 UTC with Z, the API's time format."""
-    if value is None or value == "":
-        return None
-    if isinstance(value, int | float):
-        moment = datetime.fromtimestamp(value, UTC)
-    else:
-        try:
-            moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        if moment.tzinfo is None:
-            moment = moment.replace(tzinfo=UTC)
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _run_snapshots(
     finished_snapshot: Callable[..., dict[str, Any] | None] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """The running job's snapshot, and else the last finished job's."""
+    """The running job's snapshot, and else the last finished job's, as Runs."""
     snapshot = read_active_snapshot()
     paths = server_state.get("paths")
     data_dir = getattr(paths, "data_dir", None)
@@ -152,13 +137,8 @@ def _run_snapshots(
             ):
                 last_snapshot = fallback
     return (
-        {key: value for key, value in snapshot.items() if key != "process_identity"}
-        if snapshot is not None
-        else None
-    ), (
-        {key: value for key, value in last_snapshot.items() if key != "process_identity"}
-        if last_snapshot is not None
-        else None
+        run_model(snapshot) if snapshot is not None else None,
+        run_model(last_snapshot) if last_snapshot is not None else None,
     )
 
 
@@ -192,13 +172,13 @@ def _archive_facts(store: Any, run: dict | None, last_run: dict | None) -> dict[
         store,
         (run or {}).get("run_id"),
         (last_run or {}).get("run_id"),
-        (last_run or {}).get("completed_at"),
+        (last_run or {}).get("finished_at"),
         int(time.monotonic() // _FACTS_REFRESH_SECONDS) if run else None,
     )
     if _facts_cache[0] == key:
         return _facts_cache[1]
     facts = {
-        "last_synced_at": _iso(store.latest_sync_at()),
+        "last_synced_at": iso_time(store.latest_sync_at()),
         "pending_enrichment": store.count_incomplete_initial_enrichment(),
     }
     _facts_cache = (key, facts)
@@ -213,7 +193,7 @@ def _queue_status() -> list[dict[str, Any]]:
         {
             "job": item["kind"],
             "origin": item.get("origin"),
-            "queued_at": _iso(item.get("queued_at")),
+            "queued_at": iso_time(item.get("queued_at")),
         }
         for item in supervisor.queue
     ]
@@ -226,7 +206,7 @@ def _schedule_summary() -> dict[str, Any]:
     schedule = manager.status()
     return {
         "enabled": bool(schedule.get("enabled")),
-        "next_run_at": _iso(schedule.get("next_run_at")),
+        "next_run_at": iso_time(schedule.get("next_run_at")),
     }
 
 

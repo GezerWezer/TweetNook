@@ -1622,7 +1622,7 @@
           "Activity"
         ],
         "summary": "List job runs",
-        "description": "Retained runs of every job, newest first.",
+        "description": "Retained runs, newest first.",
         "operationId": "listRuns",
         "security": [
           {
@@ -1631,26 +1631,52 @@
         ],
         "parameters": [
           {
+            "name": "job",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this job's runs, by its `key`.",
+              "title": "Job"
+            },
+            "description": "Only this job's runs, by its `key`."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
-              "description": "1 to 200.",
+              "description": "1 to 200; 50 by default.",
               "default": 50,
               "title": "Limit"
             },
-            "description": "1 to 200."
+            "description": "1 to 200; 50 by default."
           },
           {
-            "name": "offset",
+            "name": "cursor",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "default": 0,
-              "title": "Offset"
-            }
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A previous page's `next_cursor`.",
+              "title": "Cursor"
+            },
+            "description": "A previous page's `next_cursor`."
           }
         ],
         "responses": {
@@ -1666,6 +1692,26 @@
           },
           "401": {
             "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search query, cursor or collection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1693,7 +1739,7 @@
           "Activity"
         ],
         "summary": "Get a job run",
-        "description": "The run and its final, or latest, progress snapshot.",
+        "description": "The run with its progress: final once it has finished.",
         "operationId": "getRun",
         "security": [
           {
@@ -1717,7 +1763,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunDetail"
+                  "$ref": "#/components/schemas/Run"
                 }
               }
             }
@@ -1761,7 +1807,7 @@
           "Activity"
         ],
         "summary": "Stop a running job",
-        "description": "Ask the run's worker to stop; it saves its progress first.",
+        "description": "Ask the run's worker to stop; it saves its progress first. The run stays `running`\nuntil its worker exits.",
         "operationId": "stopRun",
         "security": [
           {
@@ -1785,7 +1831,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StopResult"
+                  "$ref": "#/components/schemas/RunAccepted"
                 }
               }
             }
@@ -1989,7 +2035,7 @@
           "Jobs"
         ],
         "summary": "Run a job",
-        "description": "Start a job now, or queue it behind the one that's running.",
+        "description": "Start a job now (`run`), or queue it behind the one that's running (`queue`).",
         "operationId": "runJob",
         "security": [
           {
@@ -2023,7 +2069,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/JobStarted"
+                  "$ref": "#/components/schemas/JobRun"
                 }
               }
             }
@@ -2106,15 +2152,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Unqueued"
-                }
-              }
-            }
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
@@ -2311,188 +2350,6 @@
           "archiving_since"
         ],
         "title": "About"
-      },
-      "ActivitySnapshot": {
-        "properties": {
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Origin",
-            "description": "`web`, `schedule` or `cli`."
-          },
-          "running": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Running"
-          },
-          "success": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Success"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "stopped": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Stopped"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "elapsed_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Elapsed Seconds"
-          },
-          "active_step": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Active Step"
-          },
-          "steps": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Steps"
-          },
-          "issues": {
-            "anyOf": [
-              {
-                "items": {
-                  "additionalProperties": true,
-                  "type": "object"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Issues"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "title": "ActivitySnapshot",
-        "description": "A run's progress, as its worker last reported it."
       },
       "ArchiveState": {
         "properties": {
@@ -3232,28 +3089,32 @@
             ],
             "title": "Unavailable Reason"
           },
-          "last": {
+          "last_run": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RunSummary"
+                "$ref": "#/components/schemas/Run"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "last_snapshot": {
+          "next_run_at": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActivitySnapshot"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Next Run At",
+            "description": "Its next scheduled run. ISO 8601 UTC, to the millisecond."
           },
-          "next": {
-            "$ref": "#/components/schemas/NextRun"
+          "with_sync": {
+            "type": "boolean",
+            "title": "With Sync",
+            "description": "Runs as a step of each sync."
           },
           "queue": {
             "anyOf": [
@@ -3291,9 +3152,9 @@
           "state",
           "available",
           "unavailable_reason",
-          "last",
-          "last_snapshot",
-          "next",
+          "last_run",
+          "next_run_at",
+          "with_sync",
           "queue",
           "options",
           "defaults"
@@ -3309,109 +3170,65 @@
             "type": "array",
             "title": "Jobs"
           },
-          "running": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunningJob"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "runs_this_week": {
             "type": "integer",
             "title": "Runs This Week"
-          },
-          "now": {
-            "type": "number",
-            "title": "Now"
-          },
-          "archive": {
-            "$ref": "#/components/schemas/StagedArchive",
-            "description": "An X archive Setup uploaded for import."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "jobs",
-          "running",
-          "runs_this_week",
-          "now",
-          "archive"
+          "runs_this_week"
         ],
         "title": "JobList"
       },
-      "JobStarted": {
+      "JobQueued": {
         "properties": {
-          "started": {
-            "type": "boolean",
-            "title": "Started"
-          },
-          "kind": {
+          "job": {
             "type": "string",
-            "title": "Kind"
-          },
-          "command": {
-            "type": "string",
-            "title": "Command"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id",
-            "description": "When it started."
-          },
-          "pid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pid"
-          },
-          "queued": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queued",
-            "description": "When it waits behind the running job."
+            "title": "Job"
           },
           "position": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "title": "Position"
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "started",
-          "kind",
-          "command"
+          "job",
+          "position"
         ],
-        "title": "JobStarted"
+        "title": "JobQueued"
+      },
+      "JobRun": {
+        "properties": {
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobQueued"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "JobRun",
+        "description": "`run` when the job started, `queue` when it waits behind the running one."
       },
       "Link": {
         "properties": {
@@ -3806,40 +3623,6 @@
         ],
         "title": "Metrics",
         "description": "Counts as X last reported them; null when the capture had none."
-      },
-      "NextRun": {
-        "properties": {
-          "at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "At"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Label",
-            "description": "Shown instead of a time: `Off`, `With sync`."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "at",
-          "label"
-        ],
-        "title": "NextRun"
       },
       "Note": {
         "properties": {
@@ -4481,18 +4264,20 @@
                 "type": "null"
               }
             ],
-            "title": "Position"
+            "title": "Position",
+            "description": "Null for a job Setup or the scheduler will start."
           },
           "retry_at": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Retry At"
+            "title": "Retry At",
+            "description": "When a deferred run is due. ISO 8601 UTC, to the millisecond."
           },
           "removable": {
             "type": "boolean",
@@ -4604,10 +4389,6 @@
       "Run": {
         "properties": {
           "run_id": {
-            "type": "string",
-            "title": "Run Id"
-          },
-          "title": {
             "anyOf": [
               {
                 "type": "string"
@@ -4616,22 +4397,32 @@
                 "type": "null"
               }
             ],
-            "title": "Title"
+            "title": "Run Id",
+            "description": "Null only when the run's history couldn't be saved."
+          },
+          "job": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job",
+            "description": "The job's `key`, or null for a command outside the jobs list, such as Setup's archive migration."
           },
           "command": {
             "anyOf": [
               {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Command",
-            "description": "Arguments, secrets redacted."
+            "description": "The CLI command, such as `tweetnook sync`."
           },
           "origin": {
             "anyOf": [
@@ -4642,87 +4433,27 @@
                 "type": "null"
               }
             ],
-            "title": "Origin"
+            "title": "Origin",
+            "description": "`web`, `schedule` or `cli`."
           },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status",
-            "description": "`starting`, `running`, `completed`, `failed`, `stopped`, ..."
-          },
-          "success": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Success"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
           "started_at": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Started At"
+            "title": "Started At",
+            "description": "ISO 8601 UTC, to the millisecond."
           },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "pid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pid"
-          },
-          "exit_code": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Code"
-          },
-          "summary": {
+          "finished_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -4731,183 +4462,180 @@
                 "type": "null"
               }
             ],
-            "title": "Summary"
+            "title": "Finished At",
+            "description": "ISO 8601 UTC, to the millisecond."
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "Display-only."
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "When its worker last reported. ISO 8601 UTC, to the millisecond."
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgress"
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "run_id"
+          "run_id",
+          "job",
+          "command",
+          "origin",
+          "state",
+          "started_at",
+          "finished_at",
+          "summary",
+          "updated_at",
+          "progress"
         ],
         "title": "Run"
       },
-      "RunDetail": {
+      "RunAccepted": {
         "properties": {
-          "run_id": {
-            "type": "string",
-            "title": "Run Id"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "command": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Command",
-            "description": "Arguments, secrets redacted."
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Origin"
-          },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status",
-            "description": "`starting`, `running`, `completed`, `failed`, `stopped`, ..."
-          },
-          "success": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Success"
-          },
-          "outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outcome"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "pid": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pid"
-          },
-          "exit_code": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exit Code"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "snapshot": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ActivitySnapshot"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "run": {
+            "$ref": "#/components/schemas/RunSummary"
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "run_id"
+          "run"
         ],
-        "title": "RunDetail"
+        "title": "RunAccepted",
+        "description": "The run a request acted on, as it stands when the request is accepted."
+      },
+      "RunIssue": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "description": "`warning` or `error`."
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "How many times it happened."
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest",
+            "description": "The newest occurrence's message, when it differs."
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step",
+            "description": "The step's `key`."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "level",
+          "message",
+          "count",
+          "latest",
+          "step"
+        ],
+        "title": "RunIssue"
       },
       "RunList": {
         "properties": {
           "runs": {
             "items": {
-              "$ref": "#/components/schemas/Run"
+              "$ref": "#/components/schemas/RunSummary"
             },
             "type": "array",
             "title": "Runs",
             "description": "Newest first."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "runs"
+          "runs",
+          "next_cursor"
         ],
         "title": "RunList"
+      },
+      "RunProgress": {
+        "properties": {
+          "active_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Step",
+            "description": "The running step's `key`."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/RunStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/RunIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "active_step",
+          "steps",
+          "issues"
+        ],
+        "title": "RunProgress"
       },
       "RunRequest": {
         "properties": {
@@ -4921,6 +4649,170 @@
         "type": "object",
         "title": "RunRequest"
       },
+      "RunStep": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Stable within a job, such as `sync:likes:head` or `media`."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "`pending`, `active`, `complete`, `failed` or `skipped`."
+          },
+          "completed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Completed"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Null when the amount of work is unknown."
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "activity": {
+            "type": "string",
+            "title": "Activity"
+          },
+          "counters": {
+            "type": "string",
+            "title": "Counters"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "Why the step failed or was skipped."
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused",
+            "description": "Stopped at a limit the next run resumes from."
+          },
+          "recoverable": {
+            "type": "boolean",
+            "title": "Recoverable"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics",
+            "description": "Named counts, such as `downloaded`."
+          },
+          "elapsed_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Seconds"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "rate_unit": {
+            "type": "string",
+            "title": "Rate Unit"
+          },
+          "eta_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Seconds"
+          },
+          "progress_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress At",
+            "description": "When the step last made progress. ISO 8601 UTC, to the millisecond."
+          },
+          "show_progress": {
+            "type": "boolean",
+            "title": "Show Progress",
+            "description": "Whether `completed` of `total` is meaningful."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "state",
+          "completed",
+          "total",
+          "unit",
+          "activity",
+          "counters",
+          "detail",
+          "summary",
+          "reason",
+          "paused",
+          "recoverable",
+          "metrics",
+          "elapsed_seconds",
+          "rate",
+          "rate_unit",
+          "eta_seconds",
+          "progress_at",
+          "show_progress"
+        ],
+        "title": "RunStep",
+        "description": "One step of a run. `title`, `activity`, `counters`, `detail`, `summary` and `reason`\nare display-only text, as the CLI shows them; the numbers are the data."
+      },
       "RunSummary": {
         "properties": {
           "run_id": {
@@ -4932,9 +4824,10 @@
                 "type": "null"
               }
             ],
-            "title": "Run Id"
+            "title": "Run Id",
+            "description": "Null only when the run's history couldn't be saved."
           },
-          "title": {
+          "job": {
             "anyOf": [
               {
                 "type": "string"
@@ -4943,7 +4836,20 @@
                 "type": "null"
               }
             ],
-            "title": "Title"
+            "title": "Job",
+            "description": "The job's `key`, or null for a command outside the jobs list, such as Setup's archive migration."
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command",
+            "description": "The CLI command, such as `tweetnook sync`."
           },
           "origin": {
             "anyOf": [
@@ -4954,53 +4860,27 @@
                 "type": "null"
               }
             ],
-            "title": "Origin"
+            "title": "Origin",
+            "description": "`web`, `schedule` or `cli`."
           },
-          "status": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Status"
-          },
-          "success": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Success"
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
           "started_at": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Started At"
+            "title": "Started At",
+            "description": "ISO 8601 UTC, to the millisecond."
           },
-          "completed_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "summary": {
+          "finished_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -5009,72 +4889,28 @@
                 "type": "null"
               }
             ],
-            "title": "Summary"
+            "title": "Finished At",
+            "description": "ISO 8601 UTC, to the millisecond."
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "Display-only."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "run_id",
-          "title",
+          "job",
+          "command",
           "origin",
-          "status",
-          "success",
+          "state",
           "started_at",
-          "completed_at",
+          "finished_at",
           "summary"
         ],
         "title": "RunSummary"
-      },
-      "RunningJob": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "title": "Key"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Origin"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "key",
-          "run_id",
-          "origin",
-          "started_at"
-        ],
-        "title": "RunningJob"
       },
       "SavedTags": {
         "properties": {
@@ -5129,44 +4965,6 @@
         ],
         "title": "ScheduleState"
       },
-      "StagedArchive": {
-        "properties": {
-          "uploaded": {
-            "type": "boolean",
-            "title": "Uploaded"
-          },
-          "filename": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Filename"
-          },
-          "size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Size"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "uploaded",
-          "filename",
-          "size"
-        ],
-        "title": "StagedArchive"
-      },
       "Status": {
         "properties": {
           "archive": {
@@ -5175,18 +4973,18 @@
           "run": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActivitySnapshot"
+                "$ref": "#/components/schemas/Run"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The running job's progress."
+            "description": "The running job."
           },
           "last_run": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ActivitySnapshot"
+                "$ref": "#/components/schemas/Run"
               },
               {
                 "type": "null"
@@ -5216,32 +5014,6 @@
           "schedule"
         ],
         "title": "Status"
-      },
-      "StopResult": {
-        "properties": {
-          "stopping": {
-            "type": "boolean",
-            "title": "Stopping"
-          },
-          "run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Run Id"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "stopping",
-          "run_id"
-        ],
-        "title": "StopResult"
       },
       "Success": {
         "properties": {
@@ -5511,25 +5283,6 @@
           "highlight_terms"
         ],
         "title": "TweetPage"
-      },
-      "Unqueued": {
-        "properties": {
-          "removed": {
-            "type": "boolean",
-            "title": "Removed"
-          },
-          "key": {
-            "type": "string",
-            "title": "Key"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "removed",
-          "key"
-        ],
-        "title": "Unqueued"
       },
       "ValidationIssue": {
         "properties": {

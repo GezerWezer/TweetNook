@@ -279,22 +279,23 @@ const NOOK_JOB_ICONS = {
 const NOOK_JOB_VERBS = { sync: 'Syncing', check: 'Checking', threads: 'Expanding conversations', articles: 'Refreshing articles', media: 'Downloading media', urls: 'Refreshing link previews', tagging: 'Tagging posts', import: 'Importing archive', enrich: 'Enriching archive' };
 // A run's headline is computed by the panel's own caption logic against that run.
 let nookRunOverride;
-function nookClock(ts) { return new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+// These take the API's ISO times.
+function nookClock(at) { return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 // When a past run happened: its time today, then Yesterday, then the date.
-function nookJobWhen(ts) {
-  if (!ts) return '';
-  const date = new Date(ts * 1000), today = new Date(), yesterday = new Date();
+function nookJobWhen(at) {
+  if (!at) return '';
+  const date = new Date(at), today = new Date(), yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return nookClock(ts);
+  if (date.toDateString() === today.toDateString()) return nookClock(at);
   if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 // When a future run happens: its time within a day, then the weekday, then the date.
-function nookJobNextTime(ts) {
-  const seconds = ts - Date.now() / 1000;
-  if (seconds < 86400) return nookClock(ts);
-  if (seconds < 6 * 86400) return new Date(ts * 1000).toLocaleDateString([], { weekday: 'short' });
-  return new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' });
+function nookJobNextTime(at) {
+  const seconds = runSeconds(at) - Date.now() / 1000;
+  if (seconds < 86400) return nookClock(at);
+  if (seconds < 6 * 86400) return new Date(at).toLocaleDateString([], { weekday: 'short' });
+  return new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 function nookDuration(seconds) {
   const whole = Math.max(Math.round(Number(seconds) || 0), 0);
@@ -449,7 +450,7 @@ function nookJobsSheet(panel, app) {
 function nookSyncPanel() {
   return {
     view: 'main', viewDir: '', selected: null, lastActiveStep: null, tabsResizeObserver: null,
-    jobs: [], jobsRunning: null, jobsWeekRuns: 0, focusKey: null, moreOpen: false,
+    jobs: [], jobsWeekRuns: 0, focusKey: null, moreOpen: false,
     optKey: null, optValues: {}, jobError: '', jobBusy: false, archiveInfo: null, uploadPct: null,
     history: [], historyLoaded: false,
     // The stat or bar segment under the pointer; both of its views highlight together.
@@ -462,29 +463,26 @@ function nookSyncPanel() {
       if (nookRunOverride !== undefined) return nookRunOverride;
       if (this.live()) return this.activity;
       const shown = this.jobBy(this.shownKey());
-      if (shown) return this.jobSnapshot(shown);
+      if (shown) return this.jobRun(shown);
       // Once the jobs are known, a job that never ran shows as not run yet.
       return this.jobs.length ? null : this.lastActivity;
     },
     // Nook (sync-nook.js) reacts when this changes: a step starts, or a run ends.
     get nookSyncMoodKey() { return nookSyncMoodKey(nookSyncMood(this)); },
     jobBy(key) { return this.jobs.find(job => job.key === key) || null; },
-    jobSnapshot(job) {
-      const saved = job.last_snapshot || null, latest = this.lastActivity;
+    jobRun(job) {
+      const saved = job.last_run || null, latest = this.lastActivity;
       // Activity can finish before the jobs refresh. Keep that result through the handoff.
-      return latest?.title === job.command && (!saved || (latest.started_at || 0) >= (saved.started_at || 0)) ? latest : saved;
+      return latest?.job === job.key && (!saved || (runSeconds(latest.started_at) || 0) >= (runSeconds(saved.started_at) || 0)) ? latest : saved;
     },
-    // A worker that's still starting reports a short title ("tweetnook media"); match it too.
-    runningKey() {
-      const title = String(this.activity?.title || '');
-      // The activity stream can move to Setup's next job before the Jobs response does.
-      return (title && this.jobs.find(job => job.command === title || job.command.startsWith(`${title} `))?.key) || this.jobsRunning?.key || null;
-    },
+    // From status rather than the jobs list, which can lag behind Setup moving to its next job.
+    runningKey() { return this.activity?.job || null; },
     defaultFocus() {
       if (this.activity && this.runningKey()) return this.runningKey();
-      const runs = this.jobs.map(job => ({job, run: this.jobSnapshot(job) || job.last})).filter(item => item.run)
-        .sort((a, b) => (b.run.completed_at || b.run.started_at || 0) - (a.run.completed_at || a.run.started_at || 0));
-      const failed = runs.find(({run}) => !run.stopped && run.status !== 'stopped' && run.success !== true);
+      const ended = run => runSeconds(run.finished_at || run.started_at) || 0;
+      const runs = this.jobs.map(job => ({job, run: this.jobRun(job)})).filter(item => item.run)
+        .sort((a, b) => ended(b.run) - ended(a.run));
+      const failed = runs.find(({run}) => run.state !== 'stopped' && run.state !== 'succeeded');
       return (failed || runs[0])?.job.key || 'sync';
     },
     shownKey() { return this.focusKey || this.defaultFocus(); },
@@ -515,12 +513,12 @@ function nookSyncPanel() {
       const job = this.jobBy(this.shownKey());
       if (job && !job.scheduled) {
         const name = {import: 'Import', enrich: 'Enrichment'}[job.key] || job.name;
-        return !last ? `${name} not run yet` : `${name} ${last.stopped ? 'stopped' : last.success === false ? 'failed' : last.success === true ? 'finished' : 'interrupted'}`;
+        return !last ? `${name} not run yet` : `${name} ${{ stopped: 'stopped', failed: 'failed', succeeded: 'finished' }[last.state] || 'interrupted'}`;
       }
       if (!last) return this.shownKey() === 'check' ? 'Not checked yet' : 'Not synced yet';
-      if (last.stopped) return check ? 'Check stopped' : 'Sync stopped';
-      if (last.success === false) return check ? 'Check failed' : 'Sync failed';
-      if (last.success === true) return check ? 'Checked' : 'Synced';
+      if (last.state === 'stopped') return check ? 'Check stopped' : 'Sync stopped';
+      if (last.state === 'failed') return check ? 'Check failed' : 'Sync failed';
+      if (last.state === 'succeeded') return check ? 'Checked' : 'Synced';
       return check ? 'Check interrupted' : 'Sync interrupted';
     },
     // Only what the hidden caption row carried and nothing below repeats: the step's
@@ -534,9 +532,9 @@ function nookSyncPanel() {
       return step ? this.eta(step) : '';
     },
     headTime() {
-      if (this.live() && this.activity?.started_at) return this.formatActivityDuration(this.activityNowSeconds - this.activity.started_at);
-      const done = this.displayActivity?.completed_at;
-      return !this.running() && done ? this.formatRelativeDate(new Date(done * 1000)) : '';
+      if (this.live() && this.activity?.started_at) return this.formatActivityDuration(this.activityNowSeconds - runSeconds(this.activity.started_at));
+      const done = this.displayActivity?.finished_at;
+      return !this.running() && done ? this.formatRelativeDate(new Date(done)) : '';
     },
     stepState(step) { return step?.paused && step.state === 'failed' ? 'paused' : this.activitySegmentState(step); },
     stepStateLabel(step) { return { active: 'in progress', complete: 'complete', failed: 'failed', paused: 'paused', cancelled: 'canceled', skipped: 'skipped', pending: 'waiting' }[this.stepState(step)] || 'waiting'; },
@@ -672,8 +670,8 @@ function nookSyncPanel() {
       const tally = {};
       this.steps().forEach(item => { const state = this.stepState(item); tally[state] = (tally[state] || 0) + 1; });
       const detail = [['complete', 'complete'], ['skipped', 'skipped'], ['failed', 'failed'], ['cancelled', 'canceled'], ['paused', 'paused'], ['pending', 'not run']].filter(([key]) => tally[key] || ['complete', 'skipped', 'failed'].includes(key)).map(([key, label]) => `${tally[key] || 0} ${label}`).join(' · ');
-      const stopped = this.displayActivity.stopped || this.displayActivity.success !== true;
-      const job = this.jobs.find(item => item.command === this.displayActivity.title);
+      const stopped = this.displayActivity.state !== 'succeeded';
+      const job = this.jobBy(this.displayActivity.job);
       if (job && !job.scheduled) {
         return { left: this.displayActivity.summary || `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
       }
@@ -689,7 +687,7 @@ function nookSyncPanel() {
     },
     detail() {
       const step = this.selectedStep(), caption = this.caption(), last = this.displayActivity;
-      const state = step ? this.stepState(step) : last?.stopped ? 'cancelled' : last?.success === false ? 'failed' : last?.success === true ? 'complete' : this.running() ? 'active' : 'pending';
+      const state = step ? this.stepState(step) : { stopped: 'cancelled', failed: 'failed', succeeded: 'complete' }[last?.state] || (this.running() ? 'active' : 'pending');
       const total = step ? step.show_progress === false ? 0 : Math.max(0, Number(step.total) || 0) : caption.detailLabel === 'Run result' ? this.steps().length : 0;
       const stats = nookSyncStats(caption.detail);
       if (!stats.length && step && total > 1 && !['pending', 'skipped'].includes(state)) stats.push({ value: Number(step.completed || 0).toLocaleString(), label: 'processed', num: Number(step.completed || 0) });
@@ -731,9 +729,7 @@ function nookSyncPanel() {
         if (!response.ok) return;
         const data = await response.json();
         this.jobs = data.jobs || [];
-        this.jobsRunning = data.running || null;
         this.jobsWeekRuns = data.runs_this_week || 0;
-        if (this.uploadPct === null) this.archiveInfo = data.archive || null;
       } catch (_) {
         // Keep the last list; the top block still follows the activity stream.
       }
@@ -747,18 +743,18 @@ function nookSyncPanel() {
     focus(key) { this.focusKey = key === this.defaultFocus() && !this.activity ? null : key; this.selected = null; this.$nextTick(() => this.revealStepTab()); },
     jobGlyph(job) { return NOOK_JOB_ICONS[job.state === 'queued' ? 'queued' : job.state === 'failed' ? 'failed' : job.key] || NOOK_JOB_ICONS.sync; },
     headline(job) {
-      if (!job.last_snapshot) return '';
-      nookRunOverride = job.last_snapshot;
+      if (!job.last_run) return '';
+      nookRunOverride = job.last_run;
       try { return this.overview().left; } finally { nookRunOverride = undefined; }
     },
     liveProgress() {
-      const step = (this.activity?.steps || []).find(item => item.state === 'active');
+      const steps = runSteps(this.activity), step = steps.find(item => item.state === 'active');
       if (!step) return 'Starting';
-      const index = this.activity.steps.indexOf(step), label = this.tabLabelFor(step, index);
+      const label = this.tabLabelFor(step, steps.indexOf(step));
       return step.show_progress === false || !(Number(step.total) > 0) ? label : `${label} ${Number(step.completed || 0).toLocaleString()} / ${Number(step.total).toLocaleString()}`;
     },
     startedBy() {
-      const origin = this.jobsRunning?.origin, at = this.jobsRunning?.started_at;
+      const origin = this.activity?.origin, at = this.activity?.started_at;
       const who = origin === 'schedule' ? 'Scheduled' : origin === 'cli' ? 'Started from the command line' : 'Started by you';
       return at ? `${who} · ${nookClock(at)}` : who;
     },
@@ -770,18 +766,19 @@ function nookSyncPanel() {
         const running = this.jobBy(this.runningKey());
         return running ? `Waiting for ${running.name} to finish` : 'Waiting for another command to finish';
       }
-      if (!job.last) return 'Never run';
-      const when = nookJobWhen(job.last.completed_at || job.last.started_at);
-      if (job.last.status === 'stopped') return `${when} · Stopped`;
+      const last = job.last_run;
+      if (!last) return 'Never run';
+      const when = nookJobWhen(last.finished_at || last.started_at);
+      if (last.state === 'stopped') return `${when} · Stopped`;
       const result = job.scheduled ? this.headline(job) : '';
-      if (job.state === 'failed') return `${when} · ${String(job.last.summary || 'Failed').replace(/\.$/, '')}`;
+      if (job.state === 'failed') return `${when} · ${String(last.summary || 'Failed').replace(/\.$/, '')}`;
       return result ? `${when} · ${result}` : `${when} · Finished`;
     },
     jobNext(job) {
       if (job.state === 'running') return 'Now';
       if (job.state === 'queued') return job.queue?.retry_at ? nookClock(job.queue.retry_at) : 'Next';
-      if (job.next?.at) return nookJobNextTime(job.next.at);
-      return job.next?.label || '';
+      if (job.next_run_at) return nookJobNextTime(job.next_run_at);
+      return job.with_sync ? 'With sync' : job.scheduled ? 'Off' : '';
     },
     jobActionLabel(job) {
       if (job.state === 'running') return `Stop ${job.name}`;
@@ -807,8 +804,7 @@ function nookSyncPanel() {
         const response = await fetch(`/api/v1/jobs/${key}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the job'));
-        if (data.started) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; this.activityStartRunId = data.run_id || null; }
-        await new Promise(resolve => setTimeout(resolve, 250));
+        if (data.run) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; this.activityStartRunId = data.run.run_id; }
         await Promise.all([this.fetchActivityStatus(true), this.loadJobs()]);
         return true;
       } catch (error) {
@@ -831,7 +827,7 @@ function nookSyncPanel() {
       const job = this.jobBy(key);
       this.optValues = { ...(job?.defaults || {}), ...(this.optValues.__key === key ? this.optValues : {}), __key: key };
       this.go('options');
-      if (key === 'import') this.loadJobs();
+      if (key === 'import') this.loadArchiveInfo();
       this.$nextTick(() => this.$refs.optionsBack?.focus());
     },
     optValue(option) { return this.optValues[option.key]; },
@@ -898,6 +894,11 @@ function nookSyncPanel() {
     async runOptions() {
       if (await this.runJob(this.optKey, this.optChanges())) this.back();
     },
+    // The archive Setup staged for import, as Setup reports it.
+    async loadArchiveInfo() {
+      await this.fetchSetup();
+      if (this.uploadPct === null) this.archiveInfo = this.setupData?.archive || null;
+    },
     archiveLabel() {
       if (this.uploadPct !== null) return `Uploading… ${this.uploadPct}%`;
       const info = this.archiveInfo;
@@ -932,17 +933,16 @@ function nookSyncPanel() {
       }
       this.historyLoaded = true;
     },
-    runJobFor(run) { return this.jobs.find(job => job.command === run.title) || null; },
-    runName(run) { return this.runJobFor(run)?.name || String(run.title || 'Command').replace(/^tweetnook\s+/, ''); },
-    runGlyph(run) { return run.success === false && run.status !== 'stopped' ? NOOK_JOB_ICONS.failed : NOOK_JOB_ICONS[this.runJobFor(run)?.key] || NOOK_JOB_ICONS.history; },
+    runName(run) { return this.jobBy(run.job)?.name || String(run.command || 'Command').replace(/^tweetnook\s+/, ''); },
+    runGlyph(run) { return run.state === 'failed' ? NOOK_JOB_ICONS.failed : NOOK_JOB_ICONS[run.job] || NOOK_JOB_ICONS.history; },
     runResult(run) {
-      if (['running', 'starting'].includes(run.status)) return 'Running';
-      if (run.status === 'stopped') return 'Stopped';
+      if (run.state === 'running') return 'Running';
+      if (run.state === 'stopped') return 'Stopped';
       const summary = String(run.summary || '').trim();
-      return summary || (run.success ? 'Finished' : run.success === false ? 'Failed' : 'Interrupted');
+      return summary || ({ succeeded: 'Finished', failed: 'Failed' }[run.state] || 'Interrupted');
     },
-    runTone(run) { return ['running', 'starting'].includes(run.status) ? '' : run.success === false && run.status !== 'stopped' ? 'is-danger' : ''; },
-    runDuration(run) { return run.completed_at && run.started_at ? nookDuration(run.completed_at - run.started_at) : ''; },
+    runTone(run) { return run.state === 'failed' ? 'is-danger' : ''; },
+    runDuration(run) { return run.finished_at && run.started_at ? nookDuration(runElapsedSeconds(run)) : ''; },
     // Mouse dragging on the grabber; touch dragging covers the whole sheet.
     grab(event) {
       if (event.pointerType !== 'mouse' || window.innerWidth > 640) return;
@@ -973,7 +973,7 @@ function nookSyncPanel() {
     openScheduleSettings() { this.activityDrawerOpen = false; this.openSettings(); this.$nextTick(() => nookSettingsNavigate(this, 'schedule')); },
     init() {
       this.mobileSheet = nookJobsSheet(this.$root, this);
-      this.lastActiveStep = this.activity?.steps?.find(step => step.state === 'active')?.key || null;
+      this.lastActiveStep = runSteps(this.activity).find(step => step.state === 'active')?.key || null;
       // Follow each newly active step, while allowing inspection of other steps between transitions.
       const opened = open => {
         this.mobileSheet.sync();
@@ -992,7 +992,7 @@ function nookSyncPanel() {
       this.$watch("[...(serverStatus?.queue || []).map(item => item.job), serverStatus?.schedule?.enabled, serverStatus?.schedule?.next_run_at].join('|')", reload);
       this.$watch('showSettingsModal || showSetupModal', open => { if (!open) reload(); });
       this.$watch('activity', (now, before) => {
-        const active = now?.steps?.find(step => step.state === 'active')?.key || null;
+        const active = runSteps(now).find(step => step.state === 'active')?.key || null;
         const newRun = now?.run_id !== before?.run_id;
         if (newRun || Boolean(now) !== Boolean(before) || (active && active !== this.lastActiveStep)) {
           this.selected = null;

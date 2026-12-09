@@ -424,37 +424,34 @@ test('the step after the collections waits for the pile to empty, sooner once it
 });
 
 test('the Jobs panel mood reads the active step, its cooldown and its live failure count', () => {
-    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['features/nook-motion.js', 'features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
-    const app = {
-        activity: {
-            run_id: 'r1',
-            steps: [
-                { key: 'preflight:auth', state: 'complete' },
-                { key: 'urls', state: 'active', activity: 'Fetching link preview', counters: '1,204 updated · 1,031 failed' },
-            ],
-        },
-    };
+    const { nookSyncMood, nookSyncLoopFor } = loadScripts(browserContext(), ['core/runs.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/sync-nook.js'], '({ nookSyncMood, nookSyncLoopFor })');
+    const steps = [
+        { key: 'preflight:auth', state: 'complete' },
+        { key: 'urls', state: 'active', activity: 'Fetching link preview', counters: '1,204 updated · 1,031 failed' },
+    ];
+    const app = { activity: { run_id: 'r1', state: 'running', progress: { active_step: 'urls', steps, issues: [] } } };
     const mood = nookSyncMood(app);
     assert.equal(mood.step, 'urls');
     assert.equal(mood.failed, 1031);
     assert.equal(mood.done, 0);
     assert.equal(mood.left, null);
-    app.activity.steps[1].total = 7;
-    app.activity.steps[1].completed = 5;
+    steps[1].total = 7;
+    steps[1].completed = 5;
     assert.equal(nookSyncMood(app).left, 2);
     assert.equal(nookSyncMood(app).done, 5);
     assert.equal(nookSyncMood(app).age, 0);
-    Object.assign(app.activity, { updated_at: 1000.75 });
-    app.activity.steps[1].progress_at = 1000.5;
+    // The count last moved a quarter second before the worker reported.
+    app.activity.updated_at = '2026-12-09T03:00:10.750Z';
+    steps[1].progress_at = '2026-12-09T03:00:10.500Z';
     assert.equal(nookSyncMood(app).age, 250);
     assert.equal(mood.waiting, false);
-    app.activity.steps[1].activity = 'rate limited repeatedly, cooling down for 60.0s';
+    steps[1].activity = 'rate limited repeatedly, cooling down for 60.0s';
     assert.equal(nookSyncMood(app).waiting, true);
-    app.activity.steps[1].counters = '';
+    steps[1].counters = '';
     assert.equal(nookSyncMood(app).failed, 0);
     // The pile's count: pages plus new posts over every collection step, finished ones included.
     assert.equal(mood.piled, 0);
-    app.activity.steps.push(
+    steps.push(
         { key: 'sync:likes:head', state: 'complete', metrics: { pages: 3, new_tweets: 41, tweets_seen: 60 } },
         { key: 'sync:bookmarks:head', state: 'active', metrics: { pages: 1, new_tweets: 0, tweets_seen: 20 } },
         { key: 'media', state: 'pending', metrics: { downloaded: 9 } },

@@ -457,13 +457,13 @@ function nookLogsPage() {
     verbose: nookReadLogVerbose(), downloadFailed: false, truncatedLines: 0, openFolds: [], flash: null, liveTimer: null, liveRequest: null, liveRequestId: 0, logOffset: 0,
     logsView: 'activity', serverLines: null, serverTimer: null, serverRequestId: 0,
     originLabel(origin) { return { schedule: 'Scheduled', web: 'Web app', cli: 'Command line' }[origin] || origin || 'Command line'; },
-    statusKind(run) { return { completed: 'ok', failed: 'failed', interrupted: 'failed', stopped: 'stopped', starting: 'running', running: 'running' }[run.status] || 'failed'; },
-    statusLabel(run) { return { completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted', stopped: 'Stopped', starting: 'Starting', running: 'Running' }[run.status] || 'Result unavailable'; },
-    whenLabel(seconds) { return nookWhenLabel(seconds); },
-    fullTime(seconds) { return new Date(seconds * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); },
+    statusKind(run) { return { succeeded: 'ok', failed: 'failed', interrupted: 'failed', stopped: 'stopped', running: 'running' }[run.state] || 'failed'; },
+    statusLabel(run) { return { succeeded: 'Completed', failed: 'Failed', interrupted: 'Interrupted', stopped: 'Stopped', running: 'Running' }[run.state] || 'Result unavailable'; },
+    whenLabel(at) { return nookWhenLabel(runSeconds(at)); },
+    fullTime(at) { return new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); },
     durationLabel(run) {
-      if (!run.completed_at) return '';
-      const total = Math.max(0, Math.round(run.completed_at - run.started_at));
+      if (!run.finished_at || !run.started_at) return '';
+      const total = Math.max(0, Math.round(runElapsedSeconds(run)));
       if (total < 60) return `${total}s`;
       if (total < 3600) return `${Math.floor(total / 60)}m ${total % 60}s`;
       return `${Math.floor(total / 3600)}h ${Math.floor((total % 3600) / 60)}m`;
@@ -569,7 +569,7 @@ function nookLogsPage() {
         if (this.liveRequest?.id === request.id) {
           this.liveRequest = null;
           if (this.nookLogRun?.run_id === runId && this.showSettingsModal && this.settingsTab === 'logs'
-              && ['starting', 'running'].includes(this.nookLogRun.status))
+              && this.nookLogRun.state === 'running')
             this.liveTimer = setTimeout(() => this.refreshLive(runId), this.verbose ? 6000 : 2000);
         }
       }

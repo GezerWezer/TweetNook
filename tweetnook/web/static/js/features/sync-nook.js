@@ -138,20 +138,20 @@ function nookSyncPace({ seamIn, ready, due, wait, cycle, perItem = null }) {
 // What a finished run comes to, for Nook's reaction and the mock panel's readout.
 function nookSyncOutcome(run) {
     if (!run) return 'never';
-    if (run.stopped) return 'stopped';
-    const steps = run.steps || [];
+    if (run.state === 'stopped') return 'stopped';
+    const steps = runSteps(run);
     const text = [run.summary, ...steps.map(step => step.reason)].filter(Boolean).join(' ');
-    if (run.success === false) {
+    if (run.state === 'failed') {
         if (/rejected the current session|cookie|auth/i.test(text)) return 'auth';
         if (/rate limit/i.test(text)) return 'ratelimit';
         if (/connect|reach|timed? ?out|network|offline|dns/i.test(text)) return 'offline';
         return 'failed';
     }
-    if (run.success !== true) return 'interrupted';
-    if (steps.some(step => step.state === 'failed') || (run.issues || []).some(issue => issue.level === 'error')) return 'issues';
+    if (run.state !== 'succeeded') return 'interrupted';
+    if (steps.some(step => step.state === 'failed') || (run.progress?.issues || []).some(issue => issue.level === 'error')) return 'issues';
     const added = steps.filter(step => step.key?.startsWith('sync:')).reduce((sum, step) => sum + (Number(step.metrics?.new_tweets) || 0), 0);
     if (added) return 'new';
-    return /\bcheck\b/.test(run.title || '') ? 'checked' : 'nothing';
+    return run.job === 'check' ? 'checked' : 'nothing';
 }
 
 // A run ended between two moods: the run changed, or the one that was running stopped. Starting
@@ -794,21 +794,22 @@ const nookSync = (() => {
 function nookSyncMood(app) {
     const live = app.activity;
     if (live) {
-        const step = (live.steps || []).find(item => item.state === 'active');
+        const step = runSteps(live).find(item => item.state === 'active');
         // Live progress carries failures only in the counters text ("12 expanded · 3 failed").
         const failed = Number((/([\d,]+) failed/.exec(step?.counters || '')?.[1] || '0').replace(/,/g, ''));
         // Items the step has yet to finish, once it knows its total.
         const left = step?.total ? step.total - (step.completed || 0) : null;
         // How long before this snapshot the count last moved, in ms; both stamps are the server's.
-        const age = live.updated_at && step?.progress_at ? Math.max(0, (live.updated_at - step.progress_at) * 1000) : 0;
+        const updated = runSeconds(live.updated_at), progressed = runSeconds(step?.progress_at);
+        const age = updated !== null && progressed !== null ? Math.max(0, (updated - progressed) * 1000) : 0;
         // Pages for Nook's pile: each page the collection steps saved, plus each new post.
-        const piled = (live.steps || []).filter(item => item.key?.startsWith('sync:'))
+        const piled = runSteps(live).filter(item => item.key?.startsWith('sync:'))
             .reduce((sum, item) => sum + (Number(item.metrics?.pages) || 0) + (Number(item.metrics?.new_tweets) || 0), 0);
         return { phase: 'running', run: live.run_id || '', step: step?.key || '', waiting: /cooling down|rate limit/i.test(step?.activity || ''), failed, done: step?.completed || 0, rate: step?.rate || null, left, age, piled, outcome: '', endedAt: null };
     }
     if (app.activityStartPending) return { phase: 'starting', run: '', step: '', waiting: false, failed: 0, done: 0, left: null, outcome: '', endedAt: null };
     const last = app.lastActivity;
-    return { phase: 'idle', run: last?.run_id || '', step: '', waiting: false, failed: 0, done: 0, left: null, outcome: nookSyncOutcome(last), endedAt: last?.completed_at || null };
+    return { phase: 'idle', run: last?.run_id || '', step: '', waiting: false, failed: 0, done: 0, left: null, outcome: nookSyncOutcome(last), endedAt: runSeconds(last?.finished_at) };
 }
 
 function nookSyncMoodKey(mood) {

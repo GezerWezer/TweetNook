@@ -572,6 +572,16 @@ function serverStatus({ run = null, last_run = null, ...rest } = {}) {
     };
 }
 
+// A run as /status, /jobs and /runs return it; `steps`, `issues` and `active_step` go under
+// `progress`.
+function serverRun({ steps = [], issues = [], active_step = null, ...fields } = {}) {
+    return {
+        run_id: 'run-1', job: 'sync', command: 'tweetnook sync', origin: 'web', state: 'running',
+        started_at: '2026-12-09T03:00:00.000Z', finished_at: null, summary: '', updated_at: null,
+        ...fields, progress: { active_step, steps, issues },
+    };
+}
+
 // A fetch that answers /status with `status()`. Requests a status brings on (the schedule's
 // wording, Setup's state) fail quietly, leaving the app's defaults.
 function statusFetch(status) {
@@ -601,6 +611,7 @@ module.exports = {
     nookMergeScope,
     parseFakeHTML,
     selectorMatcher,
+    serverRun,
     serverStatus,
     splitSelector,
     statusFetch,

@@ -777,30 +777,30 @@ test('setup completion explains import with enrichment, media, sync and skipped 
     const mediaInImport = describe({ ...imported, initialization_state: 'running', media_state: 'running' });
     assert.equal(mediaInImport.stages.map(stage => stage.state).join(','), 'done,active,queued');
     const media = describe({ ...imported, media_state: 'running', followup_state: 'waiting_for_worker' },
-        { activity: { kind: 'media' } });
+        { activity: { job: 'media', state: 'running' } });
     assert.equal(media.stages.map(stage => stage.state).join(','), 'done,active,queued');
     assert.match(media.note, /Media is downloading; the first sync follows automatically/);
     assert.match(media.time, /hours or potentially days.*limits/);
     assert.match(media.usability, /until the first sync finishes/);
-    const queued = describe({ ...imported, media_state: 'queued' }, { lastActivity: { kind: 'enrich', success: true } });
+    const queued = describe({ ...imported, media_state: 'queued' }, { lastActivity: { job: 'enrich', state: 'succeeded' } });
     assert.equal(queued.stages[2].state, 'queued', 'an older first sync must not complete a new import');
     const syncing = describe({ ...imported, media_state: 'complete', followup_state: 'running' },
-        { activity: { kind: 'enrich' } });
+        { activity: { job: 'enrich', state: 'running' } });
     assert.equal(syncing.stages.map(stage => stage.state).join(','), 'done,done,active');
     const failed = describe({ ...imported, media_state: 'complete', followup_state: 'failed',
         warnings: ['Storage is full. Free disk space, then resume.'] },
-    { lastActivity: { title: 'tweetnook import enrich', success: false } });
+    { lastActivity: { job: 'enrich', state: 'failed' } });
     assert.equal(failed.stages.at(-1).state, 'attention');
     assert.match(failed.note, /Storage is full/);
     const done = describe({ ...imported, media_state: 'complete', followup_state: 'complete' },
-        { lastActivity: { kind: 'enrich', success: true } });
+        { lastActivity: { job: 'enrich', state: 'succeeded' } });
     assert.equal(done.stages.map(stage => stage.state).join(','), 'done,done,done');
     const mediaFailed = describe({ ...imported, media_state: 'failed' });
     assert.equal(mediaFailed.stages[1].state, 'attention');
     assert.match(mediaFailed.note, /Download media again/);
     const stoppedMediaImport = describe({ ...imported, media_state: 'failed', followup_state: 'failed',
         warnings: ['Storage is full. Free disk space, then run Sync now to resume.'] },
-    { lastActivity: { kind: 'import', success: false } });
+    { lastActivity: { job: 'import', state: 'failed' } });
     assert.equal(stoppedMediaImport.stages.map(stage => stage.state).join(','), 'done,attention,attention');
     assert.match(stoppedMediaImport.note, /Storage is full.*Sync now/);
     const importFailed = describe({ ...imported, initialization_state: 'failed' });

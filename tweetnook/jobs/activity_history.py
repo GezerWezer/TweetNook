@@ -500,7 +500,7 @@ def _worker_disappeared(metadata: dict[str, Any]) -> bool:
     return False
 
 
-def list_runs(data_dir: Path, *, limit: int | None = 50, offset: int = 0) -> list[dict[str, Any]]:
+def list_runs(data_dir: Path, *, limit: int | None = 50) -> list[dict[str, Any]]:
     """List newest-started runs; ``limit=None`` selects all retained history."""
     root = runs_root(data_dir)
     if not root.is_dir():
@@ -524,7 +524,7 @@ def list_runs(data_dir: Path, *, limit: int | None = 50, offset: int = 0) -> lis
         key=lambda item: (item.get("started_at") or 0, item.get("run_id", "")),
         reverse=True,
     )
-    return records[offset:] if limit is None else records[offset : offset + limit]
+    return records if limit is None else records[:limit]
 
 
 def latest_finished_snapshot(
