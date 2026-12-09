@@ -131,6 +131,7 @@ class ArchiveStore(
                 with self.transaction():
                     self._sync_tag_table()
                 self._tag_table_ready = True
+                self._sync_web_card_triggers()
         except BaseException:
             with suppress(Exception):
                 self.conn.close()
