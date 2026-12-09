@@ -408,25 +408,28 @@ def get_run_dir(data_dir: Path, run_id: str) -> Path:
 
 def read_run(data_dir: Path, run_id: str) -> dict[str, Any] | None:
     """The run's metadata with its final, or latest, snapshot. Callers must not modify it."""
-    return _read_run_dir(data_dir, str(data_dir.resolve()), get_run_dir(data_dir, run_id))
+    run_dir = get_run_dir(data_dir, run_id)
+    return _read_run_dir(data_dir, str(data_dir.resolve()), run_dir.name, run_dir)
 
 
 def _read_run_dir(
-    data_dir: Path, root_key: str, run_dir: Path, stamp: int | None = None
+    data_dir: Path, root_key: str, run_id: str, path: str | Path, stamp: int | None = None
 ) -> dict[str, Any] | None:
-    run_id = run_dir.name
     key = (root_key, run_id)
     cached = _TERMINAL_RESULTS.get(key)
     if cached is not None:
         return cached
     if stamp is None:
         try:
-            stamp = run_dir.stat().st_mtime_ns
+            stamp = os.stat(path).st_mtime_ns
         except OSError:
             return None
     finished = _FINISHED_RUNS.get(key)
     if finished is not None and finished[0] == stamp:
         return finished[1]
+    # Only now, past the caches: list_runs looks up every retained run on each status read,
+    # and building a Path costs more than a cached lookup.
+    run_dir = Path(path)
     metadata = _read_json(run_dir / "metadata.json")
     if metadata is None:
         return None
@@ -517,9 +520,11 @@ def list_runs(data_dir: Path, *, limit: int | None = 50) -> list[dict[str, Any]]
                 stamp = entry.stat(follow_symlinks=False).st_mtime_ns
             except OSError:
                 continue
-            run = _read_run_dir(data_dir, root_key, Path(entry.path), stamp)
+            run = _read_run_dir(data_dir, root_key, entry.name, entry.path, stamp)
             if run is not None:
-                records.append({key: value for key, value in run.items() if key != "snapshot"})
+                record = dict(run)
+                record.pop("snapshot", None)
+                records.append(record)
     records.sort(
         key=lambda item: (item.get("started_at") or 0, item.get("run_id", "")),
         reverse=True,
