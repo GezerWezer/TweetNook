@@ -12,6 +12,7 @@ If this is your first time here, [install TweetNook and complete Setup](getting-
 | Have Gemini suggest tags and descriptions | [Automated tagging](automated-tagging.md) |
 | Change settings, find files, back up, update, or move my archive | [Maintenance](maintenance.md) |
 | Run something from a terminal | [Commands](cli-reference.md) |
+| Read or change my archive from a script or app | [API](api.md) |
 | Work out why something hasn't finished | [Troubleshooting](troubleshooting.md) |
 
 The [developer docs](development/README.md) cover the code, tests, and release process.

@@ -70,13 +70,14 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options, run/start/queue controls and activity streams are in `routes/jobs.py` and `routes/activity.py`.
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
+- `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
 Most application routes require `verify_credentials`; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
-Routes and request/response models are defined in `web/routes/`. The [documentation checks](testing.md#documentation-checks) compare this index with registered methods and paths, including router prefixes and replay methods.
+Routes are defined in `web/routes/`, and `/media/{path}` in `web/server.py`. `tests/web/test_api_contract.py` compares these tables with the registered methods and paths, including router prefixes and replay methods.
 
 The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and changes only additively. The browser uses the same endpoints as any other client. `/media/{path}` serves the archived files that payloads name by `download.local_path`.
 
@@ -99,11 +100,6 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tags` | `tags.py` |
 | DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
 | POST | `/api/v1/tags/merge` | `tags.py` |
-| GET | `/api/v1/stats` | `stats.py` |
-| GET | `/api/v1/stats/status` | `stats.py` |
-| POST | `/api/v1/stats/refresh` | `stats.py` |
-| GET | `/api/v1/stats/enrichment-incomplete` | `stats.py` |
-| GET | `/api/v1/stats/latest-sync` | `stats.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
 | GET | `/api/v1/activity` | `activity.py` |
 | GET | `/api/v1/activity/events` | `activity.py` |
@@ -114,20 +110,27 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/jobs` | `jobs.py` |
 | POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
 | DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
-| GET | `/api/v1/notices` | `notices.py` |
-| POST | `/api/v1/notices/dismiss-all` | `notices.py` |
-| DELETE | `/api/v1/notices/dismissed` | `notices.py` |
-| POST | `/api/v1/notices/{notice_id}/dismiss` | `notices.py` |
 | GET | `/api/v1/about` | `about.py` |
+| GET | `/api/v1/openapi.json` | `api_docs.py` |
 
-Internal routes belong to the app's own Setup, Settings and tagging screens. They stay under `/api/` and may change in any release.
+Internal routes belong to the app's own screens: Setup, Settings, Analytics, notices and tagging. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
+| GET | `/api/docs` | `api_docs.py` |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |
 | GET | `/api/config/schema` | `config.py` |
 | POST | `/api/config` | `config.py` |
+| GET | `/api/stats` | `stats.py` |
+| GET | `/api/stats/status` | `stats.py` |
+| POST | `/api/stats/refresh` | `stats.py` |
+| GET | `/api/stats/enrichment-incomplete` | `stats.py` |
+| GET | `/api/stats/latest-sync` | `stats.py` |
+| GET | `/api/notices` | `notices.py` |
+| POST | `/api/notices/dismiss-all` | `notices.py` |
+| DELETE | `/api/notices/dismissed` | `notices.py` |
+| POST | `/api/notices/{notice_id}/dismiss` | `notices.py` |
 | GET | `/api/activity/server-log` | `activity.py` |
 | GET | `/api/activity/schedule` | `activity.py` |
 | PUT | `/api/activity/schedule` | `activity.py` |
@@ -157,9 +160,17 @@ Internal routes belong to the app's own Setup, Settings and tagging screens. The
 | POST | `/api/automated-tagging/test` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/models` | `automated_tagging.py` |
 
+## OpenAPI document
+
+The OpenAPI document lists the public API and `/media`; every other router sets `include_in_schema=False`. It's served at `/api/v1/openapi.json`, and RapiDoc shows it at `/api/docs` (`routes/api_docs.py`), both behind the login. FastAPI's own `/docs`, `/redoc` and `/openapi.json` are turned off because they would be served without a login. RapiDoc is vendored from the `rapidoc` package by `dev/web/build.cjs`. The page shows only Classic Light and Classic Dark: it loads `themes.js` and `static/js/api-docs.js`, which paints the classic theme on the same side as the app's theme (or the one last picked with the page's toggle, saved as `tvx-api-docs-scheme`), and `static/css/api-docs.css` maps the painted variables onto RapiDoc's tokens. RapiDoc's `color-scheme="auto"` follows the `color-scheme` that painting sets on `<html>`. RapiDoc's own icons are hard-coded in its shadow DOM, so `static/css/api-docs-rapidoc.css`, which RapiDoc copies in through its `css-file` attribute, masks them with the app's XDS icons and, in RapiDoc's wide layout, starts its two scroll areas below the page's header, which floats over them as the app's glass, and gives the sidebar's sticky filter strip the same glass so the two read as one surface; it also stacks each request parameter into one column inside RapiDoc's card and gives each response's Example and Schema tabs the same card, reaching the request and response components' own shadow roots through the parts they export; and draws RapiDoc's search popup as the app's dialogs. RapiDoc jumps to a section with `scrollTo({ top })`, which ignores scroll padding, so `api-docs.js` wraps its main column's `scrollTo` to stop each jump the header's height short; each rule starts with `:host` to outrank RapiDoc's adopted stylesheets. The server picker is hidden: the document lists no servers, so Try uses the page's origin.
+
+Response models in `web/schemas/` only document responses. Handlers return `json_response` (`web/responses.py`), which serializes with orjson, or stored card bytes. FastAPI validates and re-encodes any other return value against `response_model`, which would cost time on every feed page and turn a model mismatch into a 500. The tests check the models instead: `tests/web/test_api_contract.py` validates real responses from a seeded archive and the recorded post models, and fails on a field the models don't list. Models whose keys vary (`OpenModel`, such as a run's snapshot) are exempt from that check.
+
+`docs/openapi-v1.json` is the committed contract. The contract test fails when the generated document differs from it. It names the changes that would break an existing client: a removed path, parameter or field, a changed type, or a newly required parameter or request field. For an additive change, it asks for the file to be regenerated with `uv run python scripts/export_openapi.py`. Explicit `operation_id`s keep generated client method names stable when a handler is renamed.
+
 ## Response details
 
-The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/v1/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
+The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
 
 Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort, seed and limit between requests. An empty `cursor=` starts cursor paging.
 

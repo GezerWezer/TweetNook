@@ -96,7 +96,7 @@ function aboutMethods() {
         // install without an archive has none, and the counts stay hidden.
         async fetchAboutSummary() {
             try {
-                const response = await fetch('/api/v1/stats');
+                const response = await fetch('/api/stats');
                 if (response.ok) this.aboutSummary = (await response.json()).summary || null;
             } catch (_) { /* Counts are optional. */ }
         },

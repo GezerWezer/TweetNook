@@ -1,0 +1,421 @@
+/* RapiDoc's icons redrawn with the XDS icons the app's own come from. RapiDoc
+   copies this stylesheet into its shadow root (the css-file attribute in
+   routes/api_docs.py). Its own styles are adopted stylesheets, which come
+   later in the cascade, so each rule starts with :host to outrank RapiDoc's
+   selector; on the page itself :host matches nothing. Each icon is a mask
+   over the text colour, so it follows the theme. A selector a later RapiDoc
+   drops leaves RapiDoc's own icon in place. */
+
+:host {
+    --xds-book: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M20 22H7a3 3 0 0 1-.66-.07l-.04-.01-.15-.04-.05-.02a3 3 0 0 1-.49-.2l-.05-.03-.23-.14-.03-.02-.18-.13-.05-.04a3 3 0 0 1-.36-.37l-.05-.06-.11-.15-.05-.06-.12-.2-.04-.08a3 3 0 0 1-.23-.58q0-.06-.03-.1l-.01-.06a3 3 0 0 1-.07-.8V6.24c0-.64 0-1.14.1-1.57A3.5 3.5 0 0 1 6.68 2.1c.43-.1.93-.1 1.57-.1H20zM7 18a1 1 0 0 0-1 .9v.12l.02.2.01.03a1 1 0 0 0 .71.71l.04.01c.09.02.24.03.82.03H18v-2zM8.25 4c-.76 0-.96 0-1.1.04a1.5 1.5 0 0 0-1.1 1.11C6 5.29 6 5.5 6 6.25v9.92A3 3 0 0 1 7 16h11V4z'/%3E%3C/svg%3E");
+    --xds-key: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M15.81 6.98a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4'/%3E%3Cpath d='M15.81 2.18a6.5 6.5 0 1 1-1 12.91l-1.59 1.59h-1.91v1.91l-2.59 2.59H3.31v-5.42l6.08-6.08a6.5 6.5 0 0 1 6.42-7.5m0 2a4.5 4.5 0 0 0-4.37 5.6l.14.54-.4.4-5.87 5.87v2.59H7.9l1.41-1.42v-3.08h3.09l1.37-1.38.4-.4.54.14a4.52 4.52 0 0 0 5.6-4.36 4.5 4.5 0 0 0-4.5-4.5'/%3E%3C/svg%3E");
+    --xds-lock-locked: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M14.5 15h-5v-2h5z'/%3E%3Cpath d='M12 1.5a5 5 0 0 1 5 5v.73A5 5 0 0 1 20.5 12v4.5a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-4.74V12A5 5 0 0 1 7 7.23V6.5a5 5 0 0 1 5-5M8.5 9a3 3 0 0 0-3 3v4.65a3 3 0 0 0 3 2.85h7a3 3 0 0 0 3-3V12a3 3 0 0 0-3-3zM12 3.5a3 3 0 0 0-3 3V7h6v-.5a3 3 0 0 0-3-3'/%3E%3C/svg%3E");
+    --xds-search: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14'/%3E%3C/svg%3E");
+    --xds-bulleted-list: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M5.5 13.5C3.6 13.5 2 15.1 2 17s1.6 3.5 3.5 3.5S9 18.9 9 17s-1.6-3.5-3.5-3.5m0 5.2c-1 0-1.8-.8-1.8-1.8s.8-1.8 1.8-1.8 1.8.8 1.8 1.8-.8 1.8-1.8 1.8M22 8H12V6h10zM5.5 3.5C3.6 3.5 2 5.1 2 7s1.6 3.5 3.5 3.5S9 8.9 9 7 7.4 3.5 5.5 3.5m0 5.2c-1 0-1.8-.8-1.8-1.8s.8-1.8 1.8-1.8 1.8.8 1.8 1.8-.8 1.8-1.8 1.8M22 18H12v-2h10z'/%3E%3C/svg%3E");
+    --xds-close-md: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z'/%3E%3C/svg%3E");
+    --xds-chevron-down-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z'/%3E%3C/svg%3E");
+    --xds-chevron-up-sm: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='m17.91 13.5-1.41 1.41-4.5-4.5-4.5 4.5-1.41-1.41L12 7.59z'/%3E%3C/svg%3E");
+    --xds-checkmark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z'/%3E%3C/svg%3E");
+}
+
+/* RapiDoc's inline SVGs: the sidebar's Overview and Authentication items, the
+   lock beside a secured operation, and the narrow layout's menu button. The
+   outer <svg> keeps its box and draws the XDS icon; its own shapes hide. */
+:host .nav-bar-icon > *,
+:host .security-lock > *,
+:host #nav-bar-btn svg > * {
+    display: none;
+}
+
+:host .nav-bar-icon,
+:host .security-lock,
+:host #nav-bar-btn svg {
+    fill: none;
+    stroke: none;
+    background-color: currentColor;
+    mask: var(--xds-icon) center / contain no-repeat;
+}
+
+:host #link-overview .nav-bar-icon { --xds-icon: var(--xds-book); }
+:host #link-auth .nav-bar-icon { --xds-icon: var(--xds-key); }
+:host .security-lock { --xds-icon: var(--xds-lock-locked); }
+/* XDS has no three-line menu icon; the menu is the list of endpoints. */
+:host #nav-bar-btn svg { --xds-icon: var(--xds-bulleted-list); }
+:host #nav-bar-btn[aria-expanded="true"] svg { --xds-icon: var(--xds-close-md); }
+
+/* The filter box's ↩ glyph: the box itself becomes the icon, since RapiDoc
+   centres it in the input. */
+:host .nav-bar-search-icon {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    background-color: currentColor;
+    mask: var(--xds-search) center / contain no-repeat;
+}
+
+/* A sidebar tag's collapse chevron; RapiDoc turns it for a collapsed tag. */
+:host .nav-bar-tag-icon::after {
+    width: 20px;
+    height: 20px;
+    mask: var(--xds-chevron-down-sm) center / contain no-repeat;
+}
+
+/* The ⬆ and ⬇ glyphs beside a tag's heading, which collapses or opens it. */
+:host .section-tag-header:hover::after,
+:host .collapsed .section-tag-header::after {
+    content: '';
+    width: 24px;
+    height: 24px;
+    top: calc(50% - 12px);
+    background-color: currentColor;
+    mask: var(--xds-chevron-up-sm) center / contain no-repeat;
+}
+
+:host .collapsed .section-tag-header::after {
+    mask-image: var(--xds-chevron-down-sm);
+}
+
+/* Dropdowns: browsers with customisable selects draw RapiDoc's picker icon and
+   option tick; the rest draw a background image, which can't take the text
+   colour, so its grey reads on both classic backgrounds. */
+:host select::picker-icon {
+    width: 18px;
+    height: 18px;
+    mask: var(--xds-chevron-down-sm) center / contain no-repeat;
+}
+
+:host select option::checkmark {
+    content: '';
+    background-color: currentColor;
+    mask: var(--xds-checkmark) center / contain no-repeat;
+}
+
+@supports not (appearance: base-select) {
+    :host select {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238b98a5'%3E%3Cpath d='M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z'/%3E%3C/svg%3E");
+        background-size: 18px;
+    }
+}
+
+/* The page's glass header floats over the reference in the wide layout
+   (api-docs.css sets the offset there): content starts below it and scrolls
+   under it, and jumps to an operation stop below it. The sidebar's sticky
+   filter strip sticks under it too: a sticky element's offset counts from
+   inside its scroll area's padding. */
+:host .nav-scroll,
+:host .main-content {
+    padding-top: var(--api-docs-scroll-offset, 0px);
+    scroll-padding-top: var(--api-docs-scroll-offset, 0px);
+}
+
+/* The filter strip shares the page header's glass (api-docs.css) instead of
+   RapiDoc's untinted blur and scroll shadow, and carries the bottom line the
+   header leaves off over the sidebar. */
+:host .nav-bar-header {
+    background: var(--bg-header);
+    box-shadow: none;
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* Parameters: RapiDoc lays each one out on a three-column grid (name, Try
+   input, constraints) with the description wrapping underneath, so every row
+   has a different shape. Here each parameter is one left-aligned stack in
+   reading order, inside RapiDoc's card: name and type, description,
+   constraints, then a compact Try input. The list lives in <api-request>'s
+   own shadow root, which this stylesheet doesn't reach, so the rules go
+   through the parts it exports; part rules from this outer scope win over
+   the component's own. */
+:host api-request::part(param-list) {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+:host api-request::part(param) {
+    padding-block: 14px;
+    row-gap: 8px;
+}
+
+:host api-request::part(param-label),
+:host api-request::part(param-details),
+:host api-request::part(param-constraint),
+:host api-request::part(param-input) {
+    grid-column: 1;
+    grid-row: auto;
+}
+
+:host api-request::part(param-label) {
+    order: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+}
+
+:host api-request::part(param-name),
+:host api-request::part(param-type) {
+    margin: 0;
+    text-align: start;
+}
+
+:host api-request::part(param-name) {
+    font-weight: 700;
+}
+
+:host api-request::part(param-details) {
+    order: 2;
+}
+
+:host api-request::part(param-constraint) {
+    order: 3;
+}
+
+:host api-request::part(param-input) {
+    order: 4;
+    max-width: 28rem;
+}
+
+:host api-request::part(textbox-param) {
+    padding: 0.5em 0.75em;
+}
+
+/* A response's Example and Schema tabs sit bare on the page in RapiDoc; they
+   take the parameter list's card (param-list-styles.js) so the request and
+   response read alike. */
+:host api-response::part(tab-panel) {
+    padding: 4px 16px 12px;
+    border: 1px solid var(--border);
+    border-radius: min(var(--radius), 0.5rem);
+    background: color-mix(in srgb, var(--card) 80%, transparent);
+}
+
+/* The search popup (the sidebar's SEARCH button), drawn as the app's dialogs
+   are (controls.css): its surface, shadow and backdrop, a bold title with a
+   round close button, the search pill, the app's switches and its rows. The
+   id outranks RapiDoc's dialog and checkbox rules. Its height follows its
+   matches instead of RapiDoc's fixed 70vh. */
+:host #advanced-search-dialog {
+    /* A modal dialog's default inset also pins its bottom, which would
+       stretch an auto height down to the viewport's edge. Rounded to a whole
+       pixel: at a fractional offset the search box's outline blurs unevenly. */
+    top: round(10vh, 1px);
+    bottom: auto;
+    width: min(560px, calc(100vw - 32px));
+    max-width: none;
+    height: auto;
+    max-height: 80vh;
+    border: none;
+    border-radius: var(--radius-xl);
+    background: var(--dialog-bg);
+    color: var(--text-primary);
+    box-shadow: var(--dialog-shadow);
+}
+
+:host #advanced-search-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+:host #advanced-search-dialog::backdrop {
+    background: var(--backdrop-bg, rgba(0, 0, 0, 0.4));
+}
+
+:host #advanced-search-dialog .dialog-box-header {
+    flex: none;
+    min-height: 60px;
+    max-height: none;
+    padding: 0 12px 0 20px;
+    border-bottom: none;
+    background: none;
+    backdrop-filter: none;
+}
+
+:host #advanced-search-dialog .dialog-box-title {
+    font-size: calc(var(--font-size-base, 15px) * 1.333333);
+    font-weight: 800;
+}
+
+:host #advanced-search-dialog .dialog-box-header button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    font-size: 0;
+    color: var(--text-primary);
+}
+
+:host #advanced-search-dialog .dialog-box-header button:hover {
+    background: var(--hover-bg);
+}
+
+:host #advanced-search-dialog .dialog-box-header button::before {
+    content: '';
+    width: 20px;
+    height: 20px;
+    background-color: currentColor;
+    mask: var(--xds-close-md) center / contain no-repeat;
+}
+
+:host #advanced-search-dialog .dialog-box-content {
+    height: auto;
+    min-height: 0;
+    padding: 0 20px 20px;
+}
+
+/* The app's search pill (.nook-search): a leading magnifier, drawn on the
+   input's wrapper since an input can't hold one, that turns accent on focus. */
+:host #advanced-search-dialog .advanced-search-options {
+    position: relative;
+}
+
+:host #advanced-search-dialog .advanced-search-options::before {
+    content: '';
+    position: absolute;
+    top: 13px;
+    left: 16px;
+    width: 18px;
+    height: 18px;
+    background-color: var(--text-secondary);
+    mask: var(--xds-search) center / contain no-repeat;
+    pointer-events: none;
+}
+
+:host #advanced-search-dialog .advanced-search-options:has(#input-advanced-search-dialog:focus)::before {
+    background-color: var(--accent-color);
+}
+
+:host #advanced-search-dialog #input-advanced-search-dialog {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 16px 0 44px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-full);
+    background: var(--field-bg);
+    color: var(--text-primary);
+    font: inherit;
+    font-family: var(--font-ui);
+    font-size: 15px;
+}
+
+:host #advanced-search-dialog #input-advanced-search-dialog::placeholder {
+    color: var(--text-secondary);
+}
+
+/* One solid 2px border, as wide as .nook-search's border and ring together;
+   the padding gives back the extra pixel so the text doesn't move. */
+:host #advanced-search-dialog #input-advanced-search-dialog:focus {
+    padding: 0 15px 0 43px;
+    border: 2px solid var(--accent-color);
+    background: var(--bg-primary);
+    box-shadow: none;
+    outline: none;
+    transition: none;
+}
+
+:host #advanced-search-dialog .search-options-row {
+    gap: 12px 20px;
+    margin: 16px 0 12px;
+}
+
+/* The app's switch (.nook-switch): a text-secondary track, accent when on. */
+:host #advanced-search-dialog input[type='checkbox'] {
+    width: 40px;
+    height: 20px;
+    font-size: inherit;
+    border: none;
+    background: var(--text-secondary);
+}
+
+:host #advanced-search-dialog input[type='checkbox']::after {
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: var(--bg-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+:host #advanced-search-dialog input[type='checkbox']:checked {
+    background: var(--accent-color);
+}
+
+:host #advanced-search-dialog input[type='checkbox']:checked::after {
+    transform: translateX(20px);
+    background: var(--accent-text);
+}
+
+:host #advanced-search-dialog .search-match-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0 -12px;
+    padding: 10px 12px;
+    border-bottom: none;
+    border-radius: var(--radius-md);
+}
+
+:host #advanced-search-dialog .search-match-row:hover,
+:host #advanced-search-dialog .search-match-row:focus-visible {
+    background: var(--hover-bg);
+    outline: none;
+}
+
+/* The overview's header: the title with the description's first sentence
+   under it as a lead line, the logo (slotted from the page) beside them, and
+   the rest of the description at full width below. The description's box
+   steps aside so its paragraphs sit on this grid. The title and lead meet in
+   the middle of the logo's height. */
+:host #overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0;
+}
+
+:host #overview > *,
+:host #overview #api-description > * {
+    grid-column: 1 / -1;
+}
+
+:host #overview #api-description {
+    display: contents;
+}
+
+:host #overview #api-title {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    margin-bottom: 6px;
+}
+
+:host #overview #api-description > p:first-child {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: calc(var(--font-size-base, 15px) * 1.133333);
+}
+
+:host #overview #api-description > p:nth-child(2) {
+    margin-top: 24px;
+}
+
+/* Too narrow for two columns: the logo heads the overview instead. */
+@media (max-width: 640px) {
+    :host #overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    :host #overview #api-title {
+        grid-row: 2;
+        margin-top: 16px;
+    }
+
+    :host #overview #api-description > p:first-child {
+        grid-row: 3;
+    }
+}

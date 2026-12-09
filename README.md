@@ -16,6 +16,7 @@ TweetNook is a self-hosted archive for your Twitter/X bookmarks, likes, and twee
 - Organize posts with your own tags and descriptions, or use optional automated tagging to find images and videos by what they show.
 - Browse from your phone or desktop behind an optional password, customize themes, fonts, and layouts.
 - Don't need the web app? Use TweetNook entirely from the command line.
+- Build on your archive with a documented HTTP API, the same one the web app uses, with a reference page on your server.
 
 ## One-Step Install
 
@@ -143,6 +144,7 @@ Start with the [user guides](docs/README.md), or jump to what you need:
 - [Download media and complete saved posts](docs/syncing.md#post-details)
 - [Back up, update, or move TweetNook](docs/maintenance.md)
 - [Use the command line](docs/cli-reference.md)
+- [Use the API from scripts and apps](docs/api.md)
 
 For contributions, see the [developer docs](docs/development/README.md). Release history is in [CHANGELOG.md](CHANGELOG.md), and the project uses the [Apache 2.0 license](LICENSE).
 

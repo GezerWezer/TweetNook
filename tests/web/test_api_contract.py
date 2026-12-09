@@ -1,0 +1,411 @@
+"""The public API's contract: the committed OpenAPI document, and responses that match it."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+from tests.conftest import make_tweet_result
+from tweetnook.config import AppConfig, ensure_paths, resolve_paths
+from tweetnook.core.timeline_parsing import TimelineTweet
+from tweetnook.jobs.activity_history import mark_run_process_result, new_run_id, reserve_run
+from tweetnook.storage.backend import ArchiveStore
+from tweetnook.web import card_cache, server
+from tweetnook.web.deps import get_store, server_state
+from tweetnook.web.notices import NoticeStore
+from tweetnook.web.schemas import archive as archive_models
+from tweetnook.web.schemas import posts as post_models
+from tweetnook.web.schemas.common import ApiModel, ErrorResponse
+from tweetnook.web.stats_cache import web_stats_cache
+
+ROOT = Path(__file__).resolve().parents[2]
+SNAPSHOT = ROOT / "docs" / "openapi-v1.json"
+API_INDEX = ROOT / "docs" / "development" / "search-and-web-api.md"
+_DOCS_ONLY = {"description", "title", "summary", "examples", "default"}
+
+
+def _shape(schema: Any) -> Any:
+    """A schema without the wording, which can change without affecting clients."""
+    if isinstance(schema, dict):
+        return {key: _shape(value) for key, value in schema.items() if key not in _DOCS_ONLY}
+    if isinstance(schema, list):
+        return [_shape(item) for item in schema]
+    return schema
+
+
+def _request_schemas(document: dict[str, Any]) -> set[str]:
+    names = set()
+    for operations in document["paths"].values():
+        for operation in operations.values():
+            for media in operation.get("requestBody", {}).get("content", {}).values():
+                if ref := media.get("schema", {}).get("$ref"):
+                    names.add(ref.rsplit("/", 1)[-1])
+    return names
+
+
+def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """What in ``new`` would break a client written against ``old``."""
+    problems = []
+    for path, operations in old["paths"].items():
+        for method, operation in operations.items():
+            where = f"{method.upper()} {path}"
+            current = new["paths"].get(path, {}).get(method)
+            if current is None:
+                problems.append(f"{where} was removed")
+                continue
+            before = {(p["in"], p["name"]): p for p in operation.get("parameters", [])}
+            after = {(p["in"], p["name"]): p for p in current.get("parameters", [])}
+            for key in before.keys() - after.keys():
+                problems.append(f"{where}: parameter {key[1]} was removed")
+            for key, parameter in after.items():
+                if key not in before and parameter.get("required"):
+                    problems.append(f"{where}: new required parameter {key[1]}")
+                elif key in before and _shape(parameter) != _shape(before[key]):
+                    problems.append(f"{where}: parameter {key[1]} changed")
+            for status, response in operation["responses"].items():
+                if status.startswith("2") and _shape(response) != _shape(
+                    current["responses"].get(status)
+                ):
+                    problems.append(f"{where}: its {status} response changed")
+    requests = _request_schemas(new)
+    new_schemas = new["components"]["schemas"]
+    for name, schema in old["components"]["schemas"].items():
+        current = new_schemas.get(name)
+        if current is None:
+            problems.append(f"schema {name} was removed")
+            continue
+        for field, definition in schema.get("properties", {}).items():
+            if field not in current.get("properties", {}):
+                problems.append(f"{name}.{field} was removed")
+            elif _shape(definition) != _shape(current["properties"][field]):
+                problems.append(f"{name}.{field} changed type")
+        if name in requests:
+            for field in set(current.get("required", [])) - set(schema.get("required", [])):
+                problems.append(f"{name}.{field} is newly required in a request")
+    return problems
+
+
+def test_openapi_document_matches_the_committed_contract() -> None:
+    committed = json.loads(SNAPSHOT.read_text())
+    current = server.app.openapi()
+    if current == committed:
+        return
+    broken = breaking_changes(committed, current)
+    assert not broken, "These changes break existing /api/v1 clients:\n" + "\n".join(broken)
+    pytest.fail(
+        "/api/v1 changed without breaking clients; record it with "
+        "`uv run python scripts/export_openapi.py` and commit docs/openapi-v1.json."
+    )
+
+
+def test_contract_check_tells_additions_from_breaking_changes() -> None:
+    old = json.loads(SNAPSHOT.read_text())
+
+    added = copy.deepcopy(old)
+    added["paths"]["/api/v1/new"] = {"get": {"responses": {}}}
+    added["components"]["schemas"]["Post"]["properties"]["extra"] = {"type": "string"}
+    added["paths"]["/api/v1/tags"]["get"]["parameters"].append(
+        {"in": "query", "name": "extra", "required": False, "schema": {"type": "string"}}
+    )
+    added["components"]["schemas"]["Post"]["properties"]["text"]["description"] = "Reworded."
+    assert breaking_changes(old, added) == []
+
+    broken = copy.deepcopy(old)
+    del broken["paths"]["/api/v1/tweets/count"]
+    del broken["components"]["schemas"]["Post"]["properties"]["text"]
+    broken["components"]["schemas"]["Metrics"]["properties"]["likes"] = {"type": "string"}
+    broken["paths"]["/api/v1/tags"]["get"]["parameters"].append(
+        {"in": "query", "name": "extra", "required": True, "schema": {"type": "string"}}
+    )
+    broken["components"]["schemas"]["TagMergeRequest"]["required"].append("extra")
+    assert sorted(breaking_changes(old, broken)) == sorted(
+        [
+            "GET /api/v1/tweets/count was removed",
+            "Post.text was removed",
+            "Metrics.likes changed type",
+            "GET /api/v1/tags: new required parameter extra",
+            "TagMergeRequest.extra is newly required in a request",
+        ]
+    )
+
+
+def test_the_document_lists_the_public_api_and_nothing_else() -> None:
+    documented = {
+        (method.upper(), path)
+        for path, operations in server.app.openapi()["paths"].items()
+        for method in operations
+    }
+    public = {
+        (method, re.sub(r":path}", "}", route.path))
+        for route in server.app.routes
+        if isinstance(route, APIRoute)
+        and (route.path.startswith("/api/v1/") or route.path.startswith("/media/"))
+        and route.path != "/api/v1/openapi.json"
+        for method in route.methods
+    }
+    assert documented == public
+    operation_ids = [
+        operation["operationId"]
+        for operations in server.app.openapi()["paths"].values()
+        for operation in operations.values()
+    ]
+    assert len(operation_ids) == len(set(operation_ids))
+
+
+def test_developer_api_index_lists_every_route() -> None:
+    row = re.compile(r"^\| ([A-Z]+) \| `([^`]+)` \| `([a-z_]+\.py)` \|$", re.M)
+    rows = row.findall(API_INDEX.read_text())
+    registered = {
+        (method, route.path, route.endpoint.__module__.rsplit(".", 1)[-1] + ".py")
+        for route in server.app.routes
+        if isinstance(route, APIRoute) and route.endpoint.__module__ != server.__name__
+        for method in route.methods
+    }
+    assert sorted(rows) == sorted(registered)
+
+
+def test_fastapis_own_unauthenticated_pages_are_gone() -> None:
+    client = TestClient(server.app)
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(path).status_code == 404
+
+
+# --- Responses conform to the documented models ----------------------------------------
+
+
+def _undocumented(value: Any, where: str):
+    if isinstance(value, ApiModel):
+        if not value.open and value.model_extra:
+            yield f"{where}: {sorted(value.model_extra)}"
+        for name in type(value).model_fields:
+            yield from _undocumented(getattr(value, name), f"{where}.{name}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _undocumented(item, f"{where}[{index}]")
+
+
+def conforms(model: type[BaseModel], payload: Any) -> Any:
+    instance = model.model_validate(payload)
+    undocumented = list(_undocumented(instance, model.__name__))
+    assert not undocumented, "Fields the models don't list:\n" + "\n".join(undocumented)
+    return instance
+
+
+def test_every_recorded_post_model_matches_the_documented_post() -> None:
+    fixture = json.loads((ROOT / "tests" / "fixtures" / "web_raw_tweets.json").read_text())
+    assert fixture["model"]
+    for model in fixture["model"]:
+        conforms(post_models.Post, model)
+
+
+def _save(store: ArchiveStore, collection: str, raw: dict[str, Any]) -> None:
+    tweet_id = str(raw["rest_id"])
+    tweet = TimelineTweet(
+        tweet_id=tweet_id,
+        text=raw["legacy"]["full_text"],
+        author_id="100",
+        author_username="user100",
+        author_display_name="User 100",
+        created_at="Sat Mar 14 00:00:00 +0000 2026",
+        sort_index=tweet_id,
+        raw_json=raw,
+    )
+    store.persist_page(
+        operation="Likes" if collection == "like" else "Bookmarks",
+        collection_type=collection,
+        cursor_in=None,
+        cursor_out=None,
+        http_status=200,
+        raw_json={},
+        tweets=[tweet],
+        last_head_tweet_id=tweet_id,
+        backfill_cursor=None,
+        backfill_incomplete=False,
+    )
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    for key, folder in [
+        ("XDG_DATA_HOME", "data"),
+        ("XDG_CONFIG_HOME", "config"),
+        ("XDG_CACHE_HOME", "cache"),
+    ]:
+        monkeypatch.setenv(key, str(tmp_path / folder))
+    paths = ensure_paths(resolve_paths())
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    photo = {
+        "id_str": "501",
+        "media_key": "3_501",
+        "type": "photo",
+        "media_url_https": "https://pbs.twimg.com/media/a.jpg",
+        "original_info": {"width": 1200, "height": 800},
+    }
+    _save(
+        store,
+        "like",
+        make_tweet_result(
+            "10",
+            "quoting with a photo https://t.co/a",
+            media=[photo],
+            urls=[
+                {
+                    "url": "https://t.co/a",
+                    "expanded_url": "https://example.org/a",
+                    "display_url": "example.org/a",
+                }
+            ],
+            quoted_tweet=make_tweet_result("11", "the quoted post", user_id="200"),
+        ),
+    )
+    for tweet_id, user_id, parent_id in (("12", "300", "10"), ("14", "100", "12")):
+        text = f"@user{300 if user_id == '100' else 100} a reply"
+        reply = make_tweet_result(
+            tweet_id, text, user_id=user_id, conversation_id="10", in_reply_to_status_id=parent_id
+        )
+        _save(store, "like", reply)
+        # A like's capture doesn't carry the conversation; a post's own page records it.
+        store._merge_records(
+            [
+                store._record(
+                    row_key=f"tweet_relation:{tweet_id}:reply_to:{parent_id}",
+                    record_type="tweet_relation",
+                    tweet_id=tweet_id,
+                    relation_type="reply_to",
+                    target_tweet_id=parent_id,
+                )
+            ]
+        )
+    _save(store, "bookmark", make_tweet_result("13", "short", note_text="long " * 100))
+    store.update_media_tags("10", ["Photos", "Quotes"], description="A quote with a photo")
+
+    run_id = new_run_id()
+    run_dir = reserve_run(
+        paths.data_dir, run_id=run_id, title="tweetnook sync", command=["sync"], origin="cli"
+    )
+    (run_dir / "final.json").write_text(
+        json.dumps({"run_id": run_id, "running": False, "success": True, "steps": []})
+    )
+    mark_run_process_result(paths.data_dir, run_id, exit_code=0, stopped=False)
+    notices = NoticeStore(paths.notices_file)
+    notices.add("job-x", "Sync failed", "It did not finish.", run_id=run_id)
+
+    previous = dict(server_state)
+    server_state.clear()
+    server_state.update(paths=paths, config=AppConfig(), notices=notices)
+    server.app.dependency_overrides[get_store] = lambda: store
+    try:
+        yield TestClient(server.app), run_id
+    finally:
+        server.app.dependency_overrides.pop(get_store, None)
+        card_cache._WRITER.submit(lambda: None).result()
+        web_stats_cache.clear()
+        web_stats_cache.wait_for_refreshes()
+        server_state.clear()
+        server_state.update(previous)
+        store.close()
+
+
+def _json(client: TestClient, method: str, path: str, status: int = 200, **kwargs) -> Any:
+    response = client.request(method, path, **kwargs)
+    assert response.status_code == status, (path, response.text)
+    assert response.headers["content-type"] == "application/json"
+    return response.json()
+
+
+def test_post_responses_match_their_models(api) -> None:
+    client, _run_id = api
+    page = conforms(post_models.TweetPage, _json(client, "GET", "/api/v1/tweets?limit=100"))
+    assert {post.tweet_id for post in page.tweets} == {"10", "12", "13", "14"}
+    quoting = next(post for post in page.tweets if post.tweet_id == "10")
+    assert quoting.quoted_tweet.tweet_id == "11"
+    assert quoting.media[0].download is not None
+    assert quoting.media_tags.tags == ["Photos", "Quotes"]
+    assert quoting.links[0].href == "https://example.org/a"
+    search = conforms(post_models.TweetPage, _json(client, "GET", "/api/v1/tweets?q=quoting"))
+    assert search.total is None and search.tweets[0].match_score is not None
+    assert conforms(post_models.TweetCount, _json(client, "GET", "/api/v1/tweets/count")).total == 4
+
+    for tweet_id in ("10", "11"):
+        assert conforms(post_models.Post, _json(client, "GET", f"/api/v1/tweets/{tweet_id}"))
+    thread = conforms(post_models.Thread, _json(client, "GET", "/api/v1/tweets/10/thread"))
+    assert [child.tweet_id for child in thread.children] == ["12"]
+    assert [reply.tweet_id for reply in thread.children[0].op_replies] == ["14"]
+    assert thread.main.local_quote_count == 0
+    quotes = conforms(post_models.QuotePage, _json(client, "GET", "/api/v1/tweets/11/quotes"))
+    assert [post.tweet_id for post in quotes.tweets] == ["10"]
+    conforms(post_models.RawTweet, _json(client, "GET", "/api/v1/tweets/10/raw"))
+    conforms(post_models.TweetHistory, _json(client, "GET", "/api/v1/tweets/10/history"))
+    conforms(post_models.NoteHistory, _json(client, "GET", "/api/v1/tweets/10/notes"))
+    conforms(post_models.HiddenState, _json(client, "PUT", "/api/v1/tweets/13/hidden"))
+    conforms(post_models.HiddenState, _json(client, "DELETE", "/api/v1/tweets/13/hidden"))
+    saved = _json(client, "PUT", "/api/v1/tweets/12/tags", json={"tags": ["Replies"]})
+    assert conforms(post_models.SavedTags, saved).media_tags.tags == ["Replies"]
+    conforms(post_models.Success, _json(client, "DELETE", "/api/v1/tweets/12/tags"))
+
+    missing = _json(client, "GET", "/api/v1/tweets/99/thread", status=404)
+    conforms(ErrorResponse, missing)
+    invalid = _json(client, "GET", "/api/v1/tweets?q=%22%22", status=400)
+    conforms(ErrorResponse, invalid)
+
+
+def test_archive_responses_match_their_models(api) -> None:
+    client, run_id = api
+    tags = conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?limit=0"))
+    assert {tag.tag for tag in tags.tags} == {"Photos", "Quotes"}
+    conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?q=pho"))
+    conforms(
+        post_models.Success,
+        _json(
+            client,
+            "POST",
+            "/api/v1/tags/merge",
+            json={"primary_tag": "Photos", "merge_tags": ["Quotes"]},
+        ),
+    )
+    conforms(post_models.Success, _json(client, "DELETE", "/api/v1/tags/Photos"))
+    authors = conforms(archive_models.AuthorList, _json(client, "GET", "/api/v1/authors?q=user"))
+    assert authors.authors
+    conforms(
+        archive_models.AuthorProfile,
+        _json(client, "GET", "/api/v1/authors/profile?username=user100"),
+    )
+    conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
+
+    jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
+    assert next(job for job in jobs.jobs if job.key == "sync").last.run_id == run_id
+    activity = conforms(archive_models.ActivityStatus, _json(client, "GET", "/api/v1/activity"))
+    assert activity.active is False
+    runs = conforms(archive_models.RunList, _json(client, "GET", "/api/v1/runs"))
+    assert [run.run_id for run in runs.runs] == [run_id]
+    detail = conforms(archive_models.RunDetail, _json(client, "GET", f"/api/v1/runs/{run_id}"))
+    assert detail.snapshot is not None
+    log = client.get(f"/api/v1/runs/{run_id}/log?offset=0")
+    assert log.status_code == 200 and log.headers["x-log-offset"].isdigit()
+    conforms(ErrorResponse, _json(client, "GET", "/api/v1/runs/missing", status=404))
+
+
+def test_the_reference_page_and_document_need_the_password(api) -> None:
+    client, _run_id = api
+    page = client.get("/api/docs")
+    assert page.status_code == 200
+    assert '<rapi-doc\n        spec-url="/api/v1/openapi.json"' in page.text
+    assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert "/static/vendor/rapidoc/rapidoc-min.js" in assets
+    for asset in assets:
+        assert client.get(asset).status_code == 200, asset
+    assert client.get("/api/v1/openapi.json").json() == server.app.openapi()
+
+    server_state["password_hash"] = "unused"  # Any configured password asks for a login.
+    for path in ("/api/docs", "/api/v1/openapi.json"):
+        refused = client.get(path)
+        assert refused.status_code == 401
+        assert refused.headers["www-authenticate"] == "Basic"

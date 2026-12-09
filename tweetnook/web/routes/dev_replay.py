@@ -13,7 +13,7 @@ from tweetnook.core.dev_replay import REPLAY_PATH_PREFIX
 from tweetnook.web.deps import security, server_state, verify_credentials
 from tweetnook.web.replay_source import replay_archive, replay_request
 
-router = APIRouter(prefix=REPLAY_PATH_PREFIX, tags=["dev-replay"])
+router = APIRouter(prefix=REPLAY_PATH_PREFIX, include_in_schema=False)
 
 
 def _replay_source_enabled() -> bool:
