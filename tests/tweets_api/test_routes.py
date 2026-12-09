@@ -281,6 +281,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
     "url",
     [
         "/api/v1/tweets",
+        "/api/v1/tweets/1",
         "/api/v1/tweets/1/thread",
         "/api/v1/tweets/1/quotes",
         "/api/v1/authors",

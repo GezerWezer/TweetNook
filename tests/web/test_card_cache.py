@@ -296,3 +296,32 @@ def test_stored_cards_carry_each_search_hit_score(store, client) -> None:
     # The same stored cards serve a browse page, which has no scores.
     assert all("match_score" not in tweet for tweet in browsed["tweets"])
     assert built["highlight_terms"] == ["apple"]
+
+
+def test_one_post_is_its_feed_card_and_reuses_the_stored_one(store, client, builds) -> None:
+    _like(store, "1", make_tweet_result("1", "quoting", quoted_tweet=make_tweet_result("2", "x")))
+
+    response = client.get("/api/v1/tweets/1")
+    card_cache._WRITER.submit(lambda: None).result()
+
+    assert response.status_code == 200
+    post = response.json()
+    assert (post["tweet_id"], post["text"], post["type"]) == ("1", "quoting", "post")
+    assert post["collection"]["type"] == "like"
+    assert post["quoted_tweet"]["text"] == "x"
+    builds.clear()
+    assert client.get("/api/v1/tweets/1").json() == post
+    assert builds == []
+    # A filter-free feed page serves the same stored card.
+    assert _page(client)["tweets"] == [post]
+    assert builds == []
+
+
+def test_one_post_outside_every_collection_comes_from_its_object(store, client) -> None:
+    _like(store, "1", make_tweet_result("1", "quoting", quoted_tweet=make_tweet_result("2", "x")))
+
+    post = client.get("/api/v1/tweets/2").json()
+
+    assert (post["tweet_id"], post["text"], post["type"]) == ("2", "x", "post")
+    assert post["collection"] is None
+    assert client.get("/api/v1/tweets/3").status_code == 404

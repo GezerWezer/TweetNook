@@ -193,6 +193,27 @@ def api_tweets_count(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/tweets/{tweet_id}")
+def api_tweet(
+    tweet_id: str,
+    store=Depends(require_store),  # noqa: B008
+    _auth: bool = Depends(verify_credentials),
+):
+    """One post as the feed shows it: a saved post's stored card, else its stored object."""
+    for _tweet_id, card in feed_cards(store, [tweet_id], None):
+        return Response(card, media_type="application/json")
+    # Posts outside every collection (quoted, replied to, in a conversation) have no stored
+    # card; they are built on request, as quote pages build them.
+    rows = store.fetch_tweets_by_ids(
+        [tweet_id], include_objects=True, include_urls=False, parse_raw_json=False
+    )
+    if not rows:
+        raise HTTPException(status_code=404, detail="Tweet not found")
+    rows[0]["type"] = "post"
+    annotate_web_tweets(store, rows)
+    return _json(post_model(rows[0], list_card=True))
+
+
 @router.get("/tweets/{tweet_id}/thread")
 def api_tweet_thread(
     tweet_id: str,

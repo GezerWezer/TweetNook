@@ -30,6 +30,8 @@ Cursors bind query context, ordering mode and position. Like-order cursors also 
 
 `GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `page`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It returns `tweets`, optional total/pages, current page, `has_more`, `next_cursor`, `truncated`, and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately.
 
+`GET /api/v1/tweets/{tweet_id}` returns one post as the feed shows it: a saved post's stored card (all collections), or for a post outside every collection a card built from its stored object; an Article in it is the list excerpt. The conversation route below carries the full post.
+
 Detail routes collect saved parents, focal content, author-thread rows and other replies through indexed relationships. Quote pages, raw capture views, availability/history and Community Notes have separate resources. Use the shared availability/card/Article formatters so a quote and a focal tweet follow the same contract.
 
 List, detail and quote payloads carry posts in the post model below; X's own JSON is available through its own route. Direct browser document paths serve the app shell, including `/post/ID` and quote views, so refresh/back/forward remains usable.
@@ -82,6 +84,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | --- | --- | --- |
 | GET | `/api/v1/tweets` | `tweets.py` |
 | GET | `/api/v1/tweets/count` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/thread` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/raw` | `tweets.py` |
