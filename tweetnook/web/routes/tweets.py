@@ -10,6 +10,7 @@ from fastapi.responses import Response
 
 from tweetnook.core import fastjson
 from tweetnook.core.collection_names import normalize_collection_name
+from tweetnook.core.media_metadata import aspect_ratio_for_media
 from tweetnook.storage.common import position_order
 from tweetnook.storage.search_query import (
     SearchCursorExpiredError,
@@ -226,26 +227,21 @@ def api_tweet_thread(
         except (TypeError, json.JSONDecodeError):
             continue
 
-    raw_by_tweet_id = {}
-    for obj in objs:
-        tid = obj.get("tweet_id")
-        raw_json = None
-        if obj.get("raw_json"):
-            try:
-                parsed_raw = fastjson.loads(obj["raw_json"])
-                if isinstance(parsed_raw, dict):
-                    raw_json = parsed_raw
-            except (TypeError, json.JSONDecodeError):
-                pass
-        if tid:
-            raw_by_tweet_id[tid] = raw_json
-
     media_by_tweet_id = {}
     for row in sorted(media, key=position_order):
         if row.get("tweet_id"):
             media_by_tweet_id.setdefault(row["tweet_id"], []).append(row)
 
-    def thread_tweet(tid: str, row: dict, raw_json: dict | None) -> dict:
+    # Payloads stay text until annotation, which parses only the copy each post shows.
+    # Video and GIF geometry is read from that parse afterwards.
+    playable: list[tuple[str, dict, dict]] = []
+
+    def thread_tweet(tid: str, row: dict) -> dict:
+        tweet_media = []
+        for item in media_by_tweet_id.get(tid, []):
+            tweet_media.append(media_payload(item))
+            if item.get("media_type") in {"video", "animated_gif"}:
+                playable.append((tid, tweet_media[-1], item))
         return {
             "tweet_id": tid,
             "text": row.get("text") or "",
@@ -257,8 +253,8 @@ def api_tweet_thread(
             },
             "created_at": row.get("created_at"),
             "synced_at": row.get("synced_at"),
-            "media": [media_payload(item, raw_json) for item in media_by_tweet_id.get(tid, [])],
-            "raw_json": raw_json,
+            "media": tweet_media,
+            "raw_json": row.get("raw_json") or None,
             "qt_media": [],
             "qt_media_tags": None,
             "media_tags": tags_dict.get(tid),
@@ -267,19 +263,11 @@ def api_tweet_thread(
     formatted = {}
     for obj in objs:
         tid = obj["tweet_id"]
-        formatted[tid] = thread_tweet(tid, obj, raw_by_tweet_id.get(tid))
+        formatted[tid] = thread_tweet(tid, obj)
     for tid, membership in membership_by_id.items():
         if tid in formatted:
             continue
-        raw_json = None
-        if membership.get("raw_json"):
-            try:
-                parsed_raw = fastjson.loads(membership["raw_json"])
-                if isinstance(parsed_raw, dict):
-                    raw_json = parsed_raw
-            except (TypeError, json.JSONDecodeError):
-                pass
-        formatted[tid] = thread_tweet(tid, membership, raw_json)
+        formatted[tid] = thread_tweet(tid, membership)
 
     known_relation_ids = set(ancestor_ids) | {
         value
@@ -295,6 +283,12 @@ def api_tweet_thread(
         raise HTTPException(status_code=404, detail="Tweet not found")
 
     annotate_web_tweets(store, list(formatted.values()))
+    for tid, payload, item in playable:
+        aspect_ratio = aspect_ratio_for_media(
+            formatted[tid].get("raw_json"), item.get("position"), item.get("media_type")
+        )
+        if aspect_ratio is not None:
+            payload["aspect_ratio"] = aspect_ratio
 
     main_tweet = formatted[tweet_id]
 
@@ -388,7 +382,7 @@ def api_tweet_quotes(
     fetched = {
         tweet["tweet_id"]: tweet
         for tweet in store.fetch_tweets_by_ids(
-            paginated_ids, include_objects=True, include_urls=False
+            paginated_ids, include_objects=True, include_urls=False, parse_raw_json=False
         )
     }
     paginated_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in paginated_ids]
@@ -408,7 +402,7 @@ def api_tweet_raw(
     A collection tweet returns the same canonical document the list shows; other
     archived tweets return their stored object.
     """
-    tweets = store.fetch_tweets_by_ids([tweet_id])
+    tweets = store.fetch_tweets_by_ids([tweet_id], parse_raw_json=False)
     if tweets:
         annotate_web_tweets(store, tweets)
         raw_json = tweets[0].get("raw_json")

@@ -671,3 +671,109 @@ def test_proposed_note_is_not_a_note_version(tmp_path, checked_note):
         assert "note_history" not in tweet
     finally:
         store.close()
+
+
+def _counted_parses(monkeypatch) -> list:
+    """Every payload any read parses, in order, through the one JSON parser they share."""
+    from tweetnook.core import fastjson
+
+    parsed: list = []
+    real_loads = fastjson.loads
+
+    def counting_loads(value):
+        parsed.append(value)
+        return real_loads(value)
+
+    monkeypatch.setattr(fastjson, "loads", counting_loads)
+    return parsed
+
+
+def test_a_post_shown_from_its_object_never_parses_its_membership_copy(
+    tmp_path, monkeypatch
+) -> None:
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    # Not JSON: reading the copy saved with the like at all would fail the page.
+    member_json = "{saved with the like"
+    object_raw = {"rest_id": "1", "legacy": {"full_text": "enriched"}}
+    object_json = json.dumps(object_raw)
+    store._merge_records(
+        [
+            store._record(
+                row_key="tweet:like::1",
+                record_type="tweet",
+                tweet_id="1",
+                collection_type="like",
+                text="captured",
+                created_at_ts=1,
+                raw_json=member_json,
+            ),
+            store._record(
+                row_key="tweet_object:1",
+                record_type="tweet_object",
+                tweet_id="1",
+                text="enriched",
+                raw_json=object_json,
+                enrichment_state="done",
+            ),
+        ]
+    )
+    app = FastAPI()
+    app.include_router(tweets_router)
+    app.dependency_overrides[get_store] = lambda: store
+    parsed = _counted_parses(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            listed = client.get("/api/tweets?collection=all&sort=newest").json()["tweets"]
+            assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
+            parsed.clear()
+            raw = client.get("/api/tweets/1/raw").json()
+            assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
+    finally:
+        store.close()
+
+    assert listed[0]["text"] == "enriched"
+    assert raw == {"tweet_id": "1", "raw_json": object_raw}
+
+
+def test_a_conversation_parses_each_post_once_and_keeps_video_geometry(
+    tmp_path, monkeypatch
+) -> None:
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    video = {"type": "video", "video_info": {"aspect_ratio": [3, 4]}}
+    object_json = json.dumps(
+        {"rest_id": "1", "legacy": {"full_text": "clip", "extended_entities": {"media": [video]}}}
+    )
+    store._merge_records(
+        [
+            store._record(
+                row_key="tweet_object:1",
+                record_type="tweet_object",
+                tweet_id="1",
+                text="clip",
+                raw_json=object_json,
+                enrichment_state="done",
+            ),
+            store._record(
+                row_key="media:1:m1",
+                record_type="media",
+                tweet_id="1",
+                media_key="m1",
+                media_type="video",
+                width=1600,
+                height=900,
+                position=0,
+            ),
+        ]
+    )
+    app = FastAPI()
+    app.include_router(tweets_router)
+    app.dependency_overrides[get_store] = lambda: store
+    parsed = _counted_parses(monkeypatch)
+    try:
+        with TestClient(app) as client:
+            main = client.get("/api/tweets/1").json()["main"]
+    finally:
+        store.close()
+
+    assert parsed.count(object_json) == 1
+    assert main["media"][0]["aspect_ratio"] == [3, 4]

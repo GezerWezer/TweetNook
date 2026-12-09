@@ -39,6 +39,19 @@ def _json_dict(value: Any) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _payload(row: dict[str, Any]) -> dict[str, Any] | None:
+    """A row's X payload, parsed from its stored text the first time it's read.
+
+    Fetches leave payloads as text, so a post shown from its enriched object never
+    parses the copy saved with its membership, and an object row read for both its
+    availability and its content is parsed once.
+    """
+    raw = row.get("raw_json")
+    if isinstance(raw, str):
+        raw = row["raw_json"] = _json_dict(raw)
+    return raw if isinstance(raw, dict) else None
+
+
 def _direct_tombstone(raw: dict[str, Any] | None) -> dict[str, Any] | None:
     if not raw:
         return None
@@ -49,7 +62,7 @@ def _direct_tombstone(raw: dict[str, Any] | None) -> dict[str, Any] | None:
 
 
 def _fallback_unavailable_reason(tweet: dict[str, Any]) -> str | None:
-    raw = _json_dict(tweet.get("raw_json"))
+    raw = _payload(tweet)
     tombstone = _direct_tombstone(raw)
     if tombstone is not None:
         typename = str(tombstone.get("__typename") or tombstone.get("__typename__") or "")
@@ -72,7 +85,7 @@ def _fallback_unavailable_reason(tweet: dict[str, Any]) -> str | None:
 
 def _has_archived_copy(tweet: dict[str, Any]) -> bool:
     """Recognize saved content independently of the post's current availability."""
-    raw = _json_dict(tweet.get("raw_json")) or {}
+    raw = _payload(tweet) or {}
     if _direct_tombstone(raw) is not None:
         raw = {}
     legacy = raw.get("legacy")
@@ -233,7 +246,7 @@ def _object_content(row: dict[str, Any]) -> dict[str, Any]:
         },
         "created_at": row.get("created_at"),
         "synced_at": row.get("synced_at"),
-        "raw_json": _json_dict(row.get("raw_json")),
+        "raw_json": _payload(row),
     }
 
 
@@ -256,7 +269,7 @@ def _use_canonical_object_content(
         return True
     if object_row.get("enrichment_state") == "terminal_unavailable":
         return _has_archived_copy(object_row) or not _has_archived_copy(tweet)
-    return not bool(tweet.get("text") or tweet.get("raw_json"))
+    return not bool(tweet.get("text") or _payload(tweet))
 
 
 def _overlay_object_content(tweet: dict[str, Any], object_row: dict[str, Any]) -> None:
@@ -281,6 +294,7 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
         tweet["hidden"] = tweet_id in hidden_ids
         object_row = objects_by_id.get(tweet_id)
         if not _use_canonical_object_content(object_row, tweet):
+            _payload(tweet)  # Shown from its own copy: everything after reads it parsed.
             continue
         _overlay_object_content(tweet, object_row)
         tweet["_relation_only"] = False
@@ -298,7 +312,7 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
             tweet["raw_json"] = None
             tweet.pop("article", None)
         elif not tweet.get("media"):
-            tweet["media"] = raw_media_payloads(_json_dict(tweet.get("raw_json")))
+            tweet["media"] = raw_media_payloads(_payload(tweet))
 
     _attach_targets(store, tweets, ("quote_of", "retweet_of"))
     # Like X, show one more level: a quote's own quote. A retweet displays its
@@ -347,7 +361,7 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
     for tweet_id, observation in store.note_observations(ids).items():
         pivot = community_note_pivot(observation.note) if observation.note else None
         for tweet in by_id.get(tweet_id, []):
-            raw = _json_dict(tweet.get("raw_json"))
+            raw = _payload(tweet)
             captured = (raw or {}).get("birdwatch_pivot")
             proposed = is_proposed_note(captured)
             # A proposed note was never shown on X, so it is not a version of the note.
@@ -431,7 +445,7 @@ def _attach_targets(
     attached_ids: list[str] = []
     for tweet in sources:
         source_id = str(tweet.get("tweet_id") or "")
-        raw = _json_dict(tweet.get("raw_json"))
+        raw = _payload(tweet)
         for relation_type in relation_types:
             embedded = embedded_result(raw, relation_type)
             legacy = (raw or {}).get("legacy") or {}
@@ -494,7 +508,7 @@ def _attach_targets(
                 tweet[field_name] = None
                 continue
             if target_id and media_by_id.get(target_id):
-                media_source_raw = _json_dict((target_object or {}).get("raw_json"))
+                media_source_raw = _payload(target_object) if target_object else None
                 if media_source_raw is None:
                     media_source_raw = attached.get("raw_json")
                 attached["media"] = [

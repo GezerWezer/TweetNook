@@ -58,6 +58,8 @@ The model reproduces how the page read X's payload, quirks included, so cards re
 
 Stored feed cards (`web/card_cache.py`) are serialized models, kept until something they show changes. Triggers on `archive`, `community_notes` and `tweet_checks` advance a generation and record, in `tweetnook_web_card_changes`, the generation at which each row's post last changed, or for a URL row its URL. Each card is stored with the generation it was built at and with the other posts and URLs it shows (`tweetnook_web_card_sources`): the posts nested in it, and the URLs of its Community Note links, whose destinations come from URL rows that name no post. A card is served only while neither its own post nor any of those has changed since. The generation is read before a missing card is built, so a write that lands during the build retires the card. A card's scope starts with `CARD_FORMAT`, so a change to the model's shape needs a new format name: cards stored in the old shape are then never served, and the first cards a process stores delete them.
 
+Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False`), and `annotate_web_tweets` parses only the copy a post shows. Most posts show their enriched object, so the copy saved with the membership is never parsed. The one exception is a post with a video or GIF: the fetch parses its payload for the playback geometry.
+
 ## Route groups
 
 - Tweet, thread, quote, author and search routes are in `routes/tweets.py`.

@@ -53,7 +53,9 @@ def build_feed_cards(
 ) -> tuple[dict[str, bytes], dict[str, set[str]]]:
     """Build the JSON card of each listed post the archive has, and what each shows."""
     # The Web UI shows links from the post's own entities, not resolved URL rows.
-    rows = store.fetch_tweets_by_ids(tweet_ids, collections=collections, include_urls=False)
+    rows = store.fetch_tweets_by_ids(
+        tweet_ids, collections=collections, include_urls=False, parse_raw_json=False
+    )
     for row in rows:
         row["type"] = "post"
     annotate_web_tweets(store, rows)
