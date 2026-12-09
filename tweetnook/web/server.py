@@ -44,6 +44,7 @@ from tweetnook.web.notices import NoticeStore
 from tweetnook.web.page import assemble_page, bundle_assets
 from tweetnook.web.processes import forget_web_process, record_web_process
 from tweetnook.web.routes.about import router as about_router
+from tweetnook.web.routes.activity import internal_router as activity_internal_router
 from tweetnook.web.routes.activity import router as activity_router
 from tweetnook.web.routes.automated_tagging import router as automated_tagging_router
 from tweetnook.web.routes.avatars import router as avatars_router
@@ -64,6 +65,7 @@ from tweetnook.web.warmup import ArchiveWarmer
 _worker_timing_lock = threading.Lock()
 
 _DETAIL_DOCUMENT_PATH = re.compile(r"^/post/\d+(?:/quotes)?$")
+_AVATAR_PATH = re.compile(r"/api/v1/authors/[^/]+/avatar")
 
 
 def archive_is_ready() -> bool:
@@ -284,12 +286,12 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/"))
-        or path == "/api/about"
+        or path == "/api/v1/about"
         or path == "/api/setup"
         or path.startswith("/api/setup/")
-        or path == "/api/notices"
-        or path.startswith("/api/notices/")
-        or path in {"/api/activity/status", "/api/activity/events", "/api/activity/stop"}
+        or path == "/api/v1/notices"
+        or path.startswith("/api/v1/notices/")
+        or path in {"/api/v1/activity", "/api/v1/activity/events", "/api/v1/activity/stop"}
     )
     if not coordinator.state.completed and not safe:
         return JSONResponse(
@@ -326,6 +328,7 @@ app.include_router(config_router)
 app.include_router(stats_router)
 app.include_router(avatars_router)
 app.include_router(activity_router)
+app.include_router(activity_internal_router)
 app.include_router(jobs_router)
 app.include_router(setup_router)
 app.include_router(notices_router)
@@ -355,9 +358,9 @@ class TextGZipMiddleware:
 
 
 def _compressible_path(path: str) -> bool:
-    if path == "/api/activity/events":
+    if path == "/api/v1/activity/events":
         return False
-    if path.startswith(("/media/", "/api/avatar/", "/fonts/")):
+    if path.startswith(("/media/", "/fonts/")) or _AVATAR_PATH.fullmatch(path):
         return False
     if path.startswith("/api/dev/replay/x/") and ".twimg.com/" in path:
         return False

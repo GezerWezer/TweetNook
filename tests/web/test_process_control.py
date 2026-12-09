@@ -131,7 +131,7 @@ def test_activity_fallback_requires_the_recorded_lifetime(
     monkeypatch.setattr(os, "kill", lambda pid, sig: calls.append(("pid", pid, sig)))
     monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append(("group", pid, sig)))
 
-    response = make_web_client(activity.router).post("/api/activity/stop")
+    response = make_web_client(activity.router).post("/api/v1/activity/stop")
 
     allowed = identity_kind == "current" or (identity_kind == "wrong-group" and origin == "cli")
     assert response.status_code == (202 if allowed else 409)
@@ -165,9 +165,9 @@ def test_pipeline_records_stop_identity_without_exposing_it_in_status(paths, mak
         assert record["pid"] == os.getpid()
         assert record["group"] == os.getpgrp()
         assert record["start"]
-        payload = client.get("/api/activity/status").json()
+        payload = client.get("/api/v1/activity").json()
         assert payload["active"] is True
         assert "process_identity" not in payload["snapshot"]
-    payload = client.get("/api/activity/status").json()
+    payload = client.get("/api/v1/activity").json()
     assert payload["active"] is False
     assert "process_identity" not in payload["last_snapshot"]

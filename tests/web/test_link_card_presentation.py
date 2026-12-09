@@ -54,7 +54,7 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         from tweetnook.web.routes.tweets import router
 
         client = make_web_client(router, store=store)
-        response = client.get("/api/tweets/1")
+        response = client.get("/api/v1/tweets/1/thread")
         assert response.status_code == 200
         main = response.json()["main"]
         assert len(main["media"]) == 1

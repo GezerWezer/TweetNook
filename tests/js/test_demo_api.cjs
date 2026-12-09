@@ -73,14 +73,14 @@ async function request(store, url, init) {
 
 async function resultIds(store, query, extra = '') {
     const params = new URLSearchParams({collection: 'all', sort: 'default', q: query});
-    const {body} = await request(store, `https://example.test/api/tweets?${params}${extra}`);
+    const {body} = await request(store, `https://example.test/api/v1/tweets?${params}${extra}`);
     return body.tweets.map(tweet => tweet.tweet_id);
 }
 
 async function main() {
     const publicFixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'data.json'), 'utf8'));
     const publicStore = api.createStore(publicFixture);
-    const publicStats = (await request(publicStore, 'https://example.test/api/stats/snapshot')).body;
+    const publicStats = (await request(publicStore, 'https://example.test/api/v1/stats')).body;
     assert.equal(publicStats.summary.unique_posts, 366);
     assert.equal(publicStats.summary.owner_user_id, publicFixture.owner_user_id);
     assert.equal(publicStats.summary.profiles, publicFixture.authors.length);
@@ -101,7 +101,7 @@ async function main() {
     assert.equal(publicStats.tags.eligible_tweets, likedPosts.length);
     assert.equal(publicStats.tags.tagged_tweets, 11);
     assert.equal(publicStats.tags.coverage_pct, 100);
-    assert.equal((await request(publicStore, 'https://example.test/api/stats/latest-sync')).body.latest_sync, publicStats.summary.latest_sync);
+    assert.equal((await request(publicStore, 'https://example.test/api/v1/stats/latest-sync')).body.latest_sync, publicStats.summary.latest_sync);
     // Highlights over the 15 saved demo posts, counted by hand from demo/data.json.
     const insights = publicStats.insights;
     assert.equal(insights.activity.all.total, 15);
@@ -137,9 +137,9 @@ async function main() {
     // Jobs playback uses representative recorded runs, separate from the browsing fixture.
     let publicReplayClock = 1000;
     const publicReplayStore = api.createStore(publicFixture, {now: () => publicReplayClock});
-    await request(publicReplayStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'});
+    await request(publicReplayStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'});
     publicReplayClock += 42;
-    const publicReplay = (await request(publicReplayStore, 'https://example.test/api/activity/status')).body.last_snapshot;
+    const publicReplay = (await request(publicReplayStore, 'https://example.test/api/v1/activity')).body.last_snapshot;
     const publicStep = key => publicReplay.steps.find(step => step.key === key);
     assert.equal(publicStep('sync:bookmarks:head').total, 20);
     assert.equal(publicStep('sync:likes:head').total, 20);
@@ -147,38 +147,38 @@ async function main() {
     assert.equal(publicStep('articles').state, 'skipped');
     assert.equal(publicStep('tagging'), undefined);
     assert.equal(publicStep('media').metrics.downloaded, 30);
-    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/activity/runs/demo-archive-replay/log')).text();
+    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/v1/runs/demo-archive-replay/log')).text();
     assert.match(publicReplayLog, /^DEMO REPLAY:/);
     assert.match(publicReplayLog, /6 expanded · 15,936 skipped · 1 failed/);
     assert.match(publicReplayLog, /representative sample runs at their recorded timing/);
-    const publicFeed = await request(publicStore, 'https://example.test/api/tweets?collection=all&limit=100');
+    const publicFeed = await request(publicStore, 'https://example.test/api/v1/tweets?collection=all&limit=100');
     assert.equal(publicFeed.body.total, publicFixture.tweets.filter(tweet => tweet.collections.length).length);
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2108702633980575995'));
-    const savedReplies = await request(publicStore, 'https://example.test/api/tweets?collection=bookmarks&limit=100');
+    const savedReplies = await request(publicStore, 'https://example.test/api/v1/tweets?collection=bookmarks&limit=100');
     assert.equal(savedReplies.body.total, 3);
     assert.deepEqual(savedReplies.body.tweets.map(tweet => tweet.tweet_id).sort(),
         ['2097587669198934196', '2107978256003510696', '2108662185232679271']);
     assert.ok(!publicFixture.tweets.some(tweet => tweet.tweet_id === '2097889944408588708'));
     assert.ok(savedReplies.body.tweets.every(tweet => tweet.in_reply_to?.tweet_id));
-    const yourPosts = await request(publicStore, 'https://example.test/api/tweets?collection=tweets&limit=100');
+    const yourPosts = await request(publicStore, 'https://example.test/api/v1/tweets?collection=tweets&limit=100');
     assert.equal(yourPosts.body.total, 1);
     assert.equal(yourPosts.body.tweets[0].author.display_name, 'You');
     assert.equal(yourPosts.body.tweets[0].author.id, publicFixture.owner_user_id);
     const guides = publicFixture.tweets.filter(tweet => tweet.tags.includes('guide tweet'));
     assert.equal(new Set(guides.map(tweet => tweet.author_id)).size, 1);
     assert.equal(publicStore.avatarUrl(guides[0].author_id), 'demo/media/avatars/default.svg');
-    const newThread = await request(publicStore, 'https://example.test/api/tweets/2108702633980575995');
+    const newThread = await request(publicStore, 'https://example.test/api/v1/tweets/2108702633980575995/thread');
     assert.equal(newThread.body.main.author.username, 'BlSCUlTS');
     assert.equal(newThread.body.main.text, 'you just freed her of the curse');
     assert.equal(newThread.body.main.quoted_tweet.tweet_id, '2108567572597911816');
     assert.equal(newThread.body.main.quoted_tweet.media.length, 3);
-    const qrThread = await request(publicStore, 'https://example.test/api/tweets/2095945046193234399');
+    const qrThread = await request(publicStore, 'https://example.test/api/v1/tweets/2095945046193234399/thread');
     assert.equal(qrThread.body.main.author.username, 'CornDogs27USPS');
     assert.equal(qrThread.body.main.text, 'Don’t trust QR codes. They’re hiding something.');
     assert.equal(qrThread.body.main.media.length, 0);
     assert.equal(qrThread.body.main.note.text, 'this is true');
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2095945046193234399'));
-    const neuroscienceThread = await request(publicStore, 'https://example.test/api/tweets/2097653960811094318');
+    const neuroscienceThread = await request(publicStore, 'https://example.test/api/v1/tweets/2097653960811094318/thread');
     assert.equal(neuroscienceThread.body.main.author.username, 'jbohnslav');
     assert.equal(neuroscienceThread.body.main.quoted_tweet.tweet_id, '2097527368919470162');
     assert.equal(neuroscienceThread.body.main.quoted_tweet.media[0].type, 'video');
@@ -186,34 +186,34 @@ async function main() {
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2097653960811094318'));
     assert.ok(!neuroscienceThread.body.children.some(reply => reply.tweet_id === '2097683428334252331'));
     assert.ok(!publicFixture.tweets.some(tweet => tweet.tweet_id === '2097670044427706495'));
-    const flyBrain = await request(publicStore, 'https://example.test/api/tweets/2097527368919470162');
+    const flyBrain = await request(publicStore, 'https://example.test/api/v1/tweets/2097527368919470162/thread');
     assert.ok(flyBrain.body.children.length > 0, 'embedded quoted posts have their own expanded replies');
     assert.equal(flyBrain.body.main.collections.length, 0);
     assert.ok(flyBrain.body.children.every(reply => reply.in_reply_to?.tweet_id === '2097527368919470162'));
 
-    const practicalShotThread = await request(publicStore, 'https://example.test/api/tweets/2074192621291856126');
+    const practicalShotThread = await request(publicStore, 'https://example.test/api/v1/tweets/2074192621291856126/thread');
     assert.equal(practicalShotThread.body.main.author.username, 'YourAvgBellman');
     assert.equal(practicalShotThread.body.main.quoted_tweet.tweet_id, '2073881116818510069');
     assert.equal(practicalShotThread.body.main.quoted_tweet.media[0].type, 'animated_gif');
     assert.equal(practicalShotThread.body.main.quoted_tweet.quoted_tweet.tweet_id, '2073859461853192678');
-    const deepQuote = await request(publicStore, 'https://example.test/api/tweets/2073859461853192678');
+    const deepQuote = await request(publicStore, 'https://example.test/api/v1/tweets/2073859461853192678/thread');
     assert.equal(deepQuote.body.main.quoted_tweet.tweet_id, '2073758292766064870');
     assert.equal(deepQuote.body.main.quoted_tweet.media[0].type, 'animated_gif');
     assert.ok(practicalShotThread.body.main.quoted_tweet.media[0].thumbnail_url.endsWith('.webp'));
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2074192621291856126'));
-    const klarnaThread = await request(publicStore, 'https://example.test/api/tweets/2090954221445149180');
+    const klarnaThread = await request(publicStore, 'https://example.test/api/v1/tweets/2090954221445149180/thread');
     assert.equal(klarnaThread.body.main.author.username, 'slothy_420');
     assert.equal(klarnaThread.body.main.media[0].type, 'photo');
     assert.equal(klarnaThread.body.main.quoted_tweet.tweet_id, '2089485925503881494');
     assert.equal(klarnaThread.body.main.quoted_tweet.media[0].type, 'photo');
-    const runeThread = await request(publicStore, 'https://example.test/api/tweets/2087274031749927040');
+    const runeThread = await request(publicStore, 'https://example.test/api/v1/tweets/2087274031749927040/thread');
     assert.equal(runeThread.body.main.author.username, 'Zasorimm');
     assert.equal(runeThread.body.main.media[0].type, 'photo');
     assert.equal(runeThread.body.main.quoted_tweet.tweet_id, '2087170761823781046');
     assert.equal(runeThread.body.main.quoted_tweet.media.length, 0);
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2090954221445149180'));
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2087274031749927040'));
-    const electronics = await request(publicStore, 'https://example.test/api/tweets/2012988611570933773');
+    const electronics = await request(publicStore, 'https://example.test/api/v1/tweets/2012988611570933773/thread');
     assert.equal(electronics.body.main.author.username, 'i2cjak');
     assert.equal(electronics.body.main.article.title, "i2cjak's authoritative guide to learning electronics");
     assert.equal(electronics.body.main.article.status, 'body_present');
@@ -222,19 +222,19 @@ async function main() {
     assert.equal(electronics.body.main.media.length, 0);
     assert.equal(electronics.body.children.length, 20);
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2012988611570933773'));
-    const realThread = await request(publicStore, 'https://example.test/api/tweets/1794948623257440377');
+    const realThread = await request(publicStore, 'https://example.test/api/v1/tweets/1794948623257440377/thread');
     assert.equal(realThread.body.main.author.username, 'aleksliving');
     assert.equal(realThread.body.main.media.length, 3);
     assert.equal(realThread.body.children.length, 23);
     assert.equal(realThread.body.main.author.description, 'whimsy maxxing');
-    const realProfile = await request(publicStore, 'https://example.test/api/authors/profile?username=aleksliving');
+    const realProfile = await request(publicStore, 'https://example.test/api/v1/authors/profile?username=aleksliving');
     assert.equal(realProfile.body.snapshots[0].description, 'whimsy maxxing');
     assert.notEqual(realProfile.body.snapshots[0].fetched_at, publicFixture.generated_at);
     const historyAuthor = publicFixture.authors.find(author => author.profile_snapshots?.length > 1);
     assert.ok(historyAuthor, 'real captured profile history is published');
-    const history = await request(publicStore, `https://example.test/api/authors/profile?author_id=${historyAuthor.id}`);
+    const history = await request(publicStore, `https://example.test/api/v1/authors/profile?author_id=${historyAuthor.id}`);
     assert.deepEqual(history.body.snapshots, historyAuthor.profile_snapshots);
-    const guide = await request(publicStore, `https://example.test/api/tweets/${ids.welcomeGuide}`);
+    const guide = await request(publicStore, `https://example.test/api/v1/tweets/${ids.welcomeGuide}/thread`);
     assert.equal(guide.body.main.text, publicFixture.tweets[0].text);
     assert.deepEqual(guide.body.children, []);
 
@@ -242,27 +242,27 @@ async function main() {
 
     const allTweets = await request(
         store,
-        'https://example.test/api/tweets?collection=all&sort=default&page=1&limit=100',
+        'https://example.test/api/v1/tweets?collection=all&sort=default&page=1&limit=100',
     );
     assert.equal(allTweets.body.total, 35);
     assert.equal(allTweets.body.has_more, false);
     assert.ok(allTweets.body.tweets.every(tweet => tweet.collections.length > 0));
-    const articleRows = await request(store, 'https://example.test/api/tweets?collection=all&q=has:article&limit=100');
+    const articleRows = await request(store, 'https://example.test/api/v1/tweets?collection=all&q=has:article&limit=100');
     assert.equal(articleRows.body.total, 3);
-    const article = await request(store, 'https://example.test/api/tweets/202602160001');
+    const article = await request(store, 'https://example.test/api/v1/tweets/202602160001/thread');
     assert.equal(article.body.main.article.content_state.blocks[0].type, 'unstyled');
     assert.equal(article.body.main.media.length, 0);
-    const articleQuote = await request(store, 'https://example.test/api/tweets/202602160003');
+    const articleQuote = await request(store, 'https://example.test/api/v1/tweets/202602160003/thread');
     assert.equal(articleQuote.body.main.media[0].type, 'video');
     assert.equal(articleQuote.body.main.quoted_tweet.article.title, article.body.main.article.title);
     assert.equal(articleQuote.body.main.quoted_tweet.media.length, 0);
-    const nestedArticle = await request(store, 'https://example.test/api/tweets/202602160007');
+    const nestedArticle = await request(store, 'https://example.test/api/v1/tweets/202602160007/thread');
     assert.equal(nestedArticle.body.main.quoted_tweet.quoted_tweet.article.status, 'body_present');
-    const previewArticle = await request(store, 'https://example.test/api/tweets/202602160005');
+    const previewArticle = await request(store, 'https://example.test/api/v1/tweets/202602160005/thread');
     assert.equal(previewArticle.body.main.article.content_text, null);
     assert.equal(previewArticle.body.main.article.status, 'preview_only');
-    const mixedSearch = await request(store, 'https://example.test/api/tweets?collection=all&q=gif%20is:reply');
-    const mixedCount = await request(store, 'https://example.test/api/tweets/count?collection=all&q=gif%20is:reply');
+    const mixedSearch = await request(store, 'https://example.test/api/v1/tweets?collection=all&q=gif%20is:reply');
+    const mixedCount = await request(store, 'https://example.test/api/v1/tweets/count?collection=all&q=gif%20is:reply');
     assert.deepEqual(mixedSearch.body.highlight_terms, ['gif']);
     assert.equal(mixedSearch.body.total, null);
     assert.equal(mixedSearch.body.pages, null);
@@ -299,7 +299,7 @@ async function main() {
     assert.deepEqual(await resultIds(filterStore, 'is:uncaptured'), [ids.ownerRoot]);
     assert.ok((await resultIds(filterStore, 'is:uncaptured OR has:note')).includes(ids.ownerRoot));
     assert.ok(!(await resultIds(filterStore, '-is:uncaptured')).includes(ids.ownerRoot));
-    const uncapturedCount = await request(filterStore, 'https://example.test/api/tweets/count?q=is:uncaptured');
+    const uncapturedCount = await request(filterStore, 'https://example.test/api/v1/tweets/count?q=is:uncaptured');
     assert.equal(uncapturedCount.body.total, 1);
 
     const userOneTweets = await resultIds(store, 'from:demo_user1');
@@ -363,7 +363,7 @@ async function main() {
         ],
     );
 
-    const likes = await request(store, 'https://example.test/api/tweets?collection=likes&sort=liked_latest&page=1&limit=6');
+    const likes = await request(store, 'https://example.test/api/v1/tweets?collection=likes&sort=liked_latest&page=1&limit=6');
     assert.equal(likes.body.total, 18);
     assert.deepEqual(
         likes.body.tweets.map(tweet => tweet.tweet_id),
@@ -378,7 +378,7 @@ async function main() {
     );
     assert.equal(likes.body.pages, 3);
 
-    const conversation = await request(store, `https://example.test/api/tweets/${ids.ownerRoot}`);
+    const conversation = await request(store, `https://example.test/api/v1/tweets/${ids.ownerRoot}/thread`);
     assert.equal(conversation.body.main.tweet_id, ids.ownerRoot);
     assert.deepEqual(conversation.body.children.map(tweet => tweet.tweet_id), [ids.likedTextReply]);
     assert.deepEqual(
@@ -386,13 +386,13 @@ async function main() {
         [ids.ownerImageReply],
     );
 
-    const nestedReply = await request(store, `https://example.test/api/tweets/${ids.ownerImageReply}`);
+    const nestedReply = await request(store, `https://example.test/api/v1/tweets/${ids.ownerImageReply}/thread`);
     assert.deepEqual(
         nestedReply.body.parents.map(tweet => tweet.tweet_id),
         [ids.ownerRoot, ids.likedTextReply],
     );
 
-    const notedTweet = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}`);
+    const notedTweet = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/thread`);
     assert.deepEqual(notedTweet.body.main.note, {
         text: 'community notes work too!',
         links: [],
@@ -400,18 +400,18 @@ async function main() {
         history: false,
     });
     // Copy raw data reads the payload the demo would have saved, note included.
-    const notedRaw = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}/raw`);
+    const notedRaw = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/raw`);
     assert.equal(notedRaw.body.raw_json.birdwatch_pivot.subtitle.text, 'community notes work too!');
     assert.equal(notedRaw.body.raw_json.rest_id, ids.quotedStandalone);
-    assert.equal((await store.handle('https://example.test/api/tweets/1/raw')).status, 404);
+    assert.equal((await store.handle('https://example.test/api/v1/tweets/1/raw')).status, 404);
 
-    const videoNote = await request(store, `https://example.test/api/tweets/${ids.video}`);
+    const videoNote = await request(store, `https://example.test/api/v1/tweets/${ids.video}/thread`);
     assert.equal(videoNote.body.main.note, null);
 
     const rootTweets = fixture.tweets.filter(tweet => tweet.reply_to_id === null);
     assert.equal(rootTweets.length, 31);
     for (const [index, root] of rootTweets.entries()) {
-        const detail = await request(store, `https://example.test/api/tweets/${root.tweet_id}`);
+        const detail = await request(store, `https://example.test/api/v1/tweets/${root.tweet_id}/thread`);
         assert.ok(detail.body.children.length >= 1);
         const opReplies = detail.body.children.flatMap(child => child.op_replies);
         if (index < 8) {
@@ -425,7 +425,7 @@ async function main() {
     const likedTweets = fixture.tweets.filter(tweet => tweet.collections.includes('like'));
     assert.equal(likedTweets.length, 18);
     for (const likedTweet of likedTweets) {
-        const detail = await request(store, `https://example.test/api/tweets/${likedTweet.tweet_id}`);
+        const detail = await request(store, `https://example.test/api/v1/tweets/${likedTweet.tweet_id}/thread`);
         assert.ok(detail.body.children.some(child => (
             child.text === 'This is a text-only reply that also quotes another tweet.'
             && child.quoted_tweet
@@ -438,49 +438,49 @@ async function main() {
         )));
     }
 
-    const quotes = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}/quotes`);
+    const quotes = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/quotes`);
     assert.deepEqual(
         quotes.body.tweets.map(tweet => tweet.tweet_id),
         [ids.textQuote, ids.imageQuotesText, ids.videoQuotesText],
     );
-    const videoQuotes = await request(store, `https://example.test/api/tweets/${ids.video}/quotes`);
+    const videoQuotes = await request(store, `https://example.test/api/v1/tweets/${ids.video}/quotes`);
     assert.deepEqual(
         videoQuotes.body.tweets.map(tweet => tweet.tweet_id),
         [ids.gifQuotesVideo, ids.textQuotesVideo],
     );
 
-    const authors = await request(store, 'https://example.test/api/authors/search?q=user');
+    const authors = await request(store, 'https://example.test/api/v1/authors?q=user');
     assert.deepEqual(
         authors.body.authors.map(author => author.username),
         ['demo_user1', 'demo_user2', 'demo_user3', 'demo_user4', 'demo_user5', 'demo_user6'],
     );
-    const owner = await request(store, 'https://example.test/api/authors/search?q=you');
+    const owner = await request(store, 'https://example.test/api/v1/authors?q=you');
     assert.deepEqual(owner.body.authors.map(author => author.username), ['demo_you']);
-    const profile = await request(store, 'https://example.test/api/authors/profile?username=@Demo_User1');
+    const profile = await request(store, 'https://example.test/api/v1/authors/profile?username=@Demo_User1');
     assert.equal(profile.body.author_id, '910000000000000002');
     assert.deepEqual(
         profile.body.snapshots.map(snapshot => [snapshot.username, snapshot.followers_count]),
         [['demo_user1', 842]],
     );
-    const missingProfile = await request(store, 'https://example.test/api/authors/profile?author_id=0');
+    const missingProfile = await request(store, 'https://example.test/api/v1/authors/profile?author_id=0');
     assert.deepEqual(missingProfile.body, {author_id: null, snapshots: []});
-    const initialTags = await request(store, 'https://example.test/api/tags/autocomplete?q=guide');
+    const initialTags = await request(store, 'https://example.test/api/v1/tags?q=guide');
     assert.deepEqual(initialTags.body.tags, [{tag: 'guide tweet', count: 3}]);
 
-    await request(store, `https://example.test/api/tags/${ids.ownerRoot}`, {
+    await request(store, `https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {
         method: 'PUT',
         body: JSON.stringify({tags: ['REM (Deadlock)', 'REM (Sleep)', '100%_literal [tag]']}),
     });
     for (const query of ['rem D', ' D\tREM ', 'em dead']) {
-        const matches = await request(store, `https://example.test/api/tags/autocomplete?q=${encodeURIComponent(query)}`);
+        const matches = await request(store, `https://example.test/api/v1/tags?q=${encodeURIComponent(query)}`);
         assert.deepEqual(matches.body.tags, [{tag: 'REM (Deadlock)', count: 1}]);
     }
-    const literalTags = await request(store, `https://example.test/api/tags/autocomplete?q=${encodeURIComponent('%_ [')}`);
+    const literalTags = await request(store, `https://example.test/api/v1/tags?q=${encodeURIComponent('%_ [')}`);
     assert.deepEqual(literalTags.body.tags, [{tag: '100%_literal [tag]', count: 1}]);
-    const absentTags = await request(store, 'https://example.test/api/tags/autocomplete?q=rem%20absent');
+    const absentTags = await request(store, 'https://example.test/api/v1/tags?q=rem%20absent');
     assert.deepEqual(absentTags.body.tags, []);
 
-    const savedTags = await request(store, `https://example.test/api/tags/${ids.ownerRoot}`, {
+    const savedTags = await request(store, `https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {
         method: 'PUT',
         body: JSON.stringify({tags: ['example', 'fresh'], description: 'Changed for this session.'}),
     });
@@ -488,23 +488,23 @@ async function main() {
         success: true,
         media_tags: {tags: ['example', 'fresh'], description: 'Changed for this session.'},
     });
-    const changedTags = await request(store, 'https://example.test/api/tags/stats');
+    const changedTags = await request(store, 'https://example.test/api/v1/tags?limit=0');
     assert.equal(changedTags.body.tags.find(tag => tag.tag === 'example').count, 1);
-    await request(store, 'https://example.test/api/tags/merge', {
+    await request(store, 'https://example.test/api/v1/tags/merge', {
         method: 'POST',
         body: JSON.stringify({primary_tag: 'example', merge_tags: ['fresh']}),
     });
-    assert.equal((await request(store, 'https://example.test/api/tags/stats')).body.tags.some(tag => tag.tag === 'fresh'), false);
-    await request(store, 'https://example.test/api/tags/global/example', {method: 'DELETE'});
-    assert.equal((await request(store, 'https://example.test/api/tags/stats')).body.tags.some(tag => tag.tag === 'example'), false);
+    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=0')).body.tags.some(tag => tag.tag === 'fresh'), false);
+    await request(store, 'https://example.test/api/v1/tags/example', {method: 'DELETE'});
+    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=0')).body.tags.some(tag => tag.tag === 'example'), false);
 
-    const hideUrl = `https://example.test/api/tweets/${ids.ownerRoot}/hidden`;
+    const hideUrl = `https://example.test/api/v1/tweets/${ids.ownerRoot}/hidden`;
     assert.deepEqual((await request(store, hideUrl, {method: 'PUT'})).body, {hidden: true});
     assert.equal((await resultIds(store, '')).includes(ids.ownerRoot), false);
     assert.deepEqual(await resultIds(store, 'is:hidden'), [ids.ownerRoot]);
     assert.equal((await resultIds(store, '-is:hidden')).includes(ids.ownerRoot), false);
     assert.equal(
-        (await request(store, `https://example.test/api/tweets/${ids.ownerRoot}`)).body.main.hidden,
+        (await request(store, `https://example.test/api/v1/tweets/${ids.ownerRoot}/thread`)).body.main.hidden,
         true,
     );
     await request(store, hideUrl, {method: 'DELETE'});
@@ -513,10 +513,10 @@ async function main() {
 
     const freshStore = api.createStore(fixture);
     assert.deepEqual(
-        (await request(freshStore, 'https://example.test/api/tags/autocomplete?q=guide')).body.tags,
+        (await request(freshStore, 'https://example.test/api/v1/tags?q=guide')).body.tags,
         [{tag: 'guide tweet', count: 3}],
     );
-    const initialStats = await request(freshStore, 'https://example.test/api/stats/snapshot');
+    const initialStats = await request(freshStore, 'https://example.test/api/v1/stats');
     assert.equal(initialStats.body.summary.unique_posts, 99);
     assert.equal(initialStats.body.summary.articles, 3);
     assert.equal(initialStats.body.summary.missing_archive_tweets, 0);
@@ -528,10 +528,10 @@ async function main() {
     assert.equal(initialStats.body.tags.tagged_tweets, likedFixture.length);
     assert.equal(initialStats.body.tags.coverage_pct, 100);
     assert.equal(initialStats.body.tags.scope, 'Liked demo posts');
-    assert.equal((await request(freshStore, `https://example.test/api/tags/${ids.ownerRoot}`, {method: 'DELETE'})).response.status, 200);
+    assert.equal((await request(freshStore, `https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {method: 'DELETE'})).response.status, 200);
     assert.equal(freshStore.hydrate(ids.ownerRoot).media_tags, null);
 
-    const stats = await request(freshStore, 'https://example.test/api/stats/snapshot');
+    const stats = await request(freshStore, 'https://example.test/api/v1/stats');
     assert.equal(stats.body.summary.unique_posts, 99);
     assert.equal(stats.body.health.enrichment.incomplete, 0);
     assert.equal(stats.body.tags.tagged_tweets, likedFixture.length);
@@ -547,9 +547,9 @@ async function main() {
     const startedAt = 1_000_000;
     let clock = startedAt;
     const activityStore = api.createStore(fixture, {now: () => clock, config: demoConfig, seedLastActivity: true});
-    const status = () => request(activityStore, 'https://example.test/api/activity/status');
-    const jobs = () => request(activityStore, 'https://example.test/api/jobs');
-    const startJob = key => request(activityStore, `https://example.test/api/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
+    const status = () => request(activityStore, 'https://example.test/api/v1/activity');
+    const jobs = () => request(activityStore, 'https://example.test/api/v1/jobs');
+    const startJob = key => request(activityStore, `https://example.test/api/v1/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
     const seeded = (await status()).body;
     assert.equal(seeded.active, false);
     assert.equal(seeded.last_snapshot.success, true);
@@ -568,7 +568,7 @@ async function main() {
     assert.equal((await startJob('threads')).response.status, 409);
     assert.equal((await startJob('missing')).response.status, 404);
     assert.equal((await startJob('tagging')).response.status, 404);
-    assert.equal((await request(activityStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: JSON.stringify({options: {limit: 1}})})).response.status, 422);
+    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: JSON.stringify({options: {limit: 1}})})).response.status, 422);
     assert.equal((await startJob('sync')).response.status, 202);
     assert.equal((await startJob('sync')).response.status, 409);
     const expectedKeys = ['preflight:bookmarks,likes', 'sync:bookmarks:head', 'sync:likes:head', 'threads', 'articles', 'media', 'urls'];
@@ -650,8 +650,8 @@ async function main() {
     assert.equal((await startJob('check')).body.queued, true);
     assert.equal((await startJob('check')).response.status, 409);
     assert.equal((await jobs()).body.jobs.find(job => job.key === 'check').queue.position, 1);
-    assert.equal((await request(activityStore, 'https://example.test/api/jobs/check/queue', {method: 'DELETE'})).body.removed, true);
-    assert.equal((await request(activityStore, 'https://example.test/api/jobs/check/queue', {method: 'DELETE'})).response.status, 409);
+    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'})).body.removed, true);
+    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'})).response.status, 409);
     await startJob('check');
     const queuedAt = clock;
     clock += 51.11;
@@ -661,7 +661,7 @@ async function main() {
     close(current.elapsed_seconds, 10);
     await startJob('sync');
     const stoppedRun = current.run_id;
-    const stopResult = await request(activityStore, 'https://example.test/api/activity/stop', {method: 'POST'});
+    const stopResult = await request(activityStore, 'https://example.test/api/v1/activity/stop', {method: 'POST'});
     assert.equal(stopResult.body.run_id, stoppedRun);
     assert.equal((await status()).body.snapshot.title, 'tweetnook sync');
     const stoppedCheck = (await jobs()).body.jobs.find(job => job.key === 'check').last_snapshot;
@@ -671,22 +671,22 @@ async function main() {
     assert.equal(stoppedCheck.steps[2].elapsed_seconds, 0);
     clock += 50;
     close((await jobs()).body.jobs.find(job => job.key === 'check').last_snapshot.elapsed_seconds, 10);
-    await request(activityStore, 'https://example.test/api/activity/stop', {method: 'POST'});
+    await request(activityStore, 'https://example.test/api/v1/activity/stop', {method: 'POST'});
     assert.equal((await status()).body.active, false);
-    assert.equal((await request(activityStore, 'https://example.test/api/activity/stop', {method: 'POST'})).response.status, 409);
+    assert.equal((await request(activityStore, 'https://example.test/api/v1/activity/stop', {method: 'POST'})).response.status, 409);
 
     // Logs preserve incremental offsets and every completed run remains inspectable.
     const logStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
-    const logRun = (await request(logStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'})).body.run_id;
+    const logRun = (await request(logStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'})).body.run_id;
     const readLive = async offset => {
-        const response = await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log?offset=${offset}`);
+        const response = await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log?offset=${offset}`);
         return {text: await response.text(), next: Number(response.headers.get('X-Log-Offset'))};
     };
     clock += 10;
     const early = await readLive(0);
     clock += 10;
     const later = await readLive(early.next);
-    const whole = await (await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log`)).text();
+    const whole = await (await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log`)).text();
     assert.equal(early.text + later.text, whole);
     assert.match(early.text, /^DEMO REPLAY:.*recorded timing.*No Twitter\/X or model requests/m);
     // Transitions shorter than a poll interval are still logged, on the run's clock.
@@ -695,21 +695,21 @@ async function main() {
     assert.match(early.text, /^\[  8\.73s\] Threads: Expanding conversations · 1\/7 candidates · 1 expanded · 15,936 skipped · 0 failed$/m);
     assert.match(later.text, /^\[ 19\.44s\] Threads: Expanding conversations · 4\/7 candidates/m);
     assert.ok(!/Automated tags|tweetnook tag|api_key/.test(whole));
-    const runs = (await request(activityStore, 'https://example.test/api/activity/runs?limit=100')).body.runs;
+    const runs = (await request(activityStore, 'https://example.test/api/v1/runs?limit=100')).body.runs;
     assert.equal(new Set(runs.map(run => run.run_id)).size, runs.length);
     assert.ok(runs.length >= 6);
     assert.ok(runs.every(run => ['tweetnook sync', 'tweetnook check'].includes(run.title) && run.origin === 'demo'));
     for (const run of runs) {
-        const detail = (await request(activityStore, `https://example.test/api/activity/runs/${run.run_id}`)).body;
+        const detail = (await request(activityStore, `https://example.test/api/v1/runs/${run.run_id}`)).body;
         assert.equal(detail.snapshot.run_id, run.run_id);
-        const response = await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=0`);
+        const response = await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=0`);
         const text = await response.text(), next = Number(response.headers.get('X-Log-Offset'));
         assert.match(text, /^DEMO REPLAY:/);
         assert.equal(next, new TextEncoder().encode(text).length);
-        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next}`)).text(), '');
-        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
+        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next}`)).text(), '');
+        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
     }
-    assert.equal((await activityStore.handle('https://example.test/api/activity/runs/missing')).status, 404);
+    assert.equal((await activityStore.handle('https://example.test/api/v1/runs/missing')).status, 404);
     const serverLog = await (await activityStore.handle('https://example.test/api/activity/server-log?full=1')).text();
     assert.match(serverLog, /^DEMO REPLAY:/);
     assert.match(serverLog, /^\d{4}-\d\d-\d\dT[\d:.]+Z uvicorn: Started server process$/m);
@@ -717,17 +717,17 @@ async function main() {
     // Changing settings leaves cached browsing tags intact.
     const collectionStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
     await request(collectionStore, 'https://example.test/api/config', {method: 'POST', body: JSON.stringify({changes: {'sync.collections': ['tweets']}})});
-    await request(collectionStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'});
+    await request(collectionStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'});
     assert.deepEqual(collectionStore.snapshot().tweets.map(tweet => tweet.tags), fixture.tweets.map(tweet => tweet.tags));
 
     // Notices: a sample that can be dismissed.
-    const notices = await request(activityStore, 'https://example.test/api/notices');
+    const notices = await request(activityStore, 'https://example.test/api/v1/notices');
     assert.equal(notices.body.notices.filter(notice => !notice.dismissed).length, 1);
-    await request(activityStore, `https://example.test/api/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
-    assert.equal((await request(activityStore, 'https://example.test/api/notices')).body.notices[0].dismissed, true);
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, {dismissed: 0});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {cleared: 1});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body.notices, []);
+    await request(activityStore, `https://example.test/api/v1/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
+    assert.equal((await request(activityStore, 'https://example.test/api/v1/notices')).body.notices[0].dismissed, true);
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices/dismiss-all', {method: 'POST'})).body, {dismissed: 0});
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices/dismissed', {method: 'DELETE'})).body, {cleared: 1});
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/v1/notices')).body.notices, []);
 
     // Configuration: served only when the schema is provided; saves stay in this session.
     assert.equal((await api.createStore(fixture).handle('https://example.test/api/config')).status, 404);

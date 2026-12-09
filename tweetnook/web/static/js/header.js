@@ -256,7 +256,7 @@ function nookSyncCells(bars) {
   while (cells.length < NOOK_SYNC_CELLS) cells.push({ kind: 'empty', slot: null });
   return cells;
 }
-// Jobs list: every job the CLI can run. The server (/api/jobs) owns state and option specs;
+// Jobs list: every job the CLI can run. The server (/api/v1/jobs) owns state and option specs;
 // the panel shows the selected job's run on top and the rest as rows.
 const NOOK_JOB_ICONS = {
   options: 'M15 13a4 4 0 0 1 3.87 3H21v2h-2.13a4 4 0 0 1-7.74 0H3v-2h8.13A4 4 0 0 1 15 13m0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4M9 3a4 4 0 0 1 3.87 3H21v2h-8.13a4 4 0 0 1-7.74 0H3V6h2.13A4 4 0 0 1 9 3m0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
@@ -727,7 +727,7 @@ function nookSyncPanel() {
     // --- jobs ---
     async loadJobs() {
       try {
-        const response = await fetch('/api/jobs');
+        const response = await fetch('/api/v1/jobs');
         if (!response.ok) return;
         const data = await response.json();
         this.jobs = data.jobs || [];
@@ -804,7 +804,7 @@ function nookSyncPanel() {
     async runJob(key, options = {}) {
       this.jobBusy = true; this.jobError = '';
       try {
-        const response = await fetch(`/api/jobs/${key}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
+        const response = await fetch(`/api/v1/jobs/${key}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || 'Could not start the job');
         if (data.started) { this.focusKey = this.jobBy(key)?.scheduled ? key : null; this.activityStartPending = true; }
@@ -820,7 +820,7 @@ function nookSyncPanel() {
     },
     async unqueue(key) {
       this.jobError = '';
-      const response = await fetch(`/api/jobs/${key}/queue`, { method: 'DELETE' }).catch(() => null);
+      const response = await fetch(`/api/v1/jobs/${key}/queue`, { method: 'DELETE' }).catch(() => null);
       if (!response?.ok) this.jobError = 'Could not remove it from the queue';
       await this.loadJobs();
     },
@@ -925,7 +925,7 @@ function nookSyncPanel() {
       this.go('history');
       this.$nextTick(() => this.$refs.historyBack?.focus());
       try {
-        const response = await fetch('/api/activity/runs?limit=30');
+        const response = await fetch('/api/v1/runs?limit=30');
         if (response.ok) this.history = (await response.json()).runs || [];
       } catch (_) {
         // Leave the previous list.

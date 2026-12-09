@@ -47,7 +47,7 @@ for (const method of ['saveTags', 'deleteTags']) {
                 open('101');
                 const pending = dialog[method]();
                 assert.equal(requests.length, 1);
-                assert.equal(requests[0].url, '/api/tags/101');
+                assert.equal(requests[0].url, '/api/v1/tweets/101/tags');
                 if (method === 'saveTags') {
                     assert.deepEqual(JSON.parse(requests[0].options.body), {
                         tags: ['Submitted'], description: 'Submitted description',

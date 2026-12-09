@@ -28,11 +28,13 @@ from tweetnook.jobs.activity_history import (
 from tweetnook.jobs.catalog import JOBS
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.activity_stream import ActivityStream
-from tweetnook.web.deps import server_state, verify_credentials
+from tweetnook.web.deps import API_V1, server_state, verify_credentials
 from tweetnook.web.runtime_config import save_server_config
 from tweetnook.web.server_log import read_full_server_log, read_server_log
 
-router = APIRouter(prefix="/api/activity", tags=["activity"])
+router = APIRouter(prefix=API_V1, tags=["activity"])
+# The schedule and the server log belong to Settings forms, outside the public API.
+internal_router = APIRouter(prefix="/api/activity", tags=["activity"])
 # Every job the Web jobs list can run reports through the same pipeline.
 ARCHIVE_PIPELINE_TITLES = {job.title for job in JOBS}
 
@@ -163,14 +165,14 @@ def activity_status_payload(
     }
 
 
-@router.get("/status")
+@router.get("/activity")
 def get_activity_status(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> dict[str, Any]:
     return activity_status_payload()
 
 
-@router.get("/events")
+@router.get("/activity/events")
 async def activity_events(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> StreamingResponse:
@@ -212,7 +214,7 @@ def _stream_snapshot_reader() -> Callable[[], dict[str, Any]]:
     return lambda: activity_status_payload(finished_snapshot=read_history)
 
 
-@router.post("/stop", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/activity/stop", status_code=status.HTTP_202_ACCEPTED)
 def stop_activity(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ) -> dict[str, Any]:
@@ -304,7 +306,7 @@ def activity_run_log(
         raise HTTPException(status_code=404, detail="Run not found.") from exc
 
 
-@router.get("/server-log", response_class=PlainTextResponse)
+@internal_router.get("/server-log", response_class=PlainTextResponse)
 def activity_server_log(
     _auth: Annotated[bool, Depends(verify_credentials)],
     full: bool = False,
@@ -318,7 +320,7 @@ def activity_server_log(
     return PlainTextResponse(read_full_server_log(log_file) if full else read_server_log(log_file))
 
 
-@router.get("/schedule")
+@internal_router.get("/schedule")
 def get_schedule(_auth: Annotated[bool, Depends(verify_credentials)]) -> dict[str, Any]:
     manager = server_state.get("schedule_manager")
     if manager is None:
@@ -326,7 +328,7 @@ def get_schedule(_auth: Annotated[bool, Depends(verify_credentials)]) -> dict[st
     return manager.status()
 
 
-@router.put("/schedule")
+@internal_router.put("/schedule")
 def put_schedule(
     request: ScheduleConfig,
     _auth: Annotated[bool, Depends(verify_credentials)],

@@ -343,7 +343,7 @@ function nookTagsPage() {
       if (!this.keep || !others.length || this.busy) return;
       this.busy = true;
       try {
-        const response = await fetch('/api/tags/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        const response = await fetch('/api/v1/tags/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ primary_tag: this.keep, merge_tags: others }) });
         if (!response.ok) throw new Error('The merge didn’t go through. Your tags are unchanged.');
         this.status = `Merged ${others.length} ${others.length === 1 ? 'tag' : 'tags'} into “${this.keep}”.`;
@@ -363,7 +363,7 @@ function nookTagsPage() {
       if (!name || this.busy) return;
       this.busy = true;
       try {
-        const response = await fetch(`/api/tags/global/${encodeURIComponent(name)}`, { method: 'DELETE' });
+        const response = await fetch(`/api/v1/tags/${encodeURIComponent(name)}`, { method: 'DELETE' });
         if (!response.ok) throw new Error(`“${name}” couldn’t be deleted. Try again.`);
         this.globalTags = this.globalTags.filter(tag => tag.tag !== name);
         this.status = `Deleted “${name}”.`;
@@ -500,7 +500,7 @@ function nookLogsPage() {
     },
     async readDetails(runId) {
       try {
-        const response = await fetch(`/api/activity/runs/${encodeURIComponent(runId)}`);
+        const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}`);
         return response.ok ? await response.json() : null;
       } catch (_) {
         return null;
@@ -509,7 +509,7 @@ function nookLogsPage() {
     // Complete lines written since logOffset; X-Log-Offset says where to continue.
     async readLog(runId, offset, isCurrent = () => true) {
       try {
-        const response = await fetch(`/api/activity/runs/${encodeURIComponent(runId)}/log?offset=${offset}`);
+        const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/log?offset=${offset}`);
         if (!response.ok) return null;
         const text = await response.text();
         if (!isCurrent()) return null;
@@ -527,7 +527,7 @@ function nookLogsPage() {
     // and is read whole each time. Only its last lines are shown; Download saves all of it.
     async readFullLog(runId, isCurrent = () => true) {
       try {
-        const response = await fetch(`/api/activity/runs/${encodeURIComponent(runId)}/log?full=1`);
+        const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/log?full=1`);
         if (!response.ok) return null;
         const text = await response.text();
         if (!isCurrent()) return null;
@@ -648,7 +648,7 @@ function nookLogsPage() {
     async download() {
       const runId = this.nookLogRun?.run_id;
       const [url, filename] = runId
-        ? [`/api/activity/runs/${encodeURIComponent(runId)}/log?full=1`, `${runId}.log`]
+        ? [`/api/v1/runs/${encodeURIComponent(runId)}/log?full=1`, `${runId}.log`]
         : ['/api/activity/server-log?full=1', 'tweetnook-server.log'];
       this.downloadFailed = false;
       try {

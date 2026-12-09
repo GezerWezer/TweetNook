@@ -27,26 +27,26 @@ const server = http.createServer((req, res) => {
     const route = url.pathname;
     requests.push(req.url);
     let data;
-    if (route === '/api/activity/events') {
+    if (route === '/api/v1/activity/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         res.write('event: activity\ndata: {"active":false}\n\n');
         return;
     }
-    if (route === '/api/tweets') data = { tweets: [tweet], page: 1, pages: 1, total: 1 };
-    else if (route === '/api/tweets/100') data = { main: tweet, parents: [], children: [], op_replies: [] };
+    if (route === '/api/v1/tweets') data = { tweets: [tweet], page: 1, pages: 1, total: 1 };
+    else if (route === '/api/v1/tweets/100/thread') data = { main: tweet, parents: [], children: [], op_replies: [] };
     else if (route === '/api/automated-tagging') data = { installed: true, values: { ...defaults.automatedTagging, api_key: 'fixture-key' }, accounting: {} };
-    else if (route === '/api/tags/stats') data = { tags: [] };
-    else if (route === '/api/stats/latest-sync') data = {};
-    else if (route === '/api/stats/enrichment-incomplete') data = { incomplete: 0 };
-    else if (route === '/api/activity/status') data = { active: false };
-    else if (route === '/api/activity/runs') data = { runs: [] };
+    else if (route === '/api/v1/tags') data = { tags: [] };
+    else if (route === '/api/v1/stats/latest-sync') data = {};
+    else if (route === '/api/v1/stats/enrichment-incomplete') data = { incomplete: 0 };
+    else if (route === '/api/v1/activity') data = { active: false };
+    else if (route === '/api/v1/runs') data = { runs: [] };
     else if (route === '/api/activity/schedule') data = { config: { enabled: false, cadence: 'daily', hour: 12, minute: 0 } };
     else if (route === '/api/config/schema') data = {};
     else if (route === '/api/config/defaults') data = {};
     else if (route === '/api/config') data = { values: {}, explicit: [] };
     else if (route === '/api/setup') data = { required: false, completed: true, web: {password_configured: true}, auth: {values: {}}, archive: {ready: true} };
-    else if (route === '/api/notices') data = {notices: []};
-    else if (route.startsWith('/api/avatar/')) {
+    else if (route === '/api/v1/notices') data = {notices: []};
+    else if (/^\/api\/v1\/authors\/[^/]+\/avatar$/.test(route)) {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
         res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
         return;
@@ -128,7 +128,7 @@ const server = http.createServer((req, res) => {
         await page.getByText('Offline archive fixture', { exact: true }).first().waitFor();
         assert.match(await page.evaluate(() => document.body.style.fontFamily), /Georgia/);
         assert.ok(requests.some(url => url.includes('q=fixture')));
-        assert.ok(requests.includes('/api/tweets/100'));
+        assert.ok(requests.includes('/api/v1/tweets/100/thread'));
         assert.ok(!requests.some(url => url.includes('/automated-tagging/models')));
         // Touch browsers can blur a menu option without focusing the tapped trigger.
         // That null relatedTarget must not close the menu before its click toggles it.

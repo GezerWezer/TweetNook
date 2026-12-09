@@ -12,23 +12,23 @@ function noticeMethods() {
 
         async fetchNotices() {
             try {
-                const response = await fetch('/api/notices');
+                const response = await fetch('/api/v1/notices');
                 if (response.ok) this.notices = (await response.json()).notices || [];
             } catch (_) { /* Retry on the next status poll. */ }
         },
 
         async dismissNotice(id) {
-            const response = await fetch(`/api/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
+            const response = await fetch(`/api/v1/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
             if (response.ok) this.notices = this.notices.map(n => n.id === id ? {...n, dismissed: true} : n);
         },
 
         async dismissAllNotices() {
-            const response = await fetch('/api/notices/dismiss-all', { method: 'POST' });
+            const response = await fetch('/api/v1/notices/dismiss-all', { method: 'POST' });
             if (response.ok) this.notices = this.notices.map(n => ({...n, dismissed: true}));
         },
 
         async clearDismissedNotices() {
-            const response = await fetch('/api/notices/dismissed', { method: 'DELETE' });
+            const response = await fetch('/api/v1/notices/dismissed', { method: 'DELETE' });
             if (response.ok) this.notices = this.notices.filter(n => !n.dismissed);
         },
 

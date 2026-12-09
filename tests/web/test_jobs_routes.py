@@ -259,7 +259,7 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     )
     client = make_web_client(jobs.router)
 
-    data = client.get("/api/jobs").json()
+    data = client.get("/api/v1/jobs").json()
     by_key = {job["key"]: job for job in data["jobs"]}
 
     assert list(by_key) == [
@@ -311,7 +311,7 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     server_state["schedule_manager"] = None
     client = make_web_client(jobs.router)
 
-    response = client.post("/api/jobs/media/run", json={"options": {"photos_only": True}})
+    response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
 
     assert response.status_code == 202
     assert response.json()["command"] == "tweetnook media download --photos-only"
@@ -323,11 +323,11 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
             "title": "tweetnook media download",
         }
     ]
-    assert client.post("/api/jobs/media/run", json={"options": {"limit": -1}}).status_code == 422
-    assert client.post("/api/jobs/import/run", json={}).status_code == 422
-    assert client.post("/api/jobs/nope/run", json={}).status_code == 404
-    assert client.delete("/api/jobs/media/queue").json() == {"removed": True, "key": "media"}
-    assert client.delete("/api/jobs/urls/queue").status_code == 409
+    assert client.post("/api/v1/jobs/media/run", json={"options": {"limit": -1}}).status_code == 422
+    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 422
+    assert client.post("/api/v1/jobs/nope/run", json={}).status_code == 404
+    assert client.delete("/api/v1/jobs/media/queue").json() == {"removed": True, "key": "media"}
+    assert client.delete("/api/v1/jobs/urls/queue").status_code == 409
 
 
 @pytest.mark.parametrize("key", ["import", "enrich"])
@@ -362,7 +362,7 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
     client = make_web_client(jobs.router)
 
     for _ in range(2):  # New requests recover the run from durable history.
-        data = client.get("/api/jobs").json()
+        data = client.get("/api/v1/jobs").json()
         retained = next(item for item in data["jobs"] if item["key"] == key)
         assert retained["state"] == ("failed" if failed else "ok")
         snapshot = retained["last_snapshot"]

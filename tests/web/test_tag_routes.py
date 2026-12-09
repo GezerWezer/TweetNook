@@ -42,22 +42,22 @@ class TagStore:
 @pytest.mark.parametrize(
     ("method", "path", "json_body", "expected_call"),
     [
-        ("delete", "/api/tags/t1", None, ("delete_media_tag", "t1")),
+        ("delete", "/api/v1/tweets/t1/tags", None, ("delete_media_tag", "t1")),
         (
             "put",
-            "/api/tags/t1",
+            "/api/v1/tweets/t1/tags",
             {"tags": ["Bird", "Night sky"], "description": "Evening birds"},
             ("update_media_tags", "t1", ["Bird", "Night sky"], "Evening birds"),
         ),
         (
             "delete",
-            "/api/tags/global/Night%20Sky",
+            "/api/v1/tags/Night%20Sky",
             None,
             ("delete_global_tag", "Night Sky"),
         ),
         (
             "post",
-            "/api/tags/merge",
+            "/api/v1/tags/merge",
             {"primary_tag": "Bird", "merge_tags": ["birds", "BIRDS"]},
             ("merge_global_tags", "Bird", ["birds", "BIRDS"]),
         ),
@@ -88,47 +88,47 @@ def test_autocomplete_forwards_query_and_returns_counts(make_web_client) -> None
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
-    response = client.get("/api/tags/autocomplete", params={"q": "bi"})
+    response = client.get("/api/v1/tags", params={"q": "bi"})
 
     assert response.status_code == 200
     assert response.json() == {"tags": [{"tag": "bird", "count": 3}]}
-    assert store.calls == [("get_tag_counts", {"query": "bi"})]
+    assert store.calls == [("get_tag_counts", {"query": "bi", "limit": 50})]
 
 
 def test_autocomplete_defaults_to_empty_query(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
-    response = client.get("/api/tags/autocomplete")
+    response = client.get("/api/v1/tags")
 
     assert response.status_code == 200
-    assert store.calls == [("get_tag_counts", {"query": ""})]
+    assert store.calls == [("get_tag_counts", {"query": "", "limit": 50})]
 
 
 def test_tag_stats_requests_all_counts(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
-    response = client.get("/api/tags/stats")
+    response = client.get("/api/v1/tags?limit=0")
 
     assert response.status_code == 200
     assert response.json() == {"tags": [{"tag": "bird", "count": 3}]}
-    assert store.calls == [("get_tag_counts", {"limit": -1})]
+    assert store.calls == [("get_tag_counts", {"query": "", "limit": -1})]
 
 
 @pytest.mark.parametrize(
     ("method", "path", "json_body"),
     [
-        ("delete", "/api/tags/t1", None),
-        ("put", "/api/tags/t1", {"tags": ["bird"]}),
-        ("delete", "/api/tags/global/bird", None),
+        ("delete", "/api/v1/tweets/t1/tags", None),
+        ("put", "/api/v1/tweets/t1/tags", {"tags": ["bird"]}),
+        ("delete", "/api/v1/tags/bird", None),
         (
             "post",
-            "/api/tags/merge",
+            "/api/v1/tags/merge",
             {"primary_tag": "bird", "merge_tags": ["birds"]},
         ),
-        ("get", "/api/tags/autocomplete", None),
-        ("get", "/api/tags/stats", None),
+        ("get", "/api/v1/tags", None),
+        ("get", "/api/v1/tags?limit=0", None),
     ],
 )
 def test_tag_store_failures_return_500_without_internals(
@@ -148,16 +148,16 @@ def test_tag_store_failures_return_500_without_internals(
 @pytest.mark.parametrize(
     ("path", "body"),
     [
-        ("/api/tags/t1", {}),
-        ("/api/tags/t1", {"tags": "bird"}),
-        ("/api/tags/merge", {"primary_tag": "bird"}),
-        ("/api/tags/merge", {"primary_tag": "bird", "merge_tags": "birds"}),
+        ("/api/v1/tweets/t1/tags", {}),
+        ("/api/v1/tweets/t1/tags", {"tags": "bird"}),
+        ("/api/v1/tags/merge", {"primary_tag": "bird"}),
+        ("/api/v1/tags/merge", {"primary_tag": "bird", "merge_tags": "birds"}),
     ],
 )
 def test_tag_mutations_validate_request_shapes(make_web_client, path: str, body: dict) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
-    method = client.put if path.endswith("/t1") else client.post
+    method = client.put if path.endswith("/t1/tags") else client.post
 
     response = method(path, json=body)
 
@@ -169,7 +169,7 @@ def test_tag_routes_require_authentication(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store, password="secret")
 
-    response = client.get("/api/tags/stats")
+    response = client.get("/api/v1/tags?limit=0")
 
     assert response.status_code == 401
     assert store.calls == []
@@ -197,7 +197,7 @@ def test_global_delete_accepts_encoded_slashes_exactly_once(make_web_client, enc
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=client.app), base_url="http://test"
         ) as http:
-            return await http.delete(f"/api/tags/global/{encoded}")
+            return await http.delete(f"/api/v1/tags/{encoded}")
 
     response = asyncio.run(delete())
 
@@ -215,7 +215,7 @@ def test_slash_tag_deletion_reaches_real_archive(tmp_path, make_web_client):
         store.update_media_tags("202", ["UI/UX"])
         client = make_web_client(tag_routes.router, store=store)
 
-        response = client.delete("/api/tags/global/UI%2FUX")
+        response = client.delete("/api/v1/tags/UI%2FUX")
 
         assert response.status_code == 200
         assert store.get_tag_counts(limit=-1) == [{"tag": "Keep", "count": 1}]
@@ -239,7 +239,8 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         store.update_media_tags("42", ["Old"], description="Saved description")
         client = make_web_client(tag_routes.router, store=store)
         response = client.put(
-            "/api/tags/42", json={"tags": [" Straße ", "STRASSE", "Σ", "ς", "École", "école"]}
+            "/api/v1/tweets/42/tags",
+            json={"tags": [" Straße ", "STRASSE", "Σ", "ς", "École", "école"]},
         )
         expected = {"tags": ["Straße", "Σ", "École"], "description": "Saved description"}
         assert response.status_code == 200
@@ -253,7 +254,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
             == expected
         )
 
-        cleared = client.put("/api/tags/42", json={"tags": [], "description": ""})
+        cleared = client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""})
         assert cleared.status_code == 200
         assert cleared.json() == {"success": True, "media_tags": None}
     finally:
@@ -269,9 +270,9 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
         store.update_media_tags("42", ["Only"], description="valuable description")
         client = make_web_client(tag_routes.router, store=store)
         response = (
-            client.delete("/api/tags/global/Only")
+            client.delete("/api/v1/tags/Only")
             if global_delete
-            else client.put("/api/tags/42", json={"tags": []})
+            else client.put("/api/v1/tweets/42/tags", json={"tags": []})
         )
         assert response.status_code == 200
         assert (
@@ -280,7 +281,10 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
             ).fetchone()[0]
             == '{"description": "valuable description", "tags": []}'
         )
-        assert client.put("/api/tags/42", json={"tags": [], "description": ""}).status_code == 200
+        assert (
+            client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""}).status_code
+            == 200
+        )
         assert (
             store.conn.execute("SELECT 1 FROM archive WHERE row_key='media_tag:42'").fetchone()
             is None

@@ -123,7 +123,7 @@ function feedMethods() {
         },
 
         feedUrl(page) {
-            let url = `/api/tweets?collection=${this.collectionFilter}&sort=${this.sortOrder}&page=${page}`;
+            let url = `/api/v1/tweets?collection=${this.collectionFilter}&sort=${this.sortOrder}&page=${page}`;
             if (this.sortOrder === 'random') {
                 if (this.randomSeed === null) this.randomSeed = Math.floor(Math.random() * 2147483648);
                 url += `&random_seed=${this.randomSeed}`;
@@ -177,7 +177,7 @@ function feedMethods() {
             if (typeof globalThis.fetch !== 'function') return;
             const feed = DEFAULT_FEEDS.find(([name]) => name === collection);
             if (!feed || collection === this.collectionFilter) return;
-            this.requestFeedPage(`/api/tweets?collection=${feed[0]}&sort=${feed[1]}&page=1&cursor=`);
+            this.requestFeedPage(`/api/v1/tweets?collection=${feed[0]}&sort=${feed[1]}&page=1&cursor=`);
         },
 
         async fetchFeedPage(url) {
@@ -193,7 +193,7 @@ function feedMethods() {
 
         async fetchResultCount(listUrl, generation) {
             const params = new URL(listUrl, window.location.origin).searchParams;
-            const url = `/api/tweets/count?collection=${encodeURIComponent(params.get('collection'))}&q=${encodeURIComponent(params.get('q') || '')}`;
+            const url = `/api/v1/tweets/count?collection=${encodeURIComponent(params.get('collection'))}&q=${encodeURIComponent(params.get('q') || '')}`;
             const controller = new AbortController();
             this.countController = controller;
             try {

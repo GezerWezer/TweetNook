@@ -36,7 +36,7 @@ def test_unexecutable_numeric_search_is_rejected_at_every_boundary(
         with pytest.raises(SearchQueryError):
             count_posts(store, query)
         client = make_web_client(tweets.router, store=store)
-        for endpoint in ("/api/tweets", "/api/tweets/count"):
+        for endpoint in ("/api/v1/tweets", "/api/v1/tweets/count"):
             response = client.get(endpoint, params={"q": query})
             assert response.status_code == 400
     finally:
@@ -66,10 +66,10 @@ def test_numeric_search_preserves_fractional_boundaries_and_sqlite_edges(
         assert [row["tweet_id"] for row in result.rows] == expected
         assert count_posts(store, query) == len(expected)
         client = make_web_client(tweets.router, store=store)
-        response = client.get("/api/tweets", params={"q": query, "sort": "oldest"})
+        response = client.get("/api/v1/tweets", params={"q": query, "sort": "oldest"})
         assert response.status_code == 200
         assert [row["tweet_id"] for row in response.json()["tweets"]] == expected
-        response = client.get("/api/tweets/count", params={"q": query})
+        response = client.get("/api/v1/tweets/count", params={"q": query})
         assert response.status_code == 200
         assert response.json()["total"] == len(expected)
     finally:

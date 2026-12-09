@@ -22,11 +22,11 @@ const media=(id)=>({type:'video',width:720,height:1280,duration_millis:10000,dow
 function feed(){if(scenario.popin)return [...Array.from({length:30},(_,i)=>tweet(400+i)),tweet(500,[{...media(1),download:{...media(1).download,thumbnail_local_path:'fixture/image5.jpeg'}}]),...Array.from({length:10},(_,i)=>tweet(600+i))];let ids=scenario.reverse?[3,2,1]:[1,2,3];if(scenario.count===1)ids=[1];return [...ids.flatMap((id,i)=>[tweet(100+i, [media(id)]),tweet(200+i)]),...Array.from({length:9},(_,i)=>tweet(300+i))];}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost'),route=url.pathname;let data;
- if(route==='/api/tweets')data={tweets:feed(),page:1,pages:1,total:feed().length};
+ if(route==='/api/v1/tweets')data={tweets:feed(),page:1,pages:1,total:feed().length};
  else if(route==='/api/automated-tagging')data={installed:true,values:{...defaults.automatedTagging},accounting:{}};
  else if(route==='/api/setup')data={required:false,completed:true,web:{password_configured:true},auth:{values:{}},archive:{ready:true}};
  else if(route==='/api/config')data={values:{},explicit:{}};
- else if(route==='/api/activity/status')data={active:false};
+ else if(route==='/api/v1/activity')data={active:false};
  else if(route.startsWith('/api/'))data={};
  if(data!==undefined){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return;}
  if(route==='/'){res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end(pageHtml(web));return;}

@@ -123,7 +123,7 @@ test('setup validates before saving auth then uploads, imports, and confirms arc
         if (url === '/api/setup/archive/import') {
             return { ok: true, async json() { return { started: true }; } };
         }
-        if (url === '/api/activity/status') {
+        if (url === '/api/v1/activity') {
             return { ok: true, async json() { return { active: false, schedule: {} }; } };
         }
         throw new Error(`unexpected request: ${url}`);
@@ -825,7 +825,7 @@ test('setup completion explains import with enrichment, media, sync and skipped 
 test('a first feed page is shown without waiting for Setup status', async () => {
     const start = async status => {
         const context = browserContext();
-        context.fetch = url => (url.startsWith('/api/tweets?')
+        context.fetch = url => (url.startsWith('/api/v1/tweets?')
             ? Promise.resolve({ ok: status === 200, status, json: async () => ({ tweets: [] }) })
             : new Promise(() => {}));
         const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());

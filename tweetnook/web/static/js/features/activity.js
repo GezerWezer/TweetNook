@@ -97,7 +97,7 @@ function activityMethods() {
                     request.controller.abort();
                 }, 10000);
                 try {
-                    const response = await fetch('/api/activity/status', { signal: request.controller.signal });
+                    const response = await fetch('/api/v1/activity', { signal: request.controller.signal });
                     if (!response.ok) throw new Error('Could not load activity status');
                     const data = await response.json();
                     // An action/focus refresh can supersede a slow request, even if
@@ -147,7 +147,7 @@ function activityMethods() {
             let source;
             try {
                 // Same-origin EventSource carries the existing Web session / Basic login.
-                source = new window.EventSource('/api/activity/events');
+                source = new window.EventSource('/api/v1/activity/events');
             } catch {
                 this.scheduleActivityPoll();
                 return;
@@ -248,7 +248,7 @@ function activityMethods() {
         async fetchActivityRuns() {
             this.activityRunsLoading = true;
             try {
-                const response = await fetch('/api/activity/runs?limit=100');
+                const response = await fetch('/api/v1/runs?limit=100');
                 if (!response.ok) throw new Error('Could not load activity logs');
                 this.activityRuns = (await response.json()).runs || [];
             } catch (error) {
@@ -265,7 +265,7 @@ function activityMethods() {
             this.activityStartingKind = kind;
             this.activityError = null;
             try {
-                const response = await fetch(`/api/jobs/${kind}/run`, {
+                const response = await fetch(`/api/v1/jobs/${kind}/run`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ options: {} }),
@@ -288,7 +288,7 @@ function activityMethods() {
             if (!this.activity && !this.activityStartPending) return;
             this.activityError = null;
             try {
-                const response = await fetch('/api/activity/stop', { method: 'POST' });
+                const response = await fetch('/api/v1/activity/stop', { method: 'POST' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
                     throw new Error(data.detail || 'Could not stop task');

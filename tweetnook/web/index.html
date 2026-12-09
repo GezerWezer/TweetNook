@@ -11,7 +11,7 @@
         if (window.TWEETNOOK_DEMO !== true && typeof fetch === 'function') {
             window.TWEETNOOK_STARTUP = {};
             const linked = /^\/post\/(\d+)$/.exec(location.pathname);
-            for (const url of ['/api/tweets?collection=likes&sort=liked_latest&page=1&cursor=', linked && `/api/tweets/${linked[1]}`]) {
+            for (const url of ['/api/v1/tweets?collection=likes&sort=liked_latest&page=1&cursor=', linked && `/api/v1/tweets/${linked[1]}/thread`]) {
                 if (!url) continue;
                 window.TWEETNOOK_STARTUP[url] = fetch(url);
                 window.TWEETNOOK_STARTUP[url].catch(() => {});

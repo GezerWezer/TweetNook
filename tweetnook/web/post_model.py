@@ -4,7 +4,7 @@ A model is built once from an annotated post (``annotate_web_tweets``) and holds
 reader sees, already derived: the display text and its collapsed preview, reply
 recipients, link destinations, counts, a parsed link card or poll and the Community
 Note, with quoted and reposted posts nested in the same shape. X's own tweet JSON stays
-behind ``/api/tweets/{id}/raw``.
+behind ``/api/v1/tweets/{id}/raw``.
 
 The browser renders these fields as they are (``static/js/feed/render/``). The rules
 below are the ones the browser used to apply to X's payload, kept exact so cards render

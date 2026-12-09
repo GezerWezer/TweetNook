@@ -6,9 +6,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from tweetnook.web.deps import get_store, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, get_store, server_state, verify_credentials
 
-router = APIRouter(prefix="/api/about", tags=["about"], dependencies=[Depends(verify_credentials)])
+router = APIRouter(
+    prefix=f"{API_V1}/about", tags=["about"], dependencies=[Depends(verify_credentials)]
+)
 
 
 def _installed_version() -> str:

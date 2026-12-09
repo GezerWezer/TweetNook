@@ -406,10 +406,10 @@ def test_lists_send_models_and_raw_endpoint_returns_stored_documents(tmp_path) -
     app.dependency_overrides[get_store] = lambda: store
     try:
         with TestClient(app) as client:
-            listed = client.get("/api/tweets?collection=all&sort=newest").json()["tweets"]
-            member = client.get("/api/tweets/1/raw")
-            context = client.get("/api/tweets/2/raw")
-            missing = client.get("/api/tweets/3/raw")
+            listed = client.get("/api/v1/tweets?collection=all&sort=newest").json()["tweets"]
+            member = client.get("/api/v1/tweets/1/raw")
+            context = client.get("/api/v1/tweets/2/raw")
+            missing = client.get("/api/v1/tweets/3/raw")
     finally:
         store.close()
 
@@ -479,9 +479,9 @@ def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> No
     app.dependency_overrides[get_store] = lambda: store
     try:
         with TestClient(app) as client:
-            first = client.get("/api/tweets/100/quotes?limit=2").json()
-            second = client.get("/api/tweets/100/quotes?page=2&limit=2").json()
-            thread = client.get("/api/tweets/100").json()
+            first = client.get("/api/v1/tweets/100/quotes?limit=2").json()
+            second = client.get("/api/v1/tweets/100/quotes?page=2&limit=2").json()
+            thread = client.get("/api/v1/tweets/100/thread").json()
     finally:
         store.close()
 
@@ -722,10 +722,10 @@ def test_a_post_shown_from_its_object_never_parses_its_membership_copy(
     parsed = _counted_parses(monkeypatch)
     try:
         with TestClient(app) as client:
-            listed = client.get("/api/tweets?collection=all&sort=newest").json()["tweets"]
+            listed = client.get("/api/v1/tweets?collection=all&sort=newest").json()["tweets"]
             assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
             parsed.clear()
-            raw = client.get("/api/tweets/1/raw").json()
+            raw = client.get("/api/v1/tweets/1/raw").json()
             assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
     finally:
         store.close()
@@ -770,7 +770,7 @@ def test_a_conversation_parses_each_post_once_and_keeps_video_geometry(
     parsed = _counted_parses(monkeypatch)
     try:
         with TestClient(app) as client:
-            main = client.get("/api/tweets/1").json()["main"]
+            main = client.get("/api/v1/tweets/1/thread").json()["main"]
     finally:
         store.close()
 

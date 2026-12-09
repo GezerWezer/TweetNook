@@ -738,7 +738,7 @@
                 try { body = JSON.parse(bodyText); } catch (_) { body = {}; }
             }
 
-            if ((path.endsWith('/api/tweets') || path.endsWith('/api/tweets/count')) && method === 'GET') {
+            if ((path.endsWith('/api/v1/tweets') || path.endsWith('/api/v1/tweets/count')) && method === 'GET') {
                 try {
                     return jsonResponse(search(currentTweets(), url.searchParams, path.endsWith('/count')));
                 } catch (error) {
@@ -747,7 +747,7 @@
                 }
             }
 
-            const quotesMatch = path.match(/\/api\/tweets\/(\d+)\/quotes$/);
+            const quotesMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/quotes$/);
             if (quotesMatch && method === 'GET') {
                 const page = Math.max(1, Number(url.searchParams.get('page') || 1));
                 const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 20)));
@@ -757,14 +757,14 @@
                 return jsonResponse({tweets: tweets.slice((page - 1) * limit, page * limit), total: tweets.length, page, limit});
             }
 
-            const rawMatch = path.match(/\/api\/tweets\/(\d+)\/raw$/);
+            const rawMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/raw$/);
             if (rawMatch && method === 'GET') {
                 const source = findSource(rawMatch[1]);
                 if (!source) return errorResponse('Tweet not found', 404);
                 return jsonResponse({tweet_id: rawMatch[1], raw_json: hydrate(source, 0)._demo.raw});
             }
 
-            const detailMatch = path.match(/\/api\/tweets\/(\d+)$/);
+            const detailMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/thread$/);
             if (detailMatch && method === 'GET') {
                 const source = findSource(detailMatch[1]);
                 if (!source) return errorResponse('Tweet not found', 404);
@@ -797,7 +797,7 @@
                 return jsonResponse({main: hydrate(source), parents, children});
             }
 
-            if (path.endsWith('/api/authors/search') && method === 'GET') {
+            if (path.endsWith('/api/v1/authors') && method === 'GET') {
                 const query = (url.searchParams.get('q') || '').replace(/^@/, '').toLowerCase();
                 const rows = state.authors
                     .filter(author => author.username.toLowerCase().includes(query) || author.display_name.toLowerCase().includes(query))
@@ -806,7 +806,7 @@
                 return jsonResponse({authors: rows});
             }
 
-            if (path.endsWith('/api/authors/profile') && method === 'GET') {
+            if (path.endsWith('/api/v1/authors/profile') && method === 'GET') {
                 const username = (url.searchParams.get('username') || '').replace(/^@/, '').toLowerCase();
                 const author = authors.get(url.searchParams.get('author_id') || '')
                     || state.authors.find(candidate => username && candidate.username.toLowerCase() === username);
@@ -824,18 +824,18 @@
                 });
             }
 
-            if ((path.endsWith('/api/tags/autocomplete') || path.endsWith('/api/tags/stats')) && method === 'GET') {
+            if (path.endsWith('/api/v1/tags') && method === 'GET') {
                 return jsonResponse({tags: tagCounts(url.searchParams.get('q') || '')});
             }
 
-            const globalTagMatch = path.match(/\/api\/tags\/global\/(.+)$/);
+            const globalTagMatch = path.match(/\/api\/v1\/tags\/(.+)$/);
             if (globalTagMatch && method === 'DELETE') {
                 const tag = decodeURIComponent(globalTagMatch[1]).toLowerCase();
                 for (const tweet of state.tweets) tweet.tags = (tweet.tags || []).filter(item => item.toLowerCase() !== tag);
                 return jsonResponse({success: true});
             }
 
-            const tagMatch = path.match(/\/api\/tags\/(\d+)$/);
+            const tagMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/tags$/);
             if (tagMatch && ['PUT', 'DELETE'].includes(method)) {
                 const tweet = findSource(tagMatch[1]);
                 if (!tweet) return errorResponse('Tweet not found', 404);
@@ -854,7 +854,7 @@
                 });
             }
 
-            const hiddenMatch = path.match(/\/api\/tweets\/(\d+)\/hidden$/);
+            const hiddenMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/hidden$/);
             if (hiddenMatch && ['PUT', 'DELETE'].includes(method)) {
                 const tweet = findSource(hiddenMatch[1]);
                 if (!tweet) return errorResponse('Tweet not found', 404);
@@ -862,7 +862,7 @@
                 return jsonResponse({hidden: tweet.hidden});
             }
 
-            if (path.endsWith('/api/tags/merge') && method === 'POST') {
+            if (path.endsWith('/api/v1/tags/merge') && method === 'POST') {
                 const primary = String(body.primary_tag || '').trim();
                 const merged = new Set((body.merge_tags || []).map(tag => String(tag).toLowerCase()));
                 for (const tweet of state.tweets) {
@@ -873,39 +873,39 @@
                 return jsonResponse({success: true});
             }
 
-            if (path.endsWith('/api/stats/latest-sync')) return jsonResponse({latest_sync: statsSnapshot().summary.latest_sync});
-            if (path.endsWith('/api/stats/enrichment-incomplete')) return jsonResponse({incomplete: 0});
-            if (path.endsWith('/api/stats/snapshot')) return jsonResponse(statsSnapshot());
-            if (path.endsWith('/api/stats/status')) {
+            if (path.endsWith('/api/v1/stats/latest-sync')) return jsonResponse({latest_sync: statsSnapshot().summary.latest_sync});
+            if (path.endsWith('/api/v1/stats/enrichment-incomplete')) return jsonResponse({incomplete: 0});
+            if (path.endsWith('/api/v1/stats')) return jsonResponse(statsSnapshot());
+            if (path.endsWith('/api/v1/stats/status')) {
                 const snapshot = statsSnapshot();
                 return jsonResponse({generated_at: snapshot.generated_at, age_seconds: 0, stale: false, refreshing: false, refresh_failed: false});
             }
-            if (path.endsWith('/api/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
+            if (path.endsWith('/api/v1/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
 
-            if (path.endsWith('/api/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
-            const jobMatch = path.match(/\/api\/jobs\/([^/]+)\/(run|queue)$/);
+            if (path.endsWith('/api/v1/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
+            const jobMatch = path.match(/\/api\/v1\/jobs\/([^/]+)\/(run|queue)$/);
             if (jobMatch && jobMatch[2] === 'run' && method === 'POST') {
                 return replayResponse(jobsReplay.start(jobMatch[1], body.options ?? {}), 202);
             }
             if (jobMatch && jobMatch[2] === 'queue' && method === 'DELETE') {
                 return replayResponse(jobsReplay.unqueue(jobMatch[1]));
             }
-            if (path.endsWith('/api/activity/status') && method === 'GET') {
+            if (path.endsWith('/api/v1/activity') && method === 'GET') {
                 return jsonResponse({...jobsReplay.status(), schedule: scheduleStatus()});
             }
-            if (path.endsWith('/api/activity/stop') && method === 'POST') return replayResponse(jobsReplay.stop(), 202);
+            if (path.endsWith('/api/v1/activity/stop') && method === 'POST') return replayResponse(jobsReplay.stop(), 202);
             if (path.endsWith('/api/activity/schedule') && method === 'GET') return jsonResponse(scheduleStatus());
             if (path.endsWith('/api/activity/schedule') && method === 'PUT') {
                 runtime.schedule = {...runtime.schedule, ...body};
                 return jsonResponse(scheduleStatus());
             }
 
-            if (path.endsWith('/api/activity/runs') && method === 'GET') {
+            if (path.endsWith('/api/v1/runs') && method === 'GET') {
                 const limit = Math.max(1, Number(url.searchParams.get('limit')) || 100);
                 return jsonResponse({runs: jobsReplay.runs().slice(0, limit)});
             }
             if (path.endsWith('/api/activity/server-log') && method === 'GET') return textResponse(serverLog());
-            const runMatch = path.match(/\/api\/activity\/runs\/([^/]+)(\/log)?$/);
+            const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);
             if (runMatch && method === 'GET') {
                 const found = findRun(decodeURIComponent(runMatch[1]));
                 if (!found) return errorResponse('Run not found.', 404);
@@ -931,25 +931,25 @@
 
             // The demo has no server: About shows the release the page was built from and the
             // sample archive's first sync as its archiving date.
-            if (path.endsWith('/api/about') && method === 'GET') {
+            if (path.endsWith('/api/v1/about') && method === 'GET') {
                 const synced = currentTweets().map(tweet => tweet.synced_at).filter(Boolean).sort();
                 return jsonResponse({
                     version: String(window.TWEETNOOK_DEMO_VERSION || 'demo'),
                     archiving_since: synced[0] || null,
                 });
             }
-            if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
-            if (path.endsWith('/api/notices/dismiss-all') && method === 'POST') {
+            if (path.endsWith('/api/v1/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices)});
+            if (path.endsWith('/api/v1/notices/dismiss-all') && method === 'POST') {
                 const unread = runtime.notices.filter(item => !item.dismissed);
                 unread.forEach(item => { item.dismissed = true; });
                 return jsonResponse({dismissed: unread.length});
             }
-            if (path.endsWith('/api/notices/dismissed') && method === 'DELETE') {
+            if (path.endsWith('/api/v1/notices/dismissed') && method === 'DELETE') {
                 const before = runtime.notices.length;
                 runtime.notices = runtime.notices.filter(item => !item.dismissed);
                 return jsonResponse({cleared: before - runtime.notices.length});
             }
-            const dismissMatch = path.match(/\/api\/notices\/([^/]+)\/dismiss$/);
+            const dismissMatch = path.match(/\/api\/v1\/notices\/([^/]+)\/dismiss$/);
             if (dismissMatch && method === 'POST') {
                 const notice = runtime.notices.find(item => item.id === decodeURIComponent(dismissMatch[1]));
                 if (notice) notice.dismissed = true;

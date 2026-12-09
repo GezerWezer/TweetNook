@@ -24,9 +24,9 @@ from tweetnook.enrichment.avatars import (
     core_avatar_dir,
 )
 from tweetnook.web.avatar_cache import mark_avatar_accessed
-from tweetnook.web.deps import require_store, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, require_store, server_state, verify_credentials
 
-router = APIRouter()
+router = APIRouter(prefix=API_V1)
 logger = logging.getLogger(__name__)
 # Avatars rarely change; reuse them for a day, then refresh in the background.
 AVATAR_CACHE_HEADERS = {"Cache-Control": "private, max-age=86400, stale-while-revalidate=604800"}
@@ -59,7 +59,7 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
         return client.get(url, timeout=timeout, follow_redirects=True)
 
 
-@router.get("/api/avatar/{user_id}")
+@router.get("/authors/{user_id}/avatar")
 async def get_avatar(
     user_id: str,
     store: Annotated[Any, Depends(require_store)],

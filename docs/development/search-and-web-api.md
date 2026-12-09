@@ -28,7 +28,9 @@ Cursors bind query context, ordering mode and position. Like-order cursors also 
 
 ## Feed and post routes
 
-`GET /api/tweets` accepts `q`, `collection`, `sort`, `page`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It returns `tweets`, optional total/pages, current page, `has_more`, `next_cursor`, `truncated`, and highlight terms. `GET /api/tweets/count` provides the matching count separately.
+`GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `page`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It returns `tweets`, optional total/pages, current page, `has_more`, `next_cursor`, `truncated`, and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately.
+
+`GET /api/v1/tweets/{tweet_id}` returns one post as the feed shows it: a saved post's stored card (all collections), or for a post outside every collection a card built from its stored object; an Article in it is the list excerpt. The conversation route below carries the full post.
 
 Detail routes collect saved parents, focal content, author-thread rows and other replies through indexed relationships. Quote pages, raw capture views, availability/history and Community Notes have separate resources. Use the shared availability/card/Article formatters so a quote and a focal tweet follow the same contract.
 
@@ -36,7 +38,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 
 ## Post model
 
-`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, `children` and their `op_replies`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/tweets/{tweet_id}/raw` returns.
+`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, `children` and their `op_replies`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/v1/tweets/{tweet_id}/raw` returns.
 
 | Field | Contents |
 | --- | --- |
@@ -63,7 +65,7 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 ## Route groups
 
 - Tweet, thread, quote, author and search routes are in `routes/tweets.py`.
-- Local/manual tags are in `routes/tags.py`.
+- Tags, both a post's and the archive's tag list, are in `routes/tags.py`.
 - Setup, credentials, import staging and replay connection are in `routes/setup.py`.
 - Worker/job options, run/start/queue controls and activity streams are in `routes/jobs.py` and `routes/activity.py`.
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
@@ -76,37 +78,59 @@ Most application routes require `verify_credentials`; archive-dependent reads al
 
 Routes and request/response models are defined in `web/routes/`. The [documentation checks](testing.md#documentation-checks) compare this index with registered methods and paths, including router prefixes and replay methods.
 
+The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and changes only additively. The browser uses the same endpoints as any other client. `/media/{path}` serves the archived files that payloads name by `download.local_path`.
+
 | Method | Path | Module |
 | --- | --- | --- |
-| GET | `/api/activity/status` | `activity.py` |
-| GET | `/api/activity/events` | `activity.py` |
-| POST | `/api/activity/stop` | `activity.py` |
-| GET | `/api/activity/runs` | `activity.py` |
-| GET | `/api/activity/runs/{run_id}` | `activity.py` |
-| GET | `/api/activity/runs/{run_id}/log` | `activity.py` |
-| GET | `/api/activity/schedule` | `activity.py` |
-| PUT | `/api/activity/schedule` | `activity.py` |
-| GET | `/api/automated-tagging` | `automated_tagging.py` |
-| PUT | `/api/automated-tagging` | `automated_tagging.py` |
-| GET | `/api/automated-tagging/tweets` | `automated_tagging.py` |
-| POST | `/api/automated-tagging/test` | `automated_tagging.py` |
-| POST | `/api/automated-tagging/models` | `automated_tagging.py` |
-| GET | `/api/avatar/{user_id}` | `avatars.py` |
+| GET | `/api/v1/tweets` | `tweets.py` |
+| GET | `/api/v1/tweets/count` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/thread` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/raw` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/history` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/notes` | `tweets.py` |
+| PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
+| DELETE | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
+| GET | `/api/v1/authors` | `tweets.py` |
+| GET | `/api/v1/authors/profile` | `tweets.py` |
+| DELETE | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
+| PUT | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
+| GET | `/api/v1/tags` | `tags.py` |
+| DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
+| POST | `/api/v1/tags/merge` | `tags.py` |
+| GET | `/api/v1/stats` | `stats.py` |
+| GET | `/api/v1/stats/status` | `stats.py` |
+| POST | `/api/v1/stats/refresh` | `stats.py` |
+| GET | `/api/v1/stats/enrichment-incomplete` | `stats.py` |
+| GET | `/api/v1/stats/latest-sync` | `stats.py` |
+| GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
+| GET | `/api/v1/activity` | `activity.py` |
+| GET | `/api/v1/activity/events` | `activity.py` |
+| POST | `/api/v1/activity/stop` | `activity.py` |
+| GET | `/api/v1/runs` | `activity.py` |
+| GET | `/api/v1/runs/{run_id}` | `activity.py` |
+| GET | `/api/v1/runs/{run_id}/log` | `activity.py` |
+| GET | `/api/v1/jobs` | `jobs.py` |
+| POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
+| DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
+| GET | `/api/v1/notices` | `notices.py` |
+| POST | `/api/v1/notices/dismiss-all` | `notices.py` |
+| DELETE | `/api/v1/notices/dismissed` | `notices.py` |
+| POST | `/api/v1/notices/{notice_id}/dismiss` | `notices.py` |
+| GET | `/api/v1/about` | `about.py` |
+
+Internal routes belong to the app's own Setup, Settings and tagging screens. They stay under `/api/` and may change in any release.
+
+| Method | Path | Module |
+| --- | --- | --- |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |
 | GET | `/api/config/schema` | `config.py` |
 | POST | `/api/config` | `config.py` |
-| GET | `/api/dev/replay/status` | `dev_replay.py` |
-| GET | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
-| HEAD | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
-| POST | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
-| GET | `/api/jobs` | `jobs.py` |
-| POST | `/api/jobs/{key}/run` | `jobs.py` |
-| DELETE | `/api/jobs/{key}/queue` | `jobs.py` |
-| GET | `/api/notices` | `notices.py` |
-| POST | `/api/notices/dismiss-all` | `notices.py` |
-| DELETE | `/api/notices/dismissed` | `notices.py` |
-| POST | `/api/notices/{notice_id}/dismiss` | `notices.py` |
+| GET | `/api/activity/server-log` | `activity.py` |
+| GET | `/api/activity/schedule` | `activity.py` |
+| PUT | `/api/activity/schedule` | `activity.py` |
 | GET | `/api/setup` | `setup.py` |
 | PUT | `/api/setup/replay` | `setup.py` |
 | PUT | `/api/setup/replay/placeholder-media` | `setup.py` |
@@ -122,37 +146,24 @@ Routes and request/response models are defined in `web/routes/`. The [documentat
 | GET | `/api/setup/schedule` | `setup.py` |
 | PUT | `/api/setup/schedule` | `setup.py` |
 | POST | `/api/setup/complete` | `setup.py` |
-| GET | `/api/stats/snapshot` | `stats.py` |
-| GET | `/api/stats/status` | `stats.py` |
-| POST | `/api/stats/refresh` | `stats.py` |
-| GET | `/api/stats/enrichment-incomplete` | `stats.py` |
-| GET | `/api/stats/latest-sync` | `stats.py` |
-| DELETE | `/api/tags/{tweet_id}` | `tags.py` |
-| PUT | `/api/tags/{tweet_id}` | `tags.py` |
-| DELETE | `/api/tags/global/{tag:path}` | `tags.py` |
-| POST | `/api/tags/merge` | `tags.py` |
-| GET | `/api/tags/autocomplete` | `tags.py` |
-| GET | `/api/tags/stats` | `tags.py` |
-| GET | `/api/tweets` | `tweets.py` |
-| GET | `/api/tweets/count` | `tweets.py` |
-| GET | `/api/tweets/{tweet_id}` | `tweets.py` |
-| GET | `/api/tweets/{tweet_id}/quotes` | `tweets.py` |
-| GET | `/api/tweets/{tweet_id}/raw` | `tweets.py` |
-| GET | `/api/tweets/{tweet_id}/history` | `tweets.py` |
-| GET | `/api/tweets/{tweet_id}/notes` | `tweets.py` |
-| PUT | `/api/tweets/{tweet_id}/hidden` | `tweets.py` |
-| DELETE | `/api/tweets/{tweet_id}/hidden` | `tweets.py` |
-| GET | `/api/authors/search` | `tweets.py` |
-| GET | `/api/authors/profile` | `tweets.py` |
+| GET | `/api/dev/replay/status` | `dev_replay.py` |
+| GET | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
+| HEAD | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
+| POST | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
 | GET | `/fonts/chirp-{weight}.woff` | `fonts.py` |
+| GET | `/api/automated-tagging` | `automated_tagging.py` |
+| PUT | `/api/automated-tagging` | `automated_tagging.py` |
+| GET | `/api/automated-tagging/tweets` | `automated_tagging.py` |
+| POST | `/api/automated-tagging/test` | `automated_tagging.py` |
+| POST | `/api/automated-tagging/models` | `automated_tagging.py` |
 
 ## Response details
 
-The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/stats/snapshot` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
+The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/v1/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
 
 Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort, seed and limit between requests. An empty `cursor=` starts cursor paging.
 
-Text results can omit totals/pages while `/api/tweets/count` computes exact deduplicated matches on a private reader. Filter-only/feed totals can be returned immediately. A continuation page (a non-empty `cursor`) returns a null total and pages; the first page's count stands for the whole list. Positive text drives relevance by default; filter-only queries default to newest. Hidden exclusion is relaxed when any `is:hidden` clause is present, then the compiler evaluates its positive/negative/OR predicate normally.
+Text results can omit totals/pages while `/api/v1/tweets/count` computes exact deduplicated matches on a private reader. Filter-only/feed totals can be returned immediately. A continuation page (a non-empty `cursor`) returns a null total and pages; the first page's count stands for the whole list. Positive text drives relevance by default; filter-only queries default to newest. Hidden exclusion is relaxed when any `is:hidden` clause is present, then the compiler evaluates its positive/negative/OR predicate normally.
 
 Numeric query filters validate once during parsing. ID and engagement bounds must fit SQLite's signed 64-bit integer domain. Unix timestamp bounds must be finite and retain fractional seconds in comparisons. Invalid numeric clauses produce `SearchQueryError` and HTTP 400 for both list and count endpoints.
 
@@ -164,11 +175,11 @@ Article search uses the shared query parser and matches saved Article text in Py
 
 Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Replies expose flattened descendant metadata under `op_replies`, plus `thread_depth` and `parent_tweet_id`. Mention-only direct replies below five likes can be placed in `other_children`; media, links, quotes, substantive text, and saved branches retain primary visibility.
 
-Quote results include canonical context objects outside collections and retain placeholder slots for uncaptured sources. They return tweets/total/page/limit rather than the list endpoint's full paging shape. Author search is local and capped at ten matches; profile history returns distinct captured states by fetch time, not post time, with a limit from 1 through 100. Tag autocomplete matches every query fragment literally and case-insensitively.
+Quote results include canonical context objects outside collections and retain placeholder slots for uncaptured sources. They return tweets/total/page/limit rather than the list endpoint's full paging shape. Author search is local and capped at ten matches; profile history returns distinct captured states by fetch time, not post time, with a limit from 1 through 100. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively and returns the 50 most-used matches, or every match with `limit=0`.
 
 Author search selects one saved row per case-insensitive handle using the newest post date and a known author ID, matching handle resolution. ID, spelling and display name come from that row. Exact handles rank before prefixes and substrings, and SQL wildcard characters in the query are literal text.
 
-Global tag deletion captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
+Tag deletion (`DELETE /api/v1/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
 
 The Web conversation-expansion job selects due archive targets. Its options omit `--refresh`, which the CLI reserves for explicit post targets. Unsupported run options are rejected before a job is queued.
 

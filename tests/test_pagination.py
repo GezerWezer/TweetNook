@@ -112,24 +112,24 @@ def test_cursor_rejects_wrong_context_malformed_types_and_changed_like_order(sto
 
 def test_api_cursor_response_continuation_and_errors(store):
     with _api_client(store) as client:
-        first = client.get("/api/tweets", params={"cursor": "", "limit": 7}).json()
+        first = client.get("/api/v1/tweets", params={"cursor": "", "limit": 7}).json()
         assert first["has_more"] and first["next_cursor"]
         second = client.get(
-            "/api/tweets", params={"cursor": first["next_cursor"], "limit": 7}
+            "/api/v1/tweets", params={"cursor": first["next_cursor"], "limit": 7}
         ).json()
         assert second["page"] == 2
         assert not {row["tweet_id"] for row in first["tweets"]} & {
             row["tweet_id"] for row in second["tweets"]
         }
-        assert client.get("/api/tweets", params={"cursor": "bad"}).status_code == 400
+        assert client.get("/api/v1/tweets", params={"cursor": "bad"}).status_code == 400
         likes = client.get(
-            "/api/tweets", params={"cursor": "", "collection": "likes", "sort": "liked_latest"}
+            "/api/v1/tweets", params={"cursor": "", "collection": "likes", "sort": "liked_latest"}
         ).json()
         with store.conn:
             store.conn.execute("UPDATE archive SET sort_index = '200' WHERE tweet_id = '0'")
         assert (
             client.get(
-                "/api/tweets",
+                "/api/v1/tweets",
                 params={
                     "cursor": likes["next_cursor"],
                     "collection": "likes",

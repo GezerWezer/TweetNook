@@ -36,7 +36,7 @@ def test_exact_and_prefix_handles_rank_before_substrings_and_limit(tmp_path, mak
             "sammy",
             "Asam0",
         ]
-        response = make_web_client(tweets.router, store=store).get("/api/authors/search?q=@SAM")
+        response = make_web_client(tweets.router, store=store).get("/api/v1/authors?q=@SAM")
         assert response.status_code == 200
         assert response.json()["authors"][0] == {
             "id": "exact",

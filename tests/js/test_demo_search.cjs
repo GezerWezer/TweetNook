@@ -10,7 +10,7 @@ for (const tweet of fixture.tweets.slice(0, 7)) tweet.created_at = null;
 fixture.tweets[1].liked_order = fixture.tweets[0].liked_order;
 
 async function request(store, params) {
-    const response = await store.handle('https://demo.test/api/tweets?' + new URLSearchParams(params));
+    const response = await store.handle('https://demo.test/api/v1/tweets?' + new URLSearchParams(params));
     return {status: response.status, body: await response.json()};
 }
 
@@ -66,7 +66,7 @@ async function main() {
     // A feed cursor continues from its keys even when its boundary row is hidden.
     const initial = await request(store, {sort: 'newest', cursor: '', limit: '3'});
     const boundary = initial.body.tweets.at(-1).tweet_id;
-    await store.handle(`https://demo.test/api/tweets/${boundary}/hide`, {method: 'POST'});
+    await store.handle(`https://demo.test/api/v1/tweets/${boundary}/hide`, {method: 'POST'});
     const continuation = await request(store, {sort: 'newest', cursor: initial.body.next_cursor, limit: '3'});
     const original = await request(api.createStore(fixture), {sort: 'newest', limit: '100'});
     assert.deepEqual(continuation.body.tweets.map(tweet => tweet.tweet_id), original.body.tweets.slice(3, 6).map(tweet => tweet.tweet_id));

@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Depends
 
-from tweetnook.web.deps import server_state, verify_credentials
+from tweetnook.web.deps import API_V1, server_state, verify_credentials
 
 router = APIRouter(
-    prefix="/api/notices", tags=["notices"], dependencies=[Depends(verify_credentials)]
+    prefix=f"{API_V1}/notices", tags=["notices"], dependencies=[Depends(verify_credentials)]
 )
 
 

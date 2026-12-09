@@ -159,7 +159,7 @@ test('popstate applies URL routes without pushing and restores list scroll', asy
         ok: true,
         async json() {
             if (url.includes('/quotes')) return { tweets: [], total: 0, limit: 20 };
-            return { main: { tweet_id: url.split('/').at(-1) }, parents: [], children: [] };
+            return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
         },
     });
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -253,7 +253,7 @@ test('split-panel routes follow browser history and rebuild cached content', asy
             ok: true,
             async json() {
                 if (url.includes('/quotes')) return { tweets: [{ tweet_id: 'quote' }], total: 1, limit: 20 };
-                return { main: { tweet_id: url.split('/').at(-1) }, parents: [], children: [] };
+                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
             },
         };
     };
@@ -306,7 +306,7 @@ test('split-panel routes follow browser history and rebuild cached content', asy
         { fromPopState: true, state: { viewMode: 'thread', tweetId: '456', tweetNookDepth: 2 } },
     );
     assert.equal(app.panelThreadData.main.tweet_id, '456');
-    assert.equal(requests.filter(url => url === '/api/tweets/456').length, 1);
+    assert.equal(requests.filter(url => url === '/api/v1/tweets/456/thread').length, 1);
 });
 
 test('direct detail Back and detail searches stay inside the archive route', async () => {
@@ -314,7 +314,7 @@ test('direct detail Back and detail searches stay inside the archive route', asy
     context.fetch = async url => ({
         ok: true,
         async json() {
-            if (url.startsWith('/api/tweets?')) return { tweets: [], page: 1, total_pages: 1, total: 0 };
+            if (url.startsWith('/api/v1/tweets?')) return { tweets: [], page: 1, total_pages: 1, total: 0 };
             return { main: { tweet_id: '123' }, parents: [], children: [] };
         },
     });
@@ -404,7 +404,7 @@ test('thread cache reuses successes across modes but retries failures', async ()
         return {
             ok: true,
             async json() {
-                return { main: { tweet_id: url.split('/').at(-1) }, parents: [], children: [] };
+                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
             },
         };
     };
@@ -790,7 +790,7 @@ test('threads open on the tweet already shown while the conversation loads', asy
     assert.equal(app.loadingThread, false);
     assert.equal(app.threadData.partial, true);
     assert.equal(app.threadData.main.text, 'Shown in the feed');
-    assert.equal(pending[0].url, '/api/tweets/5');
+    assert.equal(pending[0].url, '/api/v1/tweets/5/thread');
     pending[0].resolve({ ok: true, json: async () => ({ main: { tweet_id: '5', text: 'Full' }, parents: [], children: [] }) });
     await opening;
     assert.equal(app.threadData.partial, undefined);
@@ -857,7 +857,7 @@ test('pressing or hovering a tweet starts loading its conversation once', () => 
     timers.filter(timer => timer.delay === 150).forEach(timer => timer.callback());
     context.__state.events.get('document:pointerdown')(target('not-a-tweet'));
 
-    assert.deepEqual(requests.filter(url => url.startsWith('/api/tweets/')), ['/api/tweets/7']);
+    assert.deepEqual(requests.filter(url => url.startsWith('/api/v1/tweets/')), ['/api/v1/tweets/7/thread']);
     const html = pageHtml();
     assert.equal((html.match(/:data-thread-id="/g) || []).length, (html.match(/="openThread\(/g) || []).length);
     assert.ok(html.includes('data-thread-main="page"') && html.includes('data-thread-main="panel"'));
@@ -877,7 +877,7 @@ test('the page requests the first feed page and a linked conversation before its
     };
     const { context, requests } = run('/post/42');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/tweets/42'], 'matches the app\'s first page');
+    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
     assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`]);
     assert.deepEqual(run('/', true).requests, [], 'the static demo has no API');
 
@@ -888,7 +888,7 @@ test('the page requests the first feed page and a linked conversation before its
     assert.deepEqual(Object.keys(context.window.TWEETNOOK_STARTUP), []);
     app.threadCache.clear();
     app.loadThread('42').catch(() => {});
-    assert.equal(requests.at(-1), '/api/tweets/42');
+    assert.equal(requests.at(-1), '/api/v1/tweets/42/thread');
     assert.equal(requests.length, 3);
 });
 

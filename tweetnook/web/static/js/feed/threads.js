@@ -123,7 +123,7 @@ function threadMethods() {
             if (append) this.panelQuotesLoadingMore = true;
             else this.panelQuotesLoading = true;
             try {
-                const res = await fetch(`/api/tweets/${this.panelQuotesTweetId}/quotes?page=${this.panelQuotesPage}`);
+                const res = await fetch(`/api/v1/tweets/${this.panelQuotesTweetId}/quotes?page=${this.panelQuotesPage}`);
                 const data = await res.json();
                 if (append) this.panelQuotesList = [...this.panelQuotesList, ...data.tweets];
                 else this.panelQuotesList = data.tweets;
@@ -189,7 +189,7 @@ function threadMethods() {
             }
 
             const request = (async () => {
-                const url = `/api/tweets/${tweetId}`;
+                const url = `/api/v1/tweets/${tweetId}/thread`;
                 const res = await (takeStartupRequest(url) || fetch(url));
                 if (!res.ok) throw new Error('Failed to load thread');
                 return res.json();
@@ -214,7 +214,7 @@ function threadMethods() {
             else this.quotesLoading = true;
             
             try {
-                const res = await fetch(`/api/tweets/${this.quotesTweetId}/quotes?page=${this.quotesPage}`);
+                const res = await fetch(`/api/v1/tweets/${this.quotesTweetId}/quotes?page=${this.quotesPage}`);
                 const data = await res.json();
                 
                 if (append) this.quotesList = [...this.quotesList, ...data.tweets];

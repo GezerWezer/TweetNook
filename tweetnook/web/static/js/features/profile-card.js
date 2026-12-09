@@ -110,7 +110,7 @@ function profileCardMethods() {
                 return;
             }
             try {
-                const res = await fetch(`/api/authors/profile?${query}`);
+                const res = await fetch(`/api/v1/authors/profile?${query}`);
                 if (!res.ok) return;
                 const data = await res.json();
                 // The card may have closed or opened for someone else meanwhile.
