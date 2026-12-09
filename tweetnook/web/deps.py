@@ -178,15 +178,23 @@ def _saved_password_hash(paths: XDGPaths) -> str | None:
     return value
 
 
+def _changed_config_stamp() -> tuple[int, int, int] | None:
+    """config.toml's stamp, if the file changed since the password was last read from it."""
+    if _PASSWORD_FILE_STAMP not in server_state or not (paths := server_state.get("paths")):
+        return None
+    stamp = _config_stamp(paths)
+    if stamp is None or stamp == server_state[_PASSWORD_FILE_STAMP]:
+        return None
+    return stamp
+
+
 def _follow_saved_password() -> None:
     # `tweetnook set-password` saves from its own process, and the server only learns
     # of it here. A missing or unreadable file keeps the current password: failing to read
     # the config must never turn authentication off.
-    if _PASSWORD_FILE_STAMP not in server_state or not (paths := server_state.get("paths")):
+    if (stamp := _changed_config_stamp()) is None:
         return
-    stamp = _config_stamp(paths)
-    if stamp is None or stamp == server_state[_PASSWORD_FILE_STAMP]:
-        return
+    paths = server_state["paths"]
     with config_lock:
         if stamp == server_state[_PASSWORD_FILE_STAMP]:
             return
@@ -205,10 +213,12 @@ def _follow_saved_password() -> None:
         server_state[_PASSWORD_FILE_STAMP] = stamp
 
 
-def verify_credentials(
-    request: Request,
-    credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
-) -> bool:
+def check_credentials(request: Request, credentials: HTTPBasicCredentials | None) -> bool:
+    """The whole login check, which may wait on ``config_lock`` and the password hash.
+
+    Routes depend on verify_credentials, which calls this in the threadpool when a request
+    needs it; synchronous callers call it directly.
+    """
     _follow_saved_password()
     expected_hash = server_state.get("password_hash")
     if not expected_hash:
@@ -247,23 +257,25 @@ def verify_credentials(
     return True
 
 
-async def verify_credentials_async(
+async def verify_credentials(
     request: Request,
     credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
 ) -> bool:
-    """verify_credentials for async handlers that serve many small requests.
+    """Every route's login check.
 
-    A session cookie that needs no renewal is checked inline, so only the password
-    check, which is slow by design, costs a threadpool hop.
+    The common request, with a session cookie that needs no renewal and an unchanged
+    config.toml, is decided on the event loop: a synchronous dependency would cost each
+    request a threadpool hop. Anything else may wait on ``config_lock`` or on the password
+    hash, which is slow by design, so it runs in the threadpool.
     """
-    _follow_saved_password()
-    expected_hash = server_state.get("password_hash")
-    if not expected_hash:
-        return True
-    age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
-    if age is not None and age < SESSION_RENEW_AGE:
-        return True
-    return await run_in_threadpool(verify_credentials, request, credentials)
+    if _changed_config_stamp() is None:
+        expected_hash = server_state.get("password_hash")
+        if not expected_hash:
+            return True
+        age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
+        if age is not None and age < SESSION_RENEW_AGE:
+            return True
+    return await run_in_threadpool(check_credentials, request, credentials)
 
 
 def remember_web_session(request: Request) -> None:
@@ -309,11 +321,13 @@ class WebSessionMiddleware:
         await self.app(scope, receive, send_with_session)
 
 
-def get_store():
+# The store dependencies only read server state, so they are async: FastAPI runs a
+# synchronous dependency in the threadpool, a hop per dependency on every request.
+async def get_store():
     return server_state.get("store")
 
 
-def require_store(store: Annotated[Any, Depends(get_store)]):
+async def require_store(store: Annotated[Any, Depends(get_store)]):
     if store is None:
         raise HTTPException(
             status_code=503,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import re
@@ -208,7 +209,7 @@ def test_state_dependencies_return_shared_objects() -> None:
     store = object()
     server_state.update({"store": store})
 
-    assert get_store() is store
+    assert asyncio.run(get_store()) is store
 
 
 def test_lifespan_opens_and_closes_store(monkeypatch, tmp_path: Path) -> None:
@@ -642,6 +643,41 @@ def test_password_saved_by_another_process_applies_without_a_restart(paths):
         client.cookies.clear()
         assert client.get("/protected").status_code == 200
     assert server_state["password_hash"] is None
+
+
+def test_a_current_session_is_checked_without_the_threadpool(paths, monkeypatch):
+    from tweetnook.config import update_config_values
+    from tweetnook.core.passwords import hash_password
+
+    saved = hash_password("first")
+    update_config_values(paths, {"web.password_hash": saved})
+    server_state.update(paths=paths, password_hash=saved)
+    deps.watch_saved_password(paths)
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", auth=("user", "first")).status_code == 200
+
+        async def no_threadpool(*args, **kwargs):
+            raise AssertionError("a current session went through the threadpool")
+
+        monkeypatch.setattr(deps, "run_in_threadpool", no_threadpool)
+        assert client.get("/protected").status_code == 200
+
+
+def test_old_session_alone_is_refused_once_another_process_saves_a_password(paths):
+    from tweetnook.config import update_config_values
+    from tweetnook.core.passwords import hash_password
+
+    first = hash_password("first")
+    update_config_values(paths, {"web.password_hash": first})
+    server_state.update(paths=paths, password_hash=first)
+    deps.watch_saved_password(paths)
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", auth=("user", "first")).status_code == 200
+        assert client.get("/protected").status_code == 200
+
+        update_config_values(paths, {"web.password_hash": hash_password("second")})
+        # Only the old session cookie: the changed file is read before the cookie is trusted.
+        assert client.get("/protected").status_code == 401
 
 
 def test_password_saved_while_the_server_starts_is_not_missed(paths):

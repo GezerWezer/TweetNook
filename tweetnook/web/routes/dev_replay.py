@@ -10,7 +10,7 @@ from fastapi.security import HTTPBasicCredentials
 
 from tweetnook.config import load_config
 from tweetnook.core.dev_replay import REPLAY_PATH_PREFIX
-from tweetnook.web.deps import security, server_state, verify_credentials
+from tweetnook.web.deps import check_credentials, security, server_state
 from tweetnook.web.replay_source import replay_archive, replay_request
 
 router = APIRouter(prefix=REPLAY_PATH_PREFIX, include_in_schema=False)
@@ -28,7 +28,7 @@ def require_replay_source(
     if not _replay_source_enabled():
         raise HTTPException(status_code=404, detail="Not Found")
     # Authentication first: it picks up a password another process saved or removed.
-    verify_credentials(request, credentials)
+    check_credentials(request, credentials)
     if not server_state.get("password_hash"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
