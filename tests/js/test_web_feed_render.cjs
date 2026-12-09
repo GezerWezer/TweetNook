@@ -1,5 +1,8 @@
 'use strict';
 
+// The fixture's markup was recorded in UTC, and cards show dates in local time.
+process.env.TZ = 'UTC';
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
