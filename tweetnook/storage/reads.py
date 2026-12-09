@@ -360,6 +360,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         sorted_rows: list[dict[str, Any]],
         include_raw_json: bool,
         include_urls: bool = True,
+        parse_raw_json: bool = True,
     ) -> list[dict[str, Any]]:
         tweet_ids = [row["tweet_id"] for row in sorted_rows if row.get("tweet_id")]
 
@@ -440,6 +441,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         media_by_tweet: dict[str, list[dict[str, Any]]] = {}
         # Each saved post is parsed at most once: for the export when asked, and for
         # the playback geometry of its videos and GIFs, which only the payload holds.
+        # Without parse_raw_json, the rest stay text for a caller that may show
+        # another copy of the post and never need this one.
         playable_ids = {
             row["tweet_id"]
             for row in media_rows
@@ -450,7 +453,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         for index, row in enumerate(sorted_rows):
             playable = row.get("tweet_id") in playable_ids
             raw_json = row.get("raw_json")
-            if not (include_raw_json or playable) or not isinstance(raw_json, str) or not raw_json:
+            wanted = (include_raw_json and parse_raw_json) or playable
+            if not wanted or not isinstance(raw_json, str) or not raw_json:
                 continue
             try:
                 raw_tweet = parsed_raw[index] = fastjson.loads(raw_json)
@@ -525,6 +529,14 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
                     if item.get("article_id") == article.get("article_id")
                     or str(item.get("source") or "").startswith("article_")
                 ]
+            raw_json = row.get("raw_json") if include_raw_json else None
+            if not raw_json:
+                raw_json = None
+            elif parsed_raw[index] is not None:
+                raw_json = parsed_raw[index]
+            elif parse_raw_json:
+                # A payload that failed to parse above raises here, as it always has.
+                raw_json = fastjson.loads(raw_json)
             exported.append(
                 {
                     "tweet_id": row["tweet_id"],
@@ -549,14 +561,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
                     "qt_media_tags": tags_by_tweet.get(
                         quoted_tweet_by_source.get(row["tweet_id"], "")
                     ),
-                    # A payload that failed to parse above raises here, as it always has.
-                    "raw_json": (
-                        parsed_raw[index]
-                        if parsed_raw[index] is not None
-                        else fastjson.loads(row["raw_json"])
-                    )
-                    if include_raw_json and row.get("raw_json")
-                    else None,
+                    "raw_json": raw_json,
                 }
             )
         return exported
@@ -568,12 +573,14 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         include_objects: bool = False,
         collections: set[str] | None = None,
         include_urls: bool = True,
+        parse_raw_json: bool = True,
     ) -> list[dict[str, Any]]:
         """Hydrate collection tweets in the requested order, skipping unknown IDs.
 
         With include_objects, IDs outside every collection fall back to their
         stored tweet object; those tweets have a null ``collection`` and a
-        top-level ``synced_at``.
+        top-level ``synced_at``. Without parse_raw_json, ``raw_json`` stays the
+        stored text unless the post's video or GIF geometry needed it parsed.
         """
         if not tweet_ids:
             return []
@@ -629,6 +636,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
             unique_rows,
             include_raw_json=True,
             include_urls=include_urls,
+            parse_raw_json=parse_raw_json,
         )
         for tweet in tweets:
             if tweet["tweet_id"] in object_ids:
