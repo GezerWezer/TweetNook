@@ -17,29 +17,30 @@ const PLACEHOLDER_BYLINE = '<span class="post-placeholder-bars" aria-hidden="tru
 function feedCardMethods() {
     return {
         // Render the quoted post consistently in feed cards and thread ancestors.
-        // The owner tweet supplies the normalized quote, media, and compact-layout
-        // context; render helpers only read these values.
+        // The owner tweet supplies the compact-layout context; render helpers only
+        // read these values.
         renderQuoteCard(tweet, { highlightSearch = true } = {}) {
             // Attributes are literals written below; the markup comes from the renderers.
             const part = (markup, attributes = '') => (markup ? html`<div${rawHTML(attributes)}>${rawHTML(markup)}</div>` : '');
             const quote = this.getQuoteTweet(tweet);
             if (!quote) return '';
-            if (this.isTombstone(quote)) return String(part(this.renderQuotePlaceholder(quote), ' data-action="stop"'));
+            if (this.isPlaceholderTweet(quote)) return String(part(this.renderQuotePlaceholder(quote), ' data-action="stop"'));
 
             const quoteId = this.getTweetId(quote);
-            const quoteReplyTo = this.getReplyRecipients({ raw_json: quote });
+            const quoteReplyTo = this.getReplyRecipients(quote);
+            const quoteMedia = quote.media || [];
             const compact = this.isMediaQuotingMedia(tweet);
             return String(html`${[
                 html`<div class="quote-card mt-3 border border-[var(--border-color)] rounded-xl p-3 hover-bg transition cursor-pointer${compact ? ' quote-compact' : ''}"${quoteId ? html` data-thread-id="${quoteId}"` : ''} data-action="quote">`,
                 rawHTML(this.renderQuoteByline(quote, compact ? 'w-4 h-4' : undefined)),
-                quoteReplyTo.length ? rawHTML(this.renderReplyRecipients({ raw_json: quote }, 'quote-reply ')) : '',
+                quoteReplyTo.length ? rawHTML(this.renderReplyRecipients(quote, 'quote-reply ')) : '',
                 html`<div dir="auto" class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" data-action="text">${rawHTML(this.formatText(quote, true, highlightSearch))}</div>`,
                 compact
-                    ? part(this.renderQuoteThumbnail(tweet.qt_media), ' class="quote-media"')
-                    : part(this.renderMediaGrid(tweet.qt_media, 'quote', quote), ' class="quote-media" data-action="stop"'),
-                part(this.renderCard({ raw_json: quote }), ' data-action="stop"'),
+                    ? part(this.renderQuoteThumbnail(quoteMedia), ' class="quote-media"')
+                    : part(this.renderMediaGrid(quoteMedia, 'quote', quote), ' class="quote-media" data-action="stop"'),
+                part(this.renderCard(quote), ' data-action="stop"'),
                 rawHTML(this.renderNestedQuote(quote, highlightSearch)),
-                part(this.renderCommunityNote(quote, true, false, Boolean(tweet.qt_media?.length)), ' data-action="stop"'),
+                part(this.renderCommunityNote(quote, true, false, quoteMedia.length > 0), ' data-action="stop"'),
                 html`</div>`,
             ]}`);
         },
@@ -113,7 +114,7 @@ function feedCardMethods() {
                 part(this.renderMediaGrid(tweet.media, 'feed', retweet || tweet, { indicator: !text.replace(/<[^>]*>/g, '').trim() }), ' data-action="media"'),
                 part(this.renderCard(tweet), ' data-action="stop"'),
                 rawHTML(quoteBlock),
-                part(this.renderCommunityNote(tweet.raw_json), ' data-action="stop"'),
+                part(this.renderCommunityNote(tweet), ' data-action="stop"'),
                 part(this.renderActionBar(tweet)),
                 html`</div></div></div>`,
             ]}`);
@@ -149,62 +150,13 @@ function feedCardMethods() {
         },
 
         getReplyTo(tweet) {
-            if (!tweet || !tweet.raw_json) return null;
-            let raw = tweet.raw_json.raw_json || tweet.raw_json;
-            if (raw.legacy && raw.legacy.in_reply_to_screen_name) return raw.legacy.in_reply_to_screen_name;
-            if (raw.in_reply_to_screen_name) return raw.in_reply_to_screen_name;
-            return null;
+            return tweet?.in_reply_to?.username || null;
         },
 
+        // The server lists who a reply answers: the handles X moved out of its text,
+        // then the replied-to author.
         getReplyRecipients(tweet) {
-            if (!tweet) return [];
-            const raw = tweet.raw_json?.raw_json || tweet.raw_json || tweet;
-            const legacy = raw?.legacy || raw || {};
-            const primary = this.getReplyTo({ raw_json: raw });
-            const text = legacy.full_text;
-            const range = legacy.display_text_range;
-            const validRange = Array.isArray(range) && range.length === 2
-                && Number.isInteger(range[0]) && Number.isInteger(range[1])
-                && range[0] >= 0 && range[1] >= range[0]
-                && typeof text === 'string' && range[1] <= text.length;
-            const prefixEnd = validRange ? range[0] : null;
-            const knownReply = Boolean(primary || legacy.in_reply_to_status_id_str || raw?.in_reply_to_status_id_str);
-            const recipients = [];
-            const seen = new Set();
-            const add = name => {
-                if (typeof name !== 'string' || !name) return;
-                const key = name.toLowerCase();
-                if (seen.has(key)) return;
-                seen.add(key);
-                recipients.push(name);
-            };
-            if (knownReply && validRange && prefixEnd > 0) {
-                const mentionNamesByStart = new Map();
-                const mentions = legacy.entities?.user_mentions;
-                if (Array.isArray(mentions)) {
-                    for (const mention of [...mentions].sort((a, b) => (a?.indices?.[0] ?? 0) - (b?.indices?.[0] ?? 0))) {
-                        const [start, end] = Array.isArray(mention?.indices) ? mention.indices : [];
-                        if (Number.isInteger(start) && Number.isInteger(end)
-                            && start >= 0 && end <= prefixEnd && end > start
-                            && text.slice(start, end).startsWith('@') && typeof mention.screen_name === 'string') {
-                            mentionNamesByStart.set(start, mention.screen_name);
-                        }
-                    }
-                }
-                // The captured prefix is the boundary; entities refine handle
-                // casing when present, while this also covers missing indices.
-                for (const match of text.slice(0, prefixEnd).matchAll(/@([\w]+)/g)) {
-                    add(mentionNamesByStart.get(match.index) || match[1]);
-                }
-            } else if (knownReply && !validRange && typeof text === 'string') {
-                // Older archives lack display_text_range; only a known reply may
-                // use the legacy leading-mention fallback.
-                for (const match of text.matchAll(/^(@([\w]+)\s+)+/g)) {
-                    for (const handle of match[0].matchAll(/@([\w]+)/g)) add(handle[1]);
-                }
-            }
-            if (primary) add(primary);
-            return recipients;
+            return tweet?.reply_to || [];
         },
 
         renderReplyRecipients(tweet, className = '') {
@@ -240,47 +192,23 @@ function feedCardMethods() {
 
         getQuoteTweet(tweet) {
             if (!tweet || this.isPlaceholderTweet(tweet)) return null;
-            if (tweet.quoted_tweet) return tweet.quoted_tweet;
-            if (!tweet.raw_json) return null;
-            const quote = tweet.raw_json.quoted_status_result?.result;
-            if (quote?.__typename === 'TweetWithVisibilityResults') {
-                return quote.birdwatch_pivot && quote.tweet
-                    ? { ...quote.tweet, birdwatch_pivot: quote.birdwatch_pivot }
-                    : quote.tweet;
-            }
-            if (quote?.__typename === 'Tweet') return quote;
-            if (quote?.__typename === 'TweetTombstone' || quote?.__typename === 'TweetUnavailable') return quote;
-            if (tweet.raw_json.quoted_status) return tweet.raw_json.quoted_status;
-            return null;
-        },
-
-        isTombstone(qt) {
-            if (!qt) return false;
-            return this.isPlaceholderTweet(qt) || qt.__typename === 'TweetTombstone' || qt.__typename === 'TweetUnavailable' || qt.__tombstone__ === true;
+            return tweet.quoted_tweet || null;
         },
 
         isPlaceholderTweet(tweet) {
-            const typename = tweet?.__typename || tweet?.__typename__;
-            return Boolean(tweet?.availability?.placeholder)
-                || typename === 'TweetTombstone'
-                || typename === 'TweetUnavailable'
-                || tweet?.__tombstone__ === true;
+            return Boolean(tweet?.availability?.placeholder);
         },
 
+        // Nothing to show: no text, media, link picture or Article was captured.
         isTextPlaceholderTweet(tweet) {
-            if (!tweet || this.isPlaceholderTweet(tweet)) return false;
-            if (tweet.media?.length || tweet.card_media?.length || this.articleForTweet(tweet)) return false;
-            const raw = tweet.raw_json?.raw_json || tweet.raw_json || tweet;
-            if (raw?.legacy?.extended_entities?.media?.length || raw?.legacy?.entities?.media?.length) return false;
-            const text = tweet.text || raw?.legacy?.full_text || raw?.full_text || '';
-            return Boolean(this.getTweetId(tweet)) && !String(text).trim();
+            return Boolean(tweet?.text_missing) && !this.isPlaceholderTweet(tweet);
         },
 
         // X's notice box for a post it can't show: the message alone, in place of
         // the post's text or of the whole quote card.
         renderPlaceholderBox(tweet, { quote = false } = {}) {
             const reasonKey = tweet?.availability?.reason
-                || (this.isTombstone(tweet) ? 'unavailable_unknown' : 'details_not_archived');
+                || (this.isPlaceholderTweet(tweet) ? 'unavailable_unknown' : 'details_not_archived');
             const fallbackMessages = {
                 protected_account: 'This tweet is from a protected account.',
                 suspended_account: 'This tweet is from a suspended account.',
@@ -294,11 +222,7 @@ function feedCardMethods() {
                 text_not_archived: 'Tweet text was not captured in the local archive.',
                 unavailable_unknown: 'This tweet is unavailable.',
             };
-            const tombstoneMessage = this.isTombstone(tweet)
-                ? tweet?.tombstone?.text?.text || tweet?.text
-                : '';
             const message = tweet?.availability?.message
-                || tombstoneMessage
                 || fallbackMessages[reasonKey]
                 || 'This tweet is unavailable.';
             const tweetId = this.getTweetId(tweet) || '';
@@ -320,71 +244,34 @@ function feedCardMethods() {
 
         getRetweet(tweet) {
             if (!tweet || this.isPlaceholderTweet(tweet)) return null;
-            if (tweet.retweeted_tweet) return tweet.retweeted_tweet;
-            if (!tweet.raw_json) return null;
-            const rt = tweet.raw_json.legacy?.retweeted_status_result?.result;
-            if (rt?.__typename === 'TweetWithVisibilityResults') {
-                return rt.birdwatch_pivot && rt.tweet
-                    ? { ...rt.tweet, birdwatch_pivot: rt.birdwatch_pivot }
-                    : rt.tweet;
-            }
-            if (rt?.__typename === 'Tweet') return rt;
-            if (tweet.raw_json.retweeted_status) return tweet.raw_json.retweeted_status;
-            return null;
+            return tweet.retweeted_tweet || null;
         },
 
+        // A repost shows its original under the reposter's list context.
         formatRetweetToTweet(originalTweet, rt) {
-            if (rt.author) {
-                return {
-                    ...rt,
-                    synced_at: originalTweet.synced_at,
-                    collection: originalTweet.collection,
-                    collections: originalTweet.collections,
-                    media_tags: rt.media_tags || originalTweet.media_tags,
-                };
-            }
-            const author = this.getQuoteAuthor(rt);
             return {
-                tweet_id: rt.rest_id || rt.id_str || originalTweet.tweet_id,
-                author: { display_name: author.name, username: author.screen_name, id: author.id },
-                text: this.getQuoteText(rt),
-                created_at: rt.legacy?.created_at || rt.created_at || originalTweet.created_at,
+                ...rt,
                 synced_at: originalTweet.synced_at,
                 collection: originalTweet.collection,
-                raw_json: rt,
-                media: originalTweet.media,
-                qt_media: originalTweet.qt_media
+                collections: originalTweet.collections,
+                media_tags: rt.media_tags || originalTweet.media_tags,
             };
         },
 
         getQuoteAuthor(qt) {
-            if (!qt) return { name: 'Unknown', screen_name: 'unknown', id: 'x', initial: '?' };
-            if (qt.author) {
-                const name = qt.author.display_name || 'Unknown';
-                return {
-                    name,
-                    screen_name: qt.author.username || 'unknown',
-                    id: qt.author.id || 'x',
-                    initial: avatarInitial(name),
-                };
-            }
-            const userResult = qt.core?.user_results?.result;
-            let name = userResult?.legacy?.name || userResult?.core?.name || qt.user?.name || 'Unknown';
-            let screen_name = userResult?.legacy?.screen_name || userResult?.core?.screen_name || qt.user?.screen_name || 'unknown';
-            let id = userResult?.rest_id || qt.user?.id_str || 'x';
-            return { name, screen_name, id, initial: avatarInitial(name) };
-        },
-
-        getQuoteText(qt) {
-            if (!qt) return '';
-            if (this.isTombstone(qt)) {
-                return qt.availability?.message || qt.tombstone?.text?.text || qt.text || "This tweet is unavailable.";
-            }
-            return qt.text || qt.legacy?.full_text || qt.full_text || '';
+            const author = qt?.author;
+            if (!author) return { name: 'Unknown', screen_name: 'unknown', id: 'x', initial: '?' };
+            const name = author.display_name || 'Unknown';
+            return {
+                name,
+                screen_name: author.username || 'unknown',
+                id: author.id || 'x',
+                initial: avatarInitial(name),
+            };
         },
 
         getTweetId(tweet) {
-            return tweet?.tweet_id || tweet?.rest_id || tweet?.id_str || null;
+            return tweet?.tweet_id || null;
         },
 
         // Compact and nested quotes have less room for the avatar.
@@ -398,7 +285,7 @@ function feedCardMethods() {
                 html`<span class="font-bold text-[var(--text-primary)] truncate tweet-byline-name">${author.name}</span>`,
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.screen_name}`}</span>`,
                 html`<span class="text-[var(--text-secondary)]">·</span>`,
-                html`<span class="text-[var(--text-secondary)] tweet-byline-detail">${rawHTML(this.dateLabel(quote.legacy?.created_at || quote.created_at))}</span>`,
+                html`<span class="text-[var(--text-secondary)] tweet-byline-detail">${rawHTML(this.dateLabel(quote.created_at))}</span>`,
                 rawHTML(this.missingBadge(quote)),
                 html`</div>`,
             ]}`);
@@ -409,9 +296,9 @@ function feedCardMethods() {
         // Unavailable or uncaptured nested quotes are left out.
         renderNestedQuote(quote, highlightSearch = false) {
             const nested = this.getQuoteTweet(quote);
-            if (!nested || this.isTombstone(nested)) return '';
+            if (!nested || this.isPlaceholderTweet(nested)) return '';
             const id = this.getTweetId(nested);
-            const media = quote.qt_media || nested.media || [];
+            const media = nested.media || [];
             return String(html`${[
                 html`<div class="quote-nested${media.length ? ' quote-nested-media' : ''}"${id ? html` data-thread-id="${id}"` : ''} data-action="quote">`,
                 rawHTML(this.renderQuoteByline(nested, 'w-5 h-5')),

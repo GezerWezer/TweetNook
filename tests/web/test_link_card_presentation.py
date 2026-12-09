@@ -7,7 +7,8 @@ from tweetnook.core.extractor import extract_secondary_objects
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.records import PageBuffer
 from tweetnook.storage.search_query import search_posts
-from tweetnook.web.availability import annotate_web_tweets, slim_web_tweets
+from tweetnook.web.availability import annotate_web_tweets
+from tweetnook.web.post_model import post_model
 
 
 def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
@@ -36,8 +37,7 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         )
         tweets = store.fetch_tweets_by_ids(["1", "2", "3", "4"], include_objects=True)
         annotate_web_tweets(store, tweets)
-        slim_web_tweets(tweets)
-        by_id = {tweet["tweet_id"]: tweet for tweet in tweets}
+        by_id = {tweet["tweet_id"]: post_model(tweet) for tweet in tweets}
         nodes = [
             by_id["1"],
             by_id["2"]["quoted_tweet"],
@@ -45,11 +45,11 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
             by_id["4"]["retweeted_tweet"],
         ]
         for node in nodes:
-            assert node["card_media"][0]["download"]["local_path"] == "media/1/card.jpg"
+            assert node["card"]["type"] == "summary_large_image"
+            assert node["card"]["image"] == "/media/1/card.jpg"
             assert len(node["media"]) == 1
             assert node["media"][0]["url"] == "https://x.test/photo"
-            assert node["raw_json"]["card"]["legacy"]["name"] == "summary_large_image"
-        assert len(by_id["2"]["qt_media"]) == 1
+        assert len(by_id["2"]["quoted_tweet"]["media"]) == 1
 
         from tweetnook.web.routes.tweets import router
 
@@ -58,7 +58,7 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         assert response.status_code == 200
         main = response.json()["main"]
         assert len(main["media"]) == 1
-        assert main["card_media"][0]["download"]["local_path"] == "media/1/card.jpg"
+        assert main["card"]["image"] == "/media/1/card.jpg"
 
 
 def test_link_card_images_do_not_match_tweet_media_filters_and_survive_deletion(tmp_path):

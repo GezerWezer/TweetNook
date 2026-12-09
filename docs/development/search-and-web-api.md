@@ -32,7 +32,31 @@ Cursors bind query context, ordering mode and position. Like-order cursors also 
 
 Detail routes collect saved parents, focal content, author-thread rows and other replies through indexed relationships. Quote pages, raw capture views, availability/history and Community Notes have separate resources. Use the shared availability/card/Article formatters so a quote and a focal tweet follow the same contract.
 
-Normal list payloads are slimmed after presentation annotation; raw JSON is available through its own route. Direct browser document paths serve the app shell, including `/post/ID` and quote views, so refresh/back/forward remains usable.
+List, detail and quote payloads carry posts in the post model below; X's own JSON is available through its own route. Direct browser document paths serve the app shell, including `/post/ID` and quote views, so refresh/back/forward remains usable.
+
+## Post model
+
+`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, `children` and their `op_replies`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/tweets/{tweet_id}/raw` returns.
+
+| Field | Contents |
+| --- | --- |
+| `tweet_id`, `created_at`, `synced_at` | `created_at` is ISO 8601 UTC to the second; a date that can't be read passes through unchanged. |
+| `author` | `id`, `username`, `display_name`, and the captured `description` and follower counts when the payload has them. |
+| `text` | The display text: entities decoded once, leading reply handles and the media, quote and card links X appends removed. Renderers only escape it. |
+| `text_preview`, `long_text`, `has_attachment`, `expandable` | Collapsing. `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters); the flags choose the clamp and Show more. |
+| `text_missing` | Nothing was captured to show: no text, media, link-card picture or Article. |
+| `links` | `{url, href, label}` for each t.co link: the short link, its destination and the label X shows. |
+| `reply_to`, `in_reply_to` | The handles a reply answers, in display order, and `{tweet_id, username}` of the post it replies to. |
+| `metrics` | `replies`, `reposts`, `quotes`, `likes`, `bookmarks`, `views`, each a number or null. |
+| `media`, `article` | Media with only the fields the page draws; a list card's Article is cut to a 600-character excerpt with `content_preview: true`. |
+| `card` | A poll (`type`, `choices` of `{label, count}`, `final`), a link preview (`type` `summary` or `summary_large_image`, `title`, `description`, `domain`, `url`, `image`), or null. `image` is an archived `/media/...` path, never a remote picture. |
+| `note`, `note_history` | The Community Note: `text`, `links` as `{start, end, url, expanded_url}` UTF-16 offsets into the text, `proposed`, `history`. |
+| `quoted_tweet`, `retweeted_tweet` | The quoted and reposted posts in the same model, or null. |
+| `availability`, `media_tags`, `collection`, `collections`, `hidden`, `thread_depth`, `parent_tweet_id`, `local_quote_count`, `match_score`, `type` | Passed through from the annotation and list context. |
+
+The model reproduces how the page read X's payload, quirks included, so cards render unchanged: display ranges are UTF-16 offsets, whitespace and truthiness follow JavaScript, and a post saved in X's flat v1.1 shape has no entities or display range to apply. `tests/fixtures/web_raw_tweets.json` holds annotated posts (`full`), their models (`model`) and the markup recorded for them (`markup`); `tests/web/test_post_model.py` checks the models and `tests/js/test_web_feed_render.cjs` checks that the renderer draws that markup from them.
+
+Stored feed cards (`web/card_cache.py`) are serialized models. Their scope starts with `CARD_FORMAT`, so a change to the model's shape needs a new format name: cards stored in the old shape are then never served, and are swept with their generation once an archive write starts a new one.
 
 ## Route groups
 
@@ -146,4 +170,4 @@ Global tag deletion captures the remaining path, including slashes inside a labe
 
 The Web conversation-expansion job selects due archive targets. Its options omit `--refresh`, which the CLI reserves for explicit post targets. Unsupported run options are rejected before a job is queued.
 
-List/detail/quote payloads abbreviate raw data to fields the UI renders. The complete stored document remains available at `/api/tweets/{tweet_id}/raw`; fixtures test that abbreviated/full forms render equivalently. Highlight terms come from submitted positive text/hashtag clauses and are applied before safe HTML escaping, including quote text and Show more.
+Highlight terms come from submitted positive text/hashtag clauses and are applied before safe HTML escaping, including quote text and Show more.

@@ -81,6 +81,11 @@ test('tweet overflow supports copying raw data, untagged tweets, and a one-secon
         return 41;
     };
     context.clearTimeout = timer => { clearedTimer = timer; };
+    // Copy raw data copies the stored document the server returns.
+    context.fetch = async url => {
+        assert.equal(url, '/api/tweets/2/raw');
+        return { ok: true, json: async () => ({ raw_json: { rest_id: '2', legacy: { full_text: 'Hello' } } }) };
+    };
     const { tweetApp } = loadScripts(
         context,
         appScripts(),
@@ -91,7 +96,7 @@ test('tweet overflow supports copying raw data, untagged tweets, and a one-secon
 
     app.toggleTweetMenu('list:2');
     assert.equal(app.tweetMenuOpen, 'list:2');
-    await app.copyRawTweet({ raw_json: { rest_id: '2', legacy: { full_text: 'Hello' } } });
+    await app.copyRawTweet({ tweet_id: '2' });
     assert.equal(app.tweetMenuOpen, null);
     assert.equal(copiedText, '{\n  "rest_id": "2",\n  "legacy": {\n    "full_text": "Hello"\n  }\n}');
 
@@ -145,6 +150,7 @@ test('tweet overflow copies raw data when the Clipboard API is unavailable', asy
         assert.equal(command, 'copy');
         return true;
     };
+    context.fetch = async () => ({ ok: true, json: async () => ({ raw_json: { rest_id: '3', legacy: { full_text: 'Fallback' } } }) });
     const { tweetApp } = loadScripts(
         context,
         appScripts(),
@@ -152,7 +158,7 @@ test('tweet overflow copies raw data when the Clipboard API is unavailable', asy
     );
     const app = immediateComponent(tweetApp());
 
-    await app.copyRawTweet({ raw_json: { rest_id: '3', legacy: { full_text: 'Fallback' } } });
+    await app.copyRawTweet({ tweet_id: '3' });
     assert.equal(copiedText, '{\n  "rest_id": "3",\n  "legacy": {\n    "full_text": "Fallback"\n  }\n}');
 });
 
@@ -191,14 +197,18 @@ test('copy raw prefers the stored document prefetched when the menu opens', asyn
 
     app.toggleTweetMenu('list:7');
     await app.fullRawTweet({ tweet_id: '7' });
-    await app.copyRawTweet({ tweet_id: '7', raw_json: { rest_id: '7' } });
+    await app.copyRawTweet({ tweet_id: '7' });
 
     assert.deepEqual(requests, ['/api/tweets/7/raw']);
     assert.equal(JSON.parse(copiedText).full, true);
 
+    // Without the stored document there is nothing to copy.
+    let alerted = null;
+    context.alert = message => { alerted = message; };
     context.fetch = async () => ({ ok: false, json: async () => ({}) });
-    await app.copyRawTweet({ tweet_id: '8', raw_json: { rest_id: '8', abbreviated: true } });
-    assert.equal(JSON.parse(copiedText).abbreviated, true);
+    await app.copyRawTweet({ tweet_id: '8' });
+    assert.equal(alerted, 'No raw tweet data is available.');
+    assert.equal(JSON.parse(copiedText).full, true);
 });
 
 test('the full tag list loads only when Tag Management opens', () => {
@@ -226,7 +236,7 @@ test('the full tag list loads only when Tag Management opens', () => {
 
 test('feed Show more expands text in place and tag edits keep the card', () => {
     const { app, list } = feedListApp();
-    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.slim[0])), {
+    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.model[0])), {
         tweet_id: '700', text: 'Quoting a long tweet',
         author: { id: '1', username: 'q', display_name: 'Q' },
         quoted_tweet: { tweet_id: '100', text: 'long '.repeat(80), author: { id: '10', username: 'alice', display_name: 'Alice' } },
@@ -267,7 +277,7 @@ test('feed cards share one overflow menu placed over the opening button', async 
     const requests = [];
     context.fetch = async url => { requests.push(url); return { ok: true, json: async () => ({ raw_json: { rest_id: '300', full: true } }) }; };
     const { app, list } = feedListApp(context);
-    app.tweets = WEB_FIXTURE.slim.map(tweet => JSON.parse(JSON.stringify(tweet))).filter((_, index) => index === 0 || index === 2);
+    app.tweets = WEB_FIXTURE.model.map(tweet => JSON.parse(JSON.stringify(tweet))).filter((_, index) => index === 0 || index === 2);
     app.renderFeedList(app.tweets);
     const [quoted, retweet] = list.children;
     const button = retweet.querySelector('[data-action="menu"]');
@@ -350,7 +360,7 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     const alerts = [];
     context.alert = message => alerts.push(message);
     const { app, list } = feedListApp(context);
-    app.tweets = WEB_FIXTURE.slim.map(tweet => JSON.parse(JSON.stringify(tweet))).filter((_, index) => index === 0 || index === 2);
+    app.tweets = WEB_FIXTURE.model.map(tweet => JSON.parse(JSON.stringify(tweet))).filter((_, index) => index === 0 || index === 2);
     app.total = 2;
     app.renderFeedList(app.tweets);
     const [quoted, retweet] = list.children;
@@ -378,7 +388,7 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     // -is:hidden does not list hidden tweets; a failed request changes nothing.
     app.searchQuery = '-is:hidden';
     assert.equal(app.searchShowsHidden(), false);
-    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.slim[0]))];
+    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.model[0]))];
     app.renderFeedList(app.tweets);
     ok = false;
     await app.setTweetHidden('100', true);
@@ -394,7 +404,7 @@ test('feed overflow buttons keep the long-press Tags shortcut and avatars their 
     context.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
     const { app, list } = feedListApp(context);
     const dialog = mountTagDialog(context, app);
-    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.slim[2]))];
+    app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.model[2]))];
     app.tweets[0].retweeted_tweet.media_tags = { description: 'Kept', tags: ['Poll'] };
     app.renderFeedList(app.tweets);
     const card = list.children[0];

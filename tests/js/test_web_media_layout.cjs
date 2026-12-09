@@ -118,7 +118,6 @@ test('avatar initials preserve emoji and combining graphemes across author surfa
         assert.equal(app.getInitial({author: {display_name: name}}), initial);
         assert.equal(app.getInitial({author: {username: name}}), initial);
         assert.equal(app.getQuoteAuthor({author: {display_name: name}}).initial, initial);
-        assert.equal(app.getQuoteAuthor({core: {user_results: {result: {legacy: {name}}}}}).initial, initial);
         app.profileCard = { name: 'Original', snapshots: [{display_name: name}] };
         app.showProfileSnapshot(0);
         assert.equal(app.profileCard.initial, initial.toUpperCase());
@@ -150,7 +149,7 @@ test('all avatar templates expose load and error handling, including reply and p
     // Feed cards (main and quote avatars) render in app.js; capture listeners on the
     // list handle their load and error events.
     const { app } = feedListApp();
-    const card = parseFakeHTML(app.renderFeedCard(JSON.parse(JSON.stringify(WEB_FIXTURE.slim[0]))))[0];
+    const card = parseFakeHTML(app.renderFeedCard(JSON.parse(JSON.stringify(WEB_FIXTURE.model[0]))))[0];
     const avatars = card.querySelectorAll('img.avatar-image');
     assert.equal(avatars.length, 2);
     for (const avatar of avatars) assert.ok(avatar.parentElement.firstElementChild.matches('span.avatar-initial'));
@@ -159,22 +158,17 @@ test('all avatar templates expose load and error handling, including reply and p
 test('tweet text and link cards open expanded destinations instead of t.co', () => {
     const context = browserContext();
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    const entity = { url: 'https://t.co/late', expanded_url: 'https://late.example/post', display_url: 'late.example/post' };
+    // The model resolves each t.co link, a long post's included (see test_post_model.py).
+    const link = { url: 'https://t.co/late', href: 'https://late.example/post', label: 'late.example/post' };
     const longText = `${'word '.repeat(70)}see https://t.co/late`;
-    const note = { tweet_id: '1', text: longText, raw_json: { rest_id: '1', legacy: { full_text: 'word', entities: { urls: [entity] } } } };
+    const note = { tweet_id: '1', text: longText, links: [link] };
     const body = app.formatText(note, true);
     assert.match(body, /href="https:\/\/late\.example\/post"[^>]*>late\.example\/post<\/a>$/);
     assert.doesNotMatch(body, /t\.co/);
 
-    const card = (bindings, legacy = {}) => app.renderCard({ tweet_id: '2', raw_json: {
-        rest_id: '2',
-        legacy: { full_text: 'https://t.co/card', entities: { urls: [{ url: 'https://t.co/card', expanded_url: 'https://story.example/a' }] }, ...legacy },
-        card: { name: 'summary', binding_values: bindings },
-    } });
-    const title = { key: 'title', value: { string_value: 'Story' } };
-    assert.match(card([title, { key: 'card_url', value: { string_value: 'https://t.co/card' } }]), /href="https:\/\/story\.example\/a"/);
-    assert.match(card([title, { key: 'card_url', value: { string_value: 'https://t.co/other' } }]), /href="https:\/\/t\.co\/other"/,
-        'an unmatched short link still opens');
+    const card = url => app.renderCard({ tweet_id: '2', card: { type: 'summary', title: 'Story', url } });
+    assert.match(card('https://story.example/a'), /href="https:\/\/story\.example\/a"/);
+    assert.match(card('https://t.co/other'), /href="https:\/\/t\.co\/other"/, 'an unmatched short link still opens');
 });
 
 test('media quoting media is compact in lists and flush in the detail view', () => {
@@ -190,12 +184,13 @@ test('media quoting media is compact in lists and flush in the detail view', () 
         tweet_id: '3',
         text: `quote ${'word '.repeat(80)}`,
         author: { username: 'q', display_name: 'Q' },
-        raw_json: { in_reply_to_screen_name: 'frank' },
+        reply_to: ['frank'],
+        media: [video],
     };
-    const doubleMedia = { tweet_id: '1', text: 'x', author, media: [photo], quoted_tweet, qt_media: [video] };
+    const doubleMedia = { tweet_id: '1', text: 'x', author, media: [photo], quoted_tweet };
 
     assert.equal(app.isMediaQuotingMedia(doubleMedia), true);
-    assert.equal(app.isMediaQuotingMedia({ media: [], qt_media: [video] }), false);
+    assert.equal(app.isMediaQuotingMedia({ media: [], quoted_tweet }), false);
     assert.equal(app.isMediaQuotingMedia({ media: [photo] }), false);
     assert.equal(app.isMediaQuotingMedia(null), false);
 
@@ -255,7 +250,7 @@ test('media quoting media is compact in lists and flush in the detail view', () 
         assert.match(mainQuote, /class="quote-card quote-card-detail /);
         const mediaOwner = main === 'threadData?.main' ? 'threadData' : 'panelThreadData';
         assert.ok(html.includes(`class="main-tweet-quote" :class="{ 'main-tweet-quote-after-single-media': (${mediaOwner}.main.media || []).length === 1 }"`));
-        assert.ok(html.includes(`<div class="quote-media" x-html="renderMediaGrid(${main}?.qt_media, (${mediaOwner}.main.media || []).length ? 'quote-detail-expanded' : 'quote-detail', getQuoteTweet(${mediaOwner}.main))" @click="stopMediaClick($event)"></div>`));
+        assert.ok(html.includes(`<div class="quote-media" x-html="renderMediaGrid(getQuoteTweet(${main})?.media, (${mediaOwner}.main.media || []).length ? 'quote-detail-expanded' : 'quote-detail', getQuoteTweet(${mediaOwner}.main))" @click="stopMediaClick($event)"></div>`));
     }
     assert.equal((html.match(/renderMediaGrid\((?:threadData|panelThreadData)\.main\.media, 'detail', (?:threadData|panelThreadData)\.main\)/g) || []).length, 2);
     const css = pageCss();
@@ -281,7 +276,8 @@ test('demo hides captured media and quote links while preserving ordinary links'
     const app = immediateComponent(tweetApp());
     const mediaOnly = store.hydrate('2087274031749927040');
     assert.equal(app.formatText(mediaOnly, true), '');
-    assert.equal(mediaOnly.text, 'https://t.co/iJmE5Nu84I');
+    // The model's text leaves out the media link X appended.
+    assert.equal(mediaOnly.text, '');
     assert.equal(mediaOnly.media.length, 1);
     for (const source of fixture.tweets) {
         const html = app.formatText(store.hydrate(source.tweet_id), true);
@@ -377,16 +373,18 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     const { tweetApp } = loadScripts(context, appScriptsWith('articles.js'), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
     const missing = {
-        tweet_id: 'saved', text: '', raw_json: null, media: [],
+        tweet_id: 'saved', text: '', media: [], text_missing: true,
         availability: { state: 'unavailable', placeholder: false, reason: 'deleted_by_author',
             message: 'This tweet was deleted by its author.' },
     };
+    // Saved media, an Article or a link card picture is something to show, so the model
+    // doesn't mark the text missing (see test_post_model.py).
     for (const content of [
         { media: [{ type: 'photo', download: { local_path: 'media/saved.jpg' } }] },
         { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
-        { card_media: [{ download: { local_path: 'media/card.jpg' } }] },
+        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/media/card.jpg' } },
     ]) {
-        const tweet = { ...missing, ...content };
+        const tweet = { ...missing, ...content, text_missing: false };
         assert.equal(app.isPlaceholderTweet(tweet), false);
         assert.equal(app.isTextPlaceholderTweet(tweet), false);
         assert.doesNotMatch(app.formatText(tweet), /post-placeholder/);
@@ -397,48 +395,23 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     assert.equal(app.isPlaceholderTweet({ ...missing, availability: { placeholder: true } }), true);
 });
 
-test('card thumbnails only render matching archived images or posters', () => {
-    const context = browserContext();
-    const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
-    const component = immediateComponent(tweetApp());
-    const remote = 'https://example.com/card.jpg';
-    assert.equal(component.localCardImage({}, remote), null);
-    assert.equal(component.localCardImage({ media: [{ url: remote, download: {
-        local_path: 'media/100/card image.jpg',
-    } }] }, remote), '/media/100/card%20image.jpg');
-    assert.equal(component.localCardImage({ media: [{ thumbnail_url: remote, download: {
-        thumbnail_local_path: 'media/100/poster.jpg',
-    } }] }, remote), '/media/100/poster.jpg');
-    for (const local_path of ['https://example.com/a.jpg', '//example.com/a.jpg', 'media/../a.jpg']) {
-        assert.equal(component.localCardImage({ media: [{ url: remote, download: { local_path } }] }, remote), null);
-    }
-});
-
-test('link cards show archived large images and summary thumbnails in normalized quotes', () => {
+test('link cards show archived large images and summary thumbnails', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
-    const remote = 'https://example.com/preview.jpg';
-    for (const name of ['summary', 'summary_large_image']) {
-        const tweet = {
-            raw_json: { card: { legacy: { name, binding_values: [
-                { key: 'title', value: { string_value: 'A saved story' } },
-                { key: 'thumbnail_image_original', value: { image_value: { url: remote } } },
-            ] } } },
-            card_media: [{ url: remote, download: { local_path: 'media/1/card image.jpg' } }],
-            media: [],
-        };
-        for (const input of [tweet, { raw_json: tweet }]) {
-            const html = app.renderCard(input);
-            assert.match(html, /<img src="\/media\/1\/card%20image.jpg" alt=""/);
-            assert.match(html, /A saved story/);
-            assert.equal(html.includes('link-card-summary'), name === 'summary');
-            assert.doesNotMatch(html, /src="https?:/);
-        }
-        tweet.card_media = [];
+    for (const type of ['summary', 'summary_large_image']) {
+        const card = { type, title: 'A saved story', description: null, domain: null, url: null, image: '/media/1/card%20image.jpg' };
+        const tweet = { card, media: [] };
+        const html = app.renderCard(tweet);
+        assert.match(html, /<img src="\/media\/1\/card%20image.jpg" alt=""/);
+        assert.match(html, /A saved story/);
+        assert.equal(html.includes('link-card-summary'), type === 'summary');
+        assert.doesNotMatch(html, /src="https?:/);
+        card.image = null;
         assert.doesNotMatch(app.renderCard(tweet), /<img/);
         assert.match(app.renderCard(tweet), /A saved story/);
-        tweet.card_media = [{ url: remote, download: { local_path: 'https://host/remote.jpg' } }];
+        // Only archived pictures draw; the model never links a remote one.
+        card.image = 'https://host/remote.jpg';
         assert.doesNotMatch(app.renderCard(tweet), /<img/);
     }
 });
@@ -469,13 +442,13 @@ test('feed media loads lazily and tweets render without mutating their data', ()
     assert.match(app.renderMediaGrid([video]), /preload="none"/);
     assert.match(app.renderMediaGrid([bare]), /preload="metadata"/);
 
-    const quoted = { rest_id: '2', legacy: { full_text: 'q' } };
     const tweet = {
         tweet_id: '1', collections: ['bookmark'], collection: { type: 'like' },
-        raw_json: { quoted_status_result: { result: { __typename: 'TweetWithVisibilityResults', birdwatch_pivot: { shorttitle: 'n' }, tweet: quoted } } },
+        quoted_tweet: { tweet_id: '2', text: 'q' },
     };
-    assert.equal(app.getQuoteTweet(tweet).birdwatch_pivot.shorttitle, 'n');
-    assert.equal('birdwatch_pivot' in quoted, false);
+    const before = JSON.stringify(tweet);
+    app.renderFeedCard(tweet);
+    assert.equal(JSON.stringify(tweet), before);
     app.renderActionBar(tweet);
     app.renderActionBar(tweet);
     assert.deepEqual(Array.from(tweet.collections), ['bookmark']);
@@ -532,18 +505,18 @@ test('quoted and reposted media use their original posting dates independently',
     app.mediaGallery = 'date';
     const photos = Array(2).fill({type:'photo', width:480, height:480, download:{local_path:'media/p.webp'}});
     const parent = {tweet_id:'1', text:'New quote', created_at:'2026-10-20T00:00:00Z', media:photos,
-        qt_media:photos, quoted_tweet:{id_str:'2', text:'Old photos', legacy:{created_at:'Wed Jan 01 00:00:00 +0000 2020'}}};
+        quoted_tweet:{tweet_id:'2', text:'Old photos', created_at:'2020-01-01T00:00:00Z', media:photos}};
     assert.match(app.renderMediaGrid(parent.media, 'detail', parent), /media-carousel-track/);
     assert.doesNotMatch(app.renderQuoteCard({...parent, media:[]}), /media-carousel-track/);
-    parent.quoted_tweet.legacy.created_at = 'Fri Jul 10 00:00:00 +0000 2026';
+    parent.quoted_tweet.created_at = '2026-07-10T00:00:00Z';
     assert.match(app.renderQuoteCard({...parent, media:[]}), /media-carousel-track/);
-    const repost = {tweet_id:'3', text:'Repost', author:{}, media:photos, created_at:parent.created_at,
-        raw_json:{retweeted_status:{id_str:'4', full_text:'Original', created_at:'2020-01-01T00:00:00Z'}}};
+    const repost = {tweet_id:'3', text:'', author:{}, media:[], created_at:parent.created_at,
+        retweeted_tweet:{tweet_id:'4', text:'Original', author:{}, media:photos, created_at:'2020-01-01T00:00:00Z'}};
     assert.equal(app.useCarouselForTweet(repost), false);
     assert.doesNotMatch(app.renderFeedCard(repost), /media-carousel-track/);
-    delete repost.raw_json.retweeted_status.created_at;
+    delete repost.retweeted_tweet.created_at;
     assert.doesNotMatch(app.renderFeedCard(repost), /media-carousel-track/, 'an undated original must not borrow its newer repost date');
-    repost.raw_json.retweeted_status.created_at = '2026-10-01T00:00:00Z';
+    repost.retweeted_tweet.created_at = '2026-10-01T00:00:00Z';
     repost.created_at = '2020-01-01T00:00:00Z';
     assert.equal(app.useCarouselForTweet(repost), true);
 });
@@ -584,20 +557,16 @@ test('phone layout follows the X app: strip heights, dates, large link cards, co
         '<span class="date-web">Jan 5, 2024</span><span class="date-app">1/5/24</span>');
     assert.match(app.dateLabel('2024-01-05T12:00:00Z', true), /<span class="date-app">[^<]+ · 1\/5\/24<\/span>/);
 
-    const html = app.renderCard({
-        raw_json: {card: {name: 'summary_large_image', binding_values: {
-            title: {string_value: 'Headline <b>'}, vanity_url: {string_value: 'example.com'},
-            thumbnail_image_large: {image_value: {url: 'https://pbs.example/card.jpg'}},
-        }}},
-        card_media: [{thumbnail_url: 'https://pbs.example/card.jpg', download: {thumbnail_local_path: 'media/cards/card.jpg'}}],
-    });
+    const html = app.renderCard({card: {
+        type: 'summary_large_image', title: 'Headline <b>', description: null, domain: 'example.com',
+        url: null, image: '/media/cards/card.jpg',
+    }});
     assert.match(html, /class="link-card link-card-large /);
     assert.match(html, /<span class="link-card-overlay-title">Headline &lt;b&gt;<\/span><\/div>/);
     assert.match(html, /<div class="link-card-from">From example\.com<\/div>/);
 
-    const outer = {quote: {quote: {}}, qt_media: [{type: 'photo'}]};
+    const outer = {quote: {quote: {}, media: [{type: 'photo'}]}};
     app.getQuoteTweet = tweet => tweet?.quote;
-    app.isTombstone = () => false;
     app.articleForTweet = () => null;
     assert.equal(app.isMediaQuotingMedia(outer), false);
     context.matchMedia = query => ({matches: query === '(max-width: 640px)'});

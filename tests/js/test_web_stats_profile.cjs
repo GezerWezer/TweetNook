@@ -68,9 +68,8 @@ test('profile cards show the newest captured profile and cycle through older one
     const anchor = { getBoundingClientRect: () => ({ left: 0, right: 10, top: 0, bottom: 10 }) };
     const settle = async () => { pending.shift()(); await new Promise(resolve => setTimeout(resolve, 0)); };
     const tweet = {
-        author: { id: '42', username: 'alice', display_name: 'Alice' },
+        author: { id: '42', username: 'alice', display_name: 'Alice', description: 'Tweet bio', followers_count: 1 },
         synced_at: '2025-12-01T00:00:00Z',
-        raw_json: { core: { user_results: { result: { legacy: { description: 'Tweet bio', followers_count: 1 } } } } },
     };
 
     app.openProfileCard({ currentTarget: anchor }, tweet, false, true);
@@ -476,7 +475,7 @@ test('reply-recipient markup opens profile cards on every tweet surface', () => 
     assert.equal((html.match(/panelThreadData\.parents\.length === 0/g) || []).length, 1);
     // Feed cards and their quotes delegate reply targets (see the feed click test).
     const { app } = feedListApp();
-    const card = app.renderFeedCard(JSON.parse(JSON.stringify(WEB_FIXTURE.slim[4])));
+    const card = app.renderFeedCard(JSON.parse(JSON.stringify(WEB_FIXTURE.model[4])));
     assert.match(card, /data-action="reply-profile" data-username="frank">@frank</);
 });
 

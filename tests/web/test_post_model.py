@@ -1,0 +1,443 @@
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tweetnook.web.post_model import post_model
+
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "web_raw_tweets.json"
+
+
+def _post(raw: dict[str, Any] | None, **fields: Any) -> dict[str, Any]:
+    legacy = (raw or {}).get("legacy") or {}
+    return {
+        "tweet_id": "1",
+        "text": legacy.get("full_text", ""),
+        "author": {"id": "10", "username": "bob", "display_name": "Bob"},
+        "created_at": "Sat Mar 14 12:00:00 +0000 2026",
+        "synced_at": "2026-03-15T00:00:00+00:00",
+        "raw_json": raw,
+        "media": [],
+        "availability": {"state": "available", "placeholder": False},
+        **fields,
+    }
+
+
+def test_fixture_models_are_what_the_post_model_builds() -> None:
+    fixture = json.loads(FIXTURE.read_text())
+
+    models = [post_model(tweet, list_card=True) for tweet in copy.deepcopy(fixture["full"])]
+
+    # The JS asset suite renders these models and requires the markup recorded from the
+    # renderer that read the annotated posts directly.
+    assert json.loads(json.dumps(models)) == fixture["model"]
+
+
+def test_reply_text_links_metrics_and_author_come_from_the_payload() -> None:
+    raw = {
+        "rest_id": "1",
+        "views": {"count": "1200"},
+        "core": {
+            "user_results": {
+                "result": {
+                    "legacy": {"description": "Bio", "followers_count": 7, "friends_count": 3}
+                }
+            }
+        },
+        "legacy": {
+            # X moves a reply's leading handles out of the text with display_text_range.
+            "full_text": "@alice @carol hello https://t.co/a",
+            "display_text_range": [14, 34],
+            "in_reply_to_screen_name": "alice",
+            "in_reply_to_status_id_str": "9",
+            "reply_count": 1,
+            "retweet_count": 2,
+            "quote_count": 0,
+            "favorite_count": "4",
+            "entities": {
+                "urls": [
+                    {
+                        "url": "https://t.co/a",
+                        "expanded_url": "https://a.example/page",
+                        "display_url": "a.example/page",
+                    }
+                ],
+                "user_mentions": [
+                    {"screen_name": "Alice", "indices": [0, 6]},
+                    {"screen_name": "carol", "indices": [7, 13]},
+                ],
+            },
+        },
+    }
+
+    model = post_model(_post(raw))
+
+    assert model["text"] == "hello https://t.co/a"
+    assert model["text_preview"] is None
+    assert model["long_text"] is False
+    assert model["has_attachment"] is False
+    assert model["links"] == [
+        {"url": "https://t.co/a", "href": "https://a.example/page", "label": "a.example/page"}
+    ]
+    # Mention entities spell the handles; the replied-to author is not repeated.
+    assert model["reply_to"] == ["Alice", "carol"]
+    assert model["in_reply_to"] == {"tweet_id": "9", "username": "alice"}
+    assert model["metrics"] == {
+        "replies": 1,
+        "reposts": 2,
+        "quotes": 0,
+        "likes": 4,
+        "bookmarks": None,
+        "views": 1200,
+    }
+    assert model["author"] == {
+        "id": "10",
+        "username": "bob",
+        "display_name": "Bob",
+        "description": "Bio",
+        "followers_count": 7,
+        "following_count": 3,
+    }
+    assert model["created_at"] == "2026-03-14T12:00:00Z"
+    assert model["text_missing"] is False
+    assert model["card"] is None and model["note"] is None
+    assert "raw_json" not in model
+
+
+def test_long_posts_preview_the_text_x_showed_and_link_note_urls() -> None:
+    short = "word " * 55
+    long_text = "word " * 70 + "https://t.co/b"
+    legacy_url = {"url": "https://t.co/a", "expanded_url": "https://a.example", "indices": [0, 1]}
+    note_url = {"url": "https://t.co/b", "expanded_url": "https://b.example", "display_url": "b"}
+    raw = {
+        "rest_id": "1",
+        "legacy": {
+            "full_text": short,
+            "display_text_range": [0, len(short)],
+            "entities": {"urls": [legacy_url]},
+        },
+        "note_tweet": {
+            "is_expandable": True,
+            "note_tweet_results": {
+                "result": {"text": long_text, "entity_set": {"urls": [legacy_url, note_url]}}
+            },
+        },
+    }
+
+    model = post_model(_post(raw, text=long_text))
+
+    assert model["text"] == long_text
+    assert model["text_preview"] == short.rstrip()
+    assert model["expandable"] is True
+    assert model["long_text"] is True
+    assert model["links"] == [
+        {"url": "https://t.co/a", "href": "https://a.example", "label": "https://a.example"},
+        {"url": "https://t.co/b", "href": "https://b.example", "label": "b"},
+    ]
+
+
+def test_dates_become_utc_iso_and_unreadable_ones_pass_through() -> None:
+    offset = post_model(_post(None, created_at="Sat Mar 14 23:30:00 -0200 2026"))
+    impossible = post_model(_post(None, created_at="Mon Feb 30 10:00:00 +0000 2026"))
+
+    assert offset["created_at"] == "2026-03-15T01:30:00Z"
+    # The browser parses what Python can't, as it did before the model.
+    assert impossible["created_at"] == "Mon Feb 30 10:00:00 +0000 2026"
+
+
+def test_a_post_with_nothing_captured_is_text_missing() -> None:
+    empty = post_model(_post({"rest_id": "1", "legacy": {"full_text": "  "}}, text=""))
+    placeholder = post_model(
+        _post(None, text="", availability={"state": "unavailable", "placeholder": True})
+    )
+
+    assert empty["text_missing"] is True
+    # A placeholder explains itself, so it is not also shown as missing text.
+    assert placeholder["text_missing"] is False
+
+
+def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> None:
+    download = {"state": "done", "local_path": "media/a.mp4", "sha256": "x", "byte_size": 9}
+    media = {"type": "video", "url": "u", "variants": [{"url": "v"}], "download": download}
+    bindings = [
+        {"key": "title", "value": {"string_value": "Title"}},
+        {"key": "player_url", "value": {"string_value": "https://player"}},
+    ]
+    article = {"title": "A", "content_text": "word " * 200, "content_state": {"blocks": []}}
+    raw = {
+        "rest_id": "1",
+        "legacy": {"full_text": "card"},
+        "card": {
+            "rest_id": "card://1",
+            "legacy": {"name": "summary", "url": "https://t.co/c", "binding_values": bindings},
+        },
+    }
+    tweet = _post(
+        raw,
+        media=[media],
+        urls=[{"short_url": "https://t.co/x"}],
+        article=copy.deepcopy(article),
+    )
+
+    listed = post_model(copy.deepcopy(tweet), list_card=True)
+    thread = post_model(copy.deepcopy(tweet))
+
+    assert listed["media"] == [
+        {"type": "video", "url": "u", "download": {"local_path": "media/a.mp4"}}
+    ]
+    assert "urls" not in listed
+    assert listed["card"] == {
+        "type": "summary",
+        "title": "Title",
+        "description": None,
+        "domain": None,
+        "url": "https://t.co/c",
+        "image": None,
+    }
+    assert listed["article"]["content_text"] == ("word " * 200)[:600]
+    assert listed["article"]["content_preview"] is True
+    assert "content_state" not in listed["article"]
+    # The post view keeps the full article body.
+    assert thread["article"] == article
+
+
+def test_a_long_post_drops_its_trailing_card_link_and_previews_x_text() -> None:
+    url = "https://t.co/story"
+    preview = f"An archived preview \U0001f642 See {url} for the original."
+    # X counts offsets in UTF-16 units, so the emoji is two.
+    preview_units = len(preview.encode("utf-16-le")) // 2
+    raw = {
+        "rest_id": "1",
+        "note_tweet": {"is_expandable": True},
+        "card": {"url": url},
+        "legacy": {
+            "full_text": f"{preview} {url}",
+            "display_text_range": [0, preview_units],
+            "entities": {
+                "urls": [
+                    {
+                        "url": url,
+                        "expanded_url": "https://example.com/story",
+                        "display_url": "example.com/story",
+                    }
+                ]
+            },
+        },
+    }
+
+    model = post_model(_post(raw, text=f"{preview}\n\nThe saved continuation.\n\n{url}"))
+
+    assert model["text"] == f"{preview}\n\nThe saved continuation."
+    assert model["text_preview"] == preview
+    assert model["expandable"] is True
+    assert model["has_attachment"] is True
+    assert model["links"] == [
+        {"url": url, "href": "https://example.com/story", "label": "example.com/story"}
+    ]
+
+
+def _reply(text, prefix, primary, mentions=None):
+    legacy = {
+        "full_text": text,
+        "in_reply_to_status_id_str": "parent",
+        "in_reply_to_screen_name": primary,
+    }
+    if prefix is not None:
+        legacy["display_text_range"] = [prefix, len(text)]
+    if mentions is not None:
+        legacy["entities"] = {"user_mentions": mentions}
+    return {"rest_id": "1", "legacy": legacy}
+
+
+def _mention(text, name):
+    start = text.index(f"@{name}")
+    return {"screen_name": name, "indices": [start, start + len(name) + 1]}
+
+
+TWO = "@first @second body @bodymention"
+THREE = "@first @second @third body"
+DUPLICATES = "@FIRST @second @first body"
+SOURCE = "@first @second @body has an intentional leading mention"
+
+
+@pytest.mark.parametrize(
+    ("raw", "text", "shown", "recipients"),
+    [
+        # Handles before the display range, spelled as their entities spell them.
+        (
+            _reply(
+                TWO, 15, "first", [_mention(TWO, n) for n in ("bodymention", "second", "first")]
+            ),
+            TWO,
+            "body @bodymention",
+            ["first", "second"],
+        ),
+        # Malformed entity indices fall back to the handles in the prefix.
+        (
+            _reply(
+                TWO,
+                15,
+                "first",
+                [
+                    {"screen_name": "first", "indices": {"start": 0, "end": 6}},
+                    {"screen_name": "second", "indices": 7},
+                ],
+            ),
+            TWO,
+            "body @bodymention",
+            ["first", "second"],
+        ),
+        (
+            _reply(THREE, 22, "first", [_mention(THREE, n) for n in ("first", "second", "third")]),
+            THREE,
+            "body",
+            ["first", "second", "third"],
+        ),
+        # Case-insensitive duplicates, including the replied-to author, appear once.
+        (
+            _reply(
+                DUPLICATES,
+                22,
+                "SECOND",
+                [_mention(DUPLICATES, n) for n in ("FIRST", "second", "first")],
+            ),
+            DUPLICATES,
+            "body",
+            ["FIRST", "second"],
+        ),
+        # A range starting at 0 keeps a leading mention as part of the body.
+        (
+            _reply("@body is intentional", 0, "primary", []),
+            "@body is intentional",
+            "@body is intentional",
+            ["primary"],
+        ),
+        # Without a range, the leading handles are the recipients.
+        (
+            _reply("@old @primary body @notrecipient", None, "primary"),
+            "@old @primary body @notrecipient",
+            "body @notrecipient",
+            ["old", "primary"],
+        ),
+        # A flat v1.1 payload names only the replied-to author.
+        (
+            {"full_text": "@old @primary body", "in_reply_to_screen_name": "primary"},
+            "@old @primary body",
+            "body",
+            ["old", "primary"],
+        ),
+        # Saved text that doesn't start with the payload's prefix is left whole.
+        (
+            _reply(SOURCE, len("@first @second "), "first"),
+            "@body has an intentional leading mention",
+            "@body has an intentional leading mention",
+            ["first", "second"],
+        ),
+    ],
+)
+def test_replies_move_their_leading_handles_into_recipients(raw, text, shown, recipients) -> None:
+    model = post_model(_post(raw, text=text))
+
+    assert model["text"] == shown
+    assert model["reply_to"] == recipients
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"rest_id": "1", "legacy": {"full_text": "@ordinary mention"}},
+        {
+            "rest_id": "1",
+            "legacy": {
+                "full_text": "@ordinary @body",
+                "display_text_range": [10, 15],
+                "entities": {"user_mentions": [{"screen_name": "ordinary", "indices": [0, 9]}]},
+            },
+        },
+    ],
+)
+def test_a_post_that_is_not_a_reply_keeps_its_leading_mentions(raw) -> None:
+    model = post_model(_post(raw))
+
+    assert model["text"] == raw["legacy"]["full_text"]
+    assert model["reply_to"] == []
+    assert model["in_reply_to"] is None
+
+
+def test_the_payloads_entity_layer_is_decoded_once() -> None:
+    raw = {"rest_id": "1", "legacy": {"full_text": "x"}}
+    text = "Fish &amp; chips &lt;3 &quot;yes&quot; &apos;ok&apos; &amp;lt; &unknown;"
+
+    model = post_model(_post(raw, text=text))
+
+    assert model["text"] == "Fish & chips <3 \"yes\" 'ok' &lt; &unknown;"
+
+
+def test_previews_cut_long_text_at_a_word_or_before_a_split_emoji() -> None:
+    words = post_model(_post(None, text="word " * 80))
+    emoji = post_model(_post(None, text="x" * 279 + "\U0001f642 and more"))
+    short = post_model(_post(None, text="word " * 56))
+
+    # 280 UTF-16 units end on a space, so the preview is the 56 whole words before it.
+    assert words["text_preview"] == ("word " * 56).strip()
+    assert words["long_text"] is True
+    # The emoji's two units straddle the limit; the preview stops before it.
+    assert emoji["text_preview"] == "x" * 279
+    assert short["text_preview"] is None
+
+
+def _card_raw(image_key: str, remote: str) -> dict[str, Any]:
+    bindings = [
+        {"key": "title", "value": {"string_value": "A saved story"}},
+        {"key": image_key, "value": {"image_value": {"url": remote}}},
+    ]
+    return {
+        "rest_id": "1",
+        "legacy": {"full_text": "story"},
+        "card": {"legacy": {"name": "summary_large_image", "binding_values": bindings}},
+    }
+
+
+def test_card_pictures_link_only_matching_archived_copies() -> None:
+    remote = "https://example.com/card.jpg"
+
+    def image(card_media: list[dict[str, Any]], media: list[dict[str, Any]] | None = None) -> Any:
+        tweet = _post(_card_raw("thumbnail_image_large", remote), card_media=card_media)
+        if media is not None:
+            tweet["media"] = media
+        return post_model(tweet)["card"]["image"]
+
+    assert image([]) is None
+    assert image([{"url": remote, "download": {"local_path": "media/100/card image.jpg"}}]) == (
+        "/media/100/card%20image.jpg"
+    )
+    # A video poster matches by its thumbnail URL.
+    poster = {"thumbnail_url": remote, "download": {"thumbnail_local_path": "media/100/poster.jpg"}}
+    assert image([poster]) == "/media/100/poster.jpg"
+    # The post's own media can hold the picture when the card's copy wasn't saved separately.
+    assert image([], [{"url": remote, "download": {"local_path": "media/100/own.jpg"}}]) == (
+        "/media/100/own.jpg"
+    )
+    assert (
+        image([{"url": "https://example.com/other.jpg", "download": {"local_path": "media/x.jpg"}}])
+        is None
+    )
+    for path in (
+        "https://example.com/a.jpg",
+        "//example.com/a.jpg",
+        "media/../a.jpg",
+        "media\\a.jpg",
+    ):
+        assert image([{"url": remote, "download": {"local_path": path}}]) is None
+
+
+def test_saved_card_media_counts_as_something_to_show() -> None:
+    raw = {"rest_id": "1", "legacy": {"full_text": ""}}
+    saved = {"download": {"local_path": "media/card.jpg"}}
+
+    assert post_model(_post(raw, text="", card_media=[saved]))["text_missing"] is False
+    assert post_model(_post(raw, text=""))["text_missing"] is True

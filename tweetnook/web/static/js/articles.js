@@ -12,12 +12,9 @@
     const badge = '<span class="article-badge">Article</span>';
 
     function data(tweet) {
-        for (let node = tweet, depth = 0; node && depth < 4; node = node.raw_json, depth++) {
-            if (node.availability?.placeholder) return null;
-            const article = node.article;
-            if (article && typeof article === 'object' && !article.article_results) return article;
-        }
-        return null;
+        if (!tweet || tweet.availability?.placeholder) return null;
+        const article = tweet.article;
+        return article && typeof article === 'object' && !article.article_results ? article : null;
     }
 
     function mediaSource(app, media) {
@@ -158,7 +155,7 @@
         const cover = media.find(m => m.source === 'article_cover');
         const title = article.title || 'Untitled article';
         if (!full) {
-            const id = tweet?.tweet_id || tweet?.raw_json?.tweet_id || tweet?.raw_json?.rest_id || '';
+            const id = tweet?.tweet_id || '';
             const coverHTML = cover ? `<div class="article-preview-cover">${image(app, cover, true, false)}${badge}</div>` : `<div class="article-preview-label">${badge}</div>`;
             return `<button type="button" class="article-preview" data-article-id="${escape(id)}" onclick="window.tweetNookOpenArticle(event, this)" aria-label="Read article: ${escape(title)}">${coverHTML}<div class="article-preview-copy"><div class="article-preview-title">${escape(title)}</div><div class="article-preview-excerpt">${escape(article.summary_text || article.content_text || '')}</div></div></button>`;
         }

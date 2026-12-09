@@ -249,9 +249,10 @@ def test_api_tweet_thread_builds_parents_children_nested_replies_quotes_media_an
     assert result["main"]["collections"] == ["bookmark", "like"]
     assert result["main"]["local_quote_count"] == 2
     assert result["main"]["media_tags"] == {"tags": ["Night"]}
-    assert result["main"]["qt_media_tags"] == {"tags": ["Quoted Topic"]}
-    assert result["main"]["qt_media"][0]["download"]["local_path"] == "media/quote.mp4"
-    assert result["main"]["qt_media"][0]["aspect_ratio"] == [3, 4]
+    quoted = result["main"]["quoted_tweet"]
+    assert quoted["media_tags"] == {"tags": ["Quoted Topic"]}
+    assert quoted["media"][0]["download"]["local_path"] == "media/quote.mp4"
+    assert quoted["media"][0]["aspect_ratio"] == [3, 4]
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]
     assert [tweet["tweet_id"] for tweet in result["parents"]] == ["parent"]
     assert result["parents"][0]["media"][0]["aspect_ratio"] == [3, 4]
@@ -470,7 +471,9 @@ def test_api_tweet_thread_parses_each_tweet_json_once_and_tolerates_malformed(mo
 
     # Seven tweet objects and two direct media-tag rows; the malformed main has no quote.
     assert len(parsed_values) == 9
-    assert original_loads(response.body)["main"]["raw_json"] is None
+    main = original_loads(response.body)["main"]
+    assert main["quoted_tweet"] is None
+    assert set(main["metrics"].values()) == {None}
 
 
 def _relation(store: ArchiveStore, tweet_id: str, relation_type: str, target_id: str):

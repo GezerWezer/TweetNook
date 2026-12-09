@@ -88,7 +88,8 @@ function tweetMenuMethods() {
 
         fullRawTweet(tweet) {
             const tweetId = this.getTweetId(tweet);
-            if (this.isDemo || typeof globalThis.fetch !== 'function' || !/^\d+$/.test(tweetId || '')) {
+            // The demo answers /raw from its fixture, like the server from the archive.
+            if (typeof globalThis.fetch !== 'function' || !/^\d+$/.test(tweetId || '')) {
                 return Promise.resolve(null);
             }
             if (!rawTweetRequests.has(tweetId)) {
@@ -273,7 +274,7 @@ function tweetMenuMethods() {
         async copyRawTweet(tweet) {
             this.closeTweetMenu();
             const tweetId = this.getTweetId(tweet);
-            const raw = rawTweetValues.get(tweetId) || (await this.fullRawTweet(tweet)) || tweet?.raw_json;
+            const raw = rawTweetValues.get(tweetId) || (await this.fullRawTweet(tweet));
             if (!raw) {
                 alert('No raw tweet data is available.');
                 return;

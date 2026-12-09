@@ -56,7 +56,7 @@
                                 <div x-html="renderCard(parent)" @click.stop></div>
                                 <div x-html="renderMediaGrid(parent.media, 'feed', parent)" @click="stopMediaClick($event)"></div>
                                 <div x-html="renderQuoteCard(parent)" @click.stop="handleThreadParentQuoteClick($event, parent)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
-                                <div x-html="renderCommunityNote(parent.raw_json)" @click.stop></div>
+                                <div x-html="renderCommunityNote(parent)" @click.stop></div>
                                 <div x-html="renderActionBar(parent)"></div>
                             </div>
                         </div>
@@ -138,10 +138,10 @@
                         <!-- Quote Tweet -->
                         <template x-if="getQuoteTweet(panelThreadData?.main)">
                             <div class="main-tweet-quote" :class="{ 'main-tweet-quote-after-single-media': (panelThreadData.main.media || []).length === 1 }">
-                                <template x-if="isTombstone(getQuoteTweet(panelThreadData?.main))">
+                                <template x-if="isPlaceholderTweet(getQuoteTweet(panelThreadData?.main))">
                                     <div x-html="renderQuotePlaceholder(getQuoteTweet(panelThreadData?.main))" @click.stop></div>
                                 </template>
-                                <template x-if="!isTombstone(getQuoteTweet(panelThreadData?.main))">
+                                <template x-if="!isPlaceholderTweet(getQuoteTweet(panelThreadData?.main))">
                                     <div class="quote-card quote-card-detail mt-3 border border-[var(--border-color)] rounded-xl p-3 hover-bg transition cursor-pointer" :data-thread-id="getTweetId(getQuoteTweet(panelThreadData?.main))" @click.stop="openThread(getTweetId(getQuoteTweet(panelThreadData?.main)), false, true)">
                                         <div class="quote-byline flex items-center space-x-1 text-[15px] mb-1">
                                             <div class="avatar w-6 h-6 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase text-xs overflow-hidden">
@@ -151,23 +151,23 @@
                                             <span class="font-bold text-[var(--text-primary)] truncate tweet-byline-name" x-text="getQuoteAuthor(getQuoteTweet(panelThreadData?.main)).name"></span>
                                             <span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + getQuoteAuthor(getQuoteTweet(panelThreadData?.main)).screen_name"></span>
                                             <span class="text-[var(--text-secondary)]">·</span>
-                                            <span class="text-[var(--text-secondary)] tweet-byline-detail" x-text="formatDate(getQuoteTweet(panelThreadData?.main)?.legacy?.created_at || getQuoteTweet(panelThreadData?.main)?.created_at)"></span>
+                                            <span class="text-[var(--text-secondary)] tweet-byline-detail" x-text="formatDate(getQuoteTweet(panelThreadData?.main)?.created_at)"></span>
                                             <span class="quote-missing-slot" x-html="missingBadge(getQuoteTweet(panelThreadData?.main))" @click.stop="openTweetHistory(getTweetId(getQuoteTweet(panelThreadData?.main)))"></span>
                                         </div>
-                                        <template x-if="getReplyRecipients({raw_json: getQuoteTweet(panelThreadData?.main)}).length">
-                                            <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent({raw_json: getQuoteTweet(panelThreadData?.main)})" @click="handleReplyRecipientClick($event)"></div>
+                                        <template x-if="getReplyRecipients(getQuoteTweet(panelThreadData?.main)).length">
+                                            <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent(getQuoteTweet(panelThreadData?.main))" @click="handleReplyRecipientClick($event)"></div>
                                         </template>
                                         <div dir="auto" class="quote-text text-[15px] whitespace-pre-wrap leading-normal break-words" x-html="formatText(getQuoteTweet(panelThreadData?.main), true)" @click="handleTextClick($event)"></div>
-                                        <div x-html="renderCard({raw_json: getQuoteTweet(panelThreadData?.main)})" @click.stop></div>
-                                        <div class="quote-media" x-html="renderMediaGrid(panelThreadData?.main?.qt_media, (panelThreadData.main.media || []).length ? 'quote-detail-expanded' : 'quote-detail', getQuoteTweet(panelThreadData.main))" @click="stopMediaClick($event)"></div>
+                                        <div x-html="renderCard(getQuoteTweet(panelThreadData?.main))" @click.stop></div>
+                                        <div class="quote-media" x-html="renderMediaGrid(getQuoteTweet(panelThreadData?.main)?.media, (panelThreadData.main.media || []).length ? 'quote-detail-expanded' : 'quote-detail', getQuoteTweet(panelThreadData.main))" @click="stopMediaClick($event)"></div>
                                         <div x-html="renderNestedQuote(getQuoteTweet(panelThreadData?.main))" @click="openNestedQuote($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
-                                        <div x-html="renderCommunityNote(getQuoteTweet(panelThreadData?.main), true, false, Boolean(panelThreadData?.main?.qt_media?.length))" @click.stop></div>
+                                        <div x-html="renderCommunityNote(getQuoteTweet(panelThreadData?.main), true, false, Boolean(getQuoteTweet(panelThreadData?.main)?.media?.length))" @click.stop></div>
                                     </div>
                                 </template>
                             </div>
                         </template>
 
-                        <div x-html="renderCommunityNote(panelThreadData.main.raw_json, false, true)" @click.stop></div>
+                        <div x-html="renderCommunityNote(panelThreadData.main, false, true)" @click.stop></div>
                         <div class="tweet-timestamp text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1" x-show="!isPlaceholderTweet(panelThreadData.main)">
                             <div class="tweet-timestamp-meta flex flex-wrap items-center gap-x-1">
                                 <div class="roll-wrapper cursor-default">
@@ -176,8 +176,8 @@
                                         <span class="roll-item text-[var(--accent-color)] font-medium" x-text="formatSyncDate(panelThreadData.main)"></span>
                                     </div>
                                 </div>
-                                <template x-if="Number(panelThreadData?.main?.raw_json?.views?.count) > 0">
-                                    <span class="tweet-detail-views"><span>·</span> <span class="tweet-detail-views-count" x-text="formatViewsCount(panelThreadData?.main?.raw_json?.views?.count)"></span> <span>Views</span></span>
+                                <template x-if="panelThreadData?.main?.metrics?.views > 0">
+                                    <span class="tweet-detail-views"><span>·</span> <span class="tweet-detail-views-count" x-text="formatViewsCount(panelThreadData?.main?.metrics?.views)"></span> <span>Views</span></span>
                                 </template>
                             </div>
                             <template x-if="panelThreadData.main.local_quote_count > 0">
@@ -259,7 +259,7 @@
                             <div dir="auto" class="tweet-text text-[15px] whitespace-pre-wrap break-words" x-html="formatText(tweet)" @click="handleTextClick($event)"></div>
                             <div x-html="renderCard(tweet)" @click.stop></div>
                             <div x-html="renderMediaGrid(tweet.media, 'feed', tweet)" @click="stopMediaClick($event)"></div>
-                            <div x-html="renderCommunityNote(tweet.raw_json)" @click.stop></div>
+                            <div x-html="renderCommunityNote(tweet)" @click.stop></div>
                             <div x-html="renderActionBar(tweet)"></div>
                         </div>
                     </div>

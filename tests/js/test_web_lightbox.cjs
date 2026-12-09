@@ -339,13 +339,15 @@ test('media lightbox data and community note links cannot inject script', () => 
         assert.equal(events.at(-1).detail.index, 1);
     }
 
-    const note = app.renderCommunityNote({ birdwatch_pivot: { subtitle: {
+    const note = app.renderCommunityNote({ tweet_id: '1', note: {
         text: 'bad good',
-        entities: [
-            { fromIndex: 0, toIndex: 3, ref: { urlType: 'ExternalUrl', url: 'javascript:alert(1)' } },
-            { fromIndex: 4, toIndex: 8, ref: { urlType: 'ExternalUrl', url: 'https://example.test/a?b=1&c=2' } },
+        links: [
+            { start: 0, end: 3, url: 'javascript:alert(1)' },
+            { start: 4, end: 8, url: 'https://example.test/a?b=1&c=2' },
         ],
-    } } });
+        proposed: false,
+        history: false,
+    } });
     assert.doesNotMatch(note, /javascript:/);
     assert.match(note, /<a href="#"[^>]*>bad<\/a>/);
     assert.match(note, /<a href="https:\/\/example\.test\/a\?b=1&amp;c=2"/);

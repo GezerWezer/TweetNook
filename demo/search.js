@@ -189,10 +189,10 @@
 
     function matchesFilter(tweet, key, rawValue) {
         const value = String(rawValue || '').toLowerCase();
-        const legacy = tweet.raw_json?.legacy || {};
+        const legacy = tweet._demo?.raw?.legacy || {};
         const engagement = tweet._demo?.engagement || {};
         if (key === 'from') return asciiLower(tweet.author?.username) === value.replaceAll('@', '');
-        if (key === 'to') return asciiLower(legacy.in_reply_to_screen_name) === value.replaceAll('@', '');
+        if (key === 'to') return asciiLower(tweet.in_reply_to?.username) === value.replaceAll('@', '');
         if (key === 'mentions') return (tweet._demo?.mentions || []).some(item => asciiLower(item) === value.replaceAll('@', ''));
         if (key === 'since' || key === 'until') {
             const boundary = dateBoundary(rawValue);
@@ -217,7 +217,7 @@
         }
         if (key === 'has') {
             if (value === 'note') return [tweet, tweet.quoted_tweet].some(post =>
-                post?.note_history || Boolean(post?.raw_json?.birdwatch_pivot?.subtitle?.text));
+                post?.note_history || Boolean(post?.note));
             if (value === 'article') return Boolean(tweet.article);
             if (value === 'media') return tweet.media?.some(item => item.source !== 'link_card') || false;
             if (value === 'image') return tweet.media?.some(item => item.type === 'photo' && item.source !== 'link_card') || false;
@@ -258,12 +258,12 @@
                 like(asciiLower(url.expanded_url), value)
                 || like(asciiLower(url.display_url), value));
         }
-        if (key === 'source') return like(tweet.raw_json?.source, value.replaceAll('_', ' '));
+        if (key === 'source') return like(tweet._demo?.raw?.source, value.replaceAll('_', ' '));
         if (key === 'card_name') return String(tweet._demo?.card_name || '') === value;
-        if (key === 'tag') return [tweet.media_tags, tweet.qt_media_tags].some(metadata =>
+        if (key === 'tag') return [tweet.media_tags, tweet.quoted_tweet?.media_tags].some(metadata =>
             (metadata?.tags || []).some(tag => casefold(tag.trim()) === casefold(value.trim())));
         if (key === 'description') {
-            return [tweet.media_tags, tweet.qt_media_tags].some(metadata => {
+            return [tweet.media_tags, tweet.quoted_tweet?.media_tags].some(metadata => {
                 const columns = [normalizedWords(metadata?.description)];
                 return value.split(/\s+/).filter(term => term.replace(/\*+$/, '')).every(term => {
                     const spec = {words: normalizedWords(term.replace(/\*+$/, '')), prefix: term.endsWith('*')};

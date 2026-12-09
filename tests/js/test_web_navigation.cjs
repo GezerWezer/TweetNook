@@ -48,7 +48,7 @@ test('single-column thread quote count tolerates route teardown', () => {
 test('split-panel view counts tolerate conversation teardown during resize', () => {
     const html = pageHtml();
     for (const attribute of ['x-if', 'x-text']) {
-        const expression = html.match(new RegExp(`${attribute}="([^"]*panelThreadData\\?\\.main\\?\\.raw_json\\?\\.views\\?\\.count[^"]*)"`))[1];
+        const expression = html.match(new RegExp(`${attribute}="([^"]*panelThreadData\\?\\.main\\?\\.metrics\\?\\.views[^"]*)"`))[1];
         assert.doesNotThrow(() => vm.runInNewContext(expression, {
             panelThreadData: null,
             formatViewsCount: value => String(value || 0),
@@ -465,7 +465,7 @@ function renderedThreadReplies({ panel = false } = {}) {
         tweet_id: 'q1',
         text: 'quoted',
         author: author('9'),
-        raw_json: { in_reply_to_screen_name: 'frank' },
+        reply_to: ['frank'],
         quoted_tweet: { tweet_id: 'q2', text: 'nested', author: author('8') },
     };
     const reply = {
@@ -473,16 +473,17 @@ function renderedThreadReplies({ panel = false } = {}) {
         text: 'reply',
         author: author('3'),
         thread_depth: 3,
-        raw_json: { in_reply_to_screen_name: 'u2' },
+        reply_to: ['u2'],
+        in_reply_to: { tweet_id: 'c1', username: 'u2' },
         quoted_tweet: { tweet_id: 'gone', availability: { placeholder: true } },
     };
     const child = {
         tweet_id: 'c1',
         text: 'child',
         author: author('2'),
-        raw_json: { in_reply_to_screen_name: 'someone' },
+        reply_to: ['someone'],
+        in_reply_to: { tweet_id: 'x', username: 'someone' },
         quoted_tweet: quote,
-        qt_media: [],
         op_replies: [reply],
     };
     const data = { main: { tweet_id: 'm', author: author('1') }, parents: [], children: [child] };
@@ -568,17 +569,13 @@ test('thread parents render shared quotes with the right layout, interactions, a
         tweet_id: 'quoted-parent',
         text: `A quoted post ${'word '.repeat(80)}`,
         author: { id: 'quote-author', username: 'q', display_name: 'Quote Author' },
-        raw_json: {
-            in_reply_to_screen_name: 'frank',
-            birdwatch_pivot: {
-                shorttitle: 'Quoted note',
-                subtitle: { text: 'Context from the note', entities: [] },
-            },
-        },
+        reply_to: ['frank'],
+        note: { text: 'Context from the note', links: [], proposed: false, history: false },
+        media: [video],
     };
     const standaloneParent = {
         tweet_id: 'parent-regular', text: 'Parent text', author: { username: 'p' },
-        media: [], quoted_tweet: quote, qt_media: [video],
+        media: [], quoted_tweet: quote,
     };
     const mediaParent = {
         ...standaloneParent,
@@ -901,7 +898,7 @@ test('media whitespace opens another post in split view while media surfaces ret
     app.panelMode = 'thread';
     const opened = [];
     app.openThread = id => opened.push(id);
-    const tweet = JSON.parse(JSON.stringify(WEB_FIXTURE.slim[0]));
+    const tweet = JSON.parse(JSON.stringify(WEB_FIXTURE.model[0]));
     app.renderFeedList([tweet]);
     const wrapper = list.querySelector('[data-action="media"]');
     assert.ok(wrapper);

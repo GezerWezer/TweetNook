@@ -35,12 +35,12 @@ async function main() {
     const page = await response.json();
     assert.ok(page.tweets.length > 5);
     const compare = (left, right) =>
-        Number(right.raw_json?.legacy?.favorite_count || 0) - Number(left.raw_json?.legacy?.favorite_count || 0)
+        Number(right.metrics?.likes || 0) - Number(left.metrics?.likes || 0)
         || Date.parse(right.created_at) - Date.parse(left.created_at)
         || String(right.tweet_id).localeCompare(String(left.tweet_id));
     assert.deepEqual(page.tweets.map(tweet => tweet.tweet_id),
         [...page.tweets].sort(compare).map(tweet => tweet.tweet_id));
-    assert.ok(Number(page.tweets[0].raw_json.legacy.favorite_count) > 0);
+    assert.ok(Number(page.tweets[0].metrics.likes) > 0);
     console.log('PASS: Most likes follows Random in every feed, and the demo sorts captured likes.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

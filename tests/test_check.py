@@ -646,8 +646,8 @@ def test_first_check_compares_with_the_note_saved_with_the_tweet(
         assert [(note["text"], note["current"]) for note in removed] == [("Saved note", False)]
         listed = client.get("/api/tweets").json()["tweets"]
         by_id = {tweet["tweet_id"]: tweet for tweet in listed}
-        assert "birdwatch_pivot" not in by_id["1"]["raw_json"]
-        assert by_id["2"]["raw_json"]["birdwatch_pivot"]["subtitle"]["text"] == "Newer note"
+        assert by_id["1"]["note"] is None
+        assert by_id["2"]["note"]["text"] == "Newer note"
     store.close()
 
 
@@ -789,8 +789,8 @@ def test_feed_shows_the_note_the_check_last_saw(config, paths) -> None:
 
     def shown_note():
         feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
-        raw = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")["raw_json"]
-        return ((raw.get("birdwatch_pivot") or {}).get("subtitle") or {}).get("text")
+        note = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")["note"]
+        return note["text"] if note else None
 
     assert shown_note() == "Saved v1"
     store.record_community_note("4", {"text": "Saved v1"}, seen_at="2026-01-01T00:00:00+00:00")
@@ -899,15 +899,15 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert saved["availability"]["placeholder"] is False
     assert saved["text"] == "saved four"
     # The note found by the check is shown even though the stored X payload predates it.
-    assert saved["raw_json"]["birdwatch_pivot"]["subtitle"]["text"] == "Context"
+    assert saved["note"]["text"] == "Context"
     # One version is not a history: the menu item and note button wait for a change.
-    assert "note_history" not in saved
-    assert "note_history" not in saved["raw_json"]["birdwatch_pivot"]
+    assert saved["note_history"] is False
+    assert saved["note"]["history"] is False
     store.record_community_note("4", {"text": "Context v2"}, seen_at="2026-01-02T00:00:00+00:00")
     feed = client.get("/api/tweets", params={"collection": "bookmarks"}).json()
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     assert saved["note_history"] is True
-    assert saved["raw_json"]["birdwatch_pivot"]["note_history"] is True
+    assert saved["note"]["history"] is True
     notes = client.get("/api/tweets/4/notes").json()["versions"]
     assert [(note["text"], note["current"]) for note in notes] == [
         ("Context v2", True),

@@ -251,7 +251,10 @@ def test_api_tweets_uses_canonical_state_instead_of_membership_text():
 
     assert by_id["terminal"]["availability"]["reason"] == "protected_account"
     assert by_id["terminal"]["availability"]["confirmed"] is True
-    assert by_id["terminal"]["raw_json"] is None
+    # A placeholder shows nothing from the saved payload.
+    assert by_id["terminal"]["card"] is None
+    assert by_id["terminal"]["note"] is None
+    assert set(by_id["terminal"]["metrics"].values()) == {None}
     assert by_id["terminal"]["media"] == []
     assert by_id["available"]["availability"]["state"] == "available"
     assert by_id["available"]["availability"]["placeholder"] is False
@@ -325,5 +328,6 @@ def test_api_tweets_hydrates_wrapped_quote_media_and_limits_to_ten():
 
     result = _list_tweets(store)
 
-    assert len(result["tweets"][0]["qt_media"]) == 10
-    assert result["tweets"][0]["qt_media"][0]["download"]["local_path"] == "media/0.jpg"
+    quoted = result["tweets"][0]["quoted_tweet"]
+    assert len(quoted["media"]) == 10
+    assert quoted["media"][0]["download"]["local_path"] == "media/0.jpg"

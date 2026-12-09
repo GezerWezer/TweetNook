@@ -18,15 +18,11 @@ from tweetnook.storage.search_query import (
     parse_search_query,
     search_posts,
 )
-from tweetnook.web.availability import (
-    annotate_web_tweets,
-    media_payload,
-    missing_web_tweet,
-    slim_web_tweets,
-)
+from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.deps import require_store, verify_credentials
 from tweetnook.web.history import tweet_history, tweet_note_history
+from tweetnook.web.post_model import post_model
 
 router = APIRouter()
 
@@ -361,14 +357,13 @@ def api_tweet_thread(
     if other_children:
         other_ids = {child["tweet_id"] for child in other_children}
         children = [child for child in children if child["tweet_id"] not in other_ids]
-    slim_web_tweets(formatted.values())
 
     return _json(
         {
-            "main": main_tweet,
-            "parents": parents,
-            "children": children,
-            "other_children": other_children,
+            "main": post_model(main_tweet),
+            "parents": [post_model(tweet) for tweet in parents],
+            "children": [post_model(tweet) for tweet in children],
+            "other_children": [post_model(tweet) for tweet in other_children],
             "reply_tree_truncated": reply_tree_truncated,
         }
     )
@@ -398,9 +393,8 @@ def api_tweet_quotes(
     }
     paginated_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in paginated_ids]
     annotate_web_tweets(store, paginated_tweets)
-    slim_web_tweets(paginated_tweets, list_cards=True)
-
-    return _json({"tweets": paginated_tweets, "total": total, "page": page, "limit": limit})
+    tweets = [post_model(tweet, list_card=True) for tweet in paginated_tweets]
+    return _json({"tweets": tweets, "total": total, "page": page, "limit": limit})
 
 
 @router.get("/api/tweets/{tweet_id}/raw")

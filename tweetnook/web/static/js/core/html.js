@@ -9,10 +9,14 @@
  */
 
 // Same escaping as the app's escapeHTML method, which calls this; like it, empty values
-// (0 included) give an empty string.
+// (0 included) give an empty string. Most values need no escaping, and one test is
+// cheaper than five replace passes.
+const ESCAPED_CHARACTER = /[&<>"']/;
 function escapeHTML(value) {
     if (!value) return '';
-    return String(value).replace(/&/g, '&amp;')
+    const text = String(value);
+    if (!ESCAPED_CHARACTER.test(text)) return text;
+    return text.replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
@@ -55,6 +59,6 @@ function htmlValue(value) {
 
 function html(strings, ...values) {
     let markup = strings[0];
-    values.forEach((value, index) => { markup += htmlValue(value) + strings[index + 1]; });
+    for (let index = 0; index < values.length; index++) markup += htmlValue(values[index]) + strings[index + 1];
     return new SafeHTML(markup);
 }
