@@ -291,6 +291,7 @@ function feedMethods() {
                 if (lead > FEED_PREFETCH_MARGIN_PX && remaining < lead) this.loadMore();
             }
             this.restoreFeedAhead(speed);
+            this.pumpFeedImages();
         },
 
         // Posts to ask for in the next page: enough to cover FEED_PAGE_TRAVEL_MS at the
@@ -436,8 +437,10 @@ function feedMethods() {
                 if (append) list.insertAdjacentHTML('beforeend', html);
                 else list.innerHTML = html;
             });
+            const cards = [...list.children].slice(start);
+            for (const card of cards) this.deferFeedImages(card);
             this.measureTextClamps(list);
-            this.trackFeedCards([...list.children].slice(start), { reset: !append });
+            this.trackFeedCards(cards, { reset: !append });
         },
 
         // Inserts a page's cards a few per frame. loadingMore stays set until the last
