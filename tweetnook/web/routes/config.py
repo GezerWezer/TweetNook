@@ -5,7 +5,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from tweetnook.config import config_error_message
+from tweetnook.config import WEB_CREDENTIAL_PATHS, config_error_message
 from tweetnook.web.deps import SECRET_FIELDS, mask_secrets, verify_credentials, without_masked
 from tweetnook.web.runtime_config import save_server_config
 
@@ -68,8 +68,8 @@ def api_post_config(
         ):
             # The saved password is only ever sent back to the source it was saved for.
             changes["replay.password"] = None
-        if "web.password_hash" in changes:
-            raise ValueError("web.password_hash cannot be changed through this endpoint")
+        if credential := next((path for path in changes if path in WEB_CREDENTIAL_PATHS), None):
+            raise ValueError(f"{credential} cannot be changed through this endpoint")
         if changes.get("web.dev_replay_source") is True:
             from tweetnook.web.deps import server_state
 

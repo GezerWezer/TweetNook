@@ -103,10 +103,16 @@ class SyncConfig(BaseModel):
         return [collection for collection in SYNC_COLLECTION_ORDER if collection in value]
 
 
+# Saved only by their own commands and routes; Settings > Configuration never shows or edits them.
+WEB_CREDENTIAL_PATHS = frozenset({"web.password_hash", "web.app_password_hash"})
+
+
 class WebConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     password_hash: str | None = None
+    # Programs' credential, set by Settings > Access or `tweetnook web app-password`.
+    app_password_hash: str | None = None
     host: str = Field(default="0.0.0.0", min_length=1)
     port: int = Field(default=8000, ge=1, le=65535)
     fetch_avatars: bool = True
@@ -721,7 +727,7 @@ def get_explicit_config_fields(paths: XDGPaths) -> list[str]:
             continue
         for field, value in fields.items():
             path = f"{section}.{field}"
-            if path not in valid_paths or path == "web.password_hash":
+            if path not in valid_paths or path in WEB_CREDENTIAL_PATHS:
                 continue
             if section == "auth" and field in AUTH_PLACEHOLDER_FIELDS and value == "":
                 continue

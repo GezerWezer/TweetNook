@@ -20,6 +20,7 @@
       "auth.ct0",
       "auth.user_id",
       "web.password_hash",
+      "web.app_password_hash",
       "sync.collections",
       "schedule.enabled",
       "schedule.cadence",
@@ -436,6 +437,7 @@
     },
     "web": {
       "password_hash": null,
+      "app_password_hash": null,
       "host": "0.0.0.0",
       "port": 8000,
       "fetch_avatars": true,

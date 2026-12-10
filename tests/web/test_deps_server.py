@@ -461,6 +461,7 @@ def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) 
         "config": config,
         "paths": paths,
         "password_hash": "hash",
+        "app_password_hash": None,
         "password_file_stamp": (),
     }
     [(app, kwargs)] = run_calls
@@ -761,3 +762,157 @@ def test_login_in_progress_fails_when_another_process_saves_a_new_password(paths
     monkeypatch.setattr(deps._password_check, "verify", rotate_during_check)
     with TestClient(_auth_app()) as client:
         assert client.get("/protected", auth=("user", "first")).status_code == 401
+
+
+def _app_password(created: int = 1_800_000_000) -> tuple[str, str]:
+    """An app password and its saved value, built without the code under test."""
+    token = "tn_" + "k" * 40
+    return token, f"sha256${created}${hashlib.sha256(token.encode()).hexdigest()}"
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.parametrize(
+    ("header", "status"),
+    [
+        ("Bearer tn_" + "k" * 40, 200),
+        ("bearer tn_" + "k" * 40, 200),
+        ("Bearer tn_" + "x" * 40, 401),
+        ("Bearer " + "k" * 43, 401),  # The same digest input without its prefix.
+        ("Bearer ", 401),
+        (None, 401),
+    ],
+    ids=["right", "lowercase-scheme", "wrong", "unprefixed", "empty", "missing"],
+)
+def test_app_password_is_accepted_as_a_bearer_token(header: str | None, status: int) -> None:
+    _token, saved = _app_password()
+    server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
+    server_state["app_password_hash"] = saved
+
+    with TestClient(_auth_app()) as client:
+        response = client.get("/protected", headers={"Authorization": header} if header else {})
+
+    assert response.status_code == status
+    # Programs send it on every request; it never starts a browser session.
+    assert "set-cookie" not in response.headers
+    if status == 401 and header and header.lower().startswith("bearer"):
+        assert response.json() == {"detail": "Incorrect app password"}
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_bearer_token_fails_when_no_app_password_exists() -> None:
+    server_state["password_hash"] = hashlib.sha256(b"correct").hexdigest()
+
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", headers=_bearer("tn_" + "k" * 40)).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        "sha256$1$" + "0" * 63,
+        "sha256$x$" + "0" * 64,
+        "scrypt$1$" + "0" * 64,
+        hashlib.sha256(b"tn_" + b"k" * 40).hexdigest(),
+    ],
+    ids=["short-digest", "bad-time", "other-kind", "bare-digest"],
+)
+def test_damaged_saved_app_password_accepts_nothing(saved: str) -> None:
+    server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
+    server_state["app_password_hash"] = saved
+
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", headers=_bearer("tn_" + "k" * 40)).status_code == 401
+
+
+def test_wrong_app_password_fails_beside_a_valid_session() -> None:
+    _token, saved = _app_password()
+    server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
+    server_state["app_password_hash"] = saved
+    session = deps.create_session_token(server_state["password_hash"])
+
+    with TestClient(_auth_app(), cookies={SESSION_COOKIE: session}) as client:
+        assert client.get("/protected").status_code == 200
+        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 401
+
+
+def test_without_a_login_password_the_server_stays_open_to_programs() -> None:
+    # The app password is only checked once a login password exists, as before it.
+    server_state["app_password_hash"] = _app_password()[1]
+
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected").status_code == 200
+        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 200
+
+
+def test_app_password_compares_in_constant_time(monkeypatch) -> None:
+    from tweetnook.core import passwords
+
+    token, saved = _app_password()
+    server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
+    server_state["app_password_hash"] = saved
+    compared: list[tuple[str, str]] = []
+    real_compare = passwords.hmac.compare_digest
+
+    def record(a, b):
+        compared.append((a, b))
+        return real_compare(a, b)
+
+    monkeypatch.setattr(passwords.hmac, "compare_digest", record)
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", headers=_bearer(token)).status_code == 200
+        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 401
+
+    expected = saved.rpartition("$")[2]
+    assert compared == [
+        (hashlib.sha256(token.encode()).hexdigest(), expected),
+        (hashlib.sha256(b"tn_wrong").hexdigest(), expected),
+    ]
+
+
+def test_app_password_saved_by_another_process_applies_without_a_restart(paths):
+    from tweetnook.config import update_config_values
+    from tweetnook.core.passwords import hash_password
+
+    login = hash_password("login")
+    first_token, first = _app_password(1_800_000_000)
+    update_config_values(paths, {"web.password_hash": login, "web.app_password_hash": first})
+    server_state.update(paths=paths, password_hash=login, app_password_hash=first)
+    deps.watch_saved_password(paths)
+    with TestClient(_auth_app()) as client:
+        assert client.get("/protected", auth=("user", "login")).status_code == 200
+        session = client.cookies[SESSION_COOKIE]
+        client.cookies.clear()
+        assert client.get("/protected", headers=_bearer(first_token)).status_code == 200
+
+        second_token = "tn_" + "s" * 40
+        second = f"sha256$1800000001${hashlib.sha256(second_token.encode()).hexdigest()}"
+        update_config_values(paths, {"web.app_password_hash": second})
+        assert client.get("/protected", headers=_bearer(first_token)).status_code == 401
+        assert client.get("/protected", headers=_bearer(second_token)).status_code == 200
+
+        # Regenerating leaves the login and its browser sessions alone.
+        assert client.get("/protected", auth=("user", "login")).status_code == 200
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, session)
+        assert client.get("/protected").status_code == 200
+
+        # And changing the login leaves the app password alone.
+        update_config_values(paths, {"web.password_hash": hash_password("changed")})
+        client.cookies.clear()
+        assert client.get("/protected", headers=_bearer(second_token)).status_code == 200
+    assert server_state["app_password_hash"] == second
+
+
+def test_run_server_starts_with_the_saved_app_password(monkeypatch, tmp_path: Path) -> None:
+    from tweetnook.config import WebConfig
+
+    saved = _app_password()[1]
+    config = AppConfig(web=WebConfig(app_password_hash=saved))
+    monkeypatch.setattr(server, "serve", lambda *args, **kwargs: None)
+
+    server.run_server(config, _paths(tmp_path), "127.0.0.1", 8000, "login-hash")
+
+    assert server_state["app_password_hash"] == saved
