@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. HTTP Basic with the web\npassword (any user name) and the web app's session cookie also work. A server without a web\npassword needs none of them.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -17,6 +17,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -204,6 +207,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -309,6 +315,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -389,6 +398,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -469,6 +481,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -579,6 +594,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -659,6 +677,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -739,6 +760,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -819,6 +843,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -897,6 +924,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -977,6 +1007,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1072,6 +1105,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1166,6 +1202,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1237,6 +1276,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1327,6 +1369,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1440,6 +1485,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1555,6 +1603,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ]
       }
@@ -1570,6 +1621,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1681,6 +1735,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ]
       }
@@ -1717,6 +1774,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ]
       }
@@ -1732,6 +1792,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1850,6 +1913,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1918,6 +1984,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1996,6 +2065,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2131,6 +2203,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ]
       }
@@ -2146,6 +2221,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2244,6 +2322,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2347,6 +2428,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ]
       }
@@ -2362,6 +2446,9 @@
         "security": [
           {
             "HTTPBasic": []
+          },
+          {
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -5357,6 +5444,12 @@
       "HTTPBasic": {
         "type": "http",
         "scheme": "basic"
+      },
+      "AppPassword": {
+        "type": "http",
+        "description": "The app password from Settings > Access or `tweetnook web app-password`.",
+        "scheme": "bearer",
+        "bearerFormat": "tn_..."
       }
     }
   },

@@ -10,7 +10,15 @@ The same description is machine-readable at `/api/v1/openapi.json`, in the OpenA
 
 ## Logging in
 
-Send your web password with HTTP Basic authentication. The user name is ignored. A server without a password needs nothing.
+Programs log in with the app password, not your web password. Make one in Settings > Access, or run `tweetnook web app-password` on the server. It starts with `tn_` and is shown once; if you lose it, make a new one, which disconnects every program using the old one. Send it as a bearer token:
+
+```bash
+curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?limit=5"
+```
+
+Making a new app password leaves your web password and your browsers signed in, and changing the web password leaves the app password working. A server without a web password needs nothing, and doesn't check the app password either.
+
+Your web password also works, with HTTP Basic authentication. The user name is ignored.
 
 ```bash
 curl -u tweetnook:yourpassword "http://localhost:8000/api/v1/tweets?limit=5"
@@ -23,7 +31,7 @@ curl -c cookies.txt -u tweetnook:yourpassword "http://localhost:8000/api/v1/abou
 curl -b cookies.txt "http://localhost:8000/api/v1/tags"
 ```
 
-Keep the password out of scripts you share. Anyone with it can read and change your archive.
+Keep both passwords out of scripts you share. Anyone with either can read and change your archive. The app password can't change the web password, make a new app password or sign browsers out; those need the web password.
 
 ## Reading posts
 

@@ -463,3 +463,16 @@ def test_the_reference_page_and_document_need_the_password(api) -> None:
         refused = client.get(path)
         assert refused.status_code == 401
         assert refused.headers["www-authenticate"] == "Basic"
+
+
+def test_every_public_operation_accepts_the_app_password() -> None:
+    document = server.app.openapi()
+    assert document["components"]["securitySchemes"]["AppPassword"] == {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "tn_...",
+        "description": "The app password from Settings > Access or `tweetnook web app-password`.",
+    }
+    for path, operations in document["paths"].items():
+        for method, operation in operations.items():
+            assert {"AppPassword": []} in operation["security"], (method, path)

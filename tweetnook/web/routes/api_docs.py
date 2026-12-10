@@ -14,9 +14,10 @@ DOCS_PATH = "/api/docs"
 API_DESCRIPTION = """\
 The archive's own API: the web app uses these same endpoints.
 
-**Authentication.** Send the web password with HTTP Basic authentication (any user name),
-or the session cookie the web app sets once you log in. A server without a password needs
-neither.
+**Authentication.** Programs send the app password, made in Settings > Access or with
+`tweetnook web app-password`, as `Authorization: Bearer tn_...`. HTTP Basic with the web
+password (any user name) and the web app's session cookie also work. A server without a web
+password needs none of them.
 
 **Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response
 fields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are

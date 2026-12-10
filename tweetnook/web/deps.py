@@ -12,7 +12,12 @@ import tomllib
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBasic,
+    HTTPBasicCredentials,
+    HTTPBearer,
+)
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -33,6 +38,14 @@ API_V1 = "/api/v1"
 
 server_state: dict[str, Any] = {}
 security = HTTPBasic(auto_error=False)
+# Declares the app password in the OpenAPI document. The token itself is read from the
+# header by _bearer_token, so check_credentials's synchronous callers see it too.
+app_password_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="AppPassword",
+    bearerFormat="tn_...",
+    description="The app password from Settings > Access or `tweetnook web app-password`.",
+)
 _password_check = RecentPasswordCheck()
 
 # A successful password login is remembered in a signed cookie. Home Screen web
@@ -308,6 +321,9 @@ def check_credentials(request: Request, credentials: HTTPBasicCredentials | None
 async def verify_credentials(
     request: Request,
     credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
+    _app_password: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(app_password_scheme)
+    ] = None,
 ) -> bool:
     """Every route's login check: a session cookie, the login password (HTTP Basic) or the
     app password (a bearer token).
