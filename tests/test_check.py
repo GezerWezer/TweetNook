@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextlib import asynccontextmanager
 from io import StringIO
 from itertools import product
@@ -893,6 +894,13 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert all(event["detail"] is None for event in history["events"] if event["status"] == "note")
     assert ("Missing from X", "FxTwitter") not in events
     assert client.get("/api/v1/tweets/abc/history").status_code == 404
+    # The rows behind the events spell their times differently; the API sends one format.
+    times = [event["at"] for event in history["events"]] + [history["status"]["last_checked_at"]]
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", at) for at in times), times
+    assert times[:-1] == sorted(times[:-1], reverse=True)
+    assert ("Community note added", "2026-01-01T00:00:00Z") in [
+        (event["event"], event["at"]) for event in history["events"]
+    ]
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     # Missing, but shown from the archive with a warning rather than as a placeholder.
     assert saved["availability"]["state"] == "unavailable"
@@ -911,7 +919,7 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
         ("Context v2", True),
         ("Context", False),
     ]
-    assert notes[1]["removed_at"] == "2026-01-02T00:00:00+00:00"
+    assert notes[1]["removed_at"] == "2026-01-02T00:00:00Z"
     assert client.get("/api/v1/tweets/1/notes").json()["versions"] == []
     store.close()
 

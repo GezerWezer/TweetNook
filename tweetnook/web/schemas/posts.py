@@ -265,12 +265,12 @@ class RawTweet(ApiModel):
 class HistoryStatus(ApiModel):
     state: Literal["available", "missing"]
     message: str | None
-    last_checked_at: str | None
-    next_login_check_at: str | None
+    last_checked_at: str | None = Field(description="ISO 8601 UTC.")
+    next_login_check_at: str | None = Field(description="ISO 8601 UTC.")
 
 
 class HistoryEvent(ApiModel):
-    at: str | None
+    at: str | None = Field(description="ISO 8601 UTC.")
     event: str
     source: str
     status: str = Field(description="`available`, `missing`, `protected`, `note` or `info`.")
@@ -286,9 +286,9 @@ class TweetHistory(ApiModel):
 class NoteVersion(ApiModel):
     text: str
     entities: list[dict[str, Any]] = Field(description="X's link entities for the text.")
-    first_seen_at: str | None
-    last_seen_at: str | None
-    removed_at: str | None
+    first_seen_at: str | None = Field(description="ISO 8601 UTC.")
+    last_seen_at: str | None = Field(description="ISO 8601 UTC.")
+    removed_at: str | None = Field(description="ISO 8601 UTC.")
     current: bool
     source: str
 

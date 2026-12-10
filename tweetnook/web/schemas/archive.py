@@ -55,7 +55,7 @@ class AuthorProfile(ApiModel):
 class About(ApiModel):
     version: str = Field(description="TweetNook's version, or `unknown` in a source checkout.")
     python: str
-    archiving_since: str | None
+    archiving_since: str | None = Field(description="ISO 8601 UTC.")
 
 
 TIME = "ISO 8601 UTC, to the millisecond."

@@ -2382,7 +2382,8 @@
                 "type": "null"
               }
             ],
-            "title": "Archiving Since"
+            "title": "Archiving Since",
+            "description": "ISO 8601 UTC."
           }
         },
         "additionalProperties": true,
@@ -2848,7 +2849,8 @@
                 "type": "null"
               }
             ],
-            "title": "At"
+            "title": "At",
+            "description": "ISO 8601 UTC."
           },
           "event": {
             "type": "string",
@@ -2916,7 +2918,8 @@
                 "type": "null"
               }
             ],
-            "title": "Last Checked At"
+            "title": "Last Checked At",
+            "description": "ISO 8601 UTC."
           },
           "next_login_check_at": {
             "anyOf": [
@@ -2927,7 +2930,8 @@
                 "type": "null"
               }
             ],
-            "title": "Next Login Check At"
+            "title": "Next Login Check At",
+            "description": "ISO 8601 UTC."
           }
         },
         "additionalProperties": true,
@@ -3738,7 +3742,8 @@
                 "type": "null"
               }
             ],
-            "title": "First Seen At"
+            "title": "First Seen At",
+            "description": "ISO 8601 UTC."
           },
           "last_seen_at": {
             "anyOf": [
@@ -3749,7 +3754,8 @@
                 "type": "null"
               }
             ],
-            "title": "Last Seen At"
+            "title": "Last Seen At",
+            "description": "ISO 8601 UTC."
           },
           "removed_at": {
             "anyOf": [
@@ -3760,7 +3766,8 @@
                 "type": "null"
               }
             ],
-            "title": "Removed At"
+            "title": "Removed At",
+            "description": "ISO 8601 UTC."
           },
           "current": {
             "type": "boolean",

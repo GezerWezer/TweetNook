@@ -11,6 +11,7 @@ from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS, THREAD_EXPAND_D
 from tweetnook.core.timeline_parsing import FocalResultKind, parse_tweet_detail_response
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.web.availability import UNAVAILABLE_MESSAGES
+from tweetnook.web.runs import iso_time
 
 CHECK_SOURCE = "Availability check"
 # A check run records its checks at its start time and writes copies as it goes.
@@ -168,6 +169,9 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
         ),
         *_note_events(store, tweet_id),
     ]
+    # Rows store their times in different spellings; the API sends one, which also sorts.
+    for event in events:
+        event["at"] = iso_time(event["at"])
     events.sort(key=lambda event: event["at"] or "", reverse=True)
 
     row = store.get_tweet_object_rows([tweet_id]).get(tweet_id) or {}
@@ -178,8 +182,10 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
         "status": {
             "state": "missing" if missing else "available",
             "message": _reason_message(row.get("enrichment_reason")) if missing else None,
-            "last_checked_at": (last_check or {}).get("checked_at"),
-            "next_login_check_at": row.get("enrichment_next_retry_at") if missing else None,
+            "last_checked_at": iso_time((last_check or {}).get("checked_at")),
+            "next_login_check_at": iso_time(row.get("enrichment_next_retry_at"))
+            if missing
+            else None,
         },
         "events": events,
     }
@@ -229,5 +235,8 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
                 "source": "Saved with the tweet",
             }
         )
+    for version in versions:
+        for key in ("first_seen_at", "last_seen_at", "removed_at"):
+            version[key] = iso_time(version[key])
     versions.sort(key=lambda version: version["first_seen_at"] or "", reverse=True)
     return {"tweet_id": tweet_id, "versions": versions}

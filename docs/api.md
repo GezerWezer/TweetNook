@@ -47,6 +47,8 @@ Every list pages the same way: posts, quotes, tags and runs. `limit` sets the pa
 
 Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and every collection it's saved in, whichever list it came from. The reference describes each field.
 
+Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and step times also carry milliseconds.
+
 ## Media
 
 A media item's `download.local_path`, such as `media/1234/photo.jpg`, is the archived file. Fetch it at `/` plus that path, with the same login. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
