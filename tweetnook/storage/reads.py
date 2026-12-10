@@ -574,6 +574,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         collections: set[str] | None = None,
         include_urls: bool = True,
         parse_raw_json: bool = True,
+        include_memberships: bool = False,
     ) -> list[dict[str, Any]]:
         """Hydrate collection tweets in the requested order, skipping unknown IDs.
 
@@ -581,6 +582,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         stored tweet object; those tweets have a null ``collection`` and a
         top-level ``synced_at``. Without parse_raw_json, ``raw_json`` stays the
         stored text unless the post's video or GIF geometry needed it parsed.
+        With include_memberships, each tweet lists every collection it is saved
+        in under ``memberships``, in row-key order, whatever ``collections`` selected.
         """
         if not tweet_ids:
             return []
@@ -602,6 +605,17 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
         ]
 
         rows = self._rows_for_values(RecordType.TWEET, "tweet_id", tweet_ids, columns=tweet_columns)
+        memberships: dict[str, list[dict[str, Any]]] = {}
+        if include_memberships:
+            for row in sorted(rows, key=lambda row: row["row_key"]):
+                memberships.setdefault(row["tweet_id"], []).append(
+                    {
+                        "type": row["collection_type"],
+                        "folder_id": row["folder_id"] or None,
+                        "added_at": row["added_at"],
+                        "synced_at": row["synced_at"],
+                    }
+                )
         if collections:
             rows = [row for row in rows if row.get("collection_type") in collections]
         object_ids: set[str] = set()
@@ -642,6 +656,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
             if tweet["tweet_id"] in object_ids:
                 tweet["synced_at"] = tweet["collection"]["synced_at"]
                 tweet["collection"] = None
+            if include_memberships:
+                tweet["memberships"] = memberships.get(tweet["tweet_id"], [])
         return tweets
 
     def export_rows(

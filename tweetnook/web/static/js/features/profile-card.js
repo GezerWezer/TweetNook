@@ -66,7 +66,7 @@ function profileCardMethods() {
                 description: profile.description || '',
                 followersCount: profile.followers_count || 0,
                 followingCount: profile.following_count || 0,
-                syncDate: tweet.synced_at || (tweet.collection ? tweet.collection.synced_at : null),
+                syncDate: tweet.synced_at,
                 snapshots: [],
                 snapshotIndex: 0,
             };

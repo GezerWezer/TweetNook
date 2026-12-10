@@ -177,6 +177,8 @@ class ConversationsMixin(ConnectionMixin):
                 "created_at",
                 "synced_at",
                 "row_key",
+                "folder_id",
+                "added_at",
             ],
             limit=related_count * 3,
             indexed_by="idx_archive_tweet_record",
@@ -198,6 +200,8 @@ class ConversationsMixin(ConnectionMixin):
             keys = clause_in("row_key", set(needed[start : start + 200]))
             for row in self._query(keys.sql, keys.params, cols=["row_key", "raw_json"]):
                 payloads[row["row_key"]] = row.get("raw_json")
+        # Row-key order, as fetch_tweets_by_ids lists memberships and picks the shown copy.
+        col_rows.sort(key=lambda row: row["row_key"])
         for row in col_rows:
             row["raw_json"] = payloads.get(row.pop("row_key"))
 

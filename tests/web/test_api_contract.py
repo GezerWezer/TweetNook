@@ -338,17 +338,18 @@ def test_post_responses_match_their_models(api) -> None:
     assert quoting.quoted_tweet.tweet_id == "11"
     assert quoting.media[0].download is not None
     assert quoting.media_tags.tags == ["Photos", "Quotes"]
-    assert quoting.links[0].href == "https://example.org/a"
+    assert quoting.links[0].expanded_url == "https://example.org/a"
+    assert quoting.collections and quoting.quoted_tweet.collections is None
     search = conforms(post_models.TweetPage, _json(client, "GET", "/api/v1/tweets?q=quoting"))
-    assert search.total is None and search.tweets[0].match_score is not None
+    assert search.total is None and search.next_cursor is None
     assert conforms(post_models.TweetCount, _json(client, "GET", "/api/v1/tweets/count")).total == 4
 
     for tweet_id in ("10", "11"):
         assert conforms(post_models.Post, _json(client, "GET", f"/api/v1/tweets/{tweet_id}"))
     thread = conforms(post_models.Thread, _json(client, "GET", "/api/v1/tweets/10/thread"))
-    assert [child.tweet_id for child in thread.children] == ["12"]
-    assert [reply.tweet_id for reply in thread.children[0].op_replies] == ["14"]
-    assert thread.main.local_quote_count == 0
+    assert [reply.tweet.tweet_id for reply in thread.replies] == ["12"]
+    assert [nested.tweet.tweet_id for nested in thread.replies[0].descendants] == ["14"]
+    assert thread.saved_quote_count == 0
     quotes = conforms(post_models.QuotePage, _json(client, "GET", "/api/v1/tweets/11/quotes"))
     assert [post.tweet_id for post in quotes.tweets] == ["10"]
     conforms(post_models.RawTweet, _json(client, "GET", "/api/v1/tweets/10/raw"))

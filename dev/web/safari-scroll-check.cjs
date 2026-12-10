@@ -16,7 +16,7 @@ const { appScripts, pageHtml, readScripts } = require('../../tests/js/page_scrip
 const defaults = vm.runInNewContext(readScripts(appScripts()) + '\ntweetApp()', {window: {}});
 const tweets = Array.from({length: 12}, (_, i) => ({
     tweet_id: String(100 + i), text: `Safari scroll fixture ${i + 1}`,
-    created_at: '2026-09-05T00:00:00Z', collections: ['like'], raw_json: {},
+    created_at: '2026-09-05T00:00:00Z', collections: [{name: 'likes', added_at: '2026-09-05T00:00:00Z', synced_at: '2026-09-05T00:00:00Z', folder_id: null}], raw_json: {},
     author: {id: '42', username: 'fixture', display_name: 'Offline fixture'},
     media: [{type: 'video', width: i % 2 ? 1280 : 720, height: i % 2 ? 720 : 1280,
         download: {local_path: `fixture/video${i % 3 + 1}.mp4`}}],
@@ -24,7 +24,7 @@ const tweets = Array.from({length: 12}, (_, i) => ({
 const server = http.createServer((req, res) => {
     const route = new URL(req.url, 'http://localhost').pathname;
     let data;
-    if (route === '/api/v1/tweets') data = {tweets, page: 1, pages: 1, total: tweets.length};
+    if (route === '/api/v1/tweets') data = {tweets, next_cursor: null, total: tweets.length};
     else if (route === '/api/automated-tagging') data = {installed: true, values: defaults.automatedTagging, accounting: {}};
     else if (route === '/api/setup') data = {required: false, completed: true, web: {password_configured: true}, archive: {ready: true}, auth: {values: {}}};
     else if (route === '/api/config') data = {values: {}, explicit: {}};

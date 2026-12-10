@@ -159,7 +159,7 @@ test('tweet text and link cards open expanded destinations instead of t.co', () 
     const context = browserContext();
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     // The model resolves each t.co link, a long post's included (see test_post_model.py).
-    const link = { url: 'https://t.co/late', href: 'https://late.example/post', label: 'late.example/post' };
+    const link = { url: 'https://t.co/late', expanded_url: 'https://late.example/post', display_url: 'late.example/post' };
     const longText = `${'word '.repeat(70)}see https://t.co/late`;
     const note = { tweet_id: '1', text: longText, links: [link] };
     const body = app.formatText(note, true);
@@ -184,7 +184,7 @@ test('media quoting media is compact in lists and flush in the detail view', () 
         tweet_id: '3',
         text: `quote ${'word '.repeat(80)}`,
         author: { username: 'q', display_name: 'Q' },
-        reply_to: ['frank'],
+        display: { reply_to: ['frank'] },
         media: [video],
     };
     const doubleMedia = { tweet_id: '1', text: 'x', author, media: [photo], quoted_tweet };
@@ -373,9 +373,9 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     const { tweetApp } = loadScripts(context, appScriptsWith('articles.js'), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
     const missing = {
-        tweet_id: 'saved', text: '', media: [], text_missing: true,
-        availability: { state: 'unavailable', placeholder: false, reason: 'deleted_by_author',
-            message: 'This tweet was deleted by its author.' },
+        tweet_id: 'saved', text: '', media: [],
+        availability: { state: 'unavailable', reason: 'deleted_by_author' },
+        display: { placeholder: false, text_missing: true },
     };
     // Saved media, an Article or a link card picture is something to show, so the model
     // doesn't mark the text missing (see test_post_model.py).
@@ -384,7 +384,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
         { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/media/card.jpg' } },
     ]) {
-        const tweet = { ...missing, ...content, text_missing: false };
+        const tweet = { ...missing, ...content, display: { placeholder: false, text_missing: false } };
         assert.equal(app.isPlaceholderTweet(tweet), false);
         assert.equal(app.isTextPlaceholderTweet(tweet), false);
         assert.doesNotMatch(app.formatText(tweet), /post-placeholder/);
@@ -392,7 +392,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         assert.notEqual(app.renderActionBar(tweet), '');
     }
     assert.equal(app.isTextPlaceholderTweet(missing), true);
-    assert.equal(app.isPlaceholderTweet({ ...missing, availability: { placeholder: true } }), true);
+    assert.equal(app.isPlaceholderTweet({ ...missing, display: { placeholder: true } }), true);
 });
 
 test('link cards show archived large images and summary thumbnails', () => {
@@ -443,7 +443,7 @@ test('feed media loads lazily and tweets render without mutating their data', ()
     assert.match(app.renderMediaGrid([bare]), /preload="metadata"/);
 
     const tweet = {
-        tweet_id: '1', collections: ['bookmark'], collection: { type: 'like' },
+        tweet_id: '1', collections: [{ name: 'bookmarks', added_at: null, synced_at: null, folder_id: null }],
         quoted_tweet: { tweet_id: '2', text: 'q' },
     };
     const before = JSON.stringify(tweet);
@@ -451,7 +451,7 @@ test('feed media loads lazily and tweets render without mutating their data', ()
     assert.equal(JSON.stringify(tweet), before);
     app.renderActionBar(tweet);
     app.renderActionBar(tweet);
-    assert.deepEqual(Array.from(tweet.collections), ['bookmark']);
+    assert.deepEqual(JSON.parse(JSON.stringify(tweet.collections)), [{ name: 'bookmarks', added_at: null, synced_at: null, folder_id: null }]);
 });
 
 test('gallery preference defaults to the post date and changes the already rendered feed', () => {

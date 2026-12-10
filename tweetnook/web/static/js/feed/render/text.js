@@ -77,25 +77,23 @@ function tweetTextMethods() {
             if (!tweet || this.articleForTweet(tweet)) return '';
             if (this.isPlaceholderTweet(tweet)) return this.renderTweetPlaceholder(tweet);
             if (this.isTextPlaceholderTweet(tweet)) {
-                return this.renderContentPlaceholder(
-                    'Tweet text was not captured in the local archive.',
-                    'text_not_archived',
-                );
+                return this.renderContentPlaceholder('text_not_archived');
             }
             let text = tweet.text || '';
             const tweetId = tweet.tweet_id;
             const collapsed = tweetId && !forceFull && !this.expandedTweets[tweetId];
             const clampLines = collapsed && appClamp && this.isPhoneLayout() && text.trim();
             let isTruncated = false;
-            if (collapsed && !clampLines && typeof tweet.text_preview === 'string') {
-                text = tweet.text_preview;
+            const display = tweet.display || {};
+            if (collapsed && !clampLines && typeof display.text_preview === 'string') {
+                text = display.text_preview;
                 isTruncated = true;
             }
 
             const urlMap = Object.create(null);
             for (const link of tweet.links || []) {
-                const displayUrl = rawHTML(this.highlightSearchText(link.label, highlightSearch));
-                urlMap[link.url] = html`<a href="${httpURL(link.href)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
+                const displayUrl = rawHTML(this.highlightSearchText(link.display_url, highlightSearch));
+                urlMap[link.url] = html`<a href="${httpURL(link.expanded_url)}" target="_blank" rel="noopener noreferrer" class="text-[var(--accent-color)] hover:underline" @click.stop>${displayUrl}</a>`;
             }
 
             // Render source text once. Query matches never touch generated markup,
@@ -125,7 +123,7 @@ function tweetTextMethods() {
             if (!isTruncated && !clampLines) return text;
             const showMore = html`<button type="button" class="expand-tweet" data-id="${tweetId}">Show more</button>`;
             if (isTruncated) return String(html`${rawHTML(text)} ${showMore}`);
-            const limit = tweet.has_attachment || tweet.expandable === true || tweet.long_text ? 9 : 15;
+            const limit = display.has_attachment || display.expandable === true || display.long_text ? 9 : 15;
             return String(html`<span class="tweet-text-clamp" data-lines="${limit}">${rawHTML(text)}</span><span class="tweet-text-more">… ${showMore}</span>`);
         },
 

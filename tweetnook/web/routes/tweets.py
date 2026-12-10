@@ -111,10 +111,9 @@ def _is_mention_only_reply(tweet: dict, op_username: str | None) -> bool:
     return bool(mentions - {name.lower() for name in ignored})
 
 
-def _is_other_reply(child: dict, op_username: str | None) -> bool:
+def _is_other_reply(child: dict, descendants: list, op_username: str | None) -> bool:
     """Hide a mention-only branch unless any tweet in it is saved to the archive."""
-    branch = [child, *child.get("op_replies", [])]
-    if any(tweet.get("collections") for tweet in branch):
+    if child.get("memberships") or any(reply.get("memberships") for reply, _, _ in descendants):
         return False
     return _is_mention_only_reply(child, op_username)
 
@@ -152,7 +151,6 @@ def api_tweets(
         "`oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and "
         "`liked_earliest`, the order you liked them.",
     ),
-    page: int = Query(1, ge=1, description="For page-number paging; cursors are faster."),
     limit: int = Query(20, ge=1, le=100),
     random_seed: int | None = Query(
         None, ge=0, le=2_147_483_647, description="Keeps `random` order stable across pages."
@@ -160,8 +158,8 @@ def api_tweets(
     cursor: Annotated[
         str | None,
         Query(
-            description="An empty value starts cursor paging; then pass each page's "
-            "`next_cursor` with the same other parameters."
+            description="Each page's `next_cursor`, passed with the same other parameters. "
+            "Omit it, or leave it empty, for the first page."
         ),
     ] = None,
     store=Depends(require_store),  # noqa: B008
@@ -174,34 +172,22 @@ def api_tweets(
     """
     try:
         internal_col = _collection_param(collection)
-
-        collections = {internal_col} if internal_col != "all" else None
         result = search_posts(
             store,
             q,
-            collections=collections,
+            collections={internal_col} if internal_col != "all" else None,
             sort=sort,
-            page=page,
             limit=limit,
             random_seed=random_seed,
-            cursor=cursor,
+            cursor=cursor or "",
             hydrate=False,
         )
-        scores = {row["tweet_id"]: row["match_score"] for row in result.rows}
         # Stored cards are joined into the response as bytes, never parsed.
-        cards = []
-        for tweet_id, card in feed_cards(store, list(scores), collections):
-            if scores[tweet_id] is not None:
-                card = card[:-1] + b',"match_score":' + fastjson.dumps(scores[tweet_id]) + b"}"
-            cards.append(card)
+        cards = [card for _, card in feed_cards(store, [row["tweet_id"] for row in result.rows])]
         rest = fastjson.dumps(
             {
-                "total": result.total,
-                "page": result.page,
-                "pages": result.pages,
-                "has_more": result.has_more,
                 "next_cursor": result.next_cursor,
-                "truncated": result.truncated,
+                "total": result.total,
                 "highlight_terms": parse_search_query(q).highlight_terms(),
             }
         )
@@ -255,16 +241,19 @@ def api_tweet(
 ):
     """One post as lists show it, saved or not: a quoted post, a reply or a conversation's
     post has an ID too. An Article is an excerpt here; `/thread` carries all of it."""
-    for _tweet_id, card in feed_cards(store, [tweet_id], None):
+    for _tweet_id, card in feed_cards(store, [tweet_id]):
         return Response(card, media_type="application/json")
     # Posts outside every collection (quoted, replied to, in a conversation) have no stored
     # card; they are built on request, as quote pages build them.
     rows = store.fetch_tweets_by_ids(
-        [tweet_id], include_objects=True, include_urls=False, parse_raw_json=False
+        [tweet_id],
+        include_objects=True,
+        include_urls=False,
+        parse_raw_json=False,
+        include_memberships=True,
     )
     if not rows:
         raise HTTPException(status_code=404, detail="Tweet not found")
-    rows[0]["type"] = "post"
     annotate_web_tweets(store, rows)
     return json_response(post_model(rows[0], list_card=True))
 
@@ -282,6 +271,12 @@ def api_tweet_thread(
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
+    """The post with the saved posts above it and its reply tree.
+
+    Each direct reply carries its own replies, depth-first, as one flat list with their
+    depth and parent. Low-engagement replies that only mention other accounts are listed
+    apart, under `other_replies`. Posts here are whole: an Article carries its full body.
+    """
     ancestor_ids = store.ancestor_chain(tweet_id)
     related_ids = {tweet_id, *ancestor_ids}
 
@@ -295,10 +290,17 @@ def api_tweet_thread(
     objs, media = observations.objects, observations.media
     col_rows, tag_rows = observations.memberships, observations.tags
 
-    col_dict = {}
+    memberships_by_id: dict[str, list[dict]] = {}
     membership_by_id = {}
     for c in col_rows:
-        col_dict.setdefault(c["tweet_id"], []).append(c["collection_type"])
+        memberships_by_id.setdefault(c["tweet_id"], []).append(
+            {
+                "type": c["collection_type"],
+                "folder_id": c.get("folder_id") or None,
+                "added_at": c.get("added_at"),
+                "synced_at": c.get("synced_at"),
+            }
+        )
         membership_by_id.setdefault(c["tweet_id"], c)
 
     tags_dict = {}
@@ -328,7 +330,7 @@ def api_tweet_thread(
         return {
             "tweet_id": tid,
             "text": row.get("text") or "",
-            "collections": col_dict.get(tid, []),
+            "memberships": memberships_by_id.get(tid, []),
             "author": {
                 "id": row.get("author_id"),
                 "username": row.get("author_username"),
@@ -374,9 +376,6 @@ def api_tweet_thread(
             payload["aspect_ratio"] = aspect_ratio
 
     main_tweet = formatted[tweet_id]
-
-    main_tweet["local_quote_count"] = store.quote_count(tweet_id)
-
     parents = [formatted[parent_id] for parent_id in ancestor_ids if parent_id in formatted]
 
     child_ids_by_parent: dict[str, list[str]] = {}
@@ -391,10 +390,12 @@ def api_tweet_thread(
             relation["depth"], depth_by_tweet_id.get(child_id, relation["depth"])
         )
 
-    children_map = {}
+    # Each direct reply, with its bounded descendants in depth-first order as
+    # (post, depth, parent id).
+    replies: list[tuple[dict, list[tuple[dict, int, str]]]] = []
     seen_reply_ids = {tweet_id}
 
-    def append_descendants(parent_id: str, destination: list[dict]) -> None:
+    def append_descendants(parent_id: str, destination: list[tuple[dict, int, str]]) -> None:
         for nested_id in child_ids_by_parent.get(parent_id, []):
             if nested_id in seen_reply_ids:
                 continue
@@ -402,12 +403,7 @@ def api_tweet_thread(
             nested_reply = formatted.get(nested_id)
             if nested_reply is None:
                 continue
-            nested_reply["thread_depth"] = depth_by_tweet_id.get(nested_id, 2)
-            nested_reply["parent_tweet_id"] = parent_id
-            # Despite the response key's name (op_replies, which the feed reads), each
-            # destination holds its direct child's complete bounded descendant list in
-            # depth-first order, not only the author's replies.
-            destination.append(nested_reply)
+            destination.append((nested_reply, depth_by_tweet_id.get(nested_id, 2), parent_id))
             append_descendants(nested_id, destination)
 
     for child_id in child_ids_by_parent.get(tweet_id, []):
@@ -415,32 +411,39 @@ def api_tweet_thread(
         if child is None or child_id in seen_reply_ids:
             continue
         seen_reply_ids.add(child_id)
-        child["thread_depth"] = 1
-        child["parent_tweet_id"] = tweet_id
-        child["op_replies"] = []
-        children_map[child_id] = child
-        append_descendants(child_id, child["op_replies"])
+        descendants: list[tuple[dict, int, str]] = []
+        replies.append((child, descendants))
+        append_descendants(child_id, descendants)
 
     parents.sort(key=lambda x: x["created_at"] or "")
-    children = list(children_map.values())
 
     def get_likes(t):
         raw = t.get("raw_json", {}) or {}
         return int(raw.get("legacy", {}).get("favorite_count", 0))
 
-    children.sort(key=lambda x: (len(x.get("op_replies", [])) > 0, get_likes(x)), reverse=True)
+    replies.sort(key=lambda reply: (len(reply[1]) > 0, get_likes(reply[0])), reverse=True)
     op_username = _conversation_author(main_tweet, parents, formatted)
-    other_children = [child for child in children if _is_other_reply(child, op_username)]
-    if other_children:
-        other_ids = {child["tweet_id"] for child in other_children}
-        children = [child for child in children if child["tweet_id"] not in other_ids]
+    other_replies = [reply for reply in replies if _is_other_reply(*reply, op_username)]
+    if other_replies:
+        other_ids = {child["tweet_id"] for child, _ in other_replies}
+        replies = [reply for reply in replies if reply[0]["tweet_id"] not in other_ids]
+
+    def reply_payload(child: dict, descendants: list[tuple[dict, int, str]]) -> dict:
+        return {
+            "tweet": post_model(child),
+            "descendants": [
+                {"tweet": post_model(reply), "depth": depth, "parent_tweet_id": parent_id}
+                for reply, depth, parent_id in descendants
+            ],
+        }
 
     return json_response(
         {
             "main": post_model(main_tweet),
+            "saved_quote_count": store.quote_count(tweet_id),
             "parents": [post_model(tweet) for tweet in parents],
-            "children": [post_model(tweet) for tweet in children],
-            "other_children": [post_model(tweet) for tweet in other_children],
+            "replies": [reply_payload(*reply) for reply in replies],
+            "other_replies": [reply_payload(*reply) for reply in other_replies],
             "reply_tree_truncated": reply_tree_truncated,
         }
     )
@@ -472,7 +475,11 @@ def api_tweet_quotes(
     fetched = {
         tweet["tweet_id"]: tweet
         for tweet in store.fetch_tweets_by_ids(
-            paginated_ids, include_objects=True, include_urls=False, parse_raw_json=False
+            paginated_ids,
+            include_objects=True,
+            include_urls=False,
+            parse_raw_json=False,
+            include_memberships=True,
         )
     }
     paginated_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in paginated_ids]

@@ -34,8 +34,6 @@ function feedMethods() {
         tweets: [],
         loading: true,
         loadingMore: false,
-        page: 1,
-        totalPages: 1,
         total: 0,
         hasMore: false,
         nextCursor: null,
@@ -122,8 +120,8 @@ function feedMethods() {
             window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
         },
 
-        feedUrl(page) {
-            let url = `/api/v1/tweets?collection=${this.collectionFilter}&sort=${this.sortOrder}&page=${page}`;
+        feedUrl() {
+            let url = `/api/v1/tweets?collection=${this.collectionFilter}&sort=${this.sortOrder}`;
             if (this.sortOrder === 'random') {
                 if (this.randomSeed === null) this.randomSeed = Math.floor(Math.random() * 2147483648);
                 url += `&random_seed=${this.randomSeed}`;
@@ -177,7 +175,7 @@ function feedMethods() {
             if (typeof globalThis.fetch !== 'function') return;
             const feed = DEFAULT_FEEDS.find(([name]) => name === collection);
             if (!feed || collection === this.collectionFilter) return;
-            this.requestFeedPage(`/api/v1/tweets?collection=${feed[0]}&sort=${feed[1]}&page=1&cursor=`);
+            this.requestFeedPage(`/api/v1/tweets?collection=${feed[0]}&sort=${feed[1]}&cursor=`);
         },
 
         async fetchFeedPage(url) {
@@ -228,8 +226,7 @@ function feedMethods() {
             if (this.archiveReady === false || this.setupForced) return;
             const contentRevision = this.feedContentRevision;
             const requestId = ++this.feedRequestId;
-            const requestedPage = append ? this.page + 1 : 1;
-            let url = this.feedUrl(requestedPage);
+            let url = this.feedUrl();
             if (!append) url += '&cursor=';
             else if (this.nextCursor !== null) url += `&cursor=${encodeURIComponent(this.nextCursor)}`;
 
@@ -292,13 +289,11 @@ function feedMethods() {
                     this.searchHighlightTerms = data.highlight_terms || [];
                     this.renderFeedList(data.tweets);
                 }
-                this.page = data.page;
-                this.totalPages = data.pages;
                 if (!append || data.total !== null) this.total = data.total;
-                this.hasMore = data.has_more === true;
                 this.nextCursor = data.next_cursor || null;
+                this.hasMore = this.nextCursor !== null;
                 if (!append && data.total === null && new URL(url, window.location.origin).searchParams.get('q')) {
-                    if (!data.has_more) this.total = this.tweets.length;
+                    if (!this.hasMore) this.total = this.tweets.length;
                     else this.fetchResultCount(url, this.feedGeneration);
                 }
             } catch (e) {
@@ -542,7 +537,6 @@ function feedMethods() {
         search() { 
             if (this.collectionFilter !== 'likes' && this.sortOrder.startsWith('liked_')) this.sortOrder = 'newest';
             if (!this.searchQuery.trim() && this.sortOrder === 'default') this.sortOrder = this.collectionFilter === 'likes' ? 'liked_latest' : 'newest';
-            this.page = 1;
             this.randomSeed = this.sortOrder === 'random' ? Math.floor(Math.random() * 2147483648) : null;
             const route = { viewMode: 'list' };
             if (this.activeRoute.viewMode !== 'list') this.replaceRoute(route, { scrollY: window.scrollY });
@@ -566,10 +560,7 @@ function feedMethods() {
                 if (!thread) return;
                 assign(thread.main);
                 for (const tweet of thread.parents || []) assign(tweet);
-                for (const tweet of [...(thread.children || []), ...(thread.other_children || [])]) {
-                    assign(tweet);
-                    for (const reply of tweet.op_replies || []) assign(reply);
-                }
+                for (const tweet of threadReplyPosts(thread)) assign(tweet);
             };
 
             for (const tweet of this.tweets) assign(tweet);

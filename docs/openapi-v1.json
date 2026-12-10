@@ -63,19 +63,6 @@
             "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them."
           },
           {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "For page-number paging; cursors are faster.",
-              "default": 1,
-              "title": "Page"
-            },
-            "description": "For page-number paging; cursors are faster."
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -120,10 +107,10 @@
                   "type": "null"
                 }
               ],
-              "description": "An empty value starts cursor paging; then pass each page's `next_cursor` with the same other parameters.",
+              "description": "Each page's `next_cursor`, passed with the same other parameters. Omit it, or leave it empty, for the first page.",
               "title": "Cursor"
             },
-            "description": "An empty value starts cursor paging; then pass each page's `next_cursor` with the same other parameters."
+            "description": "Each page's `next_cursor`, passed with the same other parameters. Omit it, or leave it empty, for the first page."
           }
         ],
         "responses": {
@@ -375,6 +362,7 @@
           "Posts"
         ],
         "summary": "Get a post's conversation",
+        "description": "The post with the saved posts above it and its reply tree.\n\nEach direct reply carries its own replies, depth-first, as one flat list with their\ndepth and parent. Low-engagement replies that only mention other accounts are listed\napart, under `other_replies`. Posts here are whole: an Article carries its full body.",
         "operationId": "getThread",
         "security": [
           {
@@ -2696,22 +2684,6 @@
             ],
             "title": "State"
           },
-          "placeholder": {
-            "type": "boolean",
-            "title": "Placeholder",
-            "description": "Nothing was captured to show in its place."
-          },
-          "enrichment_state": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enrichment State"
-          },
           "reason": {
             "anyOf": [
               {
@@ -2722,129 +2694,17 @@
               }
             ],
             "title": "Reason",
-            "description": "Why it is unavailable, such as `deleted_by_author`."
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "confirmed": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Confirmed",
-            "description": "X confirmed the state."
-          },
-          "retryable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retryable"
-          },
-          "checked_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checked At"
+            "description": "Why it is unavailable or incomplete: `protected_account`, `suspended_account`, `account_missing`, `withheld`, `not_found`, `deleted_by_author`, `archive_deleted`, `unavailable_unknown`, `not_archived` or `details_not_archived`."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "state",
-          "placeholder"
+          "reason"
         ],
-        "title": "Availability"
-      },
-      "Collection": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "like",
-              "bookmark",
-              "tweet"
-            ],
-            "title": "Type"
-          },
-          "folder_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Folder Id"
-          },
-          "sort_index": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sort Index"
-          },
-          "added_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Added At"
-          },
-          "synced_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Synced At"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "type",
-          "folder_id",
-          "sort_index",
-          "added_at",
-          "synced_at"
-        ],
-        "title": "Collection",
-        "description": "The membership a list chose for the post."
+        "title": "Availability",
+        "description": "Whether X still shows the post. `/history` lists the checks behind it."
       },
       "ErrorDetail": {
         "properties": {
@@ -3235,25 +3095,25 @@
           "url": {
             "type": "string",
             "title": "Url",
-            "description": "The t.co link as it appears in X's text."
+            "description": "The t.co link as it appears in `text`."
           },
-          "href": {
+          "expanded_url": {
             "type": "string",
-            "title": "Href",
-            "description": "Where it leads."
+            "title": "Expanded Url",
+            "description": "Where it leads; the t.co link when X didn't say."
           },
-          "label": {
+          "display_url": {
             "type": "string",
-            "title": "Label",
-            "description": "The shortened destination X shows in its place."
+            "title": "Display Url",
+            "description": "The shortened destination X shows in its place; falls back to `expanded_url`."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "url",
-          "href",
-          "label"
+          "expanded_url",
+          "display_url"
         ],
         "title": "Link"
       },
@@ -3542,6 +3402,65 @@
         ],
         "title": "MediaTags"
       },
+      "Membership": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "likes",
+              "bookmarks",
+              "tweets"
+            ],
+            "title": "Name"
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At",
+            "description": "When the archive first saw it there."
+          },
+          "synced_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synced At",
+            "description": "When a sync last saw it there."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The bookmark folder, when X said."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "name",
+          "added_at",
+          "synced_at",
+          "folder_id"
+        ],
+        "title": "Membership",
+        "description": "A collection the post is saved in."
+      },
       "Metrics": {
         "properties": {
           "replies": {
@@ -3641,11 +3560,6 @@
             "type": "boolean",
             "title": "Proposed",
             "description": "Shown to raters only, not yet to everyone."
-          },
-          "history": {
-            "type": "boolean",
-            "title": "History",
-            "description": "Earlier versions exist at `/notes`."
           }
         },
         "additionalProperties": true,
@@ -3653,11 +3567,10 @@
         "required": [
           "text",
           "links",
-          "proposed",
-          "history"
+          "proposed"
         ],
         "title": "Note",
-        "description": "The Community Note X showed on the post."
+        "description": "The Community Note X showed on the post. `/notes` lists every recorded version."
       },
       "NoteHistory": {
         "properties": {
@@ -3881,49 +3794,13 @@
                 "type": "null"
               }
             ],
-            "title": "Synced At"
+            "title": "Synced At",
+            "description": "When the copy shown was last captured."
           },
           "text": {
             "type": "string",
             "title": "Text",
             "description": "The display text: entities decoded, leading reply handles and the media, quote and card links X appends removed."
-          },
-          "text_preview": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text Preview",
-            "description": "The collapsed text, when the post shows less than `text` until expanded."
-          },
-          "expandable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expandable",
-            "description": "X's own flag for a long post."
-          },
-          "long_text": {
-            "type": "boolean",
-            "title": "Long Text"
-          },
-          "has_attachment": {
-            "type": "boolean",
-            "title": "Has Attachment"
-          },
-          "text_missing": {
-            "type": "boolean",
-            "title": "Text Missing",
-            "description": "No text, media, link picture or Article was saved."
           },
           "links": {
             "items": {
@@ -3931,14 +3808,6 @@
             },
             "type": "array",
             "title": "Links"
-          },
-          "reply_to": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Reply To",
-            "description": "The handles a reply answers, in display order."
           },
           "in_reply_to": {
             "anyOf": [
@@ -4006,31 +3875,6 @@
               }
             ]
           },
-          "note_history": {
-            "type": "boolean",
-            "title": "Note History"
-          },
-          "availability": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Availability"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "media_tags": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MediaTags"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The post's tags and description."
-          },
           "quoted_tweet": {
             "anyOf": [
               {
@@ -4052,33 +3896,11 @@
             ],
             "description": "For a repost, the post it reposts."
           },
-          "type": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "post"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Type"
-          },
-          "collection": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Collection"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "collections": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/Membership"
                 },
                 "type": "array"
               },
@@ -4087,7 +3909,7 @@
               }
             ],
             "title": "Collections",
-            "description": "Every collection the post is saved in."
+            "description": "Every collection the post is saved in, oldest membership first; empty for a post outside them. Null for a quoted or reposted post nested in another."
           },
           "hidden": {
             "anyOf": [
@@ -4098,69 +3920,32 @@
                 "type": "null"
               }
             ],
-            "title": "Hidden"
+            "title": "Hidden",
+            "description": "Hidden from lists and searches. Null for a nested post."
           },
-          "match_score": {
+          "media_tags": {
             "anyOf": [
               {
-                "type": "number"
+                "$ref": "#/components/schemas/MediaTags"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Match Score",
-            "description": "Relevance, for a text search."
+            "description": "The post's tags and description."
           },
-          "local_quote_count": {
+          "availability": {
             "anyOf": [
               {
-                "type": "integer"
+                "$ref": "#/components/schemas/Availability"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Local Quote Count",
-            "description": "Saved posts quoting it (conversation main post)."
+            ]
           },
-          "thread_depth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Thread Depth",
-            "description": "Depth below the conversation's post."
-          },
-          "parent_tweet_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parent Tweet Id"
-          },
-          "op_replies": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/Post"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Op Replies",
-            "description": "A direct reply's own replies, depth-first, to the conversation's limit."
+          "display": {
+            "$ref": "#/components/schemas/PostDisplay"
           }
         },
         "additionalProperties": true,
@@ -4171,26 +3956,95 @@
           "created_at",
           "synced_at",
           "text",
-          "text_preview",
-          "expandable",
-          "long_text",
-          "has_attachment",
-          "text_missing",
           "links",
-          "reply_to",
           "in_reply_to",
           "metrics",
           "media",
           "card",
           "article",
           "note",
-          "note_history",
-          "availability",
-          "media_tags",
           "quoted_tweet",
-          "retweeted_tweet"
+          "retweeted_tweet",
+          "collections",
+          "hidden",
+          "media_tags",
+          "availability",
+          "display"
         ],
         "title": "Post"
+      },
+      "PostDisplay": {
+        "properties": {
+          "text_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Preview",
+            "description": "The collapsed text, when the post shows less than `text` until expanded."
+          },
+          "reply_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reply To",
+            "description": "The handles a reply answers, in display order."
+          },
+          "long_text": {
+            "type": "boolean",
+            "title": "Long Text"
+          },
+          "has_attachment": {
+            "type": "boolean",
+            "title": "Has Attachment"
+          },
+          "expandable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expandable",
+            "description": "X's own flag for a long post."
+          },
+          "text_missing": {
+            "type": "boolean",
+            "title": "Text Missing",
+            "description": "No text, media, link picture or Article was saved."
+          },
+          "placeholder": {
+            "type": "boolean",
+            "title": "Placeholder",
+            "description": "Nothing was captured to show in the post's place."
+          },
+          "note_history": {
+            "type": "boolean",
+            "title": "Note History",
+            "description": "Its Community Note changed or was taken down; `/notes` has the versions."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "text_preview",
+          "reply_to",
+          "long_text",
+          "has_attachment",
+          "expandable",
+          "text_missing",
+          "placeholder",
+          "note_history"
+        ],
+        "title": "PostDisplay",
+        "description": "Hints the web app's renderer reads. Outside the stability promise: these may change\nin any release."
       },
       "ProfileSnapshot": {
         "properties": {
@@ -5124,6 +4978,11 @@
           "main": {
             "$ref": "#/components/schemas/Post"
           },
+          "saved_quote_count": {
+            "type": "integer",
+            "title": "Saved Quote Count",
+            "description": "Saved posts quoting it, as `/quotes` lists them."
+          },
           "parents": {
             "items": {
               "$ref": "#/components/schemas/Post"
@@ -5132,37 +4991,87 @@
             "title": "Parents",
             "description": "Saved posts above it, oldest first."
           },
-          "children": {
+          "replies": {
             "items": {
-              "$ref": "#/components/schemas/Post"
+              "$ref": "#/components/schemas/ThreadReply"
             },
             "type": "array",
-            "title": "Children",
-            "description": "Replies, each with its own replies."
+            "title": "Replies",
+            "description": "Branches with replies first, then by likes."
           },
-          "other_children": {
+          "other_replies": {
             "items": {
-              "$ref": "#/components/schemas/Post"
+              "$ref": "#/components/schemas/ThreadReply"
             },
             "type": "array",
-            "title": "Other Children",
+            "title": "Other Replies",
             "description": "Low-engagement replies that only mention other accounts."
           },
           "reply_tree_truncated": {
             "type": "boolean",
-            "title": "Reply Tree Truncated"
+            "title": "Reply Tree Truncated",
+            "description": "Replies past the conversation's limit."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "main",
+          "saved_quote_count",
           "parents",
-          "children",
-          "other_children",
+          "replies",
+          "other_replies",
           "reply_tree_truncated"
         ],
         "title": "Thread"
+      },
+      "ThreadDescendant": {
+        "properties": {
+          "tweet": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth",
+            "description": "2 for a reply to a direct reply, and so on."
+          },
+          "parent_tweet_id": {
+            "type": "string",
+            "title": "Parent Tweet Id",
+            "description": "The post it replies to."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet",
+          "depth",
+          "parent_tweet_id"
+        ],
+        "title": "ThreadDescendant"
+      },
+      "ThreadReply": {
+        "properties": {
+          "tweet": {
+            "$ref": "#/components/schemas/Post"
+          },
+          "descendants": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadDescendant"
+            },
+            "type": "array",
+            "title": "Descendants",
+            "description": "Its own replies, depth-first, to the conversation's limit."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet",
+          "descendants"
+        ],
+        "title": "ThreadReply",
+        "description": "A direct reply to the conversation's post."
       },
       "TweetCount": {
         "properties": {
@@ -5214,6 +5123,18 @@
             "type": "array",
             "title": "Tweets"
           },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page; null on the last."
+          },
           "total": {
             "anyOf": [
               {
@@ -5225,41 +5146,6 @@
             ],
             "title": "Total",
             "description": "Matching posts, or null when only `/count` can say (text searches) and on continuation pages."
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "pages": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pages"
-          },
-          "has_more": {
-            "type": "boolean",
-            "title": "Has More"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor",
-            "description": "Pass as `cursor` for the next page."
-          },
-          "truncated": {
-            "type": "boolean",
-            "title": "Truncated"
           },
           "highlight_terms": {
             "items": {
@@ -5274,12 +5160,8 @@
         "type": "object",
         "required": [
           "tweets",
-          "total",
-          "page",
-          "pages",
-          "has_more",
           "next_cursor",
-          "truncated",
+          "total",
           "highlight_terms"
         ],
         "title": "TweetPage"

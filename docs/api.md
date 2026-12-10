@@ -33,7 +33,7 @@ Keep the password out of scripts you share. Anyone with it can read and change y
 curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-To read every page, pass an empty `cursor` on the first request, then each response's `next_cursor`, keeping the other parameters the same. Stop when `has_more` is false. Cursors are faster than page numbers on a large archive. A text search returns no `total`; `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of a list counts it in `total`; a text search and later pages return no `total`, and `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |
@@ -43,7 +43,7 @@ To read every page, pass an empty `cursor` on the first request, then each respo
 | `GET /api/v1/tweets/{id}/history` | Whether it's still on X, and when that was checked. |
 | `GET /api/v1/tags` | Tags in use, most-used first. |
 
-Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and the collections it's saved in. The reference describes each field.
+Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and every collection it's saved in, whichever list it came from. The reference describes each field.
 
 ## Media
 
@@ -81,7 +81,7 @@ Every error response has the same shape:
 
 Endpoints under `/api/v1` change only by adding things: new endpoints, new optional parameters and new fields. A program that ignores fields it doesn't know keeps working across updates. Changes that would break it wait for a new version at `/api/v2`.
 
-Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions.
+Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions. A post's `display` block is how the web app lays the post out, and can also change in any release.
 
 Other routes under `/api/` belong to the web app's Setup and Settings screens. They aren't in the reference and may change in any release.
 

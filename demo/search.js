@@ -217,7 +217,7 @@
         }
         if (key === 'has') {
             if (value === 'note') return [tweet, tweet.quoted_tweet].some(post =>
-                post?.note_history || Boolean(post?.note));
+                post?.display?.note_history || Boolean(post?.note));
             if (value === 'article') return Boolean(tweet.article);
             if (value === 'media') return tweet.media?.some(item => item.source !== 'link_card') || false;
             if (value === 'image') return tweet.media?.some(item => item.type === 'photo' && item.source !== 'link_card') || false;
@@ -287,8 +287,8 @@
     function relevanceScores(corpus, groups) {
         // SQLite indexes one document per membership, including hidden entries;
         // filtering before computing corpus statistics changes BM25 result order.
-        const documents = corpus.filter(tweet => tweet.collections.length).map(tweet => ({
-            tweet, columns: textColumns(tweet), weight: tweet.collections.length,
+        const documents = corpus.filter(tweet => tweet._demo.collections.length).map(tweet => ({
+            tweet, columns: textColumns(tweet), weight: tweet._demo.collections.length,
         }));
         const size = documents.reduce((sum, doc) => sum + doc.weight, 0);
         const average = documents.reduce((sum, doc) => sum + doc.weight * doc.columns.flat().length, 0) / (size || 1);
@@ -314,7 +314,7 @@
     }
 
     function compare(left, right) { return left < right ? -1 : left > right ? 1 : 0; }
-    function timelineKey(tweet) { return BigInt(tweet.collection?.sort_index || tweet.tweet_id); }
+    function timelineKey(tweet) { return BigInt(tweet._demo?.sort_index || tweet.tweet_id); }
 
     function chronological(left, right, sort) {
         const a = fixtureDate(left.created_at), b = fixtureDate(right.created_at);
@@ -332,7 +332,7 @@
     }
 
     function likePositions(corpus) {
-        const ordered = corpus.filter(tweet => tweet.collections.includes('like')).sort((a, b) =>
+        const ordered = corpus.filter(tweet => tweet._demo.collections.includes('like')).sort((a, b) =>
             compare(BigInt(b._demo.liked_order || 0), BigInt(a._demo.liked_order || 0))
             || compare(b.tweet_id, a.tweet_id));
         return new Map(ordered.map((tweet, index) => [tweet.tweet_id, index]));
@@ -405,7 +405,7 @@
         const aliases = {like: 'like', likes: 'like', bookmark: 'bookmark', bookmarks: 'bookmark', tweet: 'tweet', tweets: 'tweet'};
         const collection = aliases[(params.get('collection') || 'all').trim().toLowerCase()] || null;
         const names = value => groups.flat().some(token => token.key === 'is' && token.value === value);
-        let matches = tweets.filter(tweet => (collection ? tweet.collections.includes(collection) : tweet.collections.length)
+        let matches = tweets.filter(tweet => (collection ? tweet._demo.collections.includes(collection) : tweet._demo.collections.length)
             && (names('hidden') || !tweet.hidden) && (names('uncaptured') || !tweet.uncaptured)
             && matchesQuery(tweet, groups));
         if (countOnly) return {total: matches.length};
@@ -417,7 +417,6 @@
             }
             return value;
         };
-        let page = numberParam('page', 1, 1, Number.MAX_SAFE_INTEGER);
         const limit = numberParam('limit', 20, 1, 100);
         const seed = numberParam('random_seed', 0, 0, 2147483647);
         const sort = effectiveSort(params.get('sort') || 'default', groups);
@@ -429,42 +428,40 @@
         const total = hasText ? null : matches.length;
         const mode = sort.startsWith('liked_') ? 'like' : !groups.length && ['newest', 'oldest'].includes(sort) ? 'feed' : 'offset';
         const context = cursorContext(groups, collection, sort, limit, params.has('random_seed') ? seed : null);
-        const revision = fingerprint(JSON.stringify(tweets.filter(tweet => tweet.collections.includes('like'))
+        const revision = fingerprint(JSON.stringify(tweets.filter(tweet => tweet._demo.collections.includes('like'))
             .map(tweet => [tweet.tweet_id, tweet._demo.liked_order]).sort()));
         const positions = mode === 'like' ? likePositions(tweets) : null;
-        let start = (page - 1) * limit;
-        if (params.has('cursor')) {
-            page = 1; start = 0;
-            if (params.get('cursor')) {
-                const cursor = readCursor(params.get('cursor'), context, mode);
-                page = cursor.page;
-                start = cursor.offset;
-                if (mode === 'like') {
-                    if (cursor.after.revision !== revision) throw new SearchError('Like order changed. Reload the list to continue.', 409);
-                    matches = matches.filter(tweet => (sort === 'liked_latest' ? 1 : -1)
-                        * compare(positions.get(tweet.tweet_id), cursor.after.position) > 0);
-                    start = 0;
-                } else if (mode === 'feed') {
-                    const boundary = {tweet_id: cursor.after.id,
-                        created_at: cursor.after.timestamp === null ? null : new Date(cursor.after.timestamp * 1000).toISOString(),
-                        collection: {sort_index: cursor.after.index}};
-                    matches = matches.filter(tweet => chronological(tweet, boundary, sort) > 0);
-                    start = 0;
-                }
+        // Every list pages by cursor; no cursor, or an empty one, is the first page.
+        let page = 1;
+        let start = 0;
+        if (params.get('cursor')) {
+            const cursor = readCursor(params.get('cursor'), context, mode);
+            page = cursor.page;
+            start = cursor.offset;
+            if (mode === 'like') {
+                if (cursor.after.revision !== revision) throw new SearchError('Like order changed. Reload the list to continue.', 409);
+                matches = matches.filter(tweet => (sort === 'liked_latest' ? 1 : -1)
+                    * compare(positions.get(tweet.tweet_id), cursor.after.position) > 0);
+                start = 0;
+            } else if (mode === 'feed') {
+                const boundary = {tweet_id: cursor.after.id,
+                    created_at: cursor.after.timestamp === null ? null : new Date(cursor.after.timestamp * 1000).toISOString(),
+                    _demo: {sort_index: cursor.after.index}};
+                matches = matches.filter(tweet => chronological(tweet, boundary, sort) > 0);
+                start = 0;
             }
         }
         const rows = matches.slice(start, start + limit);
         const hasMore = start + limit < matches.length;
         let nextCursor = null;
-        if (params.has('cursor') && hasMore && rows.length) {
+        if (hasMore && rows.length) {
             const last = rows.at(-1);
             const after = mode === 'offset' ? {} : {id: last.tweet_id, position: positions?.get(last.tweet_id) || 0};
             if (mode === 'like') after.revision = revision;
             if (mode === 'feed') Object.assign(after, {timestamp: fixtureDate(last.created_at), index: String(timelineKey(last))});
             nextCursor = encodeURIComponent(JSON.stringify({v: 1, context, mode, after, offset: start + limit, page: page + 1}));
         }
-        return {tweets: rows, total, page, pages: total === null ? null : Math.max(1, Math.ceil(total / limit)),
-            has_more: hasMore, next_cursor: nextCursor, truncated: false,
+        return {tweets: rows, next_cursor: nextCursor, total,
             highlight_terms: [...new Set(groups.flat().filter(token => !token.negated
                 && (token.kind === 'text' || token.key === 'hashtag'))
                 .map(token => token.kind === 'text' ? token.value : `#${token.value}`))]};

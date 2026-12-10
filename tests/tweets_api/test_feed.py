@@ -8,7 +8,7 @@ import pytest
 
 fastapi = pytest.importorskip("fastapi")
 
-from tests.tweets_api.conftest import ListingStore, _list_tweets  # noqa: E402
+from tests.tweets_api.conftest import ListingStore, _list_tweets, _walk_tweets  # noqa: E402
 from tweetnook.storage.backend import ArchiveStore  # noqa: E402
 
 
@@ -74,18 +74,28 @@ def _row(**overrides: Any) -> dict[str, Any]:
 def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effective_sort: str):
     store = ListingStore([_row(tweet_id="1"), _row(tweet_id="2"), _row(tweet_id="3")])
 
-    result = _list_tweets(store, collection="likes", sort=sort, page=2, limit=1)
+    first = _list_tweets(store, collection="likes", sort=sort, limit=1)
+    second = _list_tweets(
+        store, collection="likes", sort=sort, limit=1, cursor=first["next_cursor"]
+    )
 
-    assert result["page"] == 2
-    assert result["pages"] == 3
-    assert result["has_more"] is True
-    assert [tweet["tweet_id"] for tweet in result["tweets"]] == ["2"]
-    query = next(data for name, data in store.calls if name == "search_tweet_ids")
-    assert query["offset"] == 1
-    assert query["limit"] == 1
-    assert query["sort"] == effective_sort
-    assert query["collections"] == {"like"}
-    assert query["include_total"] is True
+    assert set(first) == {"tweets", "next_cursor", "total", "highlight_terms"}
+    assert first["total"] == 3
+    # Equal timestamps tie on the id, so the middle post is second in every order.
+    assert [tweet["tweet_id"] for tweet in second["tweets"]] == ["2"]
+    assert second["next_cursor"] and second["total"] is None
+    opening, continuation = [data for name, data in store.calls if name == "search_tweet_ids"]
+    assert (opening["offset"], opening["after"], opening["include_total"]) == (0, None, True)
+    assert opening["limit"] == continuation["limit"] == 1
+    assert opening["sort"] == continuation["sort"] == effective_sort
+    assert opening["collections"] == {"like"}
+    assert continuation["include_total"] is False
+    # Newest and oldest continue from the last post's keys; other orders by offset.
+    if effective_sort == "random":
+        assert (continuation["offset"], continuation["after"]) == (1, None)
+    else:
+        assert continuation["offset"] == 0
+        assert continuation["after"]["tweet_id"] == first["tweets"][0]["tweet_id"]
 
 
 def test_api_tweets_rejects_unknown_search_filters():
@@ -125,11 +135,11 @@ def test_api_tweets_fts_path_sorts_and_paginates_hydrated_results():
     ]
     store = ListingStore(rows, search_rows=list(reversed(rows)))
 
-    result = _list_tweets(store, q="needle", sort="oldest", page=1, limit=1)
+    result = _list_tweets(store, q="needle", sort="oldest", limit=1)
 
     assert [tweet["tweet_id"] for tweet in result["tweets"]] == ["old"]
     assert result["total"] is None
-    assert result["pages"] is None
+    assert result["next_cursor"]
     search = next(data for name, data in store.calls if name == "search_tweet_ids")
     assert search["limit"] == 1
     assert search["offset"] == 0
@@ -155,13 +165,11 @@ def test_api_tweets_text_search_browses_past_one_thousand(tmp_path):
         ]
     )
 
-    result = _list_tweets(store, q="searchable", page=51, limit=20)
+    result = _walk_tweets(store, 51, q="searchable", limit=20)
 
     assert len(result["tweets"]) == 20
     assert result["total"] is None
-    assert result["pages"] is None
-    assert result["has_more"] is True
-    assert result["truncated"] is False
+    assert result["next_cursor"]
     store.close()
 
 
@@ -198,16 +206,11 @@ def test_api_tweets_includes_unavailable_tombstones_as_placeholders():
     assert [tweet["tweet_id"] for tweet in result["tweets"]] == ["200"]
     assert result["tweets"][0]["availability"] == {
         "state": "unavailable",
-        "enrichment_state": None,
         "reason": "suspended_account",
-        "message": "This tweet is from a suspended account.",
-        "placeholder": True,
-        "confirmed": False,
-        "retryable": None,
-        "checked_at": None,
     }
+    assert result["tweets"][0]["display"]["placeholder"] is True
     assert result["total"] == 2
-    assert result["pages"] == 2
+    assert result["next_cursor"]
 
 
 def test_api_tweets_uses_canonical_state_instead_of_membership_text():
@@ -249,15 +252,18 @@ def test_api_tweets_uses_canonical_state_instead_of_membership_text():
     result = _list_tweets(store)
     by_id = {tweet["tweet_id"]: tweet for tweet in result["tweets"]}
 
-    assert by_id["terminal"]["availability"]["reason"] == "protected_account"
-    assert by_id["terminal"]["availability"]["confirmed"] is True
+    assert by_id["terminal"]["availability"] == {
+        "state": "unavailable",
+        "reason": "protected_account",
+    }
+    assert by_id["terminal"]["display"]["placeholder"] is True
     # A placeholder shows nothing from the saved payload.
     assert by_id["terminal"]["card"] is None
     assert by_id["terminal"]["note"] is None
     assert set(by_id["terminal"]["metrics"].values()) == {None}
     assert by_id["terminal"]["media"] == []
-    assert by_id["available"]["availability"]["state"] == "available"
-    assert by_id["available"]["availability"]["placeholder"] is False
+    assert by_id["available"]["availability"] == {"state": "available", "reason": None}
+    assert by_id["available"]["display"]["placeholder"] is False
     assert by_id["available"]["text"] == "canonical recovered text"
 
 
@@ -295,12 +301,15 @@ def test_api_tweets_real_store_deduplicates_memberships_and_filters_before_pagin
     )
 
     first = _list_tweets(store, limit=1)
-    second = _list_tweets(store, page=2, limit=1)
+    second = _list_tweets(store, cursor=first["next_cursor"], limit=1)
     filtered = _list_tweets(store, q="needle -from:nobody since:2026-01-01")
 
-    assert first["total"] == first["pages"] == 2
+    assert first["total"] == 2
     assert [tweet["tweet_id"] for tweet in first["tweets"]] == ["2"]
     assert [tweet["tweet_id"] for tweet in second["tweets"]] == ["1"]
+    assert second["next_cursor"] is None
+    # The post saved twice is one card listing both memberships.
+    assert [entry["name"] for entry in second["tweets"][0]["collections"]] == ["bookmarks", "likes"]
     uncaptured = _list_tweets(store, q="is:uncaptured")
     assert uncaptured["total"] == 1
     assert [tweet["tweet_id"] for tweet in uncaptured["tweets"]] == ["3"]

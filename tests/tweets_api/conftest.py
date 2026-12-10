@@ -57,10 +57,14 @@ class ListingStore(PresentationMixin):
         collections: set[str] | None = None,
         include_urls: bool = True,
         parse_raw_json: bool = True,
+        include_memberships: bool = False,
     ) -> list[dict[str, Any]]:
         self.calls.append(("fetch", {"ids": ids}))
         by_id = {row["tweet_id"]: row for row in self.rows}
-        return [by_id[tweet_id] for tweet_id in ids if tweet_id in by_id]
+        rows = [by_id[tweet_id] for tweet_id in ids if tweet_id in by_id]
+        if include_memberships:
+            rows = [{"memberships": [], **row} for row in rows]
+        return rows
 
     def search_fts(
         self,
@@ -95,6 +99,7 @@ class ListingStore(PresentationMixin):
         include_total=False,
         exclude_hidden=False,
         exclude_uncaptured=False,
+        after=None,
     ):
         self.calls.append(
             (
@@ -109,6 +114,7 @@ class ListingStore(PresentationMixin):
                     "include_total": include_total,
                     "exclude_hidden": exclude_hidden,
                     "exclude_uncaptured": exclude_uncaptured,
+                    "after": after,
                 },
             )
         )
@@ -132,7 +138,7 @@ class ListingStore(PresentationMixin):
                 "tweet_id": row["tweet_id"],
                 "match_score": row.get("match_score", 0.0),
                 "created_at_ts": timestamp(row),
-                "sort_index": row.get("sort_index"),
+                "sort_index": int(row["sort_index"]) if row.get("sort_index") else None,
             }
             for row in source
         ]
@@ -142,7 +148,11 @@ class ListingStore(PresentationMixin):
             rows.sort(
                 key=lambda row: (row.get("created_at_ts") or 0, row["tweet_id"]), reverse=True
             )
-        return rows[offset : offset + limit + 1], len(rows) if include_total else None
+        total = len(rows)
+        if after:  # A keyset continuation starts after the boundary post.
+            ids = [row["tweet_id"] for row in rows]
+            rows = rows[ids.index(after["tweet_id"]) + 1 :]
+        return rows[offset : offset + limit + 1], total if include_total else None
 
     def export_rows(
         self, collection: str, *, sort: str, include_raw_json: bool
@@ -197,7 +207,7 @@ def _list_tweets(
     q: str | None = None,
     collection: str = "all",
     sort: str = "default",
-    page: int = 1,
+    cursor: str | None = None,
     limit: int = 20,
 ) -> dict[str, Any]:
     return _decoded(
@@ -205,13 +215,21 @@ def _list_tweets(
             q=q,
             collection=collection,
             sort=sort,
-            page=page,
             limit=limit,
             random_seed=None,
+            cursor=cursor,
             store=store,
             _auth=True,
         )
     )
+
+
+def _walk_tweets(store: ListingStore, pages: int, **params: Any) -> dict[str, Any]:
+    """Follow `next_cursor` to the given page and return that page."""
+    result = _list_tweets(store, **params)
+    for _ in range(pages - 1):
+        result = _list_tweets(store, cursor=result["next_cursor"], **params)
+    return result
 
 
 def _api_client(store: object) -> TestClient:

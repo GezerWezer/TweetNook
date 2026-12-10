@@ -42,7 +42,7 @@ test('detail routes parse and generate canonical string tweet IDs', () => {
 
 test('single-column thread quote count tolerates route teardown', () => {
     const html = pageHtml();
-    assert.match(html, /threadData\?\.main\?\.local_quote_count > 0/);
+    assert.match(html, /threadData\?\.saved_quote_count > 0/);
 });
 
 test('split-panel view counts tolerate conversation teardown during resize', () => {
@@ -94,7 +94,7 @@ test('resizing an open split conversation switches layouts before either column 
             ok: true,
             async json() {
                 return viewMode === 'thread'
-                    ? { main: { tweet_id: '123' }, parents: [], children: [] }
+                    ? { main: { tweet_id: '123' }, parents: [], replies: [] }
                     : { tweets: [], total: 0, limit: 20 };
             },
         });
@@ -159,7 +159,7 @@ test('popstate applies URL routes without pushing and restores list scroll', asy
         ok: true,
         async json() {
             if (url.includes('/quotes')) return { tweets: [], total: 0, limit: 20 };
-            return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
+            return { main: { tweet_id: url.split('/').at(-2) }, parents: [], replies: [] };
         },
     });
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -253,7 +253,7 @@ test('split-panel routes follow browser history and rebuild cached content', asy
             ok: true,
             async json() {
                 if (url.includes('/quotes')) return { tweets: [{ tweet_id: 'quote' }], total: 1, limit: 20 };
-                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
+                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], replies: [] };
             },
         };
     };
@@ -314,8 +314,8 @@ test('direct detail Back and detail searches stay inside the archive route', asy
     context.fetch = async url => ({
         ok: true,
         async json() {
-            if (url.startsWith('/api/v1/tweets?')) return { tweets: [], page: 1, total_pages: 1, total: 0 };
-            return { main: { tweet_id: '123' }, parents: [], children: [] };
+            if (url.startsWith('/api/v1/tweets?')) return { tweets: [], next_cursor: null, total: 0 };
+            return { main: { tweet_id: '123' }, parents: [], replies: [] };
         },
     });
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -349,7 +349,7 @@ test('thread and quote navigation update history, panel state, and network state
                 return { tweets: [{ tweet_id: 'q1' }], total: 21, limit: 20 };
             }
             threadFetches++;
-            return { main: { tweet_id: '42' }, parents: [], children: [] };
+            return { main: { tweet_id: '42' }, parents: [], replies: [] };
         },
     });
     const { tweetApp } = loadScripts(
@@ -404,7 +404,7 @@ test('thread cache reuses successes across modes but retries failures', async ()
         return {
             ok: true,
             async json() {
-                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], children: [] };
+                return { main: { tweet_id: url.split('/').at(-2) }, parents: [], replies: [] };
             },
         };
     };
@@ -465,30 +465,29 @@ function renderedThreadReplies({ panel = false } = {}) {
         tweet_id: 'q1',
         text: 'quoted',
         author: author('9'),
-        reply_to: ['frank'],
+        display: { reply_to: ['frank'] },
         quoted_tweet: { tweet_id: 'q2', text: 'nested', author: author('8') },
     };
     const reply = {
         tweet_id: 'r1',
         text: 'reply',
         author: author('3'),
-        thread_depth: 3,
-        reply_to: ['u2'],
+        display: { reply_to: ['u2'] },
         in_reply_to: { tweet_id: 'c1', username: 'u2' },
-        quoted_tweet: { tweet_id: 'gone', availability: { placeholder: true } },
+        quoted_tweet: { tweet_id: 'gone', display: { placeholder: true } },
     };
     const child = {
         tweet_id: 'c1',
         text: 'child',
         author: author('2'),
-        reply_to: ['someone'],
+        display: { reply_to: ['someone'] },
         in_reply_to: { tweet_id: 'x', username: 'someone' },
         quoted_tweet: quote,
-        op_replies: [reply],
     };
-    const data = { main: { tweet_id: 'm', author: author('1') }, parents: [], children: [child] };
+    const branch = { tweet: child, descendants: [{ tweet: reply, depth: 3, parent_tweet_id: 'c1' }] };
+    const data = { main: { tweet_id: 'm', author: author('1') }, parents: [], replies: [branch] };
     const container = new FakeElement('div', panel ? [['data-panel', '']] : []);
-    app.renderThreadReplies(container, [child], data, false);
+    app.renderThreadReplies(container, [branch], data, false);
     const calls = [];
     app.openThread = (...args) => calls.push(['thread', ...args]);
     app.openProfileCard = (event, tweet) => calls.push(['profile', tweet.tweet_id]);
@@ -550,10 +549,10 @@ test('recursive thread replies indent by bounded depth and disclose truncation',
     const app = immediateComponent(tweetApp());
     const html = pageHtml();
 
-    assert.equal(app.nestedReplyIndent({ thread_depth: 2 }), 0);
-    assert.equal(app.nestedReplyIndent({ thread_depth: 3 }), 12);
-    assert.equal(app.nestedReplyIndent({ thread_depth: 20 }), 72);
-    assert.equal(app.nestedReplyIndent({}), 0);
+    assert.equal(app.nestedReplyIndent(2), 0);
+    assert.equal(app.nestedReplyIndent(3), 12);
+    assert.equal(app.nestedReplyIndent(20), 72);
+    assert.equal(app.nestedReplyIndent(undefined), 0);
     assert.equal((html.match(/reply_tree_truncated/g) || []).length, 2);
     assert.equal((html.match(/more saved replies than can be shown at once/g) || []).length, 2);
 });
@@ -569,8 +568,8 @@ test('thread parents render shared quotes with the right layout, interactions, a
         tweet_id: 'quoted-parent',
         text: `A quoted post ${'word '.repeat(80)}`,
         author: { id: 'quote-author', username: 'q', display_name: 'Quote Author' },
-        reply_to: ['frank'],
-        note: { text: 'Context from the note', links: [], proposed: false, history: false },
+        display: { reply_to: ['frank'] },
+        note: { text: 'Context from the note', links: [], proposed: false },
         media: [video],
     };
     const standaloneParent = {
@@ -695,13 +694,13 @@ test('large threads render replies in batches of nested tweets', async () => {
     const context = browserContext('/post/1');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     const child = (id, nested) => ({
-        tweet_id: id,
-        op_replies: Array.from({ length: nested }, (_, index) => ({ tweet_id: `${id}-${index}` })),
+        tweet: { tweet_id: id },
+        descendants: Array.from({ length: nested }, (_, index) => ({ tweet: { tweet_id: `${id}-${index}` }, depth: 2, parent_tweet_id: id })),
     });
     const children = [child('a', 20), child('b', 5), child('c', 0), child('d', 40)];
 
-    assert.deepEqual(Array.from(app.visibleReplies(children, 30), item => item.tweet_id), ['a', 'b', 'c']);
-    assert.deepEqual(Array.from(app.visibleReplies([child('big', 99)], 30), item => item.tweet_id), ['big']);
+    assert.deepEqual(Array.from(app.visibleReplies(children, 30), item => item.tweet.tweet_id), ['a', 'b', 'c']);
+    assert.deepEqual(Array.from(app.visibleReplies([child('big', 99)], 30), item => item.tweet.tweet_id), ['big']);
     assert.equal(app.hasHiddenReplies(children, 30), true);
     app.showMoreReplies();
     assert.equal(app.hasHiddenReplies(children, app.threadReplyLimit), true);
@@ -711,7 +710,7 @@ test('large threads render replies in batches of nested tweets', async () => {
     assert.equal(app.panelReplyLimit, 60);
 
     app.activeRoute = { viewMode: 'thread', tweetId: '1' };
-    app.loadThread = async () => ({ main: { tweet_id: '1' }, parents: [], children });
+    app.loadThread = async () => ({ main: { tweet_id: '1' }, parents: [], replies: children });
     await app.showFullThread('1');
     assert.equal(app.threadReplyLimit, 30);
 
@@ -725,16 +724,16 @@ test('large threads render replies in batches of nested tweets', async () => {
 test('mention-only replies wait behind Show other replies until regular replies are shown', async () => {
     const context = browserContext('/post/1');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    const reply = id => ({ tweet_id: id, op_replies: [] });
+    const reply = id => ({ tweet: { tweet_id: id }, descendants: [] });
     const data = {
         main: { tweet_id: '1' },
         parents: [],
-        children: Array.from({ length: 31 }, (_, index) => reply(`r${index}`)),
-        other_children: [reply('spam1'), reply('spam2')],
+        replies: Array.from({ length: 31 }, (_, index) => reply(`r${index}`)),
+        other_replies: [reply('spam1'), reply('spam2')],
     };
-    const ids = list => Array.from(list, item => item.tweet_id);
+    const ids = list => Array.from(list, item => item.tweet.tweet_id);
 
-    assert.deepEqual(ids(app.threadReplies(data, false)), ids(data.children));
+    assert.deepEqual(ids(app.threadReplies(data, false)), ids(data.replies));
     assert.equal(app.firstOtherReplyId(data, false), null);
     assert.equal(app.firstOtherReplyId(data, true), 'spam1');
     assert.equal(app.hasOtherReplies(data, app.threadReplyLimit, app.threadOtherReplies), false);
@@ -748,8 +747,8 @@ test('mention-only replies wait behind Show other replies until regular replies 
         ids(app.visibleReplies(app.threadReplies(data, app.threadOtherReplies), app.threadReplyLimit)).slice(-2),
         ['spam1', 'spam2'],
     );
-    assert.equal(app.hasOtherReplies({ children: [], other_children: [] }, 30, false), false);
-    assert.deepEqual(ids(app.threadReplies({ children: [reply('a')] }, true)), ['a']);
+    assert.equal(app.hasOtherReplies({ replies: [], other_replies: [] }, 30, false), false);
+    assert.deepEqual(ids(app.threadReplies({ replies: [reply('a')] }, true)), ['a']);
 
     app.activeRoute = { viewMode: 'thread', tweetId: '1' };
     app.loadThread = async () => data;
@@ -791,7 +790,7 @@ test('threads open on the tweet already shown while the conversation loads', asy
     assert.equal(app.threadData.partial, true);
     assert.equal(app.threadData.main.text, 'Shown in the feed');
     assert.equal(pending[0].url, '/api/v1/tweets/5/thread');
-    pending[0].resolve({ ok: true, json: async () => ({ main: { tweet_id: '5', text: 'Full' }, parents: [], children: [] }) });
+    pending[0].resolve({ ok: true, json: async () => ({ main: { tweet_id: '5', text: 'Full' }, parents: [], replies: [] }) });
     await opening;
     assert.equal(app.threadData.partial, undefined);
     assert.equal(app.threadData.main.text, 'Full');

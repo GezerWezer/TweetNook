@@ -896,18 +896,16 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     # Missing, but shown from the archive with a warning rather than as a placeholder.
     assert saved["availability"]["state"] == "unavailable"
-    assert saved["availability"]["placeholder"] is False
+    assert saved["display"]["placeholder"] is False
     assert saved["text"] == "saved four"
     # The note found by the check is shown even though the stored X payload predates it.
     assert saved["note"]["text"] == "Context"
     # One version is not a history: the menu item and note button wait for a change.
-    assert saved["note_history"] is False
-    assert saved["note"]["history"] is False
+    assert saved["display"]["note_history"] is False
     store.record_community_note("4", {"text": "Context v2"}, seen_at="2026-01-02T00:00:00+00:00")
     feed = client.get("/api/v1/tweets", params={"collection": "bookmarks"}).json()
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
-    assert saved["note_history"] is True
-    assert saved["note"]["history"] is True
+    assert saved["display"]["note_history"] is True
     notes = client.get("/api/v1/tweets/4/notes").json()["versions"]
     assert [(note["text"], note["current"]) for note in notes] == [
         ("Context v2", True),

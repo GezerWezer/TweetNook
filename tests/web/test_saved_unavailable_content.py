@@ -92,7 +92,7 @@ def test_saved_text_and_media_survive_every_unavailable_reason(tmp_path, reason)
         tweet = post_model(tweet)
         assert tweet["availability"]["state"] == "unavailable"
         assert tweet["availability"]["reason"] == reason
-        assert tweet["availability"]["placeholder"] is False
+        assert tweet["display"]["placeholder"] is False
         assert tweet["text"] == "Saved body"
         assert tweet["media"][0]["download"]["local_path"] == "media/saved.jpg"
 
@@ -117,7 +117,7 @@ def test_saved_content_without_post_text_survives_in_main_and_attached_posts(
             if relation
             else tweet
         )
-        assert saved["availability"]["placeholder"] is False
+        assert saved["display"]["placeholder"] is False
         assert saved["availability"]["reason"] == reason
         if content == "media":
             assert saved["media"][0]["download"]["local_path"] == "media/saved.jpg"
@@ -230,7 +230,7 @@ def test_saved_secondary_content_remains_in_default_feed_and_search(
         detail = client.get("/api/v1/tweets/saved/thread")
         assert detail.status_code == 200
         saved = detail.json()["main"]
-        assert saved["availability"]["placeholder"] is False
+        assert saved["display"]["placeholder"] is False
         if content == "article":
             assert saved["article"]["content_text"] == "Saved article body"
         else:

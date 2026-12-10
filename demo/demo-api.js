@@ -107,7 +107,7 @@
         };
     }
 
-    function postFields(tweet, raw) {
+    function postFields(tweet, raw, noteHistory) {
         const legacy = raw.legacy;
         const range = displayRange(legacy);
         const isReply = Boolean(legacy.in_reply_to_screen_name || legacy.in_reply_to_status_id_str);
@@ -143,8 +143,8 @@
             if (!entity.url) continue;
             links.set(entity.url, {
                 url: entity.url,
-                href: entity.expanded_url || entity.url,
-                label: entity.display_url || entity.expanded_url || entity.url,
+                expanded_url: entity.expanded_url || entity.url,
+                display_url: entity.display_url || entity.expanded_url || entity.url,
             });
         }
         const note = raw.birdwatch_pivot?.subtitle?.text;
@@ -152,24 +152,32 @@
         const replyName = legacy.in_reply_to_screen_name || null;
         return {
             text,
-            text_preview: preview,
-            expandable: null,
-            long_text: source.length > 280,
-            has_attachment: Boolean(tweet.media.length || tweet.quoted_tweet?.media?.length || tweet.quoted_tweet
-                || raw.card || legacy.quoted_status_permalink || legacy.entities.media.length),
-            text_missing: Boolean(tweet.tweet_id) && !tweet.media.length && !tweet.article
-                && !legacy.entities.media.length && !String(tweet.text || legacy.full_text || '').trim(),
             links: [...links.values()],
-            reply_to: replyRecipients(legacy, isReply, range),
             in_reply_to: replyId || replyName ? {tweet_id: replyId, username: replyName} : null,
             metrics: {
                 replies: legacy.reply_count, reposts: legacy.retweet_count, quotes: legacy.quote_count,
                 likes: legacy.favorite_count, bookmarks: legacy.bookmark_count, views: Number(raw.views.count),
             },
             card: postCard(raw),
-            note: note ? {text: note, links: [], proposed: false, history: false} : null,
+            note: note ? {text: note, links: [], proposed: false} : null,
+            availability: null,
+            display: {
+                text_preview: preview,
+                reply_to: replyRecipients(legacy, isReply, range),
+                long_text: source.length > 280,
+                has_attachment: Boolean(tweet.media.length || tweet.quoted_tweet?.media?.length || tweet.quoted_tweet
+                    || raw.card || legacy.quoted_status_permalink || legacy.entities.media.length),
+                expandable: null,
+                text_missing: Boolean(tweet.tweet_id) && !tweet.media.length && !tweet.article
+                    && !legacy.entities.media.length && !String(tweet.text || legacy.full_text || '').trim(),
+                placeholder: false,
+                note_history: noteHistory,
+            },
         };
     }
+
+    // Collection types as the API names them.
+    const COLLECTION_NAMES = {like: 'likes', bookmark: 'bookmarks', tweet: 'tweets'};
 
     // ISO 8601 UTC to the second, as the server sends post dates.
     function isoDate(value) {
@@ -297,14 +305,10 @@
                 },
                 created_at: isoDate(source.created_at),
                 synced_at: source.synced_at,
-                collection: {
-                    type: source.collections[0] || null,
-                    folder_id: null,
-                    sort_index: String(source.liked_order || source.tweet_id),
-                    added_at: source.created_at,
-                    synced_at: source.synced_at,
-                },
-                collections: [...source.collections],
+                collections: source.collections.map(type => ({
+                    name: COLLECTION_NAMES[type], added_at: isoDate(source.created_at),
+                    synced_at: source.synced_at, folder_id: null,
+                })),
                 media: clone(source.media || []),
                 urls: clone(source.urls || []),
                 article: clone(source.article || null),
@@ -314,10 +318,11 @@
                 hidden: Boolean(source.hidden),
                 uncaptured: Boolean(source.uncaptured),
                 enrichment_state: source.enrichment_state || null,
-                note_history: Boolean(source.note_history),
                 _demo: {
                     // Demo search filters read the payload a server would have saved.
                     raw,
+                    collections: [...source.collections],
+                    sort_index: String(source.liked_order || source.tweet_id),
                     liked_order: source.liked_order,
                     note_tweet_text: source.note_tweet_text || null,
                     card_name: source.card_name || null,
@@ -331,8 +336,7 @@
                 ? hydrate(sourceTweets.get(String(source.quoted_tweet_id)), quoteLevels - 1)
                 : null;
             tweet.retweeted_tweet = null;
-            Object.assign(tweet, postFields(tweet, raw));
-            tweet.local_quote_count = state.tweets.filter(item => item.quoted_tweet_id === source.tweet_id).length;
+            Object.assign(tweet, postFields(tweet, raw, Boolean(source.note_history)));
             return tweet;
         }
 
@@ -656,7 +660,7 @@
             const instances = eligible.reduce((total, tweet) => total + (tweet.tags || []).length, 0);
             const collectionRows = Object.entries({bookmark: 'Bookmarks', like: 'Likes', tweet: 'Authored Tweets'})
                 .map(([collection, label]) => {
-                    const matches = tweets.filter(tweet => tweet.collections.includes(collection));
+                    const matches = tweets.filter(tweet => tweet._demo.collections.includes(collection));
                     return {
                         collection: label, count: matches.length,
                         oldest: dateLabel(matches.map(tweet => tweet.created_at)),
@@ -793,22 +797,29 @@
                     parentId = parent.reply_to_id;
                 }
                 const mainAuthorId = String(source.author_id);
-                const children = state.tweets
+                const replies = state.tweets
                     .filter(tweet => String(tweet.reply_to_id || '') === detailMatch[1])
                     .map(childSource => {
-                        const opReplies = state.tweets
+                        const descendants = state.tweets
                             .filter(reply => (
                                 String(reply.reply_to_id || '') === String(childSource.tweet_id)
                                 && String(reply.author_id) === mainAuthorId
                             ))
-                            .map(reply => hydrate(reply));
-                        return {...hydrate(childSource), op_replies: opReplies};
+                            .map(reply => ({tweet: hydrate(reply), depth: 2, parent_tweet_id: String(childSource.tweet_id)}));
+                        return {tweet: hydrate(childSource), descendants};
                     })
                     .sort((left, right) => (
-                        Number(Boolean(right.op_replies.length)) - Number(Boolean(left.op_replies.length))
-                        || Number(right._demo.engagement.likes || 0) - Number(left._demo.engagement.likes || 0)
+                        Number(Boolean(right.descendants.length)) - Number(Boolean(left.descendants.length))
+                        || Number(right.tweet._demo.engagement.likes || 0) - Number(left.tweet._demo.engagement.likes || 0)
                     ));
-                return jsonResponse({main: hydrate(source), parents, children});
+                return jsonResponse({
+                    main: hydrate(source),
+                    saved_quote_count: state.tweets.filter(item => item.quoted_tweet_id === source.tweet_id).length,
+                    parents,
+                    replies,
+                    other_replies: [],
+                    reply_tree_truncated: false,
+                });
             }
 
             if (path.endsWith('/api/v1/authors') && method === 'GET') {

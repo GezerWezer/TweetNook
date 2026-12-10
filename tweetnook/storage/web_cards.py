@@ -203,11 +203,12 @@ def drop_other_card_formats(db_path: Path, card_format: str) -> None:
     conn = sqlite3.connect(db_path, timeout=0.2)
     try:
         with conn:
-            # Scopes are "<format>:<filter>", and ";" sorts right after ":", so both
-            # ranges come from the primary key without reading the current cards.
-            bounds = (f"{card_format}:", f"{card_format};")
+            # Cards are stored under their format, so both ranges come from the primary
+            # key without reading the current cards. Older formats stored one scope per
+            # collection filter ("post-2:like"); those sort after the format too.
+            bounds = (card_format, card_format)
             for table in ("tweetnook_web_cards", "tweetnook_web_card_sources"):
-                conn.execute(f"DELETE FROM {table} WHERE scope < ? OR scope >= ?", bounds)
+                conn.execute(f"DELETE FROM {table} WHERE scope < ? OR scope > ?", bounds)
     except sqlite3.Error:
         pass
     finally:

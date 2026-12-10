@@ -394,7 +394,7 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     await app.setTweetHidden('100', true);
     assert.equal(alerts.length, 1);
     assert.equal(app.tweets.length, 1);
-    assert.equal(app.tweets[0].hidden, undefined);
+    assert.equal(app.tweets[0].hidden, false);
 });
 
 test('feed overflow buttons keep the long-press Tags shortcut and avatars their load state', () => {
