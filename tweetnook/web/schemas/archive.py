@@ -171,7 +171,7 @@ class RunAccepted(ApiModel):
 
 class QueuePlace(ApiModel):
     position: int | None = Field(description="Null for a job Setup or the scheduler will start.")
-    retry_at: str | None = Field(description="When a deferred run is due. " + TIME)
+    retry_at: str | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
     removable: bool
 
 
@@ -188,7 +188,7 @@ class Job(ApiModel):
     available: bool
     unavailable_reason: str | None
     last_run: Run | None
-    next_run_at: str | None = Field(description="Its next scheduled run. " + TIME)
+    next_run_at: str | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuePlace | None
     options: list[dict[str, Any]] = Field(description="The options `run` accepts.")

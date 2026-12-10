@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": ...}`: a message, or `{\"code\", \"message\"}`. Until Setup is\ncomplete, archive endpoints answer 409 with code `setup_required`; while the archive opens,\n503 with code `archive_not_ready`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure (500) answers in plain\ntext.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -12,7 +12,7 @@
           "Posts"
         ],
         "summary": "List or search posts",
-        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection and order: a 409 means the like order changed under it, so start over.",
+        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection, order and `limit`: a 409 means the like order changed under it, so\nstart over.",
         "operationId": "listTweets",
         "security": [
           {
@@ -632,7 +632,7 @@
           "Posts"
         ],
         "summary": "Get a post's availability history",
-        "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.",
+        "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.\nAny numeric ID answers; one the archive holds nothing about has no events.",
         "operationId": "getTweetHistory",
         "security": [
           {
@@ -684,7 +684,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "The ID isn't a post ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -712,7 +712,7 @@
           "Posts"
         ],
         "summary": "Get a post's Community Note versions",
-        "description": "Every recorded version of the post's Community Note, removed ones included.",
+        "description": "Every recorded version of the post's Community Note, removed ones included. Any\nnumeric ID answers; one the archive holds nothing about has no versions.",
         "operationId": "getTweetNotes",
         "security": [
           {
@@ -764,7 +764,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "The ID isn't a post ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3037,7 +3037,7 @@
               }
             ],
             "title": "Next Run At",
-            "description": "Its next scheduled run. ISO 8601 UTC, to the millisecond."
+            "description": "Its next scheduled run. ISO 8601 UTC."
           },
           "with_sync": {
             "type": "boolean",
@@ -4199,7 +4199,7 @@
               }
             ],
             "title": "Retry At",
-            "description": "When a deferred run is due. ISO 8601 UTC, to the millisecond."
+            "description": "When a deferred run is due. ISO 8601 UTC."
           },
           "removable": {
             "type": "boolean",

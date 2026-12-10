@@ -169,8 +169,9 @@ def api_tweets(
 ):
     """Saved posts, newest first, or the matches of a search.
 
-    A text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its
-    query, collection and order: a 409 means the like order changed under it, so start over.
+    A text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its
+    query, collection, order and `limit`: a 409 means the like order changed under it, so
+    start over.
     """
     try:
         internal_col = _collection_param(collection)
@@ -544,14 +545,15 @@ def api_tweet_raw(
     operation_id="getTweetHistory",
     summary="Get a post's availability history",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, meanings={404: "The ID isn't a post ID."}),
 )
 def api_tweet_history(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """When it was saved, checked, looked up, copied, and when its Community Note changed."""
+    """When it was saved, checked, looked up, copied, and when its Community Note changed.
+    Any numeric ID answers; one the archive holds nothing about has no events."""
     if not tweet_id.isdigit():
         raise HTTPException(status_code=404, detail="Unknown tweet")
     return json_response(tweet_history(store, tweet_id))
@@ -563,14 +565,15 @@ def api_tweet_history(
     operation_id="getTweetNotes",
     summary="Get a post's Community Note versions",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, meanings={404: "The ID isn't a post ID."}),
 )
 def api_tweet_notes(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Every recorded version of the post's Community Note, removed ones included."""
+    """Every recorded version of the post's Community Note, removed ones included. Any
+    numeric ID answers; one the archive holds nothing about has no versions."""
     if not tweet_id.isdigit():
         raise HTTPException(status_code=404, detail="Unknown tweet")
     return json_response(tweet_note_history(store, tweet_id))

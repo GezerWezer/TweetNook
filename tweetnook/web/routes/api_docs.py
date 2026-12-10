@@ -21,9 +21,11 @@ fields, so ignore fields you don't know. Anything else waits for `/api/v2`. Thre
 X's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an
 Article's `content_state`, and the `entities` of Community Note versions.
 
-**Errors** carry `{"detail": ...}`: a message, or `{"code", "message"}`. Until Setup is
-complete, archive endpoints answer 409 with code `setup_required`; while the archive opens,
-503 with code `archive_not_ready`.
+**Errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
+reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until
+Setup is complete, archive endpoints answer 409 with code `setup_required`; while the archive
+opens, 503 with code `archive_not_ready`. An unexpected server failure (500) answers in plain
+text.
 
 **Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that
 path.

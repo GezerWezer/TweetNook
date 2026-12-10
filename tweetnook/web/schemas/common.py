@@ -49,9 +49,11 @@ class ErrorResponse(ApiModel):
     detail: ErrorDetail
 
 
-def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
-    """OpenAPI responses for the listed error statuses."""
-    return {code: {"model": ErrorResponse, "description": ERROR_MEANINGS[code]} for code in codes}
+def errors(*codes: int, meanings: dict[int, str] | None = None) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI responses for the listed error statuses; `meanings` replaces a generic
+    description where an endpoint uses the status more narrowly."""
+    meanings = {**ERROR_MEANINGS, **(meanings or {})}
+    return {code: {"model": ErrorResponse, "description": meanings[code]} for code in codes}
 
 
 ERROR_MEANINGS = {

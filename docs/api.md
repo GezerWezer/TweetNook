@@ -33,7 +33,7 @@ Keep the password out of scripts you share. Anyone with it can read and change y
 curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. A cursor from the post list belongs to its search: sent with a different `q`, `collection`, `sort` or `limit`, it answers 400. On a list in like order, a 409 means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |
@@ -59,7 +59,7 @@ curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
 
 Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app.
 
-A change answers with what it changed: hiding returns `{"hidden": true}`, setting tags returns the post's saved `media_tags`, and merging returns the remaining tag with its new count. A delete answers 204 with no body.
+A change answers with what it changed: hiding returns `{"hidden": true}`, setting tags returns the post's saved `media_tags`, and merging returns the remaining tag with its new count. Deleting a post's tags or a tag, or removing a queued job, answers 204 with no body; un-hiding a post (`DELETE /api/v1/tweets/{id}/hidden`) returns `{"hidden": false}`.
 
 ## Following jobs
 
@@ -73,13 +73,13 @@ curl -N -b cookies.txt "http://localhost:8000/api/v1/events"
 
 ## Errors
 
-Every error response has the same shape:
+Every error the API reports has the same shape:
 
 ```json
 {"detail": {"code": "not_found", "message": "Tweet not found"}}
 ```
 
-`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body the server can't accept answers 422 with `invalid_request`, and `detail.errors` lists each problem.
+`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Asking a run that has already finished to stop answers 409 with `not_running`. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body that doesn't match the reference answers 422 with `invalid_request`, and `detail.errors` lists each problem; options a job rejects when it checks them answer 422 with only a message. An unexpected failure on the server answers 500 in plain text.
 
 ## What stays the same
 
