@@ -268,7 +268,7 @@
                 </div>
             </template>
             
-            <div x-intersect.margin.600px="if(!quotesLoadingMore && quotesPage < quotesTotalPages) { quotesPage++; fetchQuotes(true); }" class="h-10"></div>
+            <div x-intersect.margin.600px="if(!quotesLoadingMore && quotesNextCursor) fetchQuotes(true)" class="h-10"></div>
             <template x-if="quotesLoadingMore">
                 <div class="p-4 text-center text-[var(--text-secondary)]">Loading more...</div>
             </template>

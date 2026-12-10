@@ -7,7 +7,7 @@ import unicodedata
 from enum import Enum
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
 
 from tweetnook.core import fastjson
@@ -23,10 +23,12 @@ from tweetnook.storage.search_query import (
 )
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
+from tweetnook.web.cursors import decode_cursor, encode_cursor
 from tweetnook.web.deps import API_V1, require_store, verify_credentials
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
+from tweetnook.web.runs import iso_time
 from tweetnook.web.schemas.archive import AuthorList, AuthorProfile
 from tweetnook.web.schemas.common import PostId, errors
 from tweetnook.web.schemas.posts import (
@@ -454,37 +456,53 @@ def api_tweet_thread(
     operation_id="listQuotes",
     summary="List posts quoting a post",
     tags=POSTS,
+    responses=errors(400),
 )
 def api_tweet_quotes(
     tweet_id: PostId,
-    page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    cursor: Annotated[
+        str | None,
+        Query(description="A previous page's `next_cursor`. Omit it for the first page."),
+    ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Saved posts that quote it. A quote whose post wasn't captured keeps its place as a
-    placeholder, so pages add up to `total`."""
-    start = (page - 1) * limit
-
-    total = store.quote_count(tweet_id)
-    paginated_ids = store.quote_page(tweet_id, offset=start, limit=limit)
+    """Saved posts that quote it, newest first. A quote whose post wasn't captured keeps its
+    place as a placeholder, so the pages add up to `total`."""
+    before = None
+    if cursor:  # an empty cursor asks for the first page, as on the post list
+        try:
+            (before,) = decode_cursor(cursor, 1)
+            if not isinstance(before, str):
+                raise ValueError("Invalid cursor.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    page_ids = store.quote_page(tweet_id, before=before, limit=limit + 1)
+    next_cursor = encode_cursor([page_ids[limit - 1]]) if len(page_ids) > limit else None
+    page_ids = page_ids[:limit]
     # Quotes by other people are usually stored only as tweet objects, outside
     # every collection; a source with no stored tweet keeps its place as a
-    # placeholder so the page matches the total.
+    # placeholder so the pages match the total.
     fetched = {
         tweet["tweet_id"]: tweet
         for tweet in store.fetch_tweets_by_ids(
-            paginated_ids,
+            page_ids,
             include_objects=True,
             include_urls=False,
             parse_raw_json=False,
             include_memberships=True,
         )
     }
-    paginated_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in paginated_ids]
-    annotate_web_tweets(store, paginated_tweets)
-    tweets = [post_model(tweet, list_card=True) for tweet in paginated_tweets]
-    return json_response({"tweets": tweets, "total": total, "page": page, "limit": limit})
+    page_tweets = [fetched.get(tid) or missing_web_tweet(tid) for tid in page_ids]
+    annotate_web_tweets(store, page_tweets)
+    return json_response(
+        {
+            "tweets": [post_model(tweet, list_card=True) for tweet in page_tweets],
+            "next_cursor": next_cursor,
+            "total": None if before is not None else store.quote_count(tweet_id),
+        }
+    )
 
 
 @router.get(
@@ -600,32 +618,39 @@ def api_unhide_tweet(
 )
 def search_authors_api(
     q: str = Query("", description="Part of a handle or display name."),
+    username: str = Query(
+        "", description="An exact handle, in any case: lists only the author who has it."
+    ),
+    limit: int = Query(10, ge=1, le=50),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Up to ten authors of saved posts whose handle or name contains `q`, exact handles
-    first."""
-    authors = store.search_authors(q, limit=10)
+    """Authors of saved posts whose handle or name contains `q`, or whose handle is
+    `username`. With neither, the list is empty."""
+    authors = store.search_authors(q, limit=limit, username=username)
     return json_response({"authors": authors})
 
 
 @router.get(
-    "/authors/profile",
+    "/authors/{user_id}",
     response_model=AuthorProfile,
-    operation_id="getAuthorProfile",
-    summary="Get an author's captured profiles",
+    operation_id="getAuthor",
+    summary="Get an author and their captured profiles",
     tags=AUTHORS,
+    responses=errors(404),
 )
-def author_profile_api(
-    author_id: str = Query("", description="Author user ID; takes precedence over username."),
-    username: str = Query("", description="Handle to resolve through saved tweets."),
+def author_api(
+    user_id: Annotated[str, Path(description="The author's X user ID.")],
     limit: int = Query(50, ge=1, le=100, description="Most snapshots to return."),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Return an author's captured profile snapshots, most recently fetched first."""
-    resolved = author_id.strip() or (
-        store.resolve_author_id(username.strip()) if username.strip() else None
-    )
-    snapshots = store.author_profile_snapshots(resolved, limit=limit) if resolved else []
-    return json_response({"author_id": resolved, "snapshots": snapshots})
+    """An author of any archived post, with each distinct profile state captured, most
+    recently fetched first. Find an ID by handle with `/authors?username=`."""
+    author = store.author_identity(user_id)
+    if author is None:
+        raise HTTPException(status_code=404, detail="No archived post is by this author.")
+    snapshots = store.author_profile_snapshots(user_id, limit=limit)
+    for snapshot in snapshots:
+        snapshot["fetched_at"] = iso_time(snapshot["fetched_at"])
+    return json_response({**author, "snapshots": snapshots})

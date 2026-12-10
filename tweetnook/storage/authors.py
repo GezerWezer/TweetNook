@@ -63,20 +63,6 @@ class AuthorsMixin(ConnectionMixin):
         ).fetchall()
         return [row[0] for row in rows]
 
-    def resolve_author_id(self, username: str) -> str | None:
-        """Return the author ID behind a saved tweet's handle, using the author index."""
-        row = self.conn.execute(
-            f"""
-            SELECT author_id FROM archive
-            WHERE record_type = '{RecordType.TWEET}' AND LOWER(COALESCE(author_username, '')) = ?
-                AND author_id IS NOT NULL AND author_id != ''
-            ORDER BY created_at_ts DESC
-            LIMIT 1
-            """,
-            (username.lstrip("@").lower(),),
-        ).fetchone()
-        return row[0] if row else None
-
     def author_profile_snapshots(self, author_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
         """Return distinct captured profile states, most recently fetched first.
 
@@ -127,22 +113,58 @@ class AuthorsMixin(ConnectionMixin):
             for row in rows
         ]
 
-    def search_authors(self, query: str, limit: int = 10) -> list[dict[str, str]]:
-        """Search for authors by username or display name."""
-        if not query:
-            return []
+    def author_identity(self, author_id: str) -> dict[str, str | None] | None:
+        """The handle and name an author's newest capture carries; None for an unknown ID."""
+        row = self.conn.execute(
+            f"""
+            SELECT author_username, author_display_name FROM archive
+            WHERE author_id IS NOT NULL AND author_id != '' AND author_id = ?
+                AND record_type IN ('{RecordType.TWEET}', '{RecordType.TWEET_OBJECT}')
+            ORDER BY last_seen_at DESC
+            LIMIT 1
+            """,
+            (author_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": author_id,
+            "username": row["author_username"],
+            "display_name": row["author_display_name"],
+        }
 
+    def search_authors(
+        self, query: str = "", limit: int = 10, *, username: str = ""
+    ) -> list[dict[str, str]]:
+        """Authors of saved posts whose handle or name contains `query`, exact handles first.
+
+        `username` keeps only the author whose handle it is; with both, both must match.
+        """
         query = query.lstrip("@")
-        if not query:
+        username = username.lstrip("@")
+        if not query and not username:
             return []
 
         # tweetnook_authors holds each handle's latest saved row, so a keystroke scans one
         # small row per handle instead of every saved post.
-        match = "(username_key LIKE LOWER(?) ESCAPE '\\' OR display_key LIKE LOWER(?) ESCAPE '\\')"
+        conditions: list[str] = []
+        params: list[Any] = []
+        if query:
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            conditions.append(
+                "(username_key LIKE LOWER(?) ESCAPE '\\' OR display_key LIKE LOWER(?) ESCAPE '\\')"
+            )
+            params += [pattern, pattern]
+        else:
+            escaped = ""
+        if username:
+            conditions.append("name_key = LOWER(?)")
+            params.append(username)
         sql = f"""
             SELECT author_id, author_username, author_display_name
             FROM tweetnook_authors
-            WHERE {match}
+            WHERE {" AND ".join(conditions)}
             ORDER BY CASE
                 WHEN username_key = LOWER(?) THEN 0
                 WHEN username_key LIKE LOWER(?) ESCAPE '\\' THEN 1
@@ -150,9 +172,8 @@ class AuthorsMixin(ConnectionMixin):
             END, username_key
             LIMIT ?
         """
-        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        pattern = f"%{escaped}%"
-        rows = self.conn.execute(sql, (pattern, pattern, query, f"{escaped}%", limit)).fetchall()
+        params += [query, f"{escaped}%", limit]
+        rows = self.conn.execute(sql, params).fetchall()
         return [
             {
                 "id": r["author_id"],

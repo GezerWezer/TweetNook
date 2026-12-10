@@ -442,7 +442,7 @@
           "Posts"
         ],
         "summary": "List posts quoting a post",
-        "description": "Saved posts that quote it. A quote whose post wasn't captured keeps its place as a\nplaceholder, so pages add up to `total`.",
+        "description": "Saved posts that quote it, newest first. A quote whose post wasn't captured keeps its\nplace as a placeholder, so the pages add up to `total`.",
         "operationId": "listQuotes",
         "security": [
           {
@@ -462,17 +462,6 @@
             "description": "The post's X ID."
           },
           {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "default": 1,
-              "title": "Page"
-            }
-          },
-          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -483,6 +472,24 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A previous page's `next_cursor`. Omit it for the first page.",
+              "title": "Cursor"
+            },
+            "description": "A previous page's `next_cursor`. Omit it for the first page."
           }
         ],
         "responses": {
@@ -508,6 +515,16 @@
           },
           "503": {
             "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search query, cursor or collection is invalid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -913,7 +930,7 @@
           "Authors"
         ],
         "summary": "Search authors",
-        "description": "Up to ten authors of saved posts whose handle or name contains `q`, exact handles\nfirst.",
+        "description": "Authors of saved posts whose handle or name contains `q`, or whose handle is\n`username`. With neither, the list is empty.",
         "operationId": "searchAuthors",
         "security": [
           {
@@ -932,6 +949,30 @@
               "title": "Q"
             },
             "description": "Part of a handle or display name."
+          },
+          {
+            "name": "username",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "An exact handle, in any case: lists only the author who has it.",
+              "default": "",
+              "title": "Username"
+            },
+            "description": "An exact handle, in any case: lists only the author who has it."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
           }
         ],
         "responses": {
@@ -978,14 +1019,14 @@
         }
       }
     },
-    "/api/v1/authors/profile": {
+    "/api/v1/authors/{user_id}": {
       "get": {
         "tags": [
           "Authors"
         ],
-        "summary": "Get an author's captured profiles",
-        "description": "Return an author's captured profile snapshots, most recently fetched first.",
-        "operationId": "getAuthorProfile",
+        "summary": "Get an author and their captured profiles",
+        "description": "An author of any archived post, with each distinct profile state captured, most\nrecently fetched first. Find an ID by handle with `/authors?username=`.",
+        "operationId": "getAuthor",
         "security": [
           {
             "HTTPBasic": []
@@ -993,28 +1034,15 @@
         ],
         "parameters": [
           {
-            "name": "author_id",
-            "in": "query",
-            "required": false,
+            "name": "user_id",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "string",
-              "description": "Author user ID; takes precedence over username.",
-              "default": "",
-              "title": "Author Id"
+              "description": "The author's X user ID.",
+              "title": "User Id"
             },
-            "description": "Author user ID; takes precedence over username."
-          },
-          {
-            "name": "username",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "description": "Handle to resolve through saved tweets.",
-              "default": "",
-              "title": "Username"
-            },
-            "description": "Handle to resolve through saved tweets."
+            "description": "The author's X user ID."
           },
           {
             "name": "limit",
@@ -1054,6 +1082,16 @@
           },
           "503": {
             "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1102,15 +1140,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Success"
-                }
-              }
-            }
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
@@ -1149,7 +1180,7 @@
           "Posts"
         ],
         "summary": "Set a post's tags",
-        "description": "Replace the post's tags, and its description when one is given.",
+        "description": "Replace the post's tags, and its description when one is given. The response is the\npost's `media_tags` as saved.",
         "operationId": "setTweetTags",
         "security": [
           {
@@ -1255,12 +1286,31 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "minimum": 0,
-              "description": "Most tags to return; 0 returns every tag.",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "Tags per page.",
               "default": 50,
               "title": "Limit"
             },
-            "description": "Most tags to return; 0 returns every tag."
+            "description": "Tags per page."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A previous page's `next_cursor`, passed with the same `q`.",
+              "title": "Cursor"
+            },
+            "description": "A previous page's `next_cursor`, passed with the same `q`."
           }
         ],
         "responses": {
@@ -1294,6 +1344,16 @@
               }
             }
           },
+          "400": {
+            "description": "The search query, cursor or collection is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "A parameter or the request body is invalid.",
             "content": {
@@ -1313,6 +1373,7 @@
           "Tags"
         ],
         "summary": "Delete a tag from every post",
+        "description": "Remove the tag, in any case, from every post that carries it.",
         "operationId": "deleteTag",
         "security": [
           {
@@ -1333,15 +1394,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Success"
-                }
-              }
-            }
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
@@ -1382,6 +1436,7 @@
           "Tags"
         ],
         "summary": "Merge tags into one",
+        "description": "Replace the merged tags with the primary one on every post. The response is the\nprimary tag with its new count.",
         "operationId": "mergeTags",
         "requestBody": {
           "content": {
@@ -1399,7 +1454,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Success"
+                  "$ref": "#/components/schemas/TagCount"
                 }
               }
             }
@@ -1642,11 +1697,11 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "description": "1 to 200; 50 by default.",
+              "maximum": 200,
+              "minimum": 1,
               "default": 50,
               "title": "Limit"
-            },
-            "description": "1 to 200; 50 by default."
+            }
           },
           {
             "name": "cursor",
@@ -2586,7 +2641,8 @@
               "$ref": "#/components/schemas/AuthorMatch"
             },
             "type": "array",
-            "title": "Authors"
+            "title": "Authors",
+            "description": "The exact handle first, then handles starting with `q`, then the rest."
           }
         },
         "additionalProperties": true,
@@ -2599,15 +2655,9 @@
       "AuthorMatch": {
         "properties": {
           "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
+            "type": "string",
+            "title": "Id",
+            "description": "The author's X user ID."
           },
           "username": {
             "anyOf": [
@@ -2643,7 +2693,12 @@
       },
       "AuthorProfile": {
         "properties": {
-          "author_id": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The author's X user ID."
+          },
+          "username": {
             "anyOf": [
               {
                 "type": "string"
@@ -2652,8 +2707,19 @@
                 "type": "null"
               }
             ],
-            "title": "Author Id",
-            "description": "Null when the handle matches no saved post."
+            "title": "Username",
+            "description": "The handle on the author's newest capture."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
           },
           "snapshots": {
             "items": {
@@ -2661,13 +2727,15 @@
             },
             "type": "array",
             "title": "Snapshots",
-            "description": "Distinct states, newest capture first."
+            "description": "Distinct profile states, newest capture first. Captures without profile details, such as those from an official X export, add none."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "author_id",
+          "id",
+          "username",
+          "display_name",
           "snapshots"
         ],
         "title": "AuthorProfile"
@@ -4133,7 +4201,7 @@
               }
             ],
             "title": "Fetched At",
-            "description": "When this state was captured."
+            "description": "When this state was last captured. ISO 8601 UTC."
           }
         },
         "additionalProperties": true,
@@ -4235,28 +4303,40 @@
               "$ref": "#/components/schemas/Post"
             },
             "type": "array",
-            "title": "Tweets"
+            "title": "Tweets",
+            "description": "Newest first. A quote whose post wasn't captured is a placeholder."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page; null on the last."
           },
           "total": {
-            "type": "integer",
-            "title": "Total"
-          },
-          "page": {
-            "type": "integer",
-            "title": "Page"
-          },
-          "limit": {
-            "type": "integer",
-            "title": "Limit"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total",
+            "description": "Saved posts quoting it, on the first page; null on continuation pages."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "tweets",
-          "total",
-          "page",
-          "limit"
+          "next_cursor",
+          "total"
         ],
         "title": "QuotePage"
       },
@@ -4809,10 +4889,6 @@
       },
       "SavedTags": {
         "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
           "media_tags": {
             "anyOf": [
               {
@@ -4828,7 +4904,6 @@
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "success",
           "media_tags"
         ],
         "title": "SavedTags"
@@ -4910,20 +4985,6 @@
         ],
         "title": "Status"
       },
-      "Success": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "success"
-        ],
-        "title": "Success"
-      },
       "TagCount": {
         "properties": {
           "tag": {
@@ -4953,12 +5014,25 @@
             "type": "array",
             "title": "Tags",
             "description": "Most-used first."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page; null on the last."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "tags"
+          "tags",
+          "next_cursor"
         ],
         "title": "TagList"
       },
@@ -4966,6 +5040,7 @@
         "properties": {
           "primary_tag": {
             "type": "string",
+            "minLength": 1,
             "title": "Primary Tag",
             "description": "The tag that remains."
           },

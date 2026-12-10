@@ -192,4 +192,30 @@ test('an empty saved response clears the loaded tags and closes the dialog', asy
     assert.equal(dialog.tagModalOpen, false);
 });
 
+test('tag management walks every page of the tag list', async () => {
+    const context = browserContext();
+    const requests = [];
+    const pages = {
+        '/api/v1/tags?limit=1000': { tags: [{ tag: 'A', count: 3 }], next_cursor: 'c/1+' },
+        '/api/v1/tags?limit=1000&cursor=c%2F1%2B': { tags: [{ tag: 'B', count: 1 }], next_cursor: null },
+    };
+    context.fetch = async url => {
+        requests.push(url);
+        return { ok: url in pages, json: async () => pages[url] };
+    };
+    const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
+
+    await app.fetchGlobalTags();
+
+    assert.deepEqual(requests, Object.keys(pages));
+    assert.deepEqual(Array.from(app.globalTags, tag => tag.tag), ['A', 'B']);
+    assert.equal(app.globalTagsLoading, false);
+
+    // A page that fails leaves the list it had rather than a partial one.
+    pages['/api/v1/tags?limit=1000'].next_cursor = 'missing';
+    await app.fetchGlobalTags();
+    assert.deepEqual(Array.from(app.globalTags, tag => tag.tag), ['A', 'B']);
+    assert.equal(app.globalTagsLoading, false);
+});
+
 run();

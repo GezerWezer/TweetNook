@@ -16,16 +16,21 @@ class TagCount(ApiModel):
 
 class TagList(ApiModel):
     tags: list[TagCount] = Field(description="Most-used first.")
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last."
+    )
 
 
 class AuthorMatch(ApiModel):
-    id: str | None
+    id: str = Field(description="The author's X user ID.")
     username: str | None
     display_name: str | None
 
 
 class AuthorList(ApiModel):
-    authors: list[AuthorMatch]
+    authors: list[AuthorMatch] = Field(
+        description="The exact handle first, then handles starting with `q`, then the rest."
+    )
 
 
 class ProfileSnapshot(ApiModel):
@@ -34,12 +39,17 @@ class ProfileSnapshot(ApiModel):
     description: str
     followers_count: int
     following_count: int
-    fetched_at: str | None = Field(description="When this state was captured.")
+    fetched_at: str | None = Field(description="When this state was last captured. ISO 8601 UTC.")
 
 
 class AuthorProfile(ApiModel):
-    author_id: str | None = Field(description="Null when the handle matches no saved post.")
-    snapshots: list[ProfileSnapshot] = Field(description="Distinct states, newest capture first.")
+    id: str = Field(description="The author's X user ID.")
+    username: str | None = Field(description="The handle on the author's newest capture.")
+    display_name: str | None
+    snapshots: list[ProfileSnapshot] = Field(
+        description="Distinct profile states, newest capture first. Captures without profile "
+        "details, such as those from an official X export, add none."
+    )
 
 
 class About(ApiModel):

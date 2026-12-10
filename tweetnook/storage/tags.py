@@ -543,7 +543,10 @@ class TagsMixin(ConnectionMixin):
                 except json.JSONDecodeError:
                     pass
 
-    def get_tag_counts(self, query: str = "", limit: int = 50) -> list[dict[str, Any]]:
+    def get_tag_counts(
+        self, query: str = "", limit: int = 50, *, after: tuple[int, str] | None = None
+    ) -> list[dict[str, Any]]:
+        """Tags by use, most-used first; `after` continues past a (count, tag key) pair."""
         sql = "SELECT MIN(tag) AS tag, count(*) AS count FROM tweetnook_tags WHERE counted = 1"
         params: list[Any] = []
         # Each fragment must occur in the same tag; punctuation between them
@@ -552,12 +555,25 @@ class TagsMixin(ConnectionMixin):
             sql += " AND instr(tag_key, ?) > 0"
             params.append(fragment)
 
+        sql += " GROUP BY tag_key"
+        if after is not None:
+            sql += " HAVING count(*) < ? OR (count(*) = ? AND tag_key < ?)"
+            params.extend((after[0], after[0], after[1]))
         # Ties in descending key order, as earlier releases listed equal counts.
-        sql += " GROUP BY tag_key ORDER BY count DESC, tag_key DESC LIMIT ?"
+        sql += " ORDER BY count DESC, tag_key DESC LIMIT ?"
         params.append(limit)
 
         rows = self.conn.execute(sql, tuple(params)).fetchall()
         return [dict(r) for r in rows]
+
+    def tag_count(self, tag: str) -> dict[str, Any]:
+        """One tag's use, spelled as `get_tag_counts` lists it; zero when no post carries it."""
+        row = self.conn.execute(
+            "SELECT MIN(tag) AS tag, count(*) AS count FROM tweetnook_tags "
+            "WHERE counted = 1 AND tag_key = ?",
+            (tag_key(tag),),
+        ).fetchone()
+        return {"tag": row["tag"] or tag.strip(), "count": row["count"]}
 
     def _saved_tag_payload(self, tweet_id: str) -> dict[str, Any]:
         row = self.conn.execute(

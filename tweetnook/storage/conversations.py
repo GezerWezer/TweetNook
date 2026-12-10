@@ -219,15 +219,22 @@ class ConversationsMixin(ConnectionMixin):
             (tweet_id,),
         ).fetchone()[0]
 
-    def quote_page(self, tweet_id: str, *, offset: int, limit: int) -> list[str]:
-        rows = self._query(
+    def quote_page(self, tweet_id: str, *, before: str | None, limit: int) -> list[str]:
+        """IDs of posts quoting it, in descending ID order, continuing after `before`."""
+        expr = (
             f"record_type = '{RecordType.TWEET_RELATION}' AND relation_type = 'quote_of' "
-            "AND target_tweet_id = ?",
-            (tweet_id,),
+            "AND target_tweet_id = ?"
+        )
+        params: tuple[str, ...] = (tweet_id,)
+        if before is not None:
+            expr += " AND tweet_id < ?"
+            params += (before,)
+        rows = self._query(
+            expr,
+            params,
             cols=["DISTINCT tweet_id"],
             order_by="tweet_id DESC",
             limit=limit,
-            offset=offset,
             indexed_by="idx_archive_target_tweet_id",
         )
         return [row_id for r in rows if (row_id := r.get("tweet_id"))]

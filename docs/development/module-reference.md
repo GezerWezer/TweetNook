@@ -87,6 +87,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/runtime_config.py` | Apply saved settings to running services under the shared lifecycle lock. |
 | `web/setup_coordinator.py`, `web/jobs.py` | Setup transitions and the Web jobs list's state, last and next runs. |
 | `web/runs.py` | The API's Run model, mapped from saved run records and worker snapshots, and the API's time format. |
+| `web/cursors.py` | The opaque cursors every public list pages by: the sort key of a page's last item. |
 | `web/availability.py`, `web/cards.py`, `web/articles.py`, `web/history.py` | Read presentation and observed history. |
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |

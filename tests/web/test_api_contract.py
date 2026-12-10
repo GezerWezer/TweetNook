@@ -160,6 +160,14 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
     assert len(operation_ids) == len(set(operation_ids))
 
 
+def test_schema_names_are_the_models_class_names() -> None:
+    # Two models sharing a class name make FastAPI name both after their modules
+    # (`tweetnook__web__schemas__posts__Author`), and client generators use those as type
+    # names.
+    names = server.app.openapi()["components"]["schemas"]
+    assert [name for name in names if "__" in name] == []
+
+
 def test_developer_api_index_lists_every_route() -> None:
     row = re.compile(r"^\| ([A-Z]+) \| `([^`]+)` \| `([a-z_]+\.py)` \|$", re.M)
     rows = row.findall(API_INDEX.read_text())
@@ -363,6 +371,7 @@ def test_post_responses_match_their_models(api) -> None:
     assert thread.saved_quote_count == 0
     quotes = conforms(post_models.QuotePage, _json(client, "GET", "/api/v1/tweets/11/quotes"))
     assert [post.tweet_id for post in quotes.tweets] == ["10"]
+    assert quotes.total == 1 and quotes.next_cursor is None
     conforms(post_models.RawTweet, _json(client, "GET", "/api/v1/tweets/10/raw"))
     conforms(post_models.TweetHistory, _json(client, "GET", "/api/v1/tweets/10/history"))
     conforms(post_models.NoteHistory, _json(client, "GET", "/api/v1/tweets/10/notes"))
@@ -370,7 +379,7 @@ def test_post_responses_match_their_models(api) -> None:
     conforms(post_models.HiddenState, _json(client, "DELETE", "/api/v1/tweets/13/hidden"))
     saved = _json(client, "PUT", "/api/v1/tweets/12/tags", json={"tags": ["Replies"]})
     assert conforms(post_models.SavedTags, saved).media_tags.tags == ["Replies"]
-    conforms(post_models.Success, _json(client, "DELETE", "/api/v1/tweets/12/tags"))
+    assert client.delete("/api/v1/tweets/12/tags").status_code == 204
 
     missing = _json(client, "GET", "/api/v1/tweets/99/thread", status=404)
     conforms(ErrorResponse, missing)
@@ -380,11 +389,16 @@ def test_post_responses_match_their_models(api) -> None:
 
 def test_archive_responses_match_their_models(api) -> None:
     client, run_id = api
-    tags = conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?limit=0"))
-    assert {tag.tag for tag in tags.tags} == {"Photos", "Quotes"}
+    tags = conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?limit=1"))
+    assert tags.next_cursor is not None
+    rest = conforms(
+        archive_models.TagList, _json(client, "GET", f"/api/v1/tags?cursor={tags.next_cursor}")
+    )
+    assert {tag.tag for tag in tags.tags + rest.tags} == {"Photos", "Quotes"}
+    assert rest.next_cursor is None
     conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?q=pho"))
-    conforms(
-        post_models.Success,
+    merged = conforms(
+        archive_models.TagCount,
         _json(
             client,
             "POST",
@@ -392,13 +406,16 @@ def test_archive_responses_match_their_models(api) -> None:
             json={"primary_tag": "Photos", "merge_tags": ["Quotes"]},
         ),
     )
-    conforms(post_models.Success, _json(client, "DELETE", "/api/v1/tags/Photos"))
+    assert merged.tag == "Photos"
+    assert client.delete("/api/v1/tags/Photos").status_code == 204
+    conforms(ErrorResponse, _json(client, "GET", "/api/v1/tags?cursor=bad!", status=400))
     authors = conforms(archive_models.AuthorList, _json(client, "GET", "/api/v1/authors?q=user"))
     assert authors.authors
-    conforms(
-        archive_models.AuthorProfile,
-        _json(client, "GET", "/api/v1/authors/profile?username=user100"),
-    )
+    (author,) = conforms(
+        archive_models.AuthorList, _json(client, "GET", "/api/v1/authors?username=user100")
+    ).authors
+    conforms(archive_models.AuthorProfile, _json(client, "GET", f"/api/v1/authors/{author.id}"))
+    conforms(ErrorResponse, _json(client, "GET", "/api/v1/authors/0", status=404))
     conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
 
     jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))

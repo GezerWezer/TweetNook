@@ -3,16 +3,18 @@
 from enum import Enum
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from tweetnook.storage import ArchiveStore
+from tweetnook.storage.common import tag_key
+from tweetnook.web.cursors import decode_cursor, encode_cursor
 from tweetnook.web.deps import API_V1, require_store, verify_credentials
 from tweetnook.web.responses import json_response
-from tweetnook.web.schemas.archive import TagList
+from tweetnook.web.schemas.archive import TagCount, TagList
 from tweetnook.web.schemas.common import PostId, errors
-from tweetnook.web.schemas.posts import SavedTags, Success
+from tweetnook.web.schemas.posts import SavedTags
 
 router = APIRouter(prefix=API_V1, responses=errors(401, 503))
 POSTS: list[str | Enum] = ["Posts"]
@@ -25,13 +27,16 @@ class TagUpdateRequest(BaseModel):
 
 
 class TagMergeRequest(BaseModel):
-    primary_tag: str = Field(description="The tag that remains.")
+    primary_tag: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(
+        description="The tag that remains."
+    )
     merge_tags: list[str] = Field(description="Tags folded into it, on every post.")
 
 
 @router.delete(
     "/tweets/{tweet_id}/tags",
-    response_model=Success,
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
     operation_id="deleteTweetTags",
     summary="Remove a post's tags",
     tags=POSTS,
@@ -43,7 +48,7 @@ def api_delete_tag(
 ) -> Response:
     """Remove the post's tags and description."""
     store.delete_media_tag(tweet_id)
-    return json_response({"success": True})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put(
@@ -59,9 +64,10 @@ def api_update_tag(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
-    """Replace the post's tags, and its description when one is given."""
+    """Replace the post's tags, and its description when one is given. The response is the
+    post's `media_tags` as saved."""
     saved = store.update_media_tags(tweet_id, req.tags, description=req.description)
-    return json_response({"success": True, "media_tags": saved})
+    return json_response({"media_tags": saved})
 
 
 @router.get(
@@ -70,22 +76,41 @@ def api_update_tag(
     operation_id="listTags",
     summary="List tags",
     tags=TAGS,
+    responses=errors(400),
 )
 def api_tags(
     q: Annotated[str, Query(description="Words every listed tag contains, in any case.")] = "",
-    limit: int = Query(50, ge=0, description="Most tags to return; 0 returns every tag."),
+    limit: Annotated[int, Query(ge=1, le=1000, description="Tags per page.")] = 50,
+    cursor: Annotated[
+        str | None,
+        Query(description="A previous page's `next_cursor`, passed with the same `q`."),
+    ] = None,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Tags in use, most-used first, with how many posts carry each."""
-    # SQLite reads a negative LIMIT as no limit.
-    results = store.get_tag_counts(query=q, limit=limit or -1)
-    return json_response({"tags": results})
+    after = None
+    if cursor:  # an empty cursor asks for the first page, as on the post list
+        try:
+            count, key = decode_cursor(cursor, 2)
+            if not isinstance(count, int) or not isinstance(key, str):
+                raise ValueError("Invalid cursor.")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        after = (count, key)
+    rows = store.get_tag_counts(query=q, limit=limit + 1, after=after)
+    page = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit:
+        last = page[-1]
+        next_cursor = encode_cursor([last["count"], tag_key(last["tag"])])
+    return json_response({"tags": page, "next_cursor": next_cursor})
 
 
 @router.delete(
     "/tags/{tag:path}",
-    response_model=Success,
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
     operation_id="deleteTag",
     summary="Delete a tag from every post",
     tags=TAGS,
@@ -95,13 +120,14 @@ def api_delete_global_tag(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
+    """Remove the tag, in any case, from every post that carries it."""
     store.delete_global_tag(tag)
-    return json_response({"success": True})
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
     "/tags/merge",
-    response_model=Success,
+    response_model=TagCount,
     operation_id="mergeTags",
     summary="Merge tags into one",
     tags=TAGS,
@@ -111,5 +137,7 @@ def api_merge_tags(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
+    """Replace the merged tags with the primary one on every post. The response is the
+    primary tag with its new count."""
     store.merge_global_tags(req.primary_tag, req.merge_tags)
-    return json_response({"success": True})
+    return json_response(store.tag_count(req.primary_tag))

@@ -23,14 +23,21 @@ function tagMethods() {
             });
         },
 
+        // Tag management lists every tag: it walks the pages, a thousand at a time.
         async fetchGlobalTags() {
             this.globalTagsLoading = true;
             try {
-                const res = await fetch('/api/v1/tags?limit=0');
-                if (res.ok) {
+                const tags = [];
+                let cursor = null;
+                do {
+                    const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : '';
+                    const res = await fetch(`/api/v1/tags?limit=1000${query}`);
+                    if (!res.ok) return;
                     const data = await res.json();
-                    this.globalTags = data.tags;
-                }
+                    tags.push(...data.tags);
+                    cursor = data.next_cursor;
+                } while (cursor);
+                this.globalTags = tags;
             } catch(e) { console.error(e); }
             finally { this.globalTagsLoading = false; }
         },

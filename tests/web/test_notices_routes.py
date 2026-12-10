@@ -15,13 +15,18 @@ def test_notice_routes_list_and_persist_dismissal(tmp_path, make_web_client) -> 
     assert [item["id"] for item in listing.json()["notices"]] == ["two", "one"]
     assert listing.json()["version"] == 2
 
+    # A write answers with the inbox after it, carrying the version of its own change.
     dismissed = client.post("/api/notices/one/dismiss")
     assert dismissed.status_code == 200
-    assert dismissed.json() == {"dismissed": True}
+    assert dismissed.json()["version"] == 3
+    assert [(item["id"], item["dismissed"]) for item in dismissed.json()["notices"]] == [
+        ("two", False),
+        ("one", True),
+    ]
+    assert client.get("/api/notices").json() == dismissed.json()
     # Every change moves the version the event stream sends; a no-op doesn't.
-    assert client.get("/api/notices").json()["version"] == 3
-    client.post("/api/notices/one/dismiss")
-    assert client.get("/api/notices").json()["version"] == 3
+    assert client.post("/api/notices/one/dismiss").json()["version"] == 3
+    assert client.post("/api/notices/unknown/dismiss").json()["version"] == 3
 
     restarted = NoticeStore(tmp_path / "notices.json")
     states = {item["id"]: item["dismissed"] for item in restarted.list()}
@@ -37,11 +42,18 @@ def test_notice_routes_dismiss_all_and_clear_history(tmp_path, make_web_client) 
     server_state["notices"] = store
     client = make_web_client(notices.router)
 
-    assert client.post("/api/notices/dismiss-all").json() == {"dismissed": 2}
-    assert client.post("/api/notices/dismiss-all").json() == {"dismissed": 0}
+    def states(response):
+        return [(item["id"], item["dismissed"]) for item in response.json()["notices"]]
+
+    dismissed = client.post("/api/notices/dismiss-all")
+    assert states(dismissed) == [("three", True), ("two", True), ("one", True)]
+    assert dismissed.json()["version"] == 5
+    assert client.post("/api/notices/dismiss-all").json()["version"] == 5
     store.add("four", "Fourth", "Still unread")
 
-    assert client.delete("/api/notices/dismissed").json() == {"cleared": 3}
+    cleared = client.delete("/api/notices/dismissed")
+    assert states(cleared) == [("four", False)]
+    assert cleared.json()["version"] == 7
     restarted = NoticeStore(tmp_path / "notices.json")
     assert [(item["id"], item["dismissed"]) for item in restarted.list()] == [("four", False)]
 

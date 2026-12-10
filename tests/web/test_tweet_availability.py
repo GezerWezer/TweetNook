@@ -505,12 +505,17 @@ def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> No
     try:
         with TestClient(app) as client:
             first = client.get("/api/v1/tweets/100/quotes?limit=2").json()
-            second = client.get("/api/v1/tweets/100/quotes?page=2&limit=2").json()
+            second = client.get(
+                "/api/v1/tweets/100/quotes", params={"limit": 2, "cursor": first["next_cursor"]}
+            ).json()
             thread = client.get("/api/v1/tweets/100/thread").json()
     finally:
         store.close()
 
-    assert first["total"] == second["total"] == thread["saved_quote_count"] == 3
+    assert first["total"] == thread["saved_quote_count"] == 3
+    # The count comes with the first page only, as on the post list.
+    assert second["total"] is None
+    assert second["next_cursor"] is None
     # Newest first: the relation-only source, the stranger's quote, then the liked one.
     relation_only, stranger = first["tweets"]
     (member,) = second["tweets"]

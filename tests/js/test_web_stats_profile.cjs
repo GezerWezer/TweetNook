@@ -58,9 +58,12 @@ test('profile cards show the newest captured profile and cycle through older one
     ];
     context.fetch = url => {
         requests.push(url);
+        const body = url.startsWith('/api/v1/authors?')
+            ? { authors: [{ id: '42', username: 'alice', display_name: 'Alice Renamed' }] }
+            : { id: '42', username: 'alice', display_name: 'Alice Renamed', snapshots };
         return new Promise(resolve => pending.push(() => resolve({
             ok: true,
-            async json() { return { author_id: '42', snapshots }; },
+            async json() { return body; },
         })));
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -75,7 +78,7 @@ test('profile cards show the newest captured profile and cycle through older one
     app.openProfileCard({ currentTarget: anchor }, tweet, false, true);
     assert.equal(app.profileCard.description, 'Tweet bio');
     await settle();
-    assert.equal(requests[0], '/api/v1/authors/profile?author_id=42');
+    assert.equal(requests[0], '/api/v1/authors/42');
     assert.equal(app.profileCard.name, 'Alice Renamed');
     assert.equal(app.profileCard.description, 'New bio');
     assert.equal(app.profileCard.followersCount, 20);
@@ -89,12 +92,21 @@ test('profile cards show the newest captured profile and cycle through older one
     app.showProfileSnapshot(2);
     assert.equal(app.profileCard.snapshotIndex, 1);
 
-    // Mentions resolve their handle and pick up the author's avatar ID.
+    // Mentions resolve their handle to an ID first, which also gives the card its avatar.
     app.openUsernameProfileCard({ currentTarget: anchor }, 'alice');
     await settle();
-    assert.equal(requests[1], '/api/v1/authors/profile?username=alice');
+    await settle();
+    assert.deepEqual(requests.slice(1, 3), ['/api/v1/authors?username=alice&limit=1', '/api/v1/authors/42']);
     assert.equal(app.profileCard.id, '42');
     assert.equal(app.profileCard.description, 'New bio');
+
+    // A post on the page by the mentioned account gives the ID without a lookup.
+    app.tweets = [{ tweet_id: '7', author: { id: '42', username: 'Alice' } }];
+    app.openUsernameProfileCard({ currentTarget: anchor }, 'alice');
+    await settle();
+    assert.deepEqual(requests.slice(3), ['/api/v1/authors/42']);
+    assert.equal(app.profileCard.description, 'New bio');
+    app.tweets = [];
 
     // A response for a card that was replaced or closed is ignored.
     app.openProfileCard({ currentTarget: anchor }, tweet, false, true);

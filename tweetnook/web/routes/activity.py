@@ -43,7 +43,7 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_credentials)],
     job: Annotated[str | None, Query(description="Only this job's runs, by its `key`.")] = None,
-    limit: Annotated[int, Query(description="1 to 200; 50 by default.")] = 50,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
 ) -> Response:
     """Retained runs, newest first."""
@@ -60,7 +60,6 @@ def activity_runs(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     paths = server_state.get("paths")
     records = list_runs(paths.data_dir, limit=None) if paths is not None else []
-    limit = min(max(limit, 1), 200)
     page: list[dict[str, Any]] = []
     more = False
     for record in records:

@@ -231,12 +231,14 @@ async function main() {
     assert.equal(realThread.body.main.media.length, 3);
     assert.equal(realThread.body.replies.length, 23);
     assert.equal(realThread.body.main.author.description, 'whimsy maxxing');
-    const realProfile = await request(publicStore, 'https://example.test/api/v1/authors/profile?username=aleksliving');
+    const [realAuthor] = (await request(publicStore, 'https://example.test/api/v1/authors?username=aleksliving')).body.authors;
+    const realProfile = await request(publicStore, `https://example.test/api/v1/authors/${realAuthor.id}`);
+    assert.equal(realProfile.body.username, 'aleksliving');
     assert.equal(realProfile.body.snapshots[0].description, 'whimsy maxxing');
     assert.notEqual(realProfile.body.snapshots[0].fetched_at, publicFixture.generated_at);
     const historyAuthor = publicFixture.authors.find(author => author.profile_snapshots?.length > 1);
     assert.ok(historyAuthor, 'real captured profile history is published');
-    const history = await request(publicStore, `https://example.test/api/v1/authors/profile?author_id=${historyAuthor.id}`);
+    const history = await request(publicStore, `https://example.test/api/v1/authors/${historyAuthor.id}`);
     assert.deepEqual(history.body.snapshots, historyAuthor.profile_snapshots);
     const guide = await request(publicStore, `https://example.test/api/v1/tweets/${ids.welcomeGuide}/thread`);
     assert.equal(guide.body.main.text, publicFixture.tweets[0].text);
@@ -445,6 +447,19 @@ async function main() {
         quotes.body.tweets.map(tweet => tweet.tweet_id),
         [ids.textQuote, ids.imageQuotesText, ids.videoQuotesText],
     );
+    assert.equal(quotes.body.total, 3);
+    assert.equal(quotes.body.next_cursor, null);
+    // Smaller pages continue by cursor, with the count on the first page only.
+    const firstQuote = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/quotes?limit=2`);
+    const restQuotes = await request(
+        store,
+        `https://example.test/api/v1/tweets/${ids.quotedStandalone}/quotes?limit=2&cursor=${firstQuote.body.next_cursor}`,
+    );
+    assert.deepEqual(
+        [...firstQuote.body.tweets, ...restQuotes.body.tweets].map(tweet => tweet.tweet_id),
+        [ids.textQuote, ids.imageQuotesText, ids.videoQuotesText],
+    );
+    assert.deepEqual([restQuotes.body.total, restQuotes.body.next_cursor], [null, null]);
     const videoQuotes = await request(store, `https://example.test/api/v1/tweets/${ids.video}/quotes`);
     assert.deepEqual(
         videoQuotes.body.tweets.map(tweet => tweet.tweet_id),
@@ -458,14 +473,18 @@ async function main() {
     );
     const owner = await request(store, 'https://example.test/api/v1/authors?q=you');
     assert.deepEqual(owner.body.authors.map(author => author.username), ['demo_you']);
-    const profile = await request(store, 'https://example.test/api/v1/authors/profile?username=@Demo_User1');
-    assert.equal(profile.body.author_id, '910000000000000002');
+    const byHandle = await request(store, 'https://example.test/api/v1/authors?username=@Demo_User1');
+    assert.deepEqual(byHandle.body.authors.map(author => author.id), ['910000000000000002']);
+    const limited = await request(store, 'https://example.test/api/v1/authors?q=user&limit=2');
+    assert.deepEqual(limited.body.authors.map(author => author.username), ['demo_user1', 'demo_user2']);
+    const profile = await request(store, 'https://example.test/api/v1/authors/910000000000000002');
+    assert.equal(profile.body.id, '910000000000000002');
     assert.deepEqual(
         profile.body.snapshots.map(snapshot => [snapshot.username, snapshot.followers_count]),
         [['demo_user1', 842]],
     );
-    const missingProfile = await request(store, 'https://example.test/api/v1/authors/profile?author_id=0');
-    assert.deepEqual(missingProfile.body, {author_id: null, snapshots: []});
+    const missingProfile = await request(store, 'https://example.test/api/v1/authors/0');
+    assert.equal(missingProfile.response.status, 404);
     const initialTags = await request(store, 'https://example.test/api/v1/tags?q=guide');
     assert.deepEqual(initialTags.body.tags, [{tag: 'guide tweet', count: 3}]);
 
@@ -487,18 +506,24 @@ async function main() {
         body: JSON.stringify({tags: ['example', 'fresh'], description: 'Changed for this session.'}),
     });
     assert.deepEqual(savedTags.body, {
-        success: true,
         media_tags: {tags: ['example', 'fresh'], description: 'Changed for this session.'},
     });
-    const changedTags = await request(store, 'https://example.test/api/v1/tags?limit=0');
+    const changedTags = await request(store, 'https://example.test/api/v1/tags?limit=1000');
     assert.equal(changedTags.body.tags.find(tag => tag.tag === 'example').count, 1);
-    await request(store, 'https://example.test/api/v1/tags/merge', {
+    assert.equal(changedTags.body.next_cursor, null);
+    // Tags page by cursor, like every list.
+    const firstTag = await request(store, 'https://example.test/api/v1/tags?limit=1');
+    const secondTag = await request(store, `https://example.test/api/v1/tags?limit=1&cursor=${firstTag.body.next_cursor}`);
+    assert.deepEqual([...firstTag.body.tags, ...secondTag.body.tags], changedTags.body.tags.slice(0, 2));
+    const merged = await request(store, 'https://example.test/api/v1/tags/merge', {
         method: 'POST',
         body: JSON.stringify({primary_tag: 'example', merge_tags: ['fresh']}),
     });
-    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=0')).body.tags.some(tag => tag.tag === 'fresh'), false);
-    await request(store, 'https://example.test/api/v1/tags/example', {method: 'DELETE'});
-    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=0')).body.tags.some(tag => tag.tag === 'example'), false);
+    assert.deepEqual(merged.body, {tag: 'example', count: 1});
+    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=1000')).body.tags.some(tag => tag.tag === 'fresh'), false);
+    const deleted = await store.handle('https://example.test/api/v1/tags/example', {method: 'DELETE'});
+    assert.equal(deleted.status, 204);
+    assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=1000')).body.tags.some(tag => tag.tag === 'example'), false);
 
     const hideUrl = `https://example.test/api/v1/tweets/${ids.ownerRoot}/hidden`;
     assert.deepEqual((await request(store, hideUrl, {method: 'PUT'})).body, {hidden: true});
@@ -530,7 +555,7 @@ async function main() {
     assert.equal(initialStats.body.tags.tagged_tweets, likedFixture.length);
     assert.equal(initialStats.body.tags.coverage_pct, 100);
     assert.equal(initialStats.body.tags.scope, 'Liked demo posts');
-    assert.equal((await request(freshStore, `https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {method: 'DELETE'})).response.status, 200);
+    assert.equal((await freshStore.handle(`https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {method: 'DELETE'})).status, 204);
     assert.equal(freshStore.hydrate(ids.ownerRoot).media_tags, null);
 
     const stats = await request(freshStore, 'https://example.test/api/stats');
@@ -741,11 +766,12 @@ async function main() {
     // Notices: a sample that can be dismissed.
     const notices = await request(activityStore, 'https://example.test/api/notices');
     assert.equal(notices.body.notices.filter(notice => !notice.dismissed).length, 1);
-    await request(activityStore, `https://example.test/api/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
-    assert.equal((await request(activityStore, 'https://example.test/api/notices')).body.notices[0].dismissed, true);
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, {dismissed: 0});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {cleared: 1});
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body.notices, []);
+    // Each write answers with the inbox after it, as the server does.
+    const dismissed = await request(activityStore, `https://example.test/api/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
+    assert.equal(dismissed.body.notices[0].dismissed, true);
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body, dismissed.body);
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, dismissed.body);
+    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {notices: [], version: 0});
 
     // Configuration: served only when the schema is provided; saves stay in this session.
     assert.equal((await api.createStore(fixture).handle('https://example.test/api/config')).status, 404);

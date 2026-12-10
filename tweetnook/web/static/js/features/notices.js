@@ -13,12 +13,20 @@ function noticeMethods() {
 
         async fetchNotices() {
             try {
-                const response = await fetch('/api/notices');
-                if (!response.ok) return;
-                const data = await response.json();
-                this.notices = data.notices || [];
-                this.noticesVersion = data.version ?? null;
+                await this.applyNoticesResponse(await fetch('/api/notices'));
             } catch (_) { /* The next notices event retries. */ }
+        },
+
+        // Writes answer with the inbox too, carrying the version of their own change, so the
+        // notices event that follows doesn't fetch it again. A write's answer older than the
+        // list already shown (a notice raised meanwhile) is dropped; a fetch always applies,
+        // since a restarted server counts versions from zero again.
+        async applyNoticesResponse(response, write = false) {
+            if (!response.ok) return;
+            const data = await response.json();
+            if (write && this.noticesVersion !== null && data.version < this.noticesVersion) return;
+            this.notices = data.notices || [];
+            this.noticesVersion = data.version ?? null;
         },
 
         // The event stream's `notices` event says when the list changed.
@@ -27,18 +35,15 @@ function noticeMethods() {
         },
 
         async dismissNotice(id) {
-            const response = await fetch(`/api/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
-            if (response.ok) this.notices = this.notices.map(n => n.id === id ? {...n, dismissed: true} : n);
+            await this.applyNoticesResponse(await fetch(`/api/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }), true);
         },
 
         async dismissAllNotices() {
-            const response = await fetch('/api/notices/dismiss-all', { method: 'POST' });
-            if (response.ok) this.notices = this.notices.map(n => ({...n, dismissed: true}));
+            await this.applyNoticesResponse(await fetch('/api/notices/dismiss-all', { method: 'POST' }), true);
         },
 
         async clearDismissedNotices() {
-            const response = await fetch('/api/notices/dismissed', { method: 'DELETE' });
-            if (response.ok) this.notices = this.notices.filter(n => !n.dismissed);
+            await this.applyNoticesResponse(await fetch('/api/notices/dismissed', { method: 'DELETE' }), true);
         },
 
         // Notices raised by a run open that run's log in Settings → Logs.

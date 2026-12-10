@@ -265,7 +265,7 @@
                     </div>
                 </div>
             </template>
-            <div x-intersect.margin.600px="if(!panelQuotesLoadingMore && panelQuotesPage < panelQuotesTotalPages) { panelQuotesPage++; fetchPanelQuotes(true); }" class="h-10"></div>
+            <div x-intersect.margin.600px="if(!panelQuotesLoadingMore && panelQuotesNextCursor) fetchPanelQuotes(true)" class="h-10"></div>
             <template x-if="panelQuotesLoadingMore">
                 <div class="p-4 text-center text-[var(--text-secondary)]">Loading more...</div>
             </template>

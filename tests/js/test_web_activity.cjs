@@ -480,19 +480,30 @@ test('activity run summary turns structured outcomes into analytics-style cards'
 test('notification badge counts every unread item and actions use Settings destinations', async () => {
     const context = browserContext();
     const requests = [];
-    context.fetch = async (url, options) => { requests.push([url, options.method]); return {ok: true}; };
-    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.notices = [
+    const inbox = [
         {id: 'a', severity: 'error', dismissed: false, action: 'setup'},
         {id: 'b', severity: 'warning', dismissed: false},
         {id: 'c', severity: 'info', dismissed: false},
         {id: 'd', severity: 'error', dismissed: true},
     ];
+    // The server answers a dismissal with the inbox after it.
+    context.fetch = async (url, options) => {
+        requests.push([url, options.method]);
+        const notices = inbox.map(n => n.id === 'a' ? {...n, dismissed: true} : n);
+        return {ok: true, json: async () => ({notices, version: 5})};
+    };
+    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    app.notices = inbox;
+    app.noticesVersion = 4;
     assert.equal(app.noticeCount, 3);
     await app.dismissNotice('a');
     assert.equal(app.noticeCount, 2);
     assert.deepEqual(requests, [['/api/notices/a/dismiss', 'POST']]);
+    // It carries the version of its own change, so the event that follows fetches nothing.
+    assert.equal(app.noticesVersion, 5);
+    app.applyNoticesVersion(5);
+    assert.equal(requests.length, 1);
     app.openNotice(app.notices[0]);
     assert.equal(app.showSetupModal, true);
     assert.equal(app.showSettingsModal, false);
@@ -506,15 +517,24 @@ test('notification badge counts every unread item and actions use Settings desti
 test('notices link to their run log and support bulk dismiss and clearing history', async () => {
     const context = browserContext();
     const requests = [];
-    context.fetch = async (url, options) => { requests.push([url, options?.method]); return {ok: true, json: async () => ({runs: []})}; };
-    const { tweetApp, nookNoticeWhen } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp, nookNoticeWhen})');
-    const app = immediateComponent(tweetApp());
-    app.openSettings();
-    app.notices = [
+    let inbox = [
         {id: 'a', dismissed: false, action: 'activity', run_id: 'run-a'},
         {id: 'b', dismissed: false, action: 'setup', run_id: 'run-b'},
         {id: 'c', dismissed: true, action: 'activity'},
     ];
+    let version = 3;
+    context.fetch = async (url, options) => {
+        requests.push([url, options?.method]);
+        if (url === '/api/notices/dismiss-all') inbox = inbox.map(n => ({...n, dismissed: true}));
+        if (url === '/api/notices/dismissed') inbox = inbox.filter(n => !n.dismissed);
+        if (url.startsWith('/api/notices/')) version++;
+        return {ok: true, json: async () => ({runs: [], notices: inbox, version})};
+    };
+    const { tweetApp, nookNoticeWhen } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp, nookNoticeWhen})');
+    const app = immediateComponent(tweetApp());
+    app.openSettings();
+    app.notices = inbox;
+    app.noticesVersion = version;
 
     app.openNotice(app.notices[0]);
     assert.equal(app.settingsTab, 'logs');
@@ -531,6 +551,15 @@ test('notices link to their run log and support bulk dismiss and clearing histor
         ['/api/notices/dismiss-all', 'POST'],
         ['/api/notices/dismissed', 'DELETE'],
     ]);
+    assert.equal(app.noticesVersion, 5);
+
+    // A write's answer older than the list on screen (a notice raised meanwhile, already
+    // fetched through its event) doesn't replace it.
+    app.notices = [{id: 'new', dismissed: false}];
+    app.noticesVersion = 9;
+    await app.dismissNotice('gone');
+    assert.deepEqual(Array.from(app.notices, n => n.id), ['new']);
+    assert.equal(app.noticesVersion, 9);
 
     assert.equal(nookNoticeWhen({}), '');
     assert.match(nookNoticeWhen({created_at: new Date().toISOString()}), /^Today, /);

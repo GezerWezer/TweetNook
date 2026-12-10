@@ -34,41 +34,49 @@ class TagStore:
     def merge_global_tags(self, primary_tag, merge_tags):
         self._call("merge_global_tags", primary_tag, merge_tags)
 
+    def tag_count(self, tag):
+        self._call("tag_count", tag)
+        return {"tag": "bird", "count": 4}
+
     def get_tag_counts(self, **kwargs):
         self._call("get_tag_counts", kwargs)
         return self.counts
 
 
 @pytest.mark.parametrize(
-    ("method", "path", "json_body", "expected_call"),
+    ("method", "path", "json_body", "expected_calls", "expected"),
     [
-        ("delete", "/api/v1/tweets/t1/tags", None, ("delete_media_tag", "t1")),
+        ("delete", "/api/v1/tweets/t1/tags", None, [("delete_media_tag", "t1")], None),
         (
             "put",
             "/api/v1/tweets/t1/tags",
             {"tags": ["Bird", "Night sky"], "description": "Evening birds"},
-            ("update_media_tags", "t1", ["Bird", "Night sky"], "Evening birds"),
+            [("update_media_tags", "t1", ["Bird", "Night sky"], "Evening birds")],
+            {"media_tags": {"tags": ["Bird", "Night sky"], "description": "Evening birds"}},
         ),
         (
             "delete",
             "/api/v1/tags/Night%20Sky",
             None,
-            ("delete_global_tag", "Night Sky"),
+            [("delete_global_tag", "Night Sky")],
+            None,
         ),
         (
             "post",
             "/api/v1/tags/merge",
             {"primary_tag": "Bird", "merge_tags": ["birds", "BIRDS"]},
-            ("merge_global_tags", "Bird", ["birds", "BIRDS"]),
+            [("merge_global_tags", "Bird", ["birds", "BIRDS"]), ("tag_count", "Bird")],
+            {"tag": "bird", "count": 4},
         ),
     ],
 )
-def test_tag_mutations_call_store_and_return_success(
+def test_tag_mutations_call_store_and_return_the_new_state(
     make_web_client,
     method: str,
     path: str,
     json_body: dict | None,
-    expected_call: tuple,
+    expected_calls: list[tuple],
+    expected: dict | None,
 ) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
@@ -76,44 +84,139 @@ def test_tag_mutations_call_store_and_return_success(
     request: Callable = getattr(client, method)
     response = request(path, json=json_body) if json_body is not None else request(path)
 
-    assert response.status_code == 200
-    expected: dict[str, object] = {"success": True}
-    if method == "put":
-        expected["media_tags"] = {"tags": ["Bird", "Night sky"], "description": "Evening birds"}
-    assert response.json() == expected
-    assert store.calls == [expected_call]
+    # Deletes leave nothing to describe; the others answer with what was saved.
+    if expected is None:
+        assert response.status_code == 204
+        assert response.content == b""
+    else:
+        assert response.status_code == 200
+        assert response.json() == expected
+    assert store.calls == expected_calls
 
 
-def test_autocomplete_forwards_query_and_returns_counts(make_web_client) -> None:
+def test_merge_rejects_a_blank_primary_tag(make_web_client) -> None:
+    store = TagStore()
+    client = make_web_client(tag_routes.router, store=store)
+
+    response = client.post("/api/v1/tags/merge", json={"primary_tag": "  ", "merge_tags": ["a"]})
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_request"
+    assert response.json()["detail"]["errors"][0]["loc"] == ["body", "primary_tag"]
+    assert store.calls == []
+
+
+def test_tag_list_forwards_query_and_returns_counts(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
     response = client.get("/api/v1/tags", params={"q": "bi"})
 
     assert response.status_code == 200
-    assert response.json() == {"tags": [{"tag": "bird", "count": 3}]}
-    assert store.calls == [("get_tag_counts", {"query": "bi", "limit": 50})]
+    assert response.json() == {"tags": [{"tag": "bird", "count": 3}], "next_cursor": None}
+    # One more than a page, to tell whether another follows.
+    assert store.calls == [("get_tag_counts", {"query": "bi", "limit": 51, "after": None})]
 
 
-def test_autocomplete_defaults_to_empty_query(make_web_client) -> None:
+def test_tag_list_defaults_to_empty_query(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
     response = client.get("/api/v1/tags")
 
     assert response.status_code == 200
-    assert store.calls == [("get_tag_counts", {"query": "", "limit": 50})]
+    assert store.calls == [("get_tag_counts", {"query": "", "limit": 51, "after": None})]
 
 
-def test_tag_stats_requests_all_counts(make_web_client) -> None:
+@pytest.mark.parametrize("url", ["/api/v1/tags?limit=0", "/api/v1/tags?limit=1001"])
+def test_tag_list_limit_is_bounded(make_web_client, url) -> None:
+    store = TagStore()
+    response = make_web_client(tag_routes.router, store=store).get(url)
+
+    assert response.status_code == 422
+    assert store.calls == []
+
+
+# Not base64; a one-value list; a (tag, count) pair in the wrong order.
+@pytest.mark.parametrize("cursor", ["not-base64!", "WzFd", "WyJ4IiwgMV0"])
+def test_tag_list_rejects_cursors_it_did_not_issue(make_web_client, cursor) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store)
 
-    response = client.get("/api/v1/tags?limit=0")
+    response = client.get("/api/v1/tags", params={"cursor": cursor})
 
-    assert response.status_code == 200
-    assert response.json() == {"tags": [{"tag": "bird", "count": 3}]}
-    assert store.calls == [("get_tag_counts", {"query": "", "limit": -1})]
+    assert response.status_code == 400
+    assert response.json()["detail"]["code"] == "bad_request"
+    assert store.calls == []
+
+
+def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web_client):
+    from tweetnook.storage import ArchiveStore
+
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    try:
+        # Counts: sky 3, then four tags with 2 (ties in descending key order), then zed 1.
+        tagged = {
+            "1": ["Sky", "Bird", "apple", "Cat"],
+            "2": ["sky", "bird", "Apple", "dog"],
+            "3": ["SKY", "Cat", "Dog", "Zed"],
+        }
+        for tweet_id, tags in tagged.items():
+            store.update_media_tags(tweet_id, tags)
+        client = make_web_client(tag_routes.router, store=store)
+
+        pages, cursor = [], None
+        while True:
+            params = {"limit": 2, **({"cursor": cursor} if cursor else {})}
+            body = client.get("/api/v1/tags", params=params).json()
+            pages.append([(item["tag"].casefold(), item["count"]) for item in body["tags"]])
+            cursor = body["next_cursor"]
+            if cursor is None:
+                break
+
+        assert pages == [
+            [("sky", 3), ("dog", 2)],
+            [("cat", 2), ("bird", 2)],
+            [("apple", 2), ("zed", 1)],
+        ]
+        # A walk with a query keeps to its matches.
+        first = client.get("/api/v1/tags", params={"q": "a", "limit": 1}).json()
+        rest = client.get(
+            "/api/v1/tags", params={"q": "a", "limit": 5, "cursor": first["next_cursor"]}
+        ).json()
+        assert [item["tag"].casefold() for item in first["tags"] + rest["tags"]] == [
+            "cat",
+            "apple",
+        ]
+        assert rest["next_cursor"] is None
+    finally:
+        store.close()
+
+
+def test_merge_answers_with_the_primary_tags_new_count(tmp_path, make_web_client):
+    from tweetnook.storage import ArchiveStore
+
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    try:
+        store.update_media_tags("1", ["bird"])
+        store.update_media_tags("2", ["Birds"])
+        store.update_media_tags("3", ["BIRD", "birdie"])
+        client = make_web_client(tag_routes.router, store=store)
+
+        response = client.post(
+            "/api/v1/tags/merge", json={"primary_tag": "Bird", "merge_tags": ["birds", "birdie"]}
+        )
+
+        # Each post keeps its own spelling of the primary tag; the list shows one of them.
+        assert response.status_code == 200
+        assert response.json() == {"tag": "BIRD", "count": 3}
+        assert store.get_tag_counts(limit=-1) == [{"tag": "BIRD", "count": 3}]
+        unused = client.post(
+            "/api/v1/tags/merge", json={"primary_tag": " Unused ", "merge_tags": []}
+        )
+        assert unused.json() == {"tag": "Unused", "count": 0}
+    finally:
+        store.close()
 
 
 @pytest.mark.parametrize(
@@ -128,7 +231,6 @@ def test_tag_stats_requests_all_counts(make_web_client) -> None:
             {"primary_tag": "bird", "merge_tags": ["birds"]},
         ),
         ("get", "/api/v1/tags", None),
-        ("get", "/api/v1/tags?limit=0", None),
     ],
 )
 def test_tag_store_failures_return_500_without_internals(
@@ -172,7 +274,7 @@ def test_tag_routes_require_authentication(make_web_client) -> None:
     store = TagStore()
     client = make_web_client(tag_routes.router, store=store, password="secret")
 
-    response = client.get("/api/v1/tags?limit=0")
+    response = client.get("/api/v1/tags")
 
     assert response.status_code == 401
     assert store.calls == []
@@ -204,8 +306,7 @@ def test_global_delete_accepts_encoded_slashes_exactly_once(make_web_client, enc
 
     response = asyncio.run(delete())
 
-    assert response.status_code == 200
-    assert response.json() == {"success": True}
+    assert response.status_code == 204
     assert store.calls == [("delete_global_tag", label)]
 
 
@@ -220,7 +321,7 @@ def test_slash_tag_deletion_reaches_real_archive(tmp_path, make_web_client):
 
         response = client.delete("/api/v1/tags/UI%2FUX")
 
-        assert response.status_code == 200
+        assert response.status_code == 204
         assert store.get_tag_counts(limit=-1) == [{"tag": "Keep", "count": 1}]
         saved = store.conn.execute(
             "SELECT raw_json FROM archive WHERE row_key='media_tag:101'"
@@ -247,7 +348,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         )
         expected = {"tags": ["Straße", "Σ", "École"], "description": "Saved description"}
         assert response.status_code == 200
-        assert response.json() == {"success": True, "media_tags": expected}
+        assert response.json() == {"media_tags": expected}
         assert (
             json.loads(
                 store.conn.execute(
@@ -259,7 +360,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
 
         cleared = client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""})
         assert cleared.status_code == 200
-        assert cleared.json() == {"success": True, "media_tags": None}
+        assert cleared.json() == {"media_tags": None}
     finally:
         store.close()
 
@@ -277,7 +378,7 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
             if global_delete
             else client.put("/api/v1/tweets/42/tags", json={"tags": []})
         )
-        assert response.status_code == 200
+        assert response.status_code == (204 if global_delete else 200)
         assert (
             store.conn.execute(
                 "SELECT raw_json FROM archive WHERE row_key='media_tag:42'"
