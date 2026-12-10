@@ -48,7 +48,7 @@ OPENAPI_TAGS = [
         "followed as events.",
     },
     {"name": "Jobs", "description": "Sync, enrichment and the other jobs the CLI can run."},
-    {"name": "Activity", "description": "Job runs: their results and logs, and stopping one."},
+    {"name": "Runs", "description": "Job runs: their results and logs, and stopping one."},
 ]
 
 router = APIRouter(include_in_schema=False, dependencies=[Depends(verify_credentials)])

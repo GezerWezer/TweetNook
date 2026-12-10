@@ -1724,7 +1724,7 @@
     "/api/v1/runs": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "List job runs",
         "description": "Retained runs, newest first.",
@@ -1842,7 +1842,7 @@
     "/api/v1/runs/{run_id}": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "Get a job run",
         "description": "The run with its progress: final once it has finished.",
@@ -1910,7 +1910,7 @@
     "/api/v1/runs/{run_id}/stop": {
       "post": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "Stop a running job",
         "description": "Ask the run's worker to stop; it saves its progress first. The run stays `running`\nuntil its worker exits.",
@@ -1988,7 +1988,7 @@
     "/api/v1/runs/{run_id}/log": {
       "get": {
         "tags": [
-          "Activity"
+          "Runs"
         ],
         "summary": "Get a job run's log",
         "description": "The run's log. With ``offset``, only complete lines written since that byte offset;\n``X-Log-Offset`` gives the offset to pass next, so a live view can follow a long run.\nWith ``full``, the whole log with every occurrence of repeated issues and the tracebacks\nof handled errors.",
@@ -5390,7 +5390,7 @@
       "description": "Sync, enrichment and the other jobs the CLI can run."
     },
     {
-      "name": "Activity",
+      "name": "Runs",
       "description": "Job runs: their results and logs, and stopping one."
     }
   ]

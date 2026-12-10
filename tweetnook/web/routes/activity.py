@@ -28,7 +28,7 @@ from tweetnook.web.schemas.common import errors
 from tweetnook.web.server_log import read_full_server_log, read_server_log
 from tweetnook.web.status import read_active_snapshot
 
-router = APIRouter(prefix=API_V1, tags=["Activity"], responses=errors(401))
+router = APIRouter(prefix=API_V1, tags=["Runs"], responses=errors(401))
 JobKey = Literal[tuple(JOBS_BY_KEY)]  # type: ignore[valid-type]
 # The schedule and the server log belong to Settings forms, outside the public API.
 internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
