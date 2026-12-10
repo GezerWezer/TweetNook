@@ -12,7 +12,7 @@ from tweetnook.config import AppConfig
 from tweetnook.jobs.activity_history import read_run
 from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
-from tweetnook.web.deps import API_V1, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, server_state, verify_api_credentials
 from tweetnook.web.jobs import jobs_payload
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import run_summary
@@ -35,7 +35,7 @@ def _config() -> AppConfig:
 
 
 @router.get("", response_model=JobList, operation_id="listJobs", summary="List jobs")
-def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
+def list_jobs(_auth: Annotated[bool, Depends(verify_api_credentials)]) -> Response:
     """Every job the CLI can run, with its state, options, last run and next run."""
     paths = server_state.get("paths")
     if paths is None:
@@ -78,7 +78,7 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
 def run_job(
     key: str,
     request: RunRequest,
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
     """Start a job now (`run`), or queue it behind the one that's running (`queue`)."""
 
@@ -142,7 +142,7 @@ def run_job(
 )
 def unqueue_job(
     key: str,
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
     """Take a waiting job out of the queue; a deferred check skips the due run."""
 

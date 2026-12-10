@@ -23,7 +23,7 @@ from tweetnook.storage.search_query import (
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
 from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
@@ -180,7 +180,7 @@ def api_tweets(
         ),
     ] = None,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """Saved posts, newest first, or the matches of a search.
 
@@ -227,7 +227,7 @@ def api_tweets_count(
     q: SearchText = None,
     collection: Collection = "all",
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """The exact number of posts `/tweets` would list for the same query and collection."""
     try:
@@ -253,7 +253,7 @@ def api_tweets_count(
 def api_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """One post as lists show it, saved or not: a quoted post, a reply or a conversation's
     post has an ID too. An Article is an excerpt here; `/thread` carries all of it."""
@@ -285,7 +285,7 @@ def api_tweet(
 def api_tweet_thread(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """The post with the saved posts above it and its reply tree.
 
@@ -479,7 +479,7 @@ def api_tweet_quotes(
         Query(description="A previous page's `next_cursor`. Omit it for the first page."),
     ] = None,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """Saved posts that quote it, newest first. A quote whose post wasn't captured keeps its
     place as a placeholder, so the pages add up to `total`."""
@@ -529,7 +529,7 @@ def api_tweet_quotes(
 def api_tweet_raw(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """The captured X document the post model is built from: for a saved post, the copy
     lists show; for any other post, its stored object."""
@@ -561,7 +561,7 @@ def api_tweet_raw(
 def api_tweet_history(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """When it was saved, checked, looked up, copied, and when its Community Note changed."""
     require_known_tweet(store, tweet_id)
@@ -579,7 +579,7 @@ def api_tweet_history(
 def api_tweet_notes(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """Every recorded version of the post's Community Note, removed ones included."""
     require_known_tweet(store, tweet_id)
@@ -597,7 +597,7 @@ def api_tweet_notes(
 def api_hide_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Hide a post from lists and searches; `is:hidden` still finds it."""
     require_known_tweet(store, tweet_id)
@@ -616,7 +616,7 @@ def api_hide_tweet(
 def api_unhide_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Show a hidden post in lists and searches again."""
     require_known_tweet(store, tweet_id)
@@ -638,7 +638,7 @@ def search_authors_api(
     ),
     limit: int = Query(10, ge=1, le=50),
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """Authors of saved posts whose handle or name contains `q`, or whose handle is
     `username`. With neither, the list is empty."""
@@ -658,7 +658,7 @@ def author_api(
     user_id: Annotated[str, Path(description="The author's X user ID.")],
     limit: int = Query(50, ge=1, le=100, description="Most snapshots to return."),
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ):
     """An author of any archived post, with each distinct profile state captured, most
     recently fetched first. Find an ID by handle with `/authors?username=`."""

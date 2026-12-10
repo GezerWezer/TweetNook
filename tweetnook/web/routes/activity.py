@@ -19,7 +19,12 @@ from tweetnook.jobs.activity_history import (
 )
 from tweetnook.jobs.catalog import JOBS_BY_KEY
 from tweetnook.jobs.supervisor import JobConflictError
-from tweetnook.web.deps import API_V1, server_state, verify_credentials
+from tweetnook.web.deps import (
+    API_V1,
+    server_state,
+    verify_api_credentials,
+    verify_credentials,
+)
 from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import cursor_key, run_cursor, run_summary, saved_run_model
@@ -42,7 +47,7 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
     responses=errors(400, 404, codes={400: "`invalid_cursor`"}),
 )
 def activity_runs(
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
     # A string, as in /jobs/{key}/run, so a job added later isn't a change to this parameter.
     job: Annotated[
         str | None, Query(description="Only this job's runs, by its `key` in `/jobs`.")
@@ -91,7 +96,7 @@ def activity_runs(
 )
 def activity_run(
     run_id: str,
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
     """The run with its progress: final once it has finished."""
     paths = server_state.get("paths")
@@ -133,7 +138,7 @@ def _stopping(run_id: str) -> Response:
 )
 def stop_run(
     run_id: str,
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
     """Ask the run's worker to stop; it saves its progress first. The run stays `running`
     until its worker exits."""
@@ -201,7 +206,7 @@ def stop_run(
 )
 def activity_run_log(
     run_id: str,
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
     offset: Annotated[int | None, Query(ge=0)] = None,
     full: bool = False,
 ) -> PlainTextResponse:

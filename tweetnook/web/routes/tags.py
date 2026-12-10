@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.common import tag_key
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
 from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.schemas.archive import TagCount, TagList
@@ -50,7 +50,7 @@ class TagMergeRequest(BaseModel):
 def api_delete_tag(
     tweet_id: PostId,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Remove the post's tags and description."""
     require_known_tweet(store, tweet_id)
@@ -70,7 +70,7 @@ def api_update_tag(
     req: TagUpdateRequest,
     tweet_id: PostId,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Replace the post's tags, and its description when the request names one. The response
     is the post's `tags` as saved."""
@@ -99,7 +99,7 @@ def api_tags(
         Query(description="A previous page's `next_cursor`, passed with the same `q`."),
     ] = None,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Tags in use, most-used first, with how many posts carry each."""
     after = None
@@ -131,7 +131,7 @@ def api_tags(
 def api_delete_global_tag(
     tag: str = Path(description="The tag, encoded once; it may contain slashes."),
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Remove the tag, in any case, from every post that carries it."""
     store.delete_global_tag(tag)
@@ -148,7 +148,7 @@ def api_delete_global_tag(
 def api_merge_tags(
     req: TagMergeRequest,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
-    _auth: bool = Depends(verify_credentials),
+    _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Replace the merged tags with the primary one on every post. The response is the
     primary tag with its new count."""

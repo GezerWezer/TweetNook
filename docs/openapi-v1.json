@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. A response value given as an `enum` never gains one; a value described as\nopen (a collection `name`, an availability `state`, an error `code`) can, and its description\nsays how to treat an unknown one. Outside the promise are a post's `display` hints and three\nthings that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's\n`content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the\nbrowser's login and isn't accepted here; the session cookie the web app gets when it opens\nis. A server without a web password needs neither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. A response value given as an `enum` never gains one; a value described as\nopen (a collection `name`, an availability `state`, an error `code`) can, and its description\nsays how to treat an unknown one. Outside the promise are a post's `display` hints and three\nthings that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's\n`content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -16,7 +16,7 @@
         "operationId": "listTweets",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -213,7 +213,7 @@
         "operationId": "countTweets",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -338,7 +338,7 @@
         "operationId": "getTweet",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -438,7 +438,7 @@
         "operationId": "getThread",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -538,7 +538,7 @@
         "operationId": "listQuotes",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -668,7 +668,7 @@
         "operationId": "getRawTweet",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -768,7 +768,7 @@
         "operationId": "getTweetHistory",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -868,7 +868,7 @@
         "operationId": "getTweetNotes",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -968,7 +968,7 @@
         "operationId": "hideTweet",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1066,7 +1066,7 @@
         "operationId": "unhideTweet",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1166,7 +1166,7 @@
         "operationId": "searchAuthors",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1281,7 +1281,7 @@
         "operationId": "getAuthor",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1395,7 +1395,7 @@
         "operationId": "deleteTweetTags",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1486,7 +1486,7 @@
         "operationId": "setTweetTags",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1596,7 +1596,7 @@
         "operationId": "listTags",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1729,7 +1729,7 @@
         "operationId": "deleteTag",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -1884,7 +1884,7 @@
         },
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ]
       }
@@ -1899,7 +1899,7 @@
         "operationId": "getAuthorAvatar",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2040,7 +2040,7 @@
         },
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ]
       }
@@ -2086,7 +2086,7 @@
         },
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ]
       }
@@ -2101,7 +2101,7 @@
         "operationId": "listRuns",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2238,7 +2238,7 @@
         "operationId": "getRun",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2326,7 +2326,7 @@
         "operationId": "stopRun",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2414,7 +2414,7 @@
         "operationId": "getRunLog",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2589,7 +2589,7 @@
         },
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ]
       }
@@ -2604,7 +2604,7 @@
         "operationId": "runJob",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2712,7 +2712,7 @@
         "operationId": "unqueueJob",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -2835,7 +2835,7 @@
         },
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ]
       }
@@ -2850,7 +2850,7 @@
         "operationId": "getMedia",
         "security": [
           {
-            "HTTPBasic": []
+            "AppPassword": []
           }
         ],
         "parameters": [
@@ -6068,9 +6068,11 @@
       }
     },
     "securitySchemes": {
-      "HTTPBasic": {
+      "AppPassword": {
         "type": "http",
-        "scheme": "basic"
+        "description": "The app password from Settings > Access or `tweetnook web app-password`.",
+        "scheme": "bearer",
+        "bearerFormat": "tn_..."
       }
     }
   },

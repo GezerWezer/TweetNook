@@ -15,7 +15,7 @@ from rich.console import Console
 
 from tweetnook.config import initialize_config as load_config
 from tweetnook.config import update_config_values
-from tweetnook.core.passwords import hash_password
+from tweetnook.core.passwords import generate_app_password, hash_password
 from tweetnook.core.process_identity import ProcessIdentity, process_has_exited, process_identity
 from tweetnook.jobs.supervisor import WEB_STOP_TIMEOUT, WORKER_KILL_TIMEOUT, terminate_owned_process
 from tweetnook.web.address import display_web_url
@@ -26,7 +26,9 @@ from tweetnook.web.processes import (
     recorded_web_process,
 )
 
-web_app = typer.Typer(no_args_is_help=True, help="Manage the background web UI server.")
+web_app = typer.Typer(
+    no_args_is_help=True, help="Manage the background web UI server and its app password."
+)
 
 
 def _read_pid(pid_file: Path) -> int | None:
@@ -282,3 +284,47 @@ def set_password() -> None:
         raise typer.Exit(1) from exc
     console.print("[green]Password updated in config.toml.[/green]")
     console.print("A running server uses it from the next request; no restart is needed.")
+
+
+YES_OPTION = typer.Option(
+    "--yes",
+    "-y",
+    help="Replace an existing app password without asking. Also skips the prompt for --revoke.",
+)
+
+
+@web_app.command(
+    "app-password",
+    help=(
+        "Make a new app password and print it once. Programs such as MCP clients and scripts "
+        "send it as 'Authorization: Bearer <app password>' instead of the web password. It "
+        "replaces only the selected app password and leaves the web password and browser sessions "
+        "alone. The default allows per-post edits. Use --read-only for a separate reader. "
+        "A running server uses it from the next request."
+    ),
+)
+def app_password(yes: Annotated[bool, YES_OPTION] = False) -> None:
+    console = Console()
+    config, paths = load_config()
+    if config.web.app_password_hash and not yes:
+        typer.confirm(
+            "Replace the app password? Every program using it stops working until it gets "
+            "the new one.",
+            abort=True,
+        )
+    password, saved = generate_app_password()
+    try:
+        update_config_values(paths, {"web.app_password_hash": saved})
+    except OSError as exc:
+        console.print(f"[red]Failed to save the app password: {exc}[/red]")
+        raise typer.Exit(1) from exc
+    console.print(password, markup=False, highlight=False, soft_wrap=True)
+    console.print(
+        "This is the only time it is shown. Send it as: Authorization: Bearer <app password>",
+        markup=False,
+    )
+    if not config.web.password_hash:
+        console.print(
+            "[yellow]No web password is set, so the server is open and doesn't check the "
+            "app password. Set one with `tweetnook set-password`.[/yellow]"
+        )

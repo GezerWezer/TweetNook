@@ -1,5 +1,6 @@
 """Shared dependencies and server state for the TweetNook Web server."""
 
+import functools
 import hashlib
 import hmac
 import logging
@@ -12,12 +13,22 @@ import tomllib
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBasic,
+    HTTPBasicCredentials,
+    HTTPBearer,
+)
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tweetnook.config import XDGPaths, config_lock, load_config_at
-from tweetnook.core.passwords import RecentPasswordCheck, hash_password, password_needs_rehash
+from tweetnook.core.passwords import (
+    RecentPasswordCheck,
+    hash_password,
+    password_needs_rehash,
+    verify_app_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +38,15 @@ API_V1 = "/api/v1"
 
 server_state: dict[str, Any] = {}
 security = HTTPBasic(auto_error=False)
+# Declares the app password in the OpenAPI document (through verify_api_credentials). The
+# token itself is read from the header by _bearer_token, so every caller of
+# check_credentials sees it, including the page and internal routes.
+app_password_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="AppPassword",
+    bearerFormat="tn_...",
+    description="The app password from Settings > Access or `tweetnook web app-password`.",
+)
 _password_check = RecentPasswordCheck()
 
 # A successful password login is remembered in a signed cookie. Home Screen web
@@ -42,7 +62,7 @@ MASKED_SECRET = "********"
 # Config fields no response returns in clear text, by config section.
 SECRET_FIELDS: dict[str, tuple[str, ...]] = {
     "auth": ("auth_token", "ct0"),
-    "web": ("password_hash",),
+    "web": ("password_hash", "app_password_hash"),
     "tagging": ("api_key",),
     "replay": ("password",),
 }
@@ -165,17 +185,19 @@ def watch_saved_password(paths: XDGPaths) -> None:
     server_state[_PASSWORD_FILE_STAMP] = ()
 
 
-def _saved_password_hash(paths: XDGPaths) -> str | None:
+def _saved_web_credentials(paths: XDGPaths) -> tuple[str | None, str | None]:
+    """The saved login password hash and app password hash."""
     # Read directly rather than through load_config_at, which treats a missing file as an
     # empty configuration and so as "no password".
     with paths.config_file.open("rb") as handle:
         web = tomllib.load(handle).get("web", {})
     if not isinstance(web, dict):
         raise ValueError("web is not a table")
-    value = web.get("password_hash")
-    if value is not None and not isinstance(value, str):
-        raise ValueError("web.password_hash is not a string")
-    return value
+    values = web.get("password_hash"), web.get("app_password_hash")
+    for field, value in zip(("password_hash", "app_password_hash"), values, strict=True):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"web.{field} is not a string")
+    return values
 
 
 def _changed_config_stamp() -> tuple[int, int, int] | None:
@@ -189,9 +211,9 @@ def _changed_config_stamp() -> tuple[int, int, int] | None:
 
 
 def _follow_saved_password() -> None:
-    # `tweetnook set-password` saves from its own process, and the server only learns
-    # of it here. A missing or unreadable file keeps the current password: failing to read
-    # the config must never turn authentication off.
+    # `tweetnook set-password` and `tweetnook web app-password` save from their own
+    # process, and the server only learns of it here. A missing or unreadable file keeps
+    # the current passwords: failing to read the config must never turn authentication off.
     if (stamp := _changed_config_stamp()) is None:
         return
     paths = server_state["paths"]
@@ -199,7 +221,7 @@ def _follow_saved_password() -> None:
         if stamp == server_state[_PASSWORD_FILE_STAMP]:
             return
         try:
-            server_state["password_hash"] = _saved_password_hash(paths)
+            password_hash, app_password_hash = _saved_web_credentials(paths)
         except (OSError, ValueError) as error:
             # Retried on every request: fixing a permission leaves the stamp unchanged.
             # The warning is once per version of the file.
@@ -210,19 +232,57 @@ def _follow_saved_password() -> None:
                     error.__class__.__name__,
                 )
             return
+        server_state["password_hash"] = password_hash
+        server_state["app_password_hash"] = app_password_hash
         server_state[_PASSWORD_FILE_STAMP] = stamp
 
 
-def check_credentials(request: Request, credentials: HTTPBasicCredentials | None) -> bool:
+def _bearer_token(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else None
+
+
+def _check_app_password(request: Request, token: str) -> bool:
+    # A bearer token is only ever the app password, so a wrong one fails even beside a valid
+    # session cookie. It never issues a cookie: programs send it on every request.
+    if not verify_app_password(token, server_state.get("app_password_hash")):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect app password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    request.state.app_password = True
+    return True
+
+
+def used_app_password(request: Request) -> bool:
+    """Whether the request was authenticated by the app password rather than the login."""
+    return getattr(request.state, "app_password", False)
+
+
+_API_LOGIN_REQUIRED = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Send the app password as a bearer token.",
+    # Not Basic: a browser would answer with a password prompt for each failed request.
+    headers={"WWW-Authenticate": "Bearer"},
+)
+
+
+def check_credentials(
+    request: Request, credentials: HTTPBasicCredentials | None, *, allow_basic: bool = True
+) -> bool:
     """The whole login check, which may wait on ``config_lock`` and the password hash.
 
-    Routes depend on verify_credentials, which calls this in the threadpool when a request
-    needs it; synchronous callers call it directly.
+    Routes depend on verify_credentials or verify_api_credentials, which call this in the
+    threadpool when a request needs it; synchronous callers call it directly. Without
+    ``allow_basic`` the web password is not accepted, only a session or the app password.
     """
     _follow_saved_password()
     expected_hash = server_state.get("password_hash")
     if not expected_hash:
         return True
+    if (token := _bearer_token(request)) is not None:
+        return _check_app_password(request, token)
 
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     if age is not None:
@@ -230,6 +290,8 @@ def check_credentials(request: Request, credentials: HTTPBasicCredentials | None
             setattr(request.state, _ISSUE_SESSION, expected_hash)
         return True
 
+    if not allow_basic:
+        raise _API_LOGIN_REQUIRED
     if credentials is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -257,25 +319,50 @@ def check_credentials(request: Request, credentials: HTTPBasicCredentials | None
     return True
 
 
+def _decided_on_the_loop(request: Request) -> bool:
+    """True for a request that needs neither the threadpool nor the lock to accept.
+
+    The common request, with a session cookie that needs no renewal or the app password,
+    and an unchanged config.toml, is decided on the event loop: a synchronous dependency
+    would cost each request a threadpool hop. Anything else may wait on ``config_lock`` or
+    on the password hash, which is slow by design, so it runs in the threadpool.
+    """
+    if _changed_config_stamp() is not None:
+        return False
+    expected_hash = server_state.get("password_hash")
+    if not expected_hash:
+        return True
+    if (token := _bearer_token(request)) is not None:
+        return _check_app_password(request, token)
+    age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
+    return age is not None and age < SESSION_RENEW_AGE
+
+
 async def verify_credentials(
     request: Request,
     credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
 ) -> bool:
-    """Every route's login check.
-
-    The common request, with a session cookie that needs no renewal and an unchanged
-    config.toml, is decided on the event loop: a synchronous dependency would cost each
-    request a threadpool hop. Anything else may wait on ``config_lock`` or on the password
-    hash, which is slow by design, so it runs in the threadpool.
-    """
-    if _changed_config_stamp() is None:
-        expected_hash = server_state.get("password_hash")
-        if not expected_hash:
-            return True
-        age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
-        if age is not None and age < SESSION_RENEW_AGE:
-            return True
+    """The login check for the page and internal routes: a session cookie, the web password
+    (HTTP Basic, the browser's login, which issues the cookie) or the app password."""
+    if _decided_on_the_loop(request):
+        return True
     return await run_in_threadpool(check_credentials, request, credentials)
+
+
+async def verify_api_credentials(
+    request: Request,
+    _app_password: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(app_password_scheme)
+    ] = None,
+) -> bool:
+    """The public API's login check: the app password, or the session cookie the browser got
+    when it opened the page. Programs never send the web password, so a leaked script
+    exposes only the credential that can be regenerated without changing the login."""
+    if _decided_on_the_loop(request):
+        return True
+    return await run_in_threadpool(
+        functools.partial(check_credentials, request, None, allow_basic=False)
+    )
 
 
 def remember_web_session(request: Request) -> None:

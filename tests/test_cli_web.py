@@ -862,7 +862,8 @@ def test_web_cli_help_lists_daemon_commands_and_descriptions() -> None:
     result = runner.invoke(cli_web.web_app, ["--help"])
 
     assert result.exit_code == 0
-    assert "Manage the background web UI server." in result.stdout
+    assert "Manage the background web UI server and its app password." in result.stdout
+    assert "app-password" in result.stdout
     assert "start" in result.stdout
     assert "Start the background web server." in result.stdout
     assert "stop" in result.stdout
@@ -934,3 +935,107 @@ def test_serve_dev_tools_sets_environment(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert os.environ["TWEETNOOK_DEV_TOOLS"] == "1"
+
+
+def _saved_web(paths: XDGPaths) -> dict:
+    return tomllib.loads(paths.config_file.read_text(encoding="utf-8")).get("web", {})
+
+
+def test_app_password_prints_a_new_one_once_and_saves_only_its_digest(
+    monkeypatch, tmp_path: Path
+) -> None:
+    config, paths = _configured(tmp_path)
+    config.web.password_hash = "login-hash"
+    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(
+        cli_web.typer, "confirm", lambda *_a, **_k: pytest.fail("nothing to replace")
+    )
+
+    result = runner.invoke(cli.app, ["web", "app-password"])
+
+    assert result.exit_code == 0
+    printed = result.stdout.splitlines()[0]
+    assert printed.startswith("tn_") and len(printed) == 43
+    digest = hashlib.sha256(printed.encode()).hexdigest()
+    saved = _saved_web(paths)
+    assert saved["app_password_hash"].endswith(f"${digest}")
+    assert printed not in paths.config_file.read_text(encoding="utf-8")
+    assert "password_hash" not in saved  # The login is untouched.
+    assert "only time it is shown" in result.stdout
+    assert "Authorization: Bearer" in result.stdout
+    assert "No web password" not in result.stdout
+
+
+def test_app_password_asks_before_replacing_and_keeps_the_old_one_on_no(
+    monkeypatch, tmp_path: Path
+) -> None:
+    config, paths = _configured(tmp_path)
+    config.web.password_hash = "login-hash"
+    config.web.app_password_hash = "sha256$1$" + "0" * 64
+    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(
+        cli_web, "update_config_values", lambda *_a: pytest.fail("declined must not save")
+    )
+
+    result = runner.invoke(cli.app, ["web", "app-password"], input="n\n")
+
+    assert result.exit_code == 1
+    assert "Replace the app password?" in result.stdout
+    assert "tn_" not in result.stdout
+
+
+@pytest.mark.parametrize("answer", [["--yes"], ["-y"], []])
+def test_app_password_replaces_on_yes(monkeypatch, tmp_path: Path, answer: list[str]) -> None:
+    config, paths = _configured(tmp_path)
+    config.web.password_hash = "login-hash"
+    config.web.app_password_hash = "sha256$1$" + "0" * 64
+    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+
+    result = runner.invoke(cli.app, ["web", "app-password", *answer], input="y\n")
+
+    assert result.exit_code == 0
+    assert ("Replace the app password?" in result.stdout) is (not answer)
+    assert _saved_web(paths)["app_password_hash"] != config.web.app_password_hash
+
+
+def test_app_password_warns_that_an_open_server_does_not_check_it(
+    monkeypatch, tmp_path: Path
+) -> None:
+    config, paths = _configured(tmp_path)
+    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+
+    result = runner.invoke(cli.app, ["web", "app-password"])
+
+    assert result.exit_code == 0
+    assert "No web password is set" in result.stdout
+    assert "app_password_hash" in _saved_web(paths)
+
+
+def test_app_password_reports_save_failure(monkeypatch, tmp_path: Path) -> None:
+    config, paths = _configured(tmp_path)
+    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(
+        cli_web,
+        "update_config_values",
+        lambda *_args: (_ for _ in ()).throw(OSError("read only")),
+    )
+
+    result = runner.invoke(cli.app, ["web", "app-password"])
+
+    assert result.exit_code == 1
+    assert "Failed to save the app password: read only" in result.stdout
+    assert "tn_" not in result.stdout
+
+
+def test_app_password_help_explains_use_and_yes() -> None:
+    result = runner.invoke(cli.app, ["web", "app-password", "--help"])
+
+    assert result.exit_code == 0
+    text = " ".join(result.stdout.replace("│", " ").split())
+    assert "print it once" in text
+    assert "Authorization: Bearer <app password>" in text
+    assert "replaces only the selected app password" in text
+    assert "leaves the web password and browser sessions alone" in text
+    assert "default allows per-post edits" in text
+    assert "--yes" in text and "-y" in text
+    assert "Replace an existing app password without asking" in text

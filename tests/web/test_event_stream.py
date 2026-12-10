@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
 import json
 import os
@@ -305,17 +304,19 @@ def test_stream_requires_auth_before_subscribing(make_web_client):
     assert "event_stream" not in server_state
 
 
-@pytest.mark.parametrize("auth", ["basic", "cookie"])
+@pytest.mark.parametrize("auth", ["app_password", "cookie"])
 async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth):
     password_hash = hashlib.sha256(b"secret").hexdigest()
     server_state["password_hash"] = password_hash
+    app_password = b"tn_" + b"k" * 40
+    server_state["app_password_hash"] = "sha256$1$" + hashlib.sha256(app_password).hexdigest()
     server_state["setup_coordinator"] = SimpleNamespace(
         state=SimpleNamespace(completed=False, archive_init_run_id=None),
         archive_upgrade_error=None,
     )
     headers = [(b"accept-encoding", b"gzip")]
-    if auth == "basic":
-        headers.append((b"authorization", b"Basic " + base64.b64encode(b"user:secret")))
+    if auth == "app_password":
+        headers.append((b"authorization", b"Bearer " + app_password))
     else:
         token = create_session_token(password_hash)
         headers.append((b"cookie", f"{SESSION_COOKIE}={token}".encode()))

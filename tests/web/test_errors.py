@@ -106,8 +106,14 @@ def test_the_real_app_answers_unknown_paths_and_wrong_passwords_in_the_same_shap
 
     refused = client.get("/api/v1/about")
     assert refused.status_code == 401
-    assert refused.headers["www-authenticate"] == "Basic"
-    assert refused.json() == {"detail": {"code": "unauthorized", "message": "Incorrect password"}}
+    assert refused.headers["www-authenticate"] == "Bearer"
+    assert refused.json() == {
+        "detail": {"code": "unauthorized", "message": "Send the app password as a bearer token."}
+    }
+    page = client.get("/")
+    assert page.status_code == 401
+    assert page.headers["www-authenticate"] == "Basic"
+    assert page.json() == {"detail": {"code": "unauthorized", "message": "Incorrect password"}}
 
 
 @pytest.mark.parametrize(

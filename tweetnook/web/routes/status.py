@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response, StreamingResponse
 
-from tweetnook.web.deps import API_V1, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, server_state, verify_api_credentials
 from tweetnook.web.event_stream import EventStream
 from tweetnook.web.responses import json_response
 from tweetnook.web.schemas.archive import Status
@@ -24,7 +24,7 @@ router = APIRouter(prefix=API_V1, tags=["Status"], responses=errors(401))
     summary="Get the archive's and jobs' current state",
 )
 def get_status(
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
     """The archive, the running job or else the last finished one, the queue and the schedule."""
     return json_response(status_payload())
@@ -45,7 +45,7 @@ def get_status(
     },
 )
 async def stream_events(
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> StreamingResponse:
     stream = server_state.get("event_stream")
     if stream is None:

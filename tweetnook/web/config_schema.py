@@ -34,6 +34,7 @@ def get_config_ui_schema() -> dict[str, Any]:
             "auth.ct0",
             "auth.user_id",
             "web.password_hash",
+            "web.app_password_hash",
             "sync.collections",
             "schedule.enabled",
             "schedule.cadence",
