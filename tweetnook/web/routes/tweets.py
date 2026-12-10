@@ -4,7 +4,7 @@ import html
 import json
 import re
 import unicodedata
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
@@ -52,7 +52,26 @@ SearchText = Annotated[
         "`from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
     ),
 ]
-_COLLECTION = Query("all", description="`all`, `likes`, `bookmarks` or `tweets`.")
+Collection = Annotated[
+    Literal["all", "likes", "bookmarks", "tweets"], Query(description="Which saved posts.")
+]
+Sort = Annotated[
+    Literal[
+        "default",
+        "newest",
+        "oldest",
+        "relevance",
+        "random",
+        "most_likes",
+        "liked_latest",
+        "liked_earliest",
+    ],
+    Query(
+        description="`default` is relevance for a text search, else newest. `relevance` without "
+        "search words is newest. `liked_latest` and `liked_earliest`, the order you liked "
+        "posts, need `collection=likes`."
+    ),
+]
 
 # Direct replies that only @mention someone else move behind "Show other
 # replies" unless they have at least this many likes.
@@ -129,13 +148,6 @@ def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> st
     return (root.get("author") or {}).get("username")
 
 
-def _collection_param(collection: str) -> str:
-    try:
-        return normalize_collection_name(collection)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 @router.get(
     "/tweets",
     response_model=TweetPage,
@@ -146,13 +158,8 @@ def _collection_param(collection: str) -> str:
 )
 def api_tweets(
     q: SearchText = None,
-    collection: str = _COLLECTION,
-    sort: str = Query(
-        "default",
-        description="`default` (relevance for a text search, else newest), `newest`, "
-        "`oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and "
-        "`liked_earliest`, the order you liked them.",
-    ),
+    collection: Collection = "all",
+    sort: Sort = "default",
     limit: int = Query(20, ge=1, le=100),
     random_seed: int | None = Query(
         None, ge=0, le=2_147_483_647, description="Keeps `random` order stable across pages."
@@ -174,7 +181,7 @@ def api_tweets(
     start over.
     """
     try:
-        internal_col = _collection_param(collection)
+        internal_col = normalize_collection_name(collection)
         result = search_posts(
             store,
             q,
@@ -212,13 +219,13 @@ def api_tweets(
 )
 def api_tweets_count(
     q: SearchText = None,
-    collection: str = _COLLECTION,
+    collection: Collection = "all",
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
     """The exact number of posts `/tweets` would list for the same query and collection."""
     try:
-        internal_col = _collection_param(collection)
+        internal_col = normalize_collection_name(collection)
         total = count_posts(
             store.pooled_reader(),
             q,

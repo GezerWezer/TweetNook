@@ -55,7 +55,7 @@ def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 
 ERROR_MEANINGS = {
-    400: "The search query, cursor or collection is invalid.",
+    400: "The search query or cursor is invalid, or the parameters don't go together.",
     401: "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
     404: "Nothing exists at this ID.",
     409: "The request conflicts with the current state; the message says how.",

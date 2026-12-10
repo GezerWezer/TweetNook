@@ -43,24 +43,40 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "all",
+                "likes",
+                "bookmarks",
+                "tweets"
+              ],
               "type": "string",
-              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "description": "Which saved posts.",
               "default": "all",
               "title": "Collection"
             },
-            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+            "description": "Which saved posts."
           },
           {
             "name": "sort",
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "default",
+                "newest",
+                "oldest",
+                "relevance",
+                "random",
+                "most_likes",
+                "liked_latest",
+                "liked_earliest"
+              ],
               "type": "string",
-              "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them.",
+              "description": "`default` is relevance for a text search, else newest. `relevance` without search words is newest. `liked_latest` and `liked_earliest`, the order you liked posts, need `collection=likes`.",
               "default": "default",
               "title": "Sort"
             },
-            "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them."
+            "description": "`default` is relevance for a text search, else newest. `relevance` without search words is newest. `liked_latest` and `liked_earliest`, the order you liked posts, need `collection=likes`."
           },
           {
             "name": "limit",
@@ -145,7 +161,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together.",
             "content": {
               "application/json": {
                 "schema": {
@@ -214,12 +230,18 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "all",
+                "likes",
+                "bookmarks",
+                "tweets"
+              ],
               "type": "string",
-              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "description": "Which saved posts.",
               "default": "all",
               "title": "Collection"
             },
-            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+            "description": "Which saved posts."
           }
         ],
         "responses": {
@@ -254,7 +276,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together.",
             "content": {
               "application/json": {
                 "schema": {
@@ -524,7 +546,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1385,7 +1407,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1720,6 +1742,17 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "sync",
+                    "check",
+                    "threads",
+                    "articles",
+                    "media",
+                    "urls",
+                    "tagging",
+                    "import",
+                    "enrich"
+                  ],
                   "type": "string"
                 },
                 {
@@ -1784,17 +1817,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together.",
             "content": {
               "application/json": {
                 "schema": {
