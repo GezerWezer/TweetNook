@@ -9,10 +9,20 @@ const FEED_CACHE_MS = 5 * 60 * 1000;
 const FEED_CACHE_LIMIT = 12;
 // Load the next page while the end of the list is still this far below the viewport.
 const FEED_PREFETCH_MARGIN_PX = 1200;
+// While scrolling faster than that margin covers, the next page is asked for once the
+// end is closer than the distance the reader travels in this many page loads, timed
+// from the recent ones.
+const FEED_PREFETCH_LEAD_PAGES = 1.5;
 // An appended page goes in this many cards per frame. Styling, laying out and painting
 // a whole page at once is one long task (about a quarter second on a slow phone), and the
-// page lands below the viewport, so the reader never sees the stagger.
+// page lands below the viewport, so the reader never sees the stagger. A reader about to
+// reach the end gets the whole page at once: the stagger would be the wait.
 const FEED_APPEND_CARDS_PER_FRAME = 5;
+const FEED_APPEND_URGENT_MS = 250;
+// Scroll speed is smoothed over about this long, and read as zero once scroll events
+// stop for longer than the stale limit.
+const FEED_SPEED_SMOOTHING_MS = 50;
+const FEED_SPEED_STALE_MS = 120;
 const DEFAULT_FEEDS = [['likes', 'liked_latest'], ['all', 'newest'], ['bookmarks', 'newest'], ['tweets', 'newest']];
 
 function feedMethods() {
@@ -29,6 +39,12 @@ function feedMethods() {
     // tweet_id -> loaded tweet, for the tweets array it was built from (feedTweetById).
     let indexedTweets = null;
     const tweetIndex = new Map();
+    // Scroll speed in px/ms, positive downward (feedScrollSpeed), and how long recent
+    // pages took from request to their last card (the fast-scroll prefetch lead).
+    let lastScroll = null;
+    let scrollSpeed = 0;
+    let scrollWatched = false;
+    let pageLoadMs = 150;
 
     return {
         tweets: [],
@@ -224,12 +240,56 @@ function feedMethods() {
             if (observedSentinel) feedSentinelObserver.unobserve(observedSentinel);
             feedSentinelObserver.observe(sentinel);
             observedSentinel = sentinel;
+            this.watchFeedScroll();
+        },
+
+        // Observer margins are fixed when the observer is made, and a fast scroll covers
+        // them faster than a page loads or a card returns. Each scroll frame measures the
+        // speed and asks for what the reader will reach within those times.
+        watchFeedScroll() {
+            if (scrollWatched || typeof globalThis.requestAnimationFrame !== 'function') return;
+            scrollWatched = true;
+            let queued = false;
+            window.addEventListener('scroll', () => {
+                const now = Date.now();
+                const y = window.scrollY;
+                const elapsed = lastScroll ? now - lastScroll.at : 0;
+                if (elapsed > 0) {
+                    const weight = elapsed > FEED_SPEED_STALE_MS ? 1 : 1 - Math.exp(-elapsed / FEED_SPEED_SMOOTHING_MS);
+                    scrollSpeed += ((y - lastScroll.y) / elapsed - scrollSpeed) * weight;
+                }
+                lastScroll = { y, at: now };
+                if (queued) return;
+                queued = true;
+                requestAnimationFrame(() => {
+                    queued = false;
+                    this.keepFeedAhead();
+                });
+            }, { passive: true });
+        },
+
+        feedScrollSpeed() {
+            if (!lastScroll || Date.now() - lastScroll.at > FEED_SPEED_STALE_MS) return 0;
+            return scrollSpeed;
+        },
+
+        keepFeedAhead() {
+            if (this.pageView !== 'list') return;
+            const speed = this.feedScrollSpeed();
+            // A failed page waits for the sentinel or the Retry button, not the next frame.
+            if (speed > 0 && this.hasMore && !this.loadingMore && !this.loading && !this.error) {
+                const lead = speed * pageLoadMs * FEED_PREFETCH_LEAD_PAGES;
+                const remaining = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+                if (lead > FEED_PREFETCH_MARGIN_PX && remaining < lead) this.loadMore();
+            }
+            this.restoreFeedAhead(speed);
         },
 
         async fetchTweets(append = false) {
             if (this.archiveReady === false || this.setupForced) return;
             const contentRevision = this.feedContentRevision;
             const requestId = ++this.feedRequestId;
+            const requestedAt = Date.now();
             let url = this.feedUrl();
             if (!append) url += '&cursor=';
             else if (this.nextCursor !== null) url += `&cursor=${encodeURIComponent(this.nextCursor)}`;
@@ -278,16 +338,24 @@ function feedMethods() {
                 }
 
                 if (append) {
-                    const seen = new Set(this.tweets.map(tweet => tweet.tweet_id));
+                    // Duplicates are found in the index, and the list grows from the plain
+                    // array: read through Alpine's proxy, every loaded post would be copied
+                    // as a reactive wrapper, which each later card render reads through.
+                    const loaded = globalThis.Alpine?.raw ? Alpine.raw(this.tweets) : this.tweets;
+                    this.feedTweetById(null);
                     const added = data.tweets.filter(tweet => {
-                        if (seen.has(tweet.tweet_id)) return false;
-                        seen.add(tweet.tweet_id);
+                        const id = String(tweet.tweet_id);
+                        if (tweetIndex.has(id)) return false;
+                        tweetIndex.set(id, tweet);
                         return true;
                     });
-                    this.tweets = [...this.tweets, ...added];
+                    const tweets = loaded.concat(added);
+                    this.tweets = tweets;
+                    indexedTweets = tweets;
                     this.searchTextMatches = Object.freeze({...this.searchTextMatches, ...data.ocr_matches});
                     await this.appendFeedCards(added, requestId);
                     if (requestId !== this.feedRequestId) return;
+                    pageLoadMs += (Date.now() - requestedAt - pageLoadMs) * 0.3;
                 } else {
                     this.tweets = data.tweets;
                     if (contentRevision === this.feedContentRevision) this.feedUpdateAvailable = false;
@@ -314,6 +382,9 @@ function feedMethods() {
                 if (requestId === this.feedRequestId) {
                     this.loading = false;
                     this.loadingMore = false;
+                    // A fast reader may already need the next page; waiting for the sentinel
+                    // observer to report again would cost a frame or more.
+                    if (append) this.keepFeedAhead();
                     this.$nextTick(() => this.continueFeedPrefetch());
                 }
             }
@@ -354,16 +425,25 @@ function feedMethods() {
         async appendFeedCards(tweets, requestId) {
             const nextFrame = () => new Promise(resolve => (typeof globalThis.requestAnimationFrame === 'function'
                 ? globalThis.requestAnimationFrame(resolve) : setTimeout(resolve, 0)));
-            for (let start = 0; start < tweets.length; start += FEED_APPEND_CARDS_PER_FRAME) {
+            for (let start = 0; start < tweets.length;) {
                 if (start) {
                     await nextFrame();
                     if (requestId !== this.feedRequestId) return;
                 }
-                const chunk = tweets.slice(start, start + FEED_APPEND_CARDS_PER_FRAME)
+                const count = this.feedAppendUrgent() ? tweets.length - start : FEED_APPEND_CARDS_PER_FRAME;
+                const chunk = tweets.slice(start, start + count)
                     .map(tweet => this.feedTweetById(tweet.tweet_id))
                     .filter(Boolean);
+                start += count;
                 if (chunk.length) this.renderFeedList(chunk, { append: true });
             }
+        },
+
+        // The reader reaches the end of the list within FEED_APPEND_URGENT_MS at the
+        // current speed, or is already within a screen of it.
+        feedAppendUrgent() {
+            const remaining = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+            return remaining < window.innerHeight || this.feedScrollSpeed() * FEED_APPEND_URGENT_MS > remaining;
         },
 
         isPhoneLayout() {
@@ -585,8 +665,10 @@ function feedMethods() {
 
         // Drop a card from the current list without reloading it.
         removeFeedTweet(tweetId) {
-            if (!this.tweets.some(tweet => tweet.tweet_id === tweetId)) return;
-            this.tweets = this.tweets.filter(tweet => tweet.tweet_id !== tweetId);
+            const loaded = globalThis.Alpine?.raw ? Alpine.raw(this.tweets) : this.tweets;
+            if (!loaded.some(tweet => tweet.tweet_id === tweetId)) return;
+            // Filtered from the plain array, so the list keeps plain posts (feedTweetById).
+            this.tweets = loaded.filter(tweet => tweet.tweet_id !== tweetId);
             const card = this.feedCard(tweetId);
             if (card) outsideAlpine(() => card.remove());
             if (this.total) this.total -= 1;

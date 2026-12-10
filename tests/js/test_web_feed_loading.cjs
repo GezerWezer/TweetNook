@@ -934,4 +934,105 @@ test('an evicted card returns as the same node until something could change its 
     assert.notEqual(back(1), audible, 'a card whose player keeps its source renders afresh');
 });
 
+// A clock the page reads through Date.now(), and scroll events at a steady speed.
+function fastScrollContext() {
+    const context = browserContext();
+    const clock = { now: 0 };
+    context.Date = class extends Date { static now() { return clock.now; } };
+    const frames = [];
+    context.requestAnimationFrame = callback => frames.push(callback);
+    context.window.innerHeight = 800;
+    context.document.documentElement.scrollHeight = 5000;
+    // Scrolls in 16 ms steps at `speed` px/ms, then runs the frames that queued.
+    const scroll = (speed, steps = 8) => {
+        const listener = context.__state.events.get('scroll');
+        for (let step = 0; step < steps; step += 1) {
+            clock.now += 16;
+            context.window.scrollY += speed * 16;
+            listener();
+        }
+        frames.splice(0).forEach(callback => callback());
+    };
+    return { context, clock, frames, scroll };
+}
+
+test('a fast reader gets the next page before the sentinel margin and the page all at once', async () => {
+    const { context, frames, scroll } = fastScrollContext();
+    const pending = [];
+    context.fetch = url => new Promise(resolve => pending.push({ url, resolve }));
+    const { app, list } = feedListApp(context);
+    app.$refs.feedSentinel = {};
+    const tweet = id => ({ tweet_id: id, text: `Tweet ${id}`, author: { id: '1', username: 'a', display_name: 'A' } });
+    const respond = (index, tweets) => pending[index].resolve({ ok: true, status: 200,
+        json: async () => ({ tweets, page: index + 1, pages: null, total: null, has_more: true, next_cursor: `c${index}` }) });
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    const first = app.fetchTweets();
+    respond(0, [tweet('1')]);
+    await first;
+    await settle();
+
+    // Reading speed: 2000 px from the end is outside the sentinel's 1200 px, and the
+    // speed covers far less than that while a page loads.
+    context.window.scrollY = 2000 - 0.5 * 16 * 8;
+    scroll(0.5);
+    assert.equal(pending.length, 1, 'a slow reader waits for the sentinel');
+
+    // 20 px/ms covers the remaining 2000 px in a tenth of a second.
+    context.window.scrollY = 2200 - 20 * 16 * 8;
+    scroll(20);
+    assert.equal(pending.length, 2, 'the page is asked for while the end is still 2000 px away');
+    assert.match(pending[1].url, /&cursor=c0$/);
+
+    // The reader reaches the end before five cards a frame could fill the screen.
+    context.window.scrollY = 4000;
+    respond(1, Array.from({ length: 12 }, (_, index) => tweet(String(index + 2))));
+    await settle();
+    assert.equal(list.children.length, 13, 'the whole page goes in at once');
+    assert.equal(frames.length, 0, 'no frame was waited for');
+    // Still racing toward the end, the reader needs the next page now, not after the
+    // sentinel is observed again on a later frame.
+    assert.equal(pending.length, 3);
+    assert.match(pending[2].url, /&cursor=c1$/);
+});
+
+test('while scrolling fast, cards ahead are restored, drawn and kept past the eviction margin', () => {
+    const { context, clock, scroll } = fastScrollContext();
+    const { app, list } = feedListApp(context);
+    app.renderFeedCard = tweet => `<div class="feed-card" data-tweet-id="${tweet.tweet_id}"></div>`;
+    app.tweets = ['1', '2', '3', '4'].map(id => ({ tweet_id: id }));
+    app.renderFeedList(app.tweets);
+    app.watchFeedScroll();
+    const evict = context.intersectionObservers.find(observer => observer.options.rootMargin === '6000px 0px');
+    const timers = [];
+    context.setTimeout = (callback, delay) => timers.push({ callback, delay });
+    const place = (element, top) => { element.rect = { top, bottom: top + 400, height: 400 }; };
+    const [above, onScreen, near, far] = list.children;
+    [[above, -9000], [onScreen, 100], [near, 3000], [far, 9000]].forEach(([card, top]) => place(card, top));
+
+    // Scrolling up fast: the card far above is where the reader is heading.
+    scroll(-50);
+    evict.callback([above, far].map(target => ({ target, isIntersecting: false })));
+    assert.deepEqual(list.children.map(child => child.getAttribute('class')),
+        ['feed-card', 'feed-card', 'feed-card', 'feed-card-placeholder'], 'the card behind goes, the one ahead stays');
+    const placeholder = list.children[3];
+
+    // Scrolling down fast: the placeholder within this frame's lead comes back drawn.
+    place(placeholder, 2500);
+    scroll(50);
+    const restored = list.children[3];
+    assert.equal(restored.getAttribute('class'), 'feed-card');
+    assert.equal(restored.style.contentVisibility, 'visible', 'a restored card ahead is drawn at once');
+    assert.equal(near.style.contentVisibility, 'visible', 'a card within the lead is drawn before it arrives');
+    assert.equal(above.style.contentVisibility, undefined, 'nothing behind the reader is drawn');
+
+    // Once the reader stops, the kept card is checked again and leaves.
+    clock.now += 1000;
+    evict.observed = [];
+    timers.find(timer => timer.delay === 2000).callback();
+    assert.deepEqual(evict.observed, [above]);
+    evict.callback([{ target: above, isIntersecting: false }]);
+    assert.equal(list.children[0].getAttribute('class'), 'feed-card-placeholder');
+});
+
 run();
