@@ -24,8 +24,8 @@ Article's `content_state`, and the `entities` of Community Note versions.
 **Errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
 reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until
 Setup is complete, archive endpoints answer 409 with code `setup_required`; while the archive
-opens, 503 with code `archive_not_ready`. An unexpected server failure (500) answers in plain
-text.
+opens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code
+`internal_error`.
 
 **Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that
 path.

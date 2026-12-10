@@ -81,7 +81,7 @@ Every error the API reports has the same shape:
 {"detail": {"code": "not_found", "message": "Tweet not found"}}
 ```
 
-`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Asking a run that has already finished to stop answers 409 with `not_running`. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body that doesn't match the reference answers 422 with `invalid_request`, and `detail.errors` lists each problem; options a job rejects when it checks them answer 422 with only a message. An unexpected failure on the server answers 500 in plain text.
+`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Asking a run that has already finished to stop answers 409 with `not_running`. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body that doesn't match the reference answers 422 with `invalid_request`, and `detail.errors` lists each problem; options a job rejects when it checks them answer 422 with only a message. An unexpected failure on the server answers 500 with `internal_error`.
 
 ## What stays the same
 

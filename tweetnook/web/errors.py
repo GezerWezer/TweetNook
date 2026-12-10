@@ -1,4 +1,4 @@
-"""One shape for every JSON error: ``{"detail": {"code": ..., "message": ...}}``.
+"""One shape for every error: ``{"detail": {"code": ..., "message": ...}}``.
 
 Handlers raise ``HTTPException`` with a plain message, or with a ``{"code", "message"}`` dict
 when a client needs to tell the error apart from others with the same status. The handlers
@@ -29,6 +29,7 @@ STATUS_CODES = {
     413: "too_large",
     422: "invalid_request",
     429: "too_many_requests",
+    500: "internal_error",
     502: "upstream_error",
     503: "unavailable",
 }
@@ -68,9 +69,19 @@ async def validation_error(_request: Request, exc: RequestValidationError) -> Re
     return json_response({"detail": detail}, status_code=422)
 
 
+async def server_error(_request: Request, _exc: Exception) -> Response:
+    # Starlette sends this and then re-raises, so the traceback is still logged. The message
+    # stays generic: exception text can carry paths or data.
+    return json_response(
+        error_body("internal_error", "The server failed to handle the request."),
+        status_code=500,
+    )
+
+
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_error)
     app.add_exception_handler(RequestValidationError, validation_error)
+    app.add_exception_handler(Exception, server_error)
     _document_validation_errors(app)
 
 

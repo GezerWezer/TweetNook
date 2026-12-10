@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
+import pytest
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.testclient import TestClient
 
@@ -26,6 +27,11 @@ def coded() -> None:
 @router.get("/bare")
 def bare() -> None:
     raise HTTPException(status_code=503)
+
+
+@router.get("/broken")
+def broken() -> None:
+    raise RuntimeError("/srv/private/archive.db is locked")
 
 
 @router.get("/limited")
@@ -52,6 +58,20 @@ def test_a_chosen_code_is_kept(make_web_client) -> None:
 def test_an_error_without_a_message_uses_the_status_phrase(make_web_client) -> None:
     response = make_web_client(router).get("/bare")
     assert response.json() == {"detail": {"code": "unavailable", "message": "Service Unavailable"}}
+
+
+def test_an_unexpected_failure_answers_500_in_the_same_shape(make_web_client) -> None:
+    response = make_web_client(router, raise_server_exceptions=False).get("/broken")
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": {"code": "internal_error", "message": "The server failed to handle the request."}
+    }
+
+
+def test_an_unexpected_failure_is_raised_after_its_answer(make_web_client) -> None:
+    # The answer doesn't swallow the exception, so the server still logs its traceback.
+    with pytest.raises(RuntimeError, match="is locked"):
+        make_web_client(router).get("/broken")
 
 
 def test_a_rejected_parameter_names_it_and_lists_every_problem(make_web_client) -> None:
