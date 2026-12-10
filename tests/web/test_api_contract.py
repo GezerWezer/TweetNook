@@ -160,6 +160,14 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
     assert len(operation_ids) == len(set(operation_ids))
 
 
+def test_schema_names_are_the_models_class_names() -> None:
+    # Two models sharing a class name make FastAPI name both after their modules
+    # (`tweetnook__web__schemas__posts__Author`), and client generators use those as type
+    # names.
+    names = server.app.openapi()["components"]["schemas"]
+    assert [name for name in names if "__" in name] == []
+
+
 def test_developer_api_index_lists_every_route() -> None:
     row = re.compile(r"^\| ([A-Z]+) \| `([^`]+)` \| `([a-z_]+\.py)` \|$", re.M)
     rows = row.findall(API_INDEX.read_text())
@@ -395,7 +403,7 @@ def test_archive_responses_match_their_models(api) -> None:
     (author,) = conforms(
         archive_models.AuthorList, _json(client, "GET", "/api/v1/authors?username=user100")
     ).authors
-    conforms(archive_models.Author, _json(client, "GET", f"/api/v1/authors/{author.id}"))
+    conforms(archive_models.AuthorProfile, _json(client, "GET", f"/api/v1/authors/{author.id}"))
     conforms(ErrorResponse, _json(client, "GET", "/api/v1/authors/0", status=404))
     conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
 

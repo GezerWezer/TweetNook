@@ -1065,7 +1065,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/tweetnook__web__schemas__archive__Author"
+                  "$ref": "#/components/schemas/AuthorProfile"
                 }
               }
             }
@@ -2552,6 +2552,88 @@
         "title": "Article",
         "description": "An X Article. Lists carry an excerpt; a conversation's main post carries all of it."
       },
+      "Author": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "The handle, without @."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The bio, when the post captured it."
+          },
+          "followers_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Followers Count",
+            "description": "When the post captured it."
+          },
+          "following_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Following Count",
+            "description": "When the post captured it."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "title": "Author"
+      },
       "AuthorList": {
         "properties": {
           "authors": {
@@ -2608,6 +2690,55 @@
           "display_name"
         ],
         "title": "AuthorMatch"
+      },
+      "AuthorProfile": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The author's X user ID."
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username",
+            "description": "The handle on the author's newest capture."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSnapshot"
+            },
+            "type": "array",
+            "title": "Snapshots",
+            "description": "Distinct profile states, newest capture first. Captures without profile details, such as those from an official X export, add none."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "snapshots"
+        ],
+        "title": "AuthorProfile"
       },
       "Availability": {
         "properties": {
@@ -3708,7 +3839,7 @@
             "title": "Tweet Id"
           },
           "author": {
-            "$ref": "#/components/schemas/tweetnook__web__schemas__posts__Author"
+            "$ref": "#/components/schemas/Author"
           },
           "created_at": {
             "anyOf": [
@@ -5143,137 +5274,6 @@
           "type"
         ],
         "title": "ValidationIssue"
-      },
-      "tweetnook__web__schemas__archive__Author": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id",
-            "description": "The author's X user ID."
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username",
-            "description": "The handle on the author's newest capture."
-          },
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Name"
-          },
-          "snapshots": {
-            "items": {
-              "$ref": "#/components/schemas/ProfileSnapshot"
-            },
-            "type": "array",
-            "title": "Snapshots",
-            "description": "Distinct profile states, newest capture first. Captures without profile details, such as those from an official X export, add none."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "id",
-          "username",
-          "display_name",
-          "snapshots"
-        ],
-        "title": "Author"
-      },
-      "tweetnook__web__schemas__posts__Author": {
-        "properties": {
-          "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "username": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Username",
-            "description": "The handle, without @."
-          },
-          "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Display Name"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description",
-            "description": "The bio, when the post captured it."
-          },
-          "followers_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Followers Count",
-            "description": "When the post captured it."
-          },
-          "following_count": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Following Count",
-            "description": "When the post captured it."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "id",
-          "username",
-          "display_name"
-        ],
-        "title": "Author"
       }
     },
     "securitySchemes": {

@@ -28,7 +28,7 @@ from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import iso_time
-from tweetnook.web.schemas.archive import Author, AuthorList
+from tweetnook.web.schemas.archive import AuthorList, AuthorProfile
 from tweetnook.web.schemas.common import PostId, errors
 from tweetnook.web.schemas.posts import (
     HiddenState,
@@ -634,7 +634,7 @@ def search_authors_api(
 
 @router.get(
     "/authors/{user_id}",
-    response_model=Author,
+    response_model=AuthorProfile,
     operation_id="getAuthor",
     summary="Get an author and their captured profiles",
     tags=AUTHORS,

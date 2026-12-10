@@ -42,7 +42,7 @@ class ProfileSnapshot(ApiModel):
     fetched_at: str | None = Field(description="When this state was last captured. ISO 8601 UTC.")
 
 
-class Author(ApiModel):
+class AuthorProfile(ApiModel):
     id: str = Field(description="The author's X user ID.")
     username: str | None = Field(description="The handle on the author's newest capture.")
     display_name: str | None
