@@ -41,11 +41,23 @@ async function main() {
         const omitted = await request(store, {...params, limit: '3'});
         assert.deepEqual(omitted.body.tweets.map(tweet => tweet.tweet_id), expected.slice(0, 3));
         assert.equal(omitted.body.next_cursor === null, expected.length <= 3);
+        // The page size may change between requests: the browser fits it to the screen.
+        const resized = [];
+        cursor = '';
+        for (const limit of ['2', '5', '1', '100']) {
+            const result = await request(store, {...params, cursor, limit});
+            assert.equal(result.status, 200, JSON.stringify(params));
+            resized.push(...result.body.tweets.map(tweet => tweet.tweet_id));
+            cursor = result.body.next_cursor;
+            if (cursor === null) break;
+        }
+        assert.equal(cursor, null);
+        assert.deepEqual(resized, expected, JSON.stringify(params));
     }
 
     const first = await request(store, {cursor: '', limit: '3'});
     assert.ok(first.body.next_cursor);
-    for (const params of [{q: 'cats'}, {sort: 'oldest'}, {collection: 'bookmarks'}, {limit: '4'}, {random_seed: '2'}]) {
+    for (const params of [{q: 'cats'}, {sort: 'oldest'}, {collection: 'bookmarks'}, {random_seed: '2'}]) {
         assert.equal((await request(store, {limit: '3', cursor: first.body.next_cursor, ...params})).status, 400);
     }
     for (const cursor of ['garbage', '%', 'null', '%7B%7D', 'x'.repeat(4097)]) {
@@ -66,7 +78,9 @@ async function main() {
     // A feed cursor continues from its keys even when its boundary row is hidden.
     const initial = await request(store, {sort: 'newest', cursor: '', limit: '3'});
     const boundary = initial.body.tweets.at(-1).tweet_id;
-    await store.handle(`https://demo.test/api/v1/tweets/${boundary}/hide`, {method: 'POST'});
+    const hidden = await store.handle(`https://demo.test/api/v1/tweets/${boundary}/hidden`, {method: 'PUT'});
+    assert.equal(hidden.status, 200);
+    assert.deepEqual(await hidden.json(), {hidden: true});
     const continuation = await request(store, {sort: 'newest', cursor: initial.body.next_cursor, limit: '3'});
     const original = await request(api.createStore(fixture), {sort: 'newest', limit: '100'});
     assert.deepEqual(continuation.body.tweets.map(tweet => tweet.tweet_id), original.body.tweets.slice(3, 6).map(tweet => tweet.tweet_id));

@@ -11,6 +11,13 @@
 // prefetch margin, so their media loads as it did when the list first rendered.
 const FEED_EVICT_MARGIN_PX = 6000;
 const FEED_RESTORE_MARGIN_PX = 3000;
+// While scrolling fast, cards return and are drawn as far ahead as the reader travels in
+// this long: the frames between a restore and the compositor showing that part of the
+// page. content-visibility would otherwise draw a returning card only once it is within
+// about half a screen, which a fast scroll crosses in less than a frame.
+const FEED_RESTORE_LEAD_MS = 80;
+// Below this lead the restore observer and content-visibility's own margin keep up.
+const FEED_RESTORE_LEAD_MIN_PX = 600;
 // Cards kept because the feed was collapsed or busy are checked again this often.
 const FEED_EVICT_RETRY_MS = 2000;
 // Evicted cards kept detached for reuse. A reused card skips parsing and keeps its
@@ -63,19 +70,24 @@ function feedEvictionMethods() {
         // after it would force a style and layout pass per card.
         evictFeedCards(cards) {
             const evicted = [];
+            const speed = this.feedScrollSpeed();
             for (const card of cards) {
                 if (!card.isConnected) {
                     evictObserver.unobserve(card);
                     continue;
                 }
-                if (!this.canEvictFeedCard(card)) {
+                const rect = card.getBoundingClientRect();
+                // A fast scroll restores and appends cards beyond the eviction margin, on
+                // the side the reader is heading; they are kept until the reader passes.
+                const ahead = speed > 0 ? rect.top > 0 : speed < 0 && rect.bottom < 0;
+                if (ahead || !this.canEvictFeedCard(card)) {
                     this.deferFeedEviction(card);
                     continue;
                 }
                 evictObserver.unobserve(card);
                 deferredCards.delete(card);
                 const style = getComputedStyle(card);
-                const height = card.getBoundingClientRect().height;
+                const height = rect.height;
                 evicted.push([card, {
                     height,
                     // contain-intrinsic-size sizes the content box.
@@ -141,10 +153,52 @@ function feedEvictionMethods() {
             else pooledCards.delete(String(tweetId));
         },
 
+        // Restores placeholders and draws cards within the fast-scroll lead, on the side
+        // the reader is heading. Rect reads reuse the layout of the scroll frame.
+        restoreFeedAhead(speed) {
+            const lead = Math.abs(speed) * FEED_RESTORE_LEAD_MS;
+            if (lead < FEED_RESTORE_LEAD_MIN_PX) return;
+            const list = this.feedListElement();
+            if (!list || !list.children.length) return;
+            const children = list.children;
+            const height = window.innerHeight;
+            // The first child reaching into or below the viewport.
+            let low = 0, high = children.length - 1, first = children.length;
+            while (low <= high) {
+                const middle = (low + high) >> 1;
+                if (children[middle].getBoundingClientRect().bottom > 0) {
+                    first = middle;
+                    high = middle - 1;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            // content-visibility finds a card relevant only after the frame that brings it
+            // into view, so cards already on screen are drawn too.
+            const placeholders = [];
+            const draw = element => {
+                if (element.classList.contains('feed-card-placeholder')) placeholders.push(element);
+                else if (element.style.contentVisibility !== 'visible') element.style.contentVisibility = 'visible';
+            };
+            let index = first;
+            for (; index < children.length; index++) {
+                const top = children[index].getBoundingClientRect().top;
+                if (top > height + (speed > 0 ? lead : 0)) break;
+                draw(children[index]);
+            }
+            if (speed < 0) {
+                for (index = first - 1; index >= 0; index--) {
+                    if (children[index].getBoundingClientRect().bottom < -lead) break;
+                    draw(children[index]);
+                }
+            }
+            if (placeholders.length) this.restoreFeedCards(placeholders, { draw: true });
+        },
+
         // A fast scroll back reports many placeholders at once. Every card is inserted
         // before any carousel position is set: setting scrollLeft forces layout, so doing
         // it between insertions would force a layout pass per card.
-        restoreFeedCards(placeholders) {
+        restoreFeedCards(placeholders, { draw = false } = {}) {
             const restored = [];
             const phone = this.isPhoneLayout();
             outsideAlpine(() => {
@@ -180,10 +234,8 @@ function feedEvictionMethods() {
                     // A skipped (content-visibility) card is sized by its estimate until it
                     // paints; the size it had keeps cards above the viewport from shifting.
                     card.style.containIntrinsicSize = `auto ${state.contentHeight}px`;
-                    if (state.tracks.some(Boolean)) {
-                        // A track inside a skipped card has no scroll range to restore into.
-                        card.style.contentVisibility = 'visible';
-                    }
+                    // A track inside a skipped card has no scroll range to restore into.
+                    if (draw || state.tracks.some(Boolean)) card.style.contentVisibility = 'visible';
                     restored.push([card, state, reused]);
                 }
                 for (const [card, state] of restored) {
