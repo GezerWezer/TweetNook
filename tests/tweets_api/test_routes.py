@@ -371,8 +371,8 @@ def test_api_hide_and_unhide_tweet_controls_list_membership_and_flag(tmp_path):
 
 
 @pytest.mark.parametrize("path", ["/api/v1/tweets", "/api/v1/tweets/count"])
-def test_unknown_collection_is_rejected_like_the_cli(path: str) -> None:
+def test_unknown_collection_is_rejected_before_any_query(path: str) -> None:
     response = _api_client(ListingStore([])).get(path, params={"collection": "favorites"})
 
-    assert response.status_code == 400
-    assert "Unsupported collection 'favorites'" in response.json()["detail"]
+    assert response.status_code == 422
+    assert [issue["loc"] for issue in response.json()["detail"]] == [["query", "collection"]]
