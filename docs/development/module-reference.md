@@ -90,6 +90,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `jobs/supervisor.py`, `jobs/scheduler.py` | Worker/queue ownership and scheduled submission. |
 | `jobs/reminders.py`, `jobs/interactive.py` | Notices and terminal interaction. |
 | `web/server.py`, `web/deps.py` | FastAPI lifecycle, shared state, sessions and archive readiness. |
+| `web/media_preview.py` | A photo's `?preview=1`: a large progressive JPEG without its trailing refinement scans. |
 | `web/errors.py` | The one JSON error shape, `{"detail": {"code", "message"}}`, for every route. |
 | `web/server_log.py` | The Web server's rotating log file and reading it for Settings > Logs. |
 | `web/processes.py` | Archive-scoped process records used by personal Web commands and server startup. |

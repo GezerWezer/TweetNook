@@ -152,7 +152,7 @@ Safari browser chrome can still limit the area available to web content.
 
 Text/API responses use gzip when appropriate, while media/avatar paths bypass it to preserve compressed bytes and range behavior. Document routes add static content hashes, ETags and no-cache revalidation. Matching versioned static assets can be immutable; unversioned/stale-hash assets revalidate. Saved media is private-cacheable. Failed-fetch fallbacks use `no-store`; fallbacks when downloading is disabled use `private, max-age=300`.
 
-The media routes (`routes/media.py`) resolve the media folder and the saved file and reject traversal, symlink escape and non-files. Other filesystem boundaries and public endpoints are covered under [trust and security](architecture.md#trust-and-security).
+The media routes (`routes/media.py`) resolve the media folder and the saved file and reject traversal, symlink escape and non-files. With `?preview=1`, a photo saved as a progressive JPEG of 200 KB or more is served without its trailing AC refinement scans (`web/media_preview.py`): the same picture at full size, usually in a little over half the bytes, cut from the file without decoding it or storing a copy. Any other file is served whole. Feed cards ask for the preview; the media viewer opens on it, since the browser already has it, and swaps in the original once that has loaded and decoded. Other filesystem boundaries and public endpoints are covered under [trust and security](architecture.md#trust-and-security).
 
 ## Run files and timeouts
 

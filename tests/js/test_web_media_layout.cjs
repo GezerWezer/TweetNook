@@ -495,25 +495,61 @@ test('link cards show archived large images and summary thumbnails', () => {
 test('media grid sources and posters are escaped inside their attributes', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
     const odd = '/media/1/a"b&c<d>.jpg';
-    const photo = { type: 'photo', width: 10, height: 10, download: { path: odd } };
+    const photo = { type: 'photo', url: 'https://pbs.twimg.com/media/p.jpg', width: 10, height: 10, download: { path: odd } };
     const video = { type: 'video', download: { path: '/media/1/v"x.mp4', thumbnail_path: odd } };
     const escaped = '/media/1/a&quot;b&amp;c&lt;d&gt;.jpg';
     for (const markup of [app.renderMediaGrid([photo]), app.renderMediaGrid([photo, video]), app.renderMediaGrid([video])]) {
         assert.doesNotMatch(markup, /a"b|v"x|&c<d>/);
     }
-    assert.ok(app.renderMediaGrid([photo]).includes(`<img src="${escaped}"`));
+    assert.ok(app.renderMediaGrid([photo]).includes(`<img src="${escaped}?preview=1"`));
     const single = app.renderMediaGrid([video]);
     assert.ok(single.includes('src="/media/1/v&quot;x.mp4"'));
     assert.ok(single.includes(`poster="${escaped}"`));
-    assert.ok(app.renderMediaGrid([photo, video]).includes(`<img src="${escaped}"`));
+    assert.ok(app.renderMediaGrid([photo, video]).includes(`<img src="${escaped}?preview=1"`));
+});
+
+test('feed cards show a JPEG from its preview, and the viewer swaps in the original once decoded', async () => {
+    const context = browserContext();
+    const created = [];
+    const decodes = [];
+    context.Image = class {
+        set src(value) { created.push(value); }
+        decode() { return new Promise((resolve, reject) => decodes.push({ resolve, reject })); }
+    };
+    const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
+    const preview = (url, fields = {}) => app.mediaPreview({ type: 'photo', url, download: { path: '/media/1/3_1' }, ...fields });
+    assert.equal(preview('https://pbs.twimg.com/media/p.jpg'), '/media/1/3_1?preview=1');
+    assert.equal(preview('https://pbs.twimg.com/media/p.JPEG?name=orig'), '/media/1/3_1?preview=1');
+    assert.equal(preview('https://pbs.twimg.com/media/p.png'), null);
+    assert.equal(preview(undefined), null, 'a photo whose format is unknown shows as it is');
+    assert.equal(preview('https://pbs.twimg.com/media/p.jpg', { type: 'video' }), null);
+    assert.equal(preview('https://pbs.twimg.com/media/p.jpg', { download: { path: null } }), null, 'nothing is saved to preview');
+
+    app.lightboxMedia = [{ type: 'photo', src: '/media/1/3_1', preview: '/media/1/3_1?preview=1' }, { type: 'photo', src: '/media/1/3_2', preview: null }];
+    assert.equal(app.lightboxPhotoSource(0), '/media/1/3_1?preview=1', 'opens from the preview the feed has');
+    assert.equal(app.lightboxPhotoSource(0), '/media/1/3_1?preview=1');
+    assert.deepEqual(created, ['/media/1/3_1'], 'the original is requested once');
+    assert.equal(app.lightboxPhotoSource(1), '/media/1/3_2', 'a picture without a preview shows as it is');
+    assert.equal(created.length, 1);
+    decodes[0].resolve();
+    await Promise.resolve();
+    assert.equal(app.lightboxPhotoSource(0), '/media/1/3_1');
+
+    // An original that fails stays on the preview, and the next render asks again.
+    app.lightboxMedia = [{ type: 'photo', src: '/media/2/3_1', preview: '/media/2/3_1?preview=1' }];
+    app.lightboxPhotoSource(0);
+    decodes[1].reject(new Error('gone'));
+    await Promise.resolve();
+    assert.equal(app.lightboxPhotoSource(0), '/media/2/3_1?preview=1');
+    assert.deepEqual(created, ['/media/1/3_1', '/media/2/3_1', '/media/2/3_1']);
 });
 
 test('feed media loads lazily and tweets render without mutating their data', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
-    const photo = { type: 'photo', width: 10, height: 10, download: { path: '/media/1/p.jpg' } };
+    const photo = { type: 'photo', url: 'https://pbs.twimg.com/media/p.jpg', width: 10, height: 10, download: { path: '/media/1/p.jpg' } };
     const video = { type: 'video', download: { path: '/media/1/v.mp4', thumbnail_path: '/media/1/v.jpg' } };
     const bare = { type: 'video', download: { path: '/media/1/w.mp4' } };
-    assert.match(app.renderMediaGrid([photo]), /<img src="\/media\/1\/p\.jpg" loading="lazy" decoding="async"/);
+    assert.match(app.renderMediaGrid([photo]), /<img src="\/media\/1\/p\.jpg\?preview=1" loading="lazy" decoding="async"/);
     assert.match(app.renderMediaGrid([photo, video]), /loading="lazy" decoding="async"/);
     assert.match(app.renderMediaGrid([video]), /preload="none"/);
     assert.match(app.renderMediaGrid([bare]), /preload="metadata"/);

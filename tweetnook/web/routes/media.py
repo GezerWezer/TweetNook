@@ -10,12 +10,13 @@ from pathlib import Path
 from stat import S_ISREG
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
 from tweetnook.config import XDGPaths
 from tweetnook.web.deps import API_V1, require_store, server_state, verify_api_credentials
+from tweetnook.web.media_preview import PREVIEW_MIN_BYTES, read_preview
 from tweetnook.web.schemas.common import PostId, errors
 
 router = APIRouter(prefix=API_V1, tags=["Media"], responses=errors(401, 503))
@@ -95,12 +96,20 @@ def get_media_file(
     media_key: MediaKey,
     store: Annotated[Any, Depends(require_store)],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
+    preview: Annotated[
+        bool,
+        Query(
+            description="Send a large progressive JPEG without its last refinement scans: the "
+            "same picture at full size in about half the bytes, for showing it small. Other "
+            "files are sent whole."
+        ),
+    ] = False,
     _range: ByteRange = None,
 ):
     """Download an archived photo, video, GIF, or link-card image referenced by a post's
     `media[].download.path` or `card.image`. Supports HTTP `Range` requests for video seeking.
     Returns `404` until the file has been downloaded locally."""
-    return _saved_file(store, tweet_id, media_key, "local_path")
+    return _saved_file(store, tweet_id, media_key, "local_path", preview=preview)
 
 
 @router.get(
@@ -123,7 +132,9 @@ def get_media_poster(
     return _saved_file(store, tweet_id, media_key, "thumbnail_local_path")
 
 
-def _saved_file(store: Any, tweet_id: str, media_key: str, field: str) -> MediaFileResponse:
+def _saved_file(
+    store: Any, tweet_id: str, media_key: str, field: str, *, preview: bool = False
+) -> Response:
     files = store.pooled_reader().media_files(tweet_id, media_key)
     relative = files.get(field) if files else None
     paths: XDGPaths | None = server_state.get("paths")
@@ -142,10 +153,17 @@ def _saved_file(store: Any, tweet_id: str, media_key: str, field: str) -> MediaF
     if stat is None or not S_ISREG(stat.st_mode):
         raise HTTPException(status_code=404, detail="Media file not found")
     # A media item's file never changes once downloaded. Without immutable, Safari and Firefox
-    # revalidate every image on reload. Passing the stat saves FileResponse a second one.
-    return MediaFileResponse(
-        target, stat_result=stat, headers={"Cache-Control": "private, max-age=2592000, immutable"}
-    )
+    # revalidate every image on reload.
+    headers = {"Cache-Control": "private, max-age=2592000, immutable"}
+    if (
+        preview
+        and stat.st_size >= PREVIEW_MIN_BYTES
+        and target.lower().endswith((".jpg", ".jpeg"))
+        and (body := read_preview(target)) is not None
+    ):
+        return Response(body, media_type="image/jpeg", headers=headers)
+    # Passing the stat saves FileResponse a second one.
+    return MediaFileResponse(target, stat_result=stat, headers=headers)
 
 
 _media_root: tuple[Path, str] | None = None
