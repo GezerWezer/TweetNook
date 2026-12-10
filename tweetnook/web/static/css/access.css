@@ -1,0 +1,35 @@
+/* Settings > Access: the app password, the web password and the server address. */
+.nook-access .nook-setting-section h3 { margin-bottom:0; }
+.nook-access-actions,.nook-access-address { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.nook-access-actions,.nook-access-form,.nook-access-reveal,.nook-access-address { margin-top:16px; }
+.nook-access-form > .nook-setting-help { margin:0 0 12px; }
+.nook-access-actions + .nook-access-status { margin-top:8px; }
+.nook-access-actions .nook-button { margin-left:auto; }
+.nook-access .nook-section-title a { display:inline-flex; align-items:center; gap:3px; color:var(--accent-color); font-weight:700; font-size:14px; }
+.nook-access .nook-section-title a:hover { text-decoration:underline; }
+.nook-access .nook-section-title a svg { width:16px; height:16px; }
+.nook-access-error,.nook-access-status,.nook-access-actions .nook-setting-help { margin:0; font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+.nook-access-error { color:var(--destructive-color); }
+.nook-access-status { color:var(--text-secondary); }
+.nook-access-sessions { margin-top:16px; padding-top:16px; border-top:1px solid var(--border-color); }
+.nook-access-passwords,.nook-access-server { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.nook-access-server { grid-template-columns:minmax(0,1fr) 112px; }
+.nook-access-clients { display:flex; margin-top:10px; }
+.nook-access-clients button { flex:auto; padding:0 6px; }
+.nook-access-note { margin:0 0 8px; color:var(--text-primary); font-size:15px; line-height:20px; }
+.nook-access-secret { display:flex; align-items:center; gap:8px; padding:8px 8px 8px 16px; border:1px solid var(--accent-color); border-radius:var(--radius-lg); }
+.nook-access-secret code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; line-height:20px; user-select:all; }
+.nook-access-reveal h4 { margin:20px 0 0; color:var(--heading-color); font-size:15px; line-height:20px; font-weight:700; }
+.nook-access-snippet { margin-top:12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow:hidden; }
+.nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
+.nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
+.nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  .nook-access-passwords { grid-template-columns:minmax(0,1fr); }
+  .nook-access-server { grid-template-columns:minmax(0,1fr) 92px; }
+  .nook-access-clients button { font-size:13px; }
+}
+@media (max-width:359px) {
+  .nook-access-actions,.nook-access-clients { flex-wrap:wrap; gap:6px; }
+  .nook-access-clients { display:grid; grid-template-columns:1fr 1fr; border-radius:var(--radius-lg); }
+}

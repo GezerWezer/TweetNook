@@ -1,81 +1,102 @@
                     <!-- Config Section -->
-                    <!-- Configuration: compact rows grouped by task; a switch adds advanced settings into their sections -->
-                    <div class="nook-setting-body nook-config-page" x-show="settingsTab === 'config'" @input="nookConfigSaved = false" @change="nookConfigSaved = false">
+                    <div class="nook-config-tools" x-show="settingsTab === 'config' && configData && configSchema">
+                        <div class="nook-search is-sm">
+                            <span class="nook-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2m0 2a6 6 0 1 1 0 12 6 6 0 1 1 0-12"/></svg></span>
+                            <input type="text" inputmode="search" aria-label="Search settings" placeholder="Search settings" autocomplete="off" x-model="configSearch" x-ref="configSearch"
+                                   @keydown.escape="if (configSearch) { $event.stopPropagation(); configSearch = '' }">
+                            <button type="button" class="nook-search-clear" aria-label="Clear search" x-show="configSearch" @click="configSearch = ''; $refs.configSearch.focus()">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" role="switch" class="nook-switch-button nook-config-advanced" aria-label="Show advanced settings" :aria-checked="showAdvancedConfig" @click="showAdvancedConfig = !showAdvancedConfig">
+                            Advanced<span class="nook-switch" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                    <div class="nook-setting-body nook-config-page" x-show="settingsTab === 'config'" @input="nookConfigSaved = false" @change="nookConfigSaved = false"
+                         x-init="$watch('configSearch', () => $el.scrollTop = 0)">
                         <div x-show="!configData" class="nook-empty"><span>Loading settings…</span></div>
                         <template x-if="configData && configSchema">
-                            <div>
-                                <template x-for="group in nookConfigSections($data)" :key="group.title">
-                                    <section class="nook-setting-section" :class="{ 'is-advanced': group.advanced }">
-                                        <h3><span x-text="group.title"></span><span class="nook-config-tag" x-show="group.advanced">Advanced</span></h3>
-                                        <p class="nook-setting-help nook-help-above" x-show="group.note" x-text="group.note"></p>
-                                        <div class="nook-config-list">
+                            <div x-data="{ results: { groups: [], hidden: 0 } }" x-effect="results = nookConfigResults($data)">
+                                <div class="nook-config-results" role="status" x-show="configSearch.trim()">
+                                    <span x-text="results.groups.length ? 'Search results' : results.hidden ? 'No basic matches' : 'No matching settings'"></span>
+                                    <button type="button" class="nook-button is-text is-sm" x-show="results.hidden" @click="showAdvancedConfig = true"
+                                            x-text="'Show ' + results.hidden + ' advanced ' + (results.hidden === 1 ? 'match' : 'matches')"></button>
+                                </div>
+                                <template x-for="(group, index) in results.groups" :key="group.title">
+                                    <section class="nook-config-topic" x-data="{ expanded: false }">
+                                        <h3 class="nook-topic-heading" x-show="!configSearch.trim() && (!index || (group.advanced && !results.groups[index - 1]?.advanced))"
+                                            x-text="group.advanced ? 'Advanced' : 'General'"></h3>
+                                        <button type="button" class="nook-topic-trigger" x-show="!configSearch.trim()" :aria-expanded="expanded"
+                                                :aria-controls="'config-topic-' + index" @click="expanded = !expanded">
+                                            <span class="nook-config-copy">
+                                                <span class="nook-config-label" x-text="group.title"></span>
+                                                <span class="nook-setting-help" x-text="nookConfigSummary($data, group)"></span>
+                                            </span>
+                                            <span class="nook-topic-edited" x-show="group.fields.some(item => nookConfigState($data, item) === 'dirty')">Edited</span>
+                                            <span class="nook-topic-chevron" aria-hidden="true"></span>
+                                        </button>
+                                        <div class="nook-config-list" :id="'config-topic-' + index" x-show="expanded || configSearch.trim()">
+                                            <h3 class="nook-topic-heading" x-show="configSearch.trim()">
+                                                <span x-text="group.title"></span>
+                                                <span class="nook-config-tag" x-show="group.advanced">Advanced</span>
+                                            </h3>
+                                            <p class="nook-setting-help" x-show="group.note" x-text="group.note"></p>
                                             <template x-for="field in group.fields" :key="field.path">
-                                                <div class="nook-config-row" :class="{ 'is-advanced': field.advanced, 'is-disabled': nookConfigDisabled($data, field), 'is-dirty': nookConfigState($data, field) === 'dirty' }" x-data="{ reveal: false }">
+                                                <div class="nook-config-row nook-config-line" x-data="{ reveal: false, id: 'nook-config-' + field.path.replace('.', '-') }"
+                                                     :class="{ 'is-disabled': nookConfigDisabled($data, field), 'is-dirty': nookConfigState($data, field) === 'dirty' }">
+                                                    <div class="nook-config-copy">
+                                                        <div class="nook-config-label-line">
+                                                            <label class="nook-config-label" :for="id" x-text="field.label"></label>
+                                                            <span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span>
+                                                        </div>
+                                                        <span class="nook-setting-help" :id="id + '-help'" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span>
+                                                        <span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'">
+                                                            <span x-text="nookConfigStateText($data, field)"></span>
+                                                            <button type="button" :disabled="configSaving" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button>
+                                                        </span>
+                                                    </div>
                                                     <template x-if="field.type === 'boolean' || field.type === 'toggle01'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><span class="nook-config-label" :id="'nook-config-' + field.path.replace('.', '-')" x-text="field.label"></span><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><button type="button" role="switch" class="nook-switch-button" :aria-labelledby="'nook-config-' + field.path.replace('.', '-')" :aria-checked="nookConfigOn($data, field)" :disabled="nookConfigDisabled($data, field)" @click="nookConfigToggle($data, field)"><span class="nook-switch"></span></button></div>
+                                                        <button type="button" role="switch" class="nook-switch-button" :id="id" :aria-describedby="id + '-help'" :aria-checked="nookConfigOn($data, field)" :disabled="nookConfigDisabled($data, field)" @click="nookConfigToggle($data, field)"><span class="nook-switch"></span></button>
                                                     </template>
                                                     <template x-if="field.type === 'number'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><label class="nook-config-label" :for="'nook-config-' + field.path.replace('.', '-')" x-text="field.label"></label><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><span class="nook-input nook-config-input is-number" :class="{ 'is-long': String(configData[field.section][field.key] ?? '').length > 6 }"><input type="number" :step="field.number.step || 'any'" :min="field.number.min ?? null" :max="field.number.max ?? null" inputmode="decimal" :id="'nook-config-' + field.path.replace('.', '-')" x-model.number="configData[field.section][field.key]" :disabled="nookConfigDisabled($data, field)"><span class="nook-input-affix" x-show="field.unit" x-text="field.unit"></span></span></div>
+                                                        <span class="nook-input nook-config-input is-number" :class="{ 'is-long': String(configData[field.section][field.key] ?? '').length > 6 }">
+                                                            <input type="number" :step="field.number.step || 'any'" :min="field.number.min ?? null" :max="field.number.max ?? null" inputmode="decimal" :id="id" :aria-describedby="id + '-help'" x-model.number="configData[field.section][field.key]" :disabled="nookConfigDisabled($data, field)">
+                                                            <span class="nook-input-affix" x-show="field.unit" x-text="field.unit"></span>
+                                                        </span>
                                                     </template>
-                                                    <template x-if="field.type === 'text'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><label class="nook-config-label" :for="'nook-config-' + field.path.replace('.', '-')" x-text="field.label"></label><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><span class="nook-input nook-config-input is-text"><input type="text" spellcheck="false" autocomplete="off" :id="'nook-config-' + field.path.replace('.', '-')" x-model="configData[field.section][field.key]" :disabled="nookConfigDisabled($data, field)"><span class="nook-input-affix" x-show="field.unit" x-text="field.unit"></span></span></div>
+                                                    <template x-if="field.type === 'text' || field.type === 'password'">
+                                                        <span class="nook-input nook-config-input is-text">
+                                                            <input :type="reveal ? 'text' : field.type" spellcheck="false" autocomplete="off" :id="id" :aria-describedby="id + '-help'" x-model="configData[field.section][field.key]" :disabled="nookConfigDisabled($data, field)">
+                                                            <span class="nook-input-affix" x-show="field.unit" x-text="field.unit"></span>
+                                                            <button type="button" class="nook-config-reveal" x-show="field.type === 'password'" @click="reveal = !reveal" x-text="reveal ? 'Hide' : 'Show'"></button>
+                                                        </span>
                                                     </template>
-                                                    <template x-if="field.type === 'password'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><label class="nook-config-label" :for="'nook-config-' + field.path.replace('.', '-')" x-text="field.label"></label><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><span class="nook-input nook-config-input is-text"><input :type="reveal ? 'text' : 'password'" autocomplete="off" :id="'nook-config-' + field.path.replace('.', '-')" x-model="configData[field.section][field.key]" :disabled="nookConfigDisabled($data, field)"><button type="button" class="nook-config-reveal" @click="reveal = !reveal" x-text="reveal ? 'Hide' : 'Show'"></button></span></div>
-                                                    </template>
-                                                    <template x-if="field.type === 'select'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><span class="nook-config-label" x-text="field.label"></span><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><div class="nook-select is-compact" x-data="nookSelect({ label: field.label, searchable: false, options: () => configSchema.select_options[field.path] || [], value: () => configData[field.section][field.key], choose: value => { configData[field.section][field.key] = value; nookConfigSaved = false } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" :disabled="nookConfigDisabled($data, field)" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div></div>
-                                                    </template>
-                                                    <template x-if="field.type === 'time'">
-                                                        <div class="nook-config-line"><span class="nook-config-copy"><span class="nook-config-label-line"><span class="nook-config-label" x-text="field.label"></span><span class="nook-config-tag" x-show="field.advanced && !group.advanced">Advanced</span></span><span class="nook-setting-help" x-show="nookConfigHelp($data, field)" x-text="nookConfigHelp($data, field)"></span><span class="nook-config-state" x-show="nookConfigState($data, field) !== 'default'"><span x-text="nookConfigStateText($data, field)"></span><button type="button" @click="nookConfigStateAction($data, field)" x-text="nookConfigState($data, field) === 'dirty' ? 'Undo' : 'Use default'"></button></span></span><div class="nook-select is-compact" x-data="nookSelect({ label: field.label, searchable: false, options: () => nookConfigTimeOptions(configData[field.section][field.key]), value: () => configData[field.section][field.key], choose: value => { configData[field.section][field.key] = value; nookConfigSaved = false } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" :disabled="nookConfigDisabled($data, field)" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div></div>
+                                                    <template x-if="field.type === 'select' || field.type === 'time'">
+                                                        <div class="nook-select is-compact" x-data="nookSelect({ label: field.label, searchable: false, options: () => field.type === 'time' ? nookConfigTimeOptions(configData[field.section][field.key]) : field.options, value: () => configData[field.section][field.key], choose: value => { configData[field.section][field.key] = value; nookConfigSaved = false } })"
+                                                             @click.outside="open && close(false)" @keydown="open && key($event)">
+                                                            <button type="button" class="nook-select-trigger" x-ref="trigger" :id="id" :aria-describedby="id + '-help'" :disabled="nookConfigDisabled($data, field)" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
+                                                                    aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
+                                                                <span class="nook-select-label" x-text="label"></span>
+                                                                <span class="nook-select-value" x-text="currentLabel()"></span>
+                                                                <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                                                                <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
+                                                                    </svg></span>
+                                                            </button>
+                                                            <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+                                                                <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
+                                                                    <template x-for="(option, index) in filtered()" :key="option.value">
+                                                                        <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
+                                                                            <span class="nook-select-option" x-text="option.label"></span>
+                                                                            <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
+                                                                            <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                                                                                <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
+                                                                            </svg></span>
+                                                                        </li>
+                                                                    </template>
+                                                                    <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
+                                                                </ul>
+                                                            </div>
+                                                        </div>
                                                     </template>
                                                 </div>
                                             </template>
@@ -83,12 +104,13 @@
                                     </section>
                                 </template>
 
-                                <section class="nook-setting-section nook-config-restore" x-data="{ confirming: false }">
+                                <section class="nook-config-restore" x-show="!configSearch.trim()" x-data="{ confirming: false }">
                                     <div class="nook-config-line">
-                                        <span class="nook-config-copy"><span class="nook-config-label">Restore defaults</span><span class="nook-setting-help">Resets every setting, including Schedule and Automated tagging. Your X login, web password, and API key are kept.</span></span>
+                                        <h3 class="nook-topic-heading">Restore defaults</h3>
                                         <button type="button" class="nook-button" x-ref="restore" x-show="!confirming" @click="confirming = true; $nextTick(() => $refs.restoreCancel.focus())" :disabled="configSaving || !nookConfigCanRestore($data)">Restore</button>
                                     </div>
                                     <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm restore defaults" @keydown.escape.stop="confirming = false; $nextTick(() => $refs.restore.focus())">
+                                        <span>Resets the server address, Schedule and Automated tagging too. Keeps your X login, passwords and API key.</span>
                                         <span x-text="nookConfigRestoreQuestion($data)"></span>
                                         <span class="nook-config-confirm-actions">
                                             <button type="button" class="nook-button is-text" x-ref="restoreCancel" @click="confirming = false; $nextTick(() => $refs.restore.focus())">Cancel</button>

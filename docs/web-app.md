@@ -114,4 +114,6 @@ Load local fonts asks the browser for permission to list fonts on the device you
 
 ## Passwords
 
-There is no default web password. When the browser asks for a username and password, any username works; enter the password you chose in Setup. A saved browser session can remember it. Use `tweetnook set-password` if you need to replace it from the terminal; the running server picks it up without a restart.
+There is no default web password. When the browser asks for a username and password, any username works; enter the password you chose in Setup. A saved browser session can remember it. Change it in Settings > Access, which signs out your other browsers (Access can also sign them out without a change), or use `tweetnook set-password` if you need to replace it from the terminal; the running server picks it up without a restart.
+
+Scripts and other programs use a separate app password instead, made in Settings > Access, which also shows a ready-to-paste `curl` example. It is shown once; regenerating it disconnects every program and leaves your web password and browsers alone. See [the API guide](api.md#logging-in).

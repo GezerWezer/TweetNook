@@ -1,4 +1,5 @@
 // Settings: categories, detail pages, and the pages for Appearance, Schedule, Tags, Configuration, and Logs.
+// Access has its own module, features/access.js.
 let nookSettingsTrigger = null;
 const nookInitialSettings = new URLSearchParams(location.search).get('settings');
 function nookSettingsRememberFocus() { nookSettingsTrigger = document.activeElement; }
@@ -10,7 +11,7 @@ function nookSettingsRestoreFocus() {
 function nookSettingsTitle(key) {
   return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
     'automated-tagging':'Automated tagging',notifications:'Notifications',
-    setup:'Setup',config:'Configuration',logs:'Logs',about:'About'}[key] || 'Settings';
+    setup:'Setup',config:'Configuration',access:'Access',logs:'Logs',about:'About'}[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
   if (app.nookSettingsDetail || window.matchMedia('(min-width:800px)').matches)
@@ -27,6 +28,7 @@ function nookSettingsNavigate(app, key) {
   if (key === 'automated-tagging') app.fetchAutomatedTagging();
   if (key === 'notifications') app.fetchNotices();
   if (key === 'config') app.fetchConfig();
+  if (key === 'access') app.fetchAccess();
   if (key === 'logs') app.fetchActivityRuns();
   if (key === 'about') app.fetchAbout();
   app.$nextTick(() => {
@@ -48,7 +50,7 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','automated-tagging','notifications','config','logs','setup','about'].includes(requested))
+  if (['appearance','schedule','tags','automated-tagging','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
 }
 function nookSettingsTrap(event, shell) {
@@ -107,6 +109,7 @@ function nookConfigSections(app, tier = 'all') {
     if (!app.configData[section] || !(key in app.configData[section]) || schema.blacklist.includes(path)) return false;
     if ((schema.visible_when?.[path] || []).some(required => !nookConfigAt(app.configData, required))) return false;
     if (Object.entries(schema.visible_values?.[path] || {}).some(([required, value]) => nookConfigAt(app.configData, required) !== value)) return false;
+    if (tier === 'search') return true;
     if (tier === 'all') return !advanced(path) || app.showAdvancedConfig;
     return advanced(path) === (tier === 'advanced');
   };
@@ -120,6 +123,54 @@ function nookConfigSections(app, tier = 'all') {
   }
   return groups.filter(group => group.fields.length).map(group => ({ ...group, advanced: group.fields.every(item => item.advanced) }));
 }
+// The overview describes the effective settings without exposing free-form values.
+function nookConfigSummary(app, group) {
+  const value = path => nookConfigAt(app.configData, path);
+  const formatted = path => nookConfigFormat(nookConfigField(app, path), value(path));
+  switch (group.title) {
+    case 'Avatars':
+      if (!value('web.fetch_avatars')) return 'Saved avatars only';
+      return value('web.avatar_cache_limit_enabled')
+        ? `Download as you browse · ${formatted('web.avatar_cache_limit_mb')} cache limit`
+        : 'Download as you browse · Unlimited cache';
+    case 'Quoted and linked posts':
+      return value('sync.reply_linked_depth') ? 'Include links in replies' : 'Skip links in replies';
+    case 'Check':
+      if (!value('fxtwitter.enabled')) return 'Unavailable while FxTwitter is off';
+      if (!value('check.enabled')) return 'Automatic checks off';
+      return `${formatted('check.cadence')} at ${formatted('check.time')}`;
+    case 'FxTwitter': return value('fxtwitter.enabled') ? 'Post lookups enabled' : 'Post lookups off';
+    default:
+      return group.fields.slice(0, 2).map(field => {
+        if (['text', 'password'].includes(field.type)) return field.label;
+        return `${field.label} · ${nookConfigFormat(field, value(field.path))}`;
+      }).join(' · ');
+  }
+}
+
+// Search labels and schema metadata only. A saved value may contain private text.
+function nookConfigResults(app) {
+  const query = app.configSearch.trim().toLowerCase();
+  if (!query) {
+    const groups = nookConfigSections(app);
+    return { groups: groups.sort((a, b) => Number(a.advanced) - Number(b.advanced)), hidden: 0 };
+  }
+  const words = query.split(/\s+/);
+  let hidden = 0;
+  const groups = [];
+  for (const group of nookConfigSections(app, 'search')) {
+    const fields = group.fields.filter(field => {
+      const text = [group.title, field.label, field.path, field.help].join(' ').toLowerCase();
+      if (!words.every(word => text.includes(word))) return false;
+      if (!field.advanced || app.showAdvancedConfig) return true;
+      hidden++;
+      return false;
+    });
+    if (fields.length) groups.push({ ...group, fields, advanced: fields.every(field => field.advanced) });
+  }
+  return { groups, hidden };
+}
+
 function nookConfigSet(app, field, value) { app.configData[field.section][field.key] = value; app.nookConfigSaved = false; }
 function nookConfigSame(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 function nookConfigDisabled(app, field) { return app.configSaving || field.requires.some(path => !nookConfigAt(app.configData, path)); }

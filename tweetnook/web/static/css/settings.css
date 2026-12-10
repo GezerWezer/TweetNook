@@ -223,27 +223,34 @@
 @media (prefers-reduced-motion:reduce) { .nook-select-chevron svg,.nook-schedule-fields { transition:none; } }
 
 /* ---- Configuration ---- */
-.nook-switch-button.nook-config-advanced { flex-basis:auto; gap:8px; margin-right:8px; color:var(--text-secondary); font-size:13px; line-height:16px; white-space:nowrap; }
-@media (max-width:599px) {
-  .nook-config-advanced > span:first-child { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-}
-@media (max-width:420px) {
-  .nook-detail-header.is-config { gap:4px; padding-left:8px; padding-right:8px; }
-  .nook-switch-button.nook-config-advanced { margin-right:0; }
-}
-/* Compact rows: label, help, and state on the left; a small control on the right. */
-.nook-config-page { padding-top:4px; }
-.nook-config-page .nook-setting-section { padding:16px 0; }
-.nook-config-page .nook-setting-section h3 { margin-bottom:12px; }
-.nook-config-page .nook-help-above { margin:-6px 0 12px; }
-.nook-config-list { display:flex; flex-direction:column; gap:16px; }
-.nook-config-row { min-width:0; }
-.nook-config-row.is-disabled { opacity:.5; }
+.nook-config-tools { display:flex; align-items:center; gap:16px; padding:4px 16px 0; }
+.nook-config-tools .nook-search { flex:1; min-width:0; }
+.nook-switch-button.nook-config-advanced { gap:8px; font-size:14px; font-weight:500; }
+.nook-config-results { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; margin-top:12px; color:var(--text-secondary); font-size:14px; }
+/* Topics use the same full-width hit area as the settings navigation. */
+.nook-topic-heading { display:flex; align-items:center; gap:10px; margin:0; color:var(--heading-color); font-size:20px; line-height:24px; font-weight:800; }
+.nook-config-topic > .nook-topic-heading { padding:20px 0 8px; }
+.nook-topic-trigger { display:flex; align-items:center; gap:12px; width:calc(100% + 32px); margin:0 -16px; padding:14px 16px; border:0; background:transparent; text-align:left; cursor:pointer; }
+.nook-topic-trigger:hover { background:var(--hover-bg); }
+.nook-settings-shell .nook-topic-trigger:focus-visible { outline-offset:-2px; }
+.nook-topic-chevron { flex:none; width:9px; height:9px; margin:0 6px; border:solid var(--text-secondary); border-width:0 2px 2px 0; transform:rotate(45deg) translate(-1px,-1px); }
+[aria-expanded="true"] > .nook-topic-chevron { transform:rotate(225deg) translate(-1px,-1px); }
+.nook-topic-edited { color:var(--accent-color); font-weight:700; font-size:13px; }
+.nook-config-topic { border-bottom:1px solid var(--border-color); }
+.nook-topic-trigger[aria-expanded="true"] .nook-config-label { font-weight:500; }
+.nook-config-list { padding:12px 0 20px; }
+.nook-config-list > .nook-setting-help { margin:0 0 16px; }
+.nook-config-list .nook-topic-heading { margin-bottom:16px; }
+.nook-config-restore { padding-top:20px; }
+.nook-config-restore h3 { font-size:15px; font-weight:400; }
+.nook-config-row + .nook-config-row { margin-top:16px; }
+.nook-config-row.is-disabled { color:var(--text-secondary); }
+.nook-config-row.is-disabled :is(.nook-config-input,.nook-select) { opacity:.65; }
+.nook-config-row.is-disabled .nook-config-label { color:inherit; }
 .nook-config-line { display:flex; align-items:center; justify-content:space-between; gap:16px; min-width:0; }
-.nook-config-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.nook-config-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .nook-config-copy .nook-setting-help { margin:0; }
-.nook-config-label { color:var(--text-primary); font-size:15px; line-height:20px; }
-/* Configuration values share one column width, wider for text. */
+.nook-config-label { color:var(--text-primary); font-size:15px; line-height:20px; font-weight:400; }
 .nook-config-input { flex:0 0 auto; width:128px; }
 .nook-config-input.is-text,.nook-config-input.is-long { width:176px; }
 .nook-config-row.is-dirty .nook-config-input:not(:focus-within),.nook-config-row.is-dirty .nook-select-trigger:not([aria-expanded="true"]) { border-color:color-mix(in srgb,var(--accent-color) 55%,var(--input-border)); }
@@ -253,14 +260,24 @@
 .nook-config-state button { padding:0; border:0; background:transparent; color:var(--accent-color); font-size:13px; font-weight:700; cursor:pointer; }
 .nook-config-state button:hover { text-decoration:underline; }
 .nook-config-label-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
-.nook-config-page .nook-setting-section h3 { display:flex; align-items:center; gap:10px; }
-/* Advanced settings: a quiet gray status pill (design.md's Creator Studio eligibility pills),
-   on the heading of an advanced-only section or on the row in a mixed one. */
 .nook-config-tag { display:inline-flex; align-items:center; height:20px; padding:0 8px; border:1px solid var(--border-color); border-radius:var(--radius-full); background:var(--bg-secondary); color:var(--text-secondary); font-size:12px; line-height:16px; font-weight:400; letter-spacing:0; white-space:nowrap; }
 .nook-config-confirm { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; padding:12px 16px; border:1px solid var(--border-color); border-radius:var(--radius-lg); font-size:15px; line-height:20px; }
 .nook-config-confirm-actions { display:flex; gap:8px; margin-left:auto; }
-/* Compact dropdown: no inner label, sits at the end of a row, menu aligned to its right edge. */
-@media (max-width:420px) { .nook-config-input.is-text { width:150px; } }
+@media (max-width:480px) {
+  .nook-config-tools { gap:10px; }
+  .nook-config-tools .nook-search { gap:6px; padding:0 10px; }
+  .nook-config-line { gap:10px; }
+  .nook-config-row:has(.is-text,.is-long) { flex-direction:column; align-items:stretch; }
+  .nook-config-input.is-text,.nook-config-input.is-long { width:100%; }
+  .nook-config-confirm { padding:12px 8px; }
+  .nook-config-confirm-actions { gap:4px; }
+}
+@media (max-width:359px) {
+  .nook-config-tools .nook-search-icon { display:none; }
+  .nook-config-tools .nook-search input { font-size:14px; }
+  .nook-detail-header.is-config { gap:4px; padding-left:8px; padding-right:8px; }
+  .nook-config-confirm-actions { flex-wrap:wrap; justify-content:flex-end; }
+}
 
 /* ---- Logs: tabs, run list and log panel, theme colors only ---- */
 .nook-log-row { display:flex; align-items:center; gap:12px; width:calc(100% + 32px); min-height:64px; margin:0 -16px; padding:12px 8px 12px 16px; border:0; border-bottom:1px solid var(--border-color); background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }

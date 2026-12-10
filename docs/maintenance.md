@@ -12,7 +12,7 @@ Back up the archive and its media regularly, especially before moving it or runn
 
 ## Settings
 
-Most settings are available in the web app. Use Settings > Schedule for collections and automatic syncs, Appearance for this browser's display preferences, Setup for your X connection and web password, and Automated tagging for Gemini.
+Most settings are available in the web app. Use Settings > Schedule for collections and automatic syncs, Appearance for this browser's display preferences, Setup for your X connection, Access for the web password, both app passwords and the server address, and Automated tagging for Gemini.
 
 Settings > Configuration has server settings and the options you use less often. Some optional extras, like automated checks, can be enabled here.
 
@@ -26,7 +26,7 @@ host = "127.0.0.1"
 port = 8000
 ```
 
-Restart TweetNook after changing the host or port. Use Settings > Setup to choose a web password, or `tweetnook set-password` from a terminal; either takes effect without a restart.
+Settings > Access edits the host and port too. Restart TweetNook after changing either. Use Settings > Access or Setup to choose a web password, or `tweetnook set-password` from a terminal; each takes effect without a restart.
 
 ### Settings file
 

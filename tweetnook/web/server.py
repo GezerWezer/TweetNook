@@ -45,6 +45,7 @@ from tweetnook.web.notices import NoticeStore
 from tweetnook.web.page import assemble_page, bundle_assets
 from tweetnook.web.processes import forget_web_process, record_web_process
 from tweetnook.web.routes.about import router as about_router
+from tweetnook.web.routes.access import router as access_router
 from tweetnook.web.routes.activity import internal_router as activity_internal_router
 from tweetnook.web.routes.activity import router as activity_router
 from tweetnook.web.routes.api_docs import API_DESCRIPTION, DOCS_PATH, OPENAPI_PATH, OPENAPI_TAGS
@@ -397,6 +398,7 @@ app.include_router(notices_router)
 app.include_router(dev_replay_router)
 app.include_router(fonts_router)
 app.include_router(about_router)
+app.include_router(access_router)
 app.include_router(api_docs_router)
 
 app.include_router(automated_tagging_router)

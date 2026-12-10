@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tweetnook.config import XDGPaths, config_lock, load_config_at
+from tweetnook.core.fileio import atomic_write_bytes
 from tweetnook.core.passwords import (
     RecentPasswordCheck,
     hash_password,
@@ -126,6 +127,19 @@ def _session_key() -> bytes:
                 pass
         server_state["session_key"] = key
         return key
+
+
+def rotate_session_key() -> None:
+    """Sign out every browser session by replacing the cookie signing key.
+
+    The new key is saved first: if saving fails, the old key stays in use rather than
+    coming back, with its sessions, at the next restart.
+    """
+    key = secrets.token_bytes(32)
+    with _session_key_lock:
+        if (paths := server_state.get("paths")) is not None:
+            atomic_write_bytes(paths.web_session_key_file, key)  # Private, like the first key.
+        server_state["session_key"] = key
 
 
 def _session_signature(issued: int, password_hash: str) -> str:
@@ -363,6 +377,31 @@ async def verify_api_credentials(
     return await run_in_threadpool(
         functools.partial(check_credentials, request, None, allow_basic=False)
     )
+
+
+def refuse_app_password(request: Request) -> None:
+    """403 for a request the app password authenticated.
+
+    Changing who can reach the server (the login, the app password itself, browser sessions)
+    needs the login: a program holding the app password, such as an agent reading posts
+    strangers wrote, must not be able to lock the owner out or keep itself in.
+    """
+    if used_app_password(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "login_required",
+                "message": "Sign in with the web password to change access.",
+            },
+        )
+
+
+async def require_login(
+    request: Request, _auth: Annotated[bool, Depends(verify_credentials)]
+) -> bool:
+    """verify_credentials, refusing the app password."""
+    refuse_app_password(request)
+    return True
 
 
 def remember_web_session(request: Request) -> None:

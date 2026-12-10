@@ -692,6 +692,59 @@ test('restored Settings logs catch up, resume a single poll and show results fin
     }
 });
 
+test('Configuration opens with general topics first and summaries that follow edits', () => {
+    const { configMethods, nookConfigResults, nookConfigSummary } = loadScripts(
+        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults, nookConfigSummary})',
+    );
+    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
+    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults) };
+    const { groups } = nookConfigResults(app);
+    assert.deepEqual(Array.from(groups.slice(0, 4), group => group.title),
+        ['Avatars', 'Quoted and linked posts', 'Check', 'Analytics']);
+    const summary = index => nookConfigSummary(app, groups[index]);
+    app.configData.web.avatar_cache_limit_mb = 384;
+    assert.match(summary(0), /384 MiB cache limit/);
+    app.configData.web.fetch_avatars = false;
+    assert.equal(summary(0), 'Saved avatars only');
+    app.configData.sync.reply_linked_depth = 1;
+    assert.equal(summary(1), 'Include links in replies');
+    app.configData.fxtwitter.enabled = false;
+    assert.equal(summary(2), 'Unavailable while FxTwitter is off');
+});
+
+test('Configuration search finds advanced settings without revealing hidden fields or saved values', () => {
+    const { configMethods, nookConfigResults } = loadScripts(
+        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults})',
+    );
+    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
+    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults), configOriginal: defaults };
+    const paths = () => Array.from(nookConfigResults(app).groups.flatMap(group => group.fields), field => field.path);
+
+    app.showAdvancedConfig = false;
+    app.configSearch = '  DATABASE  cache ';
+    assert.deepEqual(paths(), []);
+    assert.equal(nookConfigResults(app).hidden, 1);
+    app.showAdvancedConfig = true;
+    assert.deepEqual(paths(), ['database.cache_size_kb']);
+    assert.equal(nookConfigResults(app).hidden, 0);
+    assert.ok(nookConfigResults(app).groups[0].advanced);
+
+    app.configSearch = 'web.host';
+    assert.deepEqual(paths(), []);
+    app.configSearch = 'context_days';
+    assert.deepEqual(paths(), []);
+    app.configData.check.context_enabled = true;
+    assert.deepEqual(paths(), ['check.context_days']);
+    app.configData.fxtwitter.base_url = 'https://example.invalid';
+    app.configSearch = 'example.invalid';
+    assert.deepEqual(paths(), []);
+    assert.equal(app.configSaveLabel(), 'Save (2)');
+    app.configSearch = 'profile pictures';
+    assert.deepEqual(paths(), ['web.fetch_avatars']);
+    assert.equal(app.configData.check.context_enabled, true);
+    assert.equal(app.configSaveLabel(), 'Save (2)');
+});
+
 test('Configuration page groups and formats fields from the server schema', () => {
     const context = browserContext();
     const { nookConfigSections, nookConfigFormat, nookConfigDisabled } = loadScripts(
@@ -710,7 +763,7 @@ test('Configuration page groups and formats fields from the server schema', () =
         },
     };
     const basic = nookConfigSections(app, 'basic');
-    assert.deepEqual([...basic.map(group => group.title)], ['Web server', 'Avatars', 'Quoted and linked posts', 'Check']);
+    assert.deepEqual([...basic.map(group => group.title)], ['Avatars', 'Quoted and linked posts', 'Check']);
     assert.ok(basic.flatMap(group => group.fields).some(field => field.path === 'sync.reply_linked_depth'));
     // Frequency and the independent context toggle are basic settings.
     assert.deepEqual(basic.find(group => group.title === 'Check').fields.map(field => field.path), [
@@ -719,7 +772,6 @@ test('Configuration page groups and formats fields from the server schema', () =
     assert.equal(defaults.check.cadence, 'weekly');
     assert.equal(defaults.check.context_enabled, false);
     assert.equal(defaults.check.context_days, 60);
-    assert.equal(basic[0].note, 'Restart TweetNook after changing these.');
     assert.equal(nookConfigSections(app, 'advanced').length, 0);
     // The page renders one list: with the switch off it is just the basic sections.
     assert.deepEqual(nookConfigSections(app).map(group => group.title), basic.map(group => group.title));
@@ -729,7 +781,9 @@ test('Configuration page groups and formats fields from the server schema', () =
     const advanced = nookConfigSections(app, 'advanced');
     // With the switch on, advanced fields join their own sections in schema order, flagged.
     const merged = nookConfigSections(app);
-    assert.deepEqual(merged.slice(0, 3).map(group => group.title), ['Web server', 'Avatars', 'Analytics']);
+    assert.deepEqual(merged.slice(0, 2).map(group => group.title), ['Avatars', 'Analytics']);
+    // Settings > Access edits the address beside the passwords.
+    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password_hash'].includes(item.path)));
     const check = merged.find(group => group.title === 'Check');
     assert.equal(check.advanced, false);
     assert.deepEqual(check.fields.map(item => [item.path, item.advanced]), [
@@ -737,6 +791,8 @@ test('Configuration page groups and formats fields from the server schema', () =
         ['check.weekday', false], ['check.context_enabled', false], ['check.detail_budget', true],
     ]);
     assert.equal(merged.find(group => group.title === 'Sync speed').advanced, true);
+    // A group's note comes from the schema.
+    assert.match(merged.find(group => group.title === 'Sync speed').note, /^The defaults are tuned to stay under X's rate limits\./);
     assert.deepEqual(merged.flatMap(group => group.fields).map(item => item.path).sort(),
         [...basic, ...advanced].flatMap(group => group.fields).map(item => item.path).sort());
     const fields = [...basic, ...advanced].flatMap(group => group.fields);

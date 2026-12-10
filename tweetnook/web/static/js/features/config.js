@@ -14,7 +14,15 @@ function configMethods() {
         configDefaults: null,
         configExplicit: [],
         configSaving: false,
-        showAdvancedConfig: false,
+        showAdvancedConfig: true,
+        configSearch: '',
+
+        configSaveLabel() {
+            if (this.configSaving) return 'Saving…';
+            const count = Object.keys(this.changedConfigValues()).length;
+            if (count) return `Save (${count})`;
+            return this.nookConfigSaved ? 'Saved' : 'Save';
+        },
 
         async fetchConfig() {
             try {
