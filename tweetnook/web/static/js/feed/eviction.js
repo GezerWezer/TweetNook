@@ -148,6 +148,11 @@ function feedEvictionMethods() {
             if (pooledCards.size > FEED_CARD_POOL_SIZE) pooledCards.delete(pooledCards.keys().next().value);
         },
 
+        // A detached card waiting to be reattached, rather than one that is gone.
+        isPooledFeedCard(card) {
+            return Boolean(card) && pooledCards.get(card.dataset.tweetId)?.card === card;
+        },
+
         dropPooledFeedCards(tweetId = null) {
             if (tweetId === null) pooledCards.clear();
             else pooledCards.delete(String(tweetId));
@@ -223,6 +228,7 @@ function feedEvictionMethods() {
                         placeholder.insertAdjacentHTML('beforebegin', this.renderFeedCard(tweetObj));
                         card = placeholder.previousElementSibling;
                         placeholder.remove();
+                        this.deferFeedImages(card);
                         // Restore the expanded height before measuring or painting the card.
                         if (state.expandedGrids.length) {
                             for (const button of card.querySelectorAll('.media-photo-grid-more')) {

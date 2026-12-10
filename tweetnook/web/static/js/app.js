@@ -417,6 +417,7 @@ function tweetApp() {
     // descriptors, unlike spreading, keeps getters live.
     for (const part of [
         feedVideoMethods(),
+        mediaLoadMethods(),
         feedCardMethods(),
         tweetTextMethods(),
         tweetMediaMethods(),

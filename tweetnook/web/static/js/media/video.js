@@ -162,7 +162,10 @@ function feedVideoMethods() {
                 });
                 // Choosing warmups measures every candidate. Doing that once, after
                 // all of this batch's writes, avoids a style and layout pass per card.
-                if (prefetched) this.updateVideoWarmup();
+                if (prefetched) {
+                    this.updateVideoWarmup();
+                    this.pumpFeedImages();
+                }
             }, { rootMargin: `${MEDIA_PREFETCH_MARGIN_PX}px 0px` });
         },
 
@@ -213,8 +216,9 @@ function feedVideoMethods() {
         prefetchMedia(target, warm = true) {
             const images = target.tagName === 'IMG' ? [target] : target.querySelectorAll('img[loading="lazy"]');
             images.forEach(image => {
+                if (this.queueFeedImage(image)) return;
                 image.loading = 'eager';
-                image.decode?.().catch(() => {});
+                this.decodeFeedImageAhead(image);
             });
             const videos = target.tagName === 'VIDEO' ? [target] : target.querySelectorAll?.('video') || [];
             videos.forEach(video => {

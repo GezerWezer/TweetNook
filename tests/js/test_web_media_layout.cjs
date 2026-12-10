@@ -73,6 +73,82 @@ test('lazy feed images are observed per card and loaded and decoded ahead of scr
     assert.deepEqual(observed, []);
 });
 
+test('feed images load a few at a time, nearest first, and yield to pictures coming into view', () => {
+    const context = browserContext();
+    context.window.innerHeight = 800;
+    const frames = [];
+    context.requestAnimationFrame = callback => frames.push(callback);
+    const frame = () => frames.splice(0).forEach(callback => callback());
+    const { app, list } = feedListApp(context);
+    app.mediaPrefetchObserver = { observe() {} };
+    app.renderFeedCard = tweet => `<div class="feed-card" data-tweet-id="${tweet.tweet_id}"><img src="/a/${tweet.tweet_id}" loading="lazy"><img src="/m/${tweet.tweet_id}.jpg" loading="lazy"></div>`;
+    app.tweets = ['1', '2', '3'].map(id => ({ tweet_id: id }));
+    app.renderFeedList(app.tweets);
+    const sources = () => list.querySelectorAll('img').map(image => image.getAttribute('src'));
+    const load = image => image.listeners.filter(entry => entry.type === 'load').forEach(entry => entry.listener({ type: 'load', currentTarget: image }));
+    assert.deepEqual(sources(), [null, null, null, null, null, null], 'nothing loads before its card is near');
+
+    const [first, second, third] = list.children;
+    first.rect = { top: 2400, bottom: 2800 };
+    second.rect = { top: 100, bottom: 500 };
+    third.rect = { top: 1500, bottom: 1900 };
+    for (const card of [first, second, third]) app.prefetchMedia(card, false);
+    assert.deepEqual(sources(), [null, null, null, null, null, null], 'queued images start on the next frame');
+    frame();
+    // Three at a time: both of the card on screen, then the nearer card below.
+    assert.deepEqual(sources(), [null, null, '/a/2', '/m/2.jpg', '/a/3', null]);
+    assert.equal(second.querySelector('img').loading, 'eager');
+    load(second.querySelector('img'));
+    assert.deepEqual(sources(), [null, null, '/a/2', '/m/2.jpg', '/a/3', '/m/3.jpg']);
+
+    // The reader jumps to the first card: its pictures take the connections of the two
+    // loads farthest behind, which go back in the queue.
+    first.rect = { top: 100, bottom: 500 };
+    second.rect = { top: -5000, bottom: -4600 };
+    third.rect = { top: -4000, bottom: -3600 };
+    app.pumpFeedImages();
+    assert.deepEqual(sources(), ['/a/1', '/m/1.jpg', '/a/2', null, null, '/m/3.jpg']);
+
+    // With nothing nearer waiting, the cards passed finish loading, nearest first.
+    load(first.querySelector('img'));
+    assert.deepEqual(sources(), ['/a/1', '/m/1.jpg', '/a/2', null, '/a/3', '/m/3.jpg']);
+    load(first.querySelectorAll('img')[1]);
+    assert.deepEqual(sources(), ['/a/1', '/m/1.jpg', '/a/2', '/m/2.jpg', '/a/3', '/m/3.jpg']);
+
+    // A card evicted to the reuse pool keeps loading; one that is gone stops.
+    let pooled = true;
+    app.isPooledFeedCard = card => pooled && card === third;
+    third.remove();
+    app.pumpFeedImages();
+    assert.deepEqual(third.querySelectorAll('img').map(image => image.getAttribute('src')), ['/a/3', '/m/3.jpg']);
+    pooled = false;
+    app.pumpFeedImages();
+    assert.deepEqual(third.querySelectorAll('img').map(image => image.getAttribute('src')), [null, null]);
+
+    // Cards rendered again show what already loaded, from the browser's cache, at once;
+    // what never finished waits for its card to come near again.
+    app.tweets = [{ tweet_id: '1' }, { tweet_id: '3' }];
+    app.renderFeedList(app.tweets);
+    assert.deepEqual(sources(), ['/a/1', '/m/1.jpg', null, null]);
+});
+
+test('feed images are decoded ahead only while the reader is not racing past them', () => {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    let speed = 0;
+    app.feedScrollSpeed = () => speed;
+    const image = { decoded: 0, decode() { this.decoded += 1; return Promise.resolve(); } };
+    app.decodeFeedImageAhead(image);
+    speed = -3;
+    app.decodeFeedImageAhead(image);
+    speed = 25;
+    app.decodeFeedImageAhead(image);
+    speed = -25;
+    app.decodeFeedImageAhead(image);
+    assert.equal(image.decoded, 2);
+});
+
 test('avatar load and error state hides initials only for real images and recovers on reuse', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
