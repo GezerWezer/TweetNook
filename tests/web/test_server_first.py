@@ -142,10 +142,13 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
         assert client.get("/api/v1/tweets").status_code == 200
         client.cookies.clear()
         assert client.get("/api/setup").status_code == 401
-        assert client.get("/api/v1/tweets", auth=("any", "test-secret")).status_code == 200
+        # The web password is the browser's login, not the API's: it logs in on the app's
+        # own routes, and the cookie that issues then reaches the API.
+        assert client.get("/api/v1/tweets", auth=("any", "test-secret")).status_code == 401
         before = first_run.setup_state_file.read_bytes()
         assert client.get("/api/setup", auth=("any", "test-secret")).json()["completed"]
         assert first_run.setup_state_file.read_bytes() == before
+        assert client.get("/api/v1/tweets").status_code == 200
 
 
 def test_setup_can_finish_without_a_password_and_later_remove_one(first_run):
@@ -641,7 +644,7 @@ def test_setup_can_finish_while_import_runs_and_scheduler_waits(first_run):
         server_state["job_supervisor"].finish()
         assert server_state["store"] is not None
         assert server_state["schedule_manager"] is not None
-        assert client.get("/api/v1/tweets", auth=("x", "secret")).status_code == 200
+        assert client.get("/api/v1/tweets").status_code == 200
 
 
 def test_success_exit_without_import_manifest_is_not_ready(coordinator):

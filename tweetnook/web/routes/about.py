@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 
-from tweetnook.web.deps import API_V1, get_store, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, get_store, server_state, verify_api_credentials
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import iso_time
 from tweetnook.web.schemas.archive import About
@@ -16,7 +16,7 @@ from tweetnook.web.schemas.common import errors
 router = APIRouter(
     prefix=f"{API_V1}/about",
     tags=["Archive"],
-    dependencies=[Depends(verify_credentials)],
+    dependencies=[Depends(verify_api_credentials)],
     responses=errors(401),
 )
 

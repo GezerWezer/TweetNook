@@ -387,26 +387,28 @@ def test_media_files_are_authenticated_and_path_contained(tmp_path: Path) -> Non
     outside = tmp_path / "outside.txt"
     outside.write_text("secret")
     (paths.media_dir / "escape").symlink_to(outside)
+    token, saved = _app_password()
     server_state.update(
         {
             "paths": paths,
             "password_hash": hashlib.sha256(b"secret").hexdigest(),
+            "app_password_hash": saved,
         }
     )
     client = TestClient(server.app)
+    bearer = _bearer(token)
 
     try:
         unauthorized = client.get("/media/nested/photo.jpg")
-        authorized = client.get(
-            "/media/nested/photo.jpg",
-            auth=("tweetnook", "secret"),
-        )
-        escaped = client.get("/media/escape", auth=("tweetnook", "secret"))
-        missing = client.get("/media/missing.jpg", auth=("tweetnook", "secret"))
+        with_password = client.get("/media/nested/photo.jpg", auth=("tweetnook", "secret"))
+        authorized = client.get("/media/nested/photo.jpg", headers=bearer)
+        escaped = client.get("/media/escape", headers=bearer)
+        missing = client.get("/media/missing.jpg", headers=bearer)
     finally:
         client.close()
 
     assert unauthorized.status_code == 401
+    assert with_password.status_code == 401  # Media is API: the web password isn't its login.
     assert authorized.status_code == 200
     assert authorized.content == b"private-media"
     assert authorized.headers["content-type"] == "image/jpeg"
@@ -916,3 +918,44 @@ def test_run_server_starts_with_the_saved_app_password(monkeypatch, tmp_path: Pa
     server.run_server(config, _paths(tmp_path), "127.0.0.1", 8000, "login-hash")
 
     assert server_state["app_password_hash"] == saved
+
+
+def _api_app() -> FastAPI:
+    app = FastAPI()
+    app.add_middleware(WebSessionMiddleware)
+
+    @app.get("/api/v1/thing")
+    def thing(_auth: bool = Depends(deps.verify_api_credentials)):
+        return {"ok": True}
+
+    return app
+
+
+def test_the_api_refuses_the_web_password_but_takes_sessions_and_the_app_password(
+    monkeypatch,
+) -> None:
+    token, saved = _app_password()
+    server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
+    server_state["app_password_hash"] = saved
+    now = [1_800_000_000]
+    monkeypatch.setattr(deps.time, "time", lambda: now[0])
+    session = deps.create_session_token(server_state["password_hash"])
+
+    with TestClient(_api_app()) as client:
+        basic = client.get("/api/v1/thing", auth=("user", "correct"))
+        assert basic.status_code == 401
+        assert basic.headers["www-authenticate"] == "Bearer"
+        assert "set-cookie" not in basic.headers
+        assert client.get("/api/v1/thing", headers=_bearer(token)).status_code == 200
+
+    # An old session is still renewed from an API request, the browser's only kind.
+    now[0] += SESSION_RENEW_AGE
+    with TestClient(_api_app(), cookies={SESSION_COOKIE: session}) as client:
+        renewed = client.get("/api/v1/thing")
+    assert renewed.status_code == 200
+    assert renewed.headers["set-cookie"].startswith(f"{SESSION_COOKIE}={now[0]}.")
+
+
+def test_an_open_server_answers_the_api_without_credentials() -> None:
+    with TestClient(_api_app()) as client:
+        assert client.get("/api/v1/thing").status_code == 200

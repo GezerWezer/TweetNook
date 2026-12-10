@@ -18,18 +18,7 @@ curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?limi
 
 Making a new app password leaves your web password and your browsers signed in, and changing the web password leaves the app password working. A server without a web password needs nothing, and doesn't check the app password either.
 
-Your web password also works, with HTTP Basic authentication. The user name is ignored.
-
-```bash
-curl -u tweetnook:yourpassword "http://localhost:8000/api/v1/tweets?limit=5"
-```
-
-The response also sets the session cookie the browser uses. A client that keeps cookies, such as curl with `-c` and `-b`, or a `requests.Session` in Python, skips the password check on later requests.
-
-```bash
-curl -c cookies.txt -u tweetnook:yourpassword "http://localhost:8000/api/v1/about"
-curl -b cookies.txt "http://localhost:8000/api/v1/tags"
-```
+Your web password doesn't work here: it's the browser's login. A browser that has opened TweetNook carries its session cookie, so the API answers it too, which is how the web app and the reference's **Try** work.
 
 Keep both passwords out of scripts you share. Anyone with either can read and change your archive. The app password can't change the web password, make a new app password or sign browsers out; those need the web password.
 
@@ -38,7 +27,7 @@ Keep both passwords out of scripts you share. Anyone with either can read and ch
 `GET /api/v1/tweets` lists posts, newest first. `q` takes a search in the same language as the search box (see [Search](search.md)), and `collection` narrows it to `likes`, `bookmarks` or `tweets`.
 
 ```bash
-curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
+curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
 Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. A cursor from the post list belongs to its search: sent with a different `q`, `collection`, `sort` or `limit`, it answers 400. On a list in like order, a 409 means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
@@ -62,7 +51,7 @@ Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and
 A media item's `download.local_path`, such as `media/1234/photo.jpg`, is the archived file. Fetch it at `/` plus that path, with the same login. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
 
 ```bash
-curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
+curl -H "Authorization: Bearer tn_..." -O "http://localhost:8000/media/1234/photo.jpg"
 ```
 
 ## Changing things
@@ -78,7 +67,7 @@ A change answers with what it changed: hiding returns `{"hidden": true}`, settin
 Each time a job runs is a run. A run's `state` is `running`, `succeeded`, `failed`, `stopped` or `interrupted` (the job ended without saying how it went, such as when its process was killed), and its times are ISO 8601 in UTC. `POST /api/v1/jobs/{key}/run` starts a job and answers `{"run": ..., "queue": null}`, or `{"run": null, "queue": ...}` with its place in the queue when another job is running. `GET /api/v1/jobs` lists the jobs with each one's last run, and `GET /api/v1/runs` lists past runs, newest first: pass each response's `next_cursor` as `cursor` for the next page. `GET /api/v1/runs/{run_id}` returns one run with its steps, `/log` returns its log, and `POST /api/v1/runs/{run_id}/stop` asks a running job to stop. A run's `summary` and its steps' titles and text are for people to read; their wording can change.
 
 ```bash
-curl -N -b cookies.txt "http://localhost:8000/api/v1/events"
+curl -N -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/events"
 ```
 
 ## Errors

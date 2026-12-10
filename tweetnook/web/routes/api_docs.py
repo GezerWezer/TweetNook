@@ -5,7 +5,7 @@ import html
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
 
-from tweetnook.web.deps import API_V1, verify_credentials
+from tweetnook.web.deps import API_V1, verify_api_credentials, verify_credentials
 from tweetnook.web.responses import json_response
 
 OPENAPI_PATH = f"{API_V1}/openapi.json"
@@ -15,9 +15,9 @@ API_DESCRIPTION = """\
 The archive's own API: the web app uses these same endpoints.
 
 **Authentication.** Programs send the app password, made in Settings > Access or with
-`tweetnook web app-password`, as `Authorization: Bearer tn_...`. HTTP Basic with the web
-password (any user name) and the web app's session cookie also work. A server without a web
-password needs none of them.
+`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the
+browser's login and isn't accepted here; the session cookie the web app gets when it opens
+is. A server without a web password needs neither.
 
 **Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response
 fields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are
@@ -52,7 +52,7 @@ OPENAPI_TAGS = [
     {"name": "Runs", "description": "Job runs: their results and logs, and stopping one."},
 ]
 
-router = APIRouter(include_in_schema=False, dependencies=[Depends(verify_credentials)])
+router = APIRouter(include_in_schema=False)
 
 # favicon.svg as ASCII art, under the reference's title. Braces mark the arch, the icon's
 # accent-coloured path.
@@ -155,13 +155,14 @@ _PAGE = f"""<!DOCTYPE html>
 """
 
 
-@router.get(OPENAPI_PATH)
+@router.get(OPENAPI_PATH, dependencies=[Depends(verify_api_credentials)])
 def openapi_document(request: Request) -> Response:
     """The OpenAPI document of ``/api/v1`` and ``/media``; FastAPI caches it once built."""
     return json_response(request.app.openapi())
 
 
-@router.get(DOCS_PATH, response_class=HTMLResponse)
+# A page, so the browser's login applies: opening it logs in and issues the session cookie.
+@router.get(DOCS_PATH, response_class=HTMLResponse, dependencies=[Depends(verify_credentials)])
 def api_reference() -> HTMLResponse:
     # RapiDoc's requests are same-origin, so its "Try" carries the session cookie.
     return HTMLResponse(_PAGE, headers={"Cache-Control": "no-cache"})

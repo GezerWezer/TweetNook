@@ -326,12 +326,15 @@ def test_tweet_routes_require_authentication(url: str):
     try:
         with TestClient(app) as client:
             response = client.get(url)
+            # The web password is the browser's login, not the API's.
+            with_password = client.get(url, auth=("", "secret"))
     finally:
         server_state.clear()
         server_state.update(previous_state)
 
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"] == "Basic"
+    for refused in (response, with_password):
+        assert refused.status_code == 401
+        assert refused.headers["www-authenticate"] == "Bearer"
 
 
 def test_api_hide_and_unhide_tweet_controls_list_membership_and_flag(tmp_path):

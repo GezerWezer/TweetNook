@@ -459,10 +459,11 @@ def test_the_reference_page_and_document_need_the_password(api) -> None:
     assert client.get("/api/v1/openapi.json").json() == server.app.openapi()
 
     server_state["password_hash"] = "unused"  # Any configured password asks for a login.
-    for path in ("/api/docs", "/api/v1/openapi.json"):
+    # The page is the browser's login; the document is the API's, like every /api/v1 path.
+    for path, challenge in (("/api/docs", "Basic"), ("/api/v1/openapi.json", "Bearer")):
         refused = client.get(path)
         assert refused.status_code == 401
-        assert refused.headers["www-authenticate"] == "Basic"
+        assert refused.headers["www-authenticate"] == challenge
 
 
 def test_every_public_operation_accepts_the_app_password() -> None:

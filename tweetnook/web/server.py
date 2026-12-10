@@ -36,6 +36,7 @@ from tweetnook.web.chirp_font import start_chirp_download
 from tweetnook.web.deps import (
     WebSessionMiddleware,
     server_state,
+    verify_api_credentials,
     verify_credentials,
     watch_saved_password,
 )
@@ -582,7 +583,7 @@ async def read_media(
     media_path: Annotated[
         str, PathParameter(description="A media item's `download.local_path` without `media/`.")
     ],
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
 ):
     """A file a payload names by `download.local_path`, served at `/` plus that path."""
     # Never follows a path outside the media directory.

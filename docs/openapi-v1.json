@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. HTTP Basic with the web\npassword (any user name) and the web app's session cookie also work. A server without a web\npassword needs none of them.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the\nbrowser's login and isn't accepted here; the session cookie the web app gets when it opens\nis. A server without a web password needs neither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -15,9 +15,6 @@
         "description": "Saved posts, newest first, or the matches of a search.\n\nA text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection, order and `limit`: a 409 means the like order changed under it, so\nstart over.",
         "operationId": "listTweets",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -206,9 +203,6 @@
         "operationId": "countTweets",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -314,9 +308,6 @@
         "operationId": "getTweet",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -397,9 +388,6 @@
         "operationId": "getThread",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -479,9 +467,6 @@
         "description": "Saved posts that quote it, newest first. A quote whose post wasn't captured keeps its\nplace as a placeholder, so the pages add up to `total`.",
         "operationId": "listQuotes",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -593,9 +578,6 @@
         "operationId": "getRawTweet",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -675,9 +657,6 @@
         "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.",
         "operationId": "getTweetHistory",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -759,9 +738,6 @@
         "operationId": "getTweetNotes",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -842,9 +818,6 @@
         "operationId": "hideTweet",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -922,9 +895,6 @@
         "description": "Show a hidden post in lists and searches again.",
         "operationId": "unhideTweet",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1005,9 +975,6 @@
         "description": "Authors of saved posts whose handle or name contains `q`, or whose handle is\n`username`. With neither, the list is empty.",
         "operationId": "searchAuthors",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1104,9 +1071,6 @@
         "operationId": "getAuthor",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -1201,9 +1165,6 @@
         "operationId": "deleteTweetTags",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -1274,9 +1235,6 @@
         "description": "Replace the post's tags, and its description when one is given. The response is the\npost's `media_tags` as saved.",
         "operationId": "setTweetTags",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1367,9 +1325,6 @@
         "description": "Tags in use, most-used first, with how many posts carry each.",
         "operationId": "listTags",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1483,9 +1438,6 @@
         "description": "Remove the tag, in any case, from every post that carries it.",
         "operationId": "deleteTag",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1602,9 +1554,6 @@
         },
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ]
@@ -1619,9 +1568,6 @@
         "description": "A saved avatar, or one fetched on first request when Settings allows it.",
         "operationId": "getAuthorAvatar",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1734,9 +1680,6 @@
         },
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ]
@@ -1773,9 +1716,6 @@
         },
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ]
@@ -1790,9 +1730,6 @@
         "description": "Retained runs, newest first.",
         "operationId": "listRuns",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -1912,9 +1849,6 @@
         "operationId": "getRun",
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ],
@@ -1982,9 +1916,6 @@
         "description": "Ask the run's worker to stop; it saves its progress first. The run stays `running`\nuntil its worker exits.",
         "operationId": "stopRun",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -2063,9 +1994,6 @@
         "description": "The run's log. With ``offset``, only complete lines written since that byte offset;\n``X-Log-Offset`` gives the offset to pass next, so a live view can follow a long run.\nWith ``full``, the whole log with every occurrence of repeated issues and the tracebacks\nof handled errors.",
         "operationId": "getRunLog",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -2202,9 +2130,6 @@
         },
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ]
@@ -2219,9 +2144,6 @@
         "description": "Start a job now (`run`), or queue it behind the one that's running (`queue`).",
         "operationId": "runJob",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -2320,9 +2242,6 @@
         "description": "Take a waiting job out of the queue; a deferred check skips the due run.",
         "operationId": "unqueueJob",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -2427,9 +2346,6 @@
         },
         "security": [
           {
-            "HTTPBasic": []
-          },
-          {
             "AppPassword": []
           }
         ]
@@ -2444,9 +2360,6 @@
         "description": "A file a payload names by `download.local_path`, served at `/` plus that path.",
         "operationId": "getMedia",
         "security": [
-          {
-            "HTTPBasic": []
-          },
           {
             "AppPassword": []
           }
@@ -5441,10 +5354,6 @@
       }
     },
     "securitySchemes": {
-      "HTTPBasic": {
-        "type": "http",
-        "scheme": "basic"
-      },
       "AppPassword": {
         "type": "http",
         "description": "The app password from Settings > Access or `tweetnook web app-password`.",

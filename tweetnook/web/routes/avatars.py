@@ -25,7 +25,7 @@ from tweetnook.enrichment.avatars import (
     core_avatar_dir,
 )
 from tweetnook.web.avatar_cache import mark_avatar_accessed
-from tweetnook.web.deps import API_V1, require_store, server_state, verify_credentials
+from tweetnook.web.deps import API_V1, require_store, server_state, verify_api_credentials
 from tweetnook.web.schemas.common import errors
 
 router = APIRouter(prefix=API_V1, tags=["Authors"], responses=errors(401, 503))
@@ -76,7 +76,7 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
 async def get_avatar(
     user_id: Annotated[str, PathParameter(description="The author's X user ID.")],
     store: Annotated[Any, Depends(require_store)],
-    _auth: Annotated[bool, Depends(verify_credentials)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
     v: Annotated[
         str | None,
         Query(description="Any value marks the URL as versioned, so it is cached for a month."),
