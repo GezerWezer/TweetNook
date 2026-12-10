@@ -1,0 +1,150 @@
+/**
+ * Settings → Access: the login password, the app password programs send instead of it, and
+ * the web server's address.
+ */
+
+// Ready-to-paste setup for a new app password. The MCP endpoints are /mcp (general) and
+// /mcp/tagging; every client sends the password as a bearer header.
+function nookAccessSnippets(origin, password) {
+    const mcp = `${origin}/mcp`;
+    const header = `Authorization: Bearer ${password}`;
+    return [
+        { key: 'claude', label: 'Claude Code', text: `claude mcp add --transport http tweetnook ${mcp} --header "${header}"` },
+        { key: 'codex', label: 'Codex (~/.codex/config.toml)', text: `[mcp_servers.tweetnook]\nurl = "${mcp}"\nhttp_headers = { Authorization = "Bearer ${password}" }` },
+        { key: 'json', label: 'Other MCP clients', text: JSON.stringify({ mcpServers: { tweetnook: { type: 'http', url: mcp, headers: { Authorization: `Bearer ${password}` } } } }, null, 2) },
+        { key: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/about` },
+    ];
+}
+
+// "10 December 2026", or '' for no date.
+function nookAccessDate(timestamp) {
+    const date = new Date(timestamp || '');
+    if (!timestamp || Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function accessMethods() {
+    return {
+        accessData: null,
+        accessError: '',
+        accessBusy: '',
+        accessNewAppPassword: '',
+        accessCopied: '',
+        accessPassword: '',
+        accessPasswordConfirm: '',
+        accessPasswordMessage: '',
+        accessPasswordError: '',
+        accessHost: '',
+        accessPort: null,
+        accessServerMessage: '',
+        accessServerError: '',
+
+        async fetchAccess() {
+            // The new app password is shown once: leaving the page forgets it.
+            this.accessNewAppPassword = '';
+            this.accessCopied = '';
+            this.accessError = '';
+            try {
+                this.adoptAccess(await this.accessRequest('/api/access'));
+            } catch (error) {
+                this.accessError = error.message;
+            }
+        },
+
+        adoptAccess(data) {
+            this.accessData = data;
+            this.accessHost = data.host;
+            this.accessPort = data.port;
+        },
+
+        async accessRequest(url, options = {}) {
+            const response = await fetch(url, {
+                ...options,
+                headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(apiErrorMessage(data, 'Request failed'));
+            return data;
+        },
+
+        accessServerChanged() {
+            return !!this.accessData
+                && (this.accessHost !== this.accessData.host || Number(this.accessPort) !== this.accessData.port);
+        },
+
+        accessSnippets() {
+            return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessNewAppPassword) : [];
+        },
+
+        async generateAppPassword() {
+            this.accessBusy = 'app-password';
+            this.accessError = '';
+            this.accessCopied = '';
+            try {
+                const data = await this.accessRequest('/api/access/app-password', { method: 'POST' });
+                this.accessNewAppPassword = data.new_app_password;
+                this.adoptAccess(data);
+            } catch (error) {
+                this.accessError = error.message;
+            } finally {
+                this.accessBusy = '';
+            }
+        },
+
+        async copyAccessText(key, text) {
+            try {
+                if (globalThis.navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
+                else this.copyTextWithLegacyFallback(text);
+                this.accessCopied = key;
+            } catch {
+                try {
+                    this.copyTextWithLegacyFallback(text);
+                    this.accessCopied = key;
+                } catch {
+                    this.accessError = "Couldn't copy. Select the text and copy it instead.";
+                }
+            }
+        },
+
+        async changeLoginPassword() {
+            this.accessPasswordMessage = '';
+            this.accessPasswordError = '';
+            if (!this.accessPassword || this.accessPassword !== this.accessPasswordConfirm) {
+                this.accessPasswordError = "Passwords don't match.";
+                return;
+            }
+            this.accessBusy = 'password';
+            try {
+                const data = await this.accessRequest('/api/access/password', {
+                    method: 'POST',
+                    body: JSON.stringify({ password: this.accessPassword, confirm_password: this.accessPasswordConfirm }),
+                });
+                this.adoptAccess(data);
+                this.accessPassword = this.accessPasswordConfirm = '';
+                this.accessPasswordMessage = 'Password changed. Other browsers need the new one.';
+            } catch (error) {
+                this.accessPasswordError = error.message;
+            } finally {
+                this.accessBusy = '';
+            }
+        },
+
+        async saveAccessServer() {
+            this.accessServerMessage = '';
+            this.accessServerError = '';
+            this.accessBusy = 'server';
+            try {
+                await this.accessRequest('/api/config', {
+                    method: 'POST',
+                    body: JSON.stringify({ changes: { 'web.host': this.accessHost, 'web.port': Number(this.accessPort) } }),
+                });
+                this.adoptAccess(await this.accessRequest('/api/access'));
+                this.accessServerMessage = 'Saved. Restart TweetNook to use the new address.';
+            } catch (error) {
+                this.accessServerError = error.message;
+            } finally {
+                this.accessBusy = '';
+            }
+        },
+    };
+}

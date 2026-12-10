@@ -1,4 +1,5 @@
 // Settings: categories, detail pages, and the pages for Appearance, Schedule, Tags, Configuration, and Logs.
+// Access has its own module, features/access.js.
 let nookSettingsTrigger = null;
 const nookInitialSettings = new URLSearchParams(location.search).get('settings');
 function nookSettingsRememberFocus() { nookSettingsTrigger = document.activeElement; }
@@ -10,7 +11,7 @@ function nookSettingsRestoreFocus() {
 function nookSettingsTitle(key) {
   return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
     'automated-tagging':'Automated tagging',notifications:'Notifications',
-    setup:'Setup',config:'Configuration',logs:'Logs',about:'About'}[key] || 'Settings';
+    setup:'Setup',config:'Configuration',access:'Access',logs:'Logs',about:'About'}[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
   if (app.nookSettingsDetail || window.matchMedia('(min-width:800px)').matches)
@@ -27,6 +28,7 @@ function nookSettingsNavigate(app, key) {
   if (key === 'automated-tagging') app.fetchAutomatedTagging();
   if (key === 'notifications') app.fetchNotices();
   if (key === 'config') app.fetchConfig();
+  if (key === 'access') app.fetchAccess();
   if (key === 'logs') app.fetchActivityRuns();
   if (key === 'about') app.fetchAbout();
   app.$nextTick(() => {
@@ -48,7 +50,7 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','automated-tagging','notifications','config','logs','setup','about'].includes(requested))
+  if (['appearance','schedule','tags','automated-tagging','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
 }
 function nookSettingsTrap(event, shell) {

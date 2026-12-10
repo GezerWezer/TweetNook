@@ -72,11 +72,12 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
+- Settings > Access (the login password, the app password, the web server address) is in `routes/access.py`.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
-Most application routes require `verify_credentials`; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
+Most application routes require `verify_credentials`. Routes that change access (the login, the app password, browser sessions, and Setup's password choice) refuse the app password with `require_login` or `refuse_app_password`, so a program holding it can't lock the owner out; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
@@ -125,6 +126,9 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 | GET | `/api/config/defaults` | `config.py` |
 | GET | `/api/config/schema` | `config.py` |
 | POST | `/api/config` | `config.py` |
+| GET | `/api/access` | `access.py` |
+| POST | `/api/access/app-password` | `access.py` |
+| POST | `/api/access/password` | `access.py` |
 | GET | `/api/stats` | `stats.py` |
 | GET | `/api/stats/status` | `stats.py` |
 | POST | `/api/stats/refresh` | `stats.py` |

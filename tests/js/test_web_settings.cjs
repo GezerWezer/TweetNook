@@ -710,7 +710,7 @@ test('Configuration page groups and formats fields from the server schema', () =
         },
     };
     const basic = nookConfigSections(app, 'basic');
-    assert.deepEqual([...basic.map(group => group.title)], ['Web server', 'Avatars', 'Quoted and linked posts', 'Check']);
+    assert.deepEqual([...basic.map(group => group.title)], ['Avatars', 'Quoted and linked posts', 'Check']);
     assert.ok(basic.flatMap(group => group.fields).some(field => field.path === 'sync.reply_linked_depth'));
     // Frequency and the independent context toggle are basic settings.
     assert.deepEqual(basic.find(group => group.title === 'Check').fields.map(field => field.path), [
@@ -719,7 +719,6 @@ test('Configuration page groups and formats fields from the server schema', () =
     assert.equal(defaults.check.cadence, 'weekly');
     assert.equal(defaults.check.context_enabled, false);
     assert.equal(defaults.check.context_days, 60);
-    assert.equal(basic[0].note, 'Restart TweetNook after changing these.');
     assert.equal(nookConfigSections(app, 'advanced').length, 0);
     // The page renders one list: with the switch off it is just the basic sections.
     assert.deepEqual(nookConfigSections(app).map(group => group.title), basic.map(group => group.title));
@@ -729,7 +728,9 @@ test('Configuration page groups and formats fields from the server schema', () =
     const advanced = nookConfigSections(app, 'advanced');
     // With the switch on, advanced fields join their own sections in schema order, flagged.
     const merged = nookConfigSections(app);
-    assert.deepEqual(merged.slice(0, 3).map(group => group.title), ['Web server', 'Avatars', 'Analytics']);
+    assert.deepEqual(merged.slice(0, 2).map(group => group.title), ['Avatars', 'Analytics']);
+    // Settings > Access edits the address beside the passwords.
+    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password_hash'].includes(item.path)));
     const check = merged.find(group => group.title === 'Check');
     assert.equal(check.advanced, false);
     assert.deepEqual(check.fields.map(item => [item.path, item.advanced]), [
@@ -737,6 +738,8 @@ test('Configuration page groups and formats fields from the server schema', () =
         ['check.weekday', false], ['check.context_enabled', false], ['check.detail_budget', true],
     ]);
     assert.equal(merged.find(group => group.title === 'Sync speed').advanced, true);
+    // A group's note comes from the schema.
+    assert.match(merged.find(group => group.title === 'Sync speed').note, /^The defaults are tuned to stay under X's rate limits\./);
     assert.deepEqual(merged.flatMap(group => group.fields).map(item => item.path).sort(),
         [...basic, ...advanced].flatMap(group => group.fields).map(item => item.path).sort());
     const fields = [...basic, ...advanced].flatMap(group => group.fields);

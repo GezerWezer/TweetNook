@@ -315,6 +315,31 @@ async def verify_credentials(
     return await run_in_threadpool(check_credentials, request, credentials)
 
 
+def refuse_app_password(request: Request) -> None:
+    """403 for a request the app password authenticated.
+
+    Changing who can reach the server (the login, the app password itself, browser sessions)
+    needs the login: a program holding the app password, such as an agent reading posts
+    strangers wrote, must not be able to lock the owner out or keep itself in.
+    """
+    if used_app_password(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "login_required",
+                "message": "Sign in with the web password to change access.",
+            },
+        )
+
+
+async def require_login(
+    request: Request, _auth: Annotated[bool, Depends(verify_credentials)]
+) -> bool:
+    """verify_credentials, refusing the app password."""
+    refuse_app_password(request)
+    return True
+
+
 def remember_web_session(request: Request) -> None:
     """Issue a login cookie after an authenticated password change or initial setup."""
     with config_lock:

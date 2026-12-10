@@ -1,0 +1,99 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { pageHtml } = require('./page_scripts.cjs');
+const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+
+function accessApp(responses, requests) {
+    const context = browserContext();
+    context.fetch = async (url, options = {}) => {
+        requests.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+        const [status, body] = responses.shift();
+        return { ok: status < 400, status, json: async () => body };
+    };
+    const { accessMethods, apiErrorMessage } = loadScripts(
+        context, ['core/http.js', 'features/access.js'], '({accessMethods, apiErrorMessage})');
+    assert.ok(apiErrorMessage);
+    return accessMethods();
+}
+
+const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, via_app_password: false };
+
+test('every setup snippet carries the bearer header and the server origin', () => {
+    const { nookAccessSnippets } = loadScripts(browserContext(), ['features/access.js'], '({nookAccessSnippets})');
+    const snippets = nookAccessSnippets('http://nook.local:8000', 'tn_secret');
+    assert.deepEqual(Array.from(snippets, snippet => snippet.key), ['claude', 'codex', 'json', 'curl']);
+    for (const { text } of snippets) {
+        assert.match(text, /Bearer tn_secret/);
+        assert.match(text, /http:\/\/nook\.local:8000\/(mcp|api\/v1\/about)/);
+    }
+    assert.equal(snippets[0].text,
+        'claude mcp add --transport http tweetnook http://nook.local:8000/mcp --header "Authorization: Bearer tn_secret"');
+    assert.equal(JSON.parse(snippets[2].text).mcpServers.tweetnook.headers.Authorization, 'Bearer tn_secret');
+});
+
+test('a generated app password is shown until the page is opened again', async () => {
+    const requests = [];
+    const app = accessApp([
+        [200, ACCESS],
+        [200, { ...ACCESS, app_password: { created_at: '2026-12-10T00:00:00Z' }, new_app_password: 'tn_once' }],
+        [200, { ...ACCESS, app_password: { created_at: '2026-12-10T00:00:00Z' } }],
+    ], requests);
+
+    await app.fetchAccess();
+    await app.generateAppPassword();
+    assert.equal(app.accessNewAppPassword, 'tn_once');
+    assert.equal(app.accessSnippets().length, 4);
+    await app.fetchAccess();
+
+    assert.equal(app.accessNewAppPassword, '');
+    assert.equal(app.accessSnippets().length, 0);
+    assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`),
+        ['GET /api/access', 'POST /api/access/app-password', 'GET /api/access']);
+});
+
+test('the login form checks the confirmation before sending and clears after saving', async () => {
+    const requests = [];
+    const app = accessApp([[200, ACCESS]], requests);
+
+    app.accessPassword = 'one';
+    app.accessPasswordConfirm = 'two';
+    await app.changeLoginPassword();
+    assert.equal(app.accessPasswordError, "Passwords don't match.");
+    assert.equal(requests.length, 0);
+
+    app.accessPasswordConfirm = 'one';
+    await app.changeLoginPassword();
+    assert.deepEqual(requests, [{ url: '/api/access/password', method: 'POST', body: { password: 'one', confirm_password: 'one' } }]);
+    assert.equal(app.accessPassword, '');
+    assert.equal(app.accessPasswordError, '');
+});
+
+test('the address saves through configuration and only when changed', async () => {
+    const requests = [];
+    const app = accessApp([[200, ACCESS], [200, {}], [200, { ...ACCESS, port: 8123 }]], requests);
+
+    await app.fetchAccess();
+    assert.equal(app.accessServerChanged(), false);
+    app.accessPort = '8123';
+    assert.equal(app.accessServerChanged(), true);
+    await app.saveAccessServer();
+
+    assert.deepEqual(requests[1].body, { changes: { 'web.host': '0.0.0.0', 'web.port': 8123 } });
+    assert.equal(app.accessServerChanged(), false);
+    assert.match(app.accessServerMessage, /Restart/);
+});
+
+test('Access is a Settings page with its own nav entry, hidden in the demo', () => {
+    const html = pageHtml();
+    assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
+    assert.match(html, /x-show="settingsTab === 'access'"/);
+    assert.match(html, /@click="nookSettingsNavigate\(\$data, 'access'\)">Connect an agent<\/button>/);
+    const start = html.indexOf('<!-- Access:');
+    const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
+    const access = html.slice(start, end);
+    assert.doesNotMatch(access, /<select\b/);
+    assert.match(access, /Every connected program stops working/);
+});
+
+run();

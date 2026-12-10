@@ -18,8 +18,6 @@ def get_config_ui_schema() -> dict[str, Any]:
             "web.fetch_avatars",
             "web.avatar_cache_limit_enabled",
             "web.avatar_cache_limit_mb",
-            "web.host",
-            "web.port",
             "sync.reply_linked_depth",
             "check.enabled",
             "check.cadence",
@@ -35,6 +33,9 @@ def get_config_ui_schema() -> dict[str, Any]:
             "auth.user_id",
             "web.password_hash",
             "web.app_password_hash",
+            # Settings > Access edits the address, beside the passwords.
+            "web.host",
+            "web.port",
             "sync.collections",
             "schedule.enabled",
             "schedule.cadence",
@@ -67,11 +68,6 @@ def get_config_ui_schema() -> dict[str, Any]:
             ],
         },
         "groups": [
-            {
-                "title": "Web server",
-                "note": "Restart TweetNook after changing these.",
-                "fields": ["web.host", "web.port"],
-            },
             {
                 "title": "Avatars",
                 "fields": [
@@ -222,8 +218,6 @@ def get_config_ui_schema() -> dict[str, Any]:
             "sync.max_linked_depth": "Follow depth",
             "sync.reply_linked_depth": "Include links in replies",
             "sync.reply_linked_limit": "Maximum reply links per sync",
-            "web.host": "Host",
-            "web.port": "Port",
             "web.fetch_avatars": "Download missing avatars",
             "web.avatar_cache_limit_enabled": "Limit the avatar cache",
             "web.avatar_cache_limit_mb": "Cache limit",
@@ -313,10 +307,6 @@ def get_config_ui_schema() -> dict[str, Any]:
                 "of contacting X. Read-only and protected by the Web password; refused when no "
                 "Web password is set."
             ),
-            "web.host": (
-                "Use 0.0.0.0 to let other devices on your network connect. Restart after changing."
-            ),
-            "web.port": "Restart after changing the port.",
             "schedule.enabled": "Run sync automatically from the always-on Web service.",
             "schedule.cadence": "Run every N hours, every day, every week, or every month.",
             "schedule.every_hours": "Hours between runs when the hourly cadence is selected.",

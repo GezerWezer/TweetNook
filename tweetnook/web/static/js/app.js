@@ -424,6 +424,7 @@ function tweetApp() {
         setupMethods(),
         noticeMethods(),
         configMethods(),
+        accessMethods(),
         scheduleMethods(),
         activityViewMethods(),
         activityMethods(),
