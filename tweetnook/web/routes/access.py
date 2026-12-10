@@ -12,6 +12,7 @@ from tweetnook.core.passwords import app_password_created, generate_app_password
 from tweetnook.web.deps import (
     remember_web_session,
     require_login,
+    rotate_session_key,
     server_state,
     used_app_password,
     verify_credentials,
@@ -85,4 +86,19 @@ def change_password(
             raise HTTPException(status_code=400, detail=config_error_message(exc)) from exc
         server_state["password_hash"] = password_hash
         remember_web_session(request)
+    return _access(request)
+
+
+@router.post("/sign-out-others")
+def sign_out_other_browsers(request: Request, _auth: Annotated[bool, Depends(require_login)]):
+    """End every browser session but this one. Programs using the app password are unaffected."""
+    if not server_state.get("password_hash"):
+        raise HTTPException(status_code=409, detail="Without a web password there are no sessions.")
+    try:
+        rotate_session_key()
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503, detail="The new session key could not be saved. Check storage."
+        ) from exc
+    remember_web_session(request)
     return _access(request)

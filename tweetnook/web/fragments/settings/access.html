@@ -63,6 +63,15 @@
                                     </form>
                                 </section>
 
+                                <section class="nook-setting-section" aria-labelledby="nook-access-sessions-title" x-show="accessData.password_set">
+                                    <h3 id="nook-access-sessions-title">Browsers</h3>
+                                    <div class="nook-config-line">
+                                        <span class="nook-config-copy"><span class="nook-config-label">Sign out other browsers</span><span class="nook-setting-help">Every browser but this one has to enter the web password again. A browser left open may still remember the password until it is closed. Programs using the app password keep working.</span></span>
+                                        <button type="button" class="nook-button" :disabled="accessBusy === 'sessions'" @click="signOutOtherBrowsers()" x-text="accessBusy === 'sessions' ? 'Signing out…' : 'Sign out'"></button>
+                                    </div>
+                                    <p class="nook-access-status" x-show="accessSessionsMessage" x-text="accessSessionsMessage" role="status"></p>
+                                </section>
+
                                 <section class="nook-setting-section" aria-labelledby="nook-access-server-title">
                                     <h3 id="nook-access-server-title">Web server address</h3>
                                     <p class="nook-setting-help nook-help-above">Use host 0.0.0.0 to let other devices on your network connect. Restart TweetNook after changing these.</p>

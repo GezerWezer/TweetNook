@@ -198,3 +198,56 @@ def test_setup_refuses_a_password_change_made_with_the_app_password(paths) -> No
 
     assert response.status_code == 403
     assert verify_password("login", server_state["password_hash"])
+
+
+def test_signing_out_other_browsers_keeps_this_one_and_programs(paths, client) -> None:
+    _login()
+    assert client.get("/api/access", auth=("", "login")).status_code == 200
+    other_browser = client.cookies[SESSION_COOKIE]
+    app_password = client.post("/api/access/app-password").json()["new_app_password"]
+    old_key = paths.web_session_key_file.read_bytes()
+
+    response = client.post("/api/access/sign-out-others")
+
+    assert response.status_code == 200
+    new_key = paths.web_session_key_file.read_bytes()
+    assert len(new_key) == 32 and new_key != old_key
+    assert paths.web_session_key_file.stat().st_mode & 0o777 == 0o600
+    assert client.get("/api/access").status_code == 200  # This browser got a new cookie.
+    this_browser = client.cookies[SESSION_COOKIE]
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, other_browser)
+    assert client.get("/api/access").status_code == 401
+    # A restarted server reads the new key, so the old sessions stay out.
+    server_state.pop("session_key")
+    assert client.get("/api/access").status_code == 401
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, this_browser)
+    assert client.get("/api/access").status_code == 200
+    client.cookies.clear()
+    bearer = {"Authorization": f"Bearer {app_password}"}
+    assert client.get("/api/access", headers=bearer).status_code == 200
+    assert client.post("/api/access/sign-out-others", headers=bearer).status_code == 403
+
+
+def test_a_failed_key_save_keeps_the_old_sessions_working(paths, client, monkeypatch) -> None:
+    _login()
+    assert client.get("/api/access", auth=("", "login")).status_code == 200
+    session = client.cookies[SESSION_COOKIE]
+    old_key = paths.web_session_key_file.read_bytes()
+
+    def disk_full(*_args, **_kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(deps, "atomic_write_bytes", disk_full)
+    response = client.post("/api/access/sign-out-others")
+
+    assert response.status_code == 503
+    assert paths.web_session_key_file.read_bytes() == old_key
+    client.cookies.clear()
+    client.cookies.set(SESSION_COOKIE, session)
+    assert client.get("/api/access").status_code == 200
+
+
+def test_an_open_server_has_no_sessions_to_sign_out(paths, client) -> None:
+    assert client.post("/api/access/sign-out-others").status_code == 409

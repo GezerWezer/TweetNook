@@ -129,6 +129,7 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 | GET | `/api/access` | `access.py` |
 | POST | `/api/access/app-password` | `access.py` |
 | POST | `/api/access/password` | `access.py` |
+| POST | `/api/access/sign-out-others` | `access.py` |
 | GET | `/api/stats` | `stats.py` |
 | GET | `/api/stats/status` | `stats.py` |
 | POST | `/api/stats/refresh` | `stats.py` |

@@ -69,6 +69,20 @@ test('the login form checks the confirmation before sending and clears after sav
     assert.equal(app.accessPasswordError, '');
 });
 
+test('signing out other browsers reports its result beside the button', async () => {
+    const requests = [];
+    const app = accessApp([[200, ACCESS], [503, { detail: { message: 'The new session key could not be saved. Check storage.' } }]], requests);
+
+    await app.signOutOtherBrowsers();
+    assert.equal(app.accessSessionsMessage, 'Other browsers are signed out.');
+    await app.signOutOtherBrowsers();
+
+    assert.equal(app.accessSessionsMessage, 'The new session key could not be saved. Check storage.');
+    assert.equal(app.accessBusy, '');
+    assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`),
+        ['POST /api/access/sign-out-others', 'POST /api/access/sign-out-others']);
+});
+
 test('the address saves through configuration and only when changed', async () => {
     const requests = [];
     const app = accessApp([[200, ACCESS], [200, {}], [200, { ...ACCESS, port: 8123 }]], requests);

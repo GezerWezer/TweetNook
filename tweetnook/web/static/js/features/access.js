@@ -1,6 +1,6 @@
 /**
- * Settings → Access: the login password, the app password programs send instead of it, and
- * the web server's address.
+ * Settings → Access: the login password, the app password programs send instead of it,
+ * signing out other browsers, and the web server's address.
  */
 
 // Ready-to-paste setup for a new app password. The MCP endpoints are /mcp (general) and
@@ -38,6 +38,7 @@ function accessMethods() {
         accessPort: null,
         accessServerMessage: '',
         accessServerError: '',
+        accessSessionsMessage: '',
 
         async fetchAccess() {
             // The new app password is shown once: leaving the page forgets it.
@@ -124,6 +125,19 @@ function accessMethods() {
                 this.accessPasswordMessage = 'Password changed. Other browsers need the new one.';
             } catch (error) {
                 this.accessPasswordError = error.message;
+            } finally {
+                this.accessBusy = '';
+            }
+        },
+
+        async signOutOtherBrowsers() {
+            this.accessSessionsMessage = '';
+            this.accessBusy = 'sessions';
+            try {
+                this.adoptAccess(await this.accessRequest('/api/access/sign-out-others', { method: 'POST' }));
+                this.accessSessionsMessage = 'Other browsers are signed out.';
+            } catch (error) {
+                this.accessSessionsMessage = error.message;
             } finally {
                 this.accessBusy = '';
             }

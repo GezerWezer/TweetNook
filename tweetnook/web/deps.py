@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from tweetnook.config import XDGPaths, config_lock, load_config_at
+from tweetnook.core.fileio import atomic_write_bytes
 from tweetnook.core.passwords import (
     RecentPasswordCheck,
     hash_password,
@@ -111,6 +112,19 @@ def _session_key() -> bytes:
                 pass
         server_state["session_key"] = key
         return key
+
+
+def rotate_session_key() -> None:
+    """Sign out every browser session by replacing the cookie signing key.
+
+    The new key is saved first: if saving fails, the old key stays in use rather than
+    coming back, with its sessions, at the next restart.
+    """
+    key = secrets.token_bytes(32)
+    with _session_key_lock:
+        if (paths := server_state.get("paths")) is not None:
+            atomic_write_bytes(paths.web_session_key_file, key)  # Private, like the first key.
+        server_state["session_key"] = key
 
 
 def _session_signature(issued: int, password_hash: str) -> str:
