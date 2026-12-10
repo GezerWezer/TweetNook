@@ -73,17 +73,17 @@ class QuotesStore(ConversationsMixin, PresentationMixin):
         return []
 
 
-def test_api_tweet_quotes_parameterizes_count_and_paginates_distinct_ids():
+def test_api_tweet_quotes_parameterizes_count_and_pages_distinct_ids_by_cursor():
     store = QuotesStore()
     payload = "target' OR 1=1 --"
 
-    result = _decoded(api_tweet_quotes(payload, page=2, limit=2, store=store, _auth=True))
+    result = _decoded(api_tweet_quotes(payload, limit=1, store=store, _auth=True))
 
-    assert [tweet["tweet_id"] for tweet in result["tweets"]] == ["q3", "q2"]
+    # One row more than the page was asked for, so a cursor continues after the last kept.
+    assert [tweet["tweet_id"] for tweet in result["tweets"]] == ["q3"]
     assert all(tweet["availability"]["state"] == "incomplete" for tweet in result["tweets"])
     assert result["total"] == 3
-    assert result["page"] == 2
-    assert result["limit"] == 2
+    assert result["next_cursor"]
     assert store.conn.call is not None
     sql, params = store.conn.call
     assert payload not in sql
@@ -93,8 +93,19 @@ def test_api_tweet_quotes_parameterizes_count_and_paginates_distinct_ids():
     assert payload not in store.query["expr"]
     assert store.query["params"] == (payload,)
     assert store.query["cols"] == ["DISTINCT tweet_id"]
-    assert store.query["offset"] == 2
+    assert store.query["limit"] == 2
     assert store.query["indexed_by"] == "idx_archive_target_tweet_id"
+
+    store.conn.call = None
+    later = _decoded(
+        api_tweet_quotes(payload, limit=5, cursor=result["next_cursor"], store=store, _auth=True)
+    )
+    assert "tweet_id < ?" in store.query["expr"]
+    assert store.query["params"] == (payload, "q3")
+    assert later["next_cursor"] is None
+    # Continuation pages skip the count.
+    assert later["total"] is None
+    assert store.conn.call is None
 
 
 def test_search_count_endpoint_uses_pooled_private_reader_closed_with_the_store(tmp_path):
@@ -169,7 +180,7 @@ def test_pooled_reader_is_reused_per_thread_and_closed_with_the_store(tmp_path):
         "/api/v1/tweets?limit=101",
         "/api/v1/tweets?random_seed=-1",
         "/api/v1/tweets?random_seed=2147483648",
-        "/api/v1/tweets/1/quotes?page=0",
+        "/api/v1/tweets/1/quotes?limit=0",
         "/api/v1/tweets/1/quotes?limit=101",
     ],
 )
@@ -178,16 +189,27 @@ def test_api_query_validation_rejects_out_of_bounds_pagination(url: str):
     assert response.status_code == 422
 
 
+# Not base64; a list of two values; a number instead of a post ID.
+@pytest.mark.parametrize("cursor", ["bad!", "WyJhIiwiYiJd", "WzFd"])
+def test_quotes_reject_cursors_they_did_not_issue(cursor: str):
+    response = _api_client(ListingStore([])).get(f"/api/v1/tweets/1/quotes?cursor={cursor}")
+    assert response.status_code == 400
+
+
 def test_authors_search_endpoint_forwards_query_and_limit():
+    calls = []
+
     class AuthorStore:
-        def search_authors(self, query: str, *, limit: int) -> list[dict[str, str]]:
-            assert query == "ali"
-            assert limit == 10
+        def search_authors(self, query: str, *, limit: int, username: str):
+            calls.append((query, limit, username))
             return [{"id": "1", "username": "alice", "display_name": "Alice"}]
 
-    response = _api_client(AuthorStore()).get("/api/v1/authors?q=ali")
+    client = _api_client(AuthorStore())
+    response = client.get("/api/v1/authors?q=ali")
     assert response.status_code == 200
     assert response.json()["authors"][0]["username"] == "alice"
+    client.get("/api/v1/authors?username=alice&limit=50")
+    assert calls == [("ali", 10, ""), ("", 50, "alice")]
 
 
 def _profile_raw(user: object) -> str:
@@ -258,22 +280,27 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
                 "fetched_at": "2026-01-01T00:00:00Z",
             },
         ]
-        response = client.get("/api/v1/authors/profile?author_id=42")
+        response = client.get("/api/v1/authors/42")
         assert response.status_code == 200
-        assert response.json() == {"author_id": "42", "snapshots": expected}
-
-        by_handle = client.get("/api/v1/authors/profile?username=@ALICE")
-        assert by_handle.json() == {"author_id": "42", "snapshots": expected}
-
-        limited = client.get("/api/v1/authors/profile?author_id=42&limit=1")
-        assert limited.json()["snapshots"] == expected[:1]
-        assert client.get("/api/v1/authors/profile?username=nobody").json() == {
-            "author_id": None,
-            "snapshots": [],
+        # The handle and name come from the newest capture, the one without profile details.
+        assert response.json() == {
+            "id": "42",
+            "username": "Alice",
+            "display_name": None,
+            "snapshots": expected,
         }
-        assert client.get("/api/v1/authors/profile").json() == {"author_id": None, "snapshots": []}
-        assert client.get("/api/v1/authors/profile?author_id=42&limit=0").status_code == 422
+
+        by_handle = client.get("/api/v1/authors?username=@ALICE").json()["authors"]
+        assert [author["id"] for author in by_handle] == ["42"]
+
+        limited = client.get("/api/v1/authors/42?limit=1")
+        assert limited.json()["snapshots"] == expected[:1]
+        unknown = client.get("/api/v1/authors/7")
+        assert unknown.status_code == 404
+        assert client.get("/api/v1/authors?username=nobody").json() == {"authors": []}
+        assert client.get("/api/v1/authors/42?limit=0").status_code == 422
         assert store.author_profile_snapshots("42' OR 1=1 --") == []
+        assert client.get("/api/v1/authors/42' OR 1=1 --").status_code == 404
     finally:
         store.close()
 
@@ -286,7 +313,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
         "/api/v1/tweets/1/thread",
         "/api/v1/tweets/1/quotes",
         "/api/v1/authors",
-        "/api/v1/authors/profile",
+        "/api/v1/authors/42",
     ],
 )
 def test_tweet_routes_require_authentication(url: str):

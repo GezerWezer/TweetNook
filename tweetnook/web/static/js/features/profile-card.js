@@ -101,21 +101,26 @@ function profileCardMethods() {
             const card = this.profileCard;
             if (!card) return;
             const request = card.request;
-            let query;
-            if (card.id && card.id !== 'unknown') {
-                query = `author_id=${encodeURIComponent(card.id)}`;
-            } else if (card.username && card.username !== 'unknown') {
-                query = `username=${encodeURIComponent(card.username)}`;
-            } else {
-                return;
-            }
             try {
-                const res = await fetch(`/api/v1/authors/profile?${query}`);
+                let id = card.id && card.id !== 'unknown' ? card.id : null;
+                // A card opened from a mention knows only the handle. A post on the page
+                // by that account gives its ID; otherwise the server resolves the handle.
+                if (!id && card.username && card.username !== 'unknown') {
+                    const handle = card.username.toLowerCase();
+                    id = this.loadedTweets().find(tweet => tweet.author?.id && tweet.author.username?.toLowerCase() === handle)?.author.id || null;
+                }
+                if (!id && card.username && card.username !== 'unknown') {
+                    const res = await fetch(`/api/v1/authors?username=${encodeURIComponent(card.username)}&limit=1`);
+                    if (!res.ok) return;
+                    id = (await res.json()).authors[0]?.id;
+                }
+                if (!id) return;
+                const res = await fetch(`/api/v1/authors/${encodeURIComponent(id)}`);
                 if (!res.ok) return;
                 const data = await res.json();
                 // The card may have closed or opened for someone else meanwhile.
                 if (this.profileCard?.request !== request) return;
-                if (data.author_id) this.profileCard.id = data.author_id;
+                this.profileCard.id = data.id;
                 if (!data.snapshots?.length) return;
                 this.profileCard.snapshots = data.snapshots;
                 this.showProfileSnapshot(0, false);

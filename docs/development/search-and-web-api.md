@@ -97,7 +97,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
 | DELETE | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
 | GET | `/api/v1/authors` | `tweets.py` |
-| GET | `/api/v1/authors/profile` | `tweets.py` |
+| GET | `/api/v1/authors/{user_id}` | `tweets.py` |
 | DELETE | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | GET | `/api/v1/tags` | `tags.py` |
@@ -177,7 +177,7 @@ The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sec
 
 Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort, seed and limit between requests. An empty `cursor=` starts cursor paging.
 
-Text results can omit totals/pages while `/api/v1/tweets/count` computes exact deduplicated matches on a private reader. Filter-only/feed totals can be returned immediately. A continuation page (a non-empty `cursor`) returns a null total and pages; the first page's count stands for the whole list. Positive text drives relevance by default; filter-only queries default to newest. Hidden exclusion is relaxed when any `is:hidden` clause is present, then the compiler evaluates its positive/negative/OR predicate normally.
+Text results can omit totals/pages while `/api/v1/tweets/count` computes exact deduplicated matches on a private reader. Filter-only/feed totals can be returned immediately. A continuation page (a non-empty `cursor`) returns a null total; the first page's count stands for the whole list. Positive text drives relevance by default; filter-only queries default to newest. Hidden exclusion is relaxed when any `is:hidden` clause is present, then the compiler evaluates its positive/negative/OR predicate normally.
 
 Numeric query filters validate once during parsing. ID and engagement bounds must fit SQLite's signed 64-bit integer domain. Unix timestamp bounds must be finite and retain fractional seconds in comparisons. Invalid numeric clauses produce `SearchQueryError` and HTTP 400 for both list and count endpoints.
 
@@ -189,9 +189,9 @@ Article search uses the shared query parser and matches saved Article text in Py
 
 Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Each direct reply is `{tweet, descendants}`, the replies below it flattened in display order as `{tweet, depth, parent_tweet_id}` (a direct reply is depth 1). Mention-only direct replies below five likes can be placed in `other_replies`; media, links, quotes, substantive text, and saved branches retain primary visibility. `saved_quote_count` counts the saved posts that quote the focal post.
 
-Quote results include canonical context objects outside collections and retain placeholder slots for uncaptured sources. They return tweets/total/page/limit rather than the list endpoint's full paging shape. Author search is local and capped at ten matches; profile history returns distinct captured states by fetch time, not post time, with a limit from 1 through 100. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively and returns the 50 most-used matches, or every match with `limit=0`.
+Every public list pages the same way: `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`, which `web/cursors.py` encodes as the sort key of the page's last item (URL-safe base64 JSON). A list continues after that key in its own order, so an item added or removed between requests doesn't shift the next page as an offset would. An empty cursor is the first page; one the list didn't issue is a 400. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100.
 
-Author search selects one saved row per case-insensitive handle using the newest post date and a known author ID, matching handle resolution. ID, spelling and display name come from that row. Exact handles rank before prefixes and substrings, and SQL wildcard characters in the query are literal text.
+Author search selects one saved row per case-insensitive handle (`tweetnook_authors`) using the newest post date and a known author ID. ID, spelling and display name come from that row. Exact handles rank before prefixes and substrings, and SQL wildcard characters in the query are literal text. `username` keeps only the handle's row, so the profile card resolves a mention's handle to an ID before it asks for the author.
 
 Tag deletion (`DELETE /api/v1/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
 

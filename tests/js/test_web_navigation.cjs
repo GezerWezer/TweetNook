@@ -158,7 +158,7 @@ test('popstate applies URL routes without pushing and restores list scroll', asy
     context.fetch = async url => ({
         ok: true,
         async json() {
-            if (url.includes('/quotes')) return { tweets: [], total: 0, limit: 20 };
+            if (url.includes('/quotes')) return { tweets: [], next_cursor: null, total: 0 };
             return { main: { tweet_id: url.split('/').at(-2) }, parents: [], replies: [] };
         },
     });
@@ -252,7 +252,7 @@ test('split-panel routes follow browser history and rebuild cached content', asy
         return {
             ok: true,
             async json() {
-                if (url.includes('/quotes')) return { tweets: [{ tweet_id: 'quote' }], total: 1, limit: 20 };
+                if (url.includes('/quotes')) return { tweets: [{ tweet_id: 'quote' }], next_cursor: null, total: 1 };
                 return { main: { tweet_id: url.split('/').at(-2) }, parents: [], replies: [] };
             },
         };
@@ -342,11 +342,16 @@ test('direct detail Back and detail searches stay inside the archive route', asy
 test('thread and quote navigation update history, panel state, and network state', async () => {
     const context = browserContext();
     let threadFetches = 0;
+    const quoteRequests = [];
     context.fetch = async url => ({
         ok: true,
         async json() {
             if (url.includes('/quotes')) {
-                return { tweets: [{ tweet_id: 'q1' }], total: 21, limit: 20 };
+                quoteRequests.push(url);
+                // Two pages: the second continues from the first page's cursor.
+                return url.includes('cursor=')
+                    ? { tweets: [{ tweet_id: 'q2' }], next_cursor: null, total: null }
+                    : { tweets: [{ tweet_id: 'q1' }], next_cursor: 'c/1', total: 2 };
             }
             threadFetches++;
             return { main: { tweet_id: '42' }, parents: [], replies: [] };
@@ -375,8 +380,16 @@ test('thread and quote navigation update history, panel state, and network state
     await app.openQuotes('42');
     assert.equal(app.viewMode, 'quotes');
     assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1']);
-    assert.equal(app.quotesTotalPages, 2);
+    assert.equal(app.quotesNextCursor, 'c/1');
     assert.equal(context.__state.historyCalls.at(-1)[3], '/post/42/quotes');
+    // Scrolling to the end loads the next page by cursor; the last page has none.
+    await app.fetchQuotes(true);
+    assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    assert.equal(app.quotesNextCursor, null);
+    assert.deepEqual(quoteRequests, ['/api/v1/tweets/42/quotes', '/api/v1/tweets/42/quotes?cursor=c%2F1']);
+    const html = pageHtml();
+    assert.ok(html.includes('x-intersect.margin.600px="if(!quotesLoadingMore && quotesNextCursor) fetchQuotes(true)"'));
+    assert.ok(html.includes('x-intersect.margin.600px="if(!panelQuotesLoadingMore && panelQuotesNextCursor) fetchPanelQuotes(true)"'));
 
     app.splitPanel = true;
     context.window.innerWidth = 1280;
@@ -387,6 +400,22 @@ test('thread and quote navigation update history, panel state, and network state
     await app.openQuotes('42', true);
     assert.equal(app.panelMode, 'quotes');
     assert.equal(app.panelStack.length, 2);
+    assert.equal(app.panelQuotesNextCursor, 'c/1');
+    // A panel list restored from the stack keeps its pages and continues where it stopped.
+    await app.fetchPanelQuotes(true);
+    assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    const quotesDepth = app.panelStack.at(-1).historyDepth;
+    await app.openThread('43', false, true);
+    assert.equal(app.panelMode, 'thread');
+    app.panelQuotesNextCursor = 'stale';
+    await app.applyRoute(
+        { viewMode: 'quotes', quotesTweetId: '42' },
+        { fromPopState: true, state: { viewMode: 'quotes', quotesTweetId: '42', tweetNookDepth: quotesDepth } },
+    );
+    assert.equal(app.panelMode, 'quotes');
+    assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    assert.equal(app.panelQuotesNextCursor, null);
+    assert.equal(quoteRequests.length, 4);
     app.panelGoBack();
     assert.equal(context.__state.historyCalls.at(-1)[0], 'back');
     app.closePanel();

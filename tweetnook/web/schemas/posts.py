@@ -243,10 +243,15 @@ class Thread(ApiModel):
 
 
 class QuotePage(ApiModel):
-    tweets: list[Post]
-    total: int
-    page: int
-    limit: int
+    tweets: list[Post] = Field(
+        description="Newest first. A quote whose post wasn't captured is a placeholder."
+    )
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last."
+    )
+    total: int | None = Field(
+        description="Saved posts quoting it, on the first page; null on continuation pages."
+    )
 
 
 class RawTweet(ApiModel):
@@ -297,10 +302,5 @@ class HiddenState(ApiModel):
     hidden: bool
 
 
-class Success(ApiModel):
-    success: bool
-
-
 class SavedTags(ApiModel):
-    success: bool
     media_tags: MediaTags | None = Field(description="What was saved; null once nothing is left.")

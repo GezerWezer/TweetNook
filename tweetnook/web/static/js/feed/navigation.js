@@ -36,8 +36,7 @@ function navigationMethods() {
         panelLoadingThread: false,
         panelQuotesTweetId: null,
         panelQuotesList: [],
-        panelQuotesPage: 1,
-        panelQuotesTotalPages: 1,
+        panelQuotesNextCursor: null,
         panelQuotesLoading: false,
         panelQuotesLoadingMore: false,
 
@@ -132,7 +131,10 @@ function navigationMethods() {
             if (!top) return;
             top.scrollY = this.$refs.detailPanel?.scrollTop || 0;
             if (this.panelMode === 'thread') top.data = this.panelThreadData?.partial ? null : this.panelThreadData;
-            else if (this.panelMode === 'quotes') top.data = this.panelQuotesList;
+            else if (this.panelMode === 'quotes') {
+                top.data = this.panelQuotesList;
+                top.quotesCursor = this.panelQuotesNextCursor;
+            }
         },
 
         saveCurrentRouteState() {
@@ -544,7 +546,7 @@ function navigationMethods() {
 
             this.panelThreadData = null;
             this.panelQuotesTweetId = route.quotesTweetId;
-            this.panelQuotesPage = 1;
+            this.panelQuotesNextCursor = entry.data ? entry.quotesCursor ?? null : null;
             if (entry.data) {
                 this.panelQuotesList = entry.data;
                 this.panelQuotesLoading = false;
@@ -592,7 +594,7 @@ function navigationMethods() {
         async showFullQuotes(tweetId, restore = {}) {
             this.viewMode = 'quotes';
             this.quotesTweetId = tweetId;
-            this.quotesPage = 1;
+            this.quotesNextCursor = null;
             this.quotesList = [];
             this.quotesLoading = true;
             if (this.detailLayer) this.$refs.detailStage.scrollTop = 0;

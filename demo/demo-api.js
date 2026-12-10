@@ -15,6 +15,15 @@
         });
     }
 
+    // Lists page by cursor. The demo's cursor is the next item's index; the server's is
+    // opaque too, so the app never reads it.
+    function cursorPage(items, params, defaultLimit, maxLimit) {
+        const limit = Math.min(maxLimit, Math.max(1, Number(params.get('limit')) || defaultLimit));
+        const from = Math.max(0, Number(params.get('cursor')) || 0);
+        const more = items.length > from + limit;
+        return {page: items.slice(from, from + limit), next_cursor: more ? String(from + limit) : null};
+    }
+
     function textResponse(text, headers = {}) {
         return new Response(text, {status: 200, headers: {'Content-Type': 'text/plain; charset=utf-8', ...headers}});
     }
@@ -767,12 +776,10 @@
 
             const quotesMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/quotes$/);
             if (quotesMatch && method === 'GET') {
-                const page = Math.max(1, Number(url.searchParams.get('page') || 1));
-                const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 20)));
-                const tweets = state.tweets
-                    .filter(tweet => String(tweet.quoted_tweet_id) === quotesMatch[1])
-                    .map(tweet => hydrate(tweet));
-                return jsonResponse({tweets: tweets.slice((page - 1) * limit, page * limit), total: tweets.length, page, limit});
+                const quoting = state.tweets.filter(tweet => String(tweet.quoted_tweet_id) === quotesMatch[1]);
+                const {page, next_cursor} = cursorPage(quoting, url.searchParams, 20, 100);
+                const total = url.searchParams.get('cursor') ? null : quoting.length;
+                return jsonResponse({tweets: page.map(tweet => hydrate(tweet)), next_cursor, total});
             }
 
             const rawMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/raw$/);
@@ -824,20 +831,24 @@
 
             if (path.endsWith('/api/v1/authors') && method === 'GET') {
                 const query = (url.searchParams.get('q') || '').replace(/^@/, '').toLowerCase();
-                const rows = state.authors
+                const username = (url.searchParams.get('username') || '').replace(/^@/, '').toLowerCase();
+                const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
+                const rows = (query || username ? state.authors : [])
                     .filter(author => author.username.toLowerCase().includes(query) || author.display_name.toLowerCase().includes(query))
-                    .slice(0, 10)
+                    .filter(author => !username || author.username.toLowerCase() === username)
+                    .slice(0, limit)
                     .map(author => ({id: author.id, username: author.username, display_name: author.display_name}));
                 return jsonResponse({authors: rows});
             }
 
-            if (path.endsWith('/api/v1/authors/profile') && method === 'GET') {
-                const username = (url.searchParams.get('username') || '').replace(/^@/, '').toLowerCase();
-                const author = authors.get(url.searchParams.get('author_id') || '')
-                    || state.authors.find(candidate => username && candidate.username.toLowerCase() === username);
-                if (!author) return jsonResponse({author_id: null, snapshots: []});
+            const authorMatch = path.match(/\/api\/v1\/authors\/([^/]+)$/);
+            if (authorMatch && method === 'GET') {
+                const author = authors.get(decodeURIComponent(authorMatch[1]));
+                if (!author) return errorResponse('No archived post is by this author.', 404);
                 return jsonResponse({
-                    author_id: author.id,
+                    id: author.id,
+                    username: author.username,
+                    display_name: author.display_name,
                     snapshots: author.profile_snapshots?.length ? clone(author.profile_snapshots) : [{
                         display_name: author.display_name,
                         username: author.username,
@@ -850,14 +861,15 @@
             }
 
             if (path.endsWith('/api/v1/tags') && method === 'GET') {
-                return jsonResponse({tags: tagCounts(url.searchParams.get('q') || '')});
+                const {page, next_cursor} = cursorPage(tagCounts(url.searchParams.get('q') || ''), url.searchParams, 50, 1000);
+                return jsonResponse({tags: page, next_cursor});
             }
 
             const globalTagMatch = path.match(/\/api\/v1\/tags\/(.+)$/);
             if (globalTagMatch && method === 'DELETE') {
                 const tag = decodeURIComponent(globalTagMatch[1]).toLowerCase();
                 for (const tweet of state.tweets) tweet.tags = (tweet.tags || []).filter(item => item.toLowerCase() !== tag);
-                return jsonResponse({success: true});
+                return new Response(null, {status: 204});
             }
 
             const tagMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/tags$/);
@@ -871,9 +883,8 @@
                     tweet.tags = Array.isArray(body.tags) ? body.tags.map(tag => String(tag).trim()).filter(Boolean) : [];
                     tweet.description = String(body.description || '').trim();
                 }
-                if (method === 'DELETE') return jsonResponse({success: true});
+                if (method === 'DELETE') return new Response(null, {status: 204});
                 return jsonResponse({
-                    success: true,
                     media_tags: tweet.tags.length || tweet.description
                         ? {tags: clone(tweet.tags), description: tweet.description} : null,
                 });
@@ -895,7 +906,8 @@
                     tweet.tags = (tweet.tags || []).filter(tag => !merged.has(tag.toLowerCase()));
                     if (!tweet.tags.some(tag => tag.toLowerCase() === primary.toLowerCase())) tweet.tags.push(primary);
                 }
-                return jsonResponse({success: true});
+                const kept = tagCounts().find(item => item.tag.toLowerCase() === primary.toLowerCase());
+                return jsonResponse(kept || {tag: primary, count: 0});
             }
 
             if (path.endsWith('/api/stats')) return jsonResponse(statsSnapshot());
@@ -924,13 +936,10 @@
             }
 
             if (path.endsWith('/api/v1/runs') && method === 'GET') {
-                const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
                 const job = url.searchParams.get('job');
-                // The demo's cursor is the next run's index; the server's is opaque too.
-                const from = Math.max(0, Number(url.searchParams.get('cursor')) || 0);
                 const runs = jobsReplay.runs().filter(run => !job || run.job === job);
-                const more = runs.length > from + limit;
-                return jsonResponse({runs: runs.slice(from, from + limit), next_cursor: more ? String(from + limit) : null});
+                const {page, next_cursor} = cursorPage(runs, url.searchParams, 50, 200);
+                return jsonResponse({runs: page, next_cursor});
             }
             if (path.endsWith('/api/activity/server-log') && method === 'GET') return textResponse(serverLog());
             const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);
@@ -966,22 +975,23 @@
                     archiving_since: synced[0] || null,
                 });
             }
-            if (path.endsWith('/api/notices') && method === 'GET') return jsonResponse({notices: clone(runtime.notices), version: 0});
+            // Every notices route answers with the inbox. The demo has no event stream, so the
+            // version stays put.
+            const inbox = () => jsonResponse({notices: clone(runtime.notices), version: 0});
+            if (path.endsWith('/api/notices') && method === 'GET') return inbox();
             if (path.endsWith('/api/notices/dismiss-all') && method === 'POST') {
-                const unread = runtime.notices.filter(item => !item.dismissed);
-                unread.forEach(item => { item.dismissed = true; });
-                return jsonResponse({dismissed: unread.length});
+                runtime.notices.forEach(item => { item.dismissed = true; });
+                return inbox();
             }
             if (path.endsWith('/api/notices/dismissed') && method === 'DELETE') {
-                const before = runtime.notices.length;
                 runtime.notices = runtime.notices.filter(item => !item.dismissed);
-                return jsonResponse({cleared: before - runtime.notices.length});
+                return inbox();
             }
             const dismissMatch = path.match(/\/api\/notices\/([^/]+)\/dismiss$/);
             if (dismissMatch && method === 'POST') {
                 const notice = runtime.notices.find(item => item.id === decodeURIComponent(dismissMatch[1]));
                 if (notice) notice.dismissed = true;
-                return jsonResponse({dismissed: true});
+                return inbox();
             }
 
             if (path.endsWith('/api/automated-tagging') && method === 'GET') {

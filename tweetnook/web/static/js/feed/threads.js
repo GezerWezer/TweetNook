@@ -27,13 +27,13 @@ function threadMethods() {
         
         quotesTweetId: null,
         quotesList: [],
-        quotesPage: 1,
-        quotesTotalPages: 1,
+        quotesNextCursor: null,
         quotesLoading: false,
         quotesLoadingMore: false,
         
-        // Render a tweet the page already shows while its conversation loads.
-        threadSeed(tweetId) {
+        // Every post the page holds: the feed, both conversations and both quote lists,
+        // with the posts they quote or repost.
+        loadedTweets() {
             const known = [];
             const add = tweet => {
                 if (!tweet || typeof tweet !== 'object') return;
@@ -49,7 +49,12 @@ function threadMethods() {
                 threadReplyPosts(data).forEach(add);
             }
             [...this.quotesList, ...this.panelQuotesList].forEach(add);
-            const main = known.find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
+            return known;
+        },
+
+        // Render a tweet the page already shows while its conversation loads.
+        threadSeed(tweetId) {
+            const main = this.loadedTweets().find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
             if (!main) return null;
             return { main, saved_quote_count: 0, parents: [], replies: [], other_replies: [], reply_tree_truncated: false, partial: true };
         },
@@ -126,18 +131,29 @@ function threadMethods() {
             });
         },
 
+        // A list continues from the previous page's cursor; the first page has none.
+        quotesUrl(tweetId, cursor) {
+            const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+            return `/api/v1/tweets/${tweetId}/quotes${query}`;
+        },
+
         async fetchPanelQuotes(append = false) {
             if (append) this.panelQuotesLoadingMore = true;
             else this.panelQuotesLoading = true;
             try {
-                const res = await fetch(`/api/v1/tweets/${this.panelQuotesTweetId}/quotes?page=${this.panelQuotesPage}`);
+                const cursor = append ? this.panelQuotesNextCursor : null;
+                const res = await fetch(this.quotesUrl(this.panelQuotesTweetId, cursor));
+                if (!res.ok) throw new Error(`Quotes request failed: ${res.status}`);
                 const data = await res.json();
                 if (append) this.panelQuotesList = [...this.panelQuotesList, ...data.tweets];
                 else this.panelQuotesList = data.tweets;
-                this.panelQuotesTotalPages = Math.ceil(data.total / data.limit);
-                // Cache on stack
+                this.panelQuotesNextCursor = data.next_cursor;
+                // Cache on stack, with the cursor, so a restored list continues where it stopped.
                 const top = this.panelStack[this.panelStack.length - 1];
-                if (top) top.data = this.panelQuotesList;
+                if (top) {
+                    top.data = this.panelQuotesList;
+                    top.quotesCursor = data.next_cursor;
+                }
             } catch (e) {
                 console.error('Failed to fetch panel quotes', e);
             } finally {
@@ -221,13 +237,15 @@ function threadMethods() {
             else this.quotesLoading = true;
             
             try {
-                const res = await fetch(`/api/v1/tweets/${this.quotesTweetId}/quotes?page=${this.quotesPage}`);
+                const cursor = append ? this.quotesNextCursor : null;
+                const res = await fetch(this.quotesUrl(this.quotesTweetId, cursor));
+                if (!res.ok) throw new Error(`Quotes request failed: ${res.status}`);
                 const data = await res.json();
-                
+
                 if (append) this.quotesList = [...this.quotesList, ...data.tweets];
                 else this.quotesList = data.tweets;
-                
-                this.quotesTotalPages = Math.ceil(data.total / data.limit);
+
+                this.quotesNextCursor = data.next_cursor;
             } catch (e) {
                 console.error(e);
             } finally {

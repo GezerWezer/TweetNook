@@ -73,10 +73,37 @@ def test_reused_handle_identity_and_display_name_come_from_the_latest_owner(tmp_
         ],
     )
     try:
-        assert store.resolve_author_id("@REUSED") == "200"
+        assert store.search_authors(username="@REUSED") == [
+            {"id": "200", "username": "reused", "display_name": "A New owner"}
+        ]
         assert store.search_authors("reused") == [
             {"id": "200", "username": "reused", "display_name": "A New owner"}
         ]
         assert store.search_authors("Old owner") == []
+    finally:
+        store.close()
+
+
+def test_username_lists_only_the_exact_handle_and_combines_with_q(tmp_path, make_web_client):
+    store = _store(
+        tmp_path,
+        [("1", "sam", "Sam Smith", 1), ("2", "sammy", "Sammy", 2), ("3", "Asam", "Sam A", 3)],
+    )
+    try:
+        client = make_web_client(tweets.router, store=store)
+
+        def ids(**params):
+            response = client.get("/api/v1/authors", params=params)
+            assert response.status_code == 200
+            return [author["id"] for author in response.json()["authors"]]
+
+        assert ids(username="SAM") == ["1"]
+        assert ids(username="@sam", q="smith") == ["1"]
+        assert ids(username="sam", q="sammy") == []
+        assert ids(username="sa") == []
+        assert ids() == []
+        assert ids(q="sam", limit=2) == ["1", "2"]
+        assert client.get("/api/v1/authors", params={"q": "sam", "limit": 51}).status_code == 422
+        assert client.get("/api/v1/authors", params={"q": "sam", "limit": 0}).status_code == 422
     finally:
         store.close()

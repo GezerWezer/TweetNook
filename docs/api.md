@@ -33,7 +33,7 @@ Keep the password out of scripts you share. Anyone with it can read and change y
 curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of a list counts it in `total`; a text search and later pages return no `total`, and `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of posts or quotes counts the whole list in `total`; later pages return no `total`, and neither does a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |
@@ -41,7 +41,9 @@ To read every page, leave `cursor` out of the first request, then pass each resp
 | `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
 | `GET /api/v1/tweets/{id}/history` | Whether it's still on X, and when that was checked. |
-| `GET /api/v1/tags` | Tags in use, most-used first. |
+| `GET /api/v1/tags` | Tags in use, most-used first; `q` narrows them. |
+| `GET /api/v1/authors?q=` | Authors of saved posts whose handle or name contains `q`. With `username=` instead, the author with exactly that handle. |
+| `GET /api/v1/authors/{user_id}` | An author, with each version of their profile (bio, follower counts) your archive captured. |
 
 Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and every collection it's saved in, whichever list it came from. The reference describes each field.
 
@@ -56,6 +58,8 @@ curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
 ## Changing things
 
 Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app.
+
+A change answers with what it changed: hiding returns `{"hidden": true}`, setting tags returns the post's saved `media_tags`, and merging returns the remaining tag with its new count. A delete answers 204 with no body.
 
 ## Following jobs
 

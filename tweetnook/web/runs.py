@@ -3,15 +3,13 @@ and each job's last run, mapped from the run's saved metadata and its worker's s
 
 from __future__ import annotations
 
-import base64
-import binascii
 import functools
-import json
 from datetime import UTC, datetime
 from typing import Any
 
 from tweetnook.jobs.catalog import JOBS_BY_TITLE
 from tweetnook.jobs.outcome import Outcome, recorded_outcome
+from tweetnook.web.cursors import decode_cursor, encode_cursor
 
 
 def iso_time(value: Any, *, milliseconds: bool = False) -> str | None:
@@ -144,14 +142,13 @@ def saved_run_model(run: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_cursor(record: dict[str, Any]) -> str:
-    key = json.dumps([record.get("started_at") or 0, record.get("run_id") or ""])
-    return base64.urlsafe_b64encode(key.encode()).decode().rstrip("=")
+    return encode_cursor([record.get("started_at") or 0, record.get("run_id") or ""])
 
 
 def cursor_key(cursor: str) -> tuple[float, str]:
     """The (started_at, run_id) a cursor continues after; ValueError if it isn't one."""
+    started_at, run_id = decode_cursor(cursor, 2)
     try:
-        started_at, run_id = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
         return float(started_at), str(run_id)
-    except (binascii.Error, TypeError, ValueError) as exc:
+    except (TypeError, ValueError) as exc:
         raise ValueError("Invalid cursor.") from exc
