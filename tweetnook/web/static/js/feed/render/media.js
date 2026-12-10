@@ -148,6 +148,14 @@ function tweetMediaMethods() {
             return this.isDemo ? (m.url || m.media_url || null) : null;
         },
 
+        // Feed cards show a large progressive JPEG without its last refinement scans
+        // (web/media_preview.py), in about half the bytes; the viewer loads the original.
+        // The archive's URL doesn't say what format a file is in, but X's own URL does.
+        mediaPreview(m) {
+            const saved = m.type === 'photo' && m.download?.path;
+            return saved && /\.jpe?g(?:[?#]|$)/i.test(m.url || '') ? `${saved}?preview=1` : null;
+        },
+
         mediaPoster(m) {
             if (m.download?.thumbnail_path) return m.download.thumbnail_path;
             return this.isDemo ? (m.thumbnail_url || null) : null;
@@ -240,7 +248,7 @@ function tweetMediaMethods() {
                 const duration = m.duration_millis;
                 const isShort = duration && duration <= 60000;
                 const readings = textMatches ? mediaTextReadings(textMatches, m.media_key) : [];
-                return { m, src: getSrc(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
+                return { m, src: getSrc(m), preview: this.mediaPreview(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
             });
             
             if (allMedia.length === 0) return '';
@@ -262,7 +270,7 @@ function tweetMediaMethods() {
 
             if (allMedia.length === 1) {
                 const item = allMedia[0];
-                const { src, poster, type, isGif, isShort } = item;
+                const { src, preview, poster, type, isGif, isShort } = item;
                 const layout = this.mediaFrameLayout(item.m, context);
                 const sizing = `--media-frame-aspect: ${layout.frameAspect}; --media-source-aspect: ${layout.sourceAspect};`
                     + (layout.maxWidth === null ? '' : ` --media-max-width: ${layout.maxWidth}px;`)
@@ -280,7 +288,7 @@ function tweetMediaMethods() {
                             </div>`);
                 } else if (type === 'photo') {
                     return wrap(html`<div class="relative max-w-full rounded-2xl border border-[var(--border-color)] overflow-hidden block media-photo ${frameClass}" ${mediaAttr} @click.stop>
-                                <img src="${src}" loading="lazy" decoding="async"${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">${textOverlay(item)}
+                                <img src="${preview || src}" loading="lazy" decoding="async"${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">${textOverlay(item)}
                             </div>`);
                 } else {
                     const loopAttr = (isGif || isShort) ? html`loop` : '';
@@ -315,7 +323,7 @@ function tweetMediaMethods() {
             
             let downloadedIdx = 0;
             allMedia.forEach((item, idx) => {
-                const { src, poster, type, isGif, isShort } = item;
+                const { src, preview, poster, type, isGif, isShort } = item;
                 const itemClass = carousel ? 'media-carousel-tile' : (allMedia.length === 3 && idx === 0) ? 'row-span-2 col-span-1' : (allMedia.length === 3 ? 'col-span-1' : '');
                 const hidden = hiddenCount && idx >= 6 ? html`hidden` : '';
                 const more = hiddenCount && idx === 5
@@ -332,7 +340,7 @@ function tweetMediaMethods() {
                     const currentDlIdx = downloadedIdx++;
                     if (type === 'photo') {
                         parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} media-photo" ${hidden}>
-                                    <img src="${src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">${textOverlay(item)}
+                                    <img src="${preview || src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">${textOverlay(item)}
                                     ${more}
                                 </div>`);
                     } else {

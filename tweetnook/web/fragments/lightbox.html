@@ -55,7 +55,7 @@
                          :aria-hidden="mediaIndex !== lightboxIndex">
                     <template x-if="lightboxMedia[mediaIndex]?.type === 'photo'">
                         <div style="display: contents">
-                            <img :src="lightboxMedia[mediaIndex]?.src" class="lightbox-media max-w-full max-h-full object-contain lightbox-gesture-surface" decoding="async" draggable="false" @load="tweetNookPlaceMediaText($el)" @click.stop="lightboxTap($event, true)">
+                            <img :src="lightboxPhotoSource(mediaIndex)" class="lightbox-media max-w-full max-h-full object-contain lightbox-gesture-surface" decoding="async" draggable="false" @load="tweetNookPlaceMediaText($el)" @click.stop="lightboxTap($event, true)">
                             <div style="display: contents" x-html="(lightboxMedia[mediaIndex]?.textMatches || []).map(reading => renderMediaTextOverlay(reading, 'image')).join('')"></div>
                         </div>
                     </template>

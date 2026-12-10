@@ -14,6 +14,8 @@ function lightboxMethods() {
     let lightboxInlineMount = null;
     const lightboxInlineMounts = new Map();
     const lightboxOriginVideos = new Map();
+    // Originals the viewer has started loading in place of a feed preview.
+    const requestedOriginals = new Set();
     let lightboxViewportContent = null;
     let lightboxVideoMotion = null;
     let lightboxVideoReadyCancel = null;
@@ -32,6 +34,8 @@ function lightboxMethods() {
     return {
         lightboxOpen: false,
         lightboxMedia: [],
+        // Original URL -> true once it has loaded and decoded.
+        lightboxOriginals: {},
         lightboxInlineIndex: null,
         lightboxIndex: 0,
         lightboxGestureStart: null,
@@ -471,6 +475,21 @@ function lightboxMethods() {
                     if ((video.hasAttribute('autoplay') || isVideoPlayer(video)) && video.paused !== false) video.play().catch(() => {});
                 }
             });
+        },
+
+        // A feed photo opens from the preview its card showed (mediaPreview): the
+        // browser already has it, at full size, so the viewer needn't wait for a download.
+        // The original replaces it once it has loaded and decoded.
+        lightboxPhotoSource(index) {
+            const { src = '', preview } = this.lightboxMedia[index] || {};
+            if (!preview || this.lightboxOriginals[src]) return src;
+            if (!requestedOriginals.has(src)) {
+                requestedOriginals.add(src);
+                const original = new Image();
+                original.src = src;
+                original.decode().then(() => { this.lightboxOriginals[src] = true; }, () => requestedOriginals.delete(src));
+            }
+            return preview;
         },
 
         lightboxVisibleIndices() {

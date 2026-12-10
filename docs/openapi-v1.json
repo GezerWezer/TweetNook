@@ -2057,6 +2057,18 @@
             "description": "Media item's `media_key` from the post response (for example, `3_5678`)."
           },
           {
+            "name": "preview",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Send a large progressive JPEG without its last refinement scans: the same picture at full size in about half the bytes, for showing it small. Other files are sent whole.",
+              "default": false,
+              "title": "Preview"
+            },
+            "description": "Send a large progressive JPEG without its last refinement scans: the same picture at full size in about half the bytes, for showing it small. Other files are sent whole."
+          },
+          {
             "name": "Range",
             "in": "header",
             "required": false,

@@ -32,13 +32,14 @@ test('media renderer preserves direct playback parents, placeholders and existin
     const photo = app.renderMediaGrid([
         {
             type: 'photo',
+            url: 'https://pbs.twimg.com/media/a.jpg',
             width: 1200,
             height: 600,
             download: { path: '/media/a.jpg' },
         },
     ]);
     assert.match(photo, /media-frame-feed/);
-    assert.match(photo, /<img src="\/media\/a.jpg"/);
+    assert.match(photo, /<img src="\/media\/a.jpg\?preview=1"/);
 
     const ordinaryQuotedPortrait = app.renderMediaGrid([
         { type: 'photo', width: 360, height: 640, download: { path: '/media/quoted.jpg' } },
