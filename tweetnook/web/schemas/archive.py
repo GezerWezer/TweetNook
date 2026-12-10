@@ -206,7 +206,9 @@ class JobQueued(ApiModel):
 
 
 class JobRun(ApiModel):
-    """`run` when the job started, `queue` when it waits behind the running one."""
+    """Exactly one of the two is set."""
 
-    run: RunSummary | None = None
-    queue: JobQueued | None = None
+    run: RunSummary | None = Field(description="The run, when the job started; otherwise null.")
+    queue: JobQueued | None = Field(
+        description="Its place, when it waits behind the running job; otherwise null."
+    )

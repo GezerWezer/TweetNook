@@ -314,9 +314,9 @@
             if (!['sync', 'check'].includes(key)) return {error: 'Only Sync and Availability check have demo replays.', status: 409};
             if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422};
             if (active?.key === key || queue.includes(key)) return {error: 'That job is already running or queued.', status: 409};
-            if (active) { queue.push(key); return {queue: {job: key, position: queue.length}}; }
+            if (active) { queue.push(key); return {run: null, queue: {job: key, position: queue.length}}; }
             active = makeRun(key, now(), `demo-${++serial}-${now()}`);
-            return {run: runSummary(snapshot(active, now()))};
+            return {run: runSummary(snapshot(active, now())), queue: null};
         }
 
         function stop(runId) {

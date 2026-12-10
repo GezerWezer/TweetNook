@@ -3184,7 +3184,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The run, when the job started; otherwise null."
           },
           "queue": {
             "anyOf": [
@@ -3194,13 +3195,18 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Its place, when it waits behind the running job; otherwise null."
           }
         },
         "additionalProperties": true,
         "type": "object",
+        "required": [
+          "run",
+          "queue"
+        ],
         "title": "JobRun",
-        "description": "`run` when the job started, `queue` when it waits behind the running one."
+        "description": "Exactly one of the two is set."
       },
       "Link": {
         "properties": {

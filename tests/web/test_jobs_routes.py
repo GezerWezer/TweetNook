@@ -324,7 +324,7 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
 
     assert response.status_code == 202
-    assert response.json() == {"queue": {"job": "media", "position": 1}}
+    assert response.json() == {"run": None, "queue": {"job": "media", "position": 1}}
     assert calls == [
         {
             "kind": "media",
@@ -339,6 +339,27 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     removed = client.delete("/api/v1/jobs/media/queue")
     assert (removed.status_code, removed.content) == (204, b"")
     assert client.delete("/api/v1/jobs/urls/queue").status_code == 409
+
+
+def test_run_endpoint_answers_with_the_started_run(tmp_path, make_web_client) -> None:
+    server_state["paths"] = _paths(tmp_path)
+    server_state["config"] = AppConfig()
+
+    class Supervisor:
+        def enqueue(self, **kwargs):
+            return {"started": True, "kind": kwargs["kind"], "run_id": "run-1"}
+
+    server_state["job_supervisor"] = Supervisor()
+    server_state["schedule_manager"] = None
+    client = make_web_client(jobs.router)
+
+    response = client.post("/api/v1/jobs/media/run", json={})
+
+    assert response.status_code == 202
+    body = response.json()
+    # Both keys are always present; the one that doesn't apply is null.
+    assert body["queue"] is None
+    assert (body["run"]["run_id"], body["run"]["state"]) == ("run-1", "running")
 
 
 @pytest.mark.parametrize("key", ["import", "enrich"])

@@ -95,13 +95,19 @@ def run_job(
     except OSError as exc:
         raise HTTPException(status_code=503, detail=f"Could not start the job: {exc}") from exc
     if not result.get("started"):
-        body: dict[str, Any] = {"queue": {"job": job.key, "position": result["position"]}}
+        body: dict[str, Any] = {
+            "run": None,
+            "queue": {"job": job.key, "position": result["position"]},
+        }
     else:
         try:
             run = read_run(paths.data_dir, str(result["run_id"]))
         except ValueError:
             run = None
-        body = {"run": run_summary(run or {"run_id": result["run_id"], "running": True})}
+        body = {
+            "run": run_summary(run or {"run_id": result["run_id"], "running": True}),
+            "queue": None,
+        }
     return json_response(body, status_code=status.HTTP_202_ACCEPTED)
 
 

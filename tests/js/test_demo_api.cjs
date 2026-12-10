@@ -681,7 +681,7 @@ async function main() {
     // Queue contracts, duplicate protection, natural and stopped handoffs.
     const started = (await startJob('sync')).body.run;
     assert.deepEqual([started.job, started.state], ['sync', 'running']);
-    assert.deepEqual((await startJob('check')).body, {queue: {job: 'check', position: 1}});
+    assert.deepEqual((await startJob('check')).body, {run: null, queue: {job: 'check', position: 1}});
     assert.equal((await startJob('check')).response.status, 409);
     assert.equal((await jobs()).body.jobs.find(job => job.key === 'check').queue.position, 1);
     const unqueued = await activityStore.handle('https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'});
