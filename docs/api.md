@@ -33,7 +33,7 @@ Keep the password out of scripts you share. Anyone with it can read and change y
 curl -b cookies.txt "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of posts or quotes counts the whole list in `total`; later pages return no `total`, and neither does a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |
