@@ -624,7 +624,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             app.activity = null;
             assert.equal(panel.shownKey(), key);
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
-            panel.jobs[1] = {...panel.jobs[1], state: success ? 'ok' : 'failed', last_run: snapshot};
+            panel.jobs[1] = {...panel.jobs[1], state: success ? 'succeeded' : 'failed', last_run: snapshot};
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
             assert.equal(panel.steps()[0].key, 'archive-enrich');
             assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} ${{succeeded: 'finished', failed: 'failed', interrupted: 'interrupted'}[result]}`);
@@ -635,7 +635,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             // A following Setup job must not erase the import's retained details.
             const media = serverRun({run_id: 'media-run', job: 'media', command: 'tweetnook media download', state: 'succeeded',
                 started_at: '2026-12-09T03:05:00.000Z', finished_at: '2026-12-09T03:06:40.000Z'});
-            panel.jobs[2] = {...panel.jobs[2], state: 'ok', last_run: media};
+            panel.jobs[2] = {...panel.jobs[2], state: 'succeeded', last_run: media};
             app.lastActivity = media;
             panel.focus(key);
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
@@ -664,14 +664,14 @@ test('collapsed On demand shows only failed jobs and expands to all run options'
     const panel = nookMergeScope(immediateComponent(tweetApp()), nookSyncPanel());
     panel.jobs = [
         {key: 'sync', scheduled: true, state: 'failed'},
-        {key: 'threads', state: 'ok', last_run: serverRun({job: 'threads', state: 'succeeded', issues: [{message: 'One post unavailable'}]})},
+        {key: 'threads', state: 'succeeded', last_run: serverRun({job: 'threads', state: 'succeeded', issues: [{message: 'One post unavailable'}]})},
         {key: 'media', state: 'failed', last_run: serverRun({job: 'media', state: 'failed'})},
         {key: 'urls', state: 'never'},
         {key: 'articles', state: 'running', last_run: serverRun({job: 'articles', state: 'failed'})},
         {key: 'enrich', state: 'queued', last_run: serverRun({job: 'enrich', state: 'failed'})},
         {key: 'resurrection', state: 'in_sync'},
-        {key: 'import', state: 'ok', last_run: serverRun({job: 'import', state: 'stopped'})},
-        {key: 'rehydrate', state: 'ok', last_run: serverRun({job: 'rehydrate', state: 'interrupted'})},
+        {key: 'import', state: 'stopped', last_run: serverRun({job: 'import', state: 'stopped'})},
+        {key: 'rehydrate', state: 'interrupted', last_run: serverRun({job: 'rehydrate', state: 'interrupted'})},
     ];
     assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['media']);
     assert.equal(panel.moreLabel(), '7 more');
@@ -683,7 +683,7 @@ test('collapsed On demand shows only failed jobs and expands to all run options'
     panel.jobs[2].state = 'running';
     assert.equal(panel.onDemandShown().length, 0);
     assert.equal(panel.moreLabel(), '8 more');
-    panel.jobs[2].state = 'ok';
+    panel.jobs[2].state = 'succeeded';
     assert.equal(panel.onDemandShown().length, 0);
 });
 
@@ -701,11 +701,11 @@ test('job rows, run history and Logs read run states and ISO times', () => {
     const finished = new Date(yesterday.getTime() + 42600).toISOString();
     const ran = (fields = {}) => serverRun({ job: 'media', command: 'tweetnook media download', state: 'succeeded', started_at: started, finished_at: finished, ...fields });
     panel.jobs = [
-        { key: 'sync', name: 'Sync', scheduled: true, available: true, state: 'ok', with_sync: false, next_run_at: null, last_run: null },
-        { key: 'media', name: 'Download media', scheduled: false, available: true, state: 'ok', with_sync: true, next_run_at: null, last_run: ran() },
+        { key: 'sync', name: 'Sync', scheduled: true, available: true, state: 'never', with_sync: false, next_run_at: null, last_run: null },
+        { key: 'media', name: 'Download media', scheduled: false, available: true, state: 'succeeded', with_sync: true, next_run_at: null, last_run: ran() },
         { key: 'urls', name: 'Refresh link previews', scheduled: false, available: true, state: 'failed', with_sync: false, next_run_at: null,
             last_run: ran({ job: 'urls', state: 'failed', summary: 'Network unreachable.' }) },
-        { key: 'import', name: 'Import X archive', scheduled: false, available: true, state: 'ok', with_sync: false, next_run_at: null,
+        { key: 'import', name: 'Import X archive', scheduled: false, available: true, state: 'stopped', with_sync: false, next_run_at: null,
             last_run: ran({ job: 'import', state: 'stopped' }) },
     ];
     const [sync, media, urls, imported] = panel.jobs;

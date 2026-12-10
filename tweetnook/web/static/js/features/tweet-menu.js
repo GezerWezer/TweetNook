@@ -218,6 +218,13 @@ function tweetMenuMethods() {
                 .filter(([segment]) => shown.has(segment));
         },
 
+        // The status names a reason; its notice is the one the post's card shows.
+        historyStatusMessage() {
+            const status = this.historyData?.status;
+            if (status?.state !== 'unavailable') return '';
+            return UNAVAILABLE_MESSAGES[status.reason] || UNAVAILABLE_MESSAGES.unavailable_unknown;
+        },
+
         historyStatusMeta() {
             const status = this.historyData?.status || {};
             const parts = [status.last_checked_at ? `Last checked ${this.historyTime(status.last_checked_at)}` : 'Not checked yet'];
@@ -229,7 +236,7 @@ function tweetMenuMethods() {
         // below it up to this one, so the rail reads as stretches on X, missing, or private.
         historyTimeline() {
             const events = this.historyData?.events || [];
-            const stateOf = { available: 'on', missing: 'missing', protected: 'protected' };
+            const stateOf = { available: 'on', unavailable: 'missing', protected: 'protected' };
             const states = new Array(events.length);
             let state = 'unknown';
             for (let index = events.length - 1; index >= 0; index--) {

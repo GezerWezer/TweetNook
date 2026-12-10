@@ -278,7 +278,7 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
         False,
     )
     assert (by_key["check"]["next_run_at"], by_key["check"]["with_sync"]) == (None, False)
-    assert by_key["media"]["state"] == "ok"
+    assert by_key["media"]["state"] == "succeeded"
     last = by_key["media"]["last_run"]
     assert (last["job"], last["state"], last["summary"]) == (
         "media",
@@ -396,7 +396,7 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
     for _ in range(2):  # New requests recover the run from durable history.
         data = client.get("/api/v1/jobs").json()
         retained = next(item for item in data["jobs"] if item["key"] == key)
-        assert retained["state"] == ("failed" if failed else "ok")
+        assert retained["state"] == ("failed" if failed else "succeeded")
         run = retained["last_run"]
         assert (run["job"], run["command"]) == (key, job.title)
         assert run["state"] == ("failed" if failed else "succeeded")

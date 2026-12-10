@@ -297,7 +297,7 @@
                     const available = ['sync', 'check'].includes(spec.key);
                     const position = queue.indexOf(spec.key);
                     const inSync = active?.key === 'sync' && current?.steps.some(step => step.key === syncStep && step.state === 'active');
-                    return {...copy(spec), state: active?.key === spec.key ? 'running' : position >= 0 ? 'queued' : inSync ? 'in_sync' : saved ? 'ok' : 'never',
+                    return {...copy(spec), state: active?.key === spec.key ? 'running' : position >= 0 ? 'queued' : inSync ? 'in_sync' : saved ? runModel(saved).state : 'never',
                         available, unavailable_reason: available ? null : 'Demo replay is available for Sync and Availability check',
                         last_run: saved ? runModel(saved) : null,
                         next_run_at: spec.key === 'sync' && syncSchedule.enabled ? iso(syncSchedule.next_run_at) : null,

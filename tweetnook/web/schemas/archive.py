@@ -182,8 +182,9 @@ class Job(ApiModel):
     command: str = Field(description="The CLI command the job runs.")
     scheduled: bool
     state: str = Field(
-        description="`never`, `ok`, `failed`, `queued`, `running` or `in_sync` (running as a "
-        "step of a sync)."
+        description="`running`, `in_sync` (running as a step of a sync) or `queued`; when "
+        "idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or "
+        "`never`."
     )
     available: bool
     unavailable_reason: str | None

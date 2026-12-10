@@ -8,7 +8,7 @@ from typing import Any
 from tweetnook.config import AppConfig
 from tweetnook.jobs.activity_history import list_runs, read_run
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
-from tweetnook.web.runs import iso_time, saved_run_model
+from tweetnook.web.runs import iso_time, run_state, saved_run_model
 
 
 def jobs_payload(
@@ -44,13 +44,8 @@ def jobs_payload(
     jobs = []
     for job in JOBS:
         record = last.get(job.key)
-        state = "never" if record is None else "ok"
-        if (
-            record is not None
-            and record.get("success") is False
-            and record.get("status") != "stopped"
-        ):
-            state = "failed"
+        # An idle job shows how its last run ended, in the runs' own words.
+        state = "never" if record is None else run_state(record)
         queue_info = None
         if job.key in queued:
             state = "queued"

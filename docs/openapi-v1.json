@@ -2926,7 +2926,7 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "`available`, `missing`, `protected`, `note` or `info`."
+            "description": "`available`, `unavailable`, `protected`, `note` or `info`; `detail` says why a post was unavailable."
           },
           "detail": {
             "anyOf": [
@@ -2957,11 +2957,11 @@
             "type": "string",
             "enum": [
               "available",
-              "missing"
+              "unavailable"
             ],
             "title": "State"
           },
-          "message": {
+          "reason": {
             "anyOf": [
               {
                 "type": "string"
@@ -2970,7 +2970,8 @@
                 "type": "null"
               }
             ],
-            "title": "Message"
+            "title": "Reason",
+            "description": "Why it is unavailable, in the codes of a post's `availability.reason`."
           },
           "last_checked_at": {
             "anyOf": [
@@ -3001,7 +3002,7 @@
         "type": "object",
         "required": [
           "state",
-          "message",
+          "reason",
           "last_checked_at",
           "next_login_check_at"
         ],
@@ -3067,7 +3068,7 @@
           "state": {
             "type": "string",
             "title": "State",
-            "description": "`never`, `ok`, `failed`, `queued`, `running` or `in_sync` (running as a step of a sync)."
+            "description": "`running`, `in_sync` (running as a step of a sync) or `queued`; when idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or `never`."
           },
           "available": {
             "type": "boolean",
