@@ -210,7 +210,7 @@ function feedCardMethods() {
         },
 
         isPlaceholderTweet(tweet) {
-            return Boolean(tweet?.display?.placeholder);
+            return Boolean(tweet?.placeholder);
         },
 
         // Nothing to show: no text, media, link picture or Article was captured.

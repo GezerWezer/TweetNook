@@ -18,7 +18,7 @@ let cases = 0;
 function test(name, run) {run(); cases++; console.log('ok - ' + name);}
 test('article discovery reads the post model and skips placeholders', () => {
     assert.equal(ui.data(tweet), article);
-    assert.equal(ui.data({article, display: {placeholder: true}}), null);
+    assert.equal(ui.data({article, placeholder: true}), null);
     assert.equal(ui.data({text: 'ordinary long tweet'}), null);
 });
 test('previews show one cover, badge, title, and excerpt without the body', () => {

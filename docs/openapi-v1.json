@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are\nX's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an\nArticle's `content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": ...}`: a message, or `{\"code\", \"message\"}`. Until Setup is\ncomplete, archive endpoints answer 409 with code `setup_required`; while the archive opens,\n503 with code `archive_not_ready`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Send the web password with HTTP Basic authentication (any user name),\nor the session cookie the web app sets once you log in. A server without a password needs\nneither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. A response value given as an `enum` never gains one; a value described as\nopen (a collection `name`, an availability `state`, an error `code`) can, and its description\nsays how to treat an unknown one. Outside the promise are a post's `display` hints and three\nthings that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's\n`content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that\npath.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -12,7 +12,7 @@
           "Posts"
         ],
         "summary": "List or search posts",
-        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection and order: a 409 means the like order changed under it, so start over.",
+        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection, order and `limit`: a 409 means the like order changed under it, so\nstart over.",
         "operationId": "listTweets",
         "security": [
           {
@@ -43,24 +43,40 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "all",
+                "likes",
+                "bookmarks",
+                "tweets"
+              ],
               "type": "string",
-              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "description": "Which saved posts.",
               "default": "all",
               "title": "Collection"
             },
-            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+            "description": "Which saved posts."
           },
           {
             "name": "sort",
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "default",
+                "newest",
+                "oldest",
+                "relevance",
+                "random",
+                "most_likes",
+                "liked_latest",
+                "liked_earliest"
+              ],
               "type": "string",
-              "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them.",
+              "description": "`default` is relevance for a text search, else newest. `relevance` without search words is newest. `liked_latest` and `liked_earliest`, the order you liked posts, need `collection=likes`.",
               "default": "default",
               "title": "Sort"
             },
-            "description": "`default` (relevance for a text search, else newest), `newest`, `oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and `liked_earliest`, the order you liked them."
+            "description": "`default` is relevance for a text search, else newest. `relevance` without search words is newest. `liked_latest` and `liked_earliest`, the order you liked posts, need `collection=likes`."
           },
           {
             "name": "limit",
@@ -125,7 +141,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -135,7 +151,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -145,7 +161,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_query`, `invalid_cursor` or `invalid_sort`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -155,7 +171,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state. Code `cursor_expired`: like order changed, so start again. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -165,7 +181,17 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -214,12 +240,18 @@
             "in": "query",
             "required": false,
             "schema": {
+              "enum": [
+                "all",
+                "likes",
+                "bookmarks",
+                "tweets"
+              ],
               "type": "string",
-              "description": "`all`, `likes`, `bookmarks` or `tweets`.",
+              "description": "Which saved posts.",
               "default": "all",
               "title": "Collection"
             },
-            "description": "`all`, `likes`, `bookmarks` or `tweets`."
+            "description": "Which saved posts."
           }
         ],
         "responses": {
@@ -234,7 +266,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -244,7 +276,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -254,7 +286,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_query`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -264,7 +296,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -314,7 +366,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -324,7 +376,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -334,7 +386,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -344,7 +396,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -394,7 +466,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -404,7 +476,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -414,7 +486,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -424,7 +496,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -504,7 +596,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -514,7 +606,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -524,7 +616,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -534,7 +626,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -584,7 +696,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -594,7 +706,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -604,7 +716,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -614,7 +726,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -664,7 +796,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -674,7 +806,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -684,7 +816,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -694,7 +826,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -744,7 +896,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -754,7 +906,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -764,7 +916,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -774,7 +926,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -824,7 +996,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -834,7 +1006,17 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -844,7 +1026,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -892,7 +1094,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -902,7 +1104,17 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -912,7 +1124,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -987,7 +1219,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -997,7 +1229,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1007,7 +1239,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1071,7 +1323,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1081,7 +1333,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1091,7 +1343,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1101,7 +1353,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1144,7 +1416,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1154,7 +1426,17 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1164,7 +1446,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1180,7 +1482,7 @@
           "Posts"
         ],
         "summary": "Set a post's tags",
-        "description": "Replace the post's tags, and its description when one is given. The response is the\npost's `media_tags` as saved.",
+        "description": "Replace the post's tags, and its description when the request names one. The response\nis the post's `media_tags` as saved.",
         "operationId": "setTweetTags",
         "security": [
           {
@@ -1222,7 +1524,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1232,7 +1534,17 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1242,7 +1554,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1325,7 +1657,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1335,7 +1667,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1345,7 +1677,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1355,7 +1687,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1398,7 +1750,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1408,7 +1760,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1418,7 +1770,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1460,7 +1832,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1470,7 +1842,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1480,7 +1852,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1554,7 +1946,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1564,7 +1956,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1574,7 +1966,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1606,7 +2018,17 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1642,7 +2064,17 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1686,10 +2118,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only this job's runs, by its `key`.",
+              "description": "Only this job's runs, by its `key` in `/jobs`.",
               "title": "Job"
             },
-            "description": "Only this job's runs, by its `key`."
+            "description": "Only this job's runs, by its `key` in `/jobs`."
           },
           {
             "name": "limit",
@@ -1734,7 +2166,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1744,7 +2176,7 @@
             }
           },
           "400": {
-            "description": "The search query, cursor or collection is invalid.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1754,7 +2186,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1764,7 +2196,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1812,7 +2264,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1822,7 +2274,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1832,7 +2284,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1880,7 +2352,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1890,7 +2362,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1900,7 +2372,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state. Code `not_running` (it has finished), `not_stoppable` (Setup's own command) or `stop_failed`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1910,7 +2382,17 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1993,9 +2475,9 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
@@ -2003,9 +2485,9 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 }
@@ -2013,7 +2495,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2045,7 +2547,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2055,7 +2557,27 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2118,7 +2640,7 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2128,7 +2650,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`). Code `unavailable`, or `start_failed` when the worker couldn't start.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2138,7 +2660,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2148,7 +2670,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state. Code `already_running`, `already_queued` or `server_stopping`. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2158,7 +2680,17 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2199,7 +2731,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2209,7 +2741,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2219,7 +2751,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2229,7 +2761,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state. Code `not_queued`. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2239,7 +2771,17 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2271,7 +2813,17 @@
             }
           },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2316,7 +2868,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The file. Byte ranges are supported, for video.",
+            "description": "The whole file.",
             "content": {
               "*/*": {
                 "schema": {
@@ -2326,8 +2878,50 @@
               }
             }
           },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The byte range a `Range` header asked for, as video players do; several ranges come as multipart/byteranges."
+          },
+          "416": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes */` and the file's size.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The `Range` header asks for bytes outside the file."
+          },
           "401": {
-            "description": "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2337,7 +2931,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2347,7 +2941,27 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2382,7 +2996,8 @@
                 "type": "null"
               }
             ],
-            "title": "Archiving Since"
+            "title": "Archiving Since",
+            "description": "ISO 8601 UTC."
           }
         },
         "additionalProperties": true,
@@ -2520,7 +3135,8 @@
           "published_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -2537,7 +3153,8 @@
                 "type": "null"
               }
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`body_present` when the archive has the whole body, `preview_only` when it has only the excerpt."
           },
           "media": {
             "items": {
@@ -2744,13 +3361,8 @@
         "properties": {
           "state": {
             "type": "string",
-            "enum": [
-              "available",
-              "unavailable",
-              "incomplete",
-              "not_archived"
-            ],
-            "title": "State"
+            "title": "State",
+            "description": "`available`, `unavailable`, `incomplete` (saved without its details) or `not_archived`. New states may appear: treat an unknown one as `incomplete`."
           },
           "reason": {
             "anyOf": [
@@ -2779,7 +3391,7 @@
           "code": {
             "type": "string",
             "title": "Code",
-            "description": "A stable identifier. Specific codes such as `setup_required` or `archive_not_ready` name a state; otherwise it names the status, such as `not_found`, `conflict` or `invalid_request`."
+            "description": "A stable identifier; each response lists the codes it can carry. They are `unauthorized` (401), `not_found` (404), `invalid_request` (422), `internal_error` (500), `archive_not_ready` and `unavailable` (503); `invalid_query`, `invalid_cursor` and `invalid_sort` (400); `setup_required`, `cursor_expired`, `already_running`, `already_queued`, `server_stopping`, `not_queued`, `not_running`, `not_stoppable` and `stop_failed` (409); `invalid_options` (422); and `start_failed` (503). New codes may appear: treat an unknown one by its HTTP status."
           },
           "message": {
             "type": "string",
@@ -2799,7 +3411,7 @@
               }
             ],
             "title": "Errors",
-            "description": "With `invalid_request`: each invalid parameter or body field."
+            "description": "With `invalid_request` or `invalid_options`: each invalid parameter or body field."
           }
         },
         "additionalProperties": true,
@@ -2842,13 +3454,15 @@
           "at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "At"
+            "title": "At",
+            "description": "ISO 8601 UTC."
           },
           "type": {
             "type": "string",
@@ -2885,7 +3499,19 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "`available`, `unavailable`, `protected`, `note` or `info`; `detail` says why a post was unavailable."
+            "description": "`available`, `unavailable`, `protected`, `note` or `info`."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "For `missing`, why, in the codes of a post's `availability.reason`, when the source said."
           },
           "detail": {
             "anyOf": [
@@ -2896,7 +3522,8 @@
                 "type": "null"
               }
             ],
-            "title": "Detail"
+            "title": "Detail",
+            "description": "`reason` in words. Display-only."
           }
         },
         "additionalProperties": true,
@@ -2909,6 +3536,7 @@
           "source",
           "collection",
           "status",
+          "reason",
           "detail"
         ],
         "title": "HistoryEvent"
@@ -2938,24 +3566,28 @@
           "last_checked_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Last Checked At"
+            "title": "Last Checked At",
+            "description": "ISO 8601 UTC."
           },
           "next_login_check_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Next Login Check At"
+            "title": "Next Login Check At",
+            "description": "ISO 8601 UTC."
           }
         },
         "additionalProperties": true,
@@ -3065,7 +3697,7 @@
               }
             ],
             "title": "Next Run At",
-            "description": "Its next scheduled run. ISO 8601 UTC, to the millisecond."
+            "description": "Its next scheduled run. ISO 8601 UTC."
           },
           "with_sync": {
             "type": "boolean",
@@ -3084,8 +3716,7 @@
           },
           "options": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/JobOption"
             },
             "type": "array",
             "title": "Options",
@@ -3094,7 +3725,8 @@
           "defaults": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Defaults"
+            "title": "Defaults",
+            "description": "Each option's value when a run leaves it out, by `key`."
           }
         },
         "additionalProperties": true,
@@ -3117,6 +3749,52 @@
         ],
         "title": "Job"
       },
+      "JobChoice": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "What to send as the option's value."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Display-only."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "Display-only."
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag",
+            "description": "The CLI flag picking it adds, if any."
+          },
+          "danger": {
+            "type": "boolean",
+            "title": "Danger",
+            "description": "It deletes or overwrites data; ask before running."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "help",
+          "flag",
+          "danger"
+        ],
+        "title": "JobChoice"
+      },
       "JobList": {
         "properties": {
           "jobs": {
@@ -3128,7 +3806,8 @@
           },
           "runs_this_week": {
             "type": "integer",
-            "title": "Runs This Week"
+            "title": "Runs This Week",
+            "description": "Runs started in the last 7 days (rolling)."
           }
         },
         "additionalProperties": true,
@@ -3138,6 +3817,133 @@
           "runs_this_week"
         ],
         "title": "JobList"
+      },
+      "JobOption": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "What the option's value is: `flag`, `negflag` and `level` take true or false; `int` a whole number within `minimum` and `maximum`, or null; `text` a string, or null; `choice` one of `choices`' values; `archive` takes no value and imports the archive uploaded in Setup. New kinds may appear: leave an option of a kind you don't know at its default."
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag",
+            "description": "The CLI flag it sets: added when on for `flag`, when off for `negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a positional value or a `choice`, whose choices carry their own."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Display-only."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "Display-only."
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "What an `int` counts, such as `pages`. Display-only."
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "placeholder": {
+            "type": "string",
+            "title": "Placeholder",
+            "description": "Hint text for an empty field. Display-only."
+          },
+          "danger": {
+            "type": "boolean",
+            "title": "Danger",
+            "description": "It deletes or overwrites data; ask before running."
+          },
+          "disabled_when": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {}
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Disabled When",
+            "description": "`[key, value]` pairs: while another option has that value, this one doesn't apply and is ignored."
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/JobChoice"
+            },
+            "type": "array",
+            "title": "Choices",
+            "description": "For `choice`; the first is the default."
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable",
+            "description": "Why the server's configuration leaves it nothing to change, in words; it is then ignored. Null when it applies."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "flag",
+          "label",
+          "help",
+          "unit",
+          "minimum",
+          "maximum",
+          "placeholder",
+          "danger",
+          "disabled_when",
+          "choices",
+          "unavailable"
+        ],
+        "title": "JobOption",
+        "description": "One option a run accepts, sent in `RunRequest.options` under its `key`."
       },
       "JobQueued": {
         "properties": {
@@ -3323,7 +4129,7 @@
               }
             ],
             "title": "Source",
-            "description": "Where it came from: the post itself, a link card or an Article."
+            "description": "Where it came from: `tweet_media` (the post itself), or in an Article's `media`, `article_cover` or `article_media`. New values may appear."
           },
           "url": {
             "anyOf": [
@@ -3508,17 +4314,14 @@
         "properties": {
           "name": {
             "type": "string",
-            "enum": [
-              "likes",
-              "bookmarks",
-              "tweets"
-            ],
-            "title": "Name"
+            "title": "Name",
+            "description": "`likes`, `bookmarks` or `tweets`, as the `collection` parameter names them. New collections may appear."
           },
           "added_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -3530,7 +4333,8 @@
           "synced_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -3766,35 +4570,41 @@
           "first_seen_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "First Seen At"
+            "title": "First Seen At",
+            "description": "ISO 8601 UTC."
           },
           "last_seen_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Last Seen At"
+            "title": "Last Seen At",
+            "description": "ISO 8601 UTC."
           },
           "removed_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Removed At"
+            "title": "Removed At",
+            "description": "ISO 8601 UTC."
           },
           "current": {
             "type": "boolean",
@@ -3803,7 +4613,7 @@
           "via": {
             "type": "string",
             "title": "Via",
-            "description": "`check` when an availability check saw it, or `saved_post` when it came with the saved post before any check."
+            "description": "`check` when an availability check saw it, or `archive` when it came with the saved post before any check, as in a history event's `via`."
           },
           "source": {
             "type": "string",
@@ -3885,19 +4695,21 @@
           "created_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Created At",
-            "description": "ISO 8601 UTC to the second; a date that can't be read is passed through."
+            "description": "When it was posted; null when X's date couldn't be read (`/raw` has it)."
           },
           "synced_at": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -4053,8 +4865,16 @@
               }
             ]
           },
+          "placeholder": {
+            "type": "boolean",
+            "title": "Placeholder",
+            "description": "The archive holds no copy of the post, only that another post quoted, reposted or answered it; show a stand-in. `availability` says why."
+          },
           "display": {
-            "$ref": "#/components/schemas/PostDisplay"
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Display",
+            "description": "Layout hints the web app's renderer reads, such as `text_preview` (the collapsed text) and `reply_to` (the handles a reply answers). Outside the stability promise: its keys can change or go in any release, so don't rely on them."
           }
         },
         "additionalProperties": true,
@@ -4078,82 +4898,10 @@
           "hidden",
           "media_tags",
           "availability",
+          "placeholder",
           "display"
         ],
         "title": "Post"
-      },
-      "PostDisplay": {
-        "properties": {
-          "text_preview": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text Preview",
-            "description": "The collapsed text, when the post shows less than `text` until expanded."
-          },
-          "reply_to": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Reply To",
-            "description": "The handles a reply answers, in display order."
-          },
-          "long_text": {
-            "type": "boolean",
-            "title": "Long Text"
-          },
-          "has_attachment": {
-            "type": "boolean",
-            "title": "Has Attachment"
-          },
-          "expandable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expandable",
-            "description": "X's own flag for a long post."
-          },
-          "text_missing": {
-            "type": "boolean",
-            "title": "Text Missing",
-            "description": "No text, media, link picture or Article was saved."
-          },
-          "placeholder": {
-            "type": "boolean",
-            "title": "Placeholder",
-            "description": "Nothing was captured to show in the post's place."
-          },
-          "note_history": {
-            "type": "boolean",
-            "title": "Note History",
-            "description": "Its Community Note changed or was taken down; `/notes` has the versions."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "text_preview",
-          "reply_to",
-          "long_text",
-          "has_attachment",
-          "expandable",
-          "text_missing",
-          "placeholder",
-          "note_history"
-        ],
-        "title": "PostDisplay",
-        "description": "Hints the web app's renderer reads. Outside the stability promise: these may change\nin any release."
       },
       "ProfileSnapshot": {
         "properties": {
@@ -4240,7 +4988,7 @@
               }
             ],
             "title": "Retry At",
-            "description": "When a deferred run is due. ISO 8601 UTC, to the millisecond."
+            "description": "When a deferred run is due. ISO 8601 UTC."
           },
           "removable": {
             "type": "boolean",
@@ -4273,7 +5021,7 @@
               }
             ],
             "title": "Origin",
-            "description": "`web` or `schedule`."
+            "description": "`web` (including a job Setup starts) or `schedule`."
           },
           "queued_at": {
             "anyOf": [
@@ -4563,7 +5311,7 @@
               }
             ],
             "title": "Next Cursor",
-            "description": "Pass as `cursor` for the next page."
+            "description": "Pass as `cursor` for the next page; null on the last."
           }
         },
         "additionalProperties": true,
@@ -4668,7 +5416,8 @@
           },
           "unit": {
             "type": "string",
-            "title": "Unit"
+            "title": "Unit",
+            "description": "What `completed` counts, such as `pages`. Display-only."
           },
           "activity": {
             "type": "string",
@@ -4704,7 +5453,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Metrics",
-            "description": "Named counts, such as `downloaded`."
+            "description": "Named counts, such as `downloaded`. The names depend on the step, and new ones may appear."
           },
           "elapsed_seconds": {
             "anyOf": [
@@ -4730,7 +5479,8 @@
           },
           "rate_unit": {
             "type": "string",
-            "title": "Rate Unit"
+            "title": "Rate Unit",
+            "description": "What `rate` counts per second. Display-only."
           },
           "eta_seconds": {
             "anyOf": [
@@ -5080,7 +5830,7 @@
               }
             ],
             "title": "Description",
-            "description": "Omit to keep the saved description."
+            "description": "The post's description. Omit it to keep the saved one; null or an empty string clears it."
           }
         },
         "type": "object",

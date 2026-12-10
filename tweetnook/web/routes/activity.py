@@ -20,6 +20,7 @@ from tweetnook.jobs.activity_history import (
 from tweetnook.jobs.catalog import JOBS_BY_KEY
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_credentials
+from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import cursor_key, run_cursor, run_summary, saved_run_model
 from tweetnook.web.runtime_config import save_server_config
@@ -38,26 +39,27 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
     response_model=RunList,
     operation_id="listRuns",
     summary="List job runs",
-    responses=errors(400, 404),
+    responses=errors(400, 404, codes={400: "`invalid_cursor`"}),
 )
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_credentials)],
-    job: Annotated[str | None, Query(description="Only this job's runs, by its `key`.")] = None,
+    # A string, as in /jobs/{key}/run, so a job added later isn't a change to this parameter.
+    job: Annotated[
+        str | None, Query(description="Only this job's runs, by its `key` in `/jobs`.")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
 ) -> Response:
     """Retained runs, newest first."""
-    title = None
-    if job is not None:
-        if job not in JOBS_BY_KEY:
-            raise HTTPException(status_code=404, detail="Job not found.")
-        title = JOBS_BY_KEY[job].title
+    if job is not None and job not in JOBS_BY_KEY:
+        raise HTTPException(status_code=404, detail="Unknown job.")
+    title = JOBS_BY_KEY[job].title if job is not None else None
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
             after = cursor_key(cursor)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise invalid_cursor(exc) from exc
     paths = server_state.get("paths")
     records = list_runs(paths.data_dir, limit=None) if paths is not None else []
     page: list[dict[str, Any]] = []
@@ -120,7 +122,14 @@ def _stopping(run_id: str) -> Response:
     response_model=RunAccepted,
     operation_id="stopRun",
     summary="Stop a running job",
-    responses=errors(404, 409),
+    responses=errors(
+        404,
+        409,
+        codes={
+            409: "`not_running` (it has finished), `not_stoppable` (Setup's own command) or "
+            "`stop_failed`"
+        },
+    ),
 )
 def stop_run(
     run_id: str,
@@ -150,9 +159,10 @@ def stop_run(
             detail={"code": "not_running", "message": "That run has finished."},
         )
     if snapshot.get("origin") not in {"web", "schedule", "cli"}:
+        # Setup's own commands stop through Setup.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="No Web or scheduled task is running.",
+            detail={"code": "not_stoppable", "message": "Only a job's run can be stopped here."},
         )
     try:
         pid = int(snapshot["pid"])
@@ -165,7 +175,7 @@ def stop_run(
     except (KeyError, TypeError, ValueError, ProcessLookupError, PermissionError, OSError) as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="The task could not be stopped.",
+            detail={"code": "stop_failed", "message": "The run could not be stopped."},
         ) from exc
     return _stopping(run_id)
 

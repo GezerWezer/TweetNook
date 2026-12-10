@@ -375,7 +375,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     const missing = {
         tweet_id: 'saved', text: '', media: [],
         availability: { state: 'unavailable', reason: 'deleted_by_author' },
-        display: { placeholder: false, text_missing: true },
+        placeholder: false, display: { text_missing: true },
     };
     // Saved media, an Article or a link card picture is something to show, so the model
     // doesn't mark the text missing (see test_post_model.py).
@@ -384,7 +384,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
         { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/media/card.jpg' } },
     ]) {
-        const tweet = { ...missing, ...content, display: { placeholder: false, text_missing: false } };
+        const tweet = { ...missing, ...content, placeholder: false, display: { text_missing: false } };
         assert.equal(app.isPlaceholderTweet(tweet), false);
         assert.equal(app.isTextPlaceholderTweet(tweet), false);
         assert.doesNotMatch(app.formatText(tweet), /post-placeholder/);
@@ -392,7 +392,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         assert.notEqual(app.renderActionBar(tweet), '');
     }
     assert.equal(app.isTextPlaceholderTweet(missing), true);
-    assert.equal(app.isPlaceholderTweet({ ...missing, display: { placeholder: true } }), true);
+    assert.equal(app.isPlaceholderTweet({ ...missing, placeholder: true }), true);
 });
 
 test('link cards show archived large images and summary thumbnails', () => {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 import io
 import json
+import re
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -108,6 +109,25 @@ def first_run(tmp_path, monkeypatch):
     server_state.update(paths=paths, config=AppConfig())
     monkeypatch.setattr(server, "JobSupervisor", Supervisor)
     return paths
+
+
+def test_the_reference_lists_the_setup_gate_on_exactly_the_routes_it_refuses(first_run):
+    with TestClient(server.app) as client:
+        document = client.get("/api/v1/openapi.json").json()
+        for path, operations in document["paths"].items():
+            if path == "/api/v1/events":
+                continue  # A stream; it is open before Setup like /status.
+            url = re.sub(r"\{[^}]+\}", "1", path)
+            for method, operation in operations.items():
+                listed = "setup_required" in operation["responses"].get("409", {}).get(
+                    "description", ""
+                )
+                response = client.request(method, url)
+                refused = (
+                    response.status_code == 409
+                    and response.json()["detail"]["code"] == "setup_required"
+                )
+                assert refused == listed, f"{method.upper()} {path}"
 
 
 def test_fresh_server_empty_choice_password_and_live_attachment(first_run):

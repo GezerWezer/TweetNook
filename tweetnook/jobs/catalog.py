@@ -430,7 +430,11 @@ JOBS_BY_TITLE = {job.title: job for job in JOBS}
 
 
 class JobOptionsError(ValueError):
-    """The run options don't fit the job's flags."""
+    """The run options don't fit the job's flags. ``options`` names the ones at fault."""
+
+    def __init__(self, message: str, *options: str) -> None:
+        super().__init__(message)
+        self.options = options
 
 
 def option_defaults(job: JobSpec, config: AppConfig) -> dict[str, Any]:
@@ -454,33 +458,33 @@ def option_defaults(job: JobSpec, config: AppConfig) -> dict[str, Any]:
 def _option_value(option: JobOption, value: Any) -> Any:
     if option.kind == "choice":
         if value not in {choice.value for choice in option.choices}:
-            raise JobOptionsError(f"{option.label} must be one of its choices.")
+            raise JobOptionsError(f"{option.label} must be one of its choices.", option.key)
         return value
     if option.kind in {"flag", "negflag", "level"}:
         if not isinstance(value, bool):
-            raise JobOptionsError(f"{option.label} must be on or off.")
+            raise JobOptionsError(f"{option.label} must be on or off.", option.key)
         return value
     if option.kind == "int":
         if value is None or value == "":
             return None
         if isinstance(value, bool) or not isinstance(value, int | str):
-            raise JobOptionsError(f"{option.label} must be a whole number.")
+            raise JobOptionsError(f"{option.label} must be a whole number.", option.key)
         try:
             number = int(value)
         except ValueError as exc:
-            raise JobOptionsError(f"{option.label} must be a whole number.") from exc
+            raise JobOptionsError(f"{option.label} must be a whole number.", option.key) from exc
         if option.minimum is not None and number < option.minimum:
-            raise JobOptionsError(f"{option.label} must be at least {option.minimum}.")
+            raise JobOptionsError(f"{option.label} must be at least {option.minimum}.", option.key)
         if option.maximum is not None and number > option.maximum:
-            raise JobOptionsError(f"{option.label} must be at most {option.maximum}.")
+            raise JobOptionsError(f"{option.label} must be at most {option.maximum}.", option.key)
         return number
     if value is None:
         return None
     if not isinstance(value, str):
-        raise JobOptionsError(f"{option.label} must be text.")
+        raise JobOptionsError(f"{option.label} must be text.", option.key)
     text = value.strip()
     if text.startswith("-"):
-        raise JobOptionsError(f"{option.label} can't start with a dash.")
+        raise JobOptionsError(f"{option.label} can't start with a dash.", option.key)
     return text or None
 
 
@@ -496,7 +500,7 @@ def job_cli_args(
     known = {option.key: option for option in job.options}
     unknown = sorted(set(options) - set(known))
     if unknown:
-        raise JobOptionsError(f"Unknown option for {job.name}: {', '.join(unknown)}.")
+        raise JobOptionsError(f"Unknown option for {job.name}: {', '.join(unknown)}.", *unknown)
     defaults = option_defaults(job, config)
     values = {
         **defaults,
@@ -512,7 +516,7 @@ def job_cli_args(
             continue
         if option.kind == "archive":
             if not staged_archive:
-                raise JobOptionsError("Choose an archive to import.")
+                raise JobOptionsError("Choose an archive to import.", option.key)
             positional.append(staged_archive)
             continue
         if value == defaults[option.key] or value is None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextlib import asynccontextmanager
 from io import StringIO
 from itertools import product
@@ -900,11 +901,23 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert [(version["via"], version["source"]) for version in notes] == [
         ("check", "Availability check")
     ]
+    missing = next(event for event in history["events"] if event["type"] == "missing")
+    assert (missing["reason"], missing["detail"]) == (
+        "suspended_account",
+        "This tweet is from a suspended account.",
+    )
     assert client.get("/api/v1/tweets/abc/history").status_code == 404
+    # The rows behind the events spell their times differently; the API sends one format.
+    times = [event["at"] for event in history["events"]] + [history["status"]["last_checked_at"]]
+    assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", at) for at in times), times
+    assert times[:-1] == sorted(times[:-1], reverse=True)
+    assert ("Community note added", "2026-01-01T00:00:00Z") in [
+        (event["event"], event["at"]) for event in history["events"]
+    ]
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     # Missing, but shown from the archive with a warning rather than as a placeholder.
     assert saved["availability"]["state"] == "unavailable"
-    assert saved["display"]["placeholder"] is False
+    assert saved["placeholder"] is False
     assert saved["text"] == "saved four"
     # The note found by the check is shown even though the stored X payload predates it.
     assert saved["note"]["text"] == "Context"
@@ -919,8 +932,9 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
         ("Context v2", True),
         ("Context", False),
     ]
-    assert notes[1]["removed_at"] == "2026-01-02T00:00:00+00:00"
-    assert client.get("/api/v1/tweets/1/notes").json()["versions"] == []
+    assert notes[1]["removed_at"] == "2026-01-02T00:00:00Z"
+    # Nothing about post 1 was saved.
+    assert client.get("/api/v1/tweets/1/notes").status_code == 404
     store.close()
 
 

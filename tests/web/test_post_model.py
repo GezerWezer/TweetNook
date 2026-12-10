@@ -148,13 +148,13 @@ def test_long_posts_preview_the_text_x_showed_and_link_note_urls() -> None:
     ]
 
 
-def test_dates_become_utc_iso_and_unreadable_ones_pass_through() -> None:
+def test_dates_become_utc_iso_and_unreadable_ones_null() -> None:
     offset = post_model(_post(None, created_at="Sat Mar 14 23:30:00 -0200 2026"))
     impossible = post_model(_post(None, created_at="Mon Feb 30 10:00:00 +0000 2026"))
 
     assert offset["created_at"] == "2026-03-15T01:30:00Z"
-    # The browser parses what Python can't, as it did before the model.
-    assert impossible["created_at"] == "Mon Feb 30 10:00:00 +0000 2026"
+    # The API sends one time format; X's original string stays in /raw.
+    assert impossible["created_at"] is None
 
 
 def test_memberships_list_every_collection_with_utc_times() -> None:
@@ -191,7 +191,7 @@ def test_memberships_list_every_collection_with_utc_times() -> None:
     assert nested["collections"] is None and nested["hidden"] is None
 
 
-def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw() -> None:
+def test_availability_keeps_the_state_and_reason_and_the_post_says_it_is_a_placeholder() -> None:
     gone = post_model(
         _post(
             None,
@@ -205,7 +205,7 @@ def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw()
     )
 
     assert gone["availability"] == {"state": "unavailable", "reason": "suspended_account"}
-    assert gone["display"]["placeholder"] is True
+    assert gone["placeholder"] is True
     assert set(gone["display"]) == {
         "text_preview",
         "reply_to",
@@ -213,7 +213,6 @@ def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw()
         "has_attachment",
         "expandable",
         "text_missing",
-        "placeholder",
         "note_history",
     }
 
@@ -542,3 +541,31 @@ def test_saved_card_media_counts_as_something_to_show() -> None:
 
     assert post_model(_post(raw, text="", card_media=[saved]))["display"]["text_missing"] is False
     assert post_model(_post(raw, text=""))["display"]["text_missing"] is True
+
+
+def test_media_dimensions_are_numbers_though_the_archive_stores_text() -> None:
+    saved = {"media_key": "3_1", "width": "1200", "height": "800", "duration_millis": "4000"}
+    unreadable = {"media_key": "3_2", "width": "wide", "height": None, "duration_millis": 12}
+
+    model = post_model(_post({"rest_id": "1", "legacy": {}}, media=[saved, unreadable]))
+
+    sizes = [
+        tuple(item[key] for key in ("width", "height", "duration_millis"))
+        for item in model["media"]
+    ]
+    assert sizes == [(1200, 800, 4000), (None, None, 12)]
+
+
+def test_every_post_time_is_iso_utc_or_null() -> None:
+    model = post_model(
+        _post(
+            None,
+            created_at="sometime in March",
+            synced_at="2026-03-15T00:00:00",
+            article={"title": "A", "published_at": "2026-03-01T12:30:00+00:00"},
+        )
+    )
+
+    assert model["created_at"] is None
+    assert model["synced_at"] == "2026-03-15T00:00:00Z"
+    assert model["article"]["published_at"] == "2026-03-01T12:30:00Z"

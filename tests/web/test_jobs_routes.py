@@ -333,12 +333,24 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
             "title": "tweetnook media download",
         }
     ]
-    assert client.post("/api/v1/jobs/media/run", json={"options": {"limit": -1}}).status_code == 422
-    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 422
+    negative = client.post("/api/v1/jobs/media/run", json={"options": {"limit": -1}})
+    assert negative.status_code == 422
+    assert negative.json()["detail"]["code"] == "invalid_options"
+    assert [issue["loc"] for issue in negative.json()["detail"]["errors"]] == [
+        ["body", "options", "limit"]
+    ]
+    unknown = client.post("/api/v1/jobs/media/run", json={"options": {"b": 1, "a": 2}})
+    assert [issue["loc"][-1] for issue in unknown.json()["detail"]["errors"]] == ["a", "b"]
+    no_archive = client.post("/api/v1/jobs/import/run", json={}).json()["detail"]
+    assert (no_archive["code"], no_archive["errors"][0]["loc"]) == (
+        "invalid_options",
+        ["body", "options", "archive"],
+    )
     assert client.post("/api/v1/jobs/nope/run", json={}).status_code == 404
     removed = client.delete("/api/v1/jobs/media/queue")
     assert (removed.status_code, removed.content) == (204, b"")
-    assert client.delete("/api/v1/jobs/urls/queue").status_code == 409
+    waiting = client.delete("/api/v1/jobs/urls/queue")
+    assert (waiting.status_code, waiting.json()["detail"]["code"]) == (409, "not_queued")
 
 
 def test_run_endpoint_answers_with_the_started_run(tmp_path, make_web_client) -> None:
@@ -404,3 +416,20 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
         assert step["state"] == ("failed" if failed else "complete")
         if failed:
             assert "Replay source unavailable" in step["reason"]
+
+
+def test_a_job_the_supervisor_refuses_answers_with_its_reason(tmp_path, make_web_client) -> None:
+    server_state["paths"] = _paths(tmp_path)
+    server_state["config"] = AppConfig()
+
+    class Supervisor:
+        def enqueue(self, **kwargs):
+            raise JobConflictError("Media download is already queued.", "already_queued")
+
+    server_state["job_supervisor"] = Supervisor()
+    response = make_web_client(jobs.router).post("/api/v1/jobs/media/run", json={})
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": {"code": "already_queued", "message": "Media download is already queued."}
+    }

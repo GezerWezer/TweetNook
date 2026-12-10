@@ -312,8 +312,9 @@
             advance();
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
             if (!['sync', 'check'].includes(key)) return {error: 'Only Sync and Availability check have demo replays.', status: 409};
-            if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422};
-            if (active?.key === key || queue.includes(key)) return {error: 'That job is already running or queued.', status: 409};
+            if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422, code: 'invalid_options'};
+            if (active?.key === key) return {error: 'That job is already running.', status: 409, code: 'already_running'};
+            if (queue.includes(key)) return {error: 'That job is already queued.', status: 409, code: 'already_queued'};
             if (active) { queue.push(key); return {run: null, queue: {job: key, position: queue.length}}; }
             active = makeRun(key, now(), `demo-${++serial}-${now()}`);
             return {run: runSummary(snapshot(active, now())), queue: null};
@@ -321,7 +322,7 @@
 
         function stop(runId) {
             advance();
-            if (!active || active.runId !== runId) return {error: 'That run has finished.', status: 409};
+            if (!active || active.runId !== runId) return {error: 'That run has finished.', status: 409, code: 'not_running'};
             active.stoppedAt = now(); advance();
             // A replay stops at once; a real worker stays running until it saves its progress.
             return {run: runSummary(history.find(run => run.run_id === runId))};
@@ -331,7 +332,7 @@
             advance();
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
             const index = queue.indexOf(key);
-            if (index < 0) return {error: "That job isn't waiting.", status: 409};
+            if (index < 0) return {error: "That job isn't waiting.", status: 409, code: 'not_queued'};
             queue.splice(index, 1); return {};
         }
 

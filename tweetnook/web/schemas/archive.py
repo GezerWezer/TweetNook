@@ -55,7 +55,7 @@ class AuthorProfile(ApiModel):
 class About(ApiModel):
     version: str = Field(description="TweetNook's version, or `unknown` in a source checkout.")
     python: str
-    archiving_since: str | None
+    archiving_since: str | None = Field(description="ISO 8601 UTC.")
 
 
 TIME = "ISO 8601 UTC, to the millisecond."
@@ -70,7 +70,7 @@ class RunStep(ApiModel):
     state: str = Field(description="`pending`, `active`, `complete`, `failed` or `skipped`.")
     completed: int | float
     total: int | float | None = Field(description="Null when the amount of work is unknown.")
-    unit: str
+    unit: str = Field(description="What `completed` counts, such as `pages`. Display-only.")
     activity: str
     counters: str
     detail: str
@@ -78,10 +78,13 @@ class RunStep(ApiModel):
     reason: str = Field(description="Why the step failed or was skipped.")
     paused: bool = Field(description="Stopped at a limit the next run resumes from.")
     recoverable: bool
-    metrics: dict[str, Any] = Field(description="Named counts, such as `downloaded`.")
+    metrics: dict[str, Any] = Field(
+        description="Named counts, such as `downloaded`. The names depend on the step, and "
+        "new ones may appear."
+    )
     elapsed_seconds: float | None
     rate: float | None
-    rate_unit: str
+    rate_unit: str = Field(description="What `rate` counts per second. Display-only.")
     eta_seconds: float | None
     progress_at: str | None = Field(description="When the step last made progress. " + TIME)
     show_progress: bool = Field(description="Whether `completed` of `total` is meaningful.")
@@ -139,7 +142,7 @@ class ArchiveState(ApiModel):
 
 class QueuedJob(ApiModel):
     job: str = Field(description="The job's key, as in `/jobs`.")
-    origin: str | None = Field(description="`web` or `schedule`.")
+    origin: str | None = Field(description="`web` (including a job Setup starts) or `schedule`.")
     queued_at: str | None
 
 
@@ -160,7 +163,9 @@ class Status(ApiModel):
 
 class RunList(ApiModel):
     runs: list[RunSummary] = Field(description="Newest first.")
-    next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last."
+    )
 
 
 class RunAccepted(ApiModel):
@@ -169,9 +174,51 @@ class RunAccepted(ApiModel):
     run: RunSummary
 
 
+class JobChoice(ApiModel):
+    value: str = Field(description="What to send as the option's value.")
+    label: str = Field(description="Display-only.")
+    help: str = Field(description="Display-only.")
+    flag: str | None = Field(description="The CLI flag picking it adds, if any.")
+    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+
+
+class JobOption(ApiModel):
+    """One option a run accepts, sent in `RunRequest.options` under its `key`."""
+
+    key: str
+    kind: str = Field(
+        description="What the option's value is: `flag`, `negflag` and `level` take true or "
+        "false; `int` a whole number within `minimum` and `maximum`, or null; `text` a "
+        "string, or null; `choice` one of `choices`' values; `archive` takes no value and "
+        "imports the archive uploaded in Setup. New kinds may appear: leave an option of a "
+        "kind you don't know at its default."
+    )
+    flag: str | None = Field(
+        description="The CLI flag it sets: added when on for `flag`, when off for "
+        "`negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a "
+        "positional value or a `choice`, whose choices carry their own."
+    )
+    label: str = Field(description="Display-only.")
+    help: str = Field(description="Display-only.")
+    unit: str = Field(description="What an `int` counts, such as `pages`. Display-only.")
+    minimum: int | None
+    maximum: int | None
+    placeholder: str = Field(description="Hint text for an empty field. Display-only.")
+    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+    disabled_when: list[tuple[str, Any]] = Field(
+        description="`[key, value]` pairs: while another option has that value, this one "
+        "doesn't apply and is ignored."
+    )
+    choices: list[JobChoice] = Field(description="For `choice`; the first is the default.")
+    unavailable: str | None = Field(
+        description="Why the server's configuration leaves it nothing to change, in words; "
+        "it is then ignored. Null when it applies."
+    )
+
+
 class QueuePlace(ApiModel):
     position: int | None = Field(description="Null for a job Setup or the scheduler will start.")
-    retry_at: str | None = Field(description="When a deferred run is due. " + TIME)
+    retry_at: str | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
     removable: bool
 
 
@@ -189,16 +236,18 @@ class Job(ApiModel):
     available: bool
     unavailable_reason: str | None
     last_run: Run | None
-    next_run_at: str | None = Field(description="Its next scheduled run. " + TIME)
+    next_run_at: str | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuePlace | None
-    options: list[dict[str, Any]] = Field(description="The options `run` accepts.")
-    defaults: dict[str, Any]
+    options: list[JobOption] = Field(description="The options `run` accepts.")
+    defaults: dict[str, Any] = Field(
+        description="Each option's value when a run leaves it out, by `key`."
+    )
 
 
 class JobList(ApiModel):
     jobs: list[Job]
-    runs_this_week: int
+    runs_this_week: int = Field(description="Runs started in the last 7 days (rolling).")
 
 
 class JobQueued(ApiModel):

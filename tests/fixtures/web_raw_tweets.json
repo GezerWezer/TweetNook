@@ -3498,885 +3498,885 @@
  ],
  "model": [
   {
-   "article": null,
+   "tweet_id": "100",
    "author": {
-    "description": "About Alice",
-    "display_name": "Alice",
-    "followers_count": 1234,
-    "following_count": 56,
     "id": "10",
-    "username": "alice"
+    "username": "alice",
+    "display_name": "Alice",
+    "description": "About Alice",
+    "followers_count": 1234,
+    "following_count": 56
    },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": {
-    "description": "Details & more",
-    "domain": "example.test",
-    "image": null,
-    "title": "A <story>",
-    "type": "summary_large_image",
-    "url": "https://t.co/card"
-   },
-   "collections": [
+   "created_at": "2026-03-14T12:00:00Z",
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
+   "links": [
     {
-     "added_at": null,
-     "folder_id": null,
-     "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
+     "url": "https://t.co/link",
+     "expanded_url": "https://example.test/story",
+     "display_url": "example.test/story"
     }
    ],
-   "created_at": "2026-03-14T12:00:00Z",
-   "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": true,
-    "note_history": false,
-    "placeholder": false,
-    "reply_to": [
-     "Dave"
-    ],
-    "text_missing": false,
-    "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text"
-   },
-   "hidden": false,
    "in_reply_to": {
     "tweet_id": "99",
     "username": "Dave"
    },
-   "links": [
-    {
-     "display_url": "example.test/story",
-     "expanded_url": "https://example.test/story",
-     "url": "https://t.co/link"
-    }
-   ],
+   "metrics": {
+    "replies": 3,
+    "reposts": 1500,
+    "quotes": 2,
+    "likes": 999950,
+    "bookmarks": 7,
+    "views": 123456
+   },
    "media": [
     {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
      "download": {
       "local_path": "media/100/90.jpg",
       "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
+     }
     }
    ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": 7,
-    "likes": 999950,
-    "quotes": 2,
-    "replies": 3,
-    "reposts": 1500,
-    "views": 123456
+   "card": {
+    "type": "summary_large_image",
+    "title": "A <story>",
+    "description": "Details & more",
+    "domain": "example.test",
+    "url": "https://t.co/card",
+    "image": null
    },
+   "article": null,
    "note": {
+    "text": "See https://example.test for context.",
     "links": [
      {
-      "end": 24,
-      "expanded_url": null,
       "start": 4,
-      "url": "https://example.test"
+      "end": 24,
+      "url": "https://example.test",
+      "expanded_url": null
      }
     ],
-    "proposed": false,
-    "text": "See https://example.test for context."
+    "proposed": false
    },
    "quoted_tweet": {
-    "article": null,
+    "tweet_id": "200",
     "author": {
-     "description": "About Carol",
-     "display_name": "Carol",
-     "followers_count": 1234,
-     "following_count": 56,
      "id": "12",
-     "username": "carol"
+     "username": "carol",
+     "display_name": "Carol",
+     "description": "About Carol",
+     "followers_count": 1234,
+     "following_count": 56
     },
-    "availability": {
-     "reason": null,
-     "state": "available"
-    },
-    "card": {
-     "description": "Details & more",
-     "domain": "example.test",
-     "image": null,
-     "title": "A <story>",
-     "type": "summary_large_image",
-     "url": "https://t.co/card"
-    },
-    "collections": null,
     "created_at": "2026-03-14T12:00:00Z",
-    "display": {
-     "expandable": null,
-     "has_attachment": true,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": false,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
+    "synced_at": null,
+    "text": "Quoted #tag @bob https://t.co/link",
     "links": [
      {
-      "display_url": "example.test/story",
+      "url": "https://t.co/link",
       "expanded_url": "https://example.test/story",
-      "url": "https://t.co/link"
+      "display_url": "example.test/story"
      }
     ],
-    "media": [],
-    "media_tags": null,
+    "in_reply_to": null,
     "metrics": {
-     "bookmarks": 7,
-     "likes": 999950,
-     "quotes": 2,
      "replies": 3,
      "reposts": 1500,
+     "quotes": 2,
+     "likes": 999950,
+     "bookmarks": 7,
      "views": 123456
     },
+    "media": [],
+    "card": {
+     "type": "summary_large_image",
+     "title": "A <story>",
+     "description": "Details & more",
+     "domain": "example.test",
+     "url": "https://t.co/card",
+     "image": null
+    },
+    "article": null,
     "note": {
+     "text": "See https://example.test for context.",
      "links": [
       {
-       "end": 24,
-       "expanded_url": null,
        "start": 4,
-       "url": "https://example.test"
+       "end": 24,
+       "url": "https://example.test",
+       "expanded_url": null
       }
      ],
-     "proposed": false,
-     "text": "See https://example.test for context."
+     "proposed": false
     },
     "quoted_tweet": null,
     "retweeted_tweet": null,
-    "synced_at": null,
-    "text": "Quoted #tag @bob https://t.co/link",
-    "tweet_id": "200"
+    "collections": null,
+    "hidden": null,
+    "media_tags": null,
+    "availability": {
+     "state": "available",
+     "reason": null
+    },
+    "placeholder": false,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": true,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
    },
    "retweeted_tweet": null,
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
-   "tweet_id": "100"
-  },
-  {
-   "article": null,
-   "author": {
-    "description": "About Alice",
-    "display_name": "Alice",
-    "followers_count": 1234,
-    "following_count": 56,
-    "id": "10",
-    "username": "alice"
-   },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": {
-    "description": "Details & more",
-    "domain": "example.test",
-    "image": null,
-    "title": "A <story>",
-    "type": "summary_large_image",
-    "url": "https://t.co/card"
-   },
    "collections": [
     {
-     "added_at": null,
-     "folder_id": null,
      "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
     }
    ],
-   "created_at": "2026-03-14T12:00:00Z",
+   "hidden": false,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
    "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": true,
-    "note_history": false,
-    "placeholder": false,
+    "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
     "reply_to": [
      "Dave"
     ],
+    "long_text": true,
+    "has_attachment": true,
+    "expandable": null,
     "text_missing": false,
-    "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text"
+    "note_history": false
+   }
+  },
+  {
+   "tweet_id": "100",
+   "author": {
+    "id": "10",
+    "username": "alice",
+    "display_name": "Alice",
+    "description": "About Alice",
+    "followers_count": 1234,
+    "following_count": 56
    },
-   "hidden": false,
+   "created_at": "2026-03-14T12:00:00Z",
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
+   "links": [
+    {
+     "url": "https://t.co/link",
+     "expanded_url": "https://example.test/story",
+     "display_url": "example.test/story"
+    }
+   ],
    "in_reply_to": {
     "tweet_id": "99",
     "username": "Dave"
    },
-   "links": [
-    {
-     "display_url": "example.test/story",
-     "expanded_url": "https://example.test/story",
-     "url": "https://t.co/link"
-    }
-   ],
+   "metrics": {
+    "replies": 3,
+    "reposts": 1500,
+    "quotes": 2,
+    "likes": 999950,
+    "bookmarks": 7,
+    "views": 123456
+   },
    "media": [
     {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
      "download": {
       "local_path": "media/100/90.jpg",
       "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
+     }
     }
    ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": 7,
-    "likes": 999950,
-    "quotes": 2,
-    "replies": 3,
-    "reposts": 1500,
-    "views": 123456
+   "card": {
+    "type": "summary_large_image",
+    "title": "A <story>",
+    "description": "Details & more",
+    "domain": "example.test",
+    "url": "https://t.co/card",
+    "image": null
    },
+   "article": null,
    "note": {
+    "text": "See https://example.test for context.",
     "links": [
      {
-      "end": 24,
-      "expanded_url": null,
       "start": 4,
-      "url": "https://example.test"
+      "end": 24,
+      "url": "https://example.test",
+      "expanded_url": null
      }
     ],
-    "proposed": false,
-    "text": "See https://example.test for context."
+    "proposed": false
    },
    "quoted_tweet": {
-    "article": null,
+    "tweet_id": "200",
     "author": {
-     "description": "About Carol",
-     "display_name": "Carol",
-     "followers_count": 1234,
-     "following_count": 56,
      "id": "12",
-     "username": "carol"
+     "username": "carol",
+     "display_name": "Carol",
+     "description": "About Carol",
+     "followers_count": 1234,
+     "following_count": 56
     },
-    "availability": {
-     "reason": null,
-     "state": "incomplete"
-    },
-    "card": {
-     "description": "Details & more",
-     "domain": "example.test",
-     "image": null,
-     "title": "A <story>",
-     "type": "summary_large_image",
-     "url": "https://t.co/card"
-    },
-    "collections": null,
     "created_at": "2026-03-14T12:00:00Z",
-    "display": {
-     "expandable": null,
-     "has_attachment": true,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": false,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
-    "links": [
-     {
-      "display_url": "example.test/story",
-      "expanded_url": "https://example.test/story",
-      "url": "https://t.co/link"
-     }
-    ],
-    "media": [
-     {
-      "download": {
-       "local_path": null,
-       "thumbnail_local_path": null
-      },
-      "duration_millis": null,
-      "height": 800,
-      "type": "photo",
-      "width": 1200
-     }
-    ],
-    "media_tags": null,
-    "metrics": {
-     "bookmarks": 7,
-     "likes": 999950,
-     "quotes": 2,
-     "replies": 3,
-     "reposts": 1500,
-     "views": 123456
-    },
-    "note": {
-     "links": [
-      {
-       "end": 24,
-       "expanded_url": null,
-       "start": 4,
-       "url": "https://example.test"
-      }
-     ],
-     "proposed": false,
-     "text": "See https://example.test for context."
-    },
-    "quoted_tweet": null,
-    "retweeted_tweet": null,
     "synced_at": null,
     "text": "Quoted #tag @bob https://t.co/link",
-    "tweet_id": "200"
-   },
-   "retweeted_tweet": null,
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
-   "tweet_id": "100"
-  },
-  {
-   "article": null,
-   "author": {
-    "description": "About Alice",
-    "display_name": "Alice",
-    "followers_count": 1234,
-    "following_count": 56,
-    "id": "10",
-    "username": "alice"
-   },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": null,
-   "collections": [
-    {
-     "added_at": null,
-     "folder_id": null,
-     "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
-    }
-   ],
-   "created_at": "2026-03-14T12:00:00Z",
-   "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": false,
-    "note_history": false,
-    "placeholder": false,
-    "reply_to": [],
-    "text_missing": false,
-    "text_preview": null
-   },
-   "hidden": false,
-   "in_reply_to": null,
-   "links": [
-    {
-     "display_url": "example.test/story",
-     "expanded_url": "https://example.test/story",
-     "url": "https://t.co/link"
-    }
-   ],
-   "media": [
-    {
-     "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
-    }
-   ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": 7,
-    "likes": 999950,
-    "quotes": 2,
-    "replies": 3,
-    "reposts": 1500,
-    "views": 123456
-   },
-   "note": null,
-   "quoted_tweet": null,
-   "retweeted_tweet": {
-    "article": null,
-    "author": {
-     "description": "About Erin",
-     "display_name": "Erin",
-     "followers_count": 1234,
-     "following_count": 56,
-     "id": "13",
-     "username": "erin"
-    },
-    "availability": {
-     "reason": null,
-     "state": "available"
-    },
-    "card": {
-     "choices": [
-      {
-       "count": 30,
-       "label": "Yes"
-      },
-      {
-       "count": 10,
-       "label": "No"
-      }
-     ],
-     "final": true,
-     "type": "poll"
-    },
-    "collections": null,
-    "created_at": "2026-03-14T12:00:00Z",
-    "display": {
-     "expandable": null,
-     "has_attachment": true,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": false,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
     "links": [
      {
-      "display_url": "example.test/story",
+      "url": "https://t.co/link",
       "expanded_url": "https://example.test/story",
-      "url": "https://t.co/link"
+      "display_url": "example.test/story"
      }
     ],
-    "media": [],
-    "media_tags": null,
+    "in_reply_to": null,
     "metrics": {
-     "bookmarks": 7,
-     "likes": 999950,
-     "quotes": 2,
      "replies": 3,
      "reposts": 1500,
+     "quotes": 2,
+     "likes": 999950,
+     "bookmarks": 7,
      "views": 123456
     },
-    "note": null,
-    "quoted_tweet": null,
-    "retweeted_tweet": null,
-    "synced_at": null,
-    "text": "Original @bob https://t.co/link",
-    "tweet_id": "300"
-   },
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "RT @erin: Original",
-   "tweet_id": "301"
-  },
-  {
-   "article": null,
-   "author": {
-    "description": "About Alice",
-    "display_name": "Alice",
-    "followers_count": 1234,
-    "following_count": 56,
-    "id": "10",
-    "username": "alice"
-   },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": null,
-   "collections": [
-    {
-     "added_at": null,
-     "folder_id": null,
-     "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
-    }
-   ],
-   "created_at": "2026-03-14T12:00:00Z",
-   "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": false,
-    "note_history": false,
-    "placeholder": false,
-    "reply_to": [],
-    "text_missing": false,
-    "text_preview": null
-   },
-   "hidden": false,
-   "in_reply_to": null,
-   "links": [
-    {
-     "display_url": "example.test/story",
-     "expanded_url": "https://example.test/story",
-     "url": "https://t.co/link"
-    }
-   ],
-   "media": [
-    {
-     "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
-    }
-   ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": 7,
-    "likes": 999950,
-    "quotes": 2,
-    "replies": 3,
-    "reposts": 1500,
-    "views": 123456
-   },
-   "note": null,
-   "quoted_tweet": null,
-   "retweeted_tweet": {
-    "article": null,
-    "author": {
-     "description": "About Erin",
-     "display_name": "Erin",
-     "followers_count": 1234,
-     "following_count": 56,
-     "id": "13",
-     "username": "erin"
-    },
-    "availability": {
-     "reason": null,
-     "state": "incomplete"
-    },
-    "card": {
-     "choices": [
-      {
-       "count": 30,
-       "label": "Yes"
-      },
-      {
-       "count": 10,
-       "label": "No"
-      }
-     ],
-     "final": true,
-     "type": "poll"
-    },
-    "collections": null,
-    "created_at": "2026-03-14T12:00:00Z",
-    "display": {
-     "expandable": null,
-     "has_attachment": true,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": false,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
-    "links": [
-     {
-      "display_url": "example.test/story",
-      "expanded_url": "https://example.test/story",
-      "url": "https://t.co/link"
-     }
-    ],
     "media": [
      {
+      "type": "photo",
+      "width": 1200,
+      "height": 800,
+      "duration_millis": null,
       "download": {
        "local_path": null,
        "thumbnail_local_path": null
-      },
-      "duration_millis": null,
-      "height": 800,
-      "type": "photo",
-      "width": 1200
+      }
      }
     ],
+    "card": {
+     "type": "summary_large_image",
+     "title": "A <story>",
+     "description": "Details & more",
+     "domain": "example.test",
+     "url": "https://t.co/card",
+     "image": null
+    },
+    "article": null,
+    "note": {
+     "text": "See https://example.test for context.",
+     "links": [
+      {
+       "start": 4,
+       "end": 24,
+       "url": "https://example.test",
+       "expanded_url": null
+      }
+     ],
+     "proposed": false
+    },
+    "quoted_tweet": null,
+    "retweeted_tweet": null,
+    "collections": null,
+    "hidden": null,
     "media_tags": null,
+    "availability": {
+     "state": "incomplete",
+     "reason": null
+    },
+    "placeholder": false,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": true,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
+   },
+   "retweeted_tweet": null,
+   "collections": [
+    {
+     "name": "likes",
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
+    }
+   ],
+   "hidden": false,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
+   "display": {
+    "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
+    "reply_to": [
+     "Dave"
+    ],
+    "long_text": true,
+    "has_attachment": true,
+    "expandable": null,
+    "text_missing": false,
+    "note_history": false
+   }
+  },
+  {
+   "tweet_id": "301",
+   "author": {
+    "id": "10",
+    "username": "alice",
+    "display_name": "Alice",
+    "description": "About Alice",
+    "followers_count": 1234,
+    "following_count": 56
+   },
+   "created_at": "2026-03-14T12:00:00Z",
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "RT @erin: Original",
+   "links": [
+    {
+     "url": "https://t.co/link",
+     "expanded_url": "https://example.test/story",
+     "display_url": "example.test/story"
+    }
+   ],
+   "in_reply_to": null,
+   "metrics": {
+    "replies": 3,
+    "reposts": 1500,
+    "quotes": 2,
+    "likes": 999950,
+    "bookmarks": 7,
+    "views": 123456
+   },
+   "media": [
+    {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
+     "download": {
+      "local_path": "media/100/90.jpg",
+      "thumbnail_local_path": null
+     }
+    }
+   ],
+   "card": null,
+   "article": null,
+   "note": null,
+   "quoted_tweet": null,
+   "retweeted_tweet": {
+    "tweet_id": "300",
+    "author": {
+     "id": "13",
+     "username": "erin",
+     "display_name": "Erin",
+     "description": "About Erin",
+     "followers_count": 1234,
+     "following_count": 56
+    },
+    "created_at": "2026-03-14T12:00:00Z",
+    "synced_at": null,
+    "text": "Original @bob https://t.co/link",
+    "links": [
+     {
+      "url": "https://t.co/link",
+      "expanded_url": "https://example.test/story",
+      "display_url": "example.test/story"
+     }
+    ],
+    "in_reply_to": null,
     "metrics": {
-     "bookmarks": 7,
-     "likes": 999950,
-     "quotes": 2,
      "replies": 3,
      "reposts": 1500,
+     "quotes": 2,
+     "likes": 999950,
+     "bookmarks": 7,
      "views": 123456
     },
+    "media": [],
+    "card": {
+     "type": "poll",
+     "choices": [
+      {
+       "label": "Yes",
+       "count": 30
+      },
+      {
+       "label": "No",
+       "count": 10
+      }
+     ],
+     "final": true
+    },
+    "article": null,
     "note": null,
     "quoted_tweet": null,
     "retweeted_tweet": null,
-    "synced_at": null,
-    "text": "Original @bob https://t.co/link",
-    "tweet_id": "300"
+    "collections": null,
+    "hidden": null,
+    "media_tags": null,
+    "availability": {
+     "state": "available",
+     "reason": null
+    },
+    "placeholder": false,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": true,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
    },
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "RT @erin: Original",
-   "tweet_id": "301"
+   "collections": [
+    {
+     "name": "likes",
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
+    }
+   ],
+   "hidden": false,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
+   "display": {
+    "text_preview": null,
+    "reply_to": [],
+    "long_text": false,
+    "has_attachment": true,
+    "expandable": null,
+    "text_missing": false,
+    "note_history": false
+   }
   },
   {
-   "article": null,
+   "tweet_id": "301",
    "author": {
+    "id": "10",
+    "username": "alice",
+    "display_name": "Alice",
+    "description": "About Alice",
+    "followers_count": 1234,
+    "following_count": 56
+   },
+   "created_at": "2026-03-14T12:00:00Z",
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "RT @erin: Original",
+   "links": [
+    {
+     "url": "https://t.co/link",
+     "expanded_url": "https://example.test/story",
+     "display_url": "example.test/story"
+    }
+   ],
+   "in_reply_to": null,
+   "metrics": {
+    "replies": 3,
+    "reposts": 1500,
+    "quotes": 2,
+    "likes": 999950,
+    "bookmarks": 7,
+    "views": 123456
+   },
+   "media": [
+    {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
+     "download": {
+      "local_path": "media/100/90.jpg",
+      "thumbnail_local_path": null
+     }
+    }
+   ],
+   "card": null,
+   "article": null,
+   "note": null,
+   "quoted_tweet": null,
+   "retweeted_tweet": {
+    "tweet_id": "300",
+    "author": {
+     "id": "13",
+     "username": "erin",
+     "display_name": "Erin",
+     "description": "About Erin",
+     "followers_count": 1234,
+     "following_count": 56
+    },
+    "created_at": "2026-03-14T12:00:00Z",
+    "synced_at": null,
+    "text": "Original @bob https://t.co/link",
+    "links": [
+     {
+      "url": "https://t.co/link",
+      "expanded_url": "https://example.test/story",
+      "display_url": "example.test/story"
+     }
+    ],
+    "in_reply_to": null,
+    "metrics": {
+     "replies": 3,
+     "reposts": 1500,
+     "quotes": 2,
+     "likes": 999950,
+     "bookmarks": 7,
+     "views": 123456
+    },
+    "media": [
+     {
+      "type": "photo",
+      "width": 1200,
+      "height": 800,
+      "duration_millis": null,
+      "download": {
+       "local_path": null,
+       "thumbnail_local_path": null
+      }
+     }
+    ],
+    "card": {
+     "type": "poll",
+     "choices": [
+      {
+       "label": "Yes",
+       "count": 30
+      },
+      {
+       "label": "No",
+       "count": 10
+      }
+     ],
+     "final": true
+    },
+    "article": null,
+    "note": null,
+    "quoted_tweet": null,
+    "retweeted_tweet": null,
+    "collections": null,
+    "hidden": null,
+    "media_tags": null,
+    "availability": {
+     "state": "incomplete",
+     "reason": null
+    },
+    "placeholder": false,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": true,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
+   },
+   "collections": [
+    {
+     "name": "likes",
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
+    }
+   ],
+   "hidden": false,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
+   "display": {
+    "text_preview": null,
+    "reply_to": [],
+    "long_text": false,
+    "has_attachment": true,
+    "expandable": null,
+    "text_missing": false,
+    "note_history": false
+   }
+  },
+  {
+   "tweet_id": "400",
+   "author": {
+    "id": "10",
+    "username": "alice",
+    "display_name": "Alice",
     "description": "v1 user",
-    "display_name": "Alice",
     "followers_count": 5,
-    "following_count": 6,
-    "id": "10",
-    "username": "alice"
+    "following_count": 6
    },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": null,
-   "collections": [
-    {
-     "added_at": null,
-     "folder_id": null,
-     "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
-    },
-    {
-     "added_at": null,
-     "folder_id": null,
-     "name": "bookmarks",
-     "synced_at": null
-    }
-   ],
    "created_at": "2026-03-14T12:00:00Z",
-   "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": false,
-    "note_history": false,
-    "placeholder": false,
-    "reply_to": [
-     "frank"
-    ],
-    "text_missing": false,
-    "text_preview": null
-   },
-   "hidden": false,
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "Legacy v1 @bob",
+   "links": [],
    "in_reply_to": {
     "tweet_id": null,
     "username": "frank"
    },
-   "links": [],
+   "metrics": {
+    "replies": null,
+    "reposts": null,
+    "quotes": null,
+    "likes": null,
+    "bookmarks": null,
+    "views": null
+   },
    "media": [
     {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
      "download": {
       "local_path": "media/100/90.jpg",
       "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
+     }
     }
    ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": null,
-    "likes": null,
-    "quotes": null,
-    "replies": null,
-    "reposts": null,
-    "views": null
-   },
+   "card": null,
+   "article": null,
    "note": null,
    "quoted_tweet": {
-    "article": null,
+    "tweet_id": "401",
     "author": {
-     "description": "About Hank",
-     "display_name": "Hank",
-     "followers_count": 1234,
-     "following_count": 56,
      "id": "15",
-     "username": "hank"
+     "username": "hank",
+     "display_name": "Hank",
+     "description": "About Hank",
+     "followers_count": 1234,
+     "following_count": 56
     },
-    "availability": {
-     "reason": null,
-     "state": "incomplete"
-    },
-    "card": null,
-    "collections": null,
     "created_at": "2026-03-14T12:00:00Z",
-    "display": {
-     "expandable": null,
-     "has_attachment": true,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": false,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
+    "synced_at": null,
+    "text": "v1 quoted",
     "links": [
      {
-      "display_url": "example.test/story",
+      "url": "https://t.co/link",
       "expanded_url": "https://example.test/story",
-      "url": "https://t.co/link"
+      "display_url": "example.test/story"
      }
     ],
+    "in_reply_to": null,
+    "metrics": {
+     "replies": 3,
+     "reposts": 1500,
+     "quotes": 2,
+     "likes": 999950,
+     "bookmarks": 7,
+     "views": 123456
+    },
     "media": [
      {
+      "type": "photo",
+      "width": 1200,
+      "height": 800,
+      "duration_millis": null,
       "download": {
        "local_path": null,
        "thumbnail_local_path": null
-      },
-      "duration_millis": null,
-      "height": 800,
-      "type": "photo",
-      "width": 1200
+      }
      }
     ],
-    "media_tags": null,
-    "metrics": {
-     "bookmarks": 7,
-     "likes": 999950,
-     "quotes": 2,
-     "replies": 3,
-     "reposts": 1500,
-     "views": 123456
-    },
+    "card": null,
+    "article": null,
     "note": null,
     "quoted_tweet": null,
     "retweeted_tweet": null,
-    "synced_at": null,
-    "text": "v1 quoted",
-    "tweet_id": "401"
+    "collections": null,
+    "hidden": null,
+    "media_tags": null,
+    "availability": {
+     "state": "incomplete",
+     "reason": null
+    },
+    "placeholder": false,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": true,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
    },
    "retweeted_tweet": null,
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "Legacy v1 @bob",
-   "tweet_id": "400"
-  },
-  {
-   "article": null,
-   "author": {
-    "description": "About Alice",
-    "display_name": "Alice",
-    "followers_count": 1234,
-    "following_count": 56,
-    "id": "10",
-    "username": "alice"
-   },
-   "availability": {
-    "reason": null,
-    "state": "available"
-   },
-   "card": null,
    "collections": [
     {
-     "added_at": null,
-     "folder_id": null,
      "name": "likes",
-     "synced_at": "2026-03-15T00:00:00Z"
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
+    },
+    {
+     "name": "bookmarks",
+     "added_at": null,
+     "synced_at": null,
+     "folder_id": null
     }
    ],
-   "created_at": "2026-03-14T12:00:00Z",
-   "display": {
-    "expandable": null,
-    "has_attachment": true,
-    "long_text": false,
-    "note_history": false,
-    "placeholder": false,
-    "reply_to": [],
-    "text_missing": false,
-    "text_preview": null
-   },
    "hidden": false,
-   "in_reply_to": null,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
+   "display": {
+    "text_preview": null,
+    "reply_to": [
+     "frank"
+    ],
+    "long_text": false,
+    "has_attachment": true,
+    "expandable": null,
+    "text_missing": false,
+    "note_history": false
+   }
+  },
+  {
+   "tweet_id": "500",
+   "author": {
+    "id": "10",
+    "username": "alice",
+    "display_name": "Alice",
+    "description": "About Alice",
+    "followers_count": 1234,
+    "following_count": 56
+   },
+   "created_at": "2026-03-14T12:00:00Z",
+   "synced_at": "2026-03-15T00:00:00Z",
+   "text": "Quote of a deleted tweet",
    "links": [
     {
-     "display_url": "example.test/story",
+     "url": "https://t.co/link",
      "expanded_url": "https://example.test/story",
-     "url": "https://t.co/link"
+     "display_url": "example.test/story"
     }
    ],
+   "in_reply_to": null,
+   "metrics": {
+    "replies": 3,
+    "reposts": 1500,
+    "quotes": 2,
+    "likes": 999950,
+    "bookmarks": 7,
+    "views": 123456
+   },
    "media": [
     {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/90.jpg",
+     "width": 1200,
+     "height": 800,
+     "duration_millis": null,
      "download": {
       "local_path": "media/100/90.jpg",
       "thumbnail_local_path": null
-     },
-     "duration_millis": null,
-     "height": 800,
-     "type": "photo",
-     "url": "https://pbs.twimg.com/media/90.jpg",
-     "width": 1200
+     }
     }
    ],
-   "media_tags": null,
-   "metrics": {
-    "bookmarks": 7,
-    "likes": 999950,
-    "quotes": 2,
-    "replies": 3,
-    "reposts": 1500,
-    "views": 123456
-   },
+   "card": null,
+   "article": null,
    "note": null,
    "quoted_tweet": {
-    "article": null,
+    "tweet_id": "",
     "author": {
-     "display_name": null,
      "id": null,
-     "username": null
+     "username": null,
+     "display_name": null
     },
-    "availability": {
-     "reason": null,
-     "state": "unavailable"
-    },
-    "card": null,
-    "collections": null,
     "created_at": null,
-    "display": {
-     "expandable": null,
-     "has_attachment": false,
-     "long_text": false,
-     "note_history": false,
-     "placeholder": true,
-     "reply_to": [],
-     "text_missing": false,
-     "text_preview": null
-    },
-    "hidden": null,
-    "in_reply_to": null,
+    "synced_at": null,
+    "text": "",
     "links": [],
-    "media": [],
-    "media_tags": null,
+    "in_reply_to": null,
     "metrics": {
-     "bookmarks": null,
-     "likes": null,
-     "quotes": null,
      "replies": null,
      "reposts": null,
+     "quotes": null,
+     "likes": null,
+     "bookmarks": null,
      "views": null
     },
+    "media": [],
+    "card": null,
+    "article": null,
     "note": null,
     "quoted_tweet": null,
     "retweeted_tweet": null,
-    "synced_at": null,
-    "text": "",
-    "tweet_id": ""
+    "collections": null,
+    "hidden": null,
+    "media_tags": null,
+    "availability": {
+     "state": "unavailable",
+     "reason": null
+    },
+    "placeholder": true,
+    "display": {
+     "text_preview": null,
+     "reply_to": [],
+     "long_text": false,
+     "has_attachment": false,
+     "expandable": null,
+     "text_missing": false,
+     "note_history": false
+    }
    },
    "retweeted_tweet": null,
-   "synced_at": "2026-03-15T00:00:00Z",
-   "text": "Quote of a deleted tweet",
-   "tweet_id": "500"
+   "collections": [
+    {
+     "name": "likes",
+     "added_at": null,
+     "synced_at": "2026-03-15T00:00:00Z",
+     "folder_id": null
+    }
+   ],
+   "hidden": false,
+   "media_tags": null,
+   "availability": {
+    "state": "available",
+    "reason": null
+   },
+   "placeholder": false,
+   "display": {
+    "text_preview": null,
+    "reply_to": [],
+    "long_text": false,
+    "has_attachment": true,
+    "expandable": null,
+    "text_missing": false,
+    "note_history": false
+   }
   }
  ]
 }

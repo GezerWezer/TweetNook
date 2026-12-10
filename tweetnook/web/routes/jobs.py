@@ -62,7 +62,18 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
     response_model=JobRun,
     operation_id="runJob",
     summary="Run a job",
-    responses=errors(404, 409, 422),
+    responses=errors(
+        404,
+        409,
+        422,
+        503,
+        codes={
+            409: "`already_running`, `already_queued` or `server_stopping`",
+            503: "`unavailable`, or `start_failed` when the worker couldn't start",
+            422: "`invalid_options`, its `errors` locating each option at "
+            "`body.options.<name>`; or `invalid_request`",
+        },
+    ),
 )
 def run_job(
     key: str,
@@ -87,13 +98,23 @@ def run_job(
             staged_archive=str(staged) if staged.is_file() else None,
         )
     except JobOptionsError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        issues = [
+            {"loc": ["body", "options", option], "msg": str(exc), "type": "invalid_option"}
+            for option in exc.options
+        ]
+        detail = {"code": "invalid_options", "message": str(exc), "errors": issues}
+        raise HTTPException(status_code=422, detail=detail) from exc
     try:
         result = supervisor.enqueue(kind=job.key, cli_args=args, origin="web", title=job.title)
     except JobConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=409, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except OSError as exc:
-        raise HTTPException(status_code=503, detail=f"Could not start the job: {exc}") from exc
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "start_failed", "message": f"Could not start the job: {exc}"},
+        ) from exc
     if not result.get("started"):
         body: dict[str, Any] = {
             "run": None,
@@ -117,7 +138,7 @@ def run_job(
     response_class=Response,
     operation_id="unqueueJob",
     summary="Take a job out of the queue",
-    responses=errors(404, 409),
+    responses=errors(404, 409, codes={409: "`not_queued`"}),
 )
 def unqueue_job(
     key: str,
@@ -133,5 +154,7 @@ def unqueue_job(
     if not removed and key == "check" and manager is not None:
         removed = manager.skip_deferred_check()
     if not removed:
-        raise HTTPException(status_code=409, detail="That job isn't waiting.")
+        raise HTTPException(
+            status_code=409, detail={"code": "not_queued", "message": "That job isn't waiting."}
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from tweetnook.web.schemas.common import ApiModel, OpenModel
+from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
 
 
 class Author(ApiModel):
@@ -56,7 +56,9 @@ class Media(ApiModel):
 
     type: str | None = Field(None, description="`photo`, `video` or `animated_gif`.")
     source: str | None = Field(
-        None, description="Where it came from: the post itself, a link card or an Article."
+        None,
+        description="Where it came from: `tweet_media` (the post itself), or in an "
+        "Article's `media`, `article_cover` or `article_media`. New values may appear.",
     )
     url: str | None = Field(None, description="The original address on X's servers.")
     thumbnail_url: str | None = None
@@ -75,6 +77,8 @@ class PollChoice(ApiModel):
     count: int
 
 
+# Card types are a closed set: a card of a type this list doesn't name is left out
+# (`card` null) rather than added, since a new type needs its own fields.
 class PollCard(ApiModel):
     type: Literal["poll"]
     choices: list[PollChoice]
@@ -110,7 +114,10 @@ class Note(ApiModel):
 class Availability(ApiModel):
     """Whether X still shows the post. `/history` lists the checks behind it."""
 
-    state: Literal["available", "unavailable", "incomplete", "not_archived"]
+    state: str = Field(
+        description="`available`, `unavailable`, `incomplete` (saved without its details) or "
+        "`not_archived`. New states may appear: treat an unknown one as `incomplete`."
+    )
     reason: str | None = Field(
         description="Why it is unavailable or incomplete: `protected_account`, "
         "`suspended_account`, `account_missing`, `withheld`, `not_found`, "
@@ -127,9 +134,12 @@ class MediaTags(OpenModel):
 class Membership(ApiModel):
     """A collection the post is saved in."""
 
-    name: Literal["likes", "bookmarks", "tweets"]
-    added_at: str | None = Field(description="When the archive first saw it there.")
-    synced_at: str | None = Field(description="When a sync last saw it there.")
+    name: str = Field(
+        description="`likes`, `bookmarks` or `tweets`, as the `collection` parameter names "
+        "them. New collections may appear."
+    )
+    added_at: Time | None = Field(description="When the archive first saw it there.")
+    synced_at: Time | None = Field(description="When a sync last saw it there.")
     folder_id: str | None = Field(description="The bookmark folder, when X said.")
 
 
@@ -145,36 +155,22 @@ class Article(OpenModel):
         None, description="X's structured body, in X's own format."
     )
     canonical_url: str | None = None
-    published_at: str | None = None
-    status: str | None = None
+    published_at: Time | None = None
+    status: str | None = Field(
+        None,
+        description="`body_present` when the archive has the whole body, `preview_only` "
+        "when it has only the excerpt.",
+    )
     media: list[Media] = Field(default_factory=list)
-
-
-class PostDisplay(ApiModel):
-    """Hints the web app's renderer reads. Outside the stability promise: these may change
-    in any release."""
-
-    text_preview: str | None = Field(
-        description="The collapsed text, when the post shows less than `text` until expanded."
-    )
-    reply_to: list[str] = Field(description="The handles a reply answers, in display order.")
-    long_text: bool
-    has_attachment: bool
-    expandable: bool | None = Field(description="X's own flag for a long post.")
-    text_missing: bool = Field(description="No text, media, link picture or Article was saved.")
-    placeholder: bool = Field(description="Nothing was captured to show in the post's place.")
-    note_history: bool = Field(
-        description="Its Community Note changed or was taken down; `/notes` has the versions."
-    )
 
 
 class Post(ApiModel):
     tweet_id: str
     author: Author
-    created_at: str | None = Field(
-        description="ISO 8601 UTC to the second; a date that can't be read is passed through."
+    created_at: Time | None = Field(
+        description="When it was posted; null when X's date couldn't be read (`/raw` has it)."
     )
-    synced_at: str | None = Field(description="When the copy shown was last captured.")
+    synced_at: Time | None = Field(description="When the copy shown was last captured.")
     text: str = Field(
         description="The display text: entities decoded, leading reply handles and the media, "
         "quote and card links X appends removed."
@@ -197,7 +193,15 @@ class Post(ApiModel):
     )
     media_tags: MediaTags | None = Field(description="The post's tags and description.")
     availability: Availability | None
-    display: PostDisplay
+    placeholder: bool = Field(
+        description="The archive holds no copy of the post, only that another post quoted, "
+        "reposted or answered it; show a stand-in. `availability` says why."
+    )
+    display: dict[str, Any] = Field(
+        description="Layout hints the web app's renderer reads, such as `text_preview` (the "
+        "collapsed text) and `reply_to` (the handles a reply answers). Outside the "
+        "stability promise: its keys can change or go in any release, so don't rely on them."
+    )
 
 
 class TweetPage(ApiModel):
@@ -267,12 +271,12 @@ class HistoryStatus(ApiModel):
     reason: str | None = Field(
         description="Why it is unavailable, in the codes of a post's `availability.reason`."
     )
-    last_checked_at: str | None
-    next_login_check_at: str | None
+    last_checked_at: Time | None = Field(description="ISO 8601 UTC.")
+    next_login_check_at: Time | None = Field(description="ISO 8601 UTC.")
 
 
 class HistoryEvent(ApiModel):
-    at: str | None
+    at: Time | None = Field(description="ISO 8601 UTC.")
     type: str = Field(
         description="What happened: `saved`, `saved_related`, `available`, `missing`, "
         "`restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, "
@@ -287,11 +291,12 @@ class HistoryEvent(ApiModel):
     collection: str | None = Field(
         description="For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
     )
-    status: str = Field(
-        description="`available`, `unavailable`, `protected`, `note` or `info`; `detail` "
-        "says why a post was unavailable."
+    status: str = Field(description="`available`, `unavailable`, `protected`, `note` or `info`.")
+    reason: str | None = Field(
+        description="For `missing`, why, in the codes of a post's `availability.reason`, "
+        "when the source said."
     )
-    detail: str | None
+    detail: str | None = Field(description="`reason` in words. Display-only.")
 
 
 class TweetHistory(ApiModel):
@@ -303,13 +308,13 @@ class TweetHistory(ApiModel):
 class NoteVersion(ApiModel):
     text: str
     entities: list[dict[str, Any]] = Field(description="X's link entities for the text.")
-    first_seen_at: str | None
-    last_seen_at: str | None
-    removed_at: str | None
+    first_seen_at: Time | None = Field(description="ISO 8601 UTC.")
+    last_seen_at: Time | None = Field(description="ISO 8601 UTC.")
+    removed_at: Time | None = Field(description="ISO 8601 UTC.")
     current: bool
     via: str = Field(
-        description="`check` when an availability check saw it, or `saved_post` when it came "
-        "with the saved post before any check."
+        description="`check` when an availability check saw it, or `archive` when it came "
+        "with the saved post before any check, as in a history event's `via`."
     )
     source: str = Field(description="`via` in words. Display-only.")
 

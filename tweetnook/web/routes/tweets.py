@@ -5,7 +5,7 @@ import json
 import re
 import unicodedata
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from fastapi.responses import Response
@@ -15,7 +15,6 @@ from tweetnook.core.collection_names import normalize_collection_name
 from tweetnook.core.media_metadata import aspect_ratio_for_media
 from tweetnook.storage.common import position_order
 from tweetnook.storage.search_query import (
-    SearchCursorExpiredError,
     SearchQueryError,
     count_posts,
     parse_search_query,
@@ -24,7 +23,8 @@ from tweetnook.storage.search_query import (
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_credentials
+from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
@@ -53,7 +53,26 @@ SearchText = Annotated[
         "`from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
     ),
 ]
-_COLLECTION = Query("all", description="`all`, `likes`, `bookmarks` or `tweets`.")
+Collection = Annotated[
+    Literal["all", "likes", "bookmarks", "tweets"], Query(description="Which saved posts.")
+]
+Sort = Annotated[
+    Literal[
+        "default",
+        "newest",
+        "oldest",
+        "relevance",
+        "random",
+        "most_likes",
+        "liked_latest",
+        "liked_earliest",
+    ],
+    Query(
+        description="`default` is relevance for a text search, else newest. `relevance` without "
+        "search words is newest. `liked_latest` and `liked_earliest`, the order you liked "
+        "posts, need `collection=likes`."
+    ),
+]
 
 # Direct replies that only @mention someone else move behind "Show other
 # replies" unless they have at least this many likes.
@@ -130,30 +149,25 @@ def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> st
     return (root.get("author") or {}).get("username")
 
 
-def _collection_param(collection: str) -> str:
-    try:
-        return normalize_collection_name(collection)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 @router.get(
     "/tweets",
     response_model=TweetPage,
     operation_id="listTweets",
     summary="List or search posts",
     tags=POSTS,
-    responses=errors(400, 409),
+    responses=errors(
+        400,
+        409,
+        codes={
+            400: "`invalid_query`, `invalid_cursor` or `invalid_sort`",
+            409: "`cursor_expired`: like order changed, so start again",
+        },
+    ),
 )
 def api_tweets(
     q: SearchText = None,
-    collection: str = _COLLECTION,
-    sort: str = Query(
-        "default",
-        description="`default` (relevance for a text search, else newest), `newest`, "
-        "`oldest`, `relevance`, `random`, `most_likes`; for likes also `liked_latest` and "
-        "`liked_earliest`, the order you liked them.",
-    ),
+    collection: Collection = "all",
+    sort: Sort = "default",
     limit: int = Query(20, ge=1, le=100),
     random_seed: int | None = Query(
         None, ge=0, le=2_147_483_647, description="Keeps `random` order stable across pages."
@@ -170,11 +184,12 @@ def api_tweets(
 ):
     """Saved posts, newest first, or the matches of a search.
 
-    A text search returns no `total`; ask `/tweets/count` for it. A cursor is tied to its
-    query, collection and order: a 409 means the like order changed under it, so start over.
+    A text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its
+    query, collection, order and `limit`: a 409 means the like order changed under it, so
+    start over.
     """
     try:
-        internal_col = _collection_param(collection)
+        internal_col = normalize_collection_name(collection)
         result = search_posts(
             store,
             q,
@@ -196,10 +211,8 @@ def api_tweets(
         )
         body = b'{"tweets":[' + b",".join(cards) + b"]," + rest[1:]
         return Response(body, media_type="application/json")
-    except SearchCursorExpiredError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except SearchQueryError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise search_error(exc) from exc
 
 
 @router.get(
@@ -208,17 +221,17 @@ def api_tweets(
     operation_id="countTweets",
     summary="Count the posts a search matches",
     tags=POSTS,
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_query`"}),
 )
 def api_tweets_count(
     q: SearchText = None,
-    collection: str = _COLLECTION,
+    collection: Collection = "all",
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
     """The exact number of posts `/tweets` would list for the same query and collection."""
     try:
-        internal_col = _collection_param(collection)
+        internal_col = normalize_collection_name(collection)
         total = count_posts(
             store.pooled_reader(),
             q,
@@ -226,7 +239,7 @@ def api_tweets_count(
         )
         return json_response({"total": total})
     except SearchQueryError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise search_error(exc) from exc
 
 
 @router.get(
@@ -456,7 +469,7 @@ def api_tweet_thread(
     operation_id="listQuotes",
     summary="List posts quoting a post",
     tags=POSTS,
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_cursor`"}),
 )
 def api_tweet_quotes(
     tweet_id: PostId,
@@ -477,7 +490,7 @@ def api_tweet_quotes(
             if not isinstance(before, str):
                 raise ValueError("Invalid cursor.")
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise invalid_cursor(exc) from exc
     page_ids = store.quote_page(tweet_id, before=before, limit=limit + 1)
     next_cursor = encode_cursor([page_ids[limit - 1]]) if len(page_ids) > limit else None
     page_ids = page_ids[:limit]
@@ -551,8 +564,7 @@ def api_tweet_history(
     _auth: bool = Depends(verify_credentials),
 ):
     """When it was saved, checked, looked up, copied, and when its Community Note changed."""
-    if not tweet_id.isdigit():
-        raise HTTPException(status_code=404, detail="Unknown tweet")
+    require_known_tweet(store, tweet_id)
     return json_response(tweet_history(store, tweet_id))
 
 
@@ -570,8 +582,7 @@ def api_tweet_notes(
     _auth: bool = Depends(verify_credentials),
 ):
     """Every recorded version of the post's Community Note, removed ones included."""
-    if not tweet_id.isdigit():
-        raise HTTPException(status_code=404, detail="Unknown tweet")
+    require_known_tweet(store, tweet_id)
     return json_response(tweet_note_history(store, tweet_id))
 
 
@@ -581,6 +592,7 @@ def api_tweet_notes(
     operation_id="hideTweet",
     summary="Hide a post",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_hide_tweet(
     tweet_id: PostId,
@@ -588,6 +600,7 @@ def api_hide_tweet(
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Hide a post from lists and searches; `is:hidden` still finds it."""
+    require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, True)
     return json_response({"hidden": True})
 
@@ -598,6 +611,7 @@ def api_hide_tweet(
     operation_id="unhideTweet",
     summary="Show a hidden post again",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_unhide_tweet(
     tweet_id: PostId,
@@ -605,6 +619,7 @@ def api_unhide_tweet(
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Show a hidden post in lists and searches again."""
+    require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, False)
     return json_response({"hidden": False})
 

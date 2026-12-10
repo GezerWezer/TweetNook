@@ -153,7 +153,7 @@ class SetupCoordinator:
         with self.lock:
             supervisor = self.server["job_supervisor"]
             if self.server.get("shutting_down"):
-                raise JobConflictError("The server is stopping.")
+                raise JobConflictError("The server is stopping.", "server_stopping")
             if mode == "import":
                 cli = JOBS_BY_KEY["import"].cli
                 args = [*cli, str(self.paths.staged_archive_file), "--defer-followup"]

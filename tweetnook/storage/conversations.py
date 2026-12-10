@@ -207,6 +207,27 @@ class ConversationsMixin(ConnectionMixin):
 
         return ThreadObservations(objs, media, col_rows, tag_rows)
 
+    def knows_tweet(self, tweet_id: str) -> bool:
+        """Whether the archive holds the post, or a reply or quote relation naming it: every
+        post the web app can show, placeholders included."""
+        return (
+            self.conn.execute(
+                f"""
+                SELECT 1 FROM archive
+                WHERE tweet_id = ?
+                  AND record_type IN (
+                    '{RecordType.TWEET}', '{RecordType.TWEET_OBJECT}', '{RecordType.TWEET_RELATION}'
+                  )
+                UNION ALL
+                SELECT 1 FROM archive INDEXED BY idx_archive_target_tweet_id
+                WHERE target_tweet_id = ? AND record_type = '{RecordType.TWEET_RELATION}'
+                LIMIT 1
+                """,
+                (tweet_id, tweet_id),
+            ).fetchone()
+            is not None
+        )
+
     def quote_count(self, tweet_id: str) -> int:
         return self.conn.execute(
             f"""

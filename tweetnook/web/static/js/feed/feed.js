@@ -264,7 +264,7 @@ function feedMethods() {
                 const data = result.data;
 
                 if (requestId !== this.feedRequestId) return;
-                if (result.status === 409 && append && this.nextCursor) {
+                if (apiErrorCode(data) === 'cursor_expired' && append && this.nextCursor) {
                     // A new sync changed derived like order. Start a fresh list.
                     feedPages.clear();
                     return await this.fetchTweets();

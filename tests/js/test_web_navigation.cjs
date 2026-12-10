@@ -503,7 +503,7 @@ function renderedThreadReplies({ panel = false } = {}) {
         author: author('3'),
         display: { reply_to: ['u2'] },
         in_reply_to: { tweet_id: 'c1', username: 'u2' },
-        quoted_tweet: { tweet_id: 'gone', display: { placeholder: true } },
+        quoted_tweet: { tweet_id: 'gone', placeholder: true },
     };
     const child = {
         tweet_id: 'c1',

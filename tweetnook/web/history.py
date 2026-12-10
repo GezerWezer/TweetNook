@@ -11,6 +11,7 @@ from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS, THREAD_EXPAND_D
 from tweetnook.core.timeline_parsing import FocalResultKind, parse_tweet_detail_response
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.web.availability import UNAVAILABLE_MESSAGES
+from tweetnook.web.runs import iso_time
 
 CHECK_SOURCE = "Availability check"
 # A check run records its checks at its start time and writes copies as it goes.
@@ -32,6 +33,11 @@ def _reason_message(reason: str | None) -> str:
     return UNAVAILABLE_MESSAGES.get(reason or "", UNAVAILABLE_MESSAGES["unavailable_unknown"])
 
 
+def _reason_code(reason: str | None) -> str:
+    """A stored reason in the codes of a post's availability, unknown ones folded."""
+    return reason if reason in UNAVAILABLE_MESSAGES else "unavailable_unknown"
+
+
 def _parse_time(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -47,11 +53,12 @@ def _event(
     event: str,
     via: str,
     status: str,
-    detail: str | None = None,
     *,
+    reason: str | None = None,
     collection: str | None = None,
 ) -> dict[str, Any]:
-    """``kind`` and ``via`` are codes for programs; ``event`` and ``source`` are their words."""
+    """``kind``, ``via`` and ``reason`` are codes for programs; ``event``, ``source`` and
+    ``detail`` are their words."""
     return {
         "at": at,
         "type": kind,
@@ -60,7 +67,8 @@ def _event(
         "source": SOURCE_LABELS[via],
         "collection": collection,
         "status": status,
-        "detail": detail,
+        "reason": reason,
+        "detail": _reason_message(reason) if reason else None,
     }
 
 
@@ -84,7 +92,7 @@ def _check_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
                     "Missing from X",
                     "check",
                     "unavailable",
-                    _reason_message(row.get("reason")),
+                    reason=_reason_code(row.get("reason")),
                 )
             )
         else:
@@ -107,9 +115,7 @@ def _login_event(tweet_id: str, capture: dict[str, Any]) -> dict[str, Any] | Non
     at = capture.get("captured_at")
     thread = capture.get("operation") == THREAD_EXPAND_DETAIL
     if "http_status" in payload and "data" not in payload:
-        return _event(
-            at, "missing", "Missing from X", "login", "unavailable", _reason_message("not_found")
-        )
+        return _event(at, "missing", "Missing from X", "login", "unavailable", reason="not_found")
     focal = parse_tweet_detail_response(payload, tweet_id)
     if focal.kind == FocalResultKind.AVAILABLE:
         if thread:
@@ -123,7 +129,7 @@ def _login_event(tweet_id: str, capture: dict[str, Any]) -> dict[str, Any] | Non
             "Missing from X",
             "login",
             "unavailable",
-            _reason_message(focal.unavailable.reason),
+            reason=_reason_code(focal.unavailable.reason),
         )
     return _event(at, "not_returned", "Lookup didn't return the tweet", "login", "info")
 
@@ -236,6 +242,9 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
         ),
         *_note_events(store, tweet_id),
     ]
+    # Rows store their times in different spellings; the API sends one, which also sorts.
+    for event in events:
+        event["at"] = iso_time(event["at"])
     events.sort(key=lambda event: event["at"] or "", reverse=True)
 
     row = store.get_tweet_object_rows([tweet_id]).get(tweet_id) or {}
@@ -250,8 +259,10 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
             "reason": (reason if reason in UNAVAILABLE_MESSAGES else "unavailable_unknown")
             if missing
             else None,
-            "last_checked_at": (last_check or {}).get("checked_at"),
-            "next_login_check_at": row.get("enrichment_next_retry_at") if missing else None,
+            "last_checked_at": iso_time((last_check or {}).get("checked_at")),
+            "next_login_check_at": iso_time(row.get("enrichment_next_retry_at"))
+            if missing
+            else None,
         },
         "events": events,
     }
@@ -299,9 +310,12 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
                 "last_seen_at": None,
                 "removed_at": min((v["first_seen_at"] for v in versions), default=None),
                 "current": not versions,
-                "via": "saved_post",
+                "via": "archive",
                 "source": "Saved with the tweet",
             }
         )
+    for version in versions:
+        for key in ("first_seen_at", "last_seen_at", "removed_at"):
+            version[key] = iso_time(version[key])
     versions.sort(key=lambda version: version["first_seen_at"] or "", reverse=True)
     return {"tweet_id": tweet_id, "versions": versions}

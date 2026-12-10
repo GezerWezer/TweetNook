@@ -107,8 +107,16 @@ class SearchQueryError(ValueError):
     """Raised when a shared search query is malformed."""
 
 
+class SearchCursorError(SearchQueryError):
+    """The cursor wasn't issued for this search, or isn't a cursor at all."""
+
+
 class SearchCursorExpiredError(SearchQueryError):
     """The derived ordering changed while the caller was paging through it."""
+
+
+class SearchSortError(SearchQueryError):
+    """The sort order doesn't apply to the collections searched."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +219,7 @@ def _read_page_cursor(token: str, context: str, mode: str) -> dict[str, Any]:
                     raise ValueError
         return value
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError) as exc:
-        raise SearchQueryError("Invalid pagination cursor for this search.") from exc
+        raise SearchCursorError("Invalid pagination cursor for this search.") from exc
 
 
 def _strip_quotes(value: str) -> str:
@@ -646,7 +654,7 @@ def search_posts(
         collections.discard("all")
         collections = collections or None
     if sort in LIKE_SORTS and collections != {"like"}:
-        raise SearchQueryError("Like order is available only for the Likes collection.")
+        raise SearchSortError("Like order is available only for the Likes collection.")
 
     parsed = parse_search_query(query)
     query_groups, exclude_hidden, exclude_uncaptured = _compile_tweet_query(parsed)

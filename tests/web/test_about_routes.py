@@ -41,9 +41,11 @@ def test_about_dates_archiving_from_setup_completion_then_the_first_saved_row(
     def coordinator(completed_at):
         return SimpleNamespace(state=SimpleNamespace(completed_at=completed_at))
 
-    monkeypatch.setitem(server_state, "setup_coordinator", coordinator("2025-01-07T18:30:00+00:00"))
-    assert client.get("/api/v1/about").json()["archiving_since"] == "2025-01-07T18:30:00+00:00"
+    monkeypatch.setitem(
+        server_state, "setup_coordinator", coordinator("2025-01-07T18:30:00.123456+00:00")
+    )
+    assert client.get("/api/v1/about").json()["archiving_since"] == "2025-01-07T18:30:00Z"
 
     # Setup finished before its time was recorded: the archive's first saved row stands in.
     monkeypatch.setitem(server_state, "setup_coordinator", coordinator(None))
-    assert client.get("/api/v1/about").json()["archiving_since"] == "2024-05-02T10:00:00+00:00"
+    assert client.get("/api/v1/about").json()["archiving_since"] == "2024-05-02T10:00:00Z"
