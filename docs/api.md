@@ -4,7 +4,7 @@ Your TweetNook server has an HTTP API for scripts and apps. It's the same API th
 
 ## The reference
 
-Open `/api/docs` on your server, such as `http://localhost:8000/api/docs`, and log in. The page lists every endpoint with its parameters and the shape of its response, and **Try it out** sends a real request.
+Open `/api/docs` on your server, such as `http://localhost:8000/api/docs`, and log in. The page lists every endpoint with its parameters and the shape of its response, and **Try** sends a real request. The moon or sun button in its header switches it between Classic Light and Classic Dark.
 
 The same description is machine-readable at `/api/v1/openapi.json`, in the OpenAPI format that client generators read. A copy for the current release is in this repository as [openapi-v1.json](openapi-v1.json).
 

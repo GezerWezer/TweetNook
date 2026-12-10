@@ -451,8 +451,11 @@ def test_the_reference_page_and_document_need_the_password(api) -> None:
     client, _run_id = api
     page = client.get("/api/docs")
     assert page.status_code == 200
-    assert '<script src="/static/vendor/swagger-ui/swagger-ui-bundle.js">' in page.text
-    assert client.get("/static/vendor/swagger-ui/swagger-ui-bundle.js").status_code == 200
+    assert '<rapi-doc\n        spec-url="/api/v1/openapi.json"' in page.text
+    assets = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert "/static/vendor/rapidoc/rapidoc-min.js" in assets
+    for asset in assets:
+        assert client.get(asset).status_code == 200, asset
     assert client.get("/api/v1/openapi.json").json() == server.app.openapi()
 
     server_state["password_hash"] = "unused"  # Any configured password asks for a login.

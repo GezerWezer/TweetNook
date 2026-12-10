@@ -1,0 +1,173 @@
+/* The API reference page (/api/docs, routes/api_docs.py): the app's header
+   over RapiDoc. themes.js paints Classic Light or Classic Dark onto <html>,
+   and the rapi-doc rule hands those colours to RapiDoc's tokens. A page rule
+   on the element outranks RapiDoc's own :host rules, so these win in both
+   schemes. */
+
+html,
+body.api-docs {
+    height: 100%;
+}
+
+body.api-docs {
+    --api-docs-header-height: 69px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.api-docs-header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    height: var(--api-docs-header-height);
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-color);
+    /* Solid in the narrow layout, as the app's header is on phones: RapiDoc's
+       slide-over menu opens from the top of the reference, under the header. */
+    background: linear-gradient(var(--bg-header), var(--bg-header)), var(--bg-primary);
+}
+
+/* From RapiDoc's wide layout (its 768px breakpoint) the header is the app's
+   glass (header.css): it floats over the reference, whose two scroll areas
+   start their content below it (api-docs-rapidoc.css) and scroll under it.
+   The sidebar's filter strip, which sticks under the header, takes the same
+   glass, so the two read as one surface: over the sidebar the header's line
+   gives way to the strip's own. */
+@media (min-width: 768px) {
+    body.api-docs {
+        position: relative;
+        /* RapiDoc's sidebar width in this layout (layout-styles.js). */
+        --api-docs-sidebar-width: 260px;
+    }
+
+    .api-docs-header {
+        position: absolute;
+        inset: 0 0 auto;
+        z-index: 20;
+        border-bottom-color: transparent;
+        background: var(--bg-header);
+        -webkit-backdrop-filter: blur(12px);
+        backdrop-filter: blur(12px);
+    }
+
+    .api-docs-header::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 -1px var(--api-docs-sidebar-width);
+        height: 1px;
+        background: var(--border-color);
+    }
+
+    rapi-doc {
+        --api-docs-scroll-offset: var(--api-docs-header-height);
+    }
+}
+
+@media (min-width: 1024px) {
+    body.api-docs {
+        --api-docs-sidebar-width: 300px;
+    }
+
+    /* Pinned, so the header's line starts where the sidebar ends. */
+    rapi-doc {
+        --sidebar-width: var(--api-docs-sidebar-width);
+    }
+}
+
+.api-docs-header h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    color: var(--heading-color);
+    font-size: calc(var(--font-size-base, 15px) * 1.333333);
+    font-weight: 800;
+    line-height: 24px;
+}
+
+/* The toggle shows the scheme it switches to. */
+html.light .api-docs-sun,
+html:not(.light) .api-docs-moon {
+    display: none;
+}
+
+/* favicon.svg as ASCII art: 0.6em-wide characters on 1em lines keep the
+   mark's proportions, and the arch takes the accent as it does in the icon. */
+/* RapiDoc loads as a module, after the page is parsed; until it defines the
+   element, the logo would show as plain content instead of in its slot. */
+rapi-doc:not(:defined) > * {
+    display: none;
+}
+
+/* The logo is the right-hand column of the overview's header, beside the
+   title and lead line (api-docs-rapidoc.css lays the overview out). */
+.api-docs-logo {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    margin: 8px 0 0 32px;
+    padding: 0;
+    color: var(--text-primary);
+    font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre;
+}
+
+.api-docs-logo .is-accent {
+    color: var(--accent-color);
+}
+
+/* Too narrow for two columns: the logo heads the overview. */
+@media (max-width: 640px) {
+    .api-docs-logo {
+        grid-column: 1;
+        grid-row: 1;
+        justify-self: start;
+        margin: 8px 0 0;
+    }
+}
+
+rapi-doc {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+
+    --font-sans: var(--font-ui);
+    --heading-font: var(--font-ui);
+    --heading-weight: 800;
+    --radius: var(--radius-md);
+
+    --background: var(--bg-primary);
+    --foreground: var(--text-primary);
+    --card: var(--bg-secondary);
+    --card-foreground: var(--text-primary);
+    --muted: var(--bg-secondary);
+    --muted-foreground: var(--text-secondary);
+    --border: var(--border-color);
+    --input: var(--input-border);
+    --input-background: var(--field-bg);
+    --code-bg: var(--bg-secondary);
+
+    --primary: var(--accent-color);
+    --primary-foreground: var(--accent-text);
+    --primary-text: var(--accent-color);
+    --ring: var(--accent-color);
+    --selection-bg: color-mix(in srgb, var(--accent-color) 25%, transparent);
+    --destructive: var(--destructive-color);
+
+    --sidebar: var(--bg-primary);
+    --sidebar-foreground: var(--text-primary);
+    --sidebar-label-foreground: var(--text-secondary);
+    --sidebar-accent: var(--hover-bg);
+
+    /* HTTP methods take colours from the classic themes' accent choices
+       (themes.js); DELETE takes the red the app gives destructive actions. */
+    --method-get: #1d9bf0;
+    --method-post: #00ba7c;
+    --method-put: #ff7a00;
+    --method-delete: var(--destructive-color);
+    --method-patch: #7856ff;
+    --method-default: var(--text-secondary);
+}
