@@ -26,21 +26,21 @@ async function main() {
         const all = await request(store, {...params, limit: '100'});
         const expected = all.body.tweets.map(tweet => tweet.tweet_id);
         const visited = [];
-        let cursor = '', page = 1;
+        let cursor = '', pages = 0;
         do {
-            const result = await request(store, {...params, cursor, limit: '3', page: '987'});
+            const result = await request(store, {...params, cursor, limit: '3'});
             assert.equal(result.status, 200, JSON.stringify(params));
-            assert.equal(result.body.page, page++);
+            assert.ok(!('page' in result.body) && !('has_more' in result.body));
             visited.push(...result.body.tweets.map(tweet => tweet.tweet_id));
-            assert.equal(result.body.has_more, result.body.next_cursor !== null);
             cursor = result.body.next_cursor;
-            assert.ok(page < 100, 'cursor traversal terminates');
+            assert.ok(++pages < 100, 'cursor traversal terminates');
         } while (cursor !== null);
         assert.deepEqual(visited, expected, JSON.stringify(params));
         assert.equal(new Set(visited).size, visited.length);
-        const offset = await request(store, {...params, page: '2', limit: '3'});
-        assert.deepEqual(offset.body.tweets.map(tweet => tweet.tweet_id), expected.slice(3, 6));
-        assert.equal(offset.body.next_cursor, null);
+        // Omitting the cursor is the same first page as an empty one.
+        const omitted = await request(store, {...params, limit: '3'});
+        assert.deepEqual(omitted.body.tweets.map(tweet => tweet.tweet_id), expected.slice(0, 3));
+        assert.equal(omitted.body.next_cursor === null, expected.length <= 3);
     }
 
     const first = await request(store, {cursor: '', limit: '3'});
@@ -56,7 +56,7 @@ async function main() {
         assert.equal((await request(store, {limit: '3', cursor: encodeURIComponent(JSON.stringify({...malformed, ...change}))})).status, 400);
     }
     for (const params of [
-        {page: '0'}, {page: 'nope'}, {limit: '0'}, {limit: '101'}, {limit: '1.5'},
+        {limit: '0'}, {limit: '101'}, {limit: '1.5'},
         {random_seed: '-1'}, {random_seed: '2147483648'},
     ]) assert.equal((await request(store, params)).status, 422);
     for (const collection of ['all', 'bookmarks', 'tweets']) {

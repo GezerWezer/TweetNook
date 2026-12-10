@@ -22,15 +22,15 @@ Chronological results use the normalized timestamp and numeric timeline key from
 
 `search_fts()` owns mixed post/Article projection and merging for read consumers, including the CLI. Relevance combines both kinds by their existing approximate scores before applying the final limit. Post-only CLI search preserves the shared post page's SQL order and total rather than sorting its hydrated rows again. Structured post filters remain unavailable when Article results are requested.
 
-Indexes and derived facts support normal reads without reparsing each raw payload. Count work can be requested independently from the first result page. Keep exact totals distinct from absent/deferred totals; `has_more` and `next_cursor` let a client continue without inventing a page count.
+Indexes and derived facts support normal reads without reparsing each raw payload. Count work can be requested independently from the first result page. Keep exact totals distinct from absent/deferred totals; `next_cursor`, null on the last page, lets a client continue without inventing a page count.
 
 Cursors bind query context, ordering mode and position. Like-order cursors also carry a derived revision so a changed order can return an explicit expired-cursor error instead of silently skipping posts. Invalid search/cursor inputs return 400; an order revision conflict returns 409.
 
 ## Feed and post routes
 
-`GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `page`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It returns `tweets`, optional total/pages, current page, `has_more`, `next_cursor`, `truncated`, and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately.
+`GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It pages only by cursor: no cursor, or an empty one, is the first page. It returns `tweets`, `next_cursor`, `total` (counted on the first page of a list without text terms, else null) and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately.
 
-`GET /api/v1/tweets/{tweet_id}` returns one post as the feed shows it: a saved post's stored card (all collections), or for a post outside every collection a card built from its stored object; an Article in it is the list excerpt. The conversation route below carries the full post.
+`GET /api/v1/tweets/{tweet_id}` returns one post as the feed shows it: a saved post's stored card, or for a post outside every collection a card built from its stored object; an Article in it is the list excerpt. The conversation route below carries the full post.
 
 Detail routes collect saved parents, focal content, author-thread rows and other replies through indexed relationships. Quote pages, raw capture views, availability/history and Community Notes have separate resources. Use the shared availability/card/Article formatters so a quote and a focal tweet follow the same contract.
 
@@ -38,27 +38,29 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 
 ## Post model
 
-`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, `children` and their `op_replies`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/v1/tweets/{tweet_id}/raw` returns.
+`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, and each reply in `replies` and `other_replies` with its `descendants`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/v1/tweets/{tweet_id}/raw` returns.
 
 | Field | Contents |
 | --- | --- |
-| `tweet_id`, `created_at`, `synced_at` | `created_at` is ISO 8601 UTC to the second; a date that can't be read passes through unchanged. |
+| `tweet_id`, `created_at`, `synced_at` | ISO 8601 UTC with `Z`, to the second; a date that can't be read passes through unchanged. `synced_at` is when the copy shown was captured: the post's object when it shows that, else its first membership. |
 | `author` | `id`, `username`, `display_name`, and the captured `description` and follower counts when the payload has them. |
 | `text` | The display text: entities decoded once, leading reply handles and the media, quote and card links X appends removed. Renderers only escape it. |
-| `text_preview`, `long_text`, `has_attachment`, `expandable` | Collapsing. `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters); the flags choose the clamp and Show more. |
-| `text_missing` | Nothing was captured to show: no text, media, link-card picture or Article. |
-| `links` | `{url, href, label}` for each t.co link: the short link, its destination and the label X shows. |
-| `reply_to`, `in_reply_to` | The handles a reply answers, in display order, and `{tweet_id, username}` of the post it replies to. |
+| `links` | `{url, expanded_url, display_url}` for each t.co link: the short link, its destination and the text X shows for it. Without the last two, they repeat the link. |
+| `in_reply_to` | `{tweet_id, username}` of the post it replies to. |
 | `metrics` | `replies`, `reposts`, `quotes`, `likes`, `bookmarks`, `views`, each a number or null. |
 | `media`, `article` | Media with only the fields the page draws; a list card's Article is cut to a 600-character excerpt with `content_preview: true`. |
 | `card` | A poll (`type`, `choices` of `{label, count}`, `final`), a link preview (`type` `summary` or `summary_large_image`, `title`, `description`, `domain`, `url`, `image`), or null. `image` is an archived `/media/...` path, never a remote picture. |
-| `note`, `note_history` | The Community Note: `text`, `links` as `{start, end, url, expanded_url}` UTF-16 offsets into the text, `proposed`, `history`. |
+| `note` | The Community Note: `text`, `links` as `{start, end, url, expanded_url}` UTF-16 offsets into the text, and `proposed`. |
 | `quoted_tweet`, `retweeted_tweet` | The quoted and reposted posts in the same model, or null. |
-| `availability`, `media_tags`, `collection`, `collections`, `hidden`, `thread_depth`, `parent_tweet_id`, `local_quote_count`, `match_score`, `type` | Passed through from the annotation and list context. |
+| `collections` | Every collection the post is saved in, whichever list it appears in, as `{name, added_at, synced_at, folder_id}` in row-key order (`fetch_tweets_by_ids(include_memberships=True)`). Null on a quoted or reposted post, which is read without its memberships. |
+| `hidden` | Whether the owner hid the post; null on a nested post. |
+| `media_tags` | Passed through from the annotation. |
+| `availability` | `{state, reason}`. The browser words each reason itself: `UNAVAILABLE_MESSAGES` in `feed/render/cards.js`, which a test keeps equal to the server's messages. |
+| `display` | How the page lays the post out, outside the API's stability promise. `text_preview`, `long_text`, `has_attachment` and `expandable` collapse it: `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters), and the flags choose the clamp and Show more. `reply_to` lists the handles a reply answers, in display order. `text_missing` means nothing was captured to show (no text, media, link-card picture or Article), `placeholder` that a notice stands in for the post, and `note_history` that its Community Note changed. |
 
 The model reproduces how the page read X's payload, quirks included, so cards render unchanged: display ranges are UTF-16 offsets, whitespace and truthiness follow JavaScript, and a post saved in X's flat v1.1 shape has no entities or display range to apply. `tests/fixtures/web_raw_tweets.json` holds annotated posts (`full`), their models (`model`) and the markup recorded for them (`markup`); `tests/web/test_post_model.py` checks the models and `tests/js/test_web_feed_render.cjs` checks that the renderer draws that markup from them.
 
-Stored feed cards (`web/card_cache.py`) are serialized models, kept until something they show changes. Triggers on `archive`, `community_notes` and `tweet_checks` advance a generation and record, in `tweetnook_web_card_changes`, the generation at which each row's post last changed, or for a URL row its URL. Each card is stored with the generation it was built at and with the other posts and URLs it shows (`tweetnook_web_card_sources`): the posts nested in it, and the URLs of its Community Note links, whose destinations come from URL rows that name no post. A card is served only while neither its own post nor any of those has changed since. The generation is read before a missing card is built, so a write that lands during the build retires the card. A card's scope starts with `CARD_FORMAT`, so a change to the model's shape needs a new format name: cards stored in the old shape are then never served, and the first cards a process stores delete them.
+Stored feed cards (`web/card_cache.py`) are serialized models, kept until something they show changes. Triggers on `archive`, `community_notes` and `tweet_checks` advance a generation and record, in `tweetnook_web_card_changes`, the generation at which each row's post last changed, or for a URL row its URL. Each card is stored with the generation it was built at and with the other posts and URLs it shows (`tweetnook_web_card_sources`): the posts nested in it, and the URLs of its Community Note links, whose destinations come from URL rows that name no post. A card is served only while neither its own post nor any of those has changed since. The generation is read before a missing card is built, so a write that lands during the build retires the card. A post has one card, whichever list shows it, stored under `CARD_FORMAT`. A change to the model's shape needs a new format name: cards stored under any other name are then never served, and the first cards a process stores delete them.
 
 Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False`), and `annotate_web_tweets` parses only the copy a post shows. Most posts show their enriched object, so the copy saved with the membership is never parsed. The one exception is a post with a video or GIF: the fetch parses its payload for the playback geometry.
 
@@ -185,7 +187,7 @@ CLI `search` and `view` require positive limits, and `view` accepts only `newest
 
 Article search uses the shared query parser and matches saved Article text in Python. It rejects structured post filters, selects collection memberships and excludes hidden posts before limiting results. Article dates and relevance are sorted across matching candidates before the result limit is applied.
 
-Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Replies expose flattened descendant metadata under `op_replies`, plus `thread_depth` and `parent_tweet_id`. Mention-only direct replies below five likes can be placed in `other_children`; media, links, quotes, substantive text, and saved branches retain primary visibility.
+Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Each direct reply is `{tweet, descendants}`, the replies below it flattened in display order as `{tweet, depth, parent_tweet_id}` (a direct reply is depth 1). Mention-only direct replies below five likes can be placed in `other_replies`; media, links, quotes, substantive text, and saved branches retain primary visibility. `saved_quote_count` counts the saved posts that quote the focal post.
 
 Quote results include canonical context objects outside collections and retain placeholder slots for uncaptured sources. They return tweets/total/page/limit rather than the list endpoint's full paging shape. Author search is local and capped at ten matches; profile history returns distinct captured states by fetch time, not post time, with a limit from 1 through 100. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively and returns the 50 most-used matches, or every match with `limit=0`.
 

@@ -15,16 +15,12 @@ from tweetnook.web.post_model import post_model
 _WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tweetnook-web-cards")
 
 
-# Names the shape of a stored card. Changing the post model changes this, so cards
-# stored in an older shape are never served, and the first store in a process
-# deletes them.
-CARD_FORMAT = "post-2"
+# Names the shape of a stored card, and is the scope cards are stored under: a card
+# lists every membership, so one card per post serves every collection filter.
+# Changing the post model changes this, so cards stored in an older shape are never
+# served, and the first store in a process deletes them.
+CARD_FORMAT = "post-3"
 _formats_swept = False
-
-
-def card_scope(collections: set[str] | None) -> str:
-    """A post's card depends on which membership the collection filter selected."""
-    return f"{CARD_FORMAT}:{','.join(sorted(collections)) if collections else 'all'}"
 
 
 def card_sources(model: dict[str, Any]) -> set[str]:
@@ -49,15 +45,13 @@ def card_sources(model: dict[str, Any]) -> set[str]:
 
 
 def build_feed_cards(
-    store: Any, tweet_ids: list[str], collections: set[str] | None
+    store: Any, tweet_ids: list[str]
 ) -> tuple[dict[str, bytes], dict[str, set[str]]]:
     """Build the JSON card of each listed post the archive has, and what each shows."""
     # The Web UI shows links from the post's own entities, not resolved URL rows.
     rows = store.fetch_tweets_by_ids(
-        tweet_ids, collections=collections, include_urls=False, parse_raw_json=False
+        tweet_ids, include_urls=False, parse_raw_json=False, include_memberships=True
     )
-    for row in rows:
-        row["type"] = "post"
     annotate_web_tweets(store, rows)
     cards: dict[str, bytes] = {}
     sources: dict[str, set[str]] = {}
@@ -70,21 +64,19 @@ def build_feed_cards(
     return cards, sources
 
 
-def feed_cards(
-    store: Any, tweet_ids: list[str], collections: set[str] | None
-) -> list[tuple[str, bytes]]:
-    """Return each listed post's id and finished JSON card, in order, skipping unknown ids."""
-    scope = card_scope(collections)
+def feed_cards(store: Any, tweet_ids: list[str]) -> list[tuple[str, bytes]]:
+    """Return each listed post's id and finished JSON card, in order, skipping posts
+    outside every collection."""
     stored = getattr(store, "web_cards", None)  # Stores without the card table build every card.
-    generation, cards = stored(tweet_ids, scope) if stored else (None, {})
+    generation, cards = stored(tweet_ids, CARD_FORMAT) if stored else (None, {})
     missing = [tweet_id for tweet_id in tweet_ids if tweet_id not in cards]
     if missing:
-        built, sources = build_feed_cards(store, missing, collections)
+        built, sources = build_feed_cards(store, missing)
         if built and generation is not None:
             global _formats_swept
             if not _formats_swept:
                 _formats_swept = True
                 _WRITER.submit(drop_other_card_formats, store.db_path, CARD_FORMAT)
-            _WRITER.submit(write_web_cards, store.db_path, scope, generation, built, sources)
+            _WRITER.submit(write_web_cards, store.db_path, CARD_FORMAT, generation, built, sources)
         cards.update(built)
     return [(tweet_id, cards[tweet_id]) for tweet_id in tweet_ids if tweet_id in cards]

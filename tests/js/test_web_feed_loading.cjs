@@ -21,10 +21,8 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     const calls = [];
     let responseData = {
         tweets: [{ tweet_id: '1' }],
-        page: 1,
-        pages: 3,
+        next_cursor: 'c1',
         total: 5,
-        has_more: true,
     };
     context.fetch = async url => {
         calls.push(url);
@@ -49,10 +47,9 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     await app.fetchTweets();
     assert.equal(
         calls[0],
-        '/api/v1/tweets?collection=likes&sort=relevance&page=1&q=from%3Aalice%20night%20sky&cursor=',
+        '/api/v1/tweets?collection=likes&sort=relevance&q=from%3Aalice%20night%20sky&cursor=',
     );
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1']);
-    assert.equal(app.totalPages, 3);
     assert.equal(app.total, 5);
     assert.equal(app.hasMore, true);
     assert.equal(app.loading, false);
@@ -61,8 +58,10 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     app.total = 3482;
     assert.equal(app.resultCountLabel(), '3,482 Results');
 
-    responseData = { tweets: [{ tweet_id: '2' }], page: 2, pages: 3, total: 5, has_more: false };
+    responseData = { tweets: [{ tweet_id: '2' }], next_cursor: null, total: null };
     await app.fetchTweets(true);
+    assert.equal(calls[1], '/api/v1/tweets?collection=likes&sort=relevance&q=from%3Aalice%20night%20sky&cursor=c1');
+    assert.equal(app.total, 3482, 'a continuation page leaves the total to the first');
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1', '2']);
     assert.equal(app.hasMore, false);
     assert.equal(app.loadingMore, false);
@@ -87,8 +86,8 @@ test('text counts arrive independently, survive append, and ignore an older sear
             return new Promise(resolve => counts.push({url, options, resolve}));
         }
         return {ok: true, status: 200, json: async () => ({
-            tweets: [{tweet_id: url.includes('page=2') ? '2' : '1'}],
-            page: url.includes('page=2') ? 2 : 1, total: null, pages: null, has_more: true,
+            tweets: [{tweet_id: url.endsWith('cursor=c1') ? '2' : '1'}],
+            next_cursor: 'c1', total: null,
         })};
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -128,7 +127,7 @@ test('a complete first text page supplies its own count, including zero', async 
     const calls = [];
     context.fetch = async url => {
         calls.push(url);
-        return {ok: true, status: 200, json: async () => ({tweets, page: 1, total: null, pages: null, has_more: false})};
+        return {ok: true, status: 200, json: async () => ({tweets, next_cursor: null, total: null})};
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
@@ -150,27 +149,26 @@ test('feed cursors survive retries and ignore duplicate membership results', asy
         calls.push(url);
         if (fail) throw new Error('offline');
         return response(calls.length === 1
-            ? {tweets: [{tweet_id: '1'}], page: 1, pages: null, total: null, has_more: true, next_cursor: 'cursor/+='}
-            : {tweets: [{tweet_id: '1'}, {tweet_id: '2'}], page: 2, pages: null, total: null, has_more: false, next_cursor: null});
+            ? {tweets: [{tweet_id: '1'}], next_cursor: 'cursor/+=', total: null}
+            : {tweets: [{tweet_id: '1'}, {tweet_id: '2'}], next_cursor: null, total: null});
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     await app.fetchTweets();
     fail = true;
     await app.loadMore();
-    assert.equal(app.page, 1);
     assert.equal(app.nextCursor, 'cursor/+=');
     assert.equal(app.hasMore, true);
     assert.equal(app.loadingMore, false);
     fail = false;
     await app.loadMore();
     assert.equal(calls[1], calls[2]);
-    assert.match(calls[2], /page=2&cursor=cursor%2F%2B%3D$/);
-    assert.equal(app.page, 2);
+    assert.match(calls[2], /&cursor=cursor%2F%2B%3D$/);
+    assert.equal(app.nextCursor, null);
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1', '2']);
 });
 
-test('feed ignores stale responses and pages without a cursor', async () => {
+test('feed ignores stale responses and stops at the last page', async () => {
     const context = browserContext();
     const pending = [];
     context.fetch = url => new Promise(resolve => pending.push({url, resolve}));
@@ -180,19 +178,18 @@ test('feed ignores stale responses and pages without a cursor', async () => {
     app.searchQuery = 'new query';
     const second = app.fetchTweets();
     const resolve = (index, data) => pending[index].resolve({ok: true, status: 200, json: async () => data});
-    resolve(0, {tweets: [{tweet_id: 'old'}], page: 1, pages: 1, total: 1, has_more: false});
+    resolve(0, {tweets: [{tweet_id: 'old'}], next_cursor: null, total: 1});
     await first;
     assert.equal(app.loading, true);
     assert.equal(app.tweets.length, 0);
-    resolve(1, {tweets: [{tweet_id: 'new'}], page: 1, pages: 2, total: 2, has_more: true});
+    resolve(1, {tweets: [{tweet_id: 'new'}], next_cursor: 'n1', total: 2});
     await second;
     assert.equal(app.loading, false);
     assert.equal(app.hasMore, true);
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['new']);
     const more = app.loadMore();
-    assert.match(pending[2].url, /page=2/);
-    assert.doesNotMatch(pending[2].url, /cursor=/);
-    resolve(2, {tweets: [{tweet_id: 'next'}], page: 2, pages: 2, total: 2, has_more: false});
+    assert.match(pending[2].url, /&cursor=n1$/);
+    resolve(2, {tweets: [{tweet_id: 'next'}], next_cursor: null, total: null});
     await more;
     assert.equal(app.hasMore, false);
 });
@@ -206,7 +203,7 @@ test('each appended page asks the sentinel observer for its current state again'
     const sentinel = {};
     app.$refs.feedSentinel = sentinel;
     const page = (n, more = true) => ({ok: true, status: 200, json: async () => (
-        {tweets: [{tweet_id: `t${n}`}], page: n, pages: null, total: null, has_more: more, next_cursor: more ? `c${n}` : null})});
+        {tweets: [{tweet_id: `t${n}`}], next_cursor: more ? `c${n}` : null, total: null})});
 
     const first = app.fetchTweets();
     pending[0].resolve(page(1));
@@ -223,7 +220,7 @@ test('each appended page asks the sentinel observer for its current state again'
     // Entering the margin loads the next page; reports while it loads start nothing more.
     observer.callback([{ isIntersecting: false }, { isIntersecting: true }]);
     assert.equal(pending.length, 2);
-    assert.match(pending[1].url, /page=2&cursor=c1$/);
+    assert.match(pending[1].url, /&cursor=c1$/);
     observer.callback([{ isIntersecting: true }]);
     assert.equal(pending.length, 2);
 
@@ -236,7 +233,7 @@ test('each appended page asks the sentinel observer for its current state again'
     assert.deepEqual(calls, [['unobserve', sentinel], ['observe', sentinel]]);
     observer.callback([{ isIntersecting: true }]);
     assert.equal(pending.length, 3);
-    assert.match(pending[2].url, /page=3&cursor=c2$/);
+    assert.match(pending[2].url, /&cursor=c2$/);
     observer.callback([{ isIntersecting: false }]);
     assert.equal(pending.length, 3);
 });
@@ -249,15 +246,15 @@ test('expired like cursor reloads the list once with a fresh cursor', async () =
         const expired = calls.length === 2;
         return {ok: !expired, status: expired ? 409 : 200, json: async () => expired
             ? {detail: {code: 'conflict', message: 'Like order changed.'}}
-            : {tweets: [{tweet_id: String(calls.length)}], page: 1, pages: 2, total: 30, has_more: true, next_cursor: 'next'}};
+            : {tweets: [{tweet_id: String(calls.length)}], next_cursor: 'next', total: 30}};
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     await app.fetchTweets();
     await app.loadMore();
     assert.equal(calls.length, 3);
-    assert.match(calls[2], /page=1&cursor=$/);
-    assert.equal(app.page, 1);
+    assert.match(calls[2], /&cursor=$/);
+    assert.equal(app.nextCursor, 'next');
     assert.equal(app.error, null);
     assert.equal(app.loading, false);
     assert.equal(app.loadingMore, false);
@@ -275,7 +272,7 @@ test('random feeds keep one seed across pages and rotate it for a new search', a
             ok: true,
             status: 200,
             async json() {
-                return { tweets: [], page: 1, pages: 1, total: 0, has_more: false };
+                return { tweets: [], next_cursor: null, total: 0 };
             },
         };
     };
@@ -285,7 +282,6 @@ test('random feeds keep one seed across pages and rotate it for a new search', a
     app.randomSeed = 12345;
 
     await app.fetchTweets();
-    app.page = 2;
     await app.fetchTweets(true);
     assert.match(calls[0], /random_seed=12345/);
     assert.match(calls[1], /random_seed=12345/);
@@ -300,17 +296,16 @@ test('like order is exposed for Likes, preserved during search, and reset on col
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const requests = [];
-    app.fetchTweets = () => requests.push([app.collectionFilter, app.sortOrder, app.page]);
+    app.fetchTweets = () => requests.push([app.collectionFilter, app.sortOrder]);
     for (const sort of ['liked_latest', 'liked_earliest']) {
         app.collectionFilter = 'likes';
         app.sortOrder = sort;
         app.searchQuery = 'needle';
-        app.page = 5;
         app.search();
-        assert.deepEqual(requests.at(-1), ['likes', sort, 1]);
+        assert.deepEqual(requests.at(-1), ['likes', sort]);
         app.collectionFilter = 'bookmarks';
         app.search();
-        assert.deepEqual(requests.at(-1), ['bookmarks', 'newest', 1]);
+        assert.deepEqual(requests.at(-1), ['bookmarks', 'newest']);
     }
     app.collectionFilter = 'likes';
     app.searchQuery = '';
@@ -369,11 +364,8 @@ test('list searching, incremental loading, and back-to-top obey state guards', (
 
     app.loading = false;
     app.loadingMore = false;
-    app.page = 1;
-    app.totalPages = 2;
     app.hasMore = true;
     app.loadMore();
-    assert.equal(app.page, 1); // Only a successful fetch advances the committed page.
     assert.equal(fetches, 11);
     app.hasMore = false;
     app.loadMore();
@@ -405,9 +397,9 @@ test('feeds reuse recent first pages and keep the old list while loading', async
     let idle = null;
     context.requestIdleCallback = callback => { idle = callback; };
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    const page = ids => ({ tweets: ids.map(tweet_id => ({ tweet_id })), page: 1, pages: 1, total: ids.length, has_more: false });
-    const likes = '/api/v1/tweets?collection=likes&sort=liked_latest&page=1&cursor=';
-    const all = '/api/v1/tweets?collection=all&sort=newest&page=1&cursor=';
+    const page = ids => ({ tweets: ids.map(tweet_id => ({ tweet_id })), next_cursor: null, total: ids.length });
+    const likes = '/api/v1/tweets?collection=likes&sort=liked_latest&cursor=';
+    const all = '/api/v1/tweets?collection=all&sort=newest&cursor=';
 
     // A startup request made alongside setup is reused by the first load.
     app.requestFeedPage(likes, { speculative: true });
@@ -533,13 +525,13 @@ test('feed list replaces pages, appends only new tweets, and ignores stale respo
     const ids = () => list.children.map(card => card.dataset.tweetId);
 
     const first = app.fetchTweets();
-    respond(0, { tweets: [tweet('1'), tweet('2')], page: 1, pages: 2, total: 4, has_more: true, next_cursor: 'c' });
+    respond(0, { tweets: [tweet('1'), tweet('2')], next_cursor: 'c', total: 4 });
     await first;
     assert.deepEqual(ids(), ['1', '2']);
     const firstCard = list.children[0];
 
     const more = app.loadMore();
-    respond(1, { tweets: [tweet('2'), tweet('3')], page: 2, pages: 2, total: 4, has_more: false });
+    respond(1, { tweets: [tweet('2'), tweet('3')], next_cursor: null, total: null });
     await more;
     assert.deepEqual(ids(), ['1', '2', '3']);
     assert.equal(list.children[0], firstCard, 'appending keeps existing cards');
@@ -550,10 +542,10 @@ test('feed list replaces pages, appends only new tweets, and ignores stale respo
     app.searchQuery = 'new';
     const fresh = app.fetchTweets();
     assert.deepEqual(ids(), ['1', '2', '3'], 'the previous list stays while loading');
-    respond(2, { tweets: [tweet('old')], page: 1, pages: 1, total: 1, has_more: false });
+    respond(2, { tweets: [tweet('old')], next_cursor: null, total: 1 });
     await stale;
     assert.deepEqual(ids(), ['1', '2', '3']);
-    respond(3, { tweets: [tweet('9')], page: 1, pages: 1, total: 1, has_more: false });
+    respond(3, { tweets: [tweet('9')], next_cursor: null, total: 1 });
     await fresh;
     assert.deepEqual(ids(), ['9']);
 
@@ -574,7 +566,7 @@ test('an appended page goes in a few cards per frame and holds the loader until 
     const { app, list } = feedListApp(context);
     const tweet = id => ({ tweet_id: id, text: `Tweet ${id}`, author: { id: '1', username: 'a', display_name: 'A' } });
     const respond = (index, tweets, more = true) => pending[index].resolve({ ok: true, status: 200,
-        json: async () => ({ tweets, page: index + 1, pages: null, total: null, has_more: more, next_cursor: more ? `c${index}` : null }) });
+        json: async () => ({ tweets, next_cursor: more ? `c${index}` : null, total: null }) });
     const ids = () => list.children.map(card => card.dataset.tweetId);
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     const runFrame = async () => { const due = frames.splice(0); due.forEach(callback => callback()); await settle(); };
@@ -603,7 +595,7 @@ test('an appended page goes in a few cards per frame and holds the loader until 
     await more;
     assert.deepEqual(ids(), ['1', '2', '3', '4', '5', '6', '7', '8', '10', '11', '12', '13']);
     assert.equal(app.loadingMore, false);
-    assert.equal(app.page, 2);
+    assert.equal(app.nextCursor, 'c1');
 
     // A newer list abandons the rest of a page that is still going in.
     const next = app.loadMore();
@@ -615,7 +607,7 @@ test('an appended page goes in a few cards per frame and holds the loader until 
     await runFrame();
     await next;
     assert.equal(ids().length, 17, 'no more cards from the abandoned page');
-    assert.equal(app.page, 2, 'the abandoned page does not advance the cursor');
+    assert.equal(app.nextCursor, null, 'the abandoned page does not advance the cursor');
     respond(3, [tweet('fresh')], false);
     await fresh;
     assert.deepEqual(ids(), ['fresh']);
@@ -749,7 +741,7 @@ test('profile search replaces feed cards after its Alpine template closes', asyn
     app.$refs = {};
     assert.match(pending[0].url, /q=from%3Abob/);
     pending[0].resolve({ ok: true, status: 200, json: async () => ({
-        tweets: [tweet('2', 'bob')], page: 1, pages: 1, total: 1, has_more: false,
+        tweets: [tweet('2', 'bob')], next_cursor: null, total: 1,
     }) });
     await searched;
 
@@ -848,8 +840,7 @@ test('committed collection stages refresh an empty feed and its count while medi
         assert.match(url, /^\/api\/v1\/tweets\?/);
         feeds++;
         return {ok: true, json: async () => ({
-            tweets: committed ? [{tweet_id: 'saved'}] : [], total: committed ? 227 : 0,
-            page: 1, pages: 1, has_more: false,
+            tweets: committed ? [{tweet_id: 'saved'}] : [], total: committed ? 227 : 0, next_cursor: null,
         })};
     };
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');

@@ -113,11 +113,11 @@ def test_cursor_rejects_wrong_context_malformed_types_and_changed_like_order(sto
 def test_api_cursor_response_continuation_and_errors(store):
     with _api_client(store) as client:
         first = client.get("/api/v1/tweets", params={"cursor": "", "limit": 7}).json()
-        assert first["has_more"] and first["next_cursor"]
+        assert first["next_cursor"]
         second = client.get(
             "/api/v1/tweets", params={"cursor": first["next_cursor"], "limit": 7}
         ).json()
-        assert second["page"] == 2
+        assert set(second) == {"tweets", "next_cursor", "total", "highlight_terms"}
         assert not {row["tweet_id"] for row in first["tweets"]} & {
             row["tweet_id"] for row in second["tweets"]
         }

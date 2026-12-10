@@ -77,14 +77,18 @@ def test_reply_text_links_metrics_and_author_come_from_the_payload() -> None:
     model = post_model(_post(raw))
 
     assert model["text"] == "hello https://t.co/a"
-    assert model["text_preview"] is None
-    assert model["long_text"] is False
-    assert model["has_attachment"] is False
+    assert model["display"]["text_preview"] is None
+    assert model["display"]["long_text"] is False
+    assert model["display"]["has_attachment"] is False
     assert model["links"] == [
-        {"url": "https://t.co/a", "href": "https://a.example/page", "label": "a.example/page"}
+        {
+            "url": "https://t.co/a",
+            "expanded_url": "https://a.example/page",
+            "display_url": "a.example/page",
+        }
     ]
     # Mention entities spell the handles; the replied-to author is not repeated.
-    assert model["reply_to"] == ["Alice", "carol"]
+    assert model["display"]["reply_to"] == ["Alice", "carol"]
     assert model["in_reply_to"] == {"tweet_id": "9", "username": "alice"}
     assert model["metrics"] == {
         "replies": 1,
@@ -103,7 +107,7 @@ def test_reply_text_links_metrics_and_author_come_from_the_payload() -> None:
         "following_count": 3,
     }
     assert model["created_at"] == "2026-03-14T12:00:00Z"
-    assert model["text_missing"] is False
+    assert model["display"]["text_missing"] is False
     assert model["card"] is None and model["note"] is None
     assert "raw_json" not in model
 
@@ -131,12 +135,16 @@ def test_long_posts_preview_the_text_x_showed_and_link_note_urls() -> None:
     model = post_model(_post(raw, text=long_text))
 
     assert model["text"] == long_text
-    assert model["text_preview"] == short.rstrip()
-    assert model["expandable"] is True
-    assert model["long_text"] is True
+    assert model["display"]["text_preview"] == short.rstrip()
+    assert model["display"]["expandable"] is True
+    assert model["display"]["long_text"] is True
     assert model["links"] == [
-        {"url": "https://t.co/a", "href": "https://a.example", "label": "https://a.example"},
-        {"url": "https://t.co/b", "href": "https://b.example", "label": "b"},
+        {
+            "url": "https://t.co/a",
+            "expanded_url": "https://a.example",
+            "display_url": "https://a.example",
+        },
+        {"url": "https://t.co/b", "expanded_url": "https://b.example", "display_url": "b"},
     ]
 
 
@@ -149,15 +157,104 @@ def test_dates_become_utc_iso_and_unreadable_ones_pass_through() -> None:
     assert impossible["created_at"] == "Mon Feb 30 10:00:00 +0000 2026"
 
 
+def test_memberships_list_every_collection_with_utc_times() -> None:
+    memberships = [
+        {
+            "type": "bookmark",
+            "folder_id": "f1",
+            "added_at": "2026-03-01T10:00:00.123456+00:00",
+            "synced_at": "2026-03-02T00:00:00+00:00",
+        },
+        {
+            "type": "like",
+            "folder_id": None,
+            "added_at": None,
+            "synced_at": "2026-03-03T08:30:00+02:00",
+        },
+    ]
+    saved = post_model(_post(None, memberships=memberships, hidden=False))
+    nested = post_model(_post(None))
+
+    assert saved["collections"] == [
+        {
+            "name": "bookmarks",
+            "added_at": "2026-03-01T10:00:00Z",
+            "synced_at": "2026-03-02T00:00:00Z",
+            "folder_id": "f1",
+        },
+        {"name": "likes", "added_at": None, "synced_at": "2026-03-03T06:30:00Z", "folder_id": None},
+    ]
+    assert saved["hidden"] is False
+    # The shown copy's capture time, to the second.
+    assert saved["synced_at"] == "2026-03-15T00:00:00Z"
+    # A post read without memberships, as a quoted or reposted one is, says so with null.
+    assert nested["collections"] is None and nested["hidden"] is None
+
+
+def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw() -> None:
+    gone = post_model(
+        _post(
+            None,
+            text="",
+            availability={
+                "state": "unavailable",
+                "reason": "suspended_account",
+                "placeholder": True,
+            },
+        )
+    )
+
+    assert gone["availability"] == {"state": "unavailable", "reason": "suspended_account"}
+    assert gone["display"]["placeholder"] is True
+    assert set(gone["display"]) == {
+        "text_preview",
+        "reply_to",
+        "long_text",
+        "has_attachment",
+        "expandable",
+        "text_missing",
+        "placeholder",
+        "note_history",
+    }
+
+
+def test_link_names_fall_back_to_the_link_itself() -> None:
+    raw = {
+        "rest_id": "1",
+        "legacy": {
+            "full_text": "a b",
+            "entities": {
+                "urls": [
+                    {"url": "https://t.co/a", "expanded_url": "https://a.example/x"},
+                    {"url": "https://t.co/b"},
+                ]
+            },
+        },
+    }
+
+    assert post_model(_post(raw))["links"] == [
+        {
+            "url": "https://t.co/a",
+            "expanded_url": "https://a.example/x",
+            "display_url": "https://a.example/x",
+        },
+        {
+            "url": "https://t.co/b",
+            "expanded_url": "https://t.co/b",
+            "display_url": "https://t.co/b",
+        },
+    ]
+
+
 def test_a_post_with_nothing_captured_is_text_missing() -> None:
     empty = post_model(_post({"rest_id": "1", "legacy": {"full_text": "  "}}, text=""))
     placeholder = post_model(
         _post(None, text="", availability={"state": "unavailable", "placeholder": True})
     )
 
-    assert empty["text_missing"] is True
+    assert empty["display"]["text_missing"] is True
     # A placeholder explains itself, so it is not also shown as missing text.
-    assert placeholder["text_missing"] is False
+    assert placeholder["display"]["text_missing"] is False
 
 
 def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> None:
@@ -232,11 +329,15 @@ def test_a_long_post_drops_its_trailing_card_link_and_previews_x_text() -> None:
     model = post_model(_post(raw, text=f"{preview}\n\nThe saved continuation.\n\n{url}"))
 
     assert model["text"] == f"{preview}\n\nThe saved continuation."
-    assert model["text_preview"] == preview
-    assert model["expandable"] is True
-    assert model["has_attachment"] is True
+    assert model["display"]["text_preview"] == preview
+    assert model["display"]["expandable"] is True
+    assert model["display"]["has_attachment"] is True
     assert model["links"] == [
-        {"url": url, "href": "https://example.com/story", "label": "example.com/story"}
+        {
+            "url": url,
+            "expanded_url": "https://example.com/story",
+            "display_url": "example.com/story",
+        }
     ]
 
 
@@ -343,7 +444,7 @@ def test_replies_move_their_leading_handles_into_recipients(raw, text, shown, re
     model = post_model(_post(raw, text=text))
 
     assert model["text"] == shown
-    assert model["reply_to"] == recipients
+    assert model["display"]["reply_to"] == recipients
 
 
 @pytest.mark.parametrize(
@@ -364,7 +465,7 @@ def test_a_post_that_is_not_a_reply_keeps_its_leading_mentions(raw) -> None:
     model = post_model(_post(raw))
 
     assert model["text"] == raw["legacy"]["full_text"]
-    assert model["reply_to"] == []
+    assert model["display"]["reply_to"] == []
     assert model["in_reply_to"] is None
 
 
@@ -383,11 +484,11 @@ def test_previews_cut_long_text_at_a_word_or_before_a_split_emoji() -> None:
     short = post_model(_post(None, text="word " * 56))
 
     # 280 UTF-16 units end on a space, so the preview is the 56 whole words before it.
-    assert words["text_preview"] == ("word " * 56).strip()
-    assert words["long_text"] is True
+    assert words["display"]["text_preview"] == ("word " * 56).strip()
+    assert words["display"]["long_text"] is True
     # The emoji's two units straddle the limit; the preview stops before it.
-    assert emoji["text_preview"] == "x" * 279
-    assert short["text_preview"] is None
+    assert emoji["display"]["text_preview"] == "x" * 279
+    assert short["display"]["text_preview"] is None
 
 
 def _card_raw(image_key: str, remote: str) -> dict[str, Any]:
@@ -439,5 +540,5 @@ def test_saved_card_media_counts_as_something_to_show() -> None:
     raw = {"rest_id": "1", "legacy": {"full_text": ""}}
     saved = {"download": {"local_path": "media/card.jpg"}}
 
-    assert post_model(_post(raw, text="", card_media=[saved]))["text_missing"] is False
-    assert post_model(_post(raw, text=""))["text_missing"] is True
+    assert post_model(_post(raw, text="", card_media=[saved]))["display"]["text_missing"] is False
+    assert post_model(_post(raw, text=""))["display"]["text_missing"] is True

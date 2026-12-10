@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from tweetnook.core.unavailability import UNAVAILABLE_REASONS
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.web.availability import annotate_web_tweets, availability_for_tweet
+from tweetnook.web.availability import (
+    annotate_web_tweets,
+    availability_for_tweet,
+    missing_web_tweet,
+)
 from tweetnook.web.deps import get_store
 from tweetnook.web.post_model import post_model
 from tweetnook.web.routes.tweets import router as tweets_router
@@ -98,6 +105,24 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
     protected = availability_for_tweet(legacy_private, None)
     assert protected["reason"] == "protected_account"
     assert protected["placeholder"] is True
+
+
+def test_the_browser_words_every_reason_the_server_can_send() -> None:
+    # Posts carry only a reason; the card renderer looks up the notice text itself.
+    cards = Path(__file__).resolve().parents[2] / "tweetnook/web/static/js/feed/render/cards.js"
+    table = re.search(r"const UNAVAILABLE_MESSAGES = \{(.*?)\n\};", cards.read_text(), re.S)
+    assert table is not None
+    browser = dict(re.findall(r"^\s+(\w+): '([^']*)',$", table.group(1), re.M))
+    server = {reason.key: reason.message for reason in UNAVAILABLE_REASONS}
+    details_missing = availability_for_tweet(
+        {"tweet_id": "1", "text": "", "raw_json": None}, {"enrichment_state": "pending"}
+    )
+    post_missing = missing_web_tweet("2")["availability"]
+    server[details_missing["reason"]] = "Tweet details have not been archived yet."
+    server[post_missing["reason"]] = "This tweet was not captured in the local archive."
+    # Text missing from a saved post is the browser's own notice.
+    assert browser.pop("text_not_archived") == "Tweet text was not captured in the local archive."
+    assert browser == server
 
 
 def test_canonical_attached_state_overrides_stale_embedded_payloads(tmp_path) -> None:
@@ -485,15 +510,15 @@ def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> No
     finally:
         store.close()
 
-    assert first["total"] == second["total"] == thread["main"]["local_quote_count"] == 3
+    assert first["total"] == second["total"] == thread["saved_quote_count"] == 3
     # Newest first: the relation-only source, the stranger's quote, then the liked one.
     relation_only, stranger = first["tweets"]
     (member,) = second["tweets"]
     assert member["tweet_id"] == "301"
-    assert member["collection"]["type"] == "like"
+    assert [entry["name"] for entry in member["collections"]] == ["likes"]
     assert stranger["tweet_id"] == "302"
-    assert stranger["collection"] is None
-    assert stranger["synced_at"] == "2026-10-01T00:00:00+00:00"
+    assert stranger["collections"] == []
+    assert stranger["synced_at"] == "2026-10-01T00:00:00Z"
     assert stranger["author"]["username"] == "stranger"
     assert stranger["text"] == "stranger quote"
     assert [item["url"] for item in stranger["media"]] == ["https://pbs.twimg.com/media/m1.jpg"]

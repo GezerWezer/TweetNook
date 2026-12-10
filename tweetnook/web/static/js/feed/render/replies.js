@@ -9,7 +9,7 @@ function threadReplyMethods() {
     const repliesByContainer = new WeakMap();
 
     return {
-        renderThreadReplyRow(tweet, { nested = false, connectorDown = false, data = null, panel = false } = {}) {
+        renderThreadReplyRow(tweet, { nested = false, depth = 1, connectorDown = false, data = null, panel = false } = {}) {
             const part = (markup, attributes = '') => (markup ? html`<div${rawHTML(attributes)}>${rawHTML(markup)}</div>` : '');
             const author = tweet.author || {};
             const recipients = this.getReplyRecipients(tweet);
@@ -21,7 +21,7 @@ function threadReplyMethods() {
             const rowClass = `${panel ? '' : 'thread-row '}${nested
                 ? 'thread-nested-row px-4 pb-3 flex relative cursor-pointer hover-bg'
                 : 'px-4 py-3 flex relative cursor-pointer hover-bg'}`;
-            const indent = nested ? ` style="margin-left: ${Number(this.nestedReplyIndent(tweet)) || 0}px"` : '';
+            const indent = nested ? ` style="margin-left: ${Number(this.nestedReplyIndent(depth)) || 0}px"` : '';
             return String(html`${[
                 html`<div class="${rowClass}"${rawHTML(indent)} data-thread-id="${tweet.tweet_id}" data-reply-id="${tweet.tweet_id}" data-action="thread">`,
                 nested ? html`<div class="thread-connector-up w-0.5 bg-[var(--thread-line)] absolute top-0 left-[36px] -translate-x-1/2 z-0"></div>` : '',
@@ -50,20 +50,20 @@ function threadReplyMethods() {
         },
 
         // x-effect calls this with the visible replies; reading them there subscribes the
-        // container to the thread, its reply limit, and the other-replies switch.
-        renderThreadReplies(container, children, data, showOther) {
+        // container to the thread, its reply limit, and the other-replies switch. Each reply
+        // is a direct reply ({tweet, descendants}) with its own replies flattened below it.
+        renderThreadReplies(container, replies, data, showOther) {
             const otherId = this.firstOtherReplyId(data, showOther);
             const panel = container.dataset?.panel !== undefined;
             const byId = new Map();
-            const markup = children.map(child => {
-                byId.set(String(child.tweet_id), child);
-                const replies = child.op_replies || [];
-                for (const reply of replies) byId.set(String(reply.tweet_id), reply);
+            const markup = replies.map(({ tweet, descendants = [] }) => {
+                byId.set(String(tweet.tweet_id), tweet);
+                for (const nested of descendants) byId.set(String(nested.tweet.tweet_id), nested.tweet);
                 return String(html`${[
                     html`<div class="tweet-border">`,
-                    child.tweet_id === otherId ? html`<h2 class="px-4 pt-4 pb-1 text-xl font-extrabold text-[var(--text-primary)]">Other replies</h2>` : '',
-                    rawHTML(this.renderThreadReplyRow(child, { connectorDown: replies.length > 0, data, panel })),
-                    replies.length ? html`<div>${replies.map((reply, index) => rawHTML(this.renderThreadReplyRow(reply, { nested: true, connectorDown: index < replies.length - 1, data, panel })))}</div>` : '',
+                    tweet.tweet_id === otherId ? html`<h2 class="px-4 pt-4 pb-1 text-xl font-extrabold text-[var(--text-primary)]">Other replies</h2>` : '',
+                    rawHTML(this.renderThreadReplyRow(tweet, { connectorDown: descendants.length > 0, data, panel })),
+                    descendants.length ? html`<div>${descendants.map((nested, index) => rawHTML(this.renderThreadReplyRow(nested.tweet, { nested: true, depth: nested.depth, connectorDown: index < descendants.length - 1, data, panel })))}</div>` : '',
                     html`</div>`,
                 ]}`);
             }).join('');

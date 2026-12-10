@@ -241,13 +241,13 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         ]
 
 
-def test_api_tweet_thread_builds_parents_children_nested_replies_quotes_media_and_tags():
+def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_tags():
     store = ThreadStore()
 
     result = _decoded(api_tweet_thread("main", store=store, _auth=True))
 
-    assert result["main"]["collections"] == ["bookmark", "like"]
-    assert result["main"]["local_quote_count"] == 2
+    assert [entry["name"] for entry in result["main"]["collections"]] == ["bookmarks", "likes"]
+    assert result["saved_quote_count"] == 2
     assert result["main"]["media_tags"] == {"tags": ["Night"]}
     quoted = result["main"]["quoted_tweet"]
     assert quoted["media_tags"] == {"tags": ["Quoted Topic"]}
@@ -256,25 +256,21 @@ def test_api_tweet_thread_builds_parents_children_nested_replies_quotes_media_an
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]
     assert [tweet["tweet_id"] for tweet in result["parents"]] == ["parent"]
     assert result["parents"][0]["media"][0]["aspect_ratio"] == [3, 4]
-    assert [tweet["tweet_id"] for tweet in result["children"]] == ["child", "popular"]
-    assert result["children"][0]["media"][0]["aspect_ratio"] == [3, 4]
-    assert [reply["tweet_id"] for reply in result["children"][0]["op_replies"]] == [
-        "grandchild",
-        "great-grandchild",
-        "non-op-grandchild",
+    assert [reply["tweet"]["tweet_id"] for reply in result["replies"]] == ["child", "popular"]
+    assert result["replies"][0]["tweet"]["media"][0]["aspect_ratio"] == [3, 4]
+    descendants = result["replies"][0]["descendants"]
+    assert [
+        (nested["tweet"]["tweet_id"], nested["depth"], nested["parent_tweet_id"])
+        for nested in descendants
+    ] == [
+        ("grandchild", 2, "child"),
+        ("great-grandchild", 3, "grandchild"),
+        ("non-op-grandchild", 2, "child"),
     ]
-    assert [reply["thread_depth"] for reply in result["children"][0]["op_replies"]] == [
-        2,
-        3,
-        2,
-    ]
-    assert [reply["parent_tweet_id"] for reply in result["children"][0]["op_replies"]] == [
-        "child",
-        "grandchild",
-        "child",
-    ]
-    assert result["children"][0]["op_replies"][2]["author"]["id"] == "u3"
-    assert result["children"][0]["op_replies"][0]["media"][0]["aspect_ratio"] == [3, 4]
+    assert descendants[2]["tweet"]["author"]["id"] == "u3"
+    assert descendants[0]["tweet"]["media"][0]["aspect_ratio"] == [3, 4]
+    assert result["replies"][1]["descendants"] == []
+    assert result["other_replies"] == []
     assert result["reply_tree_truncated"] is False
     assert store.reply_frontier_calls
     first_frontier_sql, first_frontier_params = store.reply_frontier_calls[0]
@@ -378,16 +374,11 @@ def test_api_tweet_thread_recursively_loads_and_deduplicates_saved_reply_chain(t
     result = _decoded(api_tweet_thread("100", store=store, _auth=True))
     store.conn.set_trace_callback(None)
 
-    assert [child["tweet_id"] for child in result["children"]] == ["200"]
-    assert result["children"][0]["thread_depth"] == 1
-    assert [reply["tweet_id"] for reply in result["children"][0]["op_replies"]] == [
-        "300",
-        "400",
-    ]
-    assert [reply["thread_depth"] for reply in result["children"][0]["op_replies"]] == [
-        2,
-        3,
-    ]
+    assert [reply["tweet"]["tweet_id"] for reply in result["replies"]] == ["200"]
+    assert [
+        (nested["tweet"]["tweet_id"], nested["depth"])
+        for nested in result["replies"][0]["descendants"]
+    ] == [("300", 2), ("400", 3)]
     assert result["reply_tree_truncated"] is False
     frontier_queries = [sql for sql in traced_sql if "/* tweetnook_reply_frontier */" in sql]
     assert len(frontier_queries) == 4
@@ -549,16 +540,11 @@ def test_api_tweet_thread_preserves_relation_only_placeholders(tmp_path):
     assert [parent["tweet_id"] for parent in result["parents"]] == ["missing-parent"]
     assert result["parents"][0]["availability"] == {
         "state": "not_archived",
-        "enrichment_state": None,
         "reason": "not_archived",
-        "message": "This tweet was not captured in the local archive.",
-        "placeholder": True,
-        "confirmed": False,
-        "retryable": None,
-        "checked_at": None,
     }
+    assert result["parents"][0]["display"]["placeholder"] is True
     assert missing_main["main"]["availability"]["state"] == "not_archived"
-    assert [child["tweet_id"] for child in missing_main["children"]] == ["main"]
+    assert [reply["tweet"]["tweet_id"] for reply in missing_main["replies"]] == ["main"]
     with pytest.raises(fastapi.HTTPException) as exc:
         api_tweet_thread("unknown", store=store, _auth=True)
     assert exc.value.status_code == 404
@@ -569,7 +555,7 @@ def _reply_tweet(text: str, *, author: str = "carol", likes: int = 0, **legacy: 
     prefix = "@alice "
     return {
         "author": {"username": author},
-        "collections": [],
+        "memberships": [],
         "media": [],
         "raw_json": {
             "legacy": {
@@ -599,16 +585,23 @@ def _reply_tweet(text: str, *, author: str = "carol", likes: int = 0, **legacy: 
         (_reply_tweet("@grok", entities={"hashtags": [{"text": "tag"}]}), False),
         (_reply_tweet("@grok", is_quote_status=True), False),
         ({**_reply_tweet("@grok"), "media": [{"type": "photo"}]}, False),
-        ({**_reply_tweet("@grok"), "collections": ["bookmark"]}, False),
-        ({**_reply_tweet("@grok"), "op_replies": [{"collections": ["like"]}]}, False),
+        ({**_reply_tweet("@grok"), "memberships": [{"type": "bookmark"}]}, False),
+        # A saved post anywhere below the reply keeps the branch in view.
+        (
+            {
+                **_reply_tweet("@grok"),
+                "descendants": [({"memberships": [{"type": "like"}]}, 2, "reply")],
+            },
+            False,
+        ),
         ({"author": {"username": "carol"}, "raw_json": None}, False),
     ],
 )
 def test_is_other_reply_matches_only_low_like_mentions_of_other_accounts(tweet, expected):
-    assert _is_other_reply(tweet, "alice") is expected
+    assert _is_other_reply(tweet, tweet.get("descendants", []), "alice") is expected
 
 
-def test_api_tweet_thread_moves_mention_only_replies_to_other_children(tmp_path):
+def test_api_tweet_thread_moves_mention_only_replies_to_other_replies(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     tweets = {
         "100": ("alice", "a real post", 0),
@@ -657,9 +650,9 @@ def test_api_tweet_thread_moves_mention_only_replies_to_other_children(tmp_path)
 
     result = _decoded(api_tweet_thread("100", store=store, _auth=True))
 
-    assert [child["tweet_id"] for child in result["children"]] == ["300", "400"]
-    assert [child["tweet_id"] for child in result["other_children"]] == ["200"]
-    assert result["other_children"][0]["thread_depth"] == 1
+    assert [reply["tweet"]["tweet_id"] for reply in result["replies"]] == ["300", "400"]
+    assert [reply["tweet"]["tweet_id"] for reply in result["other_replies"]] == ["200"]
+    assert result["other_replies"][0]["descendants"] == []
     store.close()
 
 

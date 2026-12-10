@@ -150,7 +150,7 @@ test('tweet app starts with coherent list, panel, modal, and theme state', () =>
     );
     const app = immediateComponent(tweetApp());
     assert.equal(app.viewMode, 'list');
-    assert.equal(app.page, 1);
+    assert.equal(app.nextCursor, null);
     assert.equal(app.collectionFilter, 'likes');
     assert.equal(app.sortOrder, 'liked_latest');
     assert.equal(app.panelMode, null);

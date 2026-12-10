@@ -213,7 +213,7 @@ function tweetApp() {
             } else {
                 // Ask for the first page and any linked conversation alongside setup
                 // status instead of after it; fetchTweets() reuses the request.
-                const firstPage = this.requestFeedPage(`${this.feedUrl(1)}&cursor=`, { speculative: true });
+                const firstPage = this.requestFeedPage(`${this.feedUrl()}&cursor=`, { speculative: true });
                 // The server answers a feed request only once Setup is complete and the
                 // archive is open (409 or 503 otherwise), so a first page can be shown
                 // without waiting for Setup status.

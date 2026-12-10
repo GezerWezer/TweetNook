@@ -53,11 +53,13 @@ class QuotesStore(ConversationsMixin, PresentationMixin):
         include_objects: bool = False,
         include_urls: bool = True,
         parse_raw_json: bool = True,
+        include_memberships: bool = False,
     ) -> list[dict[str, Any]]:
         assert include_objects
         assert not include_urls
         assert not parse_raw_json
-        return [{"tweet_id": value} for value in ids]
+        assert include_memberships
+        return [{"tweet_id": value, "memberships": []} for value in ids]
 
     def _rows_for_values(
         self,
@@ -130,7 +132,7 @@ def test_search_count_endpoint_uses_pooled_private_reader_closed_with_the_store(
     client = _api_client(store)
     listing = client.get("/api/v1/tweets", params={"q": "gif is:reply"}).json()
     assert listing["total"] is None
-    assert listing["has_more"] is True
+    assert listing["next_cursor"]
     assert listing["highlight_terms"] == ["gif"]
     response = client.get(
         "/api/v1/tweets/count", params={"q": "gif is:reply", "collection": "bookmarks"}
@@ -163,7 +165,6 @@ def test_pooled_reader_is_reused_per_thread_and_closed_with_the_store(tmp_path):
 @pytest.mark.parametrize(
     "url",
     [
-        "/api/v1/tweets?page=0",
         "/api/v1/tweets?limit=0",
         "/api/v1/tweets?limit=101",
         "/api/v1/tweets?random_seed=-1",

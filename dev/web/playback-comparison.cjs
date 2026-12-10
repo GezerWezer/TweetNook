@@ -17,12 +17,12 @@ const { pageHtml } = require('../../tests/js/page_scripts.cjs');
 const pageScripts = [...pageHtml(web).matchAll(/<script\b[^>]*\bsrc="\/static\/js\/([^"?]+)"/g)].map(match=>match[1]);
 const defaults = vm.runInNewContext(pageScripts.slice(0,pageScripts.indexOf('app.js')+1).map(name=>fs.readFileSync(path.join(web,'static/js',name),'utf8')).join('\n')+'\ntweetApp()', {window:{}});
 let scenario;
-const tweet = (id,media=[])=>({tweet_id:String(id), text: `Playback fixture ${id}`, created_at:'2026-09-05T00:00:00Z', author:{id:'42',username:'fixture',display_name:'Offline fixture'},collections:['like'],media,raw_json:{}});
+const tweet = (id,media=[])=>({tweet_id:String(id), text: `Playback fixture ${id}`, created_at:'2026-09-05T00:00:00Z', author:{id:'42',username:'fixture',display_name:'Offline fixture'},collections:[{name:'likes',added_at:'2026-09-05T00:00:00Z',synced_at:'2026-09-05T00:00:00Z',folder_id:null}],media,raw_json:{}});
 const media=(id)=>({type:'video',width:720,height:1280,duration_millis:10000,download:{local_path:`fixture/video${id}.mp4`}});
 function feed(){if(scenario.popin)return [...Array.from({length:30},(_,i)=>tweet(400+i)),tweet(500,[{...media(1),download:{...media(1).download,thumbnail_local_path:'fixture/image5.jpeg'}}]),...Array.from({length:10},(_,i)=>tweet(600+i))];let ids=scenario.reverse?[3,2,1]:[1,2,3];if(scenario.count===1)ids=[1];return [...ids.flatMap((id,i)=>[tweet(100+i, [media(id)]),tweet(200+i)]),...Array.from({length:9},(_,i)=>tweet(300+i))];}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost'),route=url.pathname;let data;
- if(route==='/api/v1/tweets')data={tweets:feed(),page:1,pages:1,total:feed().length};
+ if(route==='/api/v1/tweets')data={tweets:feed(),next_cursor:null,total:feed().length};
  else if(route==='/api/automated-tagging')data={installed:true,values:{...defaults.automatedTagging},accounting:{}};
  else if(route==='/api/setup')data={required:false,completed:true,web:{password_configured:true},auth:{values:{}},archive:{ready:true}};
  else if(route==='/api/config')data={values:{},explicit:{}};

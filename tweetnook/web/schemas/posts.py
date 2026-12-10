@@ -19,9 +19,11 @@ class Author(ApiModel):
 
 
 class Link(ApiModel):
-    url: str = Field(description="The t.co link as it appears in X's text.")
-    href: str = Field(description="Where it leads.")
-    label: str = Field(description="The shortened destination X shows in its place.")
+    url: str = Field(description="The t.co link as it appears in `text`.")
+    expanded_url: str = Field(description="Where it leads; the t.co link when X didn't say.")
+    display_url: str = Field(
+        description="The shortened destination X shows in its place; falls back to `expanded_url`."
+    )
 
 
 class InReplyTo(ApiModel):
@@ -98,25 +100,23 @@ class NoteLink(ApiModel):
 
 
 class Note(ApiModel):
-    """The Community Note X showed on the post."""
+    """The Community Note X showed on the post. `/notes` lists every recorded version."""
 
     text: str
     links: list[NoteLink]
     proposed: bool = Field(description="Shown to raters only, not yet to everyone.")
-    history: bool = Field(description="Earlier versions exist at `/notes`.")
 
 
 class Availability(ApiModel):
+    """Whether X still shows the post. `/history` lists the checks behind it."""
+
     state: Literal["available", "unavailable", "incomplete", "not_archived"]
-    placeholder: bool = Field(description="Nothing was captured to show in its place.")
-    enrichment_state: str | None = None
     reason: str | None = Field(
-        None, description="Why it is unavailable, such as `deleted_by_author`."
+        description="Why it is unavailable or incomplete: `protected_account`, "
+        "`suspended_account`, `account_missing`, `withheld`, `not_found`, "
+        "`deleted_by_author`, `archive_deleted`, `unavailable_unknown`, `not_archived` or "
+        "`details_not_archived`."
     )
-    message: str | None = None
-    confirmed: bool | None = Field(None, description="X confirmed the state.")
-    retryable: bool | None = None
-    checked_at: str | None = None
 
 
 class MediaTags(OpenModel):
@@ -124,14 +124,13 @@ class MediaTags(OpenModel):
     description: str | None = None
 
 
-class Collection(ApiModel):
-    """The membership a list chose for the post."""
+class Membership(ApiModel):
+    """A collection the post is saved in."""
 
-    type: Literal["like", "bookmark", "tweet"]
-    folder_id: str | None
-    sort_index: str | None
-    added_at: str | None
-    synced_at: str | None
+    name: Literal["likes", "bookmarks", "tweets"]
+    added_at: str | None = Field(description="When the archive first saw it there.")
+    synced_at: str | None = Field(description="When a sync last saw it there.")
+    folder_id: str | None = Field(description="The bookmark folder, when X said.")
 
 
 class Article(OpenModel):
@@ -151,66 +150,65 @@ class Article(OpenModel):
     media: list[Media] = Field(default_factory=list)
 
 
+class PostDisplay(ApiModel):
+    """Hints the web app's renderer reads. Outside the stability promise: these may change
+    in any release."""
+
+    text_preview: str | None = Field(
+        description="The collapsed text, when the post shows less than `text` until expanded."
+    )
+    reply_to: list[str] = Field(description="The handles a reply answers, in display order.")
+    long_text: bool
+    has_attachment: bool
+    expandable: bool | None = Field(description="X's own flag for a long post.")
+    text_missing: bool = Field(description="No text, media, link picture or Article was saved.")
+    placeholder: bool = Field(description="Nothing was captured to show in the post's place.")
+    note_history: bool = Field(
+        description="Its Community Note changed or was taken down; `/notes` has the versions."
+    )
+
+
 class Post(ApiModel):
     tweet_id: str
     author: Author
     created_at: str | None = Field(
         description="ISO 8601 UTC to the second; a date that can't be read is passed through."
     )
-    synced_at: str | None
+    synced_at: str | None = Field(description="When the copy shown was last captured.")
     text: str = Field(
         description="The display text: entities decoded, leading reply handles and the media, "
         "quote and card links X appends removed."
     )
-    text_preview: str | None = Field(
-        description="The collapsed text, when the post shows less than `text` until expanded."
-    )
-    expandable: bool | None = Field(description="X's own flag for a long post.")
-    long_text: bool
-    has_attachment: bool
-    text_missing: bool = Field(description="No text, media, link picture or Article was saved.")
     links: list[Link]
-    reply_to: list[str] = Field(description="The handles a reply answers, in display order.")
     in_reply_to: InReplyTo | None
     metrics: Metrics
     media: list[Media]
     card: PollCard | LinkCard | None = Field(discriminator="type")
     article: Article | None
     note: Note | None
-    note_history: bool
-    availability: Availability | None
-    media_tags: MediaTags | None = Field(description="The post's tags and description.")
     quoted_tweet: Post | None
     retweeted_tweet: Post | None = Field(description="For a repost, the post it reposts.")
-    type: Literal["post"] | None = None
-    collection: Collection | None = None
-    collections: list[str] | None = Field(
-        None, description="Every collection the post is saved in."
+    collections: list[Membership] | None = Field(
+        description="Every collection the post is saved in, oldest membership first; empty "
+        "for a post outside them. Null for a quoted or reposted post nested in another."
     )
-    hidden: bool | None = None
-    match_score: float | None = Field(None, description="Relevance, for a text search.")
-    local_quote_count: int | None = Field(
-        None, description="Saved posts quoting it (conversation main post)."
+    hidden: bool | None = Field(
+        description="Hidden from lists and searches. Null for a nested post."
     )
-    thread_depth: int | None = Field(None, description="Depth below the conversation's post.")
-    parent_tweet_id: str | None = None
-    op_replies: list[Post] | None = Field(
-        None,
-        description="A direct reply's own replies, depth-first, to the conversation's limit.",
-    )
+    media_tags: MediaTags | None = Field(description="The post's tags and description.")
+    availability: Availability | None
+    display: PostDisplay
 
 
 class TweetPage(ApiModel):
     tweets: list[Post]
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last."
+    )
     total: int | None = Field(
         description="Matching posts, or null when only `/count` can say (text searches) and "
         "on continuation pages."
     )
-    page: int
-    pages: int | None
-    has_more: bool
-    next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
-    truncated: bool
     highlight_terms: list[str] = Field(description="Words a client may highlight.")
 
 
@@ -218,14 +216,30 @@ class TweetCount(ApiModel):
     total: int
 
 
+class ThreadDescendant(ApiModel):
+    tweet: Post
+    depth: int = Field(description="2 for a reply to a direct reply, and so on.")
+    parent_tweet_id: str = Field(description="The post it replies to.")
+
+
+class ThreadReply(ApiModel):
+    """A direct reply to the conversation's post."""
+
+    tweet: Post
+    descendants: list[ThreadDescendant] = Field(
+        description="Its own replies, depth-first, to the conversation's limit."
+    )
+
+
 class Thread(ApiModel):
     main: Post
+    saved_quote_count: int = Field(description="Saved posts quoting it, as `/quotes` lists them.")
     parents: list[Post] = Field(description="Saved posts above it, oldest first.")
-    children: list[Post] = Field(description="Replies, each with its own replies.")
-    other_children: list[Post] = Field(
+    replies: list[ThreadReply] = Field(description="Branches with replies first, then by likes.")
+    other_replies: list[ThreadReply] = Field(
         description="Low-engagement replies that only mention other accounts."
     )
-    reply_tree_truncated: bool
+    reply_tree_truncated: bool = Field(description="Replies past the conversation's limit.")
 
 
 class QuotePage(ApiModel):
@@ -254,8 +268,20 @@ class HistoryStatus(ApiModel):
 
 class HistoryEvent(ApiModel):
     at: str | None
-    event: str
-    source: str
+    type: str = Field(
+        description="What happened: `saved`, `saved_related`, `available`, `missing`, "
+        "`restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, "
+        "`not_returned`, `note_added`, `note_changed` or `note_removed`. New types may appear."
+    )
+    event: str = Field(description="`type` in words, with its details. Display-only.")
+    via: str = Field(
+        description="Who recorded it: `archive` (saving), `check` (the availability check), "
+        "`fxtwitter` or `login` (a lookup with your X login)."
+    )
+    source: str = Field(description="`via` in words. Display-only.")
+    collection: str | None = Field(
+        description="For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
+    )
     status: str = Field(
         description="`available`, `unavailable`, `protected`, `note` or `info`; `detail` "
         "says why a post was unavailable."
@@ -276,7 +302,11 @@ class NoteVersion(ApiModel):
     last_seen_at: str | None
     removed_at: str | None
     current: bool
-    source: str
+    via: str = Field(
+        description="`check` when an availability check saw it, or `saved_post` when it came "
+        "with the saved post before any check."
+    )
+    source: str = Field(description="`via` in words. Display-only.")
 
 
 class NoteHistory(ApiModel):

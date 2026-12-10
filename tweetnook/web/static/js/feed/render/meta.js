@@ -18,7 +18,7 @@ const CLOCK_TIME = { hour: 'numeric', minute: '2-digit' };
 function tweetMetaMethods() {
     return {
         formatSyncDate(tweet) {
-            let synced = tweet.synced_at || (tweet.collection ? tweet.collection.synced_at : null);
+            const synced = tweet.synced_at;
             if (!synced) return 'Archived';
             let dS = new Date(synced);
             return `Synced ${formatDateParts(dS, SHORT_DAY)}`;
@@ -155,7 +155,7 @@ function tweetMetaMethods() {
 
             // Notes with recorded versions get a history button that opens the Community notes
             // dialog (see the capture listener in init).
-            const historyButton = note.history && !this.isDemo
+            const historyButton = tweet.display?.note_history && !this.isDemo
                 ? html`<button type="button" class="nook-icon-button is-xs is-action community-note-history" data-note-history="${tweet.tweet_id}" aria-label="Community note history" title="Community note history"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg></button>`
                 : '';
             return String(html`
@@ -181,9 +181,9 @@ function tweetMetaMethods() {
             
             const formatNum = this.formatActionCount.bind(this);
             
-            const collections = [...(tweet.collections || []), ...(tweet.collection?.type ? [tweet.collection.type] : [])];
-            const isLiked = collections.includes('like');
-            const isBookmarked = collections.includes('bookmark');
+            const collections = (tweet.collections || []).map(membership => membership.name);
+            const isLiked = collections.includes('likes');
+            const isBookmarked = collections.includes('bookmarks');
             
             const likeIcon = isLiked ? 
                 html`<span class="tweet-icon tweet-icon-liked" aria-hidden="true"></span>` : 

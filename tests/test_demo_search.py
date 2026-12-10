@@ -383,8 +383,7 @@ def test_demo_search_matches_sqlite(tmp_path):
             assert actual["status"] == 200, (params, actual)
             assert actual["body"]["tweets"] == [row["tweet_id"] for row in expected.rows], params
             assert actual["body"]["total"] == expected.total, params
-            assert actual["body"]["pages"] == expected.pages, params
-            assert actual["body"]["has_more"] == expected.has_more, params
+            assert (actual["body"]["next_cursor"] is not None) == expected.has_more, params
             assert actual["count"]["total"] == count_posts(
                 store, params["q"], collections=collections
             ), params

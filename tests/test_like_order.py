@@ -284,15 +284,17 @@ def test_api_search_paths_sort_likes_before_pagination(store, query, sort, expec
     for tweet_id in "ABC":
         membership(store, tweet_id, text="needle")
     capture(store, list("CBA"))
-    result = _list_tweets(store, collection="likes", q=query, sort=sort, page=2, limit=1)
+    params = {"collection": "likes", "q": query, "sort": sort, "limit": 1}
+    first = _list_tweets(store, **params)
+    second = _list_tweets(store, cursor=first["next_cursor"], **params)
     if query and any(term in query for term in ("needle", "missing")):
-        assert result["total"] is None
-        assert result["pages"] is None
+        assert first["total"] is None
     else:
-        assert result["total"] == 3
-        assert result["pages"] == 3
-    assert result["has_more"] is True
-    assert [row["tweet_id"] for row in result["tweets"]] == [expected[1]]
+        assert first["total"] == 3
+    # A continuation page leaves the count to the first.
+    assert second["total"] is None
+    assert second["next_cursor"]
+    assert [row["tweet_id"] for row in second["tweets"]] == [expected[1]]
     all_results = _list_tweets(store, collection="likes", q=query, sort=sort)
     assert [row["tweet_id"] for row in all_results["tweets"]] == expected
 
@@ -315,11 +317,11 @@ def test_filtered_sql_pagination_excludes_nonmatching_rows(store):
     row["author_username"] = "somebody_else"
     store.merge_rows([row])
     capture(store, list("ABCD"))
-    result = _list_tweets(
-        store, collection="likes", q="from:user1", sort="liked_latest", page=2, limit=1
-    )
-    assert result["total"] == 3
-    assert [row["tweet_id"] for row in result["tweets"]] == ["C"]
+    params = {"collection": "likes", "q": "from:user1", "sort": "liked_latest", "limit": 1}
+    first = _list_tweets(store, **params)
+    second = _list_tweets(store, cursor=first["next_cursor"], **params)
+    assert first["total"] == 3
+    assert [row["tweet_id"] for row in second["tweets"]] == ["C"]
 
 
 def test_like_pagination_uses_indexed_membership_probes(store):

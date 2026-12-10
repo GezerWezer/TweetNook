@@ -13,6 +13,20 @@ const FEED_CARD_MEDIA = /[" ]media-(?:single|photo)[" ]|<video[\s>]/;
 // templates draw the same shapes.
 const PLACEHOLDER_AVATAR = '<span class="post-placeholder-avatar" aria-hidden="true"></span>';
 const PLACEHOLDER_BYLINE = '<span class="post-placeholder-bars" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></span>';
+// The notice for each availability reason the server reports, worded as X words its own.
+const UNAVAILABLE_MESSAGES = {
+    protected_account: 'This tweet is from a protected account.',
+    suspended_account: 'This tweet is from a suspended account.',
+    account_missing: 'This tweet is from an account that no longer exists.',
+    deleted_by_author: 'This tweet was deleted by its author.',
+    archive_deleted: 'This tweet was deleted from Twitter/X.',
+    withheld: 'This tweet is unavailable in your location.',
+    not_found: 'This tweet could not be found.',
+    not_archived: 'This tweet was not captured in the local archive.',
+    details_not_archived: 'Tweet details have not been archived yet.',
+    text_not_archived: 'Tweet text was not captured in the local archive.',
+    unavailable_unknown: 'This tweet is unavailable.',
+};
 
 function feedCardMethods() {
     return {
@@ -132,8 +146,8 @@ function feedCardMethods() {
         // A red warning after the date: the tweet is archived but no longer on X.
         missingBadge(tweet) {
             const availability = tweet?.availability;
-            if (!availability || availability.state !== 'unavailable' || availability.placeholder) return '';
-            const label = `Missing from X. ${availability.message || 'This tweet is unavailable.'}`;
+            if (!availability || availability.state !== 'unavailable' || this.isPlaceholderTweet(tweet)) return '';
+            const label = `Missing from X. ${UNAVAILABLE_MESSAGES[availability.reason] || 'This tweet is unavailable.'}`;
             return String(html`${[
                 html`<button type="button" class="tweet-missing-badge" aria-label="${`${label} Show history`}"`,
                 html` title="${label}" data-action="history" data-history-id="${tweet.tweet_id}">`,
@@ -156,7 +170,7 @@ function feedCardMethods() {
         // The server lists who a reply answers: the handles X moved out of its text,
         // then the replied-to author.
         getReplyRecipients(tweet) {
-            return tweet?.reply_to || [];
+            return tweet?.display?.reply_to || [];
         },
 
         renderReplyRecipients(tweet, className = '') {
@@ -184,8 +198,8 @@ function feedCardMethods() {
             this.openUsernameProfileCard({ currentTarget: target }, target.dataset.username);
         },
 
-        nestedReplyIndent(tweet) {
-            const depth = Number(tweet?.thread_depth);
+        nestedReplyIndent(depth) {
+            depth = Number(depth);
             if (!Number.isFinite(depth)) return 0;
             return Math.min(Math.max(depth - 2, 0), 6) * 12;
         },
@@ -196,12 +210,12 @@ function feedCardMethods() {
         },
 
         isPlaceholderTweet(tweet) {
-            return Boolean(tweet?.availability?.placeholder);
+            return Boolean(tweet?.display?.placeholder);
         },
 
         // Nothing to show: no text, media, link picture or Article was captured.
         isTextPlaceholderTweet(tweet) {
-            return Boolean(tweet?.text_missing) && !this.isPlaceholderTweet(tweet);
+            return Boolean(tweet?.display?.text_missing) && !this.isPlaceholderTweet(tweet);
         },
 
         // X's notice box for a post it can't show: the message alone, in place of
@@ -209,29 +223,14 @@ function feedCardMethods() {
         renderPlaceholderBox(tweet, { quote = false } = {}) {
             const reasonKey = tweet?.availability?.reason
                 || (this.isPlaceholderTweet(tweet) ? 'unavailable_unknown' : 'details_not_archived');
-            const fallbackMessages = {
-                protected_account: 'This tweet is from a protected account.',
-                suspended_account: 'This tweet is from a suspended account.',
-                account_missing: 'This tweet is from an account that no longer exists.',
-                deleted_by_author: 'This tweet was deleted by its author.',
-                archive_deleted: 'This tweet was deleted from Twitter/X.',
-                withheld: 'This tweet is unavailable in your location.',
-                not_found: 'This tweet could not be found.',
-                not_archived: 'This tweet was not captured in the local archive.',
-                details_not_archived: 'Tweet details have not been archived yet.',
-                text_not_archived: 'Tweet text was not captured in the local archive.',
-                unavailable_unknown: 'This tweet is unavailable.',
-            };
-            const message = tweet?.availability?.message
-                || fallbackMessages[reasonKey]
-                || 'This tweet is unavailable.';
+            const message = UNAVAILABLE_MESSAGES[reasonKey] || 'This tweet is unavailable.';
             const tweetId = this.getTweetId(tweet) || '';
             const classes = quote ? 'post-placeholder post-placeholder-quote' : 'post-placeholder';
             return String(html`<div class="${classes}" role="status" data-post-placeholder="true" data-availability-reason="${reasonKey}" data-tweet-id="${tweetId}">${message}</div>`);
         },
 
-        renderContentPlaceholder(message, reason = 'details_not_archived') {
-            return this.renderPlaceholderBox({ availability: { placeholder: true, message, reason } });
+        renderContentPlaceholder(reason = 'details_not_archived') {
+            return this.renderPlaceholderBox({ availability: { reason } });
         },
 
         renderTweetPlaceholder(tweet) {
@@ -252,7 +251,6 @@ function feedCardMethods() {
             return {
                 ...rt,
                 synced_at: originalTweet.synced_at,
-                collection: originalTweet.collection,
                 collections: originalTweet.collections,
                 media_tags: rt.media_tags || originalTweet.media_tags,
             };

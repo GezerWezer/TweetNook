@@ -188,12 +188,12 @@ async function main() {
     assert.equal(neuroscienceThread.body.main.quoted_tweet.media[0].type, 'video');
     assert.ok(neuroscienceThread.body.main.quoted_tweet.media[0].thumbnail_url.endsWith('.webp'));
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2097653960811094318'));
-    assert.ok(!neuroscienceThread.body.children.some(reply => reply.tweet_id === '2097683428334252331'));
+    assert.ok(!neuroscienceThread.body.replies.some(reply => reply.tweet.tweet_id === '2097683428334252331'));
     assert.ok(!publicFixture.tweets.some(tweet => tweet.tweet_id === '2097670044427706495'));
     const flyBrain = await request(publicStore, 'https://example.test/api/v1/tweets/2097527368919470162/thread');
-    assert.ok(flyBrain.body.children.length > 0, 'embedded quoted posts have their own expanded replies');
+    assert.ok(flyBrain.body.replies.length > 0, 'embedded quoted posts have their own expanded replies');
     assert.equal(flyBrain.body.main.collections.length, 0);
-    assert.ok(flyBrain.body.children.every(reply => reply.in_reply_to?.tweet_id === '2097527368919470162'));
+    assert.ok(flyBrain.body.replies.every(reply => reply.tweet.in_reply_to?.tweet_id === '2097527368919470162'));
 
     const practicalShotThread = await request(publicStore, 'https://example.test/api/v1/tweets/2074192621291856126/thread');
     assert.equal(practicalShotThread.body.main.author.username, 'YourAvgBellman');
@@ -224,12 +224,12 @@ async function main() {
     assert.equal(electronics.body.main.article.content_state.blocks.length, 110);
     assert.equal(electronics.body.main.article.media.length, 20);
     assert.equal(electronics.body.main.media.length, 0);
-    assert.equal(electronics.body.children.length, 20);
+    assert.equal(electronics.body.replies.length, 20);
     assert.ok(publicFeed.body.tweets.some(tweet => tweet.tweet_id === '2012988611570933773'));
     const realThread = await request(publicStore, 'https://example.test/api/v1/tweets/1794948623257440377/thread');
     assert.equal(realThread.body.main.author.username, 'aleksliving');
     assert.equal(realThread.body.main.media.length, 3);
-    assert.equal(realThread.body.children.length, 23);
+    assert.equal(realThread.body.replies.length, 23);
     assert.equal(realThread.body.main.author.description, 'whimsy maxxing');
     const realProfile = await request(publicStore, 'https://example.test/api/v1/authors/profile?username=aleksliving');
     assert.equal(realProfile.body.snapshots[0].description, 'whimsy maxxing');
@@ -240,16 +240,16 @@ async function main() {
     assert.deepEqual(history.body.snapshots, historyAuthor.profile_snapshots);
     const guide = await request(publicStore, `https://example.test/api/v1/tweets/${ids.welcomeGuide}/thread`);
     assert.equal(guide.body.main.text, publicFixture.tweets[0].text);
-    assert.deepEqual(guide.body.children, []);
+    assert.deepEqual(guide.body.replies, []);
 
     const store = api.createStore(fixture);
 
     const allTweets = await request(
         store,
-        'https://example.test/api/v1/tweets?collection=all&sort=default&page=1&limit=100',
+        'https://example.test/api/v1/tweets?collection=all&sort=default&limit=100',
     );
     assert.equal(allTweets.body.total, 35);
-    assert.equal(allTweets.body.has_more, false);
+    assert.equal(allTweets.body.next_cursor, null);
     assert.ok(allTweets.body.tweets.every(tweet => tweet.collections.length > 0));
     const articleRows = await request(store, 'https://example.test/api/v1/tweets?collection=all&q=has:article&limit=100');
     assert.equal(articleRows.body.total, 3);
@@ -269,7 +269,6 @@ async function main() {
     const mixedCount = await request(store, 'https://example.test/api/v1/tweets/count?collection=all&q=gif%20is:reply');
     assert.deepEqual(mixedSearch.body.highlight_terms, ['gif']);
     assert.equal(mixedSearch.body.total, null);
-    assert.equal(mixedSearch.body.pages, null);
     assert.equal(mixedCount.body.total, mixedSearch.body.tweets.length);
     assert.equal(
         allTweets.body.tweets.some(tweet => tweet.tweet_id === '202602050028'),
@@ -367,7 +366,7 @@ async function main() {
         ],
     );
 
-    const likes = await request(store, 'https://example.test/api/v1/tweets?collection=likes&sort=liked_latest&page=1&limit=6');
+    const likes = await request(store, 'https://example.test/api/v1/tweets?collection=likes&sort=liked_latest&limit=6');
     assert.equal(likes.body.total, 18);
     assert.deepEqual(
         likes.body.tweets.map(tweet => tweet.tweet_id),
@@ -380,14 +379,14 @@ async function main() {
             ids.fourImageGallery,
         ],
     );
-    assert.equal(likes.body.pages, 3);
+    assert.ok(likes.body.next_cursor);
 
     const conversation = await request(store, `https://example.test/api/v1/tweets/${ids.ownerRoot}/thread`);
     assert.equal(conversation.body.main.tweet_id, ids.ownerRoot);
-    assert.deepEqual(conversation.body.children.map(tweet => tweet.tweet_id), [ids.likedTextReply]);
+    assert.deepEqual(conversation.body.replies.map(reply => reply.tweet.tweet_id), [ids.likedTextReply]);
     assert.deepEqual(
-        conversation.body.children[0].op_replies.map(tweet => tweet.tweet_id),
-        [ids.ownerImageReply],
+        conversation.body.replies[0].descendants.map(nested => [nested.tweet.tweet_id, nested.depth, nested.parent_tweet_id]),
+        [[ids.ownerImageReply, 2, ids.likedTextReply]],
     );
 
     const nestedReply = await request(store, `https://example.test/api/v1/tweets/${ids.ownerImageReply}/thread`);
@@ -401,7 +400,6 @@ async function main() {
         text: 'community notes work too!',
         links: [],
         proposed: false,
-        history: false,
     });
     // Copy raw data reads the payload the demo would have saved, note included.
     const notedRaw = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/raw`);
@@ -416,8 +414,8 @@ async function main() {
     assert.equal(rootTweets.length, 31);
     for (const [index, root] of rootTweets.entries()) {
         const detail = await request(store, `https://example.test/api/v1/tweets/${root.tweet_id}/thread`);
-        assert.ok(detail.body.children.length >= 1);
-        const opReplies = detail.body.children.flatMap(child => child.op_replies);
+        assert.ok(detail.body.replies.length >= 1);
+        const opReplies = detail.body.replies.flatMap(reply => reply.descendants.map(nested => nested.tweet));
         if (index < 8) {
             assert.equal(opReplies.length, 1);
             assert.equal(opReplies[0].author.id, root.author_id);
@@ -430,12 +428,12 @@ async function main() {
     assert.equal(likedTweets.length, 18);
     for (const likedTweet of likedTweets) {
         const detail = await request(store, `https://example.test/api/v1/tweets/${likedTweet.tweet_id}/thread`);
-        assert.ok(detail.body.children.some(child => (
+        assert.ok(detail.body.replies.some(({tweet: child}) => (
             child.text === 'This is a text-only reply that also quotes another tweet.'
             && child.quoted_tweet
             && child.media.length === 0
         )));
-        assert.ok(detail.body.children.some(child => (
+        assert.ok(detail.body.replies.some(({tweet: child}) => (
             child.text === 'This is a plain-text reply without media or a quote tweet.'
             && !child.quoted_tweet
             && child.media.length === 0

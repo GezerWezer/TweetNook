@@ -164,7 +164,7 @@ function tweetMenuMethods() {
 
         // Offered only when the note changed or was taken down; the server sets note_history.
         hasNoteHistory(tweet) {
-            return Boolean(tweet?.note_history);
+            return Boolean(tweet?.display?.note_history);
         },
 
         async openNoteHistory(tweetId) {

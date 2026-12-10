@@ -124,7 +124,7 @@ test('reply recipients render the model\'s handles safely and open profile cards
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const reply = (text, recipients, username = recipients[0]) => ({
-        tweet_id: 'reply', text, reply_to: recipients,
+        tweet_id: 'reply', text, display: { reply_to: recipients },
         in_reply_to: { tweet_id: 'parent', username },
     });
 
@@ -138,7 +138,7 @@ test('reply recipients render the model\'s handles safely and open profile cards
     assert.equal(app.getReplyTo(primary), 'SECOND', 'primary reply target');
     assert.deepEqual(Array.from(app.getReplyRecipients({ text: '@ordinary mention' })), []);
     assert.equal(app.getReplyTo({ text: 'no reply' }), null);
-    assert.equal(app.renderReplyRecipients({ text: 'no reply', reply_to: [] }), '');
+    assert.equal(app.renderReplyRecipients({ text: 'no reply', display: { reply_to: [] } }), '');
 
     const hostileName = '<img src=x onerror=alert(1)>';
     const hostileHtml = app.renderReplyRecipients(reply('body', [hostileName]));
@@ -219,19 +219,19 @@ test('result bolding preserves link destinations, attributes, entities and place
     const app = immediateComponent(tweetApp());
     app.searchHighlightTerms = ['gif', 'amp', 'class', 'script'];
     const html = app.formatText({text: 'gif & https://t.co/x', links: [{
-        url: 'https://t.co/x', href: 'https://example.com/gif?q=class&x=amp', label: 'example.com/gif<script>',
+        url: 'https://t.co/x', expanded_url: 'https://example.com/gif?q=class&x=amp', display_url: 'example.com/gif<script>',
     }]}, false, true);
     assert.match(html, /href="https:\/\/example.com\/gif\?q=class&amp;x=amp"/);
     assert.match(html, />example.com\/<strong>gif<\/strong>&lt;<strong>script<\/strong>&gt;<\/a>/);
     assert.doesNotMatch(html, /<script|&<strong>amp|class="<strong>|href="[^\"]*<strong>/);
-    assert.doesNotMatch(app.formatText({availability: {state: 'not_archived', message: 'gif not archived'}}, false, true), /<strong>/);
+    assert.doesNotMatch(app.formatText({display: {placeholder: true}, availability: {state: 'not_archived', reason: 'not_archived'}}, false, true), /<strong>/);
 });
 
 test('feed result bolding applies to quotes and Show more and keeps mention/hashtag clicks', () => {
     const { app, list } = feedListApp();
     app.searchHighlightTerms = ['long', 'alice', '#topic'];
     app.tweets = [{tweet_id: '1', text: ('long @alice #topic ' + 'long '.repeat(80)).trim(),
-        text_preview: ('long @alice #topic ' + 'long '.repeat(50)).trim(), long_text: true,
+        display: {text_preview: ('long @alice #topic ' + 'long '.repeat(50)).trim(), long_text: true},
         author: {id: '2', username: 'bob', display_name: 'Bob'},
         quoted_tweet: {tweet_id: '3', text: 'long quote', author: {username: 'q', display_name: 'Q'}},
     }];
@@ -256,7 +256,7 @@ test('feed result bolding applies to quotes and Show more and keeps mention/hash
 test('a quote shows its own quote nested inside it, as X does', () => {
     const { app, list } = feedListApp();
     const photo = { type: 'photo', download: { local_path: 'media/n.jpg' } };
-    const note = text => ({ text, links: [], proposed: false, history: false });
+    const note = text => ({ text, links: [], proposed: false });
     const deepest = {
         tweet_id: '9',
         text: `nested ${'word '.repeat(80)}`,
@@ -291,7 +291,7 @@ test('a quote shows its own quote nested inside it, as X does', () => {
     const textOnly = app.renderNestedQuote({ ...quote, quoted_tweet: { ...deepest, media: [] } });
     assert.match(textOnly, /^<div class="quote-nested" data-thread-id="9" data-action="quote">/);
     assert.doesNotMatch(textOnly, /quote-thumbnail/);
-    const missing = { tweet_id: '9', availability: { placeholder: true } };
+    const missing = { tweet_id: '9', display: { placeholder: true } };
     assert.equal(app.renderNestedQuote({ ...quote, quoted_tweet: missing }), '');
     assert.equal(app.renderNestedQuote(null), '');
 
@@ -359,7 +359,7 @@ test('text and card renderers escape HTML and reject active URL schemes', () => 
     const formatted = app.formatText({
         tweet_id: '1',
         text: '<img src=x onerror=alert(1)> @alice #topic https://t.co/x',
-        links: [{ url: 'https://t.co/x', href: 'javascript:alert(1)', label: '<svg onload=alert(1)>' }],
+        links: [{ url: 'https://t.co/x', expanded_url: 'javascript:alert(1)', display_url: '<svg onload=alert(1)>' }],
     });
     assert.match(formatted, /&lt;img/);
     assert.match(formatted, /class="mention/);
@@ -395,11 +395,8 @@ test('availability placeholders replace content and support normalized attachmen
         tweet_id: 'missing',
         text: 'stale private text',
         card: { type: 'summary', title: 'stale card' },
-        availability: {
-            placeholder: true,
-            reason: 'protected_account',
-            message: 'This tweet is from a protected account. <unsafe>',
-        },
+        availability: { state: 'unavailable', reason: 'protected_account' },
+        display: { placeholder: true },
     };
 
     const placeholder = app.formatText(unavailable);
@@ -407,9 +404,13 @@ test('availability placeholders replace content and support normalized attachmen
     assert.match(placeholder, /role="status"/);
     assert.match(placeholder, /data-post-placeholder="true"/);
     assert.match(placeholder, /data-availability-reason="protected_account"/);
-    assert.match(placeholder, /This tweet is from a protected account\. &lt;unsafe&gt;/);
-    assert.doesNotMatch(placeholder, /<unsafe>/);
+    assert.match(placeholder, />This tweet is from a protected account\.<\/div>$/);
     assert.doesNotMatch(placeholder, /stale private text/);
+    // A reason the client doesn't know shows the generic notice; its key is escaped.
+    const unknown = app.formatText({ display: { placeholder: true }, availability: { reason: '"><unsafe>' } });
+    assert.match(unknown, /data-availability-reason="&quot;&gt;&lt;unsafe&gt;"/);
+    assert.match(unknown, />This tweet is unavailable\.<\/div>$/);
+    assert.doesNotMatch(unknown, /<unsafe>/);
     assert.equal(app.renderCard(unavailable), '');
     assert.equal(app.renderActionBar(unavailable), '');
     assert.equal(app.getQuoteTweet(unavailable), null);
@@ -423,10 +424,10 @@ test('availability placeholders replace content and support normalized attachmen
     assert.match(quotePlaceholder, /class="post-placeholder post-placeholder-quote"/);
     assert.match(quotePlaceholder, /data-post-placeholder="true"/);
     assert.match(quotePlaceholder, /data-availability-reason="protected_account"/);
-    assert.match(quotePlaceholder, /This tweet is from a protected account\. &lt;unsafe&gt;/);
+    assert.match(quotePlaceholder, /This tweet is from a protected account\./);
     assert.doesNotMatch(quotePlaceholder, /stale private text/);
 
-    const textless = { tweet_id: 'textless', text: '', text_missing: true };
+    const textless = { tweet_id: 'textless', text: '', display: { text_missing: true } };
     const missingText = app.formatText(textless);
     assert.match(missingText, /data-availability-reason="text_not_archived"/);
     assert.match(missingText, /class="post-placeholder"/);
@@ -438,21 +439,23 @@ test('missing tweet placeholders cover terminal, relation, tombstone, and textle
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const reasons = [
-        'protected_account',
-        'suspended_account',
-        'account_missing',
-        'deleted_by_author',
-        'archive_deleted',
-        'withheld',
-        'not_found',
-        'unavailable_unknown',
-    ];
+    // The notices X shows, as tweetnook/core/unavailability.py words them.
+    const notices = {
+        protected_account: 'This tweet is from a protected account.',
+        suspended_account: 'This tweet is from a suspended account.',
+        account_missing: 'This tweet is from an account that no longer exists.',
+        deleted_by_author: 'This tweet was deleted by its author.',
+        archive_deleted: 'This tweet was deleted from Twitter/X.',
+        withheld: 'This tweet is unavailable in your location.',
+        not_found: 'This tweet could not be found.',
+        unavailable_unknown: 'This tweet is unavailable.',
+    };
 
-    for (const reason of reasons) {
+    for (const [reason, notice] of Object.entries(notices)) {
         const missing = {
             tweet_id: `missing-${reason}`,
-            availability: { placeholder: true, reason, message: `hidden ${reason}` },
+            availability: { state: 'unavailable', reason },
+            display: { placeholder: true },
         };
         const direct = app.renderTweetPlaceholder(missing);
         const quoted = app.renderQuotePlaceholder(missing);
@@ -460,20 +463,21 @@ test('missing tweet placeholders cover terminal, relation, tombstone, and textle
         assert.match(quoted, new RegExp(`data-availability-reason="${reason}"`));
         assert.match(direct, /class="post-placeholder"/);
         assert.match(quoted, /class="post-placeholder post-placeholder-quote"/);
-        assert.match(direct, new RegExp(`hidden ${reason}`));
-        assert.match(quoted, new RegExp(`hidden ${reason}`));
+        assert.ok(direct.endsWith(`>${notice}</div>`), reason);
+        assert.ok(quoted.endsWith(`>${notice}</div>`), reason);
     }
 
     const relationOnly = {
         tweet_id: 'missing-quoted',
-        availability: { placeholder: true, reason: 'not_archived', message: 'not captured' },
+        availability: { state: 'not_archived', reason: 'not_archived' },
+        display: { placeholder: true },
     };
     const wrapper = { quoted_tweet: relationOnly, retweeted_tweet: relationOnly };
     assert.equal(app.getQuoteTweet(wrapper), relationOnly);
     assert.equal(app.getRetweet(wrapper), relationOnly);
     assert.match(app.renderQuotePlaceholder(app.getQuoteTweet(wrapper)), /post-placeholder-quote/);
     assert.match(app.renderTweetPlaceholder(app.getRetweet(wrapper)), /class="post-placeholder"/);
-    assert.match(app.renderQuotePlaceholder(relationOnly), /not captured/);
+    assert.match(app.renderQuotePlaceholder(relationOnly), /This tweet was not captured in the local archive\./);
 
     const css = pageCss();
     // X's notice box, drawn in the theme's surface roles so every theme recolors it.
@@ -499,7 +503,6 @@ test('community notes escape text and external links', () => {
             text: 'Read <img onerror=x>',
             links: [{ start: 0, end: 4, url: '" onmouseover="x' }],
             proposed: false,
-            history: false,
         },
     });
     assert.match(note, /&lt;img onerror=x&gt;/);
@@ -532,7 +535,7 @@ test('proposed community notes are labelled as X labels them', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const raw = { tweet_id: '7', note: { text: 'Proposed body', links: [], proposed: true, history: true } };
+    const raw = { tweet_id: '7', note: { text: 'Proposed body', links: [], proposed: true }, display: { note_history: true } };
     for (const note of [app.renderCommunityNote(raw), app.renderCommunityNote(raw, false, true), app.renderCommunityNote(raw, true)]) {
         assert.match(note, /community-note-proposed/);
         assert.match(note, /<span>Proposed Community Note<\/span>/);
@@ -540,7 +543,7 @@ test('proposed community notes are labelled as X labels them', () => {
         assert.doesNotMatch(note, /Needs ratings|accent-color\)" class="w-\[18px\]/);
         assert.doesNotMatch(note, /Readers added context|community-note-history/);
     }
-    const published = app.renderCommunityNote({ tweet_id: '7', note: { text: 'x', links: [], proposed: false, history: false } });
+    const published = app.renderCommunityNote({ tweet_id: '7', note: { text: 'x', links: [], proposed: false } });
     assert.doesNotMatch(published, /community-note-proposed|community-note-status/);
 });
 
@@ -549,7 +552,7 @@ test('community notes use the short heading everywhere and omit footers', () => 
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     // The model carries only the note's text and links, never X's titles or footer.
-    const raw = { tweet_id: '1', note: { text: 'Note body\nsecond line', links: [], proposed: false, history: false } };
+    const raw = { tweet_id: '1', note: { text: 'Note body\nsecond line', links: [], proposed: false } };
     const feed = app.renderCommunityNote(raw);
     const quote = app.renderCommunityNote(raw, true);
     const detail = app.renderCommunityNote(raw, false, true);
@@ -697,11 +700,13 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
     const unavailable = {
         tweet_id: '900', text: 'stale', author: { id: '77', username: 'alice', display_name: 'Alice' },
         created_at: '2024-05-01T12:00:00Z', media: [],
-        availability: { placeholder: true, reason: 'deleted_by_author', message: 'Gone.' },
+        availability: { state: 'unavailable', reason: 'deleted_by_author' },
+        display: { placeholder: true },
     };
+    const gone = 'This tweet was deleted by its author.';
     const placeholder = render(unavailable);
     assert.equal(placeholder.dataset.threadId, '900');
-    assert.equal(placeholder.querySelector('[data-action="text"] .post-placeholder').textContent, 'Gone.');
+    assert.equal(placeholder.querySelector('[data-action="text"] .post-placeholder').textContent, gone);
     assert.equal(placeholder.querySelector('.avatar'), null);
     assert.ok(placeholder.querySelector('.post-placeholder-avatar'));
     assert.equal(placeholder.querySelectorAll('.post-placeholder-byline .post-placeholder-bar').length, 3);
@@ -716,7 +721,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
         media: [], retweeted_tweet: unavailable,
     });
     assert.match(repost.querySelector('.tweet-repost-context').textContent, /^Bob Reposted$/);
-    assert.equal(repost.querySelector('.post-placeholder').textContent, 'Gone.');
+    assert.equal(repost.querySelector('.post-placeholder').textContent, gone);
     assert.equal(repost.querySelector('.tweet-byline-name'), null);
     assert.ok(repost.querySelector('.post-placeholder-avatar'));
     assert.equal(placeholder.querySelector('a[title="Open on Twitter/X"]'), null);
@@ -731,13 +736,13 @@ test('feed cards escape hostile names, handles, reply targets, dates, sync label
         tweet_id: '1"><script>x</script>',
         text: 'Hello',
         author: { id: '"><img>', username: hostile, display_name: hostile },
-        collection: { synced_at: '2026-01-01T00:00:00Z' },
-        reply_to: [hostile],
+        synced_at: '2026-01-01T00:00:00Z',
+        display: { reply_to: [hostile] },
         in_reply_to: { tweet_id: null, username: hostile },
         quoted_tweet: {
             tweet_id: '2"><b>', text: 'Quoted',
             author: { id: '3', username: hostile, display_name: hostile },
-            reply_to: [hostile],
+            display: { reply_to: [hostile] },
         },
         retweeted_tweet: null,
     };
@@ -792,7 +797,7 @@ test('desktop list and post layouts follow X web: strips, page dashes, quotes, S
     assert.match(css, /^\.link-card-large:has\(\.link-card-image\) > \.link-card-text \{\s*display: none;/m);
 
     const long = app.formatText({
-        tweet_id: 'long-show-more', text: 'word '.repeat(80).trim(), text_preview: 'word '.repeat(56).trim(), long_text: true,
+        tweet_id: 'long-show-more', text: 'word '.repeat(80).trim(), display: { text_preview: 'word '.repeat(56).trim(), long_text: true },
     });
     assert.doesNotMatch(long, /\.\.\.|…/);
     assert.match(long, /word <button type="button" class="expand-tweet" data-id="long-show-more">Show more<\/button>$/);
@@ -807,11 +812,8 @@ test('collapsed web notes use the captured preview and leave links in the prose'
     const tweet = {
         tweet_id: '123',
         text: `${preview}\n\nThe saved continuation.`,
-        text_preview: preview,
-        expandable: true,
-        long_text: false,
-        has_attachment: true,
-        links: [{url, href: 'https://example.com/story', label: 'example.com/story'}],
+        links: [{url, expanded_url: 'https://example.com/story', display_url: 'example.com/story'}],
+        display: {text_preview: preview, expandable: true, long_text: false, has_attachment: true},
     };
     const collapsed = app.formatText(tweet);
     assert.match(collapsed, /<\/a> for the original\. <button/);
@@ -821,7 +823,7 @@ test('collapsed web notes use the captured preview and leave links in the prose'
     assert.equal((detail.match(/<a /g) || []).length, 1);
     assert.doesNotMatch(detail, /Show more/);
 
-    const sparse = app.formatText({tweet_id: '456', text: 'x'.repeat(279) + '🙂 and more', text_preview: 'x'.repeat(279), long_text: true});
+    const sparse = app.formatText({tweet_id: '456', text: 'x'.repeat(279) + '🙂 and more', display: {text_preview: 'x'.repeat(279), long_text: true}});
     assert.match(sparse, /^x{279} <button/);
 });
 
@@ -831,9 +833,9 @@ test('phone previews allow more lines for short posts without attachments', () =
     app.isPhoneLayout = () => true;
     const plain = {tweet_id: '123', text: 'Short post'};
     assert.match(app.formatText(plain, false, false, true), /data-lines="15"/);
-    assert.match(app.formatText({...plain, has_attachment: true}, false, false, true), /data-lines="9"/);
-    assert.match(app.formatText({...plain, expandable: true}, false, false, true), /data-lines="9"/);
-    assert.match(app.formatText({...plain, text: 'long '.repeat(80).trim(), long_text: true}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, display: {has_attachment: true}}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, display: {expandable: true}}, false, false, true), /data-lines="9"/);
+    assert.match(app.formatText({...plain, text: 'long '.repeat(80).trim(), display: {long_text: true}}, false, false, true), /data-lines="9"/);
 });
 
 run();

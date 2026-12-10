@@ -176,9 +176,9 @@
                                     <span class="tweet-detail-views"><span>·</span> <span class="tweet-detail-views-count" x-text="formatViewsCount(threadData.main.metrics.views)"></span> <span>Views</span></span>
                                 </template>
                             </div>
-                            <template x-if="threadData?.main?.local_quote_count > 0">
+                            <template x-if="threadData?.saved_quote_count > 0">
                                 <button @click="openQuotes(threadData.main.tweet_id)" class="tweet-detail-quotes text-[var(--accent-color)] hover:underline text-[15px] font-medium transition">
-                                    Browse <span x-text="threadData.main.local_quote_count"></span> Quote Tweets
+                                    Browse <span x-text="threadData.saved_quote_count"></span> Quote Tweets
                                 </button>
                             </template>
                         </div>

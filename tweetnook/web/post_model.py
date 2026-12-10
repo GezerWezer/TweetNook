@@ -1,10 +1,12 @@
 """The post model behind every Web post payload: feed cards, conversations and quotes.
 
 A model is built once from an annotated post (``annotate_web_tweets``) and holds what a
-reader sees, already derived: the display text and its collapsed preview, reply
-recipients, link destinations, counts, a parsed link card or poll and the Community
-Note, with quoted and reposted posts nested in the same shape. X's own tweet JSON stays
-behind ``/api/v1/tweets/{id}/raw``.
+reader sees, already derived: the display text, link destinations, counts, a parsed link
+card or poll and the Community Note, with quoted and reposted posts nested in the same
+shape, plus every collection the post is saved in. The renderer's own hints (the
+collapsed preview, the reply line, line-clamp inputs, placeholders) sit in ``display``,
+which the API leaves outside its stability promise. X's own tweet JSON stays behind
+``/api/v1/tweets/{id}/raw``.
 
 The browser renders these fields as they are (``static/js/feed/render/``). The rules
 below are the ones the browser used to apply to X's payload, kept exact so cards render
@@ -17,7 +19,7 @@ from __future__ import annotations
 
 import re
 from contextlib import suppress
-from datetime import UTC, date
+from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -83,32 +85,29 @@ _MEDIA_FIELDS = (
     "aspect_ratio",
     "alt_text",
 )
+# Numbers in the API, but text in the archive's media rows.
+_MEDIA_NUMBERS = ("width", "height", "duration_millis")
 _DOWNLOAD_FIELDS = ("local_path", "thumbnail_local_path")
 # A list card shows an article's title and an excerpt; the post view carries the full body.
 _ARTICLE_EXCERPT_CHARS = 600
-# Fields a post keeps as they are: list and thread context the annotation already set.
-_PASSTHROUGH = (
-    "type",
-    "collection",
-    "collections",
-    "hidden",
-    "thread_depth",
-    "parent_tweet_id",
-    "local_quote_count",
-    "match_score",
-)
+# Collection types as the API names them, in filters and payloads alike.
+_COLLECTION_NAMES = {"like": "likes", "bookmark": "bookmarks", "tweet": "tweets"}
 
 
 def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, Any]:
     """The model for one annotated post, with its quoted and reposted posts.
 
-    ``list_card`` trims an Article to the excerpt a list shows.
+    ``list_card`` trims an Article to the excerpt a list shows. The model never depends on
+    the list that shows the post: it carries every membership, so one stored card serves
+    every collection filter.
     """
     raw_json = tweet.get("raw_json")
     raw_json = raw_json if isinstance(raw_json, dict) else None
     raw = _unwrapped(raw_json)
     legacy = _legacy_view(raw)
-    placeholder = _truthy((tweet.get("availability") or {}).get("placeholder"))
+    availability = tweet.get("availability")
+    availability = availability if isinstance(availability, dict) else None
+    placeholder = _truthy((availability or {}).get("placeholder"))
     media = _slim_media(tweet.get("media"))
     article = tweet.get("article")
     if isinstance(article, dict) and list_card:
@@ -125,40 +124,61 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
     bounds = _valid_range(legacy)
     text = _text_fields(tweet, raw, legacy, urls, is_reply, bounds)
 
-    model: dict[str, Any] = {
+    nested = {
+        key: post_model(attached, list_card=list_card) if isinstance(attached, dict) else None
+        for key in ("quoted_tweet", "retweeted_tweet")
+        for attached in (tweet.get(key),)
+    }
+    memberships = tweet.get("memberships")
+    # The shown copy's capture time: its object's when shown from it, else its membership's.
+    synced_at = _first(tweet.get("synced_at"), (tweet.get("collection") or {}).get("synced_at"))
+    return {
         "tweet_id": tweet.get("tweet_id"),
         "author": _author(tweet.get("author"), raw_json),
         "created_at": _iso_created_at(tweet.get("created_at")),
-        "synced_at": tweet.get("synced_at"),
-        **text,
-        "text_missing": _text_missing(tweet, raw, placeholder, media, shown_article),
+        "synced_at": _iso_time(synced_at),
+        "text": text["text"],
         "links": _links(urls),
-        "reply_to": _reply_recipients(legacy, reply_name, is_reply, bounds),
         "in_reply_to": _in_reply_to(raw, reply_name),
         "metrics": _metrics(raw_json),
         "media": media,
         "card": _card(raw, urls, tweet) if raw is not None else None,
         "article": article,
         "note": _note(raw) if raw is not None else None,
-        "note_history": bool(tweet.get("note_history")),
-        "availability": tweet.get("availability"),
+        **nested,
+        # Nested posts are read without their memberships or hidden flag.
+        "collections": _memberships(memberships) if isinstance(memberships, list) else None,
+        "hidden": tweet.get("hidden"),
         "media_tags": tweet.get("media_tags"),
+        "availability": (
+            {"state": availability.get("state"), "reason": availability.get("reason")}
+            if availability is not None
+            else None
+        ),
+        "display": {
+            "text_preview": text["text_preview"],
+            "reply_to": _reply_recipients(legacy, reply_name, is_reply, bounds),
+            "long_text": text["long_text"],
+            "has_attachment": text["has_attachment"],
+            "expandable": text["expandable"],
+            "text_missing": _text_missing(tweet, raw, placeholder, media, shown_article),
+            "placeholder": placeholder,
+            "note_history": bool(tweet.get("note_history")),
+        },
     }
-    for key in _PASSTHROUGH:
-        if key in tweet:
-            model[key] = tweet[key]
-    for key in ("quoted_tweet", "retweeted_tweet"):
-        attached = tweet.get(key)
-        model[key] = (
-            post_model(attached, list_card=list_card) if isinstance(attached, dict) else None
-        )
-    if isinstance(tweet.get("op_replies"), list):
-        model["op_replies"] = [
-            post_model(reply, list_card=list_card)
-            for reply in tweet["op_replies"]
-            if isinstance(reply, dict)
-        ]
-    return model
+
+
+def _memberships(memberships: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "name": _COLLECTION_NAMES.get(item.get("type", ""), item.get("type")),
+            "added_at": _iso_time(item.get("added_at")),
+            "synced_at": _iso_time(item.get("synced_at")),
+            "folder_id": item.get("folder_id"),
+        }
+        for item in memberships
+        if isinstance(item, dict)
+    ]
 
 
 # --- JavaScript semantics ---------------------------------------------------------
@@ -531,7 +551,10 @@ def _reply_recipients(
 
 
 def _links(urls: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each t.co link in the text with its destination and label, in first-seen order."""
+    """Each t.co link in the text with its destination and shown form, in first-seen order.
+
+    A destination X left out falls back to the t.co link, so both are always strings.
+    """
     links: list[dict[str, Any]] = []
     positions: dict[str, int] = {}
     for entity in urls:
@@ -540,8 +563,8 @@ def _links(urls: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         link = {
             "url": url,
-            "href": _first(entity.get("expanded_url"), url),
-            "label": _first(entity.get("display_url"), entity.get("expanded_url"), url),
+            "expanded_url": _first(entity.get("expanded_url"), url),
+            "display_url": _first(entity.get("display_url"), entity.get("expanded_url"), url),
         }
         if url in positions:
             links[positions[url]] = link
@@ -616,6 +639,26 @@ def _iso_created_at(value: Any) -> Any:
     if (parsed := parse_created_at(value)) is not None:
         return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return value
+
+
+def _iso_time(value: Any) -> Any:
+    """A stored ISO timestamp (``utc_now()``'s ``...+00:00``) as UTC with Z, to the second.
+
+    Values without a zone, or that don't parse, are passed through.
+    """
+    if not isinstance(value, str):
+        return value
+    if value.endswith("+00:00") and value[10:11] == "T" and value[19:20] in {".", "+"}:
+        return value[:19] + "Z"
+    if len(value) == 20 and value.endswith("Z") and value[10:11] == "T":
+        return value
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if parsed.tzinfo is None:
+        return value
+    return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _binding_values(card: dict[str, Any], card_legacy: dict[str, Any]) -> dict[str, Any]:
@@ -752,17 +795,7 @@ def _note(raw: dict[str, Any]) -> dict[str, Any] | None:
             )
 
     links.sort(key=lambda link: _number(link["start"]))
-    legacy = raw.get("legacy")
-    note_tweet_id = str(
-        _first(raw.get("rest_id"), legacy.get("id_str") if isinstance(legacy, dict) else None, "")
-    )
-    return {
-        "text": text,
-        "links": links,
-        "proposed": pivot.get("visualStyle") == "Tentative",
-        "history": _truthy(pivot.get("note_history"))
-        and _DIGITS.fullmatch(note_tweet_id) is not None,
-    }
+    return {"text": text, "links": links, "proposed": pivot.get("visualStyle") == "Tentative"}
 
 
 def _slim_media(items: Any) -> list[Any]:
@@ -774,6 +807,9 @@ def _slim_media(items: Any) -> list[Any]:
             slim.append(item)
             continue
         picked = {key: item[key] for key in _MEDIA_FIELDS if key in item}
+        for key in _MEDIA_NUMBERS:
+            if isinstance(value := picked.get(key), str):
+                picked[key] = int(value) if value.isdecimal() else None
         if isinstance(item.get("download"), dict):
             picked["download"] = {
                 key: item["download"][key] for key in _DOWNLOAD_FIELDS if key in item["download"]

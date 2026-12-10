@@ -4,6 +4,17 @@
  * parents arrive above it, and loading quote lists for the page and the split panel.
  */
 
+// Every post in a conversation's reply tree: direct replies, other replies and their
+// descendants.
+function threadReplyPosts(data) {
+    const posts = [];
+    for (const reply of [...(data?.replies || []), ...(data?.other_replies || [])]) {
+        posts.push(reply.tweet);
+        for (const nested of reply.descendants || []) posts.push(nested.tweet);
+    }
+    return posts;
+}
+
 function threadMethods() {
     return {
         threadData: null,
@@ -35,16 +46,12 @@ function threadMethods() {
                 if (!data) continue;
                 add(data.main);
                 (data.parents || []).forEach(add);
-                for (const child of [...(data.children || []), ...(data.other_children || [])]) {
-                    add(child);
-                    (child.op_replies || []).forEach(add);
-                }
+                threadReplyPosts(data).forEach(add);
             }
             [...this.quotesList, ...this.panelQuotesList].forEach(add);
-            const match = known.find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
-            if (!match) return null;
-            const { op_replies, thread_depth, parent_tweet_id, ...main } = match;
-            return { main, parents: [], children: [], reply_tree_truncated: false, partial: true };
+            const main = known.find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
+            if (!main) return null;
+            return { main, saved_quote_count: 0, parents: [], replies: [], other_replies: [], reply_tree_truncated: false, partial: true };
         },
 
         prefetchThread(tweetId) {
@@ -143,7 +150,7 @@ function threadMethods() {
             const visible = [];
             let shown = 0;
             for (const child of children || []) {
-                const size = 1 + (child.op_replies?.length || 0);
+                const size = 1 + (child.descendants?.length || 0);
                 if (visible.length && shown + size > limit) break;
                 visible.push(child);
                 shown += size;
@@ -162,18 +169,18 @@ function threadMethods() {
 
         // Mention-only replies stay behind "Show other replies" until requested.
         threadReplies(data, showOther) {
-            const children = data?.children || [];
-            return showOther ? [...children, ...(data?.other_children || [])] : children;
+            const replies = data?.replies || [];
+            return showOther ? [...replies, ...(data?.other_replies || [])] : replies;
         },
 
         // Like X's "Show probable spam", the button waits until every regular reply is shown.
         hasOtherReplies(data, limit, shown) {
-            return !shown && Boolean(data?.other_children?.length) && !this.hasHiddenReplies(data.children, limit);
+            return !shown && Boolean(data?.other_replies?.length) && !this.hasHiddenReplies(data.replies, limit);
         },
 
         // The revealed section starts with an "Other replies" heading, like X's "Probable spam".
         firstOtherReplyId(data, shown) {
-            return shown ? data?.other_children?.[0]?.tweet_id ?? null : null;
+            return shown ? data?.other_replies?.[0]?.tweet?.tweet_id ?? null : null;
         },
 
         showOtherReplies(panel = false) {

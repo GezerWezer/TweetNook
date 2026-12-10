@@ -110,8 +110,9 @@ def test_a_write_retires_only_the_cards_of_the_posts_it_changes(store, client, b
     assert _page(client) == built
     assert builds == []
     liked = _page(client, "collection=likes&sort=newest")
-    assert builds == [["2", "1"]]  # Another filter has its own cards.
-    assert liked["tweets"][0]["collection"]["type"] == "like"
+    assert builds == []  # Every list serves the one card each post has.
+    assert liked["tweets"] == built["tweets"]
+    assert [entry["name"] for entry in liked["tweets"][0]["collections"]] == ["likes"]
 
     _member(store, "1", "first, edited", 1)
     builds.clear()
@@ -201,10 +202,10 @@ def test_resolving_a_note_link_retires_the_card_that_shows_it(store, client, bui
 def test_a_card_built_before_a_write_is_never_stored_or_served(store) -> None:
     for tweet_id in ("1", "2", "3"):
         _member(store, tweet_id, f"post {tweet_id}", int(tweet_id))
-    scope = card_cache.card_scope(None)
+    scope = card_cache.CARD_FORMAT
     generation, stored = store.web_cards(["1", "2", "3"], scope)
     assert stored == {}
-    cards, _ = card_cache.build_feed_cards(store, ["1", "2", "3"], None)
+    cards, _ = card_cache.build_feed_cards(store, ["1", "2", "3"])
 
     # Writes that land while the cards are built: one to a post, one to a post that
     # the second card shows.
@@ -271,10 +272,11 @@ def test_opening_an_archive_with_the_previous_card_triggers_replaces_them(tmp_pa
 def test_the_first_cards_a_process_stores_delete_other_formats(store, client, monkeypatch) -> None:
     monkeypatch.setattr(card_cache, "_formats_swept", False)
     _member(store, "1", "first", 1)
-    current = card_cache.card_scope(None)
+    current = card_cache.CARD_FORMAT
     generation, _ = store.web_cards([], current)
-    # An older format, and one whose name starts with the current one.
-    for scope in ("post-1:all", f"{card_cache.CARD_FORMAT}0:all"):
+    # Older formats, among them the per-list scopes cards were once stored under, and
+    # names that start with the current one.
+    for scope in ("post-1:all", "post-2:like", f"{current}:all", f"{current}0"):
         write_web_cards(store.db_path, scope, generation, {"1": b"{}"}, {"1": {"7"}})
 
     _page(client)
@@ -284,17 +286,18 @@ def test_the_first_cards_a_process_stores_delete_other_formats(store, client, mo
     assert sources == []
 
 
-def test_stored_cards_carry_each_search_hit_score(store, client) -> None:
+def test_search_and_browse_pages_serve_the_same_stored_cards(store, client, builds) -> None:
     _member(store, "1", "apple pie", 1)
     _member(store, "2", "apple apple tart", 2)
     built = _page(client, "collection=all&sort=relevance&q=apple")
+    builds.clear()
     reused = _page(client, "collection=all&sort=relevance&q=apple")
     browsed = _page(client)
     assert reused == built
-    assert {tweet["tweet_id"] for tweet in built["tweets"]} == {"1", "2"}
-    assert all(isinstance(tweet["match_score"], float) for tweet in built["tweets"])
-    # The same stored cards serve a browse page, which has no scores.
-    assert all("match_score" not in tweet for tweet in browsed["tweets"])
+    assert builds == []
+    by_id = {tweet["tweet_id"]: tweet for tweet in built["tweets"]}
+    assert by_id.keys() == {"1", "2"}
+    assert {tweet["tweet_id"]: tweet for tweet in browsed["tweets"]} == by_id
     assert built["highlight_terms"] == ["apple"]
 
 
@@ -306,8 +309,8 @@ def test_one_post_is_its_feed_card_and_reuses_the_stored_one(store, client, buil
 
     assert response.status_code == 200
     post = response.json()
-    assert (post["tweet_id"], post["text"], post["type"]) == ("1", "quoting", "post")
-    assert post["collection"]["type"] == "like"
+    assert (post["tweet_id"], post["text"]) == ("1", "quoting")
+    assert [entry["name"] for entry in post["collections"]] == ["likes"]
     assert post["quoted_tweet"]["text"] == "x"
     builds.clear()
     assert client.get("/api/v1/tweets/1").json() == post
@@ -322,6 +325,6 @@ def test_one_post_outside_every_collection_comes_from_its_object(store, client) 
 
     post = client.get("/api/v1/tweets/2").json()
 
-    assert (post["tweet_id"], post["text"], post["type"]) == ("2", "x", "post")
-    assert post["collection"] is None
+    assert (post["tweet_id"], post["text"]) == ("2", "x")
+    assert post["collections"] == []
     assert client.get("/api/v1/tweets/3").status_code == 404

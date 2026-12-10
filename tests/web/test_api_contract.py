@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from tests.conftest import make_tweet_result
 from tweetnook.config import AppConfig, ensure_paths, resolve_paths
@@ -193,7 +193,8 @@ def _undocumented(value: Any, where: str):
 
 
 def conforms(model: type[BaseModel], payload: Any) -> Any:
-    instance = model.model_validate(payload)
+    # Strict, so a value of another JSON type fails instead of being converted.
+    instance = model.model_validate_json(json.dumps(payload), strict=True)
     undocumented = list(_undocumented(instance, model.__name__))
     assert not undocumented, "Fields the models don't list:\n" + "\n".join(undocumented)
     return instance
@@ -204,6 +205,16 @@ def test_every_recorded_post_model_matches_the_documented_post() -> None:
     assert fixture["model"]
     for model in fixture["model"]:
         conforms(post_models.Post, model)
+
+
+def test_a_value_of_another_json_type_does_not_conform() -> None:
+    fixture = json.loads((ROOT / "tests" / "fixtures" / "web_raw_tweets.json").read_text())
+    post = next(model for model in fixture["model"] if model["metrics"]["likes"] is not None)
+    conforms(post_models.Post, post)
+    post["metrics"]["likes"] = str(post["metrics"]["likes"])
+
+    with pytest.raises(ValidationError, match=r"metrics\.likes"):
+        conforms(post_models.Post, post)
 
 
 def _save(store: ArchiveStore, collection: str, raw: dict[str, Any]) -> None:
@@ -338,17 +349,18 @@ def test_post_responses_match_their_models(api) -> None:
     assert quoting.quoted_tweet.tweet_id == "11"
     assert quoting.media[0].download is not None
     assert quoting.media_tags.tags == ["Photos", "Quotes"]
-    assert quoting.links[0].href == "https://example.org/a"
+    assert quoting.links[0].expanded_url == "https://example.org/a"
+    assert quoting.collections and quoting.quoted_tweet.collections is None
     search = conforms(post_models.TweetPage, _json(client, "GET", "/api/v1/tweets?q=quoting"))
-    assert search.total is None and search.tweets[0].match_score is not None
+    assert search.total is None and search.next_cursor is None
     assert conforms(post_models.TweetCount, _json(client, "GET", "/api/v1/tweets/count")).total == 4
 
     for tweet_id in ("10", "11"):
         assert conforms(post_models.Post, _json(client, "GET", f"/api/v1/tweets/{tweet_id}"))
     thread = conforms(post_models.Thread, _json(client, "GET", "/api/v1/tweets/10/thread"))
-    assert [child.tweet_id for child in thread.children] == ["12"]
-    assert [reply.tweet_id for reply in thread.children[0].op_replies] == ["14"]
-    assert thread.main.local_quote_count == 0
+    assert [reply.tweet.tweet_id for reply in thread.replies] == ["12"]
+    assert [nested.tweet.tweet_id for nested in thread.replies[0].descendants] == ["14"]
+    assert thread.saved_quote_count == 0
     quotes = conforms(post_models.QuotePage, _json(client, "GET", "/api/v1/tweets/11/quotes"))
     assert [post.tweet_id for post in quotes.tweets] == ["10"]
     conforms(post_models.RawTweet, _json(client, "GET", "/api/v1/tweets/10/raw"))

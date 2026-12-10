@@ -223,6 +223,60 @@ def test_fetch_tweets_preserves_requested_order_and_hydrates_tags(paths) -> None
     store.close()
 
 
+def test_fetch_tweets_lists_every_membership_whatever_the_filter(paths) -> None:
+    store = open_archive_store(paths, create=True)
+    assert store is not None
+
+    def saved(collection: str, folder_id: str | None, added_at: str) -> dict[str, object]:
+        row = _membership(
+            store,
+            "1",
+            collection=collection,
+            folder_id=folder_id,
+            text="alpha",
+            created_at=CREATED_2026,
+            created_at_ts=1,
+            sort_index="1",
+        )
+        return {**row, "added_at": added_at, "synced_at": "2026-02-01T00:00:00+00:00"}
+
+    store._merge_records(
+        [
+            saved("like", None, "2026-01-03T00:00:00+00:00"),
+            saved("bookmark", "f9", "2026-01-02T00:00:00+00:00"),
+            saved("bookmark", None, "2026-01-01T00:00:00+00:00"),
+        ]
+    )
+
+    (liked,) = store.fetch_tweets_by_ids(["1"], collections={"like"}, include_memberships=True)
+    (plain,) = store.fetch_tweets_by_ids(["1"])
+
+    # Row-key order: tweet:bookmark::1, tweet:bookmark:f9:1, tweet:like::1.
+    assert liked["memberships"] == [
+        {
+            "type": "bookmark",
+            "folder_id": None,
+            "added_at": "2026-01-01T00:00:00+00:00",
+            "synced_at": "2026-02-01T00:00:00+00:00",
+        },
+        {
+            "type": "bookmark",
+            "folder_id": "f9",
+            "added_at": "2026-01-02T00:00:00+00:00",
+            "synced_at": "2026-02-01T00:00:00+00:00",
+        },
+        {
+            "type": "like",
+            "folder_id": None,
+            "added_at": "2026-01-03T00:00:00+00:00",
+            "synced_at": "2026-02-01T00:00:00+00:00",
+        },
+    ]
+    assert liked["collection"]["type"] == "like"
+    assert "memberships" not in plain
+    store.close()
+
+
 def test_fetch_tweets_serializes_valid_playback_aspect_ratio(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
