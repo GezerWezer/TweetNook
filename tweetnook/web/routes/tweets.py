@@ -23,7 +23,7 @@ from tweetnook.storage.search_query import (
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_credentials
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
@@ -545,17 +545,15 @@ def api_tweet_raw(
     operation_id="getTweetHistory",
     summary="Get a post's availability history",
     tags=POSTS,
-    responses=errors(404, meanings={404: "The ID isn't a post ID."}),
+    responses=errors(404),
 )
 def api_tweet_history(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """When it was saved, checked, looked up, copied, and when its Community Note changed.
-    Any numeric ID answers; one the archive holds nothing about has no events."""
-    if not tweet_id.isdigit():
-        raise HTTPException(status_code=404, detail="Unknown tweet")
+    """When it was saved, checked, looked up, copied, and when its Community Note changed."""
+    require_known_tweet(store, tweet_id)
     return json_response(tweet_history(store, tweet_id))
 
 
@@ -565,17 +563,15 @@ def api_tweet_history(
     operation_id="getTweetNotes",
     summary="Get a post's Community Note versions",
     tags=POSTS,
-    responses=errors(404, meanings={404: "The ID isn't a post ID."}),
+    responses=errors(404),
 )
 def api_tweet_notes(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_credentials),
 ):
-    """Every recorded version of the post's Community Note, removed ones included. Any
-    numeric ID answers; one the archive holds nothing about has no versions."""
-    if not tweet_id.isdigit():
-        raise HTTPException(status_code=404, detail="Unknown tweet")
+    """Every recorded version of the post's Community Note, removed ones included."""
+    require_known_tweet(store, tweet_id)
     return json_response(tweet_note_history(store, tweet_id))
 
 
@@ -585,6 +581,7 @@ def api_tweet_notes(
     operation_id="hideTweet",
     summary="Hide a post",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_hide_tweet(
     tweet_id: PostId,
@@ -592,6 +589,7 @@ def api_hide_tweet(
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Hide a post from lists and searches; `is:hidden` still finds it."""
+    require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, True)
     return json_response({"hidden": True})
 
@@ -602,6 +600,7 @@ def api_hide_tweet(
     operation_id="unhideTweet",
     summary="Show a hidden post again",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_unhide_tweet(
     tweet_id: PostId,
@@ -609,6 +608,7 @@ def api_unhide_tweet(
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Show a hidden post in lists and searches again."""
+    require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, False)
     return json_response({"hidden": False})
 

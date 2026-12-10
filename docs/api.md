@@ -59,7 +59,7 @@ curl -b cookies.txt -O "http://localhost:8000/media/1234/photo.jpg"
 
 ## Changing things
 
-Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app.
+Some endpoints change your archive: hiding a post (`PUT /api/v1/tweets/{id}/hidden`), setting its tags (`PUT /api/v1/tweets/{id}/tags`), deleting or merging tags, and starting jobs (`POST /api/v1/jobs/{key}/run`). They do the same as the matching buttons in the web app. A post ID the archive holds nothing about (no saved copy, and no saved post quoting or replying to it) answers 404 here and from its `/history` and `/notes`.
 
 A change answers with what it changed: hiding returns `{"hidden": true}`, setting tags returns the post's saved `media_tags`, and merging returns the remaining tag with its new count. Deleting a post's tags or a tag, or removing a queued job, answers 204 with no body; un-hiding a post (`DELETE /api/v1/tweets/{id}/hidden`) returns `{"hidden": false}`.
 

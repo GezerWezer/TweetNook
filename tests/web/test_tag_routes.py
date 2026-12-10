@@ -7,7 +7,35 @@ from collections.abc import Callable
 import httpx
 import pytest
 
+from tests.conftest import make_tweet_result
+from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.web.routes import tags as tag_routes
+
+
+def _save_post(store, tweet_id: str) -> None:
+    store.persist_page(
+        operation="Bookmarks",
+        collection_type="bookmark",
+        cursor_in=None,
+        cursor_out=None,
+        http_status=200,
+        raw_json={},
+        tweets=[
+            TimelineTweet(
+                tweet_id=tweet_id,
+                text="saved",
+                author_id="100",
+                author_username="user100",
+                author_display_name="User 100",
+                created_at="Sat Mar 14 00:00:00 +0000 2026",
+                sort_index=tweet_id,
+                raw_json=make_tweet_result(tweet_id, "saved"),
+            )
+        ],
+        last_head_tweet_id=tweet_id,
+        backfill_cursor=None,
+        backfill_incomplete=False,
+    )
 
 
 class TagStore:
@@ -15,6 +43,9 @@ class TagStore:
         self.calls: list[tuple] = []
         self.counts = [{"tag": "bird", "count": 3}]
         self.failure: Exception | None = None
+
+    def knows_tweet(self, tweet_id):
+        return tweet_id == "t1"
 
     def _call(self, *args):
         if self.failure:
@@ -92,6 +123,20 @@ def test_tag_mutations_call_store_and_return_the_new_state(
         assert response.status_code == 200
         assert response.json() == expected
     assert store.calls == expected_calls
+
+
+@pytest.mark.parametrize("method", ["put", "delete"])
+def test_tag_writes_to_a_post_the_archive_lacks_are_404s(make_web_client, method) -> None:
+    store = TagStore()
+    client = make_web_client(tag_routes.router, store=store)
+
+    request: Callable = getattr(client, method)
+    response = request(
+        "/api/v1/tweets/t2/tags", **({"json": {"tags": []}} if method == "put" else {})
+    )
+
+    assert response.status_code == 404
+    assert store.calls == []
 
 
 def test_merge_rejects_a_blank_primary_tag(make_web_client) -> None:
@@ -337,6 +382,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
 
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
+        _save_post(store, "42")
         store.update_media_tags("42", ["Old"], description="Saved description")
         client = make_web_client(tag_routes.router, store=store)
         response = client.put(
@@ -368,6 +414,7 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
 
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
+        _save_post(store, "42")
         store.update_media_tags("42", ["Only"], description="valuable description")
         client = make_web_client(tag_routes.router, store=store)
         response = (

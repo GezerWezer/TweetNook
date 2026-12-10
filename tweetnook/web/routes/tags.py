@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.common import tag_key
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_store, verify_credentials
+from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_credentials
 from tweetnook.web.responses import json_response
 from tweetnook.web.schemas.archive import TagCount, TagList
 from tweetnook.web.schemas.common import PostId, errors
@@ -39,6 +39,7 @@ class TagMergeRequest(BaseModel):
     operation_id="deleteTweetTags",
     summary="Remove a post's tags",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_delete_tag(
     tweet_id: PostId,
@@ -46,6 +47,7 @@ def api_delete_tag(
     _auth: bool = Depends(verify_credentials),
 ) -> Response:
     """Remove the post's tags and description."""
+    require_known_tweet(store, tweet_id)
     store.delete_media_tag(tweet_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -56,6 +58,7 @@ def api_delete_tag(
     operation_id="setTweetTags",
     summary="Set a post's tags",
     tags=POSTS,
+    responses=errors(404),
 )
 def api_update_tag(
     req: TagUpdateRequest,
@@ -65,6 +68,7 @@ def api_update_tag(
 ) -> Response:
     """Replace the post's tags, and its description when one is given. The response is the
     post's `media_tags` as saved."""
+    require_known_tweet(store, tweet_id)
     saved = store.update_media_tags(tweet_id, req.tags, description=req.description)
     return json_response({"media_tags": saved})
 

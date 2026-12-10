@@ -452,6 +452,68 @@ def test_lists_send_models_and_raw_endpoint_returns_stored_documents(tmp_path) -
     assert missing.status_code == 404
 
 
+def test_post_endpoints_answer_404_for_ids_the_archive_holds_nothing_about(tmp_path) -> None:
+    from tweetnook.web.errors import install_error_handlers
+    from tweetnook.web.routes.tags import router as tags_router
+
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    relation = {"record_type": "tweet_relation", "relation_type": "quote_of"}
+    store._merge_records(
+        [
+            store._record(
+                row_key="tweet:like::1",
+                record_type="tweet",
+                tweet_id="1",
+                collection_type="like",
+                text="saved",
+                created_at_ts=1,
+                raw_json="{}",
+            ),
+            # 1 quotes 8, which was never captured; 5 quotes 1 and is known only by that.
+            store._record(
+                row_key="tweet_relation:1:quote_of:8", tweet_id="1", target_tweet_id="8", **relation
+            ),
+            store._record(
+                row_key="tweet_relation:5:quote_of:1", tweet_id="5", target_tweet_id="1", **relation
+            ),
+        ]
+    )
+    app = FastAPI()
+    app.include_router(tweets_router)
+    app.include_router(tags_router)
+    install_error_handlers(app)
+    app.dependency_overrides[get_store] = lambda: store
+    try:
+        with TestClient(app) as client:
+            # Saved, a quoted placeholder and a quoting placeholder are posts the app shows.
+            for tweet_id in ("1", "8", "5"):
+                for path in ("history", "notes"):
+                    assert client.get(f"/api/v1/tweets/{tweet_id}/{path}").status_code == 200
+                assert client.put(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
+                assert client.delete(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
+            assert client.put("/api/v1/tweets/8/tags", json={"tags": ["x"]}).status_code == 200
+            for tweet_id in ("7", "abc"):
+                answers = [
+                    client.get(f"/api/v1/tweets/{tweet_id}/history"),
+                    client.get(f"/api/v1/tweets/{tweet_id}/notes"),
+                    client.put(f"/api/v1/tweets/{tweet_id}/hidden"),
+                    client.delete(f"/api/v1/tweets/{tweet_id}/hidden"),
+                    client.put(f"/api/v1/tweets/{tweet_id}/tags", json={"tags": ["x"]}),
+                    client.delete(f"/api/v1/tweets/{tweet_id}/tags"),
+                ]
+                assert [answer.status_code for answer in answers] == [404] * 6
+                assert {answer.json()["detail"]["code"] for answer in answers} == {"not_found"}
+            # A mistyped ID saves nothing.
+            assert (
+                store.conn.execute(
+                    "SELECT COUNT(*) FROM archive WHERE tweet_id IN ('7', 'abc')"
+                ).fetchone()[0]
+                == 0
+            )
+    finally:
+        store.close()
+
+
 def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> None:
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     records = [

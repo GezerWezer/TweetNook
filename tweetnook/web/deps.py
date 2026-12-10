@@ -337,3 +337,10 @@ async def require_store(store: Annotated[Any, Depends(get_store)]):
             },
         )
     return store
+
+
+def require_known_tweet(store: Any, tweet_id: str) -> None:
+    """404 unless the archive holds the post or a relation naming it, so a mistyped ID
+    reads nothing and saves nothing."""
+    if not store.knows_tweet(tweet_id):
+        raise HTTPException(status_code=404, detail="Tweet not found")

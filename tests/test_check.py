@@ -920,7 +920,8 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
         ("Context", False),
     ]
     assert notes[1]["removed_at"] == "2026-01-02T00:00:00Z"
-    assert client.get("/api/v1/tweets/1/notes").json()["versions"] == []
+    # Nothing about post 1 was saved.
+    assert client.get("/api/v1/tweets/1/notes").status_code == 404
     store.close()
 
 

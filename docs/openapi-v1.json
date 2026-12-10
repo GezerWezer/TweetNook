@@ -632,7 +632,7 @@
           "Posts"
         ],
         "summary": "Get a post's availability history",
-        "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.\nAny numeric ID answers; one the archive holds nothing about has no events.",
+        "description": "When it was saved, checked, looked up, copied, and when its Community Note changed.",
         "operationId": "getTweetHistory",
         "security": [
           {
@@ -684,7 +684,7 @@
             }
           },
           "404": {
-            "description": "The ID isn't a post ID.",
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -712,7 +712,7 @@
           "Posts"
         ],
         "summary": "Get a post's Community Note versions",
-        "description": "Every recorded version of the post's Community Note, removed ones included. Any\nnumeric ID answers; one the archive holds nothing about has no versions.",
+        "description": "Every recorded version of the post's Community Note, removed ones included.",
         "operationId": "getTweetNotes",
         "security": [
           {
@@ -764,7 +764,7 @@
             }
           },
           "404": {
-            "description": "The ID isn't a post ID.",
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -843,6 +843,16 @@
               }
             }
           },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "A parameter or the request body is invalid.",
             "content": {
@@ -903,6 +913,16 @@
           },
           "503": {
             "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1163,6 +1183,16 @@
               }
             }
           },
+          "404": {
+            "description": "Nothing exists at this ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "A parameter or the request body is invalid.",
             "content": {
@@ -1233,6 +1263,16 @@
           },
           "503": {
             "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing exists at this ID.",
             "content": {
               "application/json": {
                 "schema": {
