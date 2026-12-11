@@ -297,11 +297,8 @@ app = FastAPI(
 install_error_handlers(app)
 
 
-def _setup_gate_response(path: str) -> JSONResponse | None:
-    coordinator = server_state.get("setup_coordinator")
-    if coordinator is None:
-        return None
-    safe = (
+def _open_before_setup(path: str) -> bool:
+    return (
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/"))
@@ -313,12 +310,56 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
         or path in {"/api/v1/status", "/api/v1/events"}
         or _RUN_STOP_PATH.fullmatch(path) is not None
     )
-    if not coordinator.state.completed and not safe:
+
+
+def _setup_gate_response(path: str) -> JSONResponse | None:
+    coordinator = server_state.get("setup_coordinator")
+    if coordinator is None:
+        return None
+    if not coordinator.state.completed and not _open_before_setup(path):
         return JSONResponse(
             status_code=409,
             content=error_body("setup_required", "Complete Setup first."),
         )
     return None
+
+
+_SETUP_REQUIRED = "Before Setup is complete, code `setup_required`."
+
+
+def _document_setup_gate(app: FastAPI) -> None:
+    """List the gate's 409 on each operation it refuses, which no route declares itself.
+
+    A templated path such as ``/api/v1/runs/{run_id}/stop`` matches the gate's patterns as
+    a real one would, since a placeholder holds no slash.
+    """
+    build = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            document = build()
+            for path, item in document.get("paths", {}).items():
+                if _open_before_setup(path):
+                    continue
+                for operation in item.values():
+                    responses = operation.setdefault("responses", {})
+                    if "409" in responses:
+                        responses["409"]["description"] += " " + _SETUP_REQUIRED
+                    else:
+                        responses["409"] = {
+                            "description": "Setup isn't complete (code `setup_required`).",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/ErrorResponse"}
+                                }
+                            },
+                        }
+        return app.openapi_schema
+
+    app.openapi = openapi
+
+
+_document_setup_gate(app)
 
 
 class SetupGateMiddleware:

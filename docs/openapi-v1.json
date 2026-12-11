@@ -171,7 +171,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -294,6 +294,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -374,6 +384,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -447,6 +467,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -564,6 +594,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -637,6 +677,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -724,6 +774,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -797,6 +857,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -884,6 +954,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -955,6 +1035,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1057,6 +1147,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1151,6 +1251,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1217,6 +1327,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1305,6 +1425,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1425,6 +1555,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1488,6 +1628,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1543,6 +1693,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1637,6 +1797,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1835,6 +2005,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -1896,6 +2076,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2084,6 +2274,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2119,6 +2319,16 @@
           },
           "503": {
             "description": "The archive or job service is still starting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2211,7 +2421,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2292,7 +2502,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2411,6 +2621,16 @@
           },
           "422": {
             "description": "A parameter or the request body is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
