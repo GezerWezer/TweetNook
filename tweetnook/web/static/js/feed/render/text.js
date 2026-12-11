@@ -3,9 +3,14 @@
  * previews, and the escaping helpers every renderer uses.
  */
 
+// X links a handle or hashtag only where it starts a word, so the domain of an email
+// address (name@example.com) or a URL fragment (page#part) stays text. The characters
+// a handle can't follow are X's own (twitter-text).
+const MENTION = '(?<![\\w!#$%&*@＠])@\\w+';
+const HASHTAG = '(?<![\\w&])#\\w+';
 // The token pattern for a post without links. matchAll clones the pattern, so sharing
 // one never carries lastIndex between posts.
-const MENTION_OR_HASHTAG = /@\w+|#\w+/g;
+const MENTION_OR_HASHTAG = new RegExp(`${MENTION}|${HASHTAG}`, 'g');
 
 function tweetTextMethods() {
     return {
@@ -102,7 +107,7 @@ function tweetTextMethods() {
             // link destinations, data attributes, or escaped entity spellings.
             const urlTokens = Object.keys(urlMap).map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
             const pattern = urlTokens.length
-                ? new RegExp([...urlTokens, '@\\w+', '#\\w+'].join('|'), 'g')
+                ? new RegExp([...urlTokens, MENTION, HASHTAG].join('|'), 'g')
                 : MENTION_OR_HASHTAG;
             const ranges = highlightSearch ? this.searchMatchRanges(text) : [];
             // highlightSearchText escapes the text it returns.
