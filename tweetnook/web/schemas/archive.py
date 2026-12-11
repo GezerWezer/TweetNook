@@ -184,6 +184,48 @@ class RunAccepted(ApiModel):
     run: RunSummary
 
 
+class JobChoice(ApiModel):
+    value: str = Field(description="What to send as the option's value.")
+    label: str = Field(description="Display-only.")
+    help: str = Field(description="Display-only.")
+    flag: str | None = Field(description="The CLI flag picking it adds, if any.")
+    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+
+
+class JobOption(ApiModel):
+    """One option a run accepts, sent in `RunRequest.options` under its `key`."""
+
+    key: str
+    kind: str = Field(
+        description="What the option's value is: `flag`, `negflag` and `level` take true or "
+        "false; `int` a whole number within `minimum` and `maximum`, or null; `text` a "
+        "string, or null; `choice` one of `choices`' values; `archive` takes no value and "
+        "imports the archive uploaded in Setup. New kinds may appear: leave an option of a "
+        "kind you don't know at its default."
+    )
+    flag: str | None = Field(
+        description="The CLI flag it sets: added when on for `flag`, when off for "
+        "`negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a "
+        "positional value or a `choice`, whose choices carry their own."
+    )
+    label: str = Field(description="Display-only.")
+    help: str = Field(description="Display-only.")
+    unit: str = Field(description="What an `int` counts, such as `pages`. Display-only.")
+    minimum: int | None
+    maximum: int | None
+    placeholder: str = Field(description="Hint text for an empty field. Display-only.")
+    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+    disabled_when: list[tuple[str, Any]] = Field(
+        description="`[key, value]` pairs: while another option has that value, this one "
+        "doesn't apply and is ignored."
+    )
+    choices: list[JobChoice] = Field(description="For `choice`; the first is the default.")
+    unavailable: str | None = Field(
+        description="Why the server's configuration leaves it nothing to change, in words; "
+        "it is then ignored. Null when it applies."
+    )
+
+
 class Job(ApiModel):
     key: str = Field(description="Used in `/jobs/{key}/run`.")
     name: str
@@ -201,8 +243,10 @@ class Job(ApiModel):
     next_run_at: str | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuedJob | None
-    options: list[dict[str, Any]] = Field(description="The options `run` accepts.")
-    defaults: dict[str, Any]
+    options: list[JobOption] = Field(description="The options `run` accepts.")
+    defaults: dict[str, Any] = Field(
+        description="Each option's value when a run leaves it out, by `key`."
+    )
 
 
 class JobList(ApiModel):

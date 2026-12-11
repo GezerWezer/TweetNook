@@ -3718,8 +3718,7 @@
           },
           "options": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/JobOption"
             },
             "type": "array",
             "title": "Options",
@@ -3728,7 +3727,8 @@
           "defaults": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Defaults"
+            "title": "Defaults",
+            "description": "Each option's value when a run leaves it out, by `key`."
           }
         },
         "additionalProperties": true,
@@ -3750,6 +3750,52 @@
           "defaults"
         ],
         "title": "Job"
+      },
+      "JobChoice": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "What to send as the option's value."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Display-only."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "Display-only."
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag",
+            "description": "The CLI flag picking it adds, if any."
+          },
+          "danger": {
+            "type": "boolean",
+            "title": "Danger",
+            "description": "It deletes or overwrites data; ask before running."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "help",
+          "flag",
+          "danger"
+        ],
+        "title": "JobChoice"
       },
       "JobList": {
         "properties": {
@@ -3773,6 +3819,133 @@
           "runs_this_week"
         ],
         "title": "JobList"
+      },
+      "JobOption": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "What the option's value is: `flag`, `negflag` and `level` take true or false; `int` a whole number within `minimum` and `maximum`, or null; `text` a string, or null; `choice` one of `choices`' values; `archive` takes no value and imports the archive uploaded in Setup. New kinds may appear: leave an option of a kind you don't know at its default."
+          },
+          "flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag",
+            "description": "The CLI flag it sets: added when on for `flag`, when off for `negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a positional value or a `choice`, whose choices carry their own."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Display-only."
+          },
+          "help": {
+            "type": "string",
+            "title": "Help",
+            "description": "Display-only."
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "description": "What an `int` counts, such as `pages`. Display-only."
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "placeholder": {
+            "type": "string",
+            "title": "Placeholder",
+            "description": "Hint text for an empty field. Display-only."
+          },
+          "danger": {
+            "type": "boolean",
+            "title": "Danger",
+            "description": "It deletes or overwrites data; ask before running."
+          },
+          "disabled_when": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {}
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Disabled When",
+            "description": "`[key, value]` pairs: while another option has that value, this one doesn't apply and is ignored."
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/JobChoice"
+            },
+            "type": "array",
+            "title": "Choices",
+            "description": "For `choice`; the first is the default."
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable",
+            "description": "Why the server's configuration leaves it nothing to change, in words; it is then ignored. Null when it applies."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "flag",
+          "label",
+          "help",
+          "unit",
+          "minimum",
+          "maximum",
+          "placeholder",
+          "danger",
+          "disabled_when",
+          "choices",
+          "unavailable"
+        ],
+        "title": "JobOption",
+        "description": "One option a run accepts, sent in `RunRequest.options` under its `key`."
       },
       "JobRun": {
         "properties": {
