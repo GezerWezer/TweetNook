@@ -438,13 +438,13 @@ def test_a_value_outside_a_parameters_list_is_an_invalid_request(api, path, para
     assert [item.loc for item in error.detail.errors] == [["query", field]]
 
 
-def test_like_order_outside_likes_is_a_bad_request(api) -> None:
+def test_like_order_outside_likes_is_an_invalid_sort(api) -> None:
     client, _run_id = api
     params = {"collection": "bookmarks", "sort": "liked_latest"}
     error = conforms(
         ErrorResponse, _json(client, "GET", "/api/v1/tweets", status=400, params=params)
     )
-    assert error.detail.code == "bad_request"
+    assert error.detail.code == "invalid_sort"
 
 
 def test_the_reference_page_and_document_need_the_password(api) -> None:

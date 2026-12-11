@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -10,6 +10,7 @@ from tweetnook.storage import ArchiveStore
 from tweetnook.storage.common import tag_key
 from tweetnook.web.cursors import decode_cursor, encode_cursor
 from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
+from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.schemas.archive import TagCount, TagList
 from tweetnook.web.schemas.common import PostId, errors
@@ -79,7 +80,7 @@ def api_update_tag(
     operation_id="listTags",
     summary="List tags",
     tags=TAGS,
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_cursor`"}),
 )
 def api_tags(
     q: Annotated[str, Query(description="Words every listed tag contains, in any case.")] = "",
@@ -99,7 +100,7 @@ def api_tags(
             if not isinstance(count, int) or not isinstance(key, str):
                 raise ValueError("Invalid cursor.")
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise invalid_cursor(exc) from exc
         after = (count, key)
     rows = store.get_tag_counts(query=q, limit=limit + 1, after=after)
     page = rows[:limit]

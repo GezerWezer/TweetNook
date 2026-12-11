@@ -245,7 +245,7 @@ test('expired like cursor reloads the list once with a fresh cursor', async () =
         calls.push(url);
         const expired = calls.length === 2;
         return {ok: !expired, status: expired ? 409 : 200, json: async () => expired
-            ? {detail: {code: 'conflict', message: 'Like order changed.'}}
+            ? {detail: {code: 'cursor_expired', message: 'Like order changed.'}}
             : {tweets: [{tweet_id: String(calls.length)}], next_cursor: 'next', total: 30}};
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');

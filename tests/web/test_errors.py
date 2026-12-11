@@ -8,8 +8,15 @@ import pytest
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.testclient import TestClient
 
+from tweetnook.storage.search_query import (
+    SearchCursorError,
+    SearchCursorExpiredError,
+    SearchQueryError,
+    SearchSortError,
+)
 from tweetnook.web import server
 from tweetnook.web.deps import require_store, server_state
+from tweetnook.web.errors import search_error
 
 router = APIRouter()
 
@@ -107,3 +114,17 @@ def test_the_real_app_answers_unknown_paths_and_wrong_passwords_in_the_same_shap
     assert page.status_code == 401
     assert page.headers["www-authenticate"] == "Basic"
     assert page.json() == {"detail": {"code": "unauthorized", "message": "Incorrect password"}}
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "code"),
+    [
+        (SearchCursorExpiredError("Like order changed."), 409, "cursor_expired"),
+        (SearchCursorError("Invalid pagination cursor."), 400, "invalid_cursor"),
+        (SearchSortError("Like order is for Likes."), 400, "invalid_sort"),
+        (SearchQueryError("OR must appear between two clauses."), 400, "invalid_query"),
+    ],
+)
+def test_search_failures_have_their_own_codes(error, status, code) -> None:
+    raised = search_error(error)
+    assert (raised.status_code, raised.detail["code"]) == (status, code)

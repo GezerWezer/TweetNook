@@ -191,7 +191,7 @@ def test_tag_list_rejects_cursors_it_did_not_issue(make_web_client, cursor) -> N
     response = client.get("/api/v1/tags", params={"cursor": cursor})
 
     assert response.status_code == 400
-    assert response.json()["detail"]["code"] == "bad_request"
+    assert response.json()["detail"]["code"] == "invalid_cursor"
     assert store.calls == []
 
 

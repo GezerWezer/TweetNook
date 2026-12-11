@@ -78,7 +78,16 @@ Every error the API reports has the same shape:
 {"detail": {"code": "not_found", "message": "Tweet not found"}}
 ```
 
-`code` is stable, and `message` is for people. A few codes name a state: before Setup is complete, archive endpoints answer 409 with `setup_required`; while the server is still opening the archive, they answer 503 with `archive_not_ready`, so try again shortly. Asking a run that has already finished to stop answers 409 with `not_running`. Other errors use the status's code: `bad_request` (400, such as a search with a mistake in it), `unauthorized` (401), `not_found` (404), `conflict` (409) and `unavailable` (503). A parameter or body that doesn't match the reference answers 422 with `invalid_request`, and `detail.errors` lists each problem; options a job rejects when it checks them answer 422 with only a message. An unexpected failure on the server answers 500 with `internal_error`.
+`code` is stable, and `message` is for people: branch on the code, never the message. The reference lists the codes each response can carry. The ones a client most often needs:
+
+- `setup_required` (409): Setup isn't complete. `archive_not_ready` (503): the server is still opening the archive, so try again shortly.
+- `invalid_query`, `invalid_cursor` and `invalid_sort` (400): a search with a mistake in it, a cursor this list didn't issue, or like order outside Likes.
+- `cursor_expired` (409): like order changed while you paged, so start the list again.
+- `already_running`, `already_queued` and `server_stopping` (409) when starting a job; `not_queued` when removing one from the queue; `not_running`, `not_stoppable` and `stop_failed` when stopping a run.
+- `invalid_request` (422): a parameter or body doesn't match the reference, and `detail.errors` lists each problem. `invalid_options` (422): a job refused its options, and `detail.errors` names each one at `body.options.<name>`.
+- `unauthorized` (401), `not_found` (404), `unavailable` and `start_failed` (503), and `internal_error` (500) for an unexpected failure.
+
+New codes may appear in later releases; treat one you don't know by its HTTP status.
 
 ## What stays the same
 

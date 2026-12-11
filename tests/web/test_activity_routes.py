@@ -213,7 +213,7 @@ def test_runs_page_by_cursor_and_filter_by_job(paths, make_web_client) -> None:
     assert client.get("/api/v1/runs", params={"limit": 201}).status_code == 422
     bad = client.get("/api/v1/runs", params={"cursor": "not a cursor"})
     assert bad.status_code == 400
-    assert bad.json()["detail"] == {"code": "bad_request", "message": "Invalid cursor."}
+    assert bad.json()["detail"] == {"code": "invalid_cursor", "message": "Invalid cursor."}
 
 
 def test_activity_run_log_offset_returns_only_new_complete_lines(tmp_path, make_web_client) -> None:

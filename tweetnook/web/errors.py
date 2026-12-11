@@ -11,12 +11,17 @@ import copy
 from http import HTTPStatus
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from tweetnook.storage.search_query import (
+    SearchCursorError,
+    SearchCursorExpiredError,
+    SearchSortError,
+)
 from tweetnook.web.responses import json_response
 from tweetnook.web.schemas.common import ERROR_MEANINGS
 
@@ -43,6 +48,21 @@ def error_detail(status_code: int, detail: Any) -> dict[str, Any]:
         return {**detail, "code": detail.get("code") or _code(status_code), "message": message}
     message = detail if isinstance(detail, str) and detail else HTTPStatus(status_code).phrase
     return {"code": _code(status_code), "message": message}
+
+
+def search_error(exc: Exception) -> HTTPException:
+    """A search failure in the API's codes: the cursor, the sort, or the query itself."""
+    if isinstance(exc, SearchCursorExpiredError):
+        return HTTPException(409, {"code": "cursor_expired", "message": str(exc)})
+    if isinstance(exc, SearchCursorError):
+        return invalid_cursor(exc)
+    if isinstance(exc, SearchSortError):
+        return HTTPException(400, {"code": "invalid_sort", "message": str(exc)})
+    return HTTPException(400, {"code": "invalid_query", "message": str(exc)})
+
+
+def invalid_cursor(exc: Exception) -> HTTPException:
+    return HTTPException(400, {"code": "invalid_cursor", "message": str(exc) or "Invalid cursor."})
 
 
 def error_body(code: str, message: str) -> dict[str, Any]:

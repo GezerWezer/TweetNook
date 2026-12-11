@@ -30,8 +30,8 @@
 
     // The server's error shape (tweetnook/web/errors.py), with the code it gives each status.
     const ERROR_CODES = {400: 'bad_request', 404: 'not_found', 409: 'conflict', 422: 'invalid_request', 503: 'unavailable'};
-    function errorResponse(message, status = 400) {
-        return jsonResponse({detail: {code: ERROR_CODES[status] || 'error', message}}, status);
+    function errorResponse(message, status = 400, code = null) {
+        return jsonResponse({detail: {code: code || ERROR_CODES[status] || 'error', message}}, status);
     }
 
     function fixtureDate(value) {
@@ -382,7 +382,7 @@
             seedLastActivity: options.seedLastActivity,
         });
         const replayResponse = (result, successStatus = 200) => result.error
-            ? errorResponse(result.error, result.status)
+            ? errorResponse(result.error, result.status, result.code)
             : jsonResponse(result, successStatus);
 
         const WEEKDAY_PLURALS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];

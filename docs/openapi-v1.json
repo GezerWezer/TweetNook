@@ -141,7 +141,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -151,7 +151,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -161,7 +161,7 @@
             }
           },
           "400": {
-            "description": "The search query or cursor is invalid, or the parameters don't go together.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_query`, `invalid_cursor` or `invalid_sort`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -171,7 +171,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
+            "description": "The request conflicts with the current state. Code `cursor_expired`: like order changed, so start again. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -181,7 +181,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -266,7 +266,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -276,7 +276,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -286,7 +286,7 @@
             }
           },
           "400": {
-            "description": "The search query or cursor is invalid, or the parameters don't go together.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_query`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -296,7 +296,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -366,7 +366,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -376,7 +376,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -386,7 +386,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -396,7 +396,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -466,7 +466,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -476,7 +476,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -486,7 +486,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -496,7 +496,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -596,7 +596,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -606,7 +606,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -616,7 +616,7 @@
             }
           },
           "400": {
-            "description": "The search query or cursor is invalid, or the parameters don't go together.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -626,7 +626,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -696,7 +696,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -706,7 +706,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -716,7 +716,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -726,7 +726,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -796,7 +796,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -806,7 +806,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -816,7 +816,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -826,7 +826,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -896,7 +896,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -906,7 +906,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -916,7 +916,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -926,7 +926,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -996,7 +996,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1006,7 +1006,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1016,7 +1016,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1026,7 +1026,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1094,7 +1094,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1104,7 +1104,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1114,7 +1114,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1124,7 +1124,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1219,7 +1219,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1229,7 +1229,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1239,7 +1239,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1323,7 +1323,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1333,7 +1333,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1343,7 +1343,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1353,7 +1353,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1416,7 +1416,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1426,7 +1426,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1436,7 +1436,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1446,7 +1446,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1524,7 +1524,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1534,7 +1534,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1544,7 +1544,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1554,7 +1554,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1657,7 +1657,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1667,7 +1667,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1677,7 +1677,7 @@
             }
           },
           "400": {
-            "description": "The search query or cursor is invalid, or the parameters don't go together.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1687,7 +1687,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1750,7 +1750,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1760,7 +1760,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1770,7 +1770,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1832,7 +1832,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1842,7 +1842,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1852,7 +1852,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1946,7 +1946,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1956,7 +1956,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1966,7 +1966,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2018,7 +2018,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2064,7 +2064,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2177,7 +2177,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2187,7 +2187,7 @@
             }
           },
           "400": {
-            "description": "The search query or cursor is invalid, or the parameters don't go together.",
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_cursor`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2197,7 +2197,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2265,7 +2265,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2275,7 +2275,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2285,7 +2285,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2353,7 +2353,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2363,7 +2363,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2373,7 +2373,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how.",
+            "description": "The request conflicts with the current state. Code `not_running` (it has finished), `not_stoppable` (Setup's own command) or `stop_failed`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2383,7 +2383,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2476,7 +2476,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2486,7 +2486,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2496,7 +2496,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2548,7 +2548,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2558,7 +2558,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2641,7 +2641,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2651,7 +2651,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`). Code `unavailable`, or `start_failed` when the worker couldn't start.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2661,7 +2661,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2671,7 +2671,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
+            "description": "The request conflicts with the current state. Code `already_running`, `already_queued` or `server_stopping`. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2681,7 +2681,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2732,7 +2732,7 @@
             "description": "Successful Response"
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2742,7 +2742,7 @@
             }
           },
           "503": {
-            "description": "The archive or job service is still starting.",
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2752,7 +2752,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2762,7 +2762,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state; the message says how. Before Setup is complete, code `setup_required`.",
+            "description": "The request conflicts with the current state. Code `not_queued`. Before Setup is complete, code `setup_required`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2772,7 +2772,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2814,7 +2814,7 @@
             }
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2922,7 +2922,7 @@
             "description": "The `Range` header asks for bytes outside the file."
           },
           "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2932,7 +2932,7 @@
             }
           },
           "404": {
-            "description": "Nothing exists at this ID.",
+            "description": "Nothing exists at this ID (code `not_found`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2942,7 +2942,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid.",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3396,7 +3396,7 @@
           "code": {
             "type": "string",
             "title": "Code",
-            "description": "A stable identifier. Specific codes such as `setup_required` or `archive_not_ready` name a state; otherwise it names the status, such as `not_found`, `conflict` or `invalid_request`."
+            "description": "A stable identifier; each response lists the codes it can carry. They are `unauthorized` (401), `not_found` (404), `invalid_request` (422), `internal_error` (500), `archive_not_ready` and `unavailable` (503); `invalid_query`, `invalid_cursor` and `invalid_sort` (400); `setup_required`, `cursor_expired`, `already_running`, `already_queued`, `server_stopping`, `not_queued`, `not_running`, `not_stoppable` and `stop_failed` (409); `invalid_options` (422); and `start_failed` (503). New codes may appear: treat an unknown one by its HTTP status."
           },
           "message": {
             "type": "string",
@@ -3416,7 +3416,7 @@
               }
             ],
             "title": "Errors",
-            "description": "With `invalid_request`: each invalid parameter or body field."
+            "description": "With `invalid_request` or `invalid_options`: each invalid parameter or body field."
           }
         },
         "additionalProperties": true,

@@ -53,7 +53,13 @@ class JobCompletion:
 
 
 class JobConflictError(RuntimeError):
-    """Raised when another archive command is already active."""
+    """Raised when the supervisor can't take the request now. ``code`` says why, in the
+    API's error codes: ``server_stopping``, ``already_running``, ``already_queued`` or
+    ``not_running``."""
+
+    def __init__(self, message: str, code: str = "already_running") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class JobSupervisor:
@@ -142,9 +148,11 @@ class JobSupervisor:
     ) -> dict[str, Any]:
         with self._lock:
             if self._shutdown:
-                raise JobConflictError("The server is stopping.")
+                raise JobConflictError("The server is stopping.", "server_stopping")
             if self._run_id is not None or self.external_activity_is_running():
-                raise JobConflictError("Another Web or scheduled command is already running.")
+                raise JobConflictError(
+                    "Another Web or scheduled command is already running.", "already_running"
+                )
             run_id = run_id or new_run_id()
             command = [sys.executable, "-m", "tweetnook", *cli_args]
             console_handle = None
@@ -255,9 +263,9 @@ class JobSupervisor:
 
         with self._lock:
             if self._shutdown:
-                raise JobConflictError("The server is stopping.")
+                raise JobConflictError("The server is stopping.", "server_stopping")
             if any(item["kind"] == kind for item in self._queue):
-                raise JobConflictError(f"{title} is already queued.")
+                raise JobConflictError(f"{title} is already queued.", "already_queued")
             item = {
                 "kind": kind,
                 "cli_args": list(cli_args),
@@ -350,7 +358,7 @@ class JobSupervisor:
         with self._lock:
             process = self._process
             if process is None or process.poll() is not None:
-                raise JobConflictError("No Web or scheduled task is running.")
+                raise JobConflictError("No Web or scheduled task is running.", "not_running")
             self._stopping = True
             try:
                 os.killpg(process.pid, signal.SIGINT)

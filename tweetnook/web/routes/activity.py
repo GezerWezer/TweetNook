@@ -25,6 +25,7 @@ from tweetnook.web.deps import (
     verify_api_credentials,
     verify_credentials,
 )
+from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import cursor_key, run_cursor, run_summary, saved_run_model
 from tweetnook.web.runtime_config import save_server_config
@@ -44,7 +45,7 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
     response_model=RunList,
     operation_id="listRuns",
     summary="List job runs",
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_cursor`"}),
 )
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
@@ -59,7 +60,7 @@ def activity_runs(
         try:
             after = cursor_key(cursor)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise invalid_cursor(exc) from exc
     paths = server_state.get("paths")
     records = list_runs(paths.data_dir, limit=None) if paths is not None else []
     page: list[dict[str, Any]] = []
@@ -122,7 +123,14 @@ def _stopping(run_id: str) -> Response:
     response_model=RunAccepted,
     operation_id="stopRun",
     summary="Stop a running job",
-    responses=errors(404, 409),
+    responses=errors(
+        404,
+        409,
+        codes={
+            409: "`not_running` (it has finished), `not_stoppable` (Setup's own command) or "
+            "`stop_failed`"
+        },
+    ),
 )
 def stop_run(
     run_id: str,
@@ -152,9 +160,10 @@ def stop_run(
             detail={"code": "not_running", "message": "That run has finished."},
         )
     if snapshot.get("origin") not in {"web", "schedule", "cli"}:
+        # Setup's own commands stop through Setup.
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="No Web or scheduled task is running.",
+            detail={"code": "not_stoppable", "message": "Only a job's run can be stopped here."},
         )
     try:
         pid = int(snapshot["pid"])
@@ -167,7 +176,7 @@ def stop_run(
     except (KeyError, TypeError, ValueError, ProcessLookupError, PermissionError, OSError) as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="The task could not be stopped.",
+            detail={"code": "stop_failed", "message": "The run could not be stopped."},
         ) from exc
     return _stopping(run_id)
 

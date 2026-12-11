@@ -14,7 +14,6 @@ from tweetnook.core.collection_names import normalize_collection_name
 from tweetnook.core.media_metadata import aspect_ratio_for_media
 from tweetnook.storage.common import position_order
 from tweetnook.storage.search_query import (
-    SearchCursorExpiredError,
     SearchQueryError,
     count_posts,
     parse_search_query,
@@ -24,6 +23,7 @@ from tweetnook.web.availability import annotate_web_tweets, media_payload, missi
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
 from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
+from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
@@ -154,7 +154,14 @@ def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> st
     operation_id="listTweets",
     summary="List or search posts",
     tags=POSTS,
-    responses=errors(400, 409),
+    responses=errors(
+        400,
+        409,
+        codes={
+            400: "`invalid_query`, `invalid_cursor` or `invalid_sort`",
+            409: "`cursor_expired`: like order changed, so start again",
+        },
+    ),
 )
 def api_tweets(
     q: SearchText = None,
@@ -203,10 +210,8 @@ def api_tweets(
         )
         body = b'{"tweets":[' + b",".join(cards) + b"]," + rest[1:]
         return Response(body, media_type="application/json")
-    except SearchCursorExpiredError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except SearchQueryError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise search_error(exc) from exc
 
 
 @router.get(
@@ -215,7 +220,7 @@ def api_tweets(
     operation_id="countTweets",
     summary="Count the posts a search matches",
     tags=POSTS,
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_query`"}),
 )
 def api_tweets_count(
     q: SearchText = None,
@@ -233,7 +238,7 @@ def api_tweets_count(
         )
         return json_response({"total": total})
     except SearchQueryError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise search_error(exc) from exc
 
 
 @router.get(
@@ -463,7 +468,7 @@ def api_tweet_thread(
     operation_id="listQuotes",
     summary="List posts quoting a post",
     tags=POSTS,
-    responses=errors(400),
+    responses=errors(400, codes={400: "`invalid_cursor`"}),
 )
 def api_tweet_quotes(
     tweet_id: PostId,
@@ -484,7 +489,7 @@ def api_tweet_quotes(
             if not isinstance(before, str):
                 raise ValueError("Invalid cursor.")
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise invalid_cursor(exc) from exc
     page_ids = store.quote_page(tweet_id, before=before, limit=limit + 1)
     next_cursor = encode_cursor([page_ids[limit - 1]]) if len(page_ids) > limit else None
     page_ids = page_ids[:limit]
