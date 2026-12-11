@@ -175,6 +175,24 @@ test('tweet text is escaped once, without decoding entities again', () => {
     assert.equal(short, 'A &amp; '.repeat(40).trim());
 });
 
+test('handles and hashtags link only where they start a word', () => {
+    const { tweetApp } = loadScripts(browserContext(), appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const linked = markup => Array.from(markup.matchAll(/data-(user|tag)="([^"]+)"/g), m => `${m[1]}:${m[2]}`);
+    assert.deepEqual(linked(app.formatText({ text: 'Mail me at name@example.com or see page#part' })), []);
+    assert.deepEqual(
+        linked(app.formatText({ text: '@first (@second), "@third" #one,#two x@no a#no' })),
+        ['user:first', 'user:second', 'user:third', 'tag:one', 'tag:two'],
+    );
+    // The same rule holds when the post has links, which switch to a longer pattern.
+    const withLink = app.formatText({
+        text: 'name@example.com @alice https://t.co/x',
+        links: [{ url: 'https://t.co/x', expanded_url: 'https://example.com', display_url: 'example.com' }],
+    });
+    assert.deepEqual(linked(withLink), ['user:alice']);
+    assert.match(withLink, /^name@example\.com /);
+});
+
 test('result text bolds words, phrases, prefixes and hashtags safely', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
