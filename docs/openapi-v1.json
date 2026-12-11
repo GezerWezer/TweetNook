@@ -3335,7 +3335,7 @@
           "queue": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/QueuePlace"
+                "$ref": "#/components/schemas/QueuedJob"
               },
               {
                 "type": "null"
@@ -3399,25 +3399,6 @@
         ],
         "title": "JobList"
       },
-      "JobQueued": {
-        "properties": {
-          "job": {
-            "type": "string",
-            "title": "Job"
-          },
-          "position": {
-            "type": "integer",
-            "title": "Position"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "job",
-          "position"
-        ],
-        "title": "JobQueued"
-      },
       "JobRun": {
         "properties": {
           "run": {
@@ -3434,7 +3415,7 @@
           "queue": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/JobQueued"
+                "$ref": "#/components/schemas/QueuedJob"
               },
               {
                 "type": "null"
@@ -4472,46 +4453,6 @@
         ],
         "title": "ProfileSnapshot"
       },
-      "QueuePlace": {
-        "properties": {
-          "position": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Position",
-            "description": "Null for a job Setup or the scheduler will start."
-          },
-          "retry_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retry At",
-            "description": "When a deferred run is due. ISO 8601 UTC."
-          },
-          "removable": {
-            "type": "boolean",
-            "title": "Removable"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "position",
-          "retry_at",
-          "removable"
-        ],
-        "title": "QueuePlace"
-      },
       "QueuedJob": {
         "properties": {
           "job": {
@@ -4531,6 +4472,18 @@
             "title": "Origin",
             "description": "`web` or `schedule`."
           },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "Its place behind the running job, from 1. Null for a job Setup or the scheduler will start, which isn't in that line."
+          },
           "queued_at": {
             "anyOf": [
               {
@@ -4540,7 +4493,25 @@
                 "type": "null"
               }
             ],
-            "title": "Queued At"
+            "title": "Queued At",
+            "description": "When it joined the line. ISO 8601 UTC; null when `position` is."
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry At",
+            "description": "When a deferred run is due. ISO 8601 UTC."
+          },
+          "removable": {
+            "type": "boolean",
+            "title": "Removable",
+            "description": "Whether `DELETE /jobs/{key}/queue` can remove it."
           }
         },
         "additionalProperties": true,
@@ -4548,9 +4519,13 @@
         "required": [
           "job",
           "origin",
-          "queued_at"
+          "position",
+          "queued_at",
+          "retry_at",
+          "removable"
         ],
-        "title": "QueuedJob"
+        "title": "QueuedJob",
+        "description": "A job waiting to run, the same wherever it appears."
       },
       "QuotePage": {
         "properties": {

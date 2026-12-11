@@ -989,7 +989,14 @@ def test_jobs_list_shows_what_setup_starts_next(coordinator, monkeypatch):
     )
     by_key = {job["key"]: job for job in payload["jobs"]}
     assert by_key["enrich"]["state"] == "queued"
-    assert by_key["enrich"]["queue"]["removable"] is False
+    assert by_key["enrich"]["queue"] == {
+        "job": "enrich",
+        "origin": "web",
+        "position": None,
+        "queued_at": None,
+        "retry_at": None,
+        "removable": False,
+    }
     assert by_key["media"]["state"] != "queued"
 
 

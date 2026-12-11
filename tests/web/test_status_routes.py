@@ -200,7 +200,14 @@ def test_status_lists_the_queue_and_the_schedule_as_data(tmp_path, make_web_clie
     status = make_web_client(status_routes.router).get("/api/v1/status").json()
 
     assert status["queue"] == [
-        {"job": "media", "origin": "schedule", "queued_at": "2025-12-09T03:00:00Z"}
+        {
+            "job": "media",
+            "origin": "schedule",
+            "position": 1,
+            "queued_at": "2025-12-09T03:00:00Z",
+            "retry_at": None,
+            "removable": True,
+        }
     ]
     assert status["schedule"] == {"enabled": True, "next_run_at": "2025-12-09T06:00:00Z"}
 

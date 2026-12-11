@@ -435,7 +435,7 @@ test('an open Jobs drawer reloads when status changes its rows, not on a timer',
         }
     };
     const status = (queue, nextRun = null) => {
-        app.serverStatus = serverStatus({queue: queue.map(job => ({job, origin: 'web', queued_at: null})),
+        app.serverStatus = serverStatus({queue: queue.map((job, index) => ({job, origin: 'web', position: index + 1, queued_at: null, retry_at: null, removable: true})),
             schedule: {enabled: Boolean(nextRun), next_run_at: nextRun}});
         settle();
     };

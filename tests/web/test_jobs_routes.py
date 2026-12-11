@@ -18,6 +18,7 @@ from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.jobs.scheduler import ScheduleManager
 from tweetnook.jobs.supervisor import JobConflictError, JobSupervisor
 from tweetnook.web.deps import server_state
+from tweetnook.web.jobs import jobs_payload
 from tweetnook.web.routes import jobs
 
 
@@ -287,7 +288,14 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     )
     assert (by_key["media"]["next_run_at"], by_key["media"]["with_sync"]) == (None, True)
     assert by_key["urls"]["state"] == "queued"
-    assert by_key["urls"]["queue"] == {"position": 1, "retry_at": None, "removable": True}
+    assert by_key["urls"]["queue"] == {
+        "job": "urls",
+        "origin": "web",
+        "position": 1,
+        "queued_at": "1970-01-01T00:00:01Z",
+        "retry_at": None,
+        "removable": True,
+    }
     assert (by_key["import"]["next_run_at"], by_key["import"]["with_sync"]) == (None, False)
     # Tagging runs with sync only when it is turned on.
     assert by_key["tagging"]["with_sync"] is False
@@ -310,8 +318,12 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     calls: list[dict] = []
 
     class Supervisor:
+        def __init__(self):
+            self.queue: list[dict] = []
+
         def enqueue(self, **kwargs):
             calls.append(kwargs)
+            self.queue = [{"kind": kwargs["kind"], "origin": "web", "queued_at": 1765249200.0}]
             return {"started": False, "queued": True, "kind": kwargs["kind"], "position": 1}
 
         def dequeue(self, kind):
@@ -324,7 +336,17 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
 
     assert response.status_code == 202
-    assert response.json() == {"run": None, "queue": {"job": "media", "position": 1}}
+    assert response.json() == {
+        "run": None,
+        "queue": {
+            "job": "media",
+            "origin": "web",
+            "position": 1,
+            "queued_at": "2025-12-09T03:00:00Z",
+            "retry_at": None,
+            "removable": True,
+        },
+    }
     assert calls == [
         {
             "kind": "media",
@@ -404,3 +426,33 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
         assert step["state"] == ("failed" if failed else "complete")
         if failed:
             assert "Replay source unavailable" in step["reason"]
+
+
+def test_deferred_runs_show_as_queued_jobs_without_a_place_in_line() -> None:
+    payload = jobs_payload(
+        config=AppConfig(),
+        data_dir=None,
+        active=None,
+        queue=[],
+        schedule={"enabled": True, "next_run_at": 1765260000},
+        check={"deferred": True, "next_run_at": 1765249200},
+        sync_deferred=True,
+    )
+    by_key = {job["key"]: job for job in payload["jobs"]}
+
+    assert by_key["check"]["queue"] == {
+        "job": "check",
+        "origin": "schedule",
+        "position": None,
+        "queued_at": None,
+        "retry_at": "2025-12-09T03:00:00Z",
+        "removable": True,
+    }
+    assert by_key["sync"]["queue"] == {
+        "job": "sync",
+        "origin": "schedule",
+        "position": None,
+        "queued_at": None,
+        "retry_at": "2025-12-09T06:00:00Z",
+        "removable": False,
+    }

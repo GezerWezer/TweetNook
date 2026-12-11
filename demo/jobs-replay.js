@@ -280,12 +280,17 @@
         history.push(syncSeed, checkSeed);
         if (seedLastActivity) lastActivity = syncSeed;
 
+        // The replay keeps no queue times; the server's own entries carry them.
+        function queuedJob(key) {
+            return {job: key, origin: 'web', position: queue.indexOf(key) + 1, queued_at: null, retry_at: null, removable: true};
+        }
+
         function status() {
             const current = advance();
             const last = current ? null : lastActivity;
             return {
                 run: current && runModel(current), last_run: last && runModel(last),
-                queue: queue.map(key => ({job: key, origin: 'web', queued_at: null})),
+                queue: queue.map(queuedJob),
             };
         }
 
@@ -302,7 +307,7 @@
                         last_run: saved ? runModel(saved) : null,
                         next_run_at: spec.key === 'sync' && syncSchedule.enabled ? iso(syncSchedule.next_run_at) : null,
                         with_sync: Boolean(syncStep),
-                        queue: position >= 0 ? {position: position + 1, retry_at: null, removable: true} : null};
+                        queue: position >= 0 ? queuedJob(spec.key) : null};
                 }),
                 runs_this_week: history.filter(run => run.started_at >= now() - 7 * 86400).length + (current ? 1 : 0),
             };
@@ -314,7 +319,7 @@
             if (!['sync', 'check'].includes(key)) return {error: 'Only Sync and Availability check have demo replays.', status: 409};
             if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422};
             if (active?.key === key || queue.includes(key)) return {error: 'That job is already running or queued.', status: 409};
-            if (active) { queue.push(key); return {run: null, queue: {job: key, position: queue.length}}; }
+            if (active) { queue.push(key); return {run: null, queue: queuedJob(key)}; }
             active = makeRun(key, now(), `demo-${++serial}-${now()}`);
             return {run: runSummary(snapshot(active, now())), queue: null};
         }

@@ -138,9 +138,19 @@ class ArchiveState(ApiModel):
 
 
 class QueuedJob(ApiModel):
+    """A job waiting to run, the same wherever it appears."""
+
     job: str = Field(description="The job's key, as in `/jobs`.")
     origin: str | None = Field(description="`web` or `schedule`.")
-    queued_at: str | None
+    position: int | None = Field(
+        description="Its place behind the running job, from 1. Null for a job Setup or the "
+        "scheduler will start, which isn't in that line."
+    )
+    queued_at: str | None = Field(
+        description="When it joined the line. ISO 8601 UTC; null when `position` is."
+    )
+    retry_at: str | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
+    removable: bool = Field(description="Whether `DELETE /jobs/{key}/queue` can remove it.")
 
 
 class ScheduleState(ApiModel):
@@ -169,12 +179,6 @@ class RunAccepted(ApiModel):
     run: RunSummary
 
 
-class QueuePlace(ApiModel):
-    position: int | None = Field(description="Null for a job Setup or the scheduler will start.")
-    retry_at: str | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
-    removable: bool
-
-
 class Job(ApiModel):
     key: str = Field(description="Used in `/jobs/{key}/run`.")
     name: str
@@ -191,7 +195,7 @@ class Job(ApiModel):
     last_run: Run | None
     next_run_at: str | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
-    queue: QueuePlace | None
+    queue: QueuedJob | None
     options: list[dict[str, Any]] = Field(description="The options `run` accepts.")
     defaults: dict[str, Any]
 
@@ -201,15 +205,10 @@ class JobList(ApiModel):
     runs_this_week: int
 
 
-class JobQueued(ApiModel):
-    job: str
-    position: int
-
-
 class JobRun(ApiModel):
     """Exactly one of the two is set."""
 
     run: RunSummary | None = Field(description="The run, when the job started; otherwise null.")
-    queue: JobQueued | None = Field(
+    queue: QueuedJob | None = Field(
         description="Its place, when it waits behind the running job; otherwise null."
     )

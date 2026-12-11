@@ -681,7 +681,7 @@ async function main() {
     // Queue contracts, duplicate protection, natural and stopped handoffs.
     const started = (await startJob('sync')).body.run;
     assert.deepEqual([started.job, started.state], ['sync', 'running']);
-    assert.deepEqual((await startJob('check')).body, {run: null, queue: {job: 'check', position: 1}});
+    assert.deepEqual((await startJob('check')).body, {run: null, queue: {job: 'check', origin: 'web', position: 1, queued_at: null, retry_at: null, removable: true}});
     assert.equal((await startJob('check')).response.status, 409);
     assert.equal((await jobs()).body.jobs.find(job => job.key === 'check').queue.position, 1);
     const unqueued = await activityStore.handle('https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'});
@@ -695,7 +695,7 @@ async function main() {
     closeMs(seconds(current.started_at), queuedAt + 41.11);
     closeMs(elapsed(current), 10);
     await startJob('sync');
-    assert.deepEqual((await status()).body.queue, [{job: 'sync', origin: 'web', queued_at: null}]);
+    assert.deepEqual((await status()).body.queue, [{job: 'sync', origin: 'web', position: 1, queued_at: null, retry_at: null, removable: true}]);
     const stoppedRun = current.run_id;
     const stopRun = runId => request(activityStore, `https://example.test/api/v1/runs/${runId}/stop`, {method: 'POST'});
     const stopResult = await stopRun(stoppedRun);

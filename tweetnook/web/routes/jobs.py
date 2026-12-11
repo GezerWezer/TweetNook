@@ -13,7 +13,7 @@ from tweetnook.jobs.activity_history import read_run
 from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import API_V1, server_state, verify_api_credentials
-from tweetnook.web.jobs import jobs_payload
+from tweetnook.web.jobs import jobs_payload, queued_job
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import run_summary
 from tweetnook.web.schemas.archive import JobList, JobRun
@@ -95,10 +95,11 @@ def run_job(
     except OSError as exc:
         raise HTTPException(status_code=503, detail=f"Could not start the job: {exc}") from exc
     if not result.get("started"):
-        body: dict[str, Any] = {
-            "run": None,
-            "queue": {"job": job.key, "position": result["position"]},
-        }
+        item = next(
+            (item for item in supervisor.queue if item["kind"] == job.key),
+            {"kind": job.key, "origin": "web"},
+        )
+        body: dict[str, Any] = {"run": None, "queue": queued_job(item, result["position"])}
     else:
         try:
             run = read_run(paths.data_dir, str(result["run_id"]))
