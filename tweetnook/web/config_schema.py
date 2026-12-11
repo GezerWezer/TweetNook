@@ -119,10 +119,6 @@ def get_config_ui_schema() -> dict[str, Any]:
             },
             {
                 "title": "Check",
-                "note": (
-                    "Checks saved tweets and retries unavailable tweets. Optionally include a "
-                    "rolling share of quoted and thread tweets."
-                ),
                 "fields": [
                     "check.enabled",
                     "check.cadence",
@@ -278,23 +274,19 @@ def get_config_ui_schema() -> dict[str, Any]:
                 "author's thread. 0 turns this off."
             ),
             "sync.reply_linked_depth": (
-                "Also save tweets quoted or linked in other people's replies to saved "
-                "conversations, one hop only."
+                "Save posts quoted or linked in replies from others. Follow one link deep."
             ),
             "sync.reply_linked_limit": (
                 "Unique quoted or linked tweets to fetch from replies per sync or thread "
                 "expansion. Failed lookups count toward the limit."
             ),
             "web.fetch_avatars": (
-                "When a profile picture isn't saved yet, the server downloads it from X the "
-                "first time it's shown and keeps a copy. When off, only saved avatars appear. "
-                "Media downloads save avatars for your saved posts and the posts they quote "
-                "either way."
+                "Fetch missing profile pictures from X as you browse. Media downloads still "
+                "save avatars for archived posts and their quotes when this is off."
             ),
             "web.avatar_cache_limit_enabled": (
-                "Each week, remove the least recently used avatars once the cache is over its "
-                "limit. Avatars for your saved posts and the posts they quote don't count "
-                "and are kept. Changes to the limit apply when you save."
+                "Each week, remove the least recently used avatars over the limit. "
+                "Avatars for saved posts and their quotes are exempt."
             ),
             "web.avatar_cache_limit_mb": "",
             "web.analytics_refresh_time": (
@@ -320,9 +312,8 @@ def get_config_ui_schema() -> dict[str, Any]:
             "schedule.day_of_month": "Preferred calendar day for monthly runs.",
             "schedule.timezone": "IANA time zone name, or local for the system time zone.",
             "check.enabled": (
-                "Check that saved tweets are still on X, retry unavailable ones, "
-                "and keep community note versions. Needs FxTwitter. While off, sync retries "
-                "unavailable tweets."
+                "Use FxTwitter to recheck saved posts and track community note changes. "
+                "When off, sync still retries unavailable posts."
             ),
             "check.cadence": "How often automatic checks run. Weekly by default.",
             "check.time": "When the check starts, in the schedule's time zone.",

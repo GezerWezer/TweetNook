@@ -19,6 +19,14 @@ function accessApp(responses, requests) {
 
 const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, via_app_password: false };
 
+test('the MCP address stays available without credentials and uses the current origin', () => {
+    const app = accessApp([], []);
+    app.accessData = { ...ACCESS, host: '::1' };
+    assert.equal(app.accessMcpUrl, 'http://localhost/mcp');
+    assert.equal(app.accessServerAddress(), '[::1]:8000');
+    assert.equal(app.accessSnippets().length, 0);
+});
+
 test('every setup snippet carries the bearer header and the server origin', () => {
     const { nookAccessSnippets } = loadScripts(browserContext(), ['features/access.js'], '({nookAccessSnippets})');
     const snippets = nookAccessSnippets('http://nook.local:8000', 'tn_secret');
@@ -41,8 +49,12 @@ test('a generated app password is shown until the page is opened again', async (
     ], requests);
 
     await app.fetchAccess();
+    app.accessPort = 8123;
     await app.generateAppPassword();
+    assert.equal(app.accessPort, 8123, 'generating a password must preserve an unsaved address');
+    assert.equal(app.accessServerChanged(), true);
     assert.equal(app.accessNewAppPassword, 'tn_once');
+    assert.equal('new_app_password' in app.accessData, false, 'dismissing the reveal must leave no second copy');
     assert.equal(app.accessSnippets().length, 4);
     await app.fetchAccess();
 

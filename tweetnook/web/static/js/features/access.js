@@ -9,10 +9,10 @@ function nookAccessSnippets(origin, password) {
     const mcp = `${origin}/mcp`;
     const header = `Authorization: Bearer ${password}`;
     return [
-        { key: 'claude', label: 'Claude Code', text: `claude mcp add --transport http tweetnook ${mcp} --header "${header}"` },
-        { key: 'codex', label: 'Codex (~/.codex/config.toml)', text: `[mcp_servers.tweetnook]\nurl = "${mcp}"\nhttp_headers = { Authorization = "Bearer ${password}" }` },
-        { key: 'json', label: 'Other MCP clients', text: JSON.stringify({ mcpServers: { tweetnook: { type: 'http', url: mcp, headers: { Authorization: `Bearer ${password}` } } } }, null, 2) },
-        { key: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/about` },
+        { key: 'claude', name: 'Claude Code', label: 'Claude Code', text: `claude mcp add --transport http tweetnook ${mcp} --header "${header}"` },
+        { key: 'codex', name: 'Codex', label: 'Codex (~/.codex/config.toml)', text: `[mcp_servers.tweetnook]\nurl = "${mcp}"\nhttp_headers = { Authorization = "Bearer ${password}" }` },
+        { key: 'json', name: 'Other MCP', label: 'Other MCP clients', text: JSON.stringify({ mcpServers: { tweetnook: { type: 'http', url: mcp, headers: { Authorization: `Bearer ${password}` } } } }, null, 2) },
+        { key: 'curl', name: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/about` },
     ];
 }
 
@@ -25,6 +25,13 @@ function nookAccessDate(timestamp) {
 
 function accessMethods() {
     return {
+        get accessMcpUrl() { return location.origin + '/mcp'; },
+
+        accessServerAddress() {
+            const { host, port } = this.accessData;
+            return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
+        },
+
         accessData: null,
         accessError: '',
         accessBusy: '',
@@ -46,13 +53,15 @@ function accessMethods() {
             this.accessCopied = '';
             this.accessError = '';
             try {
-                this.adoptAccess(await this.accessRequest('/api/access'));
+                await this.loadAccessSettings();
             } catch (error) {
                 this.accessError = error.message;
             }
         },
 
-        adoptAccess(data) {
+        // Only opening Access and saving the address replace the host and port drafts.
+        async loadAccessSettings() {
+            const data = await this.accessRequest('/api/access');
             this.accessData = data;
             this.accessHost = data.host;
             this.accessPort = data.port;
@@ -91,9 +100,9 @@ function accessMethods() {
             this.accessError = '';
             this.accessCopied = '';
             try {
-                const data = await this.accessRequest('/api/access/app-password', { method: 'POST' });
-                this.accessNewAppPassword = data.new_app_password;
-                this.adoptAccess(data);
+                const { new_app_password: password, ...data } = await this.accessRequest('/api/access/app-password', { method: 'POST' });
+                this.accessNewAppPassword = password;
+                this.accessData = data;
             } catch (error) {
                 this.accessError = error.message;
             } finally {
@@ -129,7 +138,7 @@ function accessMethods() {
                     method: 'POST',
                     body: JSON.stringify({ password: this.accessPassword, confirm_password: this.accessPasswordConfirm }),
                 });
-                this.adoptAccess(data);
+                this.accessData = data;
                 this.accessPassword = this.accessPasswordConfirm = '';
                 this.accessPasswordMessage = 'Password changed. Other browsers need the new one.';
             } catch (error) {
@@ -143,7 +152,7 @@ function accessMethods() {
             this.accessSessionsMessage = '';
             this.accessBusy = 'sessions';
             try {
-                this.adoptAccess(await this.accessRequest('/api/access/sign-out-others', { method: 'POST' }));
+                this.accessData = await this.accessRequest('/api/access/sign-out-others', { method: 'POST' });
                 this.accessSessionsMessage = 'Other browsers are signed out.';
             } catch (error) {
                 this.accessSessionsMessage = error.message;
@@ -161,7 +170,7 @@ function accessMethods() {
                     method: 'POST',
                     body: JSON.stringify({ changes: { 'web.host': this.accessHost, 'web.port': Number(this.accessPort) } }),
                 });
-                this.adoptAccess(await this.accessRequest('/api/access'));
+                await this.loadAccessSettings();
                 this.accessServerMessage = 'Saved. Restart TweetNook to use the new address.';
             } catch (error) {
                 this.accessServerError = error.message;

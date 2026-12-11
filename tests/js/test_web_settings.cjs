@@ -692,6 +692,59 @@ test('restored Settings logs catch up, resume a single poll and show results fin
     }
 });
 
+test('Configuration opens with general topics first and summaries that follow edits', () => {
+    const { configMethods, nookConfigResults, nookConfigSummary } = loadScripts(
+        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults, nookConfigSummary})',
+    );
+    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
+    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults) };
+    const { groups } = nookConfigResults(app);
+    assert.deepEqual(Array.from(groups.slice(0, 4), group => group.title),
+        ['Avatars', 'Quoted and linked posts', 'Check', 'Analytics']);
+    const summary = index => nookConfigSummary(app, groups[index]);
+    app.configData.web.avatar_cache_limit_mb = 384;
+    assert.match(summary(0), /384 MiB cache limit/);
+    app.configData.web.fetch_avatars = false;
+    assert.equal(summary(0), 'Saved avatars only');
+    app.configData.sync.reply_linked_depth = 1;
+    assert.equal(summary(1), 'Include links in replies');
+    app.configData.fxtwitter.enabled = false;
+    assert.equal(summary(2), 'Unavailable while FxTwitter is off');
+});
+
+test('Configuration search finds advanced settings without revealing hidden fields or saved values', () => {
+    const { configMethods, nookConfigResults } = loadScripts(
+        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults})',
+    );
+    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
+    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults), configOriginal: defaults };
+    const paths = () => Array.from(nookConfigResults(app).groups.flatMap(group => group.fields), field => field.path);
+
+    app.showAdvancedConfig = false;
+    app.configSearch = '  DATABASE  cache ';
+    assert.deepEqual(paths(), []);
+    assert.equal(nookConfigResults(app).hidden, 1);
+    app.showAdvancedConfig = true;
+    assert.deepEqual(paths(), ['database.cache_size_kb']);
+    assert.equal(nookConfigResults(app).hidden, 0);
+    assert.ok(nookConfigResults(app).groups[0].advanced);
+
+    app.configSearch = 'web.host';
+    assert.deepEqual(paths(), []);
+    app.configSearch = 'context_days';
+    assert.deepEqual(paths(), []);
+    app.configData.check.context_enabled = true;
+    assert.deepEqual(paths(), ['check.context_days']);
+    app.configData.fxtwitter.base_url = 'https://example.invalid';
+    app.configSearch = 'example.invalid';
+    assert.deepEqual(paths(), []);
+    assert.equal(app.configSaveLabel(), 'Save (2)');
+    app.configSearch = 'profile pictures';
+    assert.deepEqual(paths(), ['web.fetch_avatars']);
+    assert.equal(app.configData.check.context_enabled, true);
+    assert.equal(app.configSaveLabel(), 'Save (2)');
+});
+
 test('Configuration page groups and formats fields from the server schema', () => {
     const context = browserContext();
     const { nookConfigSections, nookConfigFormat, nookConfigDisabled } = loadScripts(
