@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Annotated, Any, ClassVar
 
 from fastapi import Path
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 # Parameters are declared with Annotated so a handler called directly, as the tests call
 # them, gets the plain default rather than FastAPI's marker object.
 PostId = Annotated[str, Path(description="The post's X ID.")]
+# Every time the API sends: ISO 8601 UTC with Z, to the second (run times to the millisecond).
+Time = Annotated[str, WithJsonSchema({"type": "string", "format": "date-time"})]
 
 
 class ApiModel(BaseModel):

@@ -42,7 +42,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 
 | Field | Contents |
 | --- | --- |
-| `tweet_id`, `created_at`, `synced_at` | ISO 8601 UTC with `Z`, to the second; a date that can't be read passes through unchanged. `synced_at` is when the copy shown was captured: the post's object when it shows that, else its first membership. |
+| `tweet_id`, `created_at`, `synced_at` | ISO 8601 UTC with `Z`, to the second; a date that can't be read is null (X's string stays in `/raw`). `synced_at` is when the copy shown was captured: the post's object when it shows that, else its first membership. |
 | `author` | `id`, `username`, `display_name`, and the captured `description` and follower counts when the payload has them. |
 | `text` | The display text: entities decoded once, leading reply handles and the media, quote and card links X appends removed. Renderers only escape it. |
 | `links` | `{url, expanded_url, display_url}` for each t.co link: the short link, its destination and the text X shows for it. Without the last two, they repeat the link. |

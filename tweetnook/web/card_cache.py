@@ -19,7 +19,7 @@ _WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tweetnook-web-ca
 # lists every membership, so one card per post serves every collection filter.
 # Changing the post model changes this, so cards stored in an older shape are never
 # served, and the first store in a process deletes them.
-CARD_FORMAT = "post-5"
+CARD_FORMAT = "post-6"
 _formats_swept = False
 
 

@@ -148,13 +148,13 @@ def test_long_posts_preview_the_text_x_showed_and_link_note_urls() -> None:
     ]
 
 
-def test_dates_become_utc_iso_and_unreadable_ones_pass_through() -> None:
+def test_dates_become_utc_iso_and_unreadable_ones_null() -> None:
     offset = post_model(_post(None, created_at="Sat Mar 14 23:30:00 -0200 2026"))
     impossible = post_model(_post(None, created_at="Mon Feb 30 10:00:00 +0000 2026"))
 
     assert offset["created_at"] == "2026-03-15T01:30:00Z"
-    # The browser parses what Python can't, as it did before the model.
-    assert impossible["created_at"] == "Mon Feb 30 10:00:00 +0000 2026"
+    # The API sends one time format; X's original string stays in /raw.
+    assert impossible["created_at"] is None
 
 
 def test_memberships_list_every_collection_with_utc_times() -> None:
@@ -554,3 +554,18 @@ def test_media_files_are_served_paths_in_lists_and_full_posts() -> None:
     # A path that could leave the media folder is never offered.
     escaping = _post(None, media=[{"download": {"local_path": "media/../config.toml"}}])
     assert post_model(escaping)["media"][0]["download"] == {"path": None}
+
+
+def test_every_post_time_is_iso_utc_or_null() -> None:
+    model = post_model(
+        _post(
+            None,
+            created_at="sometime in March",
+            synced_at="2026-03-15T00:00:00",
+            article={"title": "A", "published_at": "2026-03-01T12:30:00+00:00"},
+        )
+    )
+
+    assert model["created_at"] is None
+    assert model["synced_at"] == "2026-03-15T00:00:00Z"
+    assert model["article"]["published_at"] == "2026-03-01T12:30:00Z"

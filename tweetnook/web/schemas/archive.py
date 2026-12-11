@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import Field
 
-from tweetnook.web.schemas.common import ApiModel
+from tweetnook.web.schemas.common import ApiModel, Time
 
 
 class TagCount(ApiModel):
@@ -39,7 +39,7 @@ class ProfileSnapshot(ApiModel):
     description: str
     followers_count: int
     following_count: int
-    fetched_at: str | None = Field(description="When this state was last captured. ISO 8601 UTC.")
+    fetched_at: Time | None = Field(description="When this state was last captured. ISO 8601 UTC.")
 
 
 class AuthorProfile(ApiModel):
@@ -55,7 +55,7 @@ class AuthorProfile(ApiModel):
 class About(ApiModel):
     version: str = Field(description="TweetNook's version, or `unknown` in a source checkout.")
     python: str
-    archiving_since: str | None = Field(description="ISO 8601 UTC.")
+    archiving_since: Time | None = Field(description="ISO 8601 UTC.")
 
 
 TIME = "ISO 8601 UTC, to the millisecond."
@@ -86,7 +86,7 @@ class RunStep(ApiModel):
     rate: float | None
     rate_unit: str = Field(description="What `rate` counts per second. Display-only.")
     eta_seconds: float | None
-    progress_at: str | None = Field(description="When the step last made progress. " + TIME)
+    progress_at: Time | None = Field(description="When the step last made progress. " + TIME)
     show_progress: bool = Field(description="Whether `completed` of `total` is meaningful.")
 
 
@@ -117,13 +117,13 @@ class RunSummary(ApiModel):
         "worker ended without recording a result. A run that stopped at a limit it resumes "
         "from succeeded."
     )
-    started_at: str | None = Field(description=TIME)
-    finished_at: str | None = Field(description=TIME)
+    started_at: Time | None = Field(description=TIME)
+    finished_at: Time | None = Field(description=TIME)
     summary: str = Field(description="Display-only.")
 
 
 class Run(RunSummary):
-    updated_at: str | None = Field(description="When its worker last reported. " + TIME)
+    updated_at: Time | None = Field(description="When its worker last reported. " + TIME)
     progress: RunProgress
 
 
@@ -132,7 +132,7 @@ class ArchiveState(ApiModel):
         description="`none` before an archive exists, `initializing` while Setup creates or "
         "imports it, `ready`, or `error` when it can't be opened."
     )
-    last_synced_at: str | None = Field(description="When a sync last saved a page.")
+    last_synced_at: Time | None = Field(description="When a sync last saved a page.")
     pending_enrichment: int | None = Field(
         description="Saved posts whose details haven't been fetched yet. Null until the "
         "archive is ready; counted again when a job starts or ends, and every 30 seconds "
@@ -149,16 +149,16 @@ class QueuedJob(ApiModel):
         description="Its place behind the running job, from 1. Null for a job Setup or the "
         "scheduler will start, which isn't in that line."
     )
-    queued_at: str | None = Field(
+    queued_at: Time | None = Field(
         description="When it joined the line. ISO 8601 UTC; null when `position` is."
     )
-    retry_at: str | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
+    retry_at: Time | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
     removable: bool = Field(description="Whether `DELETE /jobs/{key}/queue` can remove it.")
 
 
 class ScheduleState(ApiModel):
     enabled: bool
-    next_run_at: str | None = Field(description="Null when off, or while it is being worked out.")
+    next_run_at: Time | None = Field(description="Null when off, or while it is being worked out.")
 
 
 class Status(ApiModel):
@@ -240,7 +240,7 @@ class Job(ApiModel):
     available: bool
     unavailable_reason: str | None
     last_run: Run | None
-    next_run_at: str | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
+    next_run_at: Time | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuedJob | None
     options: list[JobOption] = Field(description="The options `run` accepts.")

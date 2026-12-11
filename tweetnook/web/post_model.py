@@ -113,6 +113,8 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
         article = _article_excerpt(article)
     elif isinstance(article, dict) and "media" in article:
         article = {**article, "media": _slim_media(article["media"])}
+    if isinstance(article, dict) and "published_at" in article:
+        article = {**article, "published_at": _iso_time(article["published_at"])}
     shown_article = (
         article
         if isinstance(article, dict) and "article_results" not in article and not placeholder
@@ -624,29 +626,30 @@ def _author(author: Any, raw_json: dict[str, Any] | None) -> dict[str, Any]:
     return model
 
 
-def _iso_created_at(value: Any) -> Any:
-    """X's date (``Wed Oct 10 20:19:24 +0000 2018``) as ISO 8601 UTC; others unchanged."""
+def _iso_created_at(value: Any) -> str | None:
+    """X's date (``Wed Oct 10 20:19:24 +0000 2018``) as ISO 8601 UTC, or None when it can't be
+    read: the API promises one time format."""
     if not isinstance(value, str):
-        return value
+        return None
     # strptime costs more than the rest of a post's model; X always writes UTC.
     if (utc := _X_UTC_DATE.fullmatch(value)) is not None:
         _, month, day, clock, year = utc.groups()
-        with suppress(ValueError):  # An impossible date is left as it was.
+        with suppress(ValueError):  # An impossible date isn't a time.
             date(int(year), _MONTHS[month], int(day))
             return f"{year}-{_MONTHS[month]:02d}-{day}T{clock}Z"
-        return value
+        return None
     if (parsed := parse_created_at(value)) is not None:
         return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return value
+    return None
 
 
-def _iso_time(value: Any) -> Any:
+def _iso_time(value: Any) -> str | None:
     """A stored ISO timestamp (``utc_now()``'s ``...+00:00``) as UTC with Z, to the second.
 
-    Values without a zone, or that don't parse, are passed through.
+    A value without a zone is UTC, as the archive writes; one that doesn't parse is None.
     """
     if not isinstance(value, str):
-        return value
+        return None
     if value.endswith("+00:00") and value[10:11] == "T" and value[19:20] in {".", "+"}:
         return value[:19] + "Z"
     if len(value) == 20 and value.endswith("Z") and value[10:11] == "T":
@@ -654,9 +657,9 @@ def _iso_time(value: Any) -> Any:
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
-        return value
+        return None
     if parsed.tzinfo is None:
-        return value
+        parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

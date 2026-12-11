@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from tweetnook.web.schemas.common import ApiModel, OpenModel
+from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
 
 
 class Author(ApiModel):
@@ -140,8 +140,8 @@ class Membership(ApiModel):
         description="`likes`, `bookmarks` or `tweets`, as the `collection` parameter names "
         "them. New collections may appear."
     )
-    added_at: str | None = Field(description="When the archive first saw it there.")
-    synced_at: str | None = Field(description="When a sync last saw it there.")
+    added_at: Time | None = Field(description="When the archive first saw it there.")
+    synced_at: Time | None = Field(description="When a sync last saw it there.")
     folder_id: str | None = Field(description="The bookmark folder, when X said.")
 
 
@@ -157,7 +157,7 @@ class Article(OpenModel):
         None, description="X's structured body, in X's own format."
     )
     canonical_url: str | None = None
-    published_at: str | None = None
+    published_at: Time | None = None
     status: str | None = Field(
         None,
         description="`body_present` when the archive has the whole body, `preview_only` "
@@ -169,10 +169,10 @@ class Article(OpenModel):
 class Post(ApiModel):
     tweet_id: str
     author: Author
-    created_at: str | None = Field(
-        description="ISO 8601 UTC to the second; a date that can't be read is passed through."
+    created_at: Time | None = Field(
+        description="When it was posted; null when X's date couldn't be read (`/raw` has it)."
     )
-    synced_at: str | None = Field(description="When the copy shown was last captured.")
+    synced_at: Time | None = Field(description="When the copy shown was last captured.")
     text: str = Field(
         description="The display text: entities decoded, leading reply handles and the media, "
         "quote and card links X appends removed."
@@ -273,12 +273,12 @@ class HistoryStatus(ApiModel):
     reason: str | None = Field(
         description="Why it is unavailable, in the codes of a post's `availability.reason`."
     )
-    last_checked_at: str | None = Field(description="ISO 8601 UTC.")
-    next_login_check_at: str | None = Field(description="ISO 8601 UTC.")
+    last_checked_at: Time | None = Field(description="ISO 8601 UTC.")
+    next_login_check_at: Time | None = Field(description="ISO 8601 UTC.")
 
 
 class HistoryEvent(ApiModel):
-    at: str | None = Field(description="ISO 8601 UTC.")
+    at: Time | None = Field(description="ISO 8601 UTC.")
     type: str = Field(
         description="What happened: `saved`, `saved_related`, `available`, `missing`, "
         "`restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, "
@@ -310,9 +310,9 @@ class TweetHistory(ApiModel):
 class NoteVersion(ApiModel):
     text: str
     entities: list[dict[str, Any]] = Field(description="X's link entities for the text.")
-    first_seen_at: str | None = Field(description="ISO 8601 UTC.")
-    last_seen_at: str | None = Field(description="ISO 8601 UTC.")
-    removed_at: str | None = Field(description="ISO 8601 UTC.")
+    first_seen_at: Time | None = Field(description="ISO 8601 UTC.")
+    last_seen_at: Time | None = Field(description="ISO 8601 UTC.")
+    removed_at: Time | None = Field(description="ISO 8601 UTC.")
     current: bool
     via: str = Field(
         description="`check` when an availability check saw it, or `archive` when it came "
