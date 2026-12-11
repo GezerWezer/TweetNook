@@ -917,7 +917,7 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     saved = next(tweet for tweet in feed["tweets"] if tweet["tweet_id"] == "4")
     # Missing, but shown from the archive with a warning rather than as a placeholder.
     assert saved["availability"]["state"] == "unavailable"
-    assert saved["display"]["placeholder"] is False
+    assert saved["placeholder"] is False
     assert saved["text"] == "saved four"
     # The note found by the check is shown even though the stored X payload predates it.
     assert saved["note"]["text"] == "Context"

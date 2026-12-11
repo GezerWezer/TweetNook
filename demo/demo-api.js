@@ -170,6 +170,7 @@
             card: postCard(raw),
             note: note ? {text: note, links: [], proposed: false} : null,
             availability: null,
+            placeholder: false,
             display: {
                 text_preview: preview,
                 reply_to: replyRecipients(legacy, isReply, range),
@@ -179,7 +180,6 @@
                 expandable: null,
                 text_missing: Boolean(tweet.tweet_id) && !tweet.media.length && !tweet.article
                     && !legacy.entities.media.length && !String(tweet.text || legacy.full_text || '').trim(),
-                placeholder: false,
                 note_history: noteHistory,
             },
         };

@@ -12,7 +12,7 @@
     const badge = '<span class="article-badge">Article</span>';
 
     function data(tweet) {
-        if (!tweet || tweet.display?.placeholder) return null;
+        if (!tweet || tweet.placeholder) return null;
         const article = tweet.article;
         return article && typeof article === 'object' && !article.article_results ? article : null;
     }

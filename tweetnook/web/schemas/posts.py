@@ -156,24 +156,6 @@ class Article(OpenModel):
     media: list[Media] = Field(default_factory=list)
 
 
-class PostDisplay(ApiModel):
-    """Hints the web app's renderer reads. Outside the stability promise: these may change
-    in any release."""
-
-    text_preview: str | None = Field(
-        description="The collapsed text, when the post shows less than `text` until expanded."
-    )
-    reply_to: list[str] = Field(description="The handles a reply answers, in display order.")
-    long_text: bool
-    has_attachment: bool
-    expandable: bool | None = Field(description="X's own flag for a long post.")
-    text_missing: bool = Field(description="No text, media, link picture or Article was saved.")
-    placeholder: bool = Field(description="Nothing was captured to show in the post's place.")
-    note_history: bool = Field(
-        description="Its Community Note changed or was taken down; `/notes` has the versions."
-    )
-
-
 class Post(ApiModel):
     tweet_id: str
     author: Author
@@ -203,7 +185,15 @@ class Post(ApiModel):
     )
     media_tags: MediaTags | None = Field(description="The post's tags and description.")
     availability: Availability | None
-    display: PostDisplay
+    placeholder: bool = Field(
+        description="The archive holds no copy of the post, only that another post quoted, "
+        "reposted or answered it; show a stand-in. `availability` says why."
+    )
+    display: dict[str, Any] = Field(
+        description="Layout hints the web app's renderer reads, such as `text_preview` (the "
+        "collapsed text) and `reply_to` (the handles a reply answers). Outside the "
+        "stability promise: its keys can change or go in any release, so don't rely on them."
+    )
 
 
 class TweetPage(ApiModel):

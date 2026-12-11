@@ -224,7 +224,7 @@ test('result bolding preserves link destinations, attributes, entities and place
     assert.match(html, /href="https:\/\/example.com\/gif\?q=class&amp;x=amp"/);
     assert.match(html, />example.com\/<strong>gif<\/strong>&lt;<strong>script<\/strong>&gt;<\/a>/);
     assert.doesNotMatch(html, /<script|&<strong>amp|class="<strong>|href="[^\"]*<strong>/);
-    assert.doesNotMatch(app.formatText({display: {placeholder: true}, availability: {state: 'not_archived', reason: 'not_archived'}}, false, true), /<strong>/);
+    assert.doesNotMatch(app.formatText({placeholder: true, availability: {state: 'not_archived', reason: 'not_archived'}}, false, true), /<strong>/);
 });
 
 test('feed result bolding applies to quotes and Show more and keeps mention/hashtag clicks', () => {
@@ -291,7 +291,7 @@ test('a quote shows its own quote nested inside it, as X does', () => {
     const textOnly = app.renderNestedQuote({ ...quote, quoted_tweet: { ...deepest, media: [] } });
     assert.match(textOnly, /^<div class="quote-nested" data-thread-id="9" data-action="quote">/);
     assert.doesNotMatch(textOnly, /quote-thumbnail/);
-    const missing = { tweet_id: '9', display: { placeholder: true } };
+    const missing = { tweet_id: '9', placeholder: true };
     assert.equal(app.renderNestedQuote({ ...quote, quoted_tweet: missing }), '');
     assert.equal(app.renderNestedQuote(null), '');
 
@@ -396,7 +396,7 @@ test('availability placeholders replace content and support normalized attachmen
         text: 'stale private text',
         card: { type: 'summary', title: 'stale card' },
         availability: { state: 'unavailable', reason: 'protected_account' },
-        display: { placeholder: true },
+        placeholder: true,
     };
 
     const placeholder = app.formatText(unavailable);
@@ -407,7 +407,7 @@ test('availability placeholders replace content and support normalized attachmen
     assert.match(placeholder, />This tweet is from a protected account\.<\/div>$/);
     assert.doesNotMatch(placeholder, /stale private text/);
     // A reason the client doesn't know shows the generic notice; its key is escaped.
-    const unknown = app.formatText({ display: { placeholder: true }, availability: { reason: '"><unsafe>' } });
+    const unknown = app.formatText({ placeholder: true, availability: { reason: '"><unsafe>' } });
     assert.match(unknown, /data-availability-reason="&quot;&gt;&lt;unsafe&gt;"/);
     assert.match(unknown, />This tweet is unavailable\.<\/div>$/);
     assert.doesNotMatch(unknown, /<unsafe>/);
@@ -455,7 +455,7 @@ test('missing tweet placeholders cover terminal, relation, tombstone, and textle
         const missing = {
             tweet_id: `missing-${reason}`,
             availability: { state: 'unavailable', reason },
-            display: { placeholder: true },
+            placeholder: true,
         };
         const direct = app.renderTweetPlaceholder(missing);
         const quoted = app.renderQuotePlaceholder(missing);
@@ -470,7 +470,7 @@ test('missing tweet placeholders cover terminal, relation, tombstone, and textle
     const relationOnly = {
         tweet_id: 'missing-quoted',
         availability: { state: 'not_archived', reason: 'not_archived' },
-        display: { placeholder: true },
+        placeholder: true,
     };
     const wrapper = { quoted_tweet: relationOnly, retweeted_tweet: relationOnly };
     assert.equal(app.getQuoteTweet(wrapper), relationOnly);
@@ -703,7 +703,7 @@ test('feed cards render each fixture tweet shape as plain markup', () => {
         tweet_id: '900', text: 'stale', author: { id: '77', username: 'alice', display_name: 'Alice' },
         created_at: '2024-05-01T12:00:00Z', media: [],
         availability: { state: 'unavailable', reason: 'deleted_by_author' },
-        display: { placeholder: true },
+        placeholder: true,
     };
     const gone = 'This tweet was deleted by its author.';
     const placeholder = render(unavailable);

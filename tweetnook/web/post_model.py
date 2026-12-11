@@ -4,7 +4,7 @@ A model is built once from an annotated post (``annotate_web_tweets``) and holds
 reader sees, already derived: the display text, link destinations, counts, a parsed link
 card or poll and the Community Note, with quoted and reposted posts nested in the same
 shape, plus every collection the post is saved in. The renderer's own hints (the
-collapsed preview, the reply line, line-clamp inputs, placeholders) sit in ``display``,
+collapsed preview, the reply line, line-clamp inputs) sit in ``display``,
 which the API leaves outside its stability promise. X's own tweet JSON stays behind
 ``/api/v1/tweets/{id}/raw``.
 
@@ -153,6 +153,7 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
             if availability is not None
             else None
         ),
+        "placeholder": placeholder,
         "display": {
             "text_preview": text["text_preview"],
             "reply_to": _reply_recipients(legacy, reply_name, is_reply, bounds),
@@ -160,7 +161,6 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
             "has_attachment": text["has_attachment"],
             "expandable": text["expandable"],
             "text_missing": _text_missing(tweet, raw, placeholder, media, shown_article),
-            "placeholder": placeholder,
             "note_history": bool(tweet.get("note_history")),
         },
     }

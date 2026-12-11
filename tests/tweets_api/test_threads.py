@@ -542,7 +542,7 @@ def test_api_tweet_thread_preserves_relation_only_placeholders(tmp_path):
         "state": "not_archived",
         "reason": "not_archived",
     }
-    assert result["parents"][0]["display"]["placeholder"] is True
+    assert result["parents"][0]["placeholder"] is True
     assert missing_main["main"]["availability"]["state"] == "not_archived"
     assert [reply["tweet"]["tweet_id"] for reply in missing_main["replies"]] == ["main"]
     with pytest.raises(fastapi.HTTPException) as exc:

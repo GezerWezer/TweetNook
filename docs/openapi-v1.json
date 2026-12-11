@@ -4845,8 +4845,16 @@
               }
             ]
           },
+          "placeholder": {
+            "type": "boolean",
+            "title": "Placeholder",
+            "description": "The archive holds no copy of the post, only that another post quoted, reposted or answered it; show a stand-in. `availability` says why."
+          },
           "display": {
-            "$ref": "#/components/schemas/PostDisplay"
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Display",
+            "description": "Layout hints the web app's renderer reads, such as `text_preview` (the collapsed text) and `reply_to` (the handles a reply answers). Outside the stability promise: its keys can change or go in any release, so don't rely on them."
           }
         },
         "additionalProperties": true,
@@ -4870,82 +4878,10 @@
           "hidden",
           "media_tags",
           "availability",
+          "placeholder",
           "display"
         ],
         "title": "Post"
-      },
-      "PostDisplay": {
-        "properties": {
-          "text_preview": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text Preview",
-            "description": "The collapsed text, when the post shows less than `text` until expanded."
-          },
-          "reply_to": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Reply To",
-            "description": "The handles a reply answers, in display order."
-          },
-          "long_text": {
-            "type": "boolean",
-            "title": "Long Text"
-          },
-          "has_attachment": {
-            "type": "boolean",
-            "title": "Has Attachment"
-          },
-          "expandable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expandable",
-            "description": "X's own flag for a long post."
-          },
-          "text_missing": {
-            "type": "boolean",
-            "title": "Text Missing",
-            "description": "No text, media, link picture or Article was saved."
-          },
-          "placeholder": {
-            "type": "boolean",
-            "title": "Placeholder",
-            "description": "Nothing was captured to show in the post's place."
-          },
-          "note_history": {
-            "type": "boolean",
-            "title": "Note History",
-            "description": "Its Community Note changed or was taken down; `/notes` has the versions."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "text_preview",
-          "reply_to",
-          "long_text",
-          "has_attachment",
-          "expandable",
-          "text_missing",
-          "placeholder",
-          "note_history"
-        ],
-        "title": "PostDisplay",
-        "description": "Hints the web app's renderer reads. Outside the stability promise: these may change\nin any release."
       },
       "ProfileSnapshot": {
         "properties": {

@@ -191,7 +191,7 @@ def test_memberships_list_every_collection_with_utc_times() -> None:
     assert nested["collections"] is None and nested["hidden"] is None
 
 
-def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw() -> None:
+def test_availability_keeps_the_state_and_reason_and_the_post_says_it_is_a_placeholder() -> None:
     gone = post_model(
         _post(
             None,
@@ -207,7 +207,7 @@ def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw()
     )
 
     assert gone["availability"] == {"state": "unavailable", "reason": "suspended_account"}
-    assert gone["display"]["placeholder"] is True
+    assert gone["placeholder"] is True
     assert set(gone["display"]) == {
         "text_preview",
         "reply_to",
@@ -215,7 +215,6 @@ def test_availability_keeps_the_state_and_reason_and_display_says_what_to_draw()
         "has_attachment",
         "expandable",
         "text_missing",
-        "placeholder",
         "note_history",
     }
 
