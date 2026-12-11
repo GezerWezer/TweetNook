@@ -194,6 +194,42 @@ test('feed ignores stale responses and stops at the last page', async () => {
     assert.equal(app.hasMore, false);
 });
 
+test('a fast reader asks for pages that cover its travel while one loads', async () => {
+    const context = browserContext();
+    const urls = [];
+    context.fetch = url => {
+        urls.push(url);
+        return Promise.resolve({ok: true, status: 200, json: async () => (
+            {tweets: [], page: 1, pages: null, total: null, has_more: true, next_cursor: 'c'})});
+    };
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    let speed = 0;
+    app.feedScrollSpeed = () => speed;
+    // 20 cards in 10000 px: 500 px a card.
+    app.tweets = Array.from({length: 20}, (_, index) => ({tweet_id: `t${index}`}));
+    context.document.documentElement.scrollHeight = 10000;
+    // 400 ms of travel: 0 and 10 px/ms need fewer than the default 20 posts, 50 px/ms
+    // covers 20000 px (40 cards), 100 px/ms 80 cards, and 1000 px/ms is capped at 100.
+    const limits = [[0, 20], [10, 20], [50, 40], [100, 80], [1000, 100]].map(([value]) => {
+        speed = value;
+        return app.feedPageLimit();
+    });
+    assert.deepEqual(limits, [20, 20, 40, 80, 100]);
+
+    speed = 50;
+    app.nextCursor = 'c1';
+    await app.fetchTweets(true);
+    assert.match(urls[0], /&cursor=c1&limit=40$/, 'a continuation page asks for the larger page');
+    app.tweets = Array.from({length: 20}, (_, index) => ({tweet_id: `t${index}`}));
+    await app.fetchTweets();
+    assert.doesNotMatch(urls[1], /limit=/, 'a first page keeps the default size');
+    speed = 0;
+    app.nextCursor = 'c2';
+    await app.fetchTweets(true);
+    assert.doesNotMatch(urls[2], /limit=/, 'a reader standing still keeps the default size');
+});
+
 test('each appended page asks the sentinel observer for its current state again', async () => {
     const context = browserContext();
     const pending = [];
@@ -956,7 +992,7 @@ function fastScrollContext() {
     return { context, clock, frames, scroll };
 }
 
-test('a fast reader gets the next page before the sentinel margin and the page all at once', async () => {
+test('a fast reader gets the next page before the sentinel margin and the page ten cards a frame', async () => {
     const { context, frames, scroll } = fastScrollContext();
     const pending = [];
     context.fetch = url => new Promise(resolve => pending.push({ url, resolve }));
@@ -988,8 +1024,11 @@ test('a fast reader gets the next page before the sentinel margin and the page a
     context.window.scrollY = 4000;
     respond(1, Array.from({ length: 12 }, (_, index) => tweet(String(index + 2))));
     await settle();
-    assert.equal(list.children.length, 13, 'the whole page goes in at once');
-    assert.equal(frames.length, 0, 'no frame was waited for');
+    assert.equal(list.children.length, 11, 'ten cards go in without waiting for a frame');
+    assert.equal(frames.length, 1);
+    frames.splice(0).forEach(callback => callback());
+    await settle();
+    assert.equal(list.children.length, 13, 'the rest goes in on the next frame');
     // Still racing toward the end, the reader needs the next page now, not after the
     // sentinel is observed again on a later frame.
     assert.equal(pending.length, 3);

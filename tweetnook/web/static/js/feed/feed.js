@@ -16,9 +16,17 @@ const FEED_PREFETCH_LEAD_PAGES = 1.5;
 // An appended page goes in this many cards per frame. Styling, laying out and painting
 // a whole page at once is one long task (about a quarter second on a slow phone), and the
 // page lands below the viewport, so the reader never sees the stagger. A reader about to
-// reach the end gets the whole page at once: the stagger would be the wait.
+// reach the end gets the larger chunks, more than a screen each: the stagger would be the
+// wait. Inserting a large page in one task instead stalls frames for its whole length.
 const FEED_APPEND_CARDS_PER_FRAME = 5;
+const FEED_APPEND_URGENT_CARDS_PER_FRAME = 10;
 const FEED_APPEND_URGENT_MS = 250;
+// Pages hold the server's default number of posts, but a fast reader's next page covers
+// about this long of travel at their speed, up to the server's limit: each request is a
+// round trip the reader may have to wait for at the end of the list.
+const FEED_PAGE_SIZE = 20;
+const FEED_PAGE_MAX = 100;
+const FEED_PAGE_TRAVEL_MS = 400;
 // Scroll speed is smoothed over about this long, and read as zero once scroll events
 // stop for longer than the stale limit.
 const FEED_SPEED_SMOOTHING_MS = 50;
@@ -286,6 +294,17 @@ function feedMethods() {
             this.pumpFeedImages();
         },
 
+        // Posts to ask for in the next page: enough to cover FEED_PAGE_TRAVEL_MS at the
+        // current speed, measured in the list's average card height.
+        feedPageLimit() {
+            const speed = this.feedScrollSpeed();
+            const loaded = this.tweets.length;
+            if (!(speed > 0) || !loaded) return FEED_PAGE_SIZE;
+            const cardPx = document.documentElement.scrollHeight / loaded;
+            const wanted = Math.ceil(speed * FEED_PAGE_TRAVEL_MS / cardPx);
+            return Math.max(FEED_PAGE_SIZE, Math.min(FEED_PAGE_MAX, wanted));
+        },
+
         async fetchTweets(append = false) {
             if (this.archiveReady === false || this.setupForced) return;
             const contentRevision = this.feedContentRevision;
@@ -294,6 +313,8 @@ function feedMethods() {
             let url = this.feedUrl();
             if (!append) url += '&cursor=';
             else if (this.nextCursor !== null) url += `&cursor=${encodeURIComponent(this.nextCursor)}`;
+            const limit = append ? this.feedPageLimit() : FEED_PAGE_SIZE;
+            if (limit !== FEED_PAGE_SIZE) url += `&limit=${limit}`;
 
             let entry = null;
             if (!append) {
@@ -433,7 +454,7 @@ function feedMethods() {
                     await nextFrame();
                     if (requestId !== this.feedRequestId) return;
                 }
-                const count = this.feedAppendUrgent() ? tweets.length - start : FEED_APPEND_CARDS_PER_FRAME;
+                const count = this.feedAppendUrgent() ? FEED_APPEND_URGENT_CARDS_PER_FRAME : FEED_APPEND_CARDS_PER_FRAME;
                 const chunk = tweets.slice(start, start + count)
                     .map(tweet => this.feedTweetById(tweet.tweet_id))
                     .filter(Boolean);
