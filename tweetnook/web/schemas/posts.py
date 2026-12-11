@@ -128,7 +128,7 @@ class Availability(ApiModel):
     )
 
 
-class MediaTags(OpenModel):
+class PostTags(OpenModel):
     tags: list[str]
     description: str | None = None
 
@@ -193,7 +193,7 @@ class Post(ApiModel):
     hidden: bool | None = Field(
         description="Hidden from lists and searches. Null for a nested post."
     )
-    media_tags: MediaTags | None = Field(description="The post's tags and description.")
+    tags: PostTags | None = Field(description="The post's tags and description.")
     availability: Availability | None
     placeholder: bool = Field(
         description="The archive holds no copy of the post, only that another post quoted, "
@@ -331,4 +331,4 @@ class HiddenState(ApiModel):
 
 
 class SavedTags(ApiModel):
-    media_tags: MediaTags | None = Field(description="What was saved; null once nothing is left.")
+    tags: PostTags | None = Field(description="What was saved; null once nothing is left.")

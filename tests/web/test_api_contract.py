@@ -383,7 +383,7 @@ def test_post_responses_match_their_models(api) -> None:
     quoting = next(post for post in page.tweets if post.tweet_id == "10")
     assert quoting.quoted_tweet.tweet_id == "11"
     assert quoting.media[0].download is not None
-    assert quoting.media_tags.tags == ["Photos", "Quotes"]
+    assert quoting.tags.tags == ["Photos", "Quotes"]
     assert quoting.links[0].expanded_url == "https://example.org/a"
     assert quoting.collections and quoting.quoted_tweet.collections is None
     search = conforms(post_models.TweetPage, _json(client, "GET", "/api/v1/tweets?q=quoting"))
@@ -405,7 +405,7 @@ def test_post_responses_match_their_models(api) -> None:
     conforms(post_models.HiddenState, _json(client, "PUT", "/api/v1/tweets/13/hidden"))
     conforms(post_models.HiddenState, _json(client, "DELETE", "/api/v1/tweets/13/hidden"))
     saved = _json(client, "PUT", "/api/v1/tweets/12/tags", json={"tags": ["Replies"]})
-    assert conforms(post_models.SavedTags, saved).media_tags.tags == ["Replies"]
+    assert conforms(post_models.SavedTags, saved).tags.tags == ["Replies"]
     assert client.delete("/api/v1/tweets/12/tags").status_code == 204
 
     missing = _json(client, "GET", "/api/v1/tweets/99/thread", status=404)

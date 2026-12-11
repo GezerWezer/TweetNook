@@ -252,7 +252,7 @@ function feedCardMethods() {
                 ...rt,
                 synced_at: originalTweet.synced_at,
                 collections: originalTweet.collections,
-                media_tags: rt.media_tags || originalTweet.media_tags,
+                tags: rt.tags || originalTweet.tags,
             };
         },
 

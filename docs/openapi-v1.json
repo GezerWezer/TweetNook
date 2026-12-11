@@ -1482,7 +1482,7 @@
           "Posts"
         ],
         "summary": "Set a post's tags",
-        "description": "Replace the post's tags, and its description when the request names one. The response\nis the post's `media_tags` as saved.",
+        "description": "Replace the post's tags, and its description when the request names one. The response\nis the post's `tags` as saved.",
         "operationId": "setTweetTags",
         "security": [
           {
@@ -4266,34 +4266,6 @@
         "type": "object",
         "title": "MediaDownload"
       },
-      "MediaTags": {
-        "properties": {
-          "tags": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Tags"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "tags"
-        ],
-        "title": "MediaTags"
-      },
       "Membership": {
         "properties": {
           "name": {
@@ -4828,10 +4800,10 @@
             "title": "Hidden",
             "description": "Hidden from lists and searches. Null for a nested post."
           },
-          "media_tags": {
+          "tags": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MediaTags"
+                "$ref": "#/components/schemas/PostTags"
               },
               {
                 "type": "null"
@@ -4880,12 +4852,40 @@
           "retweeted_tweet",
           "collections",
           "hidden",
-          "media_tags",
+          "tags",
           "availability",
           "placeholder",
           "display"
         ],
         "title": "Post"
+      },
+      "PostTags": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "title": "PostTags"
       },
       "ProfileSnapshot": {
         "properties": {
@@ -5626,10 +5626,10 @@
       },
       "SavedTags": {
         "properties": {
-          "media_tags": {
+          "tags": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MediaTags"
+                "$ref": "#/components/schemas/PostTags"
               },
               {
                 "type": "null"
@@ -5641,7 +5641,7 @@
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "media_tags"
+          "tags"
         ],
         "title": "SavedTags"
       },

@@ -72,14 +72,14 @@ def api_update_tag(
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
     """Replace the post's tags, and its description when the request names one. The response
-    is the post's `media_tags` as saved."""
+    is the post's `tags` as saved."""
     require_known_tweet(store, tweet_id)
     # The store keeps the description for None, so an explicit null clears it as "" does.
     description = req.description
     if description is None and "description" in req.model_fields_set:
         description = ""
     saved = store.update_media_tags(tweet_id, req.tags, description=description)
-    return json_response({"media_tags": saved})
+    return json_response({"tags": saved})
 
 
 @router.get(

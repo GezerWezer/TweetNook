@@ -20,18 +20,18 @@ function pendingDialog() {
     const requests = [];
     context.fetch = (url, options) => new Promise((resolve, reject) => {
         requests.push({ url, options, reject, resolve: response => resolve({
-            json: async () => ({ media_tags: JSON.parse(options.body) }),
+            json: async () => ({ tags: JSON.parse(options.body) }),
             ...response,
         }) });
     });
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     app.tweets = [
-        { tweet_id: '101', media_tags: { description: 'Original A', tags: ['A'] } },
-        { tweet_id: '202', media_tags: { description: 'Original B', tags: ['B'] } },
+        { tweet_id: '101', tags: { description: 'Original A', tags: ['A'] } },
+        { tweet_id: '202', tags: { description: 'Original B', tags: ['B'] } },
     ];
     const dialog = mountTagDialog(context, app);
     const open = id => {
-        app.openTagModal(id, app.tweets.find(tweet => tweet.tweet_id === id).media_tags);
+        app.openTagModal(id, app.tweets.find(tweet => tweet.tweet_id === id).tags);
         dialog.startEditingTags();
         dialog.editableTags = ['Submitted'];
         dialog.editableDescription = '  Submitted description  ';
@@ -74,14 +74,14 @@ for (const method of ['saveTags', 'deleteTags']) {
                 assert.equal(dialog.tagError, 'Current save error');
                 assert.equal(dialog.tagConfirmError, 'Current delete error');
                 assert.equal(dialog.tagSaving, false);
-                assert.deepEqual(app.tweets[1].media_tags, { description: 'Original B', tags: ['B'] });
+                assert.deepEqual(app.tweets[1].tags, { description: 'Original B', tags: ['B'] });
                 if (outcome === 'success') {
-                    if (method === 'deleteTags') assert.equal(app.tweets[0].media_tags, null);
-                    else assert.deepEqual(JSON.parse(JSON.stringify(app.tweets[0].media_tags)), {
+                    if (method === 'deleteTags') assert.equal(app.tweets[0].tags, null);
+                    else assert.deepEqual(JSON.parse(JSON.stringify(app.tweets[0].tags)), {
                         description: 'Submitted description', tags: ['Submitted'],
                     });
                 } else {
-                    assert.deepEqual(app.tweets[0].media_tags, { description: 'Original A', tags: ['A'] });
+                    assert.deepEqual(app.tweets[0].tags, { description: 'Original A', tags: ['A'] });
                 }
             });
         }
@@ -109,7 +109,7 @@ for (const method of ['saveTags', 'deleteTags']) {
         assert.equal(dialog.tagSaving, false);
         assert.equal(dialog.isEditingTags, false);
         assert.equal(dialog.tagModalOpen, true);
-        assert.deepEqual(JSON.parse(JSON.stringify(app.tweets[1].media_tags)), {
+        assert.deepEqual(JSON.parse(JSON.stringify(app.tweets[1].tags)), {
             tags: ['Second'], description: 'Second description',
         });
     });
@@ -141,7 +141,7 @@ for (const method of ['saveTags', 'deleteTags']) {
         assert.equal(dialog.tagSaving, false);
         assert.deepEqual(Array.from(dialog.editableTags), ['Submitted']);
         assert.equal(dialog.editableDescription, '  Submitted description  ');
-        assert.deepEqual(app.tweets[0].media_tags, { description: 'Original A', tags: ['A'] });
+        assert.deepEqual(app.tweets[0].tags, { description: 'Original A', tags: ['A'] });
         if (method === 'saveTags') assert.match(dialog.tagError, /Couldn’t save/);
         else {
             assert.equal(dialog.tagDeleteConfirm, true);
@@ -157,7 +157,7 @@ test('save completion reflects the saved response even if editor state changes i
     dialog.editableTags.push('Later edit');
     requests[0].resolve({ ok: true });
     await pending;
-    assert.deepEqual(Array.from(app.tweets[0].media_tags.tags), ['Submitted']);
+    assert.deepEqual(Array.from(app.tweets[0].tags.tags), ['Submitted']);
     assert.deepEqual(Array.from(dialog.tagModalData.tags), ['Submitted']);
     assert.equal(dialog.tagSaving, false);
 });
@@ -169,10 +169,10 @@ test('save displays the backend’s casefolded tags throughout the loaded post',
     const pending = dialog.saveTags();
     requests[0].resolve({
         ok: true,
-        json: async () => ({ media_tags: { tags: ['Straße', 'Σ'], description: 'Saved description' } }),
+        json: async () => ({ tags: { tags: ['Straße', 'Σ'], description: 'Saved description' } }),
     });
     await pending;
-    assert.deepEqual(Array.from(app.tweets[0].media_tags.tags), ['Straße', 'Σ']);
+    assert.deepEqual(Array.from(app.tweets[0].tags.tags), ['Straße', 'Σ']);
     assert.deepEqual(Array.from(dialog.tagModalData.tags), ['Straße', 'Σ']);
     assert.deepEqual(Array.from(dialog.editableTags), ['Straße', 'Σ']);
     assert.equal(dialog.editableDescription, 'Saved description');
@@ -186,9 +186,9 @@ test('an empty saved response clears the loaded tags and closes the dialog', asy
     dialog.editableTags = [];
     dialog.editableDescription = '';
     const pending = dialog.saveTags();
-    requests[0].resolve({ok: true, json: async () => ({media_tags: null})});
+    requests[0].resolve({ok: true, json: async () => ({tags: null})});
     await pending;
-    assert.equal(app.tweets[0].media_tags, null);
+    assert.equal(app.tweets[0].tags, null);
     assert.equal(dialog.tagModalOpen, false);
 });
 

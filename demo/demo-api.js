@@ -321,7 +321,7 @@
                 media: clone(source.media || []),
                 urls: clone(source.urls || []),
                 article: clone(source.article || null),
-                media_tags: source.tags?.length || source.description
+                tags: source.tags?.length || source.description
                     ? {tags: [...(source.tags || [])], description: source.description || ''}
                     : null,
                 hidden: Boolean(source.hidden),
@@ -885,7 +885,7 @@
                 }
                 if (method === 'DELETE') return new Response(null, {status: 204});
                 return jsonResponse({
-                    media_tags: tweet.tags.length || tweet.description
+                    tags: tweet.tags.length || tweet.description
                         ? {tags: clone(tweet.tags), description: tweet.description} : null,
                 });
             }

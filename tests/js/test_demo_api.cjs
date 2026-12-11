@@ -506,7 +506,7 @@ async function main() {
         body: JSON.stringify({tags: ['example', 'fresh'], description: 'Changed for this session.'}),
     });
     assert.deepEqual(savedTags.body, {
-        media_tags: {tags: ['example', 'fresh'], description: 'Changed for this session.'},
+        tags: {tags: ['example', 'fresh'], description: 'Changed for this session.'},
     });
     const changedTags = await request(store, 'https://example.test/api/v1/tags?limit=1000');
     assert.equal(changedTags.body.tags.find(tag => tag.tag === 'example').count, 1);
@@ -556,7 +556,7 @@ async function main() {
     assert.equal(initialStats.body.tags.coverage_pct, 100);
     assert.equal(initialStats.body.tags.scope, 'Liked demo posts');
     assert.equal((await freshStore.handle(`https://example.test/api/v1/tweets/${ids.ownerRoot}/tags`, {method: 'DELETE'})).status, 204);
-    assert.equal(freshStore.hydrate(ids.ownerRoot).media_tags, null);
+    assert.equal(freshStore.hydrate(ids.ownerRoot).tags, null);
 
     const stats = await request(freshStore, 'https://example.test/api/stats');
     assert.equal(stats.body.summary.unique_posts, 99);
