@@ -105,7 +105,10 @@ def test_api_tweets_rejects_unknown_search_filters():
         _list_tweets(store, q="unknown:value")
 
     assert exc.value.status_code == 400
-    assert "Unsupported search filter" in exc.value.detail
+    assert exc.value.detail == {
+        "code": "invalid_query",
+        "message": "Unsupported search filter: unknown:",
+    }
 
 
 def test_api_tweets_pushdown_binds_untrusted_author_and_conversation():
@@ -208,7 +211,7 @@ def test_api_tweets_includes_unavailable_tombstones_as_placeholders():
         "state": "unavailable",
         "reason": "suspended_account",
     }
-    assert result["tweets"][0]["display"]["placeholder"] is True
+    assert result["tweets"][0]["placeholder"] is True
     assert result["total"] == 2
     assert result["next_cursor"]
 
@@ -256,14 +259,14 @@ def test_api_tweets_uses_canonical_state_instead_of_membership_text():
         "state": "unavailable",
         "reason": "protected_account",
     }
-    assert by_id["terminal"]["display"]["placeholder"] is True
+    assert by_id["terminal"]["placeholder"] is True
     # A placeholder shows nothing from the saved payload.
     assert by_id["terminal"]["card"] is None
     assert by_id["terminal"]["note"] is None
     assert set(by_id["terminal"]["metrics"].values()) == {None}
     assert by_id["terminal"]["media"] == []
     assert by_id["available"]["availability"] == {"state": "available", "reason": None}
-    assert by_id["available"]["display"]["placeholder"] is False
+    assert by_id["available"]["placeholder"] is False
     assert by_id["available"]["text"] == "canonical recovered text"
 
 
