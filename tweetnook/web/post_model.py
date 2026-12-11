@@ -436,7 +436,6 @@ def _text_fields(
     entities = legacy.get("entities")
     has_attachment = (
         _has_items(tweet.get("media"))
-        or _has_items(tweet.get("qt_media"))
         or _truthy(tweet.get("quoted_tweet"))
         or (raw is not None and _truthy(raw.get("card")))
         or _truthy(legacy.get("quoted_status_permalink"))

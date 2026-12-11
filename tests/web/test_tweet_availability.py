@@ -394,12 +394,11 @@ def test_quotes_attach_their_own_quote_one_level_deeper(tmp_path) -> None:
 
     middle = embedded["quoted_tweet"]
     assert middle["quoted_tweet"]["tweet_id"] == "deepest"
-    assert middle["qt_media"] == middle["quoted_tweet"]["media"]
     assert "quoted_tweet" not in middle["quoted_tweet"]
     stored = by_id["quoted_tweet"]["quoted_tweet"]
     assert (stored["text"], stored["author"]["username"]) == ("stored nested text", "carol")
-    assert by_id["quoted_tweet"]["qt_media"][0]["download"]["local_path"] == "media/nested.jpg"
-    assert by_id["quoted_tweet"]["qt_media"][0]["aspect_ratio"] == [3, 4]
+    assert stored["media"][0]["download"]["local_path"] == "media/nested.jpg"
+    assert stored["media"][0]["aspect_ratio"] == [3, 4]
     retweet_quote = retweet["retweeted_tweet"]["quoted_tweet"]
     assert retweet_quote["quoted_tweet"]["tweet_id"] == "deepest-3"
 

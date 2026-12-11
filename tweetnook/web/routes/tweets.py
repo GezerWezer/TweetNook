@@ -350,8 +350,6 @@ def api_tweet_thread(
             "synced_at": row.get("synced_at"),
             "media": tweet_media,
             "raw_json": row.get("raw_json") or None,
-            "qt_media": [],
-            "qt_media_tags": None,
             "media_tags": tags_dict.get(tid),
         }
 

@@ -206,9 +206,7 @@ def missing_web_tweet(tweet_id: str) -> dict[str, Any]:
         "synced_at": None,
         "raw_json": None,
         "media": [],
-        "qt_media": [],
         "media_tags": None,
-        "qt_media_tags": None,
         "_relation_only": True,
     }
     tweet["availability"] = availability_for_tweet(tweet, None, relation_only=True)
@@ -532,9 +530,3 @@ def _attach_targets(
             attached["raw_json"] = None
             attached["media"] = []
             attached.pop("article", None)
-
-    for tweet in tweets:
-        if "quote_of" in relation_types:
-            quote = tweet.get("quoted_tweet")
-            tweet["qt_media"] = quote.get("media", []) if isinstance(quote, dict) else []
-            tweet["qt_media_tags"] = quote.get("media_tags") if isinstance(quote, dict) else None
