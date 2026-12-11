@@ -22,7 +22,7 @@ test('tag editing deduplicates case-insensitively and persists response state', 
         return {
             ok: true,
             async json() {
-                if (options.method === 'PUT') return { media_tags: { tags: ['Night', 'Sky'], description: 'A moonlit view' } };
+                if (options.method === 'PUT') return { tags: { tags: ['Night', 'Sky'], description: 'A moonlit view' } };
                 return { tags: [{ tag: 'Night', count: 2 }] };
             },
         };
@@ -33,15 +33,15 @@ test('tag editing deduplicates case-insensitively and persists response state', 
         '({tweetApp})',
     );
     const app = immediateComponent(tweetApp());
-    app.tweets = [{ tweet_id: '1', media_tags: { description: 'Old description', tags: ['Old'] } }];
+    app.tweets = [{ tweet_id: '1', tags: { description: 'Old description', tags: ['Old'] } }];
     app.panelThreadData = {
-        main: { tweet_id: '1', media_tags: { description: 'Old description', tags: ['Old'] } },
+        main: { tweet_id: '1', tags: { description: 'Old description', tags: ['Old'] } },
         parents: [],
         children: [],
     };
     const dialog = mountTagDialog(context, app);
     dialog.tagModalTweetId = '1';
-    dialog.tagModalData = app.tweets[0].media_tags;
+    dialog.tagModalData = app.tweets[0].tags;
     dialog.editableTags = ['Night'];
     dialog.editableDescription = '  A moonlit view  ';
     dialog.addEditableTag(' night ');
@@ -49,9 +49,9 @@ test('tag editing deduplicates case-insensitively and persists response state', 
     assert.deepEqual(Array.from(dialog.editableTags), ['Night', 'Sky']);
 
     await dialog.saveTags();
-    assert.deepEqual(Array.from(app.tweets[0].media_tags.tags), ['Night', 'Sky']);
-    assert.equal(app.tweets[0].media_tags.description, 'A moonlit view');
-    assert.equal(app.panelThreadData.main.media_tags.description, 'A moonlit view');
+    assert.deepEqual(Array.from(app.tweets[0].tags.tags), ['Night', 'Sky']);
+    assert.equal(app.tweets[0].tags.description, 'A moonlit view');
+    assert.equal(app.panelThreadData.main.tags.description, 'A moonlit view');
     assert.equal(requests[0][1].method, 'PUT');
     assert.deepEqual(JSON.parse(requests[0][1].body), {
         tags: ['Night', 'Sky'],
@@ -267,8 +267,8 @@ test('feed Show more expands text in place and tag edits keep the card', () => {
     app.updateTweetTagData('100', { description: 'Edited', tags: ['Night'] });
     assert.equal(list.children[0], card);
     assert.equal(card.querySelector('img.cursor-pointer'), media);
-    assert.equal(app.tweets[0].media_tags.description, 'Edited');
-    assert.equal(app.feedCardTweet(card.querySelector('[data-action="menu"]')).media_tags.description, 'Edited');
+    assert.equal(app.tweets[0].tags.description, 'Edited');
+    assert.equal(app.feedCardTweet(card.querySelector('[data-action="menu"]')).tags.description, 'Edited');
     assert.equal(list.children.length, 2);
 });
 
@@ -329,7 +329,7 @@ test('feed cards share one overflow menu placed over the opening button', async 
     // Menu items act on the stored display tweet; a new list closes the menu.
     let tags = null;
     app.openTagModal = (id, data) => { tags = [id, data]; app.closeTweetMenu(); };
-    app.openTagModal(app.listMenu.tweet.tweet_id, app.listMenu.tweet.media_tags);
+    app.openTagModal(app.listMenu.tweet.tweet_id, app.listMenu.tweet.tags);
     assert.deepEqual(tags, ['300', null]);
     dispatchFeed(list, 'click', list.children[1].querySelector('[data-action="menu"]'));
     assert.equal(app.tweetMenuOpen, 'list:301');
@@ -345,7 +345,7 @@ test('feed cards share one overflow menu placed over the opening button', async 
     assert.match(menu, /@click\.outside="closeTweetMenu\(listMenu\.key\)" @keydown\.escape\.window="closeTweetMenu\(listMenu\.key\)"/);
     assert.match(menu, /:style="\{ top: listMenu\.top \+ 'px', right: listMenu\.right \+ 'px' \}"/);
     assert.match(menu, /x-transition:enter="transition ease-out duration-100"/);
-    assert.match(menu, /@click\.stop="openTagModal\(listMenu\.tweet\.tweet_id, listMenu\.tweet\.media_tags\)"/);
+    assert.match(menu, /@click\.stop="openTagModal\(listMenu\.tweet\.tweet_id, listMenu\.tweet\.tags\)"/);
     assert.match(menu, /@click\.stop="copyRawTweet\(listMenu\.tweet\)"/);
 });
 
@@ -405,7 +405,7 @@ test('feed overflow buttons keep the long-press Tags shortcut and avatars their 
     const { app, list } = feedListApp(context);
     const dialog = mountTagDialog(context, app);
     app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.model[2]))];
-    app.tweets[0].retweeted_tweet.media_tags = { description: 'Kept', tags: ['Poll'] };
+    app.tweets[0].retweeted_tweet.tags = { description: 'Kept', tags: ['Poll'] };
     app.renderFeedList(app.tweets);
     const card = list.children[0];
     const button = card.querySelector('[data-action="menu"]');

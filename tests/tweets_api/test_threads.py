@@ -248,9 +248,9 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
 
     assert [entry["name"] for entry in result["main"]["collections"]] == ["bookmarks", "likes"]
     assert result["saved_quote_count"] == 2
-    assert result["main"]["media_tags"] == {"tags": ["Night"]}
+    assert result["main"]["tags"] == {"tags": ["Night"]}
     quoted = result["main"]["quoted_tweet"]
-    assert quoted["media_tags"] == {"tags": ["Quoted Topic"]}
+    assert quoted["tags"] == {"tags": ["Quoted Topic"]}
     assert quoted["media"][0]["download"]["local_path"] == "media/quote.mp4"
     assert quoted["media"][0]["aspect_ratio"] == [3, 4]
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]

@@ -16,7 +16,7 @@ function tagMethods() {
 
         updateTweetTagData(tweetId, tagData) {
             this.updateLoadedTweet(tweetId, tweet => {
-                tweet.media_tags = tagData ? {
+                tweet.tags = tagData ? {
                     description: tagData.description,
                     tags: [...tagData.tags],
                 } : null;
@@ -362,7 +362,7 @@ function tagDialog() {
                     body: JSON.stringify({ tags, description })
                 });
                 if (!res.ok) throw new Error(`Server error: ${res.status}`);
-                const { media_tags: savedData } = await res.json();
+                const { tags: savedData } = await res.json();
                 this.updateTweetTagData(tweetId, savedData);
                 // The request still updates its post, but a reopened editor owns
                 // its own data, errors and pending state, even for the same post.

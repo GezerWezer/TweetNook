@@ -54,7 +54,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 | `quoted_tweet`, `retweeted_tweet` | The quoted and reposted posts in the same model, or null. |
 | `collections` | Every collection the post is saved in, whichever list it appears in, as `{name, added_at, synced_at, folder_id}` in row-key order (`fetch_tweets_by_ids(include_memberships=True)`). Null on a quoted or reposted post, which is read without its memberships. |
 | `hidden` | Whether the owner hid the post; null on a nested post. |
-| `media_tags` | Passed through from the annotation. |
+| `tags` | The saved `media_tags` annotation (tags and description), passed through. |
 | `availability` | `{state, reason}`. The browser words each reason itself: `UNAVAILABLE_MESSAGES` in `feed/render/cards.js`, which a test keeps equal to the server's messages. |
 | `placeholder` | The archive holds no copy of the post, only a relation naming it; the card shows a notice in its place. |
 | `display` | How the page lays the post out, outside the API's stability promise. `text_preview`, `long_text`, `has_attachment` and `expandable` collapse it: `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters), and the flags choose the clamp and Show more. `reply_to` lists the handles a reply answers, in display order. `text_missing` means nothing was captured to show (no text, media, link-card picture or Article), and `note_history` that its Community Note changed. The reference documents `display` as an open object, so these keys can change without a new API version. |

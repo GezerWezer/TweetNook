@@ -260,10 +260,10 @@
         }
         if (key === 'source') return like(tweet._demo?.raw?.source, value.replaceAll('_', ' '));
         if (key === 'card_name') return String(tweet._demo?.card_name || '') === value;
-        if (key === 'tag') return [tweet.media_tags, tweet.quoted_tweet?.media_tags].some(metadata =>
+        if (key === 'tag') return [tweet.tags, tweet.quoted_tweet?.tags].some(metadata =>
             (metadata?.tags || []).some(tag => casefold(tag.trim()) === casefold(value.trim())));
         if (key === 'description') {
-            return [tweet.media_tags, tweet.quoted_tweet?.media_tags].some(metadata => {
+            return [tweet.tags, tweet.quoted_tweet?.tags].some(metadata => {
                 const columns = [normalizedWords(metadata?.description)];
                 return value.split(/\s+/).filter(term => term.replace(/\*+$/, '')).every(term => {
                     const spec = {words: normalizedWords(term.replace(/\*+$/, '')), prefix: term.endsWith('*')};

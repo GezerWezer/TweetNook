@@ -396,7 +396,7 @@ function feedMethods() {
                 if (!button) return;
                 event.stopPropagation();
                 const tweet = this.feedCardTweet(button);
-                if (tweet) this.startTweetMenuPress(event, tweet.tweet_id, tweet.media_tags);
+                if (tweet) this.startTweetMenuPress(event, tweet.tweet_id, tweet.tags);
             });
             for (const type of ['pointerup', 'pointercancel']) {
                 list.addEventListener(type, event => {

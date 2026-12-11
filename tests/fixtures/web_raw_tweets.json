@@ -3618,7 +3618,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "available",
      "reason": null
@@ -3644,7 +3644,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null
@@ -3794,7 +3794,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "incomplete",
      "reason": null
@@ -3820,7 +3820,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null
@@ -3934,7 +3934,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "available",
      "reason": null
@@ -3959,7 +3959,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null
@@ -4082,7 +4082,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "incomplete",
      "reason": null
@@ -4107,7 +4107,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null
@@ -4213,7 +4213,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "incomplete",
      "reason": null
@@ -4245,7 +4245,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null
@@ -4336,7 +4336,7 @@
     "retweeted_tweet": null,
     "collections": null,
     "hidden": null,
-    "media_tags": null,
+    "tags": null,
     "availability": {
      "state": "unavailable",
      "reason": null
@@ -4362,7 +4362,7 @@
     }
    ],
    "hidden": false,
-   "media_tags": null,
+   "tags": null,
    "availability": {
     "state": "available",
     "reason": null

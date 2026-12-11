@@ -83,7 +83,7 @@ class TagStore:
             "/api/v1/tweets/t1/tags",
             {"tags": ["Bird", "Night sky"], "description": "Evening birds"},
             [("update_media_tags", "t1", ["Bird", "Night sky"], "Evening birds")],
-            {"media_tags": {"tags": ["Bird", "Night sky"], "description": "Evening birds"}},
+            {"tags": {"tags": ["Bird", "Night sky"], "description": "Evening birds"}},
         ),
         (
             "delete",
@@ -394,7 +394,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         )
         expected = {"tags": ["Straße", "Σ", "École"], "description": "Saved description"}
         assert response.status_code == 200
-        assert response.json() == {"media_tags": expected}
+        assert response.json() == {"tags": expected}
         assert (
             json.loads(
                 store.conn.execute(
@@ -406,14 +406,14 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
 
         # An explicit null clears the description as an empty string does; omitting keeps it.
         nulled = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"], "description": None})
-        assert nulled.json() == {"media_tags": {"tags": ["Kept"], "description": ""}}
+        assert nulled.json() == {"tags": {"tags": ["Kept"], "description": ""}}
         store.update_media_tags("42", ["Kept"], description="Again")
         kept = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"]})
-        assert kept.json() == {"media_tags": {"tags": ["Kept"], "description": "Again"}}
+        assert kept.json() == {"tags": {"tags": ["Kept"], "description": "Again"}}
 
         cleared = client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""})
         assert cleared.status_code == 200
-        assert cleared.json() == {"media_tags": None}
+        assert cleared.json() == {"tags": None}
     finally:
         store.close()
 
