@@ -615,7 +615,26 @@ class MediaFileResponse(FileResponse):
     responses={
         200: {
             "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}},
-            "description": "The file. Byte ranges are supported, for video.",
+            "description": "The whole file.",
+        },
+        206: {
+            "content": {
+                "*/*": {"schema": {"type": "string", "format": "binary"}},
+                "multipart/byteranges": {"schema": {"type": "string", "format": "binary"}},
+            },
+            "headers": {"Content-Range": {"schema": {"type": "string"}}},
+            "description": "The byte range a `Range` header asked for, as video players do; "
+            "several ranges come as multipart/byteranges.",
+        },
+        416: {
+            "content": {"text/plain": {"schema": {"type": "string"}}},
+            "headers": {
+                "Content-Range": {
+                    "description": "`bytes */` and the file's size.",
+                    "schema": {"type": "string"},
+                }
+            },
+            "description": "The `Range` header asks for bytes outside the file.",
         },
         **errors(401, 404),
     },

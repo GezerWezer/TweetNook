@@ -440,6 +440,7 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     ranged = get(fresh, headers={"Range": "bytes=1048570-2097160"})
     renewed = get(aging, headers={"Range": "bytes=0-9"})
     refused = get(forged)
+    outside = get(fresh, headers={"Range": f"bytes={len(body)}-"})
 
     assert whole.status_code == 200 and whole.content == body
     assert "set-cookie" not in whole.headers
@@ -448,6 +449,10 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     assert renewed.status_code == 206 and renewed.content == body[:10]
     assert SESSION_COOKIE in renewed.headers["set-cookie"]
     assert refused.status_code == 401
+    # As the reference says: plain text, with the size in Content-Range.
+    assert outside.status_code == 416
+    assert outside.headers["content-range"] == f"bytes */{len(body)}"
+    assert outside.headers["content-type"].startswith("text/plain")
 
 
 def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) -> None:

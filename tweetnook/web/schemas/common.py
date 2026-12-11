@@ -56,9 +56,10 @@ def errors(*codes: int) -> dict[int | str, dict[str, Any]]:
 
 ERROR_MEANINGS = {
     400: "The search query or cursor is invalid, or the parameters don't go together.",
-    401: "The password is missing or wrong (HTTP Basic, or the browser's session cookie).",
+    401: "The app password (a bearer token) or the browser's session cookie is missing or wrong.",
     404: "Nothing exists at this ID.",
     409: "The request conflicts with the current state; the message says how.",
     422: "A parameter or the request body is invalid.",
     503: "The archive or job service is still starting.",
+    500: "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
 }
