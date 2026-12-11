@@ -10,8 +10,8 @@ const context = {URL, Map, Set, CustomEvent: class {constructor(type, options) {
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(root, 'tweetnook/web/static/js/articles.js'), 'utf8'), context);
 const ui = context.window.TweetNookArticles;
-const app = {mediaSource: m => m.download?.local_path ? '/' + m.download.local_path : null};
-const media = {media_id: '123', media_key: '3_123', source: 'article_media', type: 'photo', url: 'https://example.test/image.jpg', download: {local_path: 'media/image.jpg'}};
+const app = {mediaSource: m => m.download?.path || null};
+const media = {media_id: '123', media_key: '3_123', source: 'article_media', type: 'photo', url: 'https://example.test/image.jpg', download: {path: '/media/image.jpg'}};
 const article = {title: 'A <saved> article', summary_text: 'An excerpt', content_text: 'First paragraph.\n\nSecond paragraph.', status: 'body_present', media: [{...media, source: 'article_cover'}, media]};
 const tweet = {tweet_id: '123', article};
 let cases = 0;

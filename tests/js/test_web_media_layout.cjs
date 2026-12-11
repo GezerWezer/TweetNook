@@ -174,11 +174,11 @@ test('tweet text and link cards open expanded destinations instead of t.co', () 
 test('media quoting media is compact in lists and flush in the detail view', () => {
     const { app, list } = feedListApp();
     const author = { id: '2', username: 'a', display_name: 'A' };
-    const photo = { type: 'photo', download: { local_path: 'media/outer.jpg' } };
+    const photo = { type: 'photo', download: { path: '/media/outer.jpg' } };
     const video = {
         type: 'video',
         duration_millis: 21000,
-        download: { local_path: 'media/q.mp4', thumbnail_local_path: 'media/q.jpg' },
+        download: { path: '/media/q.mp4', thumbnail_path: '/media/q.jpg' },
     };
     const quoted_tweet = {
         tweet_id: '3',
@@ -220,7 +220,7 @@ test('media quoting media is compact in lists and flush in the detail view', () 
     assert.equal(opened, '3');
 
     // Several items tile in a small grid of up to four, without badges.
-    const pair = app.renderQuoteThumbnail([{ type: 'photo', download: { local_path: 'media/p.jpg' } }, video]);
+    const pair = app.renderQuoteThumbnail([{ type: 'photo', download: { path: '/media/p.jpg' } }, video]);
     assert.match(
         pair,
         /^<div class="quote-thumbnail quote-thumbnail-grid"><div class="quote-thumbnail-cell"><img src="\/media\/p\.jpg"[^>]*><\/div><div class="quote-thumbnail-cell"><img src="\/media\/q\.jpg"[^>]*><\/div><\/div>$/,
@@ -233,7 +233,7 @@ test('media quoting media is compact in lists and flush in the detail view', () 
     assert.doesNotMatch(videos, /quote-thumbnail-badge/);
     assert.equal((videos.match(/quote-thumbnail-more/g) || []).length, 1);
     assert.match(videos, /<span class="quote-thumbnail-more" aria-label="3 more">\+3<\/span><\/div><\/div>$/);
-    const gif = app.renderQuoteThumbnail([{ type: 'animated_gif', download: { local_path: 'media/g.mp4' } }]);
+    const gif = app.renderQuoteThumbnail([{ type: 'animated_gif', download: { path: '/media/g.mp4' } }]);
     assert.match(gif, /<video src="\/media\/g\.mp4#t=0\.1" preload="metadata" muted playsinline><\/video><span class="quote-thumbnail-badge">GIF<\/span>/);
     assert.doesNotMatch(gif, /autoplay|controls/);
     assert.match(app.renderQuoteThumbnail([{ type: 'video' }]), /aria-label="Media not downloaded"/);
@@ -380,9 +380,9 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     // Saved media, an Article or a link card picture is something to show, so the model
     // doesn't mark the text missing (see test_post_model.py).
     for (const content of [
-        { media: [{ type: 'photo', download: { local_path: 'media/saved.jpg' } }] },
+        { media: [{ type: 'photo', download: { path: '/media/saved.jpg' } }] },
         { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
-        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/media/card.jpg' } },
+        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' } },
     ]) {
         const tweet = { ...missing, ...content, placeholder: false, display: { text_missing: false } };
         assert.equal(app.isPlaceholderTweet(tweet), false);
@@ -400,10 +400,10 @@ test('link cards show archived large images and summary thumbnails', () => {
     const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
     for (const type of ['summary', 'summary_large_image']) {
-        const card = { type, title: 'A saved story', description: null, domain: null, url: null, image: '/media/1/card%20image.jpg' };
+        const card = { type, title: 'A saved story', description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' };
         const tweet = { card, media: [] };
         const html = app.renderCard(tweet);
-        assert.match(html, /<img src="\/media\/1\/card%20image.jpg" alt=""/);
+        assert.match(html, /<img src="\/api\/v1\/tweets\/1\/media\/link-card%3Aab" alt=""/);
         assert.match(html, /A saved story/);
         assert.equal(html.includes('link-card-summary'), type === 'summary');
         assert.doesNotMatch(html, /src="https?:/);
@@ -418,9 +418,9 @@ test('link cards show archived large images and summary thumbnails', () => {
 
 test('media grid sources and posters are escaped inside their attributes', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
-    const odd = 'media/1/a"b&c<d>.jpg';
-    const photo = { type: 'photo', width: 10, height: 10, download: { local_path: odd } };
-    const video = { type: 'video', download: { local_path: 'media/1/v"x.mp4', thumbnail_local_path: odd } };
+    const odd = '/media/1/a"b&c<d>.jpg';
+    const photo = { type: 'photo', width: 10, height: 10, download: { path: odd } };
+    const video = { type: 'video', download: { path: '/media/1/v"x.mp4', thumbnail_path: odd } };
     const escaped = '/media/1/a&quot;b&amp;c&lt;d&gt;.jpg';
     for (const markup of [app.renderMediaGrid([photo]), app.renderMediaGrid([photo, video]), app.renderMediaGrid([video])]) {
         assert.doesNotMatch(markup, /a"b|v"x|&c<d>/);
@@ -434,9 +434,9 @@ test('media grid sources and posters are escaped inside their attributes', () =>
 
 test('feed media loads lazily and tweets render without mutating their data', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
-    const photo = { type: 'photo', width: 10, height: 10, download: { local_path: 'media/1/p.jpg' } };
-    const video = { type: 'video', download: { local_path: 'media/1/v.mp4', thumbnail_local_path: 'media/1/v.jpg' } };
-    const bare = { type: 'video', download: { local_path: 'media/1/w.mp4' } };
+    const photo = { type: 'photo', width: 10, height: 10, download: { path: '/media/1/p.jpg' } };
+    const video = { type: 'video', download: { path: '/media/1/v.mp4', thumbnail_path: '/media/1/v.jpg' } };
+    const bare = { type: 'video', download: { path: '/media/1/w.mp4' } };
     assert.match(app.renderMediaGrid([photo]), /<img src="\/media\/1\/p\.jpg" loading="lazy" decoding="async"/);
     assert.match(app.renderMediaGrid([photo, video]), /loading="lazy" decoding="async"/);
     assert.match(app.renderMediaGrid([video]), /preload="none"/);
@@ -482,7 +482,7 @@ test('gallery preference defaults to the post date and changes the already rende
 test('date-based media layout uses the UTC launch day and ignores archive dates', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
     app.mediaGallery = 'date';
-    const photos = Array(2).fill({type:'photo', width:480, height:480, download:{local_path:'media/p.webp'}});
+    const photos = Array(2).fill({type:'photo', width:480, height:480, download:{path:'/media/p.webp'}});
     const hasCarousel = created_at => app.renderMediaGrid(photos, 'feed', {created_at}).includes('media-carousel-track');
     assert.equal(hasCarousel('2026-07-09T23:59:59.999Z'), false);
     assert.equal(hasCarousel('2026-07-10T00:00:00Z'), true);
@@ -503,7 +503,7 @@ test('date-based media layout uses the UTC launch day and ignores archive dates'
 test('quoted and reposted media use their original posting dates independently', () => {
     const app = immediateComponent(loadScripts(browserContext(), appScripts(), 'tweetApp')());
     app.mediaGallery = 'date';
-    const photos = Array(2).fill({type:'photo', width:480, height:480, download:{local_path:'media/p.webp'}});
+    const photos = Array(2).fill({type:'photo', width:480, height:480, download:{path:'/media/p.webp'}});
     const parent = {tweet_id:'1', text:'New quote', created_at:'2026-10-20T00:00:00Z', media:photos,
         quoted_tweet:{tweet_id:'2', text:'Old photos', created_at:'2020-01-01T00:00:00Z', media:photos}};
     assert.match(app.renderMediaGrid(parent.media, 'detail', parent), /media-carousel-track/);
@@ -559,7 +559,7 @@ test('phone layout follows the X app: strip heights, dates, large link cards, co
 
     const html = app.renderCard({card: {
         type: 'summary_large_image', title: 'Headline <b>', description: null, domain: 'example.com',
-        url: null, image: '/media/cards/card.jpg',
+        url: null, image: '/api/v1/tweets/1/media/link-card%3Aab',
     }});
     assert.match(html, /class="link-card link-card-large /);
     assert.match(html, /<span class="link-card-overlay-title">Headline &lt;b&gt;<\/span><\/div>/);
@@ -640,7 +640,7 @@ test('phone carousel scrolls freely by touch and its padding opens the post', ()
     assert.doesNotMatch(html, /renderMediaGrid\([^"]*"[^>]*\$event\.stopPropagation\(\)/);
     // Alpine binds handlers inside x-html, so the carousel itself must not stop clicks.
     app.mediaGallery = 'carousel';
-    const photos = Array(2).fill({type: 'photo', width: 480, height: 480, download: {local_path: 'media/p.webp'}});
+    const photos = Array(2).fill({type: 'photo', width: 480, height: 480, download: {path: '/media/p.webp'}});
     const strip = app.renderMediaGrid(photos, 'feed', null);
     assert.match(strip, /media-carousel-track/);
     assert.doesNotMatch(strip.match(/<div class="media-carousel [^>]*>/)[0], /@click/);
@@ -710,9 +710,9 @@ test('phone avatar shrinks to clear a scrolled carousel and restores at the firs
 test('optional carousel preserves original indices, placeholders, GIFs, and single-media markup', () => {
     const context = browserContext();
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    const photo = {type:'photo', width:360, height:640, download:{local_path:'media/p.webp'}};
-    const gif = {type:'animated_gif', width:480, height:480, download:{local_path:'media/g.mp4'}};
-    const video = {type:'video', width:640, height:360, download:{local_path:'media/v.mp4'}};
+    const photo = {type:'photo', width:360, height:640, download:{path:'/media/p.webp'}};
+    const gif = {type:'animated_gif', width:480, height:480, download:{path:'/media/g.mp4'}};
+    const video = {type:'video', width:640, height:360, download:{path:'/media/v.mp4'}};
     const missing = {type:'photo', width:480, height:480};
     const single = app.renderMediaGrid([photo]);
     const original = app.renderMediaGrid([photo, video]);
@@ -738,7 +738,7 @@ test('optional carousel preserves original indices, placeholders, GIFs, and sing
 test('large photo galleries follow the layout preference and keep all photos in the lightbox', () => {
     const context = browserContext();
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    const photo = n => ({type:'photo', width:480, height:480, download:{local_path:`media/p${n}.jpg`}});
+    const photo = n => ({type:'photo', width:480, height:480, download:{path:`/media/p${n}.jpg`}});
     const photos = Array.from({length: 8}, (_, i) => photo(i + 1));
     const old = {created_at:'2020-01-01T00:00:00Z'};
     const recent = {created_at:'2026-07-10T00:00:00Z'};

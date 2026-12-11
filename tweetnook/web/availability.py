@@ -216,6 +216,7 @@ def missing_web_tweet(tweet_id: str) -> dict[str, Any]:
 def media_payload(row: dict[str, Any], raw_tweet: dict[str, Any] | None = None) -> dict[str, Any]:
     """The media fields a feed card reads, from a saved media row."""
     payload = {
+        "media_key": row.get("media_key"),
         "source": row.get("source"),
         "type": row.get("media_type"),
         "url": row.get("media_url"),

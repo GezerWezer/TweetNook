@@ -34,14 +34,14 @@ test('media renderer preserves direct playback parents, placeholders and existin
             type: 'photo',
             width: 1200,
             height: 600,
-            download: { local_path: 'media/a.jpg' },
+            download: { path: '/media/a.jpg' },
         },
     ]);
     assert.match(photo, /media-frame-feed/);
     assert.match(photo, /<img src="\/media\/a.jpg"/);
 
     const ordinaryQuotedPortrait = app.renderMediaGrid([
-        { type: 'photo', width: 360, height: 640, download: { local_path: 'media/quoted.jpg' } },
+        { type: 'photo', width: 360, height: 640, download: { path: '/media/quoted.jpg' } },
     ], 'quote-detail');
     assert.match(ordinaryQuotedPortrait, /--media-frame-aspect: 0\.75;/);
     assert.doesNotMatch(ordinaryQuotedPortrait, /--media-photo-cap-width|media-frame-portrait-photo/);
@@ -51,13 +51,13 @@ test('media renderer preserves direct playback parents, placeholders and existin
     assert.equal(originalPhoto.height, 640);
 
     const quotedListPhoto = app.renderMediaGrid([
-        { type: 'photo', width: 360, height: 640, download: { local_path: 'media/quoted.jpg' } },
+        { type: 'photo', width: 360, height: 640, download: { path: '/media/quoted.jpg' } },
     ], 'quote');
     assert.match(quotedListPhoto, /--media-photo-cap-width: 382\.5px;/);
     assert.match(quotedListPhoto, /media-frame-portrait-photo/);
 
     const expandedQuotedPortrait = app.renderMediaGrid([
-        { type: 'photo', width: 2816, height: 3072, download: { local_path: 'media/expanded-quoted.jpg' } },
+        { type: 'photo', width: 2816, height: 3072, download: { path: '/media/expanded-quoted.jpg' } },
     ], 'quote-detail-expanded');
     assert.match(expandedQuotedPortrait, /--media-frame-aspect: 0\.9166666666666666;/);
     assert.match(expandedQuotedPortrait, /class="[^"]*media-frame-quote-detail-expanded[^"]*"/);
@@ -68,8 +68,8 @@ test('media renderer preserves direct playback parents, placeholders and existin
             type: 'video',
             duration_millis: 120000,
             download: {
-                local_path: 'media/a.mp4',
-                thumbnail_local_path: 'media/a.jpg',
+                path: '/media/a.mp4',
+                thumbnail_path: '/media/a.jpg',
             },
         },
     ]);
@@ -96,7 +96,7 @@ test('media renderer preserves direct playback parents, placeholders and existin
     const gif = app.renderMediaGrid([
         {
             type: 'animated_gif',
-            download: { local_path: 'media/a.mp4' },
+            download: { path: '/media/a.mp4' },
         },
     ]);
     assert.match(gif, /autoplay muted playsinline/);
@@ -115,27 +115,27 @@ test('media renderer preserves direct playback parents, placeholders and existin
     assert.ok(parseFakeHTML(missing)[0].querySelector('.media-frame-placeholder'));
 
     const grid = app.renderMediaGrid([
-        { type: 'photo', download: { local_path: 'media/1.jpg' } },
-        { type: 'photo', download: { local_path: 'media/2.jpg' } },
-        { type: 'photo', download: { local_path: 'media/3.jpg' } },
+        { type: 'photo', download: { path: '/media/1.jpg' } },
+        { type: 'photo', download: { path: '/media/2.jpg' } },
+        { type: 'photo', download: { path: '/media/3.jpg' } },
     ]);
     assert.match(grid, /grid-rows-2/);
     assert.match(grid, /row-span-2/);
 
     const gridVideo = app.renderMediaGrid([
-        { type: 'photo', download: { local_path: 'media/1.jpg' } },
+        { type: 'photo', download: { path: '/media/1.jpg' } },
         {
             type: 'video',
             duration_millis: 3000,
-            download: { local_path: 'media/2.mp4' },
+            download: { path: '/media/2.mp4' },
         },
     ]);
     assert.match(gridVideo, /media-video-player/);
     assert.match(gridVideo, /aria-label="Remaining video duration 0:03">0:03<\/span>/);
     for (const context of ['feed', 'detail', 'quote', 'quote-detail']) {
         const gallery = app.renderMediaGrid([
-            { type: 'photo', width: 640, height: 360, download: { local_path: 'media/photo.jpg' } },
-            { type: 'video', width: 360, height: 640, download: { local_path: 'media/video.mp4' } },
+            { type: 'photo', width: 640, height: 360, download: { path: '/media/photo.jpg' } },
+            { type: 'video', width: 360, height: 640, download: { path: '/media/video.mp4' } },
         ], context);
         const parsed = parseFakeHTML(gallery)[0];
         assert.ok(parsed.querySelector('img').classList.contains('object-cover'));
@@ -144,7 +144,7 @@ test('media renderer preserves direct playback parents, placeholders and existin
     }
 
     const videoWithoutArchivedDuration = app.renderMediaGrid([
-        { type: 'video', download: { local_path: 'media/no-duration.mp4' } },
+        { type: 'video', download: { path: '/media/no-duration.mp4' } },
     ]);
     assert.match(
         videoWithoutArchivedDuration,
@@ -272,7 +272,7 @@ test('custom players retain native fallback, seek, toggle sound, and isolate key
         '({tweetApp, tweetNookInitVideoPlayer, tweetNookSyncVideoDuration, isVideoPlayer})',
     );
     const app = immediateComponent(tweetApp());
-    const player = parseFakeHTML(app.renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0].querySelector('video').parentElement;
+    const player = parseFakeHTML(app.renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0].querySelector('video').parentElement;
     const video = player.querySelector('video');
     const seek = player.querySelector('[data-video-seek]');
     const volume = player.querySelector('[data-video-volume]');
@@ -366,7 +366,7 @@ test('custom players retain native fallback, seek, toggle sound, and isolate key
 test('scrubbing holds playback, tracks preview time, resumes on release and restores on cancellation', () => {
     const context = browserContext();
     const {tweetApp, tweetNookInitVideoPlayer} = loadScripts(context, appScripts(), '({tweetApp, tweetNookInitVideoPlayer})');
-    const player = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0].querySelector('video').parentElement;
+    const player = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0].querySelector('video').parentElement;
     const video = player.querySelector('video');
     const seek = player.querySelector('[data-video-seek]');
     for (const element of [player, seek]) element.style = {setProperty() {}};
@@ -405,7 +405,7 @@ test('scrubbing holds playback, tracks preview time, resumes on release and rest
 test('ordinary feed and grid videos start inline without a native controls mount race', () => {
     const context = browserContext();
     const {tweetApp, tweetNookInitVideoPlayer} = loadScripts(context, appScripts(), '({tweetApp, tweetNookInitVideoPlayer})');
-    const media = {type: 'video', width: 720, height: 1280, download: {local_path: 'media/v.mp4'}};
+    const media = {type: 'video', width: 720, height: 1280, download: {path: '/media/v.mp4'}};
     for (const list of [[media], [media, media]]) {
         const root = parseFakeHTML(tweetApp().renderMediaGrid(list))[0];
         for (const video of root.querySelectorAll('video')) {
@@ -433,7 +433,7 @@ test('touch scrub owns its pointer, coalesces decoder seeks and retains the pend
     context.window.requestAnimationFrame = callback => {frames.set(++nextFrame, callback); return nextFrame;};
     context.window.cancelAnimationFrame = id => frames.delete(id);
     const {tweetApp, tweetNookInitVideoPlayer, tweetNookSyncVideoDuration} = loadScripts(context, appScripts(), '({tweetApp, tweetNookInitVideoPlayer, tweetNookSyncVideoDuration})');
-    const root = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0];
+    const root = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0];
     root.connected = true;
     const video = root.querySelector('video'), player = video.parentElement, seek = player.querySelector('[data-video-seek]');
     const picture = new FakeElement('div', [['class', 'video-motion-surface']]);
@@ -707,7 +707,7 @@ test('a resting player leaves its control bar unbuilt until it plays or is shown
     );
     const app = immediateComponent(tweetApp());
     const build = () => {
-        const player = parseFakeMarkup(app.renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0].querySelector('video').parentElement;
+        const player = parseFakeMarkup(app.renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0].querySelector('video').parentElement;
         const video = player.querySelector('video');
         player.style = { setProperty() {} };
         Object.assign(video, { paused: true, ended: false, duration: 12, currentTime: 0, volume: 1, muted: false });

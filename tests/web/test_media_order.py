@@ -69,4 +69,4 @@ def test_a_reply_under_a_large_gallery_keeps_its_downloaded_media(
         assert response.status_code == 200
         media = response.json()["main"]["media"]
         assert [item["url"] for item in media] == [f"https://x.test/2/{i}.jpg" for i in range(8)]
-        assert all(item["download"]["local_path"] for item in media)
+        assert all(item["download"]["path"] for item in media)

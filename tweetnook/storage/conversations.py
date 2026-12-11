@@ -151,6 +151,7 @@ class ConversationsMixin(ConnectionMixin):
             cols=[
                 "source",
                 "tweet_id",
+                "media_key",
                 "position",
                 "media_type",
                 "media_url",

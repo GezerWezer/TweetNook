@@ -26,7 +26,7 @@ Programs send `Authorization: Bearer tn_...`. The independently rotated editing 
 
 Settings > Access generates or revokes either app password. Signing out other browsers replaces the saved and cached cookie signing key and issues a new cookie to the requesting browser. A browser with cached HTTP Basic credentials can sign back in.
 
-The page and internal routes depend on `verify_credentials`; `/api/v1` and `/media` depend on `verify_api_credentials`, which accepts only the session cookie and the app password and answers a failure with `WWW-Authenticate: Bearer`, so a browser never prompts for a failed fetch. The web password is the browser's login: opening the page with it issues the cookie the API then accepts, and programs never hold it. Both are async so that most requests skip a threadpool hop: a session that needs no renewal, or a bearer token, is checked on the event loop while `config.toml` is unchanged. A password login, a renewal, or a changed config file runs `check_credentials` in the threadpool, because the password hash is slow by design and rereading the config takes `config_lock`.
+The page and internal routes depend on `verify_credentials`; `/api/v1` depends on `verify_api_credentials`, which accepts only the session cookie and the app password and answers a failure with `WWW-Authenticate: Bearer`, so a browser never prompts for a failed fetch. The web password is the browser's login: opening the page with it issues the cookie the API then accepts, and programs never hold it. Both are async so that most requests skip a threadpool hop: a session that needs no renewal, or a bearer token, is checked on the event loop while `config.toml` is unchanged. A password login, a renewal, or a changed config file runs `check_credentials` in the threadpool, because the password hash is slow by design and rereading the config takes `config_lock`.
 
 An unset password permits access. This is a deliberate local-use option, so the UI must require an explicit choice instead of treating an empty password field as consent. Apply authentication consistently to reads, writes, logs, media and developer replay endpoints.
 
@@ -146,7 +146,7 @@ Safari browser chrome can still limit the area available to web content.
 
 Text/API responses use gzip when appropriate, while media/avatar paths bypass it to preserve compressed bytes and range behavior. Document routes add static content hashes, ETags and no-cache revalidation. Matching versioned static assets can be immutable; unversioned/stale-hash assets revalidate. Saved media is private-cacheable. Failed-fetch fallbacks use `no-store`; fallbacks when downloading is disabled use `private, max-age=300`.
 
-`/media` resolves the base and target and rejects traversal, symlink escape and non-files. Other filesystem boundaries and public endpoints are covered under [trust and security](architecture.md#trust-and-security).
+The media routes (`routes/media.py`) resolve the media folder and the saved file and reject traversal, symlink escape and non-files. Other filesystem boundaries and public endpoints are covered under [trust and security](architecture.md#trust-and-security).
 
 ## Run files and timeouts
 

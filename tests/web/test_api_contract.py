@@ -237,13 +237,17 @@ def test_contract_check_preserves_wire_behavior_and_client_names():
 
 def test_binary_requests_and_fallbacks_are_visible_to_clients():
     paths = server.app.openapi()["paths"]
-    media = paths["/media/{media_path}"]["get"]
-    assert any(
-        p["name"] == "Range" and p["in"] == "header" and not p["required"]
-        for p in media["parameters"]
-    )
-    for status in ("400", "416"):
-        assert set(media["responses"][status]["content"]) == {"text/plain"}
+    for path in (
+        "/api/v1/tweets/{tweet_id}/media/{media_key}",
+        "/api/v1/tweets/{tweet_id}/media/{media_key}/poster",
+    ):
+        media = paths[path]["get"]
+        assert any(
+            p["name"] == "Range" and p["in"] == "header" and not p["required"]
+            for p in media["parameters"]
+        )
+        for status in ("400", "416"):
+            assert set(media["responses"][status]["content"]) == {"text/plain"}
     avatar = paths["/api/v1/authors/{user_id}/avatar"]["get"]
     assert [p["name"] for p in avatar["parameters"]] == ["user_id"]
     assert "X-Avatar-Placeholder" in avatar["responses"]["200"]["headers"]
@@ -259,7 +263,7 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
         (method, re.sub(r":path}", "}", route.path))
         for route in server.app.routes
         if isinstance(route, APIRoute)
-        and (route.path.startswith("/api/v1/") or route.path.startswith("/media/"))
+        and route.path.startswith("/api/v1/")
         and route.path != "/api/v1/openapi.json"
         for method in route.methods
     }
@@ -274,7 +278,7 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
 
 def test_public_contract_excludes_controls_and_keeps_closed_lifecycle_states():
     document = server.app.openapi()
-    assert sum(len(methods) for methods in document["paths"].values()) == 20
+    assert sum(len(methods) for methods in document["paths"].values()) == 21
     assert {path for path, methods in document["paths"].items() if methods.keys() - {"get"}} == {
         "/api/v1/tweets/{tweet_id}/hidden",
         "/api/v1/tweets/{tweet_id}/tags",

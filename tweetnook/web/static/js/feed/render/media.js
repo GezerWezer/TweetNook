@@ -59,7 +59,7 @@ function tweetMediaMethods() {
                 const vanityUrl = card.domain || '';
                 const expandedUrl = httpURL(card.url || vanityUrl || '#');
                 // The model links only archived card pictures; anything else draws none.
-                const image = typeof card.image === 'string' && card.image.startsWith('/media/') ? card.image : null;
+                const image = typeof card.image === 'string' && card.image.startsWith('/api/v1/tweets/') ? card.image : null;
                 const large = name === 'summary_large_image' && image;
                 // A large card's title sits over its picture.
                 const overlay = large && title ? html`<span class="link-card-overlay-title">${title}</span>` : '';
@@ -140,12 +140,12 @@ function tweetMediaMethods() {
         },
 
         mediaSource(m) {
-            if (m.download?.local_path) return `/${m.download.local_path}`;
+            if (m.download?.path) return m.download.path;
             return this.isDemo ? (m.url || m.media_url || null) : null;
         },
 
         mediaPoster(m) {
-            if (m.download?.thumbnail_local_path) return `/${m.download.thumbnail_local_path}`;
+            if (m.download?.thumbnail_path) return m.download.thumbnail_path;
             return this.isDemo ? (m.thumbnail_url || null) : null;
         },
 

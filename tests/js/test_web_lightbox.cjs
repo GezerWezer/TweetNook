@@ -326,7 +326,7 @@ test('media lightbox data and community note links cannot inject script', () => 
     context.window.dispatchEvent = event => events.push(event);
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
     const hostile = "x'),alert(1),('\"<b>";
-    const photo = { type: 'photo', url: hostile, download: { local_path: 'media/1/p.jpg' } };
+    const photo = { type: 'photo', url: hostile, download: { path: '/media/1/p.jpg' } };
     for (const html of [app.renderMediaGrid([photo]), app.renderMediaGrid([photo, photo])]) {
         assert.doesNotMatch(html, /JSON\.parse\('/);
         assert.match(html, /onclick="window\.tweetNookOpenLightbox\(this, \d\)"/);

@@ -30,6 +30,7 @@ def annotate_web_link_cards(store: Any, tweets: list[dict[str, Any]]) -> None:
         if row.get("source") == "link_card":
             media_by_id.setdefault(str(row["tweet_id"]), []).append(
                 {
+                    "media_key": row.get("media_key"),
                     "url": row.get("media_url"),
                     "thumbnail_url": row.get("thumbnail_url"),
                     "download": {"local_path": row.get("local_path")},

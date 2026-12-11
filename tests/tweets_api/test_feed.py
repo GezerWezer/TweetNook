@@ -330,6 +330,7 @@ def test_api_tweets_hydrates_wrapped_quote_media_and_limits_to_ten():
     store.media_rows = [
         {
             "tweet_id": "quoted",
+            "media_key": f"3_{index}",
             "media_type": "photo",
             "width": 100,
             "height": 50,
@@ -342,4 +343,4 @@ def test_api_tweets_hydrates_wrapped_quote_media_and_limits_to_ten():
 
     quoted = result["tweets"][0]["quoted_tweet"]
     assert len(quoted["media"]) == 10
-    assert quoted["media"][0]["download"]["local_path"] == "media/0.jpg"
+    assert quoted["media"][0]["download"]["path"] == "/api/v1/tweets/quoted/media/3_0"

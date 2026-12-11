@@ -96,7 +96,7 @@ def test_web_articles_reach_the_model_and_remove_gallery_duplicates(tmp_path):
             "article_media",
         ]
         assert tweet["article"]["media"][1]["media_id"] == "1"
-        assert tweet["article"]["media"][0]["download"]["local_path"] == "media/1-0.jpg"
+        assert tweet["article"]["media"][0]["download"]["path"] == "/api/v1/tweets/1/media/3_0"
 
 
 def test_articles_attach_to_quotes_nested_quotes_retweets_and_context(tmp_path):

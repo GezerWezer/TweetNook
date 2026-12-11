@@ -25,14 +25,16 @@ accept new values. Response enums are fixed. Other strings can gain values, so
 handle unknown values as unspecified unless the field gives a specific fallback.
 Layout hints in `display`, Article `content_state` and Community Note `entities` can change shape.
 
-**Errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
+**JSON errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
 reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until
 Setup is complete, archive endpoints answer 409 with code `setup_required`; while the archive
 opens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code
 `internal_error`.
 
-**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that
-path.
+**Media.** A media item's `download.path` and `download.thumbnail_path`, and a link card's
+`image`, are paths on this server that name the post and the media item
+(`/api/v1/tweets/{id}/media/{media_key}`). Fetch them with the same credentials. File range
+errors (400 and 416) are plain text.
 
 **Browser access.** Browser writes require the same origin. No cross-origin reads
 are enabled for scripts. Use a server, a script or a native app.

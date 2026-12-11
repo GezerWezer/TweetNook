@@ -591,7 +591,7 @@ test('thread parents render shared quotes with the right layout, interactions, a
     const video = {
         type: 'video',
         duration_millis: 21000,
-        download: { local_path: 'media/parent-quote.mp4', thumbnail_local_path: 'media/parent-quote.jpg' },
+        download: { path: '/media/parent-quote.mp4', thumbnail_path: '/media/parent-quote.jpg' },
     };
     const quote = {
         tweet_id: 'quoted-parent',
@@ -608,7 +608,7 @@ test('thread parents render shared quotes with the right layout, interactions, a
     const mediaParent = {
         ...standaloneParent,
         tweet_id: 'parent-media',
-        media: [{ type: 'photo', download: { local_path: 'media/parent.jpg' } }],
+        media: [{ type: 'photo', download: { path: '/media/parent.jpg' } }],
     };
     const originalPayloads = JSON.parse(JSON.stringify([standaloneParent, mediaParent]));
 

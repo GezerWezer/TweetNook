@@ -255,7 +255,7 @@ test('feed result bolding applies to quotes and Show more and keeps mention/hash
 
 test('a quote shows its own quote nested inside it, as X does', () => {
     const { app, list } = feedListApp();
-    const photo = { type: 'photo', download: { local_path: 'media/n.jpg' } };
+    const photo = { type: 'photo', download: { path: '/media/n.jpg' } };
     const note = text => ({ text, links: [], proposed: false });
     const deepest = {
         tweet_id: '9',

@@ -82,7 +82,7 @@ test('mobile feed taps open a video viewer, sound stays inline, and desktop clic
     const opened = [];
     context.window.dispatchEvent = event => opened.push(event);
     const { tweetApp, tweetNookInitVideoPlayer } = loadScripts(context, appScripts(), '({tweetApp, tweetNookInitVideoPlayer})');
-    const player = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0].querySelector('video').parentElement;
+    const player = parseFakeHTML(tweetApp().renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0].querySelector('video').parentElement;
     const video = player.querySelector('video');
     for (const element of [player, player.querySelector('[data-video-seek]')]) element.style = {setProperty() {}};
     Object.assign(video, {src: '/media/v.mp4', paused: false, duration: 10, currentTime: 3, volume: 1, muted: true, pause() {this.paused = true;}});
@@ -502,7 +502,7 @@ test('phone photos expand from their tile and return to the one on screen, or fa
     const {tweetApp, tweetNookOpenLightbox} = loadScripts(context, appScripts(), '({tweetApp, tweetNookOpenLightbox})');
     const app = immediateComponent(tweetApp());
     const {styleOf, motions, record, viewer, stage, shade} = mediaMotionFixture(context);
-    const photo = name => ({type: 'photo', download: {local_path: `media/${name}.jpg`}});
+    const photo = name => ({type: 'photo', download: {path: `/media/${name}.jpg`}});
     const feed = parseFakeHTML(app.renderMediaGrid([photo('a'), photo('b')]))[0];
     feed.connected = true;
     feed.rect = {left: 50, top: 300, width: 302, height: 170};
@@ -617,7 +617,7 @@ test('phone GIF taps open the viewer, which continues from the feed frame', asyn
     const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const {styleOf, motions, record, viewer, stage, shade} = mediaMotionFixture(context);
-    const feed = parseFakeHTML(app.renderMediaGrid([{type: 'animated_gif', download: {local_path: 'media/g.mp4'}}]))[0];
+    const feed = parseFakeHTML(app.renderMediaGrid([{type: 'animated_gif', download: {path: '/media/g.mp4'}}]))[0];
     feed.connected = true;
     const gif = feed.querySelector('video');
     assert.match(gif.getAttribute('onclick'), /window\.tweetNookOpenGif\(event, this, 0\)/);
@@ -731,7 +731,7 @@ test('mobile viewer reuses its inline player and rejects dismissal click-through
     const app = immediateComponent(tweetApp());
     const pendingTicks = [];
     app.$nextTick = callback => pendingTicks.push(callback);
-    const feed = parseFakeHTML(app.renderMediaGrid([{type: 'video', download: {local_path: 'media/v.mp4'}}]))[0];
+    const feed = parseFakeHTML(app.renderMediaGrid([{type: 'video', download: {path: '/media/v.mp4'}}]))[0];
     feed.connected = true;
     const video = feed.querySelector('video'), player = video.parentElement;
     const stage = new FakeElement('div', [['class', 'lightbox-stage']]);
@@ -875,10 +875,10 @@ test('opening a mobile video includes mixed gallery attachments and the tapped a
     const context=browserContext(),opened=[];context.window.dispatchEvent=e=>opened.push(e);
     const {tweetApp,tweetNookOpenMobileVideo}=loadScripts(context,appScripts(),'({tweetApp,tweetNookOpenMobileVideo})');
     const root=parseFakeHTML(tweetApp().renderMediaGrid([
-        {type:'photo',download:{local_path:'media/photo.jpg'}},
-        {type:'video',width:720,height:1280,download:{local_path:'media/first.mp4'}},
+        {type:'photo',download:{path:'/media/photo.jpg'}},
+        {type:'video',width:720,height:1280,download:{path:'/media/first.mp4'}},
         {type:'photo'},
-        {type:'video',width:1280,height:720,download:{local_path:'media/second.mp4'}},
+        {type:'video',width:1280,height:720,download:{path:'/media/second.mp4'}},
     ]))[0];
     const videos=root.querySelectorAll('video');
     tweetNookOpenMobileVideo(videos[1]);
@@ -892,7 +892,7 @@ test('mobile video gallery swipes keep live decoders, one audio owner and each c
     context.getComputedStyle=()=>({objectFit:'contain',borderRadius:'16px'});
     const {tweetApp,tweetNookInitVideoPlayer}=loadScripts(context,appScripts(),'({tweetApp,tweetNookInitVideoPlayer})');
     const app=immediateComponent(tweetApp());app.videoPlayback='paused';
-    const media=[0,1,2].map(i=>({type:'video',width:720,height:1280,download:{local_path:`media/${i}.mp4`}}));
+    const media=[0,1,2].map(i=>({type:'video',width:720,height:1280,download:{path:`/media/${i}.mp4`}}));
     const root=parseFakeHTML(app.renderMediaGrid(media))[0];root.connected=true;
     const videos=root.querySelectorAll('video'),parents=videos.map(v=>v.parentElement),playLog=[];
     const styled=tag=>new FakeElement(tag).cloneNode(false);

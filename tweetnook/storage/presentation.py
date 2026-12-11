@@ -131,6 +131,7 @@ class PresentationMixin(ChecksMixin):
             tweet_ids,
             columns=[
                 "tweet_id",
+                "media_key",
                 "source",
                 "position",
                 "media_type",
@@ -165,8 +166,20 @@ class PresentationMixin(ChecksMixin):
             RecordType.MEDIA,
             "tweet_id",
             tweet_ids,
-            columns=["tweet_id", "source", "media_url", "thumbnail_url", "local_path"],
+            columns=["tweet_id", "media_key", "source", "media_url", "thumbnail_url", "local_path"],
         )
+
+    def media_files(self, tweet_id: str, media_key: str) -> dict[str, Any] | None:
+        """The saved file and poster of one of a post's media items, relative to the data
+        folder, or None when the post has no such item."""
+        rows = self._query(
+            f"record_type = '{RecordType.MEDIA}' AND tweet_id = ? AND media_key = ?",
+            (tweet_id, media_key),
+            cols=["local_path", "thumbnail_local_path"],
+            limit=1,
+            indexed_by="idx_archive_tweet_record",
+        )
+        return rows[0] if rows else None
 
     def note_observations(self, tweet_ids: list[str]) -> dict[str, NoteObservation]:
         if not tweet_ids:

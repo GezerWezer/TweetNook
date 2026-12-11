@@ -50,10 +50,10 @@ Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and
 
 ## Media
 
-A media item's `download.local_path`, such as `media/1234/photo.jpg`, is the archived file. Fetch it at `/` plus that path, with the same login. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
+A media item's `download.path`, such as `/api/v1/tweets/1234/media/3_5678`, is its archived file on this server: the post's ID and the item's `media_key`. A video's poster is at `download.thumbnail_path`, the same path followed by `/poster`, and a link card's `image` takes the same form. Each is null until the file is downloaded. Fetch them with the same login; the response's `Content-Type` says what the file is. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
 
 ```bash
-curl -H "Authorization: Bearer tn_..." -O "http://localhost:8000/media/1234/photo.jpg"
+curl -H "Authorization: Bearer tn_..." -o photo.jpg "http://localhost:8000/api/v1/tweets/1234/media/3_5678"
 ```
 
 Use the supplied media path as a URL, preserving slashes between path segments. A `Range` request can return 206 with a single range or `multipart/byteranges`. A malformed range (400) or an unsatisfiable range (416) returns plain text. The 416 response includes the file size in `Content-Range`.
