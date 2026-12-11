@@ -98,6 +98,19 @@ test('the address saves through configuration and only when changed', async () =
     assert.match(app.accessServerMessage, /Restart/);
 });
 
+test('the app password row says when it was made and whether it is checked', () => {
+    const app = accessApp([], []);
+    assert.equal(app.accessAppPasswordHelp(), '');
+    app.accessData = { ...ACCESS };
+    assert.equal(app.accessAppPasswordHelp(), '');
+    app.accessData = { ...ACCESS, password_set: false };
+    assert.equal(app.accessAppPasswordHelp(), 'Not checked until a web password is set');
+    app.accessData = { ...ACCESS, app_password: { created_at: '2026-12-10T12:00:00Z' } };
+    assert.match(app.accessAppPasswordHelp(), /^Made .*2026$/);
+    app.accessData = { ...ACCESS, password_set: false, app_password: { created_at: '2026-12-10T12:00:00Z' } };
+    assert.match(app.accessAppPasswordHelp(), /^Made .*2026 · Not checked until a web password is set$/);
+});
+
 test('Access is a Settings page with its own nav entry, hidden in the demo', () => {
     const html = pageHtml();
     assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
@@ -107,7 +120,7 @@ test('Access is a Settings page with its own nav entry, hidden in the demo', () 
     const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
     const access = html.slice(start, end);
     assert.doesNotMatch(access, /<select\b/);
-    assert.match(access, /Every connected program stops working/);
+    assert.match(access, /Programs using the current one stop working/);
 });
 
 run();

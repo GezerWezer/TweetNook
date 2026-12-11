@@ -7,15 +7,14 @@
                             <div>
                                 <section class="nook-setting-section" aria-labelledby="nook-access-app-title">
                                     <h3 id="nook-access-app-title">App password</h3>
-                                    <p class="nook-setting-help nook-help-above">Programs such as MCP clients and scripts use this instead of your web password. One app password serves every program; regenerating it disconnects them all and leaves your web password and browsers alone.</p>
-                                    <p class="nook-access-note" x-show="!accessData.password_set">No web password is set, so the server doesn't check the app password yet. Set a web password below first.</p>
+                                    <p class="nook-setting-help nook-help-above">Lets MCP clients and scripts in without your web password.</p>
                                     <div x-data="{ confirming: false }" x-show="!accessNewAppPassword">
                                         <div class="nook-config-line">
-                                            <span class="nook-config-copy"><span class="nook-config-label" x-text="accessData.app_password ? 'App password set' : 'No app password yet'"></span><span class="nook-setting-help" x-show="accessData.app_password" x-text="accessData.app_password && nookAccessDate(accessData.app_password.created_at) ? 'Made ' + nookAccessDate(accessData.app_password.created_at) : ''"></span></span>
+                                            <span class="nook-config-copy"><span class="nook-config-label" x-text="accessData.app_password ? 'App password set' : 'No app password yet'"></span><span class="nook-setting-help" x-show="accessAppPasswordHelp()" x-text="accessAppPasswordHelp()"></span></span>
                                             <button type="button" class="nook-button" x-ref="generate" x-show="!confirming" :disabled="accessBusy === 'app-password'" @click="accessData.app_password ? (confirming = true, $nextTick(() => $refs.generateCancel.focus())) : generateAppPassword()" x-text="accessBusy === 'app-password' ? 'Generating…' : accessData.app_password ? 'Regenerate' : 'Generate'"></button>
                                         </div>
                                         <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm regenerate app password" @keydown.escape.stop="confirming = false; $nextTick(() => $refs.generate.focus())">
-                                            <span>Every connected program stops working until it gets the new app password.</span>
+                                            <span>Programs using the current one stop working.</span>
                                             <span class="nook-config-confirm-actions">
                                                 <button type="button" class="nook-button is-text" x-ref="generateCancel" @click="confirming = false; $nextTick(() => $refs.generate.focus())">Cancel</button>
                                                 <button type="button" class="nook-button is-danger" @click="confirming = false; generateAppPassword()">Regenerate</button>
@@ -23,7 +22,7 @@
                                         </div>
                                     </div>
                                     <div class="nook-access-reveal" x-show="accessNewAppPassword" x-cloak>
-                                        <p class="nook-access-note is-strong">Copy it now. It won't be shown again; if it's lost, regenerate it.</p>
+                                        <p class="nook-access-note">Copy it now. It won't be shown again.</p>
                                         <div class="nook-access-secret">
                                             <code x-text="accessNewAppPassword"></code>
                                             <button type="button" class="nook-icon-button is-quiet" :aria-label="accessCopied === 'password' ? 'Copied' : 'Copy app password'" @click="copyAccessText('password', accessNewAppPassword)"><svg x-show="accessCopied !== 'password'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M11.2 7q1.23-.01 2.05.04a4 4 0 0 1 1.57.4 4 4 0 0 1 1.74 1.74c.25.49.35 1 .4 1.57q.05.82.04 2.05v3.4q.01 1.23-.04 2.05a4 4 0 0 1-.4 1.57 4 4 0 0 1-1.74 1.74c-.49.25-1 .35-1.57.4q-.82.05-2.05.04H7.8q-1.23.01-2.05-.04a4 4 0 0 1-1.57-.4 4 4 0 0 1-1.74-1.74 4 4 0 0 1-.4-1.57Q2 17.43 2 16.2v-3.4q-.01-1.23.04-2.05a4 4 0 0 1 .4-1.57 4 4 0 0 1 1.74-1.74c.49-.25 1-.35 1.57-.4Q6.57 7 7.8 7zM7.8 9c-.86 0-1.44 0-1.89.04-.44.03-.66.1-.82.18a2 2 0 0 0-.87.87c-.08.16-.15.38-.18.82C4 11.36 4 11.94 4 12.8v3.4c0 .86 0 1.44.04 1.89.03.44.1.66.18.82q.3.57.87.87c.16.08.38.15.82.18.45.04 1.03.04 1.89.04h3.4c.86 0 1.44 0 1.89-.04.44-.03.66-.1.82-.18a2 2 0 0 0 .87-.87c.08-.16.15-.38.18-.82.04-.45.04-1.03.04-1.89v-3.4c0-.86 0-1.44-.04-1.89-.03-.44-.1-.66-.18-.82a2 2 0 0 0-.87-.87 2 2 0 0 0-.82-.18C12.64 9 12.06 9 11.2 9z"/><path d="M16.2 2q1.23-.01 2.05.04a4 4 0 0 1 1.57.4 4 4 0 0 1 1.74 1.74c.25.49.35 1 .4 1.57q.05.82.04 2.05v3.4q.01 1.23-.04 2.05a4 4 0 0 1-.4 1.57 4 4 0 0 1-1.74 1.74q-.4.2-.82.29v-2.12a2 2 0 0 0 .78-.82c.08-.16.15-.38.18-.82.04-.45.04-1.03.04-1.89V7.8c0-.86 0-1.44-.04-1.89-.03-.44-.1-.66-.18-.82a2 2 0 0 0-.87-.87 2 2 0 0 0-.82-.18C17.64 4 17.06 4 16.2 4h-3.4c-.86 0-1.44 0-1.89.04-.44.03-.66.1-.82.18a2 2 0 0 0-.82.78H7.15q.09-.42.29-.82a4 4 0 0 1 1.74-1.74c.49-.25 1-.35 1.57-.4Q11.57 2 12.8 2z"/></svg><svg x-show="accessCopied === 'password'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z"/></svg></button>
@@ -41,7 +40,7 @@
 
                                 <section class="nook-setting-section" aria-labelledby="nook-access-login-title">
                                     <h3 id="nook-access-login-title">Web password</h3>
-                                    <p class="nook-setting-help nook-help-above" x-text="accessData.password_set ? 'Your browser asks for this when it opens TweetNook. Changing it signs out other browsers; this one stays signed in.' : 'No web password is set, so anyone who can reach this server can open it. Setting one signs this browser in.'"></p>
+                                    <p class="nook-setting-help nook-help-above" x-text="accessData.password_set ? 'Changing it signs out other browsers.' : 'Not set, so anyone who can reach this server can open it.'"></p>
                                     <form class="nook-access-form" @submit.prevent="changeLoginPassword()">
                                 <div class="nook-field" x-data="{ shown: false }">
                                     <div class="nook-field-body">
@@ -66,7 +65,7 @@
                                 <section class="nook-setting-section" aria-labelledby="nook-access-sessions-title" x-show="accessData.password_set">
                                     <h3 id="nook-access-sessions-title">Browsers</h3>
                                     <div class="nook-config-line">
-                                        <span class="nook-config-copy"><span class="nook-config-label">Sign out other browsers</span><span class="nook-setting-help">Every browser but this one has to enter the web password again. A browser left open may still remember the password until it is closed. Programs using the app password keep working.</span></span>
+                                        <span class="nook-config-copy"><span class="nook-config-label">Sign out other browsers</span><span class="nook-setting-help">Other browsers must sign in again; one left open may stay in until it closes. Programs keep working.</span></span>
                                         <button type="button" class="nook-button" :disabled="accessBusy === 'sessions'" @click="signOutOtherBrowsers()" x-text="accessBusy === 'sessions' ? 'Signing out…' : 'Sign out'"></button>
                                     </div>
                                     <p class="nook-access-status" x-show="accessSessionsMessage" x-text="accessSessionsMessage" role="status"></p>
@@ -74,7 +73,7 @@
 
                                 <section class="nook-setting-section" aria-labelledby="nook-access-server-title">
                                     <h3 id="nook-access-server-title">Web server address</h3>
-                                    <p class="nook-setting-help nook-help-above">Use host 0.0.0.0 to let other devices on your network connect. Restart TweetNook after changing these.</p>
+                                    <p class="nook-setting-help nook-help-above">Use 0.0.0.0 to allow other devices on your network. Restart TweetNook to apply.</p>
                                     <form class="nook-access-form" @submit.prevent="saveAccessServer()" @input="accessServerMessage = ''; accessServerError = ''">
                                         <div class="nook-access-server">
                                             <div class="nook-field"><div class="nook-field-body"><label class="nook-field-label" for="nook-access-host">Host</label><input id="nook-access-host" type="text" spellcheck="false" autocomplete="off" x-model="accessHost"></div></div>

@@ -73,6 +73,15 @@ function accessMethods() {
                 && (this.accessHost !== this.accessData.host || Number(this.accessPort) !== this.accessData.port);
         },
 
+        // The app password's row: when it was made, and that a server without a web password
+        // lets everyone in, so the app password isn't checked yet.
+        accessAppPasswordHelp() {
+            if (!this.accessData) return '';
+            const made = this.accessData.app_password ? nookAccessDate(this.accessData.app_password.created_at) : '';
+            const unchecked = this.accessData.password_set ? '' : 'Not checked until a web password is set';
+            return [made && `Made ${made}`, unchecked].filter(Boolean).join(' · ');
+        },
+
         accessSnippets() {
             return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessNewAppPassword) : [];
         },
