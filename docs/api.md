@@ -93,7 +93,9 @@ New codes may appear in later releases; treat one you don't know by its HTTP sta
 
 Endpoints under `/api/v1` change only by adding things: new endpoints, new optional parameters and new fields. A program that ignores fields it doesn't know keeps working across updates. Changes that would break it wait for a new version at `/api/v2`.
 
-Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions. A post's `display` block is how the web app lays the post out, and can also change in any release.
+A parameter's list of accepted values can grow, such as a new sort order or job. Value lists in responses come in two kinds, and the reference says which each is. A list the reference gives as a fixed set (`enum`), such as a card's `type`, never grows: a card of a new type is left out instead. A list described as open, such as a collection's `name`, an availability `state` or an error `code`, can gain values, so handle one you don't know as the field's description says.
+
+Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions. A post's `display` block is how the web app lays the post out, and its keys can change in any release; use `placeholder` to tell whether the archive holds a copy of the post.
 
 Other routes under `/api/` belong to the web app's Setup and Settings screens. They aren't in the reference and may change in any release.
 

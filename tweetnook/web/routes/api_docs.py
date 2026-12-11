@@ -20,9 +20,12 @@ browser's login and isn't accepted here; the session cookie the web app gets whe
 is. A server without a web password needs neither.
 
 **Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response
-fields, so ignore fields you don't know. Anything else waits for `/api/v2`. Three things are
-X's own data, passed on as captured and outside that promise: `raw_json` from `/raw`, an
-Article's `content_state`, and the `entities` of Community Note versions.
+fields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may
+accept new values. A response value given as an `enum` never gains one; a value described as
+open (a collection `name`, an availability `state`, an error `code`) can, and its description
+says how to treat an unknown one. Outside the promise are a post's `display` hints and three
+things that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's
+`content_state`, and the `entities` of Community Note versions.
 
 **Errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
 reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until

@@ -41,6 +41,26 @@ def _shape(schema: Any) -> Any:
     return schema
 
 
+def _widens(old: Any, new: Any) -> bool:
+    """Whether ``new`` accepts every value ``old`` did: the same schema, except that a list of
+    allowed values may grow. Widening an input is additive; for an output it isn't."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        if old.keys() != new.keys():
+            return False
+        for key, value in old.items():
+            if key == "enum":
+                if not set(value) <= set(new[key]):
+                    return False
+            elif key == "default" or key in _DOCS_ONLY:
+                continue
+            elif not _widens(value, new[key]):
+                return False
+        return True
+    if isinstance(old, list) and isinstance(new, list):
+        return len(old) == len(new) and all(_widens(a, b) for a, b in zip(old, new, strict=True))
+    return old == new
+
+
 def _request_schemas(document: dict[str, Any]) -> set[str]:
     names = set()
     for operations in document["paths"].values():
@@ -68,7 +88,7 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
             for key, parameter in after.items():
                 if key not in before and parameter.get("required"):
                     problems.append(f"{where}: new required parameter {key[1]}")
-                elif key in before and _shape(parameter) != _shape(before[key]):
+                elif key in before and not _widens(before[key], parameter):
                     problems.append(f"{where}: parameter {key[1]} changed")
             for status, response in operation["responses"].items():
                 if status.startswith("2") and _shape(response) != _shape(
@@ -90,6 +110,10 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
         if name in requests:
             for field in set(current.get("required", [])) - set(schema.get("required", [])):
                 problems.append(f"{name}.{field} is newly required in a request")
+        else:
+            for field in set(schema.get("required", [])) - set(current.get("required", [])):
+                if field in current.get("properties", {}):
+                    problems.append(f"{name}.{field} may now be left out of a response")
     return problems
 
 
@@ -116,6 +140,11 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
         {"in": "query", "name": "extra", "required": False, "schema": {"type": "string"}}
     )
     added["components"]["schemas"]["Post"]["properties"]["text"]["description"] = "Reworded."
+    # A parameter that accepts more values, such as a new sort order, is an addition.
+    sort = next(
+        p for p in added["paths"]["/api/v1/tweets"]["get"]["parameters"] if p["name"] == "sort"
+    )
+    sort["schema"]["enum"].append("newest_saved")
     assert breaking_changes(old, added) == []
 
     broken = copy.deepcopy(old)
@@ -126,8 +155,17 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
         {"in": "query", "name": "extra", "required": True, "schema": {"type": "string"}}
     )
     broken["components"]["schemas"]["TagMergeRequest"]["required"].append("extra")
+    collection = next(
+        p
+        for p in broken["paths"]["/api/v1/tweets"]["get"]["parameters"]
+        if p["name"] == "collection"
+    )
+    collection["schema"]["enum"].remove("tweets")
+    broken["components"]["schemas"]["Post"]["required"].remove("hidden")
     assert sorted(breaking_changes(old, broken)) == sorted(
         [
+            "GET /api/v1/tweets: parameter collection changed",
+            "Post.hidden may now be left out of a response",
             "GET /api/v1/tweets/count was removed",
             "Post.text was removed",
             "Metrics.likes changed type",
@@ -428,7 +466,6 @@ def test_archive_responses_match_their_models(api) -> None:
         ("/api/v1/tweets", {"collection": "like"}, "collection"),
         ("/api/v1/tweets", {"sort": "newst"}, "sort"),
         ("/api/v1/tweets/count", {"collection": "Likes"}, "collection"),
-        ("/api/v1/runs", {"job": "nope"}, "job"),
     ],
 )
 def test_a_value_outside_a_parameters_list_is_an_invalid_request(api, path, params, field):

@@ -77,6 +77,8 @@ class PollChoice(ApiModel):
     count: int
 
 
+# Card types are a closed set: a card of a type this list doesn't name is left out
+# (`card` null) rather than added, since a new type needs its own fields.
 class PollCard(ApiModel):
     type: Literal["poll"]
     choices: list[PollChoice]
@@ -112,7 +114,10 @@ class Note(ApiModel):
 class Availability(ApiModel):
     """Whether X still shows the post. `/history` lists the checks behind it."""
 
-    state: Literal["available", "unavailable", "incomplete", "not_archived"]
+    state: str = Field(
+        description="`available`, `unavailable`, `incomplete` (saved without its details) or "
+        "`not_archived`. New states may appear: treat an unknown one as `incomplete`."
+    )
     reason: str | None = Field(
         description="Why it is unavailable or incomplete: `protected_account`, "
         "`suspended_account`, `account_missing`, `withheld`, `not_found`, "
@@ -129,7 +134,10 @@ class MediaTags(OpenModel):
 class Membership(ApiModel):
     """A collection the post is saved in."""
 
-    name: Literal["likes", "bookmarks", "tweets"]
+    name: str = Field(
+        description="`likes`, `bookmarks` or `tweets`, as the `collection` parameter names "
+        "them. New collections may appear."
+    )
     added_at: str | None = Field(description="When the archive first saw it there.")
     synced_at: str | None = Field(description="When a sync last saw it there.")
     folder_id: str | None = Field(description="The bookmark folder, when X said.")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import signal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import PlainTextResponse, Response
@@ -35,7 +35,6 @@ from tweetnook.web.server_log import read_full_server_log, read_server_log
 from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix=API_V1, tags=["Runs"], responses=errors(401))
-JobKey = Literal[tuple(JOBS_BY_KEY)]  # type: ignore[valid-type]
 # The schedule and the server log belong to Settings forms, outside the public API.
 internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 
@@ -45,15 +44,20 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
     response_model=RunList,
     operation_id="listRuns",
     summary="List job runs",
-    responses=errors(400, codes={400: "`invalid_cursor`"}),
+    responses=errors(400, 404, codes={400: "`invalid_cursor`"}),
 )
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
-    job: Annotated[JobKey | None, Query(description="Only this job's runs, by its `key`.")] = None,
+    # A string, as in /jobs/{key}/run, so a job added later isn't a change to this parameter.
+    job: Annotated[
+        str | None, Query(description="Only this job's runs, by its `key` in `/jobs`.")
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
 ) -> Response:
     """Retained runs, newest first."""
+    if job is not None and job not in JOBS_BY_KEY:
+        raise HTTPException(status_code=404, detail="Unknown job.")
     title = JOBS_BY_KEY[job].title if job is not None else None
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list

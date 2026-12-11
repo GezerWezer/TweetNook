@@ -206,7 +206,7 @@ def test_runs_page_by_cursor_and_filter_by_job(paths, make_web_client) -> None:
     syncs = client.get("/api/v1/runs", params={"job": "sync"}).json()["runs"]
     assert [run["run_id"][-1] for run in syncs] == ["4", "2", "0"]
     assert {run["job"] for run in syncs} == {"sync"}
-    assert client.get("/api/v1/runs", params={"job": "nope"}).status_code == 422
+    assert client.get("/api/v1/runs", params={"job": "nope"}).status_code == 404
     first = client.get("/api/v1/runs", params={"cursor": "", "limit": 1}).json()["runs"]
     assert first[0]["run_id"].endswith("4")
     assert client.get("/api/v1/runs", params={"limit": 0}).status_code == 422
