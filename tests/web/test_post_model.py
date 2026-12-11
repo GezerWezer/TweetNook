@@ -88,7 +88,7 @@ def test_reply_text_links_metrics_and_author_come_from_the_payload() -> None:
         }
     ]
     # Mention entities spell the handles; the replied-to author is not repeated.
-    assert model["display"]["reply_to"] == ["Alice", "carol"]
+    assert model["reply_to"] == ["Alice", "carol"]
     assert model["in_reply_to"] == {"tweet_id": "9", "username": "alice"}
     assert model["metrics"] == {
         "replies": 1,
@@ -208,7 +208,6 @@ def test_availability_keeps_the_state_and_reason_and_the_post_says_it_is_a_place
     assert gone["placeholder"] is True
     assert set(gone["display"]) == {
         "text_preview",
-        "reply_to",
         "long_text",
         "has_attachment",
         "expandable",
@@ -443,7 +442,7 @@ def test_replies_move_their_leading_handles_into_recipients(raw, text, shown, re
     model = post_model(_post(raw, text=text))
 
     assert model["text"] == shown
-    assert model["display"]["reply_to"] == recipients
+    assert model["reply_to"] == recipients
 
 
 @pytest.mark.parametrize(
@@ -464,7 +463,7 @@ def test_a_post_that_is_not_a_reply_keeps_its_leading_mentions(raw) -> None:
     model = post_model(_post(raw))
 
     assert model["text"] == raw["legacy"]["full_text"]
-    assert model["display"]["reply_to"] == []
+    assert model["reply_to"] == []
     assert model["in_reply_to"] is None
 
 
@@ -569,3 +568,19 @@ def test_every_post_time_is_iso_utc_or_null() -> None:
     assert model["created_at"] is None
     assert model["synced_at"] == "2026-03-15T00:00:00Z"
     assert model["article"]["published_at"] == "2026-03-01T12:30:00Z"
+
+
+@pytest.mark.parametrize("status", ["preview_only", "body_present"])
+def test_conversations_preserve_saved_article_extent_even_inside_quotes(status):
+    article = {"status": status, "content_text": "excerpt"}
+    if status == "body_present":
+        article.update(content_text="body " * 200, content_state={"blocks": []})
+    tweet = _post(None, article=article, quoted_tweet=_post(None, article=article))
+    whole = post_model(tweet)
+    listed = post_model(tweet, list_card=True)
+    for item in (whole, whole["quoted_tweet"]):
+        assert item["article"] == article
+    for item in (listed, listed["quoted_tweet"]):
+        assert item["article"]["status"] == status
+        assert item["article"]["content_text"] == article["content_text"][:600]
+        assert "content_state" not in item["article"]

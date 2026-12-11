@@ -104,7 +104,9 @@ class SyncConfig(BaseModel):
 
 
 # Saved only by their own commands and routes; Settings > Configuration never shows or edits them.
-WEB_CREDENTIAL_PATHS = frozenset({"web.password_hash", "web.app_password_hash"})
+WEB_CREDENTIAL_PATHS = frozenset(
+    {"web.password_hash", "web.app_password_hash", "web.read_only_app_password_hash"}
+)
 
 
 class WebConfig(BaseModel):
@@ -113,6 +115,7 @@ class WebConfig(BaseModel):
     password_hash: str | None = None
     # Programs' credential, set by Settings > Access or `tweetnook web app-password`.
     app_password_hash: str | None = None
+    read_only_app_password_hash: str | None = None
     host: str = Field(default="0.0.0.0", min_length=1)
     port: int = Field(default=8000, ge=1, le=65535)
     fetch_avatars: bool = True

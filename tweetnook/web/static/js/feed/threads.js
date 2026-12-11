@@ -8,7 +8,7 @@
 // descendants.
 function threadReplyPosts(data) {
     const posts = [];
-    for (const reply of [...(data?.replies || []), ...(data?.other_replies || [])]) {
+    for (const reply of data?.replies || []) {
         posts.push(reply.tweet);
         for (const nested of reply.descendants || []) posts.push(nested.tweet);
     }
@@ -56,7 +56,7 @@ function threadMethods() {
         threadSeed(tweetId) {
             const main = this.loadedTweets().find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
             if (!main) return null;
-            return { main, saved_quote_count: 0, parents: [], replies: [], other_replies: [], reply_tree_truncated: false, partial: true };
+            return { main, saved_quote_count: 0, parents: [], replies: [], parents_truncated: false, reply_tree_truncated: false, partial: true };
         },
 
         prefetchThread(tweetId) {
@@ -186,17 +186,19 @@ function threadMethods() {
         // Mention-only replies stay behind "Show other replies" until requested.
         threadReplies(data, showOther) {
             const replies = data?.replies || [];
-            return showOther ? [...replies, ...(data?.other_replies || [])] : replies;
+            const regular = replies.filter(reply => !reply.collapsed);
+            return showOther ? regular.concat(replies.filter(reply => reply.collapsed)) : regular;
         },
 
         // Like X's "Show probable spam", the button waits until every regular reply is shown.
         hasOtherReplies(data, limit, shown) {
-            return !shown && Boolean(data?.other_replies?.length) && !this.hasHiddenReplies(data.replies, limit);
+            return !shown && Boolean(data?.replies?.some(reply => reply.collapsed))
+                && !this.hasHiddenReplies(this.threadReplies(data, false), limit);
         },
 
         // The revealed section starts with an "Other replies" heading, like X's "Probable spam".
         firstOtherReplyId(data, shown) {
-            return shown ? data?.other_replies?.[0]?.tweet?.tweet_id ?? null : null;
+            return shown ? data?.replies?.find(reply => reply.collapsed)?.tweet?.tweet_id ?? null : null;
         },
 
         showOtherReplies(panel = false) {

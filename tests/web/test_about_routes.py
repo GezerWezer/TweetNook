@@ -10,7 +10,7 @@ def test_about_reports_installed_version_and_runtime(make_web_client, monkeypatc
     monkeypatch.setattr(about, "version", lambda name: "9.8.7" if name == "tweetnook" else "")
     client = make_web_client(about.router)
 
-    response = client.get("/api/v1/about")
+    response = client.get("/api/about")
 
     assert response.status_code == 200
     assert response.json() == {
@@ -29,7 +29,7 @@ def test_about_reports_unknown_version_without_package_metadata(
     monkeypatch.setattr(about, "version", missing)
     client = make_web_client(about.router)
 
-    assert client.get("/api/v1/about").json()["version"] == "unknown"
+    assert client.get("/api/about").json()["version"] == "unknown"
 
 
 def test_about_dates_archiving_from_setup_completion_then_the_first_saved_row(
@@ -44,8 +44,8 @@ def test_about_dates_archiving_from_setup_completion_then_the_first_saved_row(
     monkeypatch.setitem(
         server_state, "setup_coordinator", coordinator("2025-01-07T18:30:00.123456+00:00")
     )
-    assert client.get("/api/v1/about").json()["archiving_since"] == "2025-01-07T18:30:00Z"
+    assert client.get("/api/about").json()["archiving_since"] == "2025-01-07T18:30:00Z"
 
     # Setup finished before its time was recorded: the archive's first saved row stands in.
     monkeypatch.setitem(server_state, "setup_coordinator", coordinator(None))
-    assert client.get("/api/v1/about").json()["archiving_since"] == "2024-05-02T10:00:00Z"
+    assert client.get("/api/about").json()["archiving_since"] == "2024-05-02T10:00:00Z"

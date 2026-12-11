@@ -16,6 +16,7 @@ Use this for a new TweetNook version. A release is finished when the intended pa
 - [ ] Run the Python suite, lint and format checks in the intended dependency environment.
 - [ ] Run the relevant JavaScript harnesses and browser smoke checks, including phone/desktop behavior for UI changes.
 - [ ] Check command help, local links, fenced examples, config defaults and optional extras.
+- [ ] If the last release shipped v1, save its contract with `git show "$previous_tag":docs/openapi-v1.json > "$baseline"` using the previous tag and a temporary file. Run `TWEETNOOK_V1_BASELINE="$baseline" uv run pytest tests/web/test_api_contract.py` to compare against that release even when the snapshot changed.
 - [ ] Validate the installer and managed-service paths affected by this release.
 - [ ] Build distributions and run Twine validation.
 - [ ] Inspect distribution contents for required web assets, docs and licenses; check for excluded data and secrets.

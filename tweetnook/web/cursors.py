@@ -12,17 +12,19 @@ import json
 from typing import Any
 
 
-def encode_cursor(key: list[Any]) -> str:
-    raw = json.dumps(key, separators=(",", ":")).encode()
+def encode_cursor(route: str, selector: str | None, key: list[Any]) -> str:
+    raw = json.dumps([route, selector, *key], separators=(",", ":")).encode()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
-def decode_cursor(cursor: str, size: int) -> list[Any]:
-    """The key a cursor holds; ValueError unless it is a list of `size` values."""
+def decode_cursor(cursor: str, route: str, selector: str | None, size: int) -> list[Any]:
+    """Only continue the original list. Page size may change between requests."""
     try:
-        key = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-    except (binascii.Error, TypeError, ValueError) as exc:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        raw = base64.b64decode(padded, altchars=b"-_", validate=True)
+        key = json.loads(raw)
+    except (binascii.Error, TypeError, ValueError, RecursionError) as exc:
         raise ValueError("Invalid cursor.") from exc
-    if not isinstance(key, list) or len(key) != size:
+    if not isinstance(key, list) or len(key) != size + 2 or key[:2] != [route, selector]:
         raise ValueError("Invalid cursor.")
-    return key
+    return key[2:]

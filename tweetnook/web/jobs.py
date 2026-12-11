@@ -11,6 +11,21 @@ from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
 from tweetnook.web.runs import iso_time, run_state, saved_run_model
 
 
+def queued_job(
+    item: dict[str, Any], position: int | None, *, retry_at: Any = None, removable: bool = True
+) -> dict[str, Any]:
+    """A waiting job as the API shows it, from a supervisor queue item or a stand-in."""
+    return {
+        "job": item["kind"],
+        "run_id": item.get("run_id"),
+        "origin": item.get("origin"),
+        "position": position,
+        "queued_at": iso_time(item.get("queued_at")),
+        "retry_at": iso_time(retry_at),
+        "removable": removable,
+    }
+
+
 def jobs_payload(
     *,
     config: AppConfig,
@@ -29,7 +44,6 @@ def jobs_payload(
 
     last: dict[str, dict[str, Any]] = {}
     runs = list_runs(data_dir, limit=None) if data_dir is not None else []
-    week_ago = time.time() - 7 * 86400
     for run in runs:
         job = JOBS_BY_TITLE.get(str(run.get("title") or ""))
         if job is None or job.key in last or run.get("status") in {"starting", "running"}:
@@ -40,7 +54,7 @@ def jobs_payload(
     active_steps = {
         step.get("key"): step.get("state") for step in (active or {}).get("steps") or []
     }
-    queued = {item["kind"]: index for index, item in enumerate(queue)}
+    queued = {item["kind"]: (index, item) for index, item in enumerate(queue)}
     jobs = []
     for job in JOBS:
         record = last.get(job.key)
@@ -49,24 +63,25 @@ def jobs_payload(
         queue_info = None
         if job.key in queued:
             state = "queued"
-            queue_info = {"position": queued[job.key] + 1, "retry_at": None, "removable": True}
+            index, item = queued[job.key]
+            queue_info = queued_job(item, index + 1)
         elif job.key in (setup_queue or []):
             state = "queued"
-            queue_info = {"position": None, "retry_at": None, "removable": False}
-        if job.key == "check" and check.get("deferred"):
+            # Setup starts it from the web app's request, after the job it is running.
+            queue_info = queued_job({"kind": job.key, "origin": "web"}, None, removable=False)
+        elif job.key == "check" and check.get("deferred"):
             state = "queued"
-            queue_info = {
-                "position": None,
-                "retry_at": iso_time(check.get("next_run_at")),
-                "removable": True,
-            }
-        if job.key == "sync" and sync_deferred and schedule.get("next_run_at"):
+            queue_info = queued_job(
+                {"kind": job.key, "origin": "schedule"}, None, retry_at=check.get("next_run_at")
+            )
+        elif job.key == "sync" and sync_deferred and schedule.get("next_run_at"):
             state = "queued"
-            queue_info = {
-                "position": None,
-                "retry_at": iso_time(schedule.get("next_run_at")),
-                "removable": False,
-            }
+            queue_info = queued_job(
+                {"kind": job.key, "origin": "schedule"},
+                None,
+                retry_at=schedule.get("next_run_at"),
+                removable=False,
+            )
         if running_key == job.key:
             state = "running"
         elif (
@@ -83,7 +98,7 @@ def jobs_payload(
         if job.key == "check" and not config.fx_enabled:
             available, reason = False, "Needs FxTwitter"
         last_run = None
-        if record is not None and data_dir is not None:
+        if record:
             try:
                 saved = read_run(data_dir, str(record["run_id"]))
             except ValueError:
@@ -107,6 +122,7 @@ def jobs_payload(
                 "defaults": option_defaults(job, config),
             }
         )
+    week_ago = time.time() - 7 * 86400
     return {
         "jobs": jobs,
         "runs_this_week": sum(1 for run in runs if (run.get("started_at") or 0) >= week_ago),

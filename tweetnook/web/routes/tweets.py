@@ -23,7 +23,13 @@ from tweetnook.storage.search_query import (
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
+from tweetnook.web.deps import (
+    API_V1,
+    require_known_tweet,
+    require_store,
+    verify_api_credentials,
+    verify_credentials,
+)
 from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
@@ -36,7 +42,6 @@ from tweetnook.web.schemas.posts import (
     NoteHistory,
     Post,
     QuotePage,
-    RawTweet,
     Thread,
     TweetCount,
     TweetHistory,
@@ -44,6 +49,9 @@ from tweetnook.web.schemas.posts import (
 )
 
 router = APIRouter(prefix=API_V1, responses=errors(401, 503))
+internal_router = APIRouter(
+    prefix="/api", include_in_schema=False, dependencies=[Depends(verify_credentials)]
+)
 POSTS: list[str | Enum] = ["Posts"]
 AUTHORS: list[str | Enum] = ["Authors"]
 SearchText = Annotated[
@@ -175,7 +183,7 @@ def api_tweets(
     cursor: Annotated[
         str | None,
         Query(
-            description="Each page's `next_cursor`, passed with the same other parameters. "
+            description="Each page's `next_cursor`, with the same search and order. "
             "Omit it, or leave it empty, for the first page."
         ),
     ] = None,
@@ -185,8 +193,8 @@ def api_tweets(
     """Saved posts, newest first, or the matches of a search.
 
     A text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its
-    query, collection, order and `limit`: a 409 means the like order changed under it, so
-    start over.
+    query, collection, order and random seed. Page size may change. Restart on
+    `cursor_expired` if the like order changes.
     """
     try:
         internal_col = normalize_collection_name(collection)
@@ -256,7 +264,7 @@ def api_tweet(
     _auth: bool = Depends(verify_api_credentials),
 ):
     """One post as lists show it, saved or not: a quoted post, a reply or a conversation's
-    post has an ID too. An Article is an excerpt here; `/thread` carries all of it."""
+    post has an ID too. An Article is an excerpt here; `/thread` includes the saved body."""
     for _tweet_id, card in feed_cards(store, [tweet_id]):
         return Response(card, media_type="application/json")
     # Posts outside every collection (quoted, replied to, in a conversation) have no stored
@@ -290,10 +298,13 @@ def api_tweet_thread(
     """The post with the saved posts above it and its reply tree.
 
     Each direct reply carries its own replies, depth-first, as one flat list with their
-    depth and parent. Low-engagement replies that only mention other accounts are listed
-    apart, under `other_replies`. Posts here are whole: an Article carries its full body.
+    depth and parent. Includes up to 50 parents and 250 replies across all branches.
+    Articles include as much of each body as the archive has, which may be only a preview.
     """
-    ancestor_ids = store.ancestor_chain(tweet_id)
+    parent_limit = 50
+    ancestor_ids = store.ancestor_chain(tweet_id, limit=parent_limit + 1)
+    parents_truncated = len(ancestor_ids) > parent_limit
+    ancestor_ids = ancestor_ids[:parent_limit]
     related_ids = {tweet_id, *ancestor_ids}
 
     descendant_relations, reply_tree_truncated = store.reply_subtree(tweet_id)
@@ -374,6 +385,8 @@ def api_tweet_thread(
         for value in (relation.get("tweet_id"), relation.get("target_tweet_id"))
         if value
     }
+    if ancestor_ids:
+        known_relation_ids.add(tweet_id)
     for tid in related_ids:
         if tid not in formatted and tid in known_relation_ids:
             formatted[tid] = missing_web_tweet(tid)
@@ -437,14 +450,11 @@ def api_tweet_thread(
 
     replies.sort(key=lambda reply: (len(reply[1]) > 0, get_likes(reply[0])), reverse=True)
     op_username = _conversation_author(main_tweet, parents, formatted)
-    other_replies = [reply for reply in replies if _is_other_reply(*reply, op_username)]
-    if other_replies:
-        other_ids = {child["tweet_id"] for child, _ in other_replies}
-        replies = [reply for reply in replies if reply[0]["tweet_id"] not in other_ids]
 
     def reply_payload(child: dict, descendants: list[tuple[dict, int, str]]) -> dict:
         return {
             "tweet": post_model(child),
+            "collapsed": _is_other_reply(child, descendants, op_username),
             "descendants": [
                 {"tweet": post_model(reply), "depth": depth, "parent_tweet_id": parent_id}
                 for reply, depth, parent_id in descendants
@@ -457,7 +467,7 @@ def api_tweet_thread(
             "saved_quote_count": store.quote_count(tweet_id),
             "parents": [post_model(tweet) for tweet in parents],
             "replies": [reply_payload(*reply) for reply in replies],
-            "other_replies": [reply_payload(*reply) for reply in other_replies],
+            "parents_truncated": parents_truncated,
             "reply_tree_truncated": reply_tree_truncated,
         }
     )
@@ -476,7 +486,7 @@ def api_tweet_quotes(
     limit: int = Query(20, ge=1, le=100),
     cursor: Annotated[
         str | None,
-        Query(description="A previous page's `next_cursor`. Omit it for the first page."),
+        Query(description="A previous page's `next_cursor` for the same post."),
     ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
@@ -486,13 +496,15 @@ def api_tweet_quotes(
     before = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
-            (before,) = decode_cursor(cursor, 1)
+            (before,) = decode_cursor(cursor, "quotes", tweet_id, 1)
             if not isinstance(before, str):
                 raise ValueError("Invalid cursor.")
         except ValueError as exc:
             raise invalid_cursor(exc) from exc
     page_ids = store.quote_page(tweet_id, before=before, limit=limit + 1)
-    next_cursor = encode_cursor([page_ids[limit - 1]]) if len(page_ids) > limit else None
+    next_cursor = (
+        encode_cursor("quotes", tweet_id, [page_ids[limit - 1]]) if len(page_ids) > limit else None
+    )
     page_ids = page_ids[:limit]
     # Quotes by other people are usually stored only as tweet objects, outside
     # every collection; a source with no stored tweet keeps its place as a
@@ -518,21 +530,12 @@ def api_tweet_quotes(
     )
 
 
-@router.get(
-    "/tweets/{tweet_id}/raw",
-    response_model=RawTweet,
-    operation_id="getRawTweet",
-    summary="Get X's own JSON for a post",
-    tags=POSTS,
-    responses=errors(404),
-)
+@internal_router.get("/tweets/{tweet_id}/raw")
 def api_tweet_raw(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_api_credentials),
 ):
-    """The captured X document the post model is built from: for a saved post, the copy
-    lists show; for any other post, its stored object."""
+    """The stored payload used for rendering, which can combine several observations."""
     tweets = store.fetch_tweets_by_ids([tweet_id], parse_raw_json=False)
     if tweets:
         annotate_web_tweets(store, tweets)
@@ -592,7 +595,7 @@ def api_tweet_notes(
     operation_id="hideTweet",
     summary="Hide a post",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(403, 404),
 )
 def api_hide_tweet(
     tweet_id: PostId,
@@ -611,7 +614,7 @@ def api_hide_tweet(
     operation_id="unhideTweet",
     summary="Show a hidden post again",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(403, 404),
 )
 def api_unhide_tweet(
     tweet_id: PostId,
@@ -665,7 +668,10 @@ def author_api(
     author = store.author_identity(user_id)
     if author is None:
         raise HTTPException(status_code=404, detail="No archived post is by this author.")
-    snapshots = store.author_profile_snapshots(user_id, limit=limit)
+    captures = store.author_profile_snapshots(user_id, limit=limit + 1)
+    snapshots = captures[:limit]
     for snapshot in snapshots:
         snapshot["fetched_at"] = iso_time(snapshot["fetched_at"])
-    return json_response({**author, "snapshots": snapshots})
+    return json_response(
+        {**author, "snapshots": snapshots, "snapshots_truncated": len(captures) > limit}
+    )

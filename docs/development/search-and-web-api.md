@@ -38,7 +38,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 
 ## Post model
 
-`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, and each reply in `replies` and `other_replies` with its `descendants`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/v1/tweets/{tweet_id}/raw` returns.
+`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, and each reply in `replies` with its `descendants`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/tweets/{tweet_id}/raw` returns.
 
 | Field | Contents |
 | --- | --- |
@@ -46,9 +46,10 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 | `author` | `id`, `username`, `display_name`, and the captured `description` and follower counts when the payload has them. |
 | `text` | The display text: entities decoded once, leading reply handles and the media, quote and card links X appends removed. Renderers only escape it. |
 | `links` | `{url, expanded_url, display_url}` for each t.co link: the short link, its destination and the text X shows for it. Without the last two, they repeat the link. |
+| `reply_to` | Handles the reply addresses, in display order. |
 | `in_reply_to` | `{tweet_id, username}` of the post it replies to. |
 | `metrics` | `replies`, `reposts`, `quotes`, `likes`, `bookmarks`, `views`, each a number or null. |
-| `media`, `article` | Media with only the fields the page draws; a list card's Article is cut to a 600-character excerpt with `content_preview: true`. |
+| `media`, `article` | Media with only the fields the page draws; a list card limits Article text to 600 characters and omits `content_state`. The thread returns the saved body, which may itself be a preview. |
 | `card` | A poll (`type`, `choices` of `{label, count}`, `final`), a link preview (`type` `summary` or `summary_large_image`, `title`, `description`, `domain`, `url`, `image`), or null. `image` is an archived `/media/...` path, never a remote picture. |
 | `note` | The Community Note: `text`, `links` as `{start, end, url, expanded_url}` UTF-16 offsets into the text, and `proposed`. |
 | `quoted_tweet`, `retweeted_tweet` | The quoted and reposted posts in the same model, or null. |
@@ -57,7 +58,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 | `tags` | The saved `media_tags` annotation (tags and description), passed through. |
 | `availability` | `{state, reason}`. The browser words each reason itself: `UNAVAILABLE_MESSAGES` in `feed/render/cards.js`, which a test keeps equal to the server's messages. |
 | `placeholder` | The archive holds no copy of the post, only a relation naming it; the card shows a notice in its place. |
-| `display` | How the page lays the post out, outside the API's stability promise. `text_preview`, `long_text`, `has_attachment` and `expandable` collapse it: `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters), and the flags choose the clamp and Show more. `reply_to` lists the handles a reply answers, in display order. `text_missing` means nothing was captured to show (no text, media, link-card picture or Article), and `note_history` that its Community Note changed. The reference documents `display` as an open object, so these keys can change without a new API version. |
+| `display` | How the page lays the post out, outside the API's stability promise. `text_preview`, `long_text`, `has_attachment` and `expandable` collapse it: `text_preview` is a string only when the collapsed post shows less than `text` (X's display range, or a cut at a word near 280 characters), and the flags choose the clamp and Show more. `text_missing` means nothing was captured to show (no text, media, link-card picture or Article), and `note_history` that its Community Note changed. The reference documents `display` as an open object, so these keys can change without a new API version. |
 
 The model reproduces how the page read X's payload, quirks included, so cards render unchanged: display ranges are UTF-16 offsets, whitespace and truthiness follow JavaScript, and a post saved in X's flat v1.1 shape has no entities or display range to apply. `tests/fixtures/web_raw_tweets.json` holds annotated posts (`full`), their models (`model`) and the markup recorded for them (`markup`); `tests/web/test_post_model.py` checks the models and `tests/js/test_web_feed_render.cjs` checks that the renderer draws that markup from them.
 
@@ -73,12 +74,12 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
-- Settings > Access (the login password, the app password, the web server address) is in `routes/access.py`.
+- Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
-The page and internal routes require `verify_credentials`, and `/api/v1` and `/media` require `verify_api_credentials` (no web password). Routes that change access (the login, the app password, browser sessions, and Setup's password choice) refuse the app password with `require_login` or `refuse_app_password`, so a program holding it can't lock the owner out; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
+The page and internal routes require `verify_credentials`, and `/api/v1` and `/media` require `verify_api_credentials` (no web password). App passwords can only use the public API and media. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
@@ -93,7 +94,6 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tweets/{tweet_id}` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/thread` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
-| GET | `/api/v1/tweets/{tweet_id}/raw` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/history` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/notes` | `tweets.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
@@ -103,25 +103,26 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | DELETE | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | GET | `/api/v1/tags` | `tags.py` |
-| DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
-| POST | `/api/v1/tags/merge` | `tags.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
 | GET | `/api/v1/status` | `status.py` |
 | GET | `/api/v1/events` | `status.py` |
 | GET | `/api/v1/runs` | `activity.py` |
 | GET | `/api/v1/runs/{run_id}` | `activity.py` |
-| POST | `/api/v1/runs/{run_id}/stop` | `activity.py` |
-| GET | `/api/v1/runs/{run_id}/log` | `activity.py` |
-| GET | `/api/v1/jobs` | `jobs.py` |
-| POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
-| DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
-| GET | `/api/v1/about` | `about.py` |
 | GET | `/api/v1/openapi.json` | `api_docs.py` |
 
-Internal routes belong to the app's own screens: Setup, Settings, Analytics, notices and tagging. They stay under `/api/` and may change in any release.
+Internal routes serve the app's screens, job controls, raw payloads and global tag operations. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
+| GET | `/api/activity/runs/{run_id}/log` | `activity.py` |
+| GET | `/api/about` | `about.py` |
+| GET | `/api/jobs` | `jobs.py` |
+| GET | `/api/tweets/{tweet_id}/raw` | `tweets.py` |
+| DELETE | `/api/tags/{tag:path}` | `tags.py` |
+| POST | `/api/tags/merge` | `tags.py` |
+| POST | `/api/activity/runs/{run_id}/stop` | `activity.py` |
+| POST | `/api/jobs/{key}/run` | `jobs.py` |
+| DELETE | `/api/jobs/{key}/queue` | `jobs.py` |
 | GET | `/api/docs` | `api_docs.py` |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |
@@ -129,6 +130,7 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 | POST | `/api/config` | `config.py` |
 | GET | `/api/access` | `access.py` |
 | POST | `/api/access/app-password` | `access.py` |
+| DELETE | `/api/access/app-password` | `access.py` |
 | POST | `/api/access/password` | `access.py` |
 | POST | `/api/access/sign-out-others` | `access.py` |
 | GET | `/api/stats` | `stats.py` |
@@ -171,17 +173,17 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 
 The OpenAPI document lists the public API and `/media`; every other router sets `include_in_schema=False`. It's served at `/api/v1/openapi.json`, and RapiDoc shows it at `/api/docs` (`routes/api_docs.py`), both behind the login. FastAPI's own `/docs`, `/redoc` and `/openapi.json` are turned off because they would be served without a login. Public routes and `/media` depend on `verify_api_credentials`, which declares the `AppPassword` bearer scheme (`app_password_scheme`) and accepts it or the session cookie, never HTTP Basic; `tests/web/test_api_contract.py` checks that each operation lists it. RapiDoc is vendored from the `rapidoc` package by `dev/web/build.cjs`. The page shows only Classic Light and Classic Dark: it loads `themes.js` and `static/js/api-docs.js`, which paints the classic theme on the same side as the app's theme (or the one last picked with the page's toggle, saved as `tvx-api-docs-scheme`), and `static/css/api-docs.css` maps the painted variables onto RapiDoc's tokens. RapiDoc's `color-scheme="auto"` follows the `color-scheme` that painting sets on `<html>`. RapiDoc's own icons are hard-coded in its shadow DOM, so `static/css/api-docs-rapidoc.css`, which RapiDoc copies in through its `css-file` attribute, masks them with the app's XDS icons and, in RapiDoc's wide layout, starts its two scroll areas below the page's header, which floats over them as the app's glass, and gives the sidebar's sticky filter strip the same glass so the two read as one surface; it also stacks each request parameter into one column inside RapiDoc's card and gives each response's Example and Schema tabs the same card, reaching the request and response components' own shadow roots through the parts they export; and draws RapiDoc's search popup as the app's dialogs. RapiDoc jumps to a section with `scrollTo({ top })`, which ignores scroll padding, so `api-docs.js` wraps its main column's `scrollTo` to stop each jump the header's height short; each rule starts with `:host` to outrank RapiDoc's adopted stylesheets. The server picker is hidden: the document lists no servers, so Try uses the page's origin.
 
-Errors have one shape, `{"detail": {"code", "message"}}`: `web/errors.py` gives an `HTTPException` raised with a plain message its status's code (`not_found`, `conflict`, ...), keeps a code the raiser chose (`setup_required`, `cursor_expired`, `not_queued`, ...), turns FastAPI's validation errors into `invalid_request` with the issues under `errors`, and answers any other exception with a generic `internal_error` 500, after which Starlette re-raises it so the traceback is logged. A public route raises a condition a client must tell apart with its own code: `search_error` and `invalid_cursor` in `web/errors.py` map search and cursor failures, `JobConflictError.code` carries the supervisor's reason, and `JobOptionsError.options` names the options a job refused. `ErrorDetail.code` in `schemas/common.py` lists every code, and `errors(..., codes=...)` names each operation's own in the reference. The UI reads them with `apiErrorMessage` and `apiErrorCode` from `core/http.js`.
+Starlette returns plain text for media range errors (400 and 416). JSON errors have one shape, `{"detail": {"code", "message"}}`: `web/errors.py` gives an `HTTPException` raised with a plain message its status's code (`not_found`, `conflict`, ...), keeps a code the raiser chose (`setup_required`, `cursor_expired`, `not_queued`, ...), turns FastAPI's validation errors into `invalid_request` with the issues under `errors`, and answers any other exception with a generic `internal_error` 500, after which Starlette re-raises it so the traceback is logged. A public route raises a condition a client must tell apart with its own code: `search_error` and `invalid_cursor` in `web/errors.py` map search and cursor failures, and internal job routes distinguish supervisor conflicts from invalid options. `ErrorDetail.code` in `schemas/common.py` lists every code, and `errors(..., codes=...)` names each operation's own in the reference. The UI reads them with `apiErrorMessage` and `apiErrorCode` from `core/http.js`.
 
 Response models in `web/schemas/` only document responses. Handlers return `json_response` (`web/responses.py`), which serializes with orjson, or stored card bytes. FastAPI validates and re-encodes any other return value against `response_model`, which would cost time on every feed page and turn a model mismatch into a 500. The tests check the models instead: `tests/web/test_api_contract.py` validates real responses from a seeded archive and the recorded post models, and fails on a field the models don't list. Models whose keys vary (`OpenModel`, such as an Article's content) are exempt from that check.
 
-`docs/openapi-v1.json` is the committed contract. The contract test fails when the generated document differs from it. It names the changes that would break an existing client: a removed path, parameter or field, a changed type, or a newly required parameter or request field. For an additive change, it asks for the file to be regenerated with `uv run python scripts/export_openapi.py`. Explicit `operation_id`s keep generated client method names stable when a handler is renamed.
+`docs/openapi-v1.json` is the committed contract. The contract test compares it with the generated description. With `TWEETNOOK_V1_BASELINE` set to the path of a previously released document it also checks compatibility against that version, even after regeneration. It checks operation names, authentication, parameters and defaults, request bodies, response codes and formats, required fields, types and closed enums. For compatible changes regenerate the file with `uv run python scripts/export_openapi.py`. Explicit `operation_id`s keep generated client method names stable when a handler is renamed.
 
 ## Response details
 
 The stats report (`tweetnook.stats.build_stats_report`) is a list of ordered sections with `id`, `title`, `data`, `columns` and `rows`. Section data supplies the values; table columns describe collection rows. The CLI and `/api/stats` own their labels and grouping. Collections appear once in `rows`, with an empty `data` object. The `insights` section feeds the Analytics highlights; the CLI doesn't draw it, so `tweetnook stats` doesn't collect it. Its posting times are UTC, and the browser shifts the week grid into local time.
 
-Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort, seed and limit between requests. An empty `cursor=` starts cursor paging.
+Chronological feed cursors seek through indexed date/sort/ID boundaries; liked-order cursors seek sequence positions and carry an input revision. Other complex search cursors can retain offsets, so deep paging isn't universally constant-time. Treat cursor data as opaque and retain query, collection, sort and seed between requests. An empty `cursor=` starts cursor paging.
 
 Text results return a null total while `/api/v1/tweets/count` computes exact deduplicated matches on a private reader. Filter-only/feed totals can be returned immediately. A continuation page (a non-empty `cursor`) returns a null total; the first page's count stands for the whole list. Positive text drives relevance by default; filter-only queries default to newest. Hidden exclusion is relaxed when any `is:hidden` clause is present, then the compiler evaluates its positive/negative/OR predicate normally.
 
@@ -193,13 +195,13 @@ CLI `search` and `view` require positive limits, and `view` accepts only `newest
 
 Article search uses the shared query parser and matches saved Article text in Python. It rejects structured post filters, selects collection memberships and excludes hidden posts before limiting results. Article dates and relevance are sorted across matching candidates before the result limit is applied.
 
-Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Each direct reply is `{tweet, descendants}`, the replies below it flattened in display order as `{tweet, depth, parent_tweet_id}` (a direct reply is depth 1). Mention-only direct replies below five likes can be placed in `other_replies`; media, links, quotes, substantive text, and saved branches retain primary visibility. `saved_quote_count` counts the saved posts that quote the focal post.
+Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. The response marks omitted parents and replies with `parents_truncated` and `reply_tree_truncated`. Each direct reply in `replies` includes `tweet` and a flat `descendants` list of `{tweet, depth, parent_tweet_id}` in display order. The web app puts branches marked `collapsed` behind Show other replies. `saved_quote_count` counts the saved posts that quote the focal post.
 
-The public lists that page (posts, quotes, tags and runs) return `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`; an empty cursor is the first page. Author search and an author's snapshots return one bounded list, and `/jobs` returns every job. Post cursors come from the search compiler (above) and are bound to their query, collection, sort, limit and seed, so a cursor from another search is a 400. Quote, tag and run cursors come from `web/cursors.py`, the sort key of the page's last item as URL-safe base64 JSON. Those lists continue after that key in their own order, so an item added or removed between requests doesn't shift the next page as an offset would. A cursor that doesn't decode to the list's key is a 400; the key isn't bound to anything else, so a well-formed key from elsewhere is accepted and pages from that point. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100.
+The public lists that page (posts, quotes, tags and runs) return `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`; an empty cursor is the first page. Author search and an author's snapshots each return a bounded list. Post cursors come from the search compiler (above) and are bound to their query, collection, sort and seed, so a cursor from another search is a 400. `web/cursors.py` encodes the list name, selector and last sort key in URL-safe base64 JSON for quotes, tags and runs. A different target post ID, tag query or job filter returns 400. Page size can change. Counts and ordering reflect live data. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100. The handler reads one extra state to set `snapshots_truncated`.
 
 Author search selects one saved row per case-insensitive handle (`tweetnook_authors`) using the newest post date and a known author ID. ID, spelling and display name come from that row. Exact handles rank before prefixes and substrings, and SQL wildcard characters in the query are literal text. `username` keeps only the handle's row, so the profile card resolves a mention's handle to an ID before it asks for the author.
 
-Tag deletion (`DELETE /api/v1/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
+Tag deletion (`DELETE /api/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
 
 The Web conversation-expansion job selects due archive targets. Its options omit `--refresh`, which the CLI reserves for explicit post targets. Unsupported run options are rejected before a job is queued.
 

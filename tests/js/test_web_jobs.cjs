@@ -27,12 +27,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     const schedule = { configured: false, enabled: false, relative: 'Not configured', date: 'Use cron or a service timer' };
     context.fetch = async (url, options = {}) => {
         calls.push([url, options.method || 'GET']);
-        if (url === '/api/v1/jobs/enrich/run') {
+        if (url === '/api/jobs/enrich/run') {
             active = true;
             stopped = false;
             return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
         }
-        if (url === '/api/v1/runs/active-run/stop') {
+        if (url === '/api/activity/runs/active-run/stop') {
             active = false;
             stopped = true;
             return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
@@ -81,12 +81,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     assert.equal(app.activitySchedule.relative, 'Not configured');
     assert.equal(calls.filter(([url]) => url === '/api/activity/schedule').length, 1, 'an unchanged schedule is fetched once');
     await app.startActivity('enrich');
-    assert.ok(calls.some(([url, method]) => url === '/api/v1/jobs/enrich/run' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/jobs/enrich/run' && method === 'POST'));
     assert.equal(app.activityStartPending, false);
     assert.equal(app.activityStartingKind, null);
     assert.equal(app.activity.command, 'tweetnook import enrich');
     await app.stopActivity();
-    assert.ok(calls.some(([url, method]) => url === '/api/v1/runs/active-run/stop' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/activity/runs/active-run/stop' && method === 'POST'));
     assert.equal(app.activity, null);
     assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[0]), 'cancelled');
 });
@@ -435,7 +435,7 @@ test('an open Jobs drawer reloads when status changes its rows, not on a timer',
         }
     };
     const status = (queue, nextRun = null) => {
-        app.serverStatus = serverStatus({queue: queue.map(job => ({job, origin: 'web', queued_at: null})),
+        app.serverStatus = serverStatus({queue: queue.map((job, index) => ({job, origin: 'web', position: index + 1, queued_at: null, retry_at: null, removable: true})),
             schedule: {enabled: Boolean(nextRun), next_run_at: nextRun}});
         settle();
     };
@@ -593,6 +593,29 @@ test('sync panel shows paused and skipped reasons, new tweets, and the server sc
     assert.equal(panel.scheduleLabel(), 'Daily at 3:00 AM');
     app.activitySchedule = { configured: false, label: 'Daily at 3:00 AM' };
     assert.equal(panel.scheduleLabel(), 'Scheduled syncs off');
+});
+
+test('jobs panel uses the internal forms and staged upload while ordinary jobs use v1', async () => {
+    const context = browserContext();
+    const calls = [];
+    context.fetch = async (url, init = {}) => {
+        calls.push([url, init.body && JSON.parse(init.body)]);
+        return {ok: true, json: async () => ({jobs: [{key: 'import'}, {key: 'sync'}], runs_this_week: 4})};
+    };
+    const { nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({nookSyncPanel})');
+    const panel = nookSyncPanel();
+    panel.fetchActivityStatus = async () => {};
+    await panel.loadJobs();
+    assert.equal(panel.jobsWeekRuns, 4);
+    assert.equal(await panel.runJob('import', {offline: true}), true);
+    assert.equal(await panel.runJob('sync', {media: false}), true);
+    assert.deepEqual(calls, [
+        ['/api/jobs', undefined],
+        ['/api/jobs/import/run', {options: {offline: true}}],
+        ['/api/jobs', undefined],
+        ['/api/jobs/sync/run', {options: {media: false}}],
+        ['/api/jobs', undefined],
+    ]);
 });
 
 test('jobs panel retains import and enrichment results and keeps them selectable', () => {

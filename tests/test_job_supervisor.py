@@ -383,18 +383,26 @@ class _QueueWorld:
 def test_deferred_launch_failure_is_reported_and_the_next_job_starts(tmp_path, monkeypatch):
     world = _QueueWorld(tmp_path, monkeypatch, failing={"broken"})
     assert world.enqueue("first")["started"] is True
-    assert world.enqueue("broken") == {
+    broken = world.enqueue("broken")
+    assert broken == {
+        "run_id": world.supervisor.queue[0]["run_id"],
+        "queued_at": world.supervisor.queue[0]["queued_at"],
+        "origin": "web",
         "started": False,
         "queued": True,
         "kind": "broken",
         "position": 1,
     }
-    assert world.enqueue("after")["position"] == 2
+    after = world.enqueue("after")
+    assert after["position"] == 2
 
     world.finish_events[0].set()
     world.wait_for("after")
 
-    assert [title for _run_id, title in world.failures] == ["broken"]
+    assert world.failures == [(broken["run_id"], "broken")]
+    assert world.supervisor.active_run_id == after["run_id"]
+    with pytest.raises(JobConflictError, match="finished"):
+        world.supervisor.stop(run_id=broken["run_id"])
     run = read_run(tmp_path, world.failures[0][0])
     assert run["exit_code"] == 127
     assert run["status"] == "failed"
@@ -413,10 +421,12 @@ def test_requested_job_that_cannot_launch_fails_the_request(tmp_path, monkeypatc
 def test_queue_conflict_keeps_the_job_and_retries(tmp_path, monkeypatch):
     world = _QueueWorld(tmp_path, monkeypatch, failing=set())
     monkeypatch.setattr(world.supervisor, "external_activity_is_running", lambda: True)
-    assert world.enqueue("later")["position"] == 1
+    later = world.enqueue("later")
+    assert later["position"] == 1
     assert world.supervisor._retry_timer is not None
     world.supervisor._retry_timer.cancel()
     monkeypatch.setattr(world.supervisor, "external_activity_is_running", lambda: False)
     world.supervisor._start_next()
     world.wait_for("later")
+    assert world.supervisor.active_run_id == later["run_id"]
     world.finish_events[0].set()

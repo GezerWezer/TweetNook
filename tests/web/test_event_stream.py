@@ -304,7 +304,7 @@ def test_stream_requires_auth_before_subscribing(make_web_client):
     assert "event_stream" not in server_state
 
 
-@pytest.mark.parametrize("auth", ["app_password", "cookie"])
+@pytest.mark.parametrize("auth", ["app_password", "cookie", "revoked"])
 async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth):
     password_hash = hashlib.sha256(b"secret").hexdigest()
     server_state["password_hash"] = password_hash
@@ -315,7 +315,7 @@ async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth
         archive_upgrade_error=None,
     )
     headers = [(b"accept-encoding", b"gzip")]
-    if auth == "app_password":
+    if auth != "cookie":
         headers.append((b"authorization", b"Bearer " + app_password))
     else:
         token = create_session_token(password_hash)
@@ -351,7 +351,13 @@ async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth
             if b"event: status" in message.get("body", b""):
                 assert b'"run":null' in message["body"]
                 break
-        await received.put({"type": "http.disconnect"})
+        if auth == "revoked":
+            server_state["app_password_hash"] = None
+            server_state["event_stream"]._publish("status", '{"private":true}')
+            end = await asyncio.wait_for(sent.get(), 2)
+            assert not end.get("body") and not end.get("more_body")
+        else:
+            await received.put({"type": "http.disconnect"})
         await asyncio.wait_for(connection, 2)
         assert not server_state["event_stream"]._subscribers
         assert server_state["event_stream"]._task is None

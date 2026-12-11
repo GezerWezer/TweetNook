@@ -453,6 +453,13 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     assert outside.status_code == 416
     assert outside.headers["content-range"] == f"bytes */{len(body)}"
     assert outside.headers["content-type"].startswith("text/plain")
+    malformed = get(fresh, headers={"Range": "invalid"})
+    assert malformed.status_code == 400
+    assert malformed.headers["content-type"].startswith("text/plain")
+    multiple = get(fresh, headers={"Range": "bytes=0-9,100-119"})
+    assert multiple.status_code == 206
+    assert multiple.headers["content-type"].startswith("multipart/byteranges")
+    assert body[:10] in multiple.content and body[100:120] in multiple.content
 
 
 def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) -> None:
@@ -469,6 +476,7 @@ def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) 
         "paths": paths,
         "password_hash": "hash",
         "app_password_hash": None,
+        "read_only_app_password_hash": None,
         "password_file_stamp": (),
     }
     [(app, kwargs)] = run_calls
@@ -798,8 +806,8 @@ def test_app_password_is_accepted_as_a_bearer_token(header: str | None, status: 
     server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
     server_state["app_password_hash"] = saved
 
-    with TestClient(_auth_app()) as client:
-        response = client.get("/protected", headers={"Authorization": header} if header else {})
+    with TestClient(_api_app()) as client:
+        response = client.get("/api/v1/thing", headers={"Authorization": header} if header else {})
 
     assert response.status_code == status
     # Programs send it on every request; it never starts a browser session.
@@ -812,8 +820,8 @@ def test_app_password_is_accepted_as_a_bearer_token(header: str | None, status: 
 def test_bearer_token_fails_when_no_app_password_exists() -> None:
     server_state["password_hash"] = hashlib.sha256(b"correct").hexdigest()
 
-    with TestClient(_auth_app()) as client:
-        assert client.get("/protected", headers=_bearer("tn_" + "k" * 40)).status_code == 401
+    with TestClient(_api_app()) as client:
+        assert client.get("/api/v1/thing", headers=_bearer("tn_" + "k" * 40)).status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -830,8 +838,8 @@ def test_damaged_saved_app_password_accepts_nothing(saved: str) -> None:
     server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
     server_state["app_password_hash"] = saved
 
-    with TestClient(_auth_app()) as client:
-        assert client.get("/protected", headers=_bearer("tn_" + "k" * 40)).status_code == 401
+    with TestClient(_api_app()) as client:
+        assert client.get("/api/v1/thing", headers=_bearer("tn_" + "k" * 40)).status_code == 401
 
 
 def test_wrong_app_password_fails_beside_a_valid_session() -> None:
@@ -840,18 +848,18 @@ def test_wrong_app_password_fails_beside_a_valid_session() -> None:
     server_state["app_password_hash"] = saved
     session = deps.create_session_token(server_state["password_hash"])
 
-    with TestClient(_auth_app(), cookies={SESSION_COOKIE: session}) as client:
-        assert client.get("/protected").status_code == 200
-        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 401
+    with TestClient(_api_app(), cookies={SESSION_COOKIE: session}) as client:
+        assert client.get("/api/v1/thing").status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer("tn_wrong")).status_code == 401
 
 
 def test_without_a_login_password_the_server_stays_open_to_programs() -> None:
     # The app password is only checked once a login password exists, as before it.
     server_state["app_password_hash"] = _app_password()[1]
 
-    with TestClient(_auth_app()) as client:
-        assert client.get("/protected").status_code == 200
-        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 200
+    with TestClient(_api_app()) as client:
+        assert client.get("/api/v1/thing").status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer("tn_wrong")).status_code == 200
 
 
 def test_app_password_compares_in_constant_time(monkeypatch) -> None:
@@ -868,9 +876,9 @@ def test_app_password_compares_in_constant_time(monkeypatch) -> None:
         return real_compare(a, b)
 
     monkeypatch.setattr(passwords.hmac, "compare_digest", record)
-    with TestClient(_auth_app()) as client:
-        assert client.get("/protected", headers=_bearer(token)).status_code == 200
-        assert client.get("/protected", headers=_bearer("tn_wrong")).status_code == 401
+    with TestClient(_api_app()) as client:
+        assert client.get("/api/v1/thing", headers=_bearer(token)).status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer("tn_wrong")).status_code == 401
 
     expected = saved.rpartition("$")[2]
     assert compared == [
@@ -888,28 +896,28 @@ def test_app_password_saved_by_another_process_applies_without_a_restart(paths):
     update_config_values(paths, {"web.password_hash": login, "web.app_password_hash": first})
     server_state.update(paths=paths, password_hash=login, app_password_hash=first)
     deps.watch_saved_password(paths)
-    with TestClient(_auth_app()) as client:
+    with TestClient(_api_app()) as client:
         assert client.get("/protected", auth=("user", "login")).status_code == 200
         session = client.cookies[SESSION_COOKIE]
         client.cookies.clear()
-        assert client.get("/protected", headers=_bearer(first_token)).status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer(first_token)).status_code == 200
 
         second_token = "tn_" + "s" * 40
         second = f"sha256$1800000001${hashlib.sha256(second_token.encode()).hexdigest()}"
         update_config_values(paths, {"web.app_password_hash": second})
-        assert client.get("/protected", headers=_bearer(first_token)).status_code == 401
-        assert client.get("/protected", headers=_bearer(second_token)).status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer(first_token)).status_code == 401
+        assert client.get("/api/v1/thing", headers=_bearer(second_token)).status_code == 200
 
         # Regenerating leaves the login and its browser sessions alone.
         assert client.get("/protected", auth=("user", "login")).status_code == 200
         client.cookies.clear()
         client.cookies.set(SESSION_COOKIE, session)
-        assert client.get("/protected").status_code == 200
+        assert client.get("/api/v1/thing").status_code == 200
 
         # And changing the login leaves the app password alone.
         update_config_values(paths, {"web.password_hash": hash_password("changed")})
         client.cookies.clear()
-        assert client.get("/protected", headers=_bearer(second_token)).status_code == 200
+        assert client.get("/api/v1/thing", headers=_bearer(second_token)).status_code == 200
     assert server_state["app_password_hash"] == second
 
 
@@ -926,8 +934,7 @@ def test_run_server_starts_with_the_saved_app_password(monkeypatch, tmp_path: Pa
 
 
 def _api_app() -> FastAPI:
-    app = FastAPI()
-    app.add_middleware(WebSessionMiddleware)
+    app = _auth_app()
 
     @app.get("/api/v1/thing")
     def thing(_auth: bool = Depends(deps.verify_api_credentials)):

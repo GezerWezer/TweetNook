@@ -13,6 +13,7 @@ from typing import Any
 from tweetnook.jobs.activity_history import latest_finished_snapshot, runs_root, terminal_snapshot
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_KEY
 from tweetnook.web.deps import server_state
+from tweetnook.web.jobs import queued_job
 from tweetnook.web.runs import iso_time, run_model
 
 # Every job the Web jobs list can run reports through the same pipeline.
@@ -187,14 +188,7 @@ def _queue_status() -> list[dict[str, Any]]:
     supervisor = server_state.get("job_supervisor")
     if supervisor is None:
         return []
-    return [
-        {
-            "job": item["kind"],
-            "origin": item.get("origin"),
-            "queued_at": iso_time(item.get("queued_at")),
-        }
-        for item in supervisor.queue
-    ]
+    return [queued_job(item, index + 1) for index, item in enumerate(supervisor.queue)]
 
 
 def _schedule_summary() -> dict[str, Any]:

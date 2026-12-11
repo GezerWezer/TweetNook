@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
         return;
     }
     if (route === '/api/v1/tweets') data = { tweets: [tweet], next_cursor: null, total: 1 };
-    else if (route === '/api/v1/tweets/100/thread') data = { main: tweet, saved_quote_count: 0, parents: [], replies: [], other_replies: [], reply_tree_truncated: false };
+    else if (route === '/api/v1/tweets/100/thread') data = { main: tweet, saved_quote_count: 0, parents: [], replies: [], parents_truncated: false, reply_tree_truncated: false };
     else if (route === '/api/automated-tagging') data = { installed: true, values: { ...defaults.automatedTagging, api_key: 'fixture-key' }, accounting: {} };
     else if (route === '/api/v1/tags') data = { tags: [], next_cursor: null };
     else if (route === '/api/v1/status') data = {"archive":{"state":"ready","last_synced_at":null,"pending_enrichment":0},"run":null,"last_run":null,"queue":[],"schedule":{"enabled":false,"next_run_at":null}};

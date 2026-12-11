@@ -7,7 +7,7 @@
 function nookAccessSnippets(origin, password) {
     const header = `Authorization: Bearer ${password}`;
     return [
-        { key: 'curl', name: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/about` },
+        { key: 'curl', name: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/status` },
     ];
 }
 
@@ -29,6 +29,7 @@ function accessMethods() {
         accessError: '',
         accessBusy: '',
         accessNewAppPassword: '',
+        accessReadOnly: true,
         accessCopied: '',
         accessPassword: '',
         accessPasswordConfirm: '',
@@ -77,9 +78,13 @@ function accessMethods() {
 
         // The app password's row: when it was made, and that a server without a web password
         // lets everyone in, so the app password isn't checked yet.
+        selectedAppPassword() {
+            return this.accessReadOnly ? this.accessData?.read_only_app_password : this.accessData?.app_password;
+        },
+
         accessAppPasswordHelp() {
             if (!this.accessData) return '';
-            const made = this.accessData.app_password ? nookAccessDate(this.accessData.app_password.created_at) : '';
+            const made = nookAccessDate(this.selectedAppPassword()?.created_at);
             const unchecked = this.accessData.password_set ? '' : 'Not checked until a web password is set';
             return [made && `Made ${made}`, unchecked].filter(Boolean).join(' · ');
         },
@@ -88,12 +93,13 @@ function accessMethods() {
             return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessNewAppPassword) : [];
         },
 
-        async generateAppPassword() {
+        async generateAppPassword(revoke = false) {
             this.accessBusy = 'app-password';
             this.accessError = '';
             this.accessCopied = '';
             try {
-                const { new_app_password: password, ...data } = await this.accessRequest('/api/access/app-password', { method: 'POST' });
+                const url = '/api/access/app-password?read_only=' + this.accessReadOnly;
+                const { new_app_password: password = '', ...data } = await this.accessRequest(url, { method: revoke ? 'DELETE' : 'POST' });
                 this.accessNewAppPassword = password;
                 this.accessData = data;
             } catch (error) {

@@ -12,11 +12,12 @@ from stat import S_ISREG
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from rich.console import Console
+from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -60,7 +61,9 @@ from tweetnook.web.routes.notices import router as notices_router
 from tweetnook.web.routes.setup import router as setup_router
 from tweetnook.web.routes.stats import router as stats_router
 from tweetnook.web.routes.status import router as status_router
+from tweetnook.web.routes.tags import internal_router as internal_tags_router
 from tweetnook.web.routes.tags import router as tags_router
+from tweetnook.web.routes.tweets import internal_router as internal_tweets_router
 from tweetnook.web.routes.tweets import router as tweets_router
 from tweetnook.web.runtime_config import lifecycle_lock as _lifecycle_lock
 from tweetnook.web.schemas.common import errors
@@ -72,7 +75,7 @@ _worker_timing_lock = threading.Lock()
 
 _DETAIL_DOCUMENT_PATH = re.compile(r"^/post/\d+(?:/quotes)?$")
 _AVATAR_PATH = re.compile(r"/api/v1/authors/[^/]+/avatar")
-_RUN_STOP_PATH = re.compile(r"/api/v1/runs/[^/]+/stop")
+_RUN_STOP_PATH = re.compile(r"/api/activity/runs/[^/]+/stop")
 
 
 def archive_is_ready() -> bool:
@@ -302,7 +305,7 @@ def _open_before_setup(path: str) -> bool:
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/"))
-        or path in {"/api/v1/about", DOCS_PATH, OPENAPI_PATH}
+        or path in {"/api/about", DOCS_PATH, OPENAPI_PATH}
         or path == "/api/setup"
         or path.startswith("/api/setup/")
         or path == "/api/notices"
@@ -328,11 +331,7 @@ _SETUP_REQUIRED = "Before Setup is complete, code `setup_required`."
 
 
 def _document_setup_gate(app: FastAPI) -> None:
-    """List the gate's 409 on each operation it refuses, which no route declares itself.
-
-    A templated path such as ``/api/v1/runs/{run_id}/stop`` matches the gate's patterns as
-    a real one would, since a placeholder holds no slash.
-    """
+    """List the gate's 409 on each operation it refuses, which no route declares itself."""
     build = app.openapi
 
     def openapi() -> dict[str, Any]:
@@ -363,8 +362,8 @@ def _document_setup_gate(app: FastAPI) -> None:
 _document_setup_gate(app)
 
 
-class SetupGateMiddleware:
-    """Refuse archive routes until Setup completes.
+class RequestGateMiddleware:
+    """Check browser write origins and refuse archive routes until Setup completes.
 
     Pure ASGI: BaseHTTPMiddleware would relay every response body, including each
     media and video chunk, through an extra memory stream and task.
@@ -374,18 +373,36 @@ class SetupGateMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] in {"POST", "PUT", "DELETE", "PATCH"}:
+            headers = Headers(scope=scope)
+            # Even a passwordless local install should only accept browser writes from
+            # its own origin. Native clients normally send neither browser header.
+            origin = headers.get("origin")
+            expected = f"{scope['scheme']}://{headers.get('host')}"
+            if (origin is not None and origin != expected) or headers.get("sec-fetch-site") in {
+                "cross-site",
+                "same-site",
+            }:
+                refusal = JSONResponse(
+                    status_code=403,
+                    content=error_body("cross_origin", "Cross-origin writes are not allowed."),
+                )
+                await refusal(scope, receive, send)
+                return
         if scope["type"] == "http" and (refusal := _setup_gate_response(scope["path"])):
             await refusal(scope, receive, send)
             return
         await self.app(scope, receive, send)
 
 
-app.add_middleware(SetupGateMiddleware)
+app.add_middleware(RequestGateMiddleware)
 
 
 # Include route modules
 app.include_router(tweets_router)
+app.include_router(internal_tweets_router)
 app.include_router(tags_router)
+app.include_router(internal_tags_router)
 app.include_router(config_router)
 app.include_router(stats_router)
 app.include_router(avatars_router)
@@ -627,6 +644,10 @@ class MediaFileResponse(FileResponse):
             "description": "The byte range a `Range` header asked for, as video players do; "
             "several ranges come as multipart/byteranges.",
         },
+        400: {
+            "content": {"text/plain": {"schema": {"type": "string"}}},
+            "description": "Malformed or unsupported `Range` header.",
+        },
         416: {
             "content": {"text/plain": {"schema": {"type": "string"}}},
             "headers": {
@@ -645,6 +666,9 @@ async def read_media(
         str, PathParameter(description="A media item's `download.local_path` without `media/`.")
     ],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
+    _range: Annotated[
+        str | None, Header(alias="Range", description="Byte ranges such as `bytes=0-1023`.")
+    ] = None,
 ):
     """A file a payload names by `download.local_path`, served at `/` plus that path."""
     # Never follows a path outside the media directory.
@@ -727,6 +751,9 @@ def run_server(
     server_state["paths"] = paths
     server_state["password_hash"] = password_hash
     server_state["app_password_hash"] = config.web.app_password_hash if config else None
+    server_state["read_only_app_password_hash"] = (
+        config.web.read_only_app_password_hash if config else None
+    )
     watch_saved_password(paths)
     identity = process_identity(os.getpid())
     if identity is None:

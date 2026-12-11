@@ -157,7 +157,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
             ]
         return []
 
-    def ancestor_chain(self, tweet_id: str) -> list[str]:
+    def ancestor_chain(self, tweet_id: str, *, limit: int = 50) -> list[str]:
         return ["parent"] if tweet_id == "main" else []
 
     def execute(self, sql: str, params: tuple[object, ...]):
@@ -270,7 +270,8 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
     assert descendants[2]["tweet"]["author"]["id"] == "u3"
     assert descendants[0]["tweet"]["media"][0]["aspect_ratio"] == [3, 4]
     assert result["replies"][1]["descendants"] == []
-    assert result["other_replies"] == []
+    assert all(not reply["collapsed"] for reply in result["replies"])
+    assert result["parents_truncated"] is False
     assert result["reply_tree_truncated"] is False
     assert store.reply_frontier_calls
     first_frontier_sql, first_frontier_params = store.reply_frontier_calls[0]
@@ -505,6 +506,10 @@ def test_ancestor_chain_caps_depth_at_fifty_parents(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     store._merge_records([_relation(store, str(i), "reply_to", str(i + 1)) for i in range(60)])
     assert store.ancestor_chain("0") == [str(i) for i in range(1, 51)]
+    for focal, truncated in (("0", True), ("10", False)):
+        body = _decoded(api_tweet_thread(focal, store=store, _auth=True))
+        assert body["parents_truncated"] is truncated
+        assert len(body["parents"]) == 50
     store.close()
 
 
@@ -601,7 +606,7 @@ def test_is_other_reply_matches_only_low_like_mentions_of_other_accounts(tweet, 
     assert _is_other_reply(tweet, tweet.get("descendants", []), "alice") is expected
 
 
-def test_api_tweet_thread_moves_mention_only_replies_to_other_replies(tmp_path):
+def test_api_tweet_thread_includes_collapsed_replies_in_the_same_list(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     tweets = {
         "100": ("alice", "a real post", 0),
@@ -650,9 +655,12 @@ def test_api_tweet_thread_moves_mention_only_replies_to_other_replies(tmp_path):
 
     result = _decoded(api_tweet_thread("100", store=store, _auth=True))
 
-    assert [reply["tweet"]["tweet_id"] for reply in result["replies"]] == ["300", "400"]
-    assert [reply["tweet"]["tweet_id"] for reply in result["other_replies"]] == ["200"]
-    assert result["other_replies"][0]["descendants"] == []
+    replies = result["replies"]
+    assert [r["tweet"]["tweet_id"] for r in replies if not r["collapsed"]] == ["300", "400"]
+    folded = [r for r in replies if r["collapsed"]]
+    assert [r["tweet"]["tweet_id"] for r in folded] == ["200"]
+    assert folded[0]["descendants"] == []
+    assert "other_replies" not in result
     store.close()
 
 

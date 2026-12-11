@@ -104,7 +104,7 @@ def test_the_real_app_answers_unknown_paths_and_wrong_passwords_in_the_same_shap
     assert unknown.status_code == 404
     assert unknown.json() == {"detail": {"code": "not_found", "message": "Not Found"}}
 
-    refused = client.get("/api/v1/about")
+    refused = client.get("/api/v1/status")
     assert refused.status_code == 401
     assert refused.headers["www-authenticate"] == "Bearer"
     assert refused.json() == {

@@ -65,12 +65,12 @@ def test_ingested_overflowing_geometry_still_allows_archive_and_web_reads(
         assert row["media"][0]["type"] == "video"
         assert "aspect_ratio" not in row["media"][0]
 
-        client = make_web_client(tweets.router, store=store)
+        client = make_web_client([tweets.router, tweets.internal_router], store=store)
         feed = client.get("/api/v1/tweets", params={"collection": "likes"})
         assert feed.status_code == 200
         assert feed.json()["tweets"][0]["tweet_id"] == "101"
         assert "aspect_ratio" not in feed.json()["tweets"][0]["media"][0]
-        assert client.get("/api/v1/tweets/101/raw").status_code == 200
+        assert client.get("/api/tweets/101/raw").status_code == 200
         assert client.get("/api/v1/tweets/101/thread").status_code == 200
     finally:
         store.close()

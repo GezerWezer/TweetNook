@@ -184,7 +184,7 @@ test('media quoting media is compact in lists and flush in the detail view', () 
         tweet_id: '3',
         text: `quote ${'word '.repeat(80)}`,
         author: { username: 'q', display_name: 'Q' },
-        display: { reply_to: ['frank'] },
+        reply_to: ['frank'],
         media: [video],
     };
     const doubleMedia = { tweet_id: '1', text: 'x', author, media: [photo], quoted_tweet };

@@ -144,7 +144,7 @@ class Membership(ApiModel):
 
 
 class Article(OpenModel):
-    """An X Article. Lists carry an excerpt; a conversation's main post carries all of it."""
+    """Lists carry excerpts. Conversations include the saved copy, possibly only a preview."""
 
     article_id: str | None = None
     title: str | None = None
@@ -168,7 +168,7 @@ class Post(ApiModel):
     tweet_id: str
     author: Author
     created_at: Time | None = Field(
-        description="When it was posted; null when X's date couldn't be read (`/raw` has it)."
+        description="When it was posted; null when X's date couldn't be read."
     )
     synced_at: Time | None = Field(description="When the copy shown was last captured.")
     text: str = Field(
@@ -177,6 +177,9 @@ class Post(ApiModel):
     )
     links: list[Link]
     in_reply_to: InReplyTo | None
+    reply_to: list[str] = Field(
+        description="Handles this reply addresses, without @, in display order."
+    )
     metrics: Metrics
     media: list[Media]
     card: PollCard | LinkCard | None = Field(discriminator="type")
@@ -185,7 +188,7 @@ class Post(ApiModel):
     quoted_tweet: Post | None
     retweeted_tweet: Post | None = Field(description="For a repost, the post it reposts.")
     collections: list[Membership] | None = Field(
-        description="Every collection the post is saved in, oldest membership first; empty "
+        description="Every collection the post is saved in, in unspecified order. Empty "
         "for a post outside them. Null for a quoted or reposted post nested in another."
     )
     hidden: bool | None = Field(
@@ -198,9 +201,10 @@ class Post(ApiModel):
         "reposted or answered it; show a stand-in. `availability` says why."
     )
     display: dict[str, Any] = Field(
+        default_factory=dict,
         description="Layout hints the web app's renderer reads, such as `text_preview` (the "
-        "collapsed text) and `reply_to` (the handles a reply answers). Outside the "
-        "stability promise: its keys can change or go in any release, so don't rely on them."
+        "collapsed text). Outside the "
+        "stability promise: its keys can change or go in any release, so don't rely on them.",
     )
 
 
@@ -230,6 +234,9 @@ class ThreadReply(ApiModel):
     """A direct reply to the conversation's post."""
 
     tweet: Post
+    collapsed: bool = Field(
+        False, description="Display hint. The web app initially folds this branch."
+    )
     descendants: list[ThreadDescendant] = Field(
         description="Its own replies, depth-first, to the conversation's limit."
     )
@@ -240,9 +247,7 @@ class Thread(ApiModel):
     saved_quote_count: int = Field(description="Saved posts quoting it, as `/quotes` lists them.")
     parents: list[Post] = Field(description="Saved posts above it, oldest first.")
     replies: list[ThreadReply] = Field(description="Branches with replies first, then by likes.")
-    other_replies: list[ThreadReply] = Field(
-        description="Low-engagement replies that only mention other accounts."
-    )
+    parents_truncated: bool = Field(description="More than 50 parents in the saved chain.")
     reply_tree_truncated: bool = Field(description="Replies past the conversation's limit.")
 
 
@@ -258,16 +263,10 @@ class QuotePage(ApiModel):
     )
 
 
-class RawTweet(ApiModel):
-    tweet_id: str
-    raw_json: dict[str, Any] = Field(
-        description="X's own JSON for the post, as captured. Its shape is X's and is not "
-        "covered by this API's stability promise."
-    )
-
-
 class HistoryStatus(ApiModel):
-    state: Literal["available", "unavailable"]
+    state: Literal["available", "unavailable", "unknown"] = Field(
+        description="Availability is unknown without a conclusive check or a recorded loss."
+    )
     reason: str | None = Field(
         description="Why it is unavailable, in the codes of a post's `availability.reason`."
     )
@@ -282,12 +281,12 @@ class HistoryEvent(ApiModel):
         "`restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, "
         "`not_returned`, `note_added`, `note_changed` or `note_removed`. New types may appear."
     )
-    event: str = Field(description="`type` in words, with its details. Display-only.")
+    event: str = Field(default="", description="`type` in words, with its details. Display-only.")
     via: str = Field(
         description="Who recorded it: `archive` (saving), `check` (the availability check), "
         "`fxtwitter` or `login` (a lookup with your X login)."
     )
-    source: str = Field(description="`via` in words. Display-only.")
+    source: str = Field(default="", description="`via` in words. Display-only.")
     collection: str | None = Field(
         description="For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
     )
@@ -296,7 +295,7 @@ class HistoryEvent(ApiModel):
         description="For `missing`, why, in the codes of a post's `availability.reason`, "
         "when the source said."
     )
-    detail: str | None = Field(description="`reason` in words. Display-only.")
+    detail: str | None = Field(default=None, description="`reason` in words. Display-only.")
 
 
 class TweetHistory(ApiModel):
@@ -316,7 +315,7 @@ class NoteVersion(ApiModel):
         description="`check` when an availability check saw it, or `archive` when it came "
         "with the saved post before any check, as in a history event's `via`."
     )
-    source: str = Field(description="`via` in words. Display-only.")
+    source: str = Field(default="", description="`via` in words. Display-only.")
 
 
 class NoteHistory(ApiModel):

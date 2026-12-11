@@ -162,6 +162,7 @@
         return {
             text,
             links: [...links.values()],
+            reply_to: replyRecipients(legacy, isReply, range),
             in_reply_to: replyId || replyName ? {tweet_id: replyId, username: replyName} : null,
             metrics: {
                 replies: legacy.reply_count, reposts: legacy.retweet_count, quotes: legacy.quote_count,
@@ -173,7 +174,6 @@
             placeholder: false,
             display: {
                 text_preview: preview,
-                reply_to: replyRecipients(legacy, isReply, range),
                 long_text: source.length > 280,
                 has_attachment: Boolean(tweet.media.length || tweet.quoted_tweet?.media?.length || tweet.quoted_tweet
                     || raw.card || legacy.quoted_status_permalink || legacy.entities.media.length),
@@ -782,7 +782,7 @@
                 return jsonResponse({tweets: page.map(tweet => hydrate(tweet)), next_cursor, total});
             }
 
-            const rawMatch = path.match(/\/api\/v1\/tweets\/(\d+)\/raw$/);
+            const rawMatch = path.match(/\/api\/tweets\/(\d+)\/raw$/);
             if (rawMatch && method === 'GET') {
                 const source = findSource(rawMatch[1]);
                 if (!source) return errorResponse('Tweet not found', 404);
@@ -824,7 +824,7 @@
                     saved_quote_count: state.tweets.filter(item => item.quoted_tweet_id === source.tweet_id).length,
                     parents,
                     replies,
-                    other_replies: [],
+                    parents_truncated: false,
                     reply_tree_truncated: false,
                 });
             }
@@ -849,6 +849,7 @@
                     id: author.id,
                     username: author.username,
                     display_name: author.display_name,
+                    snapshots_truncated: false,
                     snapshots: author.profile_snapshots?.length ? clone(author.profile_snapshots) : [{
                         display_name: author.display_name,
                         username: author.username,
@@ -865,7 +866,7 @@
                 return jsonResponse({tags: page, next_cursor});
             }
 
-            const globalTagMatch = path.match(/\/api\/v1\/tags\/(.+)$/);
+            const globalTagMatch = path.match(/\/api\/tags\/(.+)$/);
             if (globalTagMatch && method === 'DELETE') {
                 const tag = decodeURIComponent(globalTagMatch[1]).toLowerCase();
                 for (const tweet of state.tweets) tweet.tags = (tweet.tags || []).filter(item => item.toLowerCase() !== tag);
@@ -898,7 +899,7 @@
                 return jsonResponse({hidden: tweet.hidden});
             }
 
-            if (path.endsWith('/api/v1/tags/merge') && method === 'POST') {
+            if (path.endsWith('/api/tags/merge') && method === 'POST') {
                 const primary = String(body.primary_tag || '').trim();
                 const merged = new Set((body.merge_tags || []).map(tag => String(tag).toLowerCase()));
                 for (const tweet of state.tweets) {
@@ -917,17 +918,17 @@
             }
             if (path.endsWith('/api/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
 
-            if (path.endsWith('/api/v1/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
-            const jobMatch = path.match(/\/api\/v1\/jobs\/([^/]+)\/(run|queue)$/);
+            if (path.endsWith('/api/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
+            const jobMatch = path.match(/\/api\/jobs\/([^/]+)\/(run|queue)$/);
             if (jobMatch && jobMatch[2] === 'run' && method === 'POST') {
                 return replayResponse(jobsReplay.start(jobMatch[1], body.options ?? {}), 202);
             }
             if (jobMatch && jobMatch[2] === 'queue' && method === 'DELETE') {
-                const result = jobsReplay.unqueue(jobMatch[1]);
+                const result = jobsReplay.unqueue(jobMatch[1], url.searchParams.get('run_id'));
                 return result.error ? replayResponse(result) : new Response(null, {status: 204});
             }
             if (path.endsWith('/api/v1/status') && method === 'GET') return jsonResponse(serverStatus());
-            const stopMatch = path.match(/\/api\/v1\/runs\/([^/]+)\/stop$/);
+            const stopMatch = path.match(/\/api\/activity\/runs\/([^/]+)\/stop$/);
             if (stopMatch && method === 'POST') return replayResponse(jobsReplay.stop(decodeURIComponent(stopMatch[1])), 202);
             if (path.endsWith('/api/activity/schedule') && method === 'GET') return jsonResponse(scheduleStatus());
             if (path.endsWith('/api/activity/schedule') && method === 'PUT') {
@@ -942,10 +943,11 @@
                 return jsonResponse({runs: page, next_cursor});
             }
             if (path.endsWith('/api/activity/server-log') && method === 'GET') return textResponse(serverLog());
-            const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);
+            const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)$/)
+                || path.match(/\/api\/activity\/runs\/([^/]+)(\/log)$/);
             if (runMatch && method === 'GET') {
                 const found = findRun(decodeURIComponent(runMatch[1]));
-                if (!found) return errorResponse('Run not found.', 404);
+                if (!found || (runMatch[2] && found.log == null)) return errorResponse('Run not found.', 404);
                 if (!runMatch[2]) return jsonResponse(clone(found.run));
                 const offset = url.searchParams.get('offset');
                 if (offset === null) return textResponse(found.log);
@@ -968,7 +970,7 @@
 
             // The demo has no server: About shows the release the page was built from and the
             // sample archive's first sync as its archiving date.
-            if (path.endsWith('/api/v1/about') && method === 'GET') {
+            if (path.endsWith('/api/about') && method === 'GET') {
                 const synced = currentTweets().map(tweet => tweet.synced_at).filter(Boolean).sort();
                 return jsonResponse({
                     version: String(window.TWEETNOOK_DEMO_VERSION || 'demo'),

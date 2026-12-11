@@ -84,6 +84,11 @@ def test_api_tweet_quotes_parameterizes_count_and_pages_distinct_ids_by_cursor()
     assert all(tweet["availability"]["state"] == "incomplete" for tweet in result["tweets"])
     assert result["total"] == 3
     assert result["next_cursor"]
+    changed = _api_client(store).get(
+        "/api/v1/tweets/99/quotes", params={"cursor": result["next_cursor"]}
+    )
+    assert changed.status_code == 400
+    assert changed.json()["detail"]["code"] == "invalid_cursor"
     assert store.conn.call is not None
     sql, params = store.conn.call
     assert payload not in sql
@@ -288,6 +293,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
             "username": "Alice",
             "display_name": None,
             "snapshots": expected,
+            "snapshots_truncated": False,
         }
 
         by_handle = client.get("/api/v1/authors?username=@ALICE").json()["authors"]
@@ -295,6 +301,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
 
         limited = client.get("/api/v1/authors/42?limit=1")
         assert limited.json()["snapshots"] == expected[:1]
+        assert limited.json()["snapshots_truncated"] is True
         unknown = client.get("/api/v1/authors/7")
         assert unknown.status_code == 404
         assert client.get("/api/v1/authors?username=nobody").json() == {"authors": []}

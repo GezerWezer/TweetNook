@@ -141,7 +141,7 @@ async function main() {
     // Jobs playback uses representative recorded runs, separate from the browsing fixture.
     let publicReplayClock = 1000;
     const publicReplayStore = api.createStore(publicFixture, {now: () => publicReplayClock});
-    await request(publicReplayStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'});
+    await request(publicReplayStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'});
     publicReplayClock += 42;
     const publicReplay = (await request(publicReplayStore, 'https://example.test/api/v1/status')).body.last_run;
     const publicStep = key => publicReplay.progress.steps.find(step => step.key === key);
@@ -151,7 +151,7 @@ async function main() {
     assert.equal(publicStep('articles').state, 'skipped');
     assert.equal(publicStep('tagging'), undefined);
     assert.equal(publicStep('media').metrics.downloaded, 30);
-    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/v1/runs/demo-archive-replay/log')).text();
+    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/activity/runs/demo-archive-replay/log')).text();
     assert.match(publicReplayLog, /^DEMO REPLAY:/);
     assert.match(publicReplayLog, /6 expanded · 15,936 skipped · 1 failed/);
     assert.match(publicReplayLog, /representative sample runs at their recorded timing/);
@@ -404,10 +404,10 @@ async function main() {
         proposed: false,
     });
     // Copy raw data reads the payload the demo would have saved, note included.
-    const notedRaw = await request(store, `https://example.test/api/v1/tweets/${ids.quotedStandalone}/raw`);
+    const notedRaw = await request(store, `https://example.test/api/tweets/${ids.quotedStandalone}/raw`);
     assert.equal(notedRaw.body.raw_json.birdwatch_pivot.subtitle.text, 'community notes work too!');
     assert.equal(notedRaw.body.raw_json.rest_id, ids.quotedStandalone);
-    assert.equal((await store.handle('https://example.test/api/v1/tweets/1/raw')).status, 404);
+    assert.equal((await store.handle('https://example.test/api/tweets/1/raw')).status, 404);
 
     const videoNote = await request(store, `https://example.test/api/v1/tweets/${ids.video}/thread`);
     assert.equal(videoNote.body.main.note, null);
@@ -515,13 +515,13 @@ async function main() {
     const firstTag = await request(store, 'https://example.test/api/v1/tags?limit=1');
     const secondTag = await request(store, `https://example.test/api/v1/tags?limit=1&cursor=${firstTag.body.next_cursor}`);
     assert.deepEqual([...firstTag.body.tags, ...secondTag.body.tags], changedTags.body.tags.slice(0, 2));
-    const merged = await request(store, 'https://example.test/api/v1/tags/merge', {
+    const merged = await request(store, 'https://example.test/api/tags/merge', {
         method: 'POST',
         body: JSON.stringify({primary_tag: 'example', merge_tags: ['fresh']}),
     });
     assert.deepEqual(merged.body, {tag: 'example', count: 1});
     assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=1000')).body.tags.some(tag => tag.tag === 'fresh'), false);
-    const deleted = await store.handle('https://example.test/api/v1/tags/example', {method: 'DELETE'});
+    const deleted = await store.handle('https://example.test/api/tags/example', {method: 'DELETE'});
     assert.equal(deleted.status, 204);
     assert.equal((await request(store, 'https://example.test/api/v1/tags?limit=1000')).body.tags.some(tag => tag.tag === 'example'), false);
 
@@ -575,8 +575,8 @@ async function main() {
     let clock = startedAt;
     const activityStore = api.createStore(fixture, {now: () => clock, config: demoConfig, seedLastActivity: true});
     const status = () => request(activityStore, 'https://example.test/api/v1/status');
-    const jobs = () => request(activityStore, 'https://example.test/api/v1/jobs');
-    const startJob = key => request(activityStore, `https://example.test/api/v1/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
+    const jobs = () => request(activityStore, 'https://example.test/api/jobs');
+    const startJob = key => request(activityStore, `https://example.test/api/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
     // Runs come in the API's shape: ISO times to the millisecond, steps under progress.
     const steps = run => run.progress.steps;
     const seconds = iso => Date.parse(iso) / 1000;
@@ -600,7 +600,7 @@ async function main() {
     assert.equal((await startJob('threads')).response.status, 409);
     assert.equal((await startJob('missing')).response.status, 404);
     assert.equal((await startJob('tagging')).response.status, 404);
-    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: JSON.stringify({options: {limit: 1}})})).response.status, 422);
+    assert.equal((await request(activityStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: JSON.stringify({options: {limit: 1}})})).response.status, 422);
     assert.equal((await startJob('sync')).response.status, 202);
     assert.equal((await startJob('sync')).response.status, 409);
     const expectedKeys = ['preflight:bookmarks,likes', 'sync:bookmarks:head', 'sync:likes:head', 'threads', 'articles', 'media', 'urls'];
@@ -681,28 +681,35 @@ async function main() {
     // Queue contracts, duplicate protection, natural and stopped handoffs.
     const started = (await startJob('sync')).body.run;
     assert.deepEqual([started.job, started.state], ['sync', 'running']);
-    assert.deepEqual((await startJob('check')).body, {run: null, queue: {job: 'check', position: 1}});
+    const waiting = (await startJob('check')).body;
+    assert.ok(waiting.queue.run_id);
+    assert.deepEqual(waiting, {run: null, queue: {job: 'check', run_id: waiting.queue.run_id, origin: 'web', position: 1, queued_at: new Date(clock * 1000).toISOString(), retry_at: null, removable: true}});
     assert.equal((await startJob('check')).response.status, 409);
     assert.equal((await jobs()).body.jobs.find(job => job.key === 'check').queue.position, 1);
-    const unqueued = await activityStore.handle('https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'});
+    const unqueued = await activityStore.handle('https://example.test/api/jobs/check/queue?run_id=' + waiting.queue.run_id, {method: 'DELETE'});
     assert.deepEqual([unqueued.status, await unqueued.text()], [204, '']);
-    assert.equal((await request(activityStore, 'https://example.test/api/v1/jobs/check/queue', {method: 'DELETE'})).response.status, 409);
-    await startJob('check');
+    assert.equal((await request(activityStore, 'https://example.test/api/jobs/check/queue?run_id=' + waiting.queue.run_id, {method: 'DELETE'})).response.status, 409);
+    const resubmitted = (await startJob('check')).body.queue;
+    assert.notEqual(resubmitted.run_id, waiting.queue.run_id);
+    const pending = await request(activityStore, 'https://example.test/api/v1/runs/' + resubmitted.run_id);
+    assert.equal(pending.body.state, 'queued');
     const queuedAt = clock;
     clock += 51.11;
     let current = (await status()).body.run;
+    assert.equal(current.run_id, resubmitted.run_id);
     assert.equal(current.job, 'check');
     closeMs(seconds(current.started_at), queuedAt + 41.11);
     closeMs(elapsed(current), 10);
-    await startJob('sync');
-    assert.deepEqual((await status()).body.queue, [{job: 'sync', origin: 'web', queued_at: null}]);
+    const queuedSync = (await startJob('sync')).body.queue;
+    assert.deepEqual((await status()).body.queue, [{job: 'sync', run_id: queuedSync.run_id, origin: 'web', position: 1, queued_at: new Date(clock * 1000).toISOString(), retry_at: null, removable: true}]);
     const stoppedRun = current.run_id;
-    const stopRun = runId => request(activityStore, `https://example.test/api/v1/runs/${runId}/stop`, {method: 'POST'});
+    const stopRun = runId => request(activityStore, `https://example.test/api/activity/runs/${runId}/stop`, {method: 'POST'});
     const stopResult = await stopRun(stoppedRun);
     assert.deepEqual([stopResult.body.run.run_id, stopResult.body.run.state], [stoppedRun, 'stopped']);
     assert.equal((await stopRun(stoppedRun)).response.status, 409, 'a finished run cannot be stopped');
     const syncRun = (await status()).body.run;
     assert.equal(syncRun.job, 'sync');
+    assert.equal(syncRun.run_id, queuedSync.run_id);
     const stoppedCheck = (await jobs()).body.jobs.find(job => job.key === 'check').last_run;
     assert.equal(stoppedCheck.state, 'stopped');
     closeMs(elapsed(stoppedCheck), 10);
@@ -718,16 +725,16 @@ async function main() {
 
     // Logs preserve incremental offsets and every completed run remains inspectable.
     const logStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
-    const logRun = (await request(logStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'})).body.run.run_id;
+    const logRun = (await request(logStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'})).body.run.run_id;
     const readLive = async offset => {
-        const response = await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log?offset=${offset}`);
+        const response = await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log?offset=${offset}`);
         return {text: await response.text(), next: Number(response.headers.get('X-Log-Offset'))};
     };
     clock += 10;
     const early = await readLive(0);
     clock += 10;
     const later = await readLive(early.next);
-    const whole = await (await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log`)).text();
+    const whole = await (await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log`)).text();
     assert.equal(early.text + later.text, whole);
     assert.match(early.text, /^DEMO REPLAY:.*recorded timing.*No Twitter\/X or model requests/m);
     // Transitions shorter than a poll interval are still logged, on the run's clock.
@@ -745,12 +752,12 @@ async function main() {
         const detail = (await request(activityStore, `https://example.test/api/v1/runs/${run.run_id}`)).body;
         assert.equal(detail.run_id, run.run_id);
         assert.ok(steps(detail).length > 0);
-        const response = await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=0`);
+        const response = await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=0`);
         const text = await response.text(), next = Number(response.headers.get('X-Log-Offset'));
         assert.match(text, /^DEMO REPLAY:/);
         assert.equal(next, new TextEncoder().encode(text).length);
-        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next}`)).text(), '');
-        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
+        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next}`)).text(), '');
+        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
     }
     assert.equal((await activityStore.handle('https://example.test/api/v1/runs/missing')).status, 404);
     const serverLog = await (await activityStore.handle('https://example.test/api/activity/server-log?full=1')).text();
@@ -760,7 +767,7 @@ async function main() {
     // Changing settings leaves cached browsing tags intact.
     const collectionStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
     await request(collectionStore, 'https://example.test/api/config', {method: 'POST', body: JSON.stringify({changes: {'sync.collections': ['tweets']}})});
-    await request(collectionStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'});
+    await request(collectionStore, 'https://example.test/api/jobs/sync/run', {method: 'POST', body: '{}'});
     assert.deepEqual(collectionStore.snapshot().tweets.map(tweet => tweet.tags), fixture.tweets.map(tweet => tweet.tags));
 
     // Notices: a sample that can be dismissed.

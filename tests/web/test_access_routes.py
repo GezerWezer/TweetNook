@@ -15,6 +15,7 @@ from tweetnook.web.deps import SESSION_COOKIE, WebSessionMiddleware, server_stat
 from tweetnook.web.errors import install_error_handlers
 from tweetnook.web.routes import access as access_routes
 from tweetnook.web.routes import config as config_routes
+from tweetnook.web.routes import status as status_routes
 
 
 @pytest.fixture
@@ -42,6 +43,7 @@ def client():
     app.add_middleware(WebSessionMiddleware)
     install_error_handlers(app)
     app.include_router(access_routes.router)
+    app.include_router(status_routes.router)
     app.include_router(config_routes.router)
     with TestClient(app) as test_client:
         yield test_client
@@ -67,7 +69,7 @@ def test_access_reports_passwords_and_address_without_secrets(paths, client) -> 
         "app_password": {"created_at": "2027-01-15T08:00:00Z"},
         "host": "0.0.0.0",
         "port": 8000,
-        "via_app_password": False,
+        "read_only_app_password": None,
     }
 
 
@@ -83,17 +85,16 @@ def test_generated_app_password_is_returned_once_and_works_at_once(paths, client
 
     client.cookies.clear()
     bearer = {"Authorization": f"Bearer {password}"}
-    shown = client.get("/api/access", headers=bearer)
-    assert shown.status_code == 200
-    assert "new_app_password" not in shown.json()
-    assert shown.json()["via_app_password"] is True
+    assert client.get("/api/v1/status", headers=bearer).status_code == 200
+    assert client.get("/api/access", headers=bearer).status_code == 403
+    assert "new_app_password" not in client.get("/api/access", auth=("", "login")).json()
 
     # Regenerating replaces it; the login is untouched.
     second = client.post("/api/access/app-password", auth=("", "login")).json()
     client.cookies.clear()
-    assert client.get("/api/access", headers=bearer).status_code == 401
+    assert client.get("/api/v1/status", headers=bearer).status_code == 401
     replaced = {"Authorization": f"Bearer {second['new_app_password']}"}
-    assert client.get("/api/access", headers=replaced).status_code == 200
+    assert client.get("/api/v1/status", headers=replaced).status_code == 200
     assert "password_hash" not in _saved_web(paths)
 
 
@@ -139,7 +140,7 @@ def test_changing_the_login_keeps_this_browser_and_signs_out_others(paths, clien
     client.cookies.clear()
     # Programs keep working: the app password is separate.
     bearer = {"Authorization": f"Bearer {app_password}"}
-    assert client.get("/api/access", headers=bearer).status_code == 200
+    assert client.get("/api/v1/status", headers=bearer).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -226,7 +227,7 @@ def test_signing_out_other_browsers_keeps_this_one_and_programs(paths, client) -
     assert client.get("/api/access").status_code == 200
     client.cookies.clear()
     bearer = {"Authorization": f"Bearer {app_password}"}
-    assert client.get("/api/access", headers=bearer).status_code == 200
+    assert client.get("/api/v1/status", headers=bearer).status_code == 200
     assert client.post("/api/access/sign-out-others", headers=bearer).status_code == 403
 
 
@@ -251,3 +252,29 @@ def test_a_failed_key_save_keeps_the_old_sessions_working(paths, client, monkeyp
 
 def test_an_open_server_has_no_sessions_to_sign_out(paths, client) -> None:
     assert client.post("/api/access/sign-out-others").status_code == 409
+
+
+def test_read_only_password_can_be_rotated_and_revoked_separately(paths, client):
+    _login()
+    path = "/api/access/app-password"
+    edit = client.post(path, auth=("", "login")).json()["new_app_password"]
+    reader = path + "?read_only=true"
+    first = client.post(reader).json()
+    assert first["read_only_app_password"]["created_at"]
+    assert first["app_password"]["created_at"]
+
+    def status(password):
+        return client.get(
+            "/api/v1/status", headers={"Authorization": f"Bearer {password}"}
+        ).status_code
+
+    assert status(first["new_app_password"]) == 200
+    second = client.post(reader).json()["new_app_password"]
+    assert status(first["new_app_password"]) == 401
+    assert status(second) == 200
+    assert client.delete(reader).json()["read_only_app_password"] is None
+    assert "read_only_app_password_hash" not in _saved_web(paths)
+    assert status(second) == 401
+    assert status(edit) == 200
+    assert client.delete(path + "?read_only=false").json()["app_password"] is None
+    assert status(edit) == 401

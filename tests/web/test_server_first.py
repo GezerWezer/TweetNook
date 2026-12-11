@@ -142,7 +142,7 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
             assert detail.content == root.content
             assert "text/html" in detail.headers["content-type"]
         assert client.get("/api/v1/status").status_code == 200
-        assert client.get("/api/v1/about").status_code == 200
+        assert client.get("/api/about").status_code == 200
         assert client.get("/api/v1/tweets").json()["detail"]["code"] == "setup_required"
         assert client.get("/post/not-a-number").json()["detail"]["code"] == "setup_required"
         assert client.post("/api/setup/complete", json={"skip_auth": True}).status_code == 409
@@ -989,7 +989,15 @@ def test_jobs_list_shows_what_setup_starts_next(coordinator, monkeypatch):
     )
     by_key = {job["key"]: job for job in payload["jobs"]}
     assert by_key["enrich"]["state"] == "queued"
-    assert by_key["enrich"]["queue"]["removable"] is False
+    assert by_key["enrich"]["queue"] == {
+        "job": "enrich",
+        "origin": "web",
+        "position": None,
+        "run_id": None,
+        "queued_at": None,
+        "retry_at": None,
+        "removable": False,
+    }
     assert by_key["media"]["state"] != "queued"
 
 

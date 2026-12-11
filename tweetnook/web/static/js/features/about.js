@@ -84,7 +84,7 @@ function aboutMethods() {
             if (this.aboutData) return;
             this.aboutError = false;
             try {
-                const response = await fetch('/api/v1/about');
+                const response = await fetch('/api/about');
                 if (!response.ok) throw new Error(String(response.status));
                 this.aboutData = await response.json();
             } catch (_) {
