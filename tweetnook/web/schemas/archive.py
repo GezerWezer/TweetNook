@@ -70,7 +70,7 @@ class RunStep(ApiModel):
     state: str = Field(description="`pending`, `active`, `complete`, `failed` or `skipped`.")
     completed: int | float
     total: int | float | None = Field(description="Null when the amount of work is unknown.")
-    unit: str
+    unit: str = Field(description="What `completed` counts, such as `pages`. Display-only.")
     activity: str
     counters: str
     detail: str
@@ -78,10 +78,13 @@ class RunStep(ApiModel):
     reason: str = Field(description="Why the step failed or was skipped.")
     paused: bool = Field(description="Stopped at a limit the next run resumes from.")
     recoverable: bool
-    metrics: dict[str, Any] = Field(description="Named counts, such as `downloaded`.")
+    metrics: dict[str, Any] = Field(
+        description="Named counts, such as `downloaded`. The names depend on the step, and "
+        "new ones may appear."
+    )
     elapsed_seconds: float | None
     rate: float | None
-    rate_unit: str
+    rate_unit: str = Field(description="What `rate` counts per second. Display-only.")
     eta_seconds: float | None
     progress_at: str | None = Field(description="When the step last made progress. " + TIME)
     show_progress: bool = Field(description="Whether `completed` of `total` is meaningful.")
@@ -141,7 +144,7 @@ class QueuedJob(ApiModel):
     """A job waiting to run, the same wherever it appears."""
 
     job: str = Field(description="The job's key, as in `/jobs`.")
-    origin: str | None = Field(description="`web` or `schedule`.")
+    origin: str | None = Field(description="`web` (including a job Setup starts) or `schedule`.")
     position: int | None = Field(
         description="Its place behind the running job, from 1. Null for a job Setup or the "
         "scheduler will start, which isn't in that line."
@@ -170,7 +173,9 @@ class Status(ApiModel):
 
 class RunList(ApiModel):
     runs: list[RunSummary] = Field(description="Newest first.")
-    next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last."
+    )
 
 
 class RunAccepted(ApiModel):
@@ -202,7 +207,7 @@ class Job(ApiModel):
 
 class JobList(ApiModel):
     jobs: list[Job]
-    runs_this_week: int
+    runs_this_week: int = Field(description="Runs started in the last 7 days (rolling).")
 
 
 class JobRun(ApiModel):

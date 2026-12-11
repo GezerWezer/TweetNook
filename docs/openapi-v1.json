@@ -3153,7 +3153,8 @@
                 "type": "null"
               }
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`body_present` when the archive has the whole body, `preview_only` when it has only the excerpt."
           },
           "media": {
             "items": {
@@ -3502,7 +3503,19 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "`available`, `unavailable`, `protected`, `note` or `info`; `detail` says why a post was unavailable."
+            "description": "`available`, `unavailable`, `protected`, `note` or `info`."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "For `missing`, why, in the codes of a post's `availability.reason`, when the source said."
           },
           "detail": {
             "anyOf": [
@@ -3513,7 +3526,8 @@
                 "type": "null"
               }
             ],
-            "title": "Detail"
+            "title": "Detail",
+            "description": "`reason` in words. Display-only."
           }
         },
         "additionalProperties": true,
@@ -3526,6 +3540,7 @@
           "source",
           "collection",
           "status",
+          "reason",
           "detail"
         ],
         "title": "HistoryEvent"
@@ -3747,7 +3762,8 @@
           },
           "runs_this_week": {
             "type": "integer",
-            "title": "Runs This Week"
+            "title": "Runs This Week",
+            "description": "Runs started in the last 7 days (rolling)."
           }
         },
         "additionalProperties": true,
@@ -3923,7 +3939,7 @@
               }
             ],
             "title": "Source",
-            "description": "Where it came from: the post itself, a link card or an Article."
+            "description": "Where it came from: `tweet_media` (the post itself), or in an Article's `media`, `article_cover` or `article_media`. New values may appear."
           },
           "url": {
             "anyOf": [
@@ -4406,7 +4422,7 @@
           "via": {
             "type": "string",
             "title": "Via",
-            "description": "`check` when an availability check saw it, or `saved_post` when it came with the saved post before any check."
+            "description": "`check` when an availability check saw it, or `archive` when it came with the saved post before any check, as in a history event's `via`."
           },
           "source": {
             "type": "string",
@@ -4836,7 +4852,7 @@
               }
             ],
             "title": "Origin",
-            "description": "`web` or `schedule`."
+            "description": "`web` (including a job Setup starts) or `schedule`."
           },
           "position": {
             "anyOf": [
@@ -5160,7 +5176,7 @@
               }
             ],
             "title": "Next Cursor",
-            "description": "Pass as `cursor` for the next page."
+            "description": "Pass as `cursor` for the next page; null on the last."
           }
         },
         "additionalProperties": true,
@@ -5265,7 +5281,8 @@
           },
           "unit": {
             "type": "string",
-            "title": "Unit"
+            "title": "Unit",
+            "description": "What `completed` counts, such as `pages`. Display-only."
           },
           "activity": {
             "type": "string",
@@ -5301,7 +5318,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Metrics",
-            "description": "Named counts, such as `downloaded`."
+            "description": "Named counts, such as `downloaded`. The names depend on the step, and new ones may appear."
           },
           "elapsed_seconds": {
             "anyOf": [
@@ -5327,7 +5344,8 @@
           },
           "rate_unit": {
             "type": "string",
-            "title": "Rate Unit"
+            "title": "Rate Unit",
+            "description": "What `rate` counts per second. Display-only."
           },
           "eta_seconds": {
             "anyOf": [

@@ -56,7 +56,9 @@ class Media(ApiModel):
 
     type: str | None = Field(None, description="`photo`, `video` or `animated_gif`.")
     source: str | None = Field(
-        None, description="Where it came from: the post itself, a link card or an Article."
+        None,
+        description="Where it came from: `tweet_media` (the post itself), or in an "
+        "Article's `media`, `article_cover` or `article_media`. New values may appear.",
     )
     url: str | None = Field(None, description="The original address on X's servers.")
     thumbnail_url: str | None = None
@@ -146,7 +148,11 @@ class Article(OpenModel):
     )
     canonical_url: str | None = None
     published_at: str | None = None
-    status: str | None = None
+    status: str | None = Field(
+        None,
+        description="`body_present` when the archive has the whole body, `preview_only` "
+        "when it has only the excerpt.",
+    )
     media: list[Media] = Field(default_factory=list)
 
 
@@ -287,11 +293,12 @@ class HistoryEvent(ApiModel):
     collection: str | None = Field(
         description="For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
     )
-    status: str = Field(
-        description="`available`, `unavailable`, `protected`, `note` or `info`; `detail` "
-        "says why a post was unavailable."
+    status: str = Field(description="`available`, `unavailable`, `protected`, `note` or `info`.")
+    reason: str | None = Field(
+        description="For `missing`, why, in the codes of a post's `availability.reason`, "
+        "when the source said."
     )
-    detail: str | None
+    detail: str | None = Field(description="`reason` in words. Display-only.")
 
 
 class TweetHistory(ApiModel):
@@ -308,8 +315,8 @@ class NoteVersion(ApiModel):
     removed_at: str | None = Field(description="ISO 8601 UTC.")
     current: bool
     via: str = Field(
-        description="`check` when an availability check saw it, or `saved_post` when it came "
-        "with the saved post before any check."
+        description="`check` when an availability check saw it, or `archive` when it came "
+        "with the saved post before any check, as in a history event's `via`."
     )
     source: str = Field(description="`via` in words. Display-only.")
 

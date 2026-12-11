@@ -901,6 +901,11 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     assert [(version["via"], version["source"]) for version in notes] == [
         ("check", "Availability check")
     ]
+    missing = next(event for event in history["events"] if event["type"] == "missing")
+    assert (missing["reason"], missing["detail"]) == (
+        "suspended_account",
+        "This tweet is from a suspended account.",
+    )
     assert client.get("/api/v1/tweets/abc/history").status_code == 404
     # The rows behind the events spell their times differently; the API sends one format.
     times = [event["at"] for event in history["events"]] + [history["status"]["last_checked_at"]]
