@@ -84,7 +84,7 @@ The page and internal routes require `verify_credentials`, and `/api/v1` and `/m
 
 Routes are defined in `web/routes/`, and `/media/{path}` in `web/server.py`. `tests/web/test_api_contract.py` compares these tables with the registered methods and paths, including router prefixes and replay methods.
 
-The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and changes only additively. The browser uses the same endpoints as any other client. `/media/{path}` serves the archived files that payloads name by `download.local_path`.
+The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and changes only additively. The browser uses the same endpoints as any other client. `/media/{path}` serves the archived files that payloads name by `download.path` and a link card's `image`; the post model turns a saved row's `local_path` into that URL path (`_media_url`), and offers none for a path that could leave the media folder.
 
 | Method | Path | Module |
 | --- | --- | --- |

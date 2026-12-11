@@ -641,11 +641,11 @@ class MediaFileResponse(FileResponse):
 )
 async def read_media(
     media_path: Annotated[
-        str, PathParameter(description="A media item's `download.local_path` without `media/`.")
+        str, PathParameter(description="A media item's `download.path` without `/media/`.")
     ],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
 ):
-    """A file a payload names by `download.local_path`, served at `/` plus that path."""
+    """A file a payload names by `download.path` or a link card's `image`."""
     # Never follows a path outside the media directory.
     paths = server_state.get("paths")
     if paths is None:

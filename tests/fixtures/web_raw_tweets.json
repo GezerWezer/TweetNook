@@ -3537,8 +3537,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],
@@ -3702,8 +3702,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],
@@ -3764,8 +3764,8 @@
       "height": 800,
       "duration_millis": null,
       "download": {
-       "local_path": null,
-       "thumbnail_local_path": null
+       "path": null,
+       "thumbnail_path": null
       }
      }
     ],
@@ -3875,8 +3875,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],
@@ -4012,8 +4012,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],
@@ -4057,8 +4057,8 @@
       "height": 800,
       "duration_millis": null,
       "download": {
-       "local_path": null,
-       "thumbnail_local_path": null
+       "path": null,
+       "thumbnail_path": null
       }
      }
     ],
@@ -4157,8 +4157,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],
@@ -4201,8 +4201,8 @@
       "height": 800,
       "duration_millis": null,
       "download": {
-       "local_path": null,
-       "thumbnail_local_path": null
+       "path": null,
+       "thumbnail_path": null
       }
      }
     ],
@@ -4300,8 +4300,8 @@
      "height": 800,
      "duration_millis": null,
      "download": {
-      "local_path": "media/100/90.jpg",
-      "thumbnail_local_path": null
+      "path": "/media/100/90.jpg",
+      "thumbnail_path": null
      }
     }
    ],

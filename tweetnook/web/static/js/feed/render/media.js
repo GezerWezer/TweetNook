@@ -140,12 +140,12 @@ function tweetMediaMethods() {
         },
 
         mediaSource(m) {
-            if (m.download?.local_path) return `/${m.download.local_path}`;
+            if (m.download?.path) return m.download.path;
             return this.isDemo ? (m.url || m.media_url || null) : null;
         },
 
         mediaPoster(m) {
-            if (m.download?.thumbnail_local_path) return `/${m.download.thumbnail_local_path}`;
+            if (m.download?.thumbnail_path) return m.download.thumbnail_path;
             return this.isDemo ? (m.thumbnail_url || null) : null;
         },
 

@@ -284,9 +284,7 @@ def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> N
     listed = post_model(copy.deepcopy(tweet), list_card=True)
     thread = post_model(copy.deepcopy(tweet))
 
-    assert listed["media"] == [
-        {"type": "video", "url": "u", "download": {"local_path": "media/a.mp4"}}
-    ]
+    assert listed["media"] == [{"type": "video", "url": "u", "download": {"path": "/media/a.mp4"}}]
     assert "urls" not in listed
     assert listed["card"] == {
         "type": "summary",
@@ -543,3 +541,16 @@ def test_saved_card_media_counts_as_something_to_show() -> None:
 
     assert post_model(_post(raw, text="", card_media=[saved]))["display"]["text_missing"] is False
     assert post_model(_post(raw, text=""))["display"]["text_missing"] is True
+
+
+def test_media_files_are_served_paths_in_lists_and_full_posts() -> None:
+    saved = {"download": {"local_path": "media/1/a b.jpg", "thumbnail_local_path": "media/1/p.jpg"}}
+    tweet = _post(None, media=[dict(saved)], article={"title": "A", "media": [dict(saved)]})
+    served = {"path": "/media/1/a%20b.jpg", "thumbnail_path": "/media/1/p.jpg"}
+
+    for model in (post_model(tweet), post_model(tweet, list_card=True)):
+        assert model["media"][0]["download"] == served
+        assert model["article"]["media"][0]["download"] == served
+    # A path that could leave the media folder is never offered.
+    escaping = _post(None, media=[{"download": {"local_path": "media/../config.toml"}}])
+    assert post_model(escaping)["media"][0]["download"] == {"path": None}

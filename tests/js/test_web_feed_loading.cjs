@@ -688,7 +688,7 @@ test('distant feed cards give way to placeholders and return with their scroll a
 test('rebuilt feed cards restore expanded photo galleries independently', () => {
     const context = browserContext();
     const { app, list } = feedListApp(context);
-    const photos = Array.from({length: 8}, (_, i) => ({type: 'photo', download: {local_path: `media/p${i}.jpg`}}));
+    const photos = Array.from({length: 8}, (_, i) => ({type: 'photo', download: {path: `/media/p${i}.jpg`}}));
     app.mediaGallery = 'grid';
     app.tweets = [
         { tweet_id: '1', text: 'Photos', media: photos },

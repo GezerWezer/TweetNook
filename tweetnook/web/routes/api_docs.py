@@ -33,8 +33,8 @@ Setup is complete, archive endpoints answer 409 with code `setup_required`; whil
 opens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code
 `internal_error`.
 
-**Media.** A media item's `download.local_path` (`media/...`) is fetched at `/` plus that
-path.
+**Media.** A media item's `download.path` and a link card's `image` are `/media/...` paths
+on this server; fetch them with the same credentials.
 
 **From a browser** the API serves only its own pages: another site's scripts can't call it.
 Call it from a server, a script or an app.

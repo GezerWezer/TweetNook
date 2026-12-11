@@ -85,7 +85,8 @@ _MEDIA_FIELDS = (
     "aspect_ratio",
     "alt_text",
 )
-_DOWNLOAD_FIELDS = ("local_path", "thumbnail_local_path")
+# Saved download fields and the API's names for them, as `/media/...` URL paths.
+_DOWNLOAD_FIELDS = {"local_path": "path", "thumbnail_local_path": "thumbnail_path"}
 # A list card shows an article's title and an excerpt; the post view carries the full body.
 _ARTICLE_EXCERPT_CHARS = 600
 # Collection types as the API names them, in filters and payloads alike.
@@ -110,6 +111,8 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
     article = tweet.get("article")
     if isinstance(article, dict) and list_card:
         article = _article_excerpt(article)
+    elif isinstance(article, dict) and "media" in article:
+        article = {**article, "media": _slim_media(article["media"])}
     shown_article = (
         article
         if isinstance(article, dict) and "article_results" not in article and not placeholder
@@ -693,19 +696,23 @@ def _local_card_image(tweet: dict[str, Any], remote: Any) -> str | None:
             continue
         download = item.get("download")
         download = download if isinstance(download, dict) else {}
-        if item.get("thumbnail_url") == remote and _truthy(download.get("thumbnail_local_path")):
-            path = download["thumbnail_local_path"]
-        elif item.get("url") == remote:
-            path = download.get("local_path")
-        else:
-            continue
-        if (
-            isinstance(path, str)
-            and path.startswith("media/")
-            and ".." not in path
-            and "\\" not in path
-        ):
-            return "/" + "/".join(quote(part, safe=_URI_COMPONENT_SAFE) for part in path.split("/"))
+        if item.get("thumbnail_url") == remote and _truthy(download.get("thumbnail_path")):
+            return download["thumbnail_path"]
+        if item.get("url") == remote and _truthy(download.get("path")):
+            return download["path"]
+    return None
+
+
+def _media_url(path: Any) -> str | None:
+    """A saved file's ``media/...`` path as the URL path it is served at, or None for
+    anything that could point outside the media folder."""
+    if (
+        isinstance(path, str)
+        and path.startswith("media/")
+        and ".." not in path
+        and "\\" not in path
+    ):
+        return "/" + "/".join(quote(part, safe=_URI_COMPONENT_SAFE) for part in path.split("/"))
     return None
 
 
@@ -800,7 +807,9 @@ def _slim_media(items: Any) -> list[Any]:
         picked = {key: item[key] for key in _MEDIA_FIELDS if key in item}
         if isinstance(item.get("download"), dict):
             picked["download"] = {
-                key: item["download"][key] for key in _DOWNLOAD_FIELDS if key in item["download"]
+                name: _media_url(item["download"][key])
+                for key, name in _DOWNLOAD_FIELDS.items()
+                if key in item["download"]
             }
         slim.append(picked)
     return slim

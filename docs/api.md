@@ -48,7 +48,7 @@ Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and
 
 ## Media
 
-A media item's `download.local_path`, such as `media/1234/photo.jpg`, is the archived file. Fetch it at `/` plus that path, with the same login. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
+A media item's `download.path`, such as `/media/1234/photo.jpg`, is the archived file on this server, as is a link card's `image`. Fetch it with the same login; these paths are part of the stable API. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.
 
 ```bash
 curl -H "Authorization: Bearer tn_..." -O "http://localhost:8000/media/1234/photo.jpg"

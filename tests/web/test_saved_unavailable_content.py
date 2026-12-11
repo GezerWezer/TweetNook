@@ -94,7 +94,7 @@ def test_saved_text_and_media_survive_every_unavailable_reason(tmp_path, reason)
         assert tweet["availability"]["reason"] == reason
         assert tweet["placeholder"] is False
         assert tweet["text"] == "Saved body"
-        assert tweet["media"][0]["download"]["local_path"] == "media/saved.jpg"
+        assert tweet["media"][0]["download"]["path"] == "/media/saved.jpg"
 
 
 @pytest.mark.parametrize("relation", [None, "quote_of", "retweet_of"])
@@ -120,7 +120,7 @@ def test_saved_content_without_post_text_survives_in_main_and_attached_posts(
         assert saved["placeholder"] is False
         assert saved["availability"]["reason"] == reason
         if content == "media":
-            assert saved["media"][0]["download"]["local_path"] == "media/saved.jpg"
+            assert saved["media"][0]["download"]["path"] == "/media/saved.jpg"
         else:
             assert saved["article"]["content_text"] == "Saved article body"
 
@@ -234,7 +234,7 @@ def test_saved_secondary_content_remains_in_default_feed_and_search(
         if content == "article":
             assert saved["article"]["content_text"] == "Saved article body"
         else:
-            assert saved["media"][0]["download"]["local_path"] == "media/saved.jpg"
+            assert saved["media"][0]["download"]["path"] == "/media/saved.jpg"
         plan = " ".join(
             row[3] for row in store.conn.execute("EXPLAIN QUERY PLAN " + UNCAPTURED_TWEET_IDS_SQL)
         )

@@ -43,12 +43,14 @@ class Metrics(ApiModel):
 
 
 class MediaDownload(ApiModel):
-    local_path: str | None = Field(
+    path: str | None = Field(
         None,
-        description="The archived file, relative to the data folder (`media/...`); fetch it "
-        "at `/` plus this path. Null until the file is downloaded.",
+        description="The archived file as a `/media/...` path on this server, the same form "
+        "as a link card's `image`. Null until the file is downloaded.",
     )
-    thumbnail_local_path: str | None = Field(None, description="A video's archived poster.")
+    thumbnail_path: str | None = Field(
+        None, description="A video's archived poster, as a `/media/...` path."
+    )
 
 
 class Media(ApiModel):
