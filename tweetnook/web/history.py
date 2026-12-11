@@ -17,12 +17,16 @@ CHECK_SOURCE = "Availability check"
 # A check run records its checks at its start time and writes copies as it goes.
 CHECK_CAPTURE_WINDOW = timedelta(hours=6)
 COLLECTION_LABELS = {"bookmark": "bookmarks", "like": "likes", "tweet": "your tweets"}
+# Stored collection names to the API's, as in a post's `collections`.
+COLLECTION_NAMES = {"bookmark": "bookmarks", "like": "likes", "tweet": "tweets"}
 CHECK_LABELS = {
     "available": "Still on X",
     "restored": "Back on X; copy restored",
     "enriched": "Details filled in",
     "protected": "Protected account; not checked",
 }
+# A check outcome's event type, where it differs from the outcome. Other outcomes pass through.
+CHECK_TYPES = {"tombstone": "missing", "not_found": "missing", "enriched": "details_filled"}
 
 
 def _reason_message(reason: str | None) -> str:
@@ -38,8 +42,35 @@ def _parse_time(value: str | None) -> datetime | None:
         return None
 
 
-def _event(at: str | None, event: str, source: str, status: str, detail: str | None = None):
-    return {"at": at, "event": event, "source": source, "status": status, "detail": detail}
+def _event(
+    at: str | None,
+    kind: str,
+    event: str,
+    via: str,
+    status: str,
+    detail: str | None = None,
+    *,
+    collection: str | None = None,
+) -> dict[str, Any]:
+    """``kind`` and ``via`` are codes for programs; ``event`` and ``source`` are their words."""
+    return {
+        "at": at,
+        "type": kind,
+        "event": event,
+        "via": via,
+        "source": SOURCE_LABELS[via],
+        "collection": collection,
+        "status": status,
+        "detail": detail,
+    }
+
+
+SOURCE_LABELS = {
+    "archive": "Archive",
+    "check": CHECK_SOURCE,
+    "fxtwitter": "FxTwitter",
+    "login": "Your login",
+}
 
 
 def _check_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
@@ -50,8 +81,9 @@ def _check_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
             events.append(
                 _event(
                     row["checked_at"],
+                    "missing",
                     "Missing from X",
-                    CHECK_SOURCE,
+                    "check",
                     "unavailable",
                     _reason_message(row.get("reason")),
                 )
@@ -61,7 +93,8 @@ def _check_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
             label = CHECK_LABELS.get(outcome, outcome.replace("_", " ").capitalize())
             if row.get("scope") == "quote":
                 label += " (checked with the post quoting it)"
-            events.append(_event(row["checked_at"], label, CHECK_SOURCE, status))
+            kind = CHECK_TYPES.get(outcome, outcome)
+            events.append(_event(row["checked_at"], kind, label, "check", status))
     return events
 
 
@@ -76,21 +109,24 @@ def _login_event(tweet_id: str, capture: dict[str, Any]) -> dict[str, Any] | Non
     thread = capture.get("operation") == THREAD_EXPAND_DETAIL
     if "http_status" in payload and "data" not in payload:
         return _event(
-            at, "Missing from X", "Your login", "unavailable", _reason_message("not_found")
+            at, "missing", "Missing from X", "login", "unavailable", _reason_message("not_found")
         )
     focal = parse_tweet_detail_response(payload, tweet_id)
     if focal.kind == FocalResultKind.AVAILABLE:
-        return _event(at, "Thread saved" if thread else "Fetched", "Your login", "available")
+        if thread:
+            return _event(at, "thread_saved", "Thread saved", "login", "available")
+        return _event(at, "fetched", "Fetched", "login", "available")
     if focal.kind == FocalResultKind.EXPLICIT_UNAVAILABLE:
         assert focal.unavailable is not None
         return _event(
             at,
+            "missing",
             "Missing from X",
-            "Your login",
+            "login",
             "unavailable",
             _reason_message(focal.unavailable.reason),
         )
-    return _event(at, "Lookup didn't return the tweet", "Your login", "info")
+    return _event(at, "not_returned", "Lookup didn't return the tweet", "login", "info")
 
 
 def _fx_copy_events(
@@ -118,11 +154,23 @@ def _fx_copy_events(
         status = payload.get("status") if isinstance(payload, dict) else None
         if isinstance(status, dict) and status.get("type") == "status":
             events.append(
-                _event(capture.get("captured_at"), "Details filled in", "FxTwitter", "available")
+                _event(
+                    capture.get("captured_at"),
+                    "details_filled",
+                    "Details filled in",
+                    "fxtwitter",
+                    "available",
+                )
             )
         else:
             events.append(
-                _event(capture.get("captured_at"), "Missing from X", "FxTwitter", "unavailable")
+                _event(
+                    capture.get("captured_at"),
+                    "missing",
+                    "Missing from X",
+                    "fxtwitter",
+                    "unavailable",
+                )
             )
     return events
 
@@ -132,11 +180,27 @@ def _archive_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
     for observation in store.archive_save_observations([tweet_id]).get(tweet_id, []):
         if observation.related:
             events.append(
-                _event(observation.saved_at, "Added as a related tweet", "Archive", "info")
+                _event(
+                    observation.saved_at,
+                    "saved_related",
+                    "Added as a related tweet",
+                    "archive",
+                    "info",
+                )
             )
         else:
-            collection = COLLECTION_LABELS.get(observation.collection or "", observation.collection)
-            events.append(_event(observation.saved_at, f"Saved to {collection}", "Archive", "info"))
+            stored = observation.collection or ""
+            label = COLLECTION_LABELS.get(stored, stored)
+            events.append(
+                _event(
+                    observation.saved_at,
+                    "saved",
+                    f"Saved to {label}",
+                    "archive",
+                    "info",
+                    collection=COLLECTION_NAMES.get(stored, stored or None),
+                )
+            )
     return events
 
 
@@ -148,11 +212,13 @@ def _note_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
     events = []
     for at in added:
         # A new version replacing the old one in the same check is one change.
-        label = "Community note changed" if at in removed else "Community note added"
-        events.append(_event(at, label, CHECK_SOURCE, "note"))
+        if at in removed:
+            events.append(_event(at, "note_changed", "Community note changed", "check", "note"))
+        else:
+            events.append(_event(at, "note_added", "Community note added", "check", "note"))
     for at in removed:
         if at not in added:
-            events.append(_event(at, "Community note removed", CHECK_SOURCE, "note"))
+            events.append(_event(at, "note_removed", "Community note removed", "check", "note"))
     return events
 
 
@@ -224,6 +290,7 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
             "last_seen_at": note["last_seen_at"],
             "removed_at": note.get("removed_at"),
             "current": not note.get("removed_at"),
+            "via": "check",
             "source": CHECK_SOURCE,
         }
         for note in store.list_community_notes(tweet_id)
@@ -238,6 +305,7 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
                 "last_seen_at": None,
                 "removed_at": min((v["first_seen_at"] for v in versions), default=None),
                 "current": not versions,
+                "via": "saved_post",
                 "source": "Saved with the tweet",
             }
         )

@@ -37,7 +37,7 @@ Every list pages the same way: posts, quotes, tags and runs. `limit` sets the pa
 | `GET /api/v1/tweets/{id}` | One post, as it appears in a list. |
 | `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
-| `GET /api/v1/tweets/{id}/history` | Whether it's still on X, and when that was checked. |
+| `GET /api/v1/tweets/{id}/history` | Whether it's still on X, when that was checked, and what was recorded about it. Read each event's `type` and `via`; `event` and `source` are the same in words. |
 | `GET /api/v1/tags` | Tags in use, most-used first; `q` narrows them. |
 | `GET /api/v1/authors?q=` | Authors of saved posts whose handle or name contains `q`. With `username=` instead, the author with exactly that handle. |
 | `GET /api/v1/authors/{user_id}` | An author, with each version of their profile (bio, follower counts) your archive captured. |

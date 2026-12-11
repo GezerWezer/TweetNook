@@ -3135,13 +3135,37 @@
             "title": "At",
             "description": "ISO 8601 UTC."
           },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "What happened: `saved`, `saved_related`, `available`, `missing`, `restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, `not_returned`, `note_added`, `note_changed` or `note_removed`. New types may appear."
+          },
           "event": {
             "type": "string",
-            "title": "Event"
+            "title": "Event",
+            "description": "`type` in words, with its details. Display-only."
+          },
+          "via": {
+            "type": "string",
+            "title": "Via",
+            "description": "Who recorded it: `archive` (saving), `check` (the availability check), `fxtwitter` or `login` (a lookup with your X login)."
           },
           "source": {
             "type": "string",
-            "title": "Source"
+            "title": "Source",
+            "description": "`via` in words. Display-only."
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection",
+            "description": "For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
           },
           "status": {
             "type": "string",
@@ -3164,8 +3188,11 @@
         "type": "object",
         "required": [
           "at",
+          "type",
           "event",
+          "via",
           "source",
+          "collection",
           "status",
           "detail"
         ],
@@ -4044,9 +4071,15 @@
             "type": "boolean",
             "title": "Current"
           },
+          "via": {
+            "type": "string",
+            "title": "Via",
+            "description": "`check` when an availability check saw it, or `saved_post` when it came with the saved post before any check."
+          },
           "source": {
             "type": "string",
-            "title": "Source"
+            "title": "Source",
+            "description": "`via` in words. Display-only."
           }
         },
         "additionalProperties": true,
@@ -4058,6 +4091,7 @@
           "last_seen_at",
           "removed_at",
           "current",
+          "via",
           "source"
         ],
         "title": "NoteVersion"

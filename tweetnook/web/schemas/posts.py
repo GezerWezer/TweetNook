@@ -273,8 +273,20 @@ class HistoryStatus(ApiModel):
 
 class HistoryEvent(ApiModel):
     at: str | None = Field(description="ISO 8601 UTC.")
-    event: str
-    source: str
+    type: str = Field(
+        description="What happened: `saved`, `saved_related`, `available`, `missing`, "
+        "`restored`, `details_filled`, `protected`, `fetched`, `thread_saved`, "
+        "`not_returned`, `note_added`, `note_changed` or `note_removed`. New types may appear."
+    )
+    event: str = Field(description="`type` in words, with its details. Display-only.")
+    via: str = Field(
+        description="Who recorded it: `archive` (saving), `check` (the availability check), "
+        "`fxtwitter` or `login` (a lookup with your X login)."
+    )
+    source: str = Field(description="`via` in words. Display-only.")
+    collection: str | None = Field(
+        description="For `saved`, the collection: `likes`, `bookmarks` or `tweets`."
+    )
     status: str = Field(
         description="`available`, `unavailable`, `protected`, `note` or `info`; `detail` "
         "says why a post was unavailable."
@@ -295,7 +307,11 @@ class NoteVersion(ApiModel):
     last_seen_at: str | None = Field(description="ISO 8601 UTC.")
     removed_at: str | None = Field(description="ISO 8601 UTC.")
     current: bool
-    source: str
+    via: str = Field(
+        description="`check` when an availability check saw it, or `saved_post` when it came "
+        "with the saved post before any check."
+    )
+    source: str = Field(description="`via` in words. Display-only.")
 
 
 class NoteHistory(ApiModel):

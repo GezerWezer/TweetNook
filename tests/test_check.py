@@ -893,6 +893,14 @@ def test_history_api_and_missing_tweets_keep_their_archived_copy(config, paths) 
     # History only says the note changed; its text is in the Community notes dialog.
     assert all(event["detail"] is None for event in history["events"] if event["status"] == "note")
     assert ("Missing from X", "FxTwitter") not in events
+    codes = [(event["type"], event["via"], event["collection"]) for event in history["events"]]
+    assert ("missing", "check", None) in codes
+    assert ("saved", "archive", "bookmarks") in codes
+    assert ("note_added", "check", None) in codes
+    notes = client.get("/api/v1/tweets/4/notes").json()["versions"]
+    assert [(version["via"], version["source"]) for version in notes] == [
+        ("check", "Availability check")
+    ]
     assert client.get("/api/v1/tweets/abc/history").status_code == 404
     # The rows behind the events spell their times differently; the API sends one format.
     times = [event["at"] for event in history["events"]] + [history["status"]["last_checked_at"]]
