@@ -1,6 +1,7 @@
 /* Settings > Access: the app password, the web password and the server address. */
 .nook-access-error { margin:16px 0 0; color:var(--destructive-color); font-size:15px; line-height:20px; }
-.nook-access-note { margin:0 0 12px; padding:12px 16px; border:1px solid var(--border-color); border-radius:var(--radius-lg); color:var(--text-secondary); font-size:13px; line-height:18px; }
+/* Notes read as help text; the one that matters before copying the password is in the body color. */
+.nook-access-note { margin:0 0 12px; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-note.is-strong { color:var(--text-primary); font-size:15px; line-height:20px; }
 .nook-access-secret { display:flex; align-items:center; gap:8px; padding:8px 8px 8px 16px; border:1px solid var(--accent-color); border-radius:var(--radius-lg); }
 .nook-access-secret code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; line-height:20px; user-select:all; }
@@ -11,11 +12,7 @@
 .nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
 .nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre; }
-.nook-access-form { display:flex; flex-direction:column; gap:12px; max-width:480px; }
-.nook-access-form .setup-field-error { margin:0 4px; }
-.nook-access-server { display:grid; grid-template-columns:minmax(0,1fr) 120px; gap:12px; }
-.nook-access-status { margin:0 4px; color:var(--text-secondary); font-size:13px; line-height:18px; }
+.nook-access-form { display:flex; flex-direction:column; gap:12px; }
+.nook-access-form .setup-field-error { margin:0; }
+.nook-access-status { margin:0; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-actions { display:flex; justify-content:flex-end; }
-@media (max-width:799px) {
-    .nook-access-form { max-width:none; }
-}
