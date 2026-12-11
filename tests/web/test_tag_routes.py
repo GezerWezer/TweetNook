@@ -404,6 +404,13 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
             == expected
         )
 
+        # An explicit null clears the description as an empty string does; omitting keeps it.
+        nulled = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"], "description": None})
+        assert nulled.json() == {"media_tags": {"tags": ["Kept"], "description": ""}}
+        store.update_media_tags("42", ["Kept"], description="Again")
+        kept = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"]})
+        assert kept.json() == {"media_tags": {"tags": ["Kept"], "description": "Again"}}
+
         cleared = client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""})
         assert cleared.status_code == 200
         assert cleared.json() == {"media_tags": None}

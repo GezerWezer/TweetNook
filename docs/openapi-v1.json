@@ -1482,7 +1482,7 @@
           "Posts"
         ],
         "summary": "Set a post's tags",
-        "description": "Replace the post's tags, and its description when one is given. The response is the\npost's `media_tags` as saved.",
+        "description": "Replace the post's tags, and its description when the request names one. The response\nis the post's `media_tags` as saved.",
         "operationId": "setTweetTags",
         "security": [
           {
@@ -5818,7 +5818,7 @@
               }
             ],
             "title": "Description",
-            "description": "Omit to keep the saved description."
+            "description": "The post's description. Omit it to keep the saved one; null or an empty string clears it."
           }
         },
         "type": "object",
