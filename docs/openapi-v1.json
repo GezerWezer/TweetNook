@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Use Settings > Access or `tweetnook web app-password --read-only`\nfor read access. Omit `--read-only` to also edit individual posts. Send the chosen\npassword as `Authorization: Bearer tn_...`. Browser requests use a session cookie.\nA server without a web password is open to anyone who can reach it.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. Response enums are fixed. Other strings can gain values, so\nhandle unknown values as unspecified unless the field gives a specific fallback.\nLayout hints in `display`, Article `content_state` and Community Note `entities` can change shape.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.path` and a link card's `image` are `/media/...` paths\non this server; fetch them with the same credentials.\n\n**Browser access.** Browser writes require the same origin. No cross-origin reads\nare enabled for scripts. Use a server, a script or a native app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Use Settings > Access or `tweetnook web app-password --read-only`\nfor read access. Omit `--read-only` to also edit individual posts. Send the chosen\npassword as `Authorization: Bearer tn_...`. Browser requests use a session cookie.\nA server without a web password is open to anyone who can reach it.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. Response enums are fixed. Other strings can gain values, so\nhandle unknown values as unspecified unless the field gives a specific fallback.\nLayout hints in `display`, Article `content_state` and Community Note `entities` can change shape.\n\n**JSON errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.path` and a link card's `image` are `/media/...` paths\non this server. Fetch them with the same credentials. File range errors (400 and 416)\nare plain text.\n\n**Browser access.** Browser writes require the same origin. No cross-origin reads\nare enabled for scripts. Use a server, a script or a native app.\n",
     "version": "1"
   },
   "paths": {
@@ -334,7 +334,7 @@
           "Posts"
         ],
         "summary": "Get one post",
-        "description": "One post as lists show it, saved or not: a quoted post, a reply or a conversation's\npost has an ID too. An Article is an excerpt here; `/thread` carries all of it.",
+        "description": "One post as lists show it, saved or not: a quoted post, a reply or a conversation's\npost has an ID too. An Article is an excerpt here; `/thread` includes the saved body.",
         "operationId": "getTweet",
         "security": [
           {
@@ -434,7 +434,7 @@
           "Posts"
         ],
         "summary": "Get a post's conversation",
-        "description": "The post with the saved posts above it and its reply tree.\n\nEach direct reply carries its own replies, depth-first, as one flat list with their\ndepth and parent. Low-engagement replies that only mention other accounts are listed\napart, under `other_replies`. Posts here are whole: an Article carries its full body.",
+        "description": "The post with the saved posts above it and its reply tree.\n\nEach direct reply carries its own replies, depth-first, as one flat list with their\ndepth and parent. Includes up to 50 parents and 250 replies across all branches.\nArticles include as much of each body as the archive has, which may be only a preview.",
         "operationId": "getThread",
         "security": [
           {
@@ -578,10 +578,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A previous page's `next_cursor`. Omit it for the first page.",
+              "description": "A previous page's `next_cursor` for the same post.",
               "title": "Cursor"
             },
-            "description": "A previous page's `next_cursor`. Omit it for the first page."
+            "description": "A previous page's `next_cursor` for the same post."
           }
         ],
         "responses": {
@@ -1683,24 +1683,6 @@
               "title": "User Id"
             },
             "description": "The author's X user ID."
-          },
-          {
-            "name": "v",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Any value marks the URL as versioned, so it is cached for a month.",
-              "title": "V"
-            },
-            "description": "Any value marks the URL as versioned, so it is cached for a month."
           }
         ],
         "responses": {
@@ -1711,6 +1693,14 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Avatar-Placeholder": {
+                "description": "Present only on the transparent fallback.",
+                "schema": {
+                  "type": "boolean"
                 }
               }
             }
@@ -1824,7 +1814,7 @@
         "operationId": "streamEvents",
         "responses": {
           "200": {
-            "description": "Server-sent events. The first `status` event carries `/status`'s JSON, and another follows each change, at most about four a second while a job runs. A `heartbeat` event comes after 15 seconds without one. Ignore other events.",
+            "description": "Server-sent events. The first `status` event carries `/status`'s JSON. Updates are sampled and can skip transitions. Reconnect for the latest snapshot without replay. A `heartbeat` follows 15 quiet seconds. Ignore other events.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -1918,10 +1908,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A previous page's `next_cursor`.",
+              "description": "A previous page's `next_cursor` with the same job filter.",
               "title": "Cursor"
             },
-            "description": "A previous page's `next_cursor`."
+            "description": "A previous page's `next_cursor` with the same job filter."
           }
         ],
         "responses": {
@@ -2110,6 +2100,24 @@
               "title": "Media Path"
             },
             "description": "A media item's `download.path` without `/media/`."
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Byte ranges such as `bytes=0-1023`.",
+              "title": "Range"
+            },
+            "description": "Byte ranges such as `bytes=0-1023`."
           }
         ],
         "responses": {
@@ -2147,6 +2155,16 @@
               }
             },
             "description": "The byte range a `Range` header asked for, as video players do; several ranges come as multipart/byteranges."
+          },
+          "400": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Malformed or unsupported `Range` header."
           },
           "416": {
             "content": {
@@ -2387,7 +2405,7 @@
         "additionalProperties": true,
         "type": "object",
         "title": "Article",
-        "description": "An X Article. Lists carry an excerpt; a conversation's main post carries all of it."
+        "description": "Lists carry excerpts. Conversations include the saved copy, possibly only a preview."
       },
       "Author": {
         "properties": {
@@ -2558,6 +2576,11 @@
             ],
             "title": "Display Name"
           },
+          "snapshots_truncated": {
+            "type": "boolean",
+            "title": "Snapshots Truncated",
+            "description": "Older distinct states exceed the requested limit."
+          },
           "snapshots": {
             "items": {
               "$ref": "#/components/schemas/ProfileSnapshot"
@@ -2573,6 +2596,7 @@
           "id",
           "username",
           "display_name",
+          "snapshots_truncated",
           "snapshots"
         ],
         "title": "AuthorProfile"
@@ -2692,7 +2716,8 @@
           "event": {
             "type": "string",
             "title": "Event",
-            "description": "`type` in words, with its details. Display-only."
+            "description": "`type` in words, with its details. Display-only.",
+            "default": ""
           },
           "via": {
             "type": "string",
@@ -2702,7 +2727,8 @@
           "source": {
             "type": "string",
             "title": "Source",
-            "description": "`via` in words. Display-only."
+            "description": "`via` in words. Display-only.",
+            "default": ""
           },
           "collection": {
             "anyOf": [
@@ -2751,13 +2777,10 @@
         "required": [
           "at",
           "type",
-          "event",
           "via",
-          "source",
           "collection",
           "status",
-          "reason",
-          "detail"
+          "reason"
         ],
         "title": "HistoryEvent"
       },
@@ -2767,9 +2790,11 @@
             "type": "string",
             "enum": [
               "available",
-              "unavailable"
+              "unavailable",
+              "unknown"
             ],
-            "title": "State"
+            "title": "State",
+            "description": "Availability is unknown without a conclusive check or a recorded loss."
           },
           "reason": {
             "anyOf": [
@@ -3445,7 +3470,8 @@
           "source": {
             "type": "string",
             "title": "Source",
-            "description": "`via` in words. Display-only."
+            "description": "`via` in words. Display-only.",
+            "default": ""
           }
         },
         "additionalProperties": true,
@@ -3457,10 +3483,21 @@
           "last_seen_at",
           "removed_at",
           "current",
-          "via",
-          "source"
+          "via"
         ],
         "title": "NoteVersion"
+      },
+      "Outcome": {
+        "type": "string",
+        "enum": [
+          "succeeded",
+          "no_work",
+          "paused",
+          "partial",
+          "failed",
+          "stopped"
+        ],
+        "title": "Outcome"
       },
       "PollCard": {
         "properties": {
@@ -3567,6 +3604,14 @@
               }
             ]
           },
+          "reply_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reply To",
+            "description": "Handles this reply addresses, without @, in display order."
+          },
           "metrics": {
             "$ref": "#/components/schemas/Metrics"
           },
@@ -3657,7 +3702,7 @@
               }
             ],
             "title": "Collections",
-            "description": "Every collection the post is saved in, oldest membership first; empty for a post outside them. Null for a quoted or reposted post nested in another."
+            "description": "Every collection the post is saved in, in unspecified order. Empty for a post outside them. Null for a quoted or reposted post nested in another."
           },
           "hidden": {
             "anyOf": [
@@ -3701,7 +3746,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Display",
-            "description": "Layout hints the web app's renderer reads, such as `text_preview` (the collapsed text) and `reply_to` (the handles a reply answers). Outside the stability promise: its keys can change or go in any release, so don't rely on them."
+            "description": "Layout hints the web app's renderer reads, such as `text_preview` (the collapsed text). Outside the stability promise: its keys can change or go in any release, so don't rely on them."
           }
         },
         "additionalProperties": true,
@@ -3714,6 +3759,7 @@
           "text",
           "links",
           "in_reply_to",
+          "reply_to",
           "metrics",
           "media",
           "card",
@@ -3725,8 +3771,7 @@
           "hidden",
           "tags",
           "availability",
-          "placeholder",
-          "display"
+          "placeholder"
         ],
         "title": "Post"
       },
@@ -4016,6 +4061,17 @@
             "title": "State",
             "description": "`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recorded result. Null while queued or running, or if interrupted. `paused` stopped at a resumable limit, `no_work` found nothing due, and `partial` failed after completing some work."
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4045,7 +4101,8 @@
           "summary": {
             "type": "string",
             "title": "Summary",
-            "description": "Display-only."
+            "description": "Display-only.",
+            "default": ""
           },
           "updated_at": {
             "anyOf": [
@@ -4069,12 +4126,11 @@
         "required": [
           "run_id",
           "job",
-          "command",
           "origin",
           "state",
+          "outcome",
           "started_at",
           "finished_at",
-          "summary",
           "updated_at",
           "progress"
         ],
@@ -4213,7 +4269,9 @@
           },
           "title": {
             "type": "string",
-            "title": "Title"
+            "title": "Title",
+            "description": "Display-only.",
+            "default": ""
           },
           "state": {
             "type": "string",
@@ -4259,24 +4317,33 @@
           },
           "activity": {
             "type": "string",
-            "title": "Activity"
+            "title": "Activity",
+            "description": "Display-only.",
+            "default": ""
           },
           "counters": {
             "type": "string",
-            "title": "Counters"
+            "title": "Counters",
+            "description": "Display-only.",
+            "default": ""
           },
           "detail": {
             "type": "string",
-            "title": "Detail"
+            "title": "Detail",
+            "description": "Display-only.",
+            "default": ""
           },
           "summary": {
             "type": "string",
-            "title": "Summary"
+            "title": "Summary",
+            "description": "Display-only.",
+            "default": ""
           },
           "reason": {
             "type": "string",
             "title": "Reason",
-            "description": "Why the step failed or was skipped."
+            "description": "Why the step failed or was skipped.",
+            "default": ""
           },
           "paused": {
             "type": "boolean",
@@ -4318,7 +4385,8 @@
           "rate_unit": {
             "type": "string",
             "title": "Rate Unit",
-            "description": "What `rate` counts per second. Display-only."
+            "description": "What `rate` counts per second. Display-only.",
+            "default": ""
           },
           "eta_seconds": {
             "anyOf": [
@@ -4347,32 +4415,25 @@
           "show_progress": {
             "type": "boolean",
             "title": "Show Progress",
-            "description": "Whether `completed` of `total` is meaningful."
+            "description": "Whether `completed` of `total` is meaningful.",
+            "default": true
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "key",
-          "title",
           "state",
           "completed",
           "total",
           "unit",
-          "activity",
-          "counters",
-          "detail",
-          "summary",
-          "reason",
           "paused",
           "recoverable",
           "metrics",
           "elapsed_seconds",
           "rate",
-          "rate_unit",
           "eta_seconds",
-          "progress_at",
-          "show_progress"
+          "progress_at"
         ],
         "title": "RunStep",
         "description": "One step of a run. `title`, `activity`, `counters`, `detail`, `summary` and `reason`\nare display-only text, as the CLI shows them; the numbers are the data."
@@ -4440,6 +4501,17 @@
             "title": "State",
             "description": "`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recorded result. Null while queued or running, or if interrupted. `paused` stopped at a resumable limit, `no_work` found nothing due, and `partial` failed after completing some work."
+          },
           "started_at": {
             "anyOf": [
               {
@@ -4469,7 +4541,8 @@
           "summary": {
             "type": "string",
             "title": "Summary",
-            "description": "Display-only."
+            "description": "Display-only.",
+            "default": ""
           }
         },
         "additionalProperties": true,
@@ -4477,12 +4550,11 @@
         "required": [
           "run_id",
           "job",
-          "command",
           "origin",
           "state",
+          "outcome",
           "started_at",
-          "finished_at",
-          "summary"
+          "finished_at"
         ],
         "title": "RunSummary"
       },
@@ -4692,13 +4764,10 @@
             "title": "Replies",
             "description": "Branches with replies first, then by likes."
           },
-          "other_replies": {
-            "items": {
-              "$ref": "#/components/schemas/ThreadReply"
-            },
-            "type": "array",
-            "title": "Other Replies",
-            "description": "Low-engagement replies that only mention other accounts."
+          "parents_truncated": {
+            "type": "boolean",
+            "title": "Parents Truncated",
+            "description": "More than 50 parents in the saved chain."
           },
           "reply_tree_truncated": {
             "type": "boolean",
@@ -4713,7 +4782,7 @@
           "saved_quote_count",
           "parents",
           "replies",
-          "other_replies",
+          "parents_truncated",
           "reply_tree_truncated"
         ],
         "title": "Thread"
@@ -4747,6 +4816,12 @@
         "properties": {
           "tweet": {
             "$ref": "#/components/schemas/Post"
+          },
+          "collapsed": {
+            "type": "boolean",
+            "title": "Collapsed",
+            "description": "Display hint. The web app initially folds this branch.",
+            "default": false
           },
           "descendants": {
             "items": {

@@ -50,7 +50,9 @@ def activity_runs(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
     job: Annotated[str | None, Query(description="Filter by a run's `job` key.")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
+    cursor: Annotated[
+        str | None, Query(description="A previous page's `next_cursor` with the same job filter.")
+    ] = None,
 ) -> Response:
     """Retained runs, newest first."""
     if job is not None and job not in JOBS_BY_KEY:
@@ -59,7 +61,7 @@ def activity_runs(
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
-            after = cursor_key(cursor)
+            after = cursor_key(cursor, job)
         except ValueError as exc:
             raise invalid_cursor(exc) from exc
     paths = server_state.get("paths")
@@ -79,7 +81,7 @@ def activity_runs(
     return json_response(
         {
             "runs": [run_summary(record) for record in page],
-            "next_cursor": run_cursor(page[-1]) if more else None,
+            "next_cursor": run_cursor(page[-1], job) if more else None,
         }
     )
 

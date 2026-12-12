@@ -40,8 +40,8 @@ def get_status(
         200: {
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
             "description": "Server-sent events. The first `status` event carries `/status`'s "
-            "JSON, and another follows each change, at most about four a second while a job "
-            "runs. A `heartbeat` event comes after 15 seconds without one. Ignore other events.",
+            "JSON. Updates are sampled and can skip transitions. Reconnect for the latest "
+            "snapshot without replay. A `heartbeat` follows 15 quiet seconds. Ignore other events.",
         }
     },
 )

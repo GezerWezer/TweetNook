@@ -124,8 +124,8 @@ def api_tags(
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
-            count, key = decode_cursor(cursor, 2)
-            if not isinstance(count, int) or not isinstance(key, str):
+            count, key = decode_cursor(cursor, "tags", q, 2)
+            if type(count) is not int or not 0 < count < 2**63 or not isinstance(key, str):
                 raise ValueError("Invalid cursor.")
         except ValueError as exc:
             raise invalid_cursor(exc) from exc
@@ -135,7 +135,7 @@ def api_tags(
     next_cursor = None
     if len(rows) > limit:
         last = page[-1]
-        next_cursor = encode_cursor([last["count"], tag_key(last["tag"])])
+        next_cursor = encode_cursor("tags", q, [last["count"], tag_key(last["tag"])])
     return json_response({"tags": page, "next_cursor": next_cursor})
 
 

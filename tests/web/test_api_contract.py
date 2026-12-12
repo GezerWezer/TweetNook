@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -30,13 +31,19 @@ from tweetnook.web.stats_cache import web_stats_cache
 ROOT = Path(__file__).resolve().parents[2]
 SNAPSHOT = ROOT / "docs" / "openapi-v1.json"
 API_INDEX = ROOT / "docs" / "development" / "search-and-web-api.md"
-_DOCS_ONLY = {"description", "title", "summary", "examples", "default"}
+_DOCS_ONLY = {"description", "title", "summary", "examples"}
 
 
 def _shape(schema: Any) -> Any:
     """A schema without the wording, which can change without affecting clients."""
     if isinstance(schema, dict):
-        return {key: _shape(value) for key, value in schema.items() if key not in _DOCS_ONLY}
+        return {
+            key: {name: _shape(item) for name, item in value.items()}
+            if key in {"properties", "headers", "content"}
+            else _shape(value)
+            for key, value in schema.items()
+            if key not in _DOCS_ONLY
+        }
     if isinstance(schema, list):
         return [_shape(item) for item in schema]
     return schema
@@ -52,8 +59,6 @@ def _widens(old: Any, new: Any) -> bool:
             if key == "enum":
                 if not set(value) <= set(new[key]):
                     return False
-            elif key == "default" or key in _DOCS_ONLY:
-                continue
             elif not _widens(value, new[key]):
                 return False
         return True
@@ -72,9 +77,18 @@ def _request_schemas(document: dict[str, Any]) -> set[str]:
     return names
 
 
+def _schema_constraints(schema: dict[str, Any]) -> Any:
+    return _shape(
+        {key: value for key, value in schema.items() if key not in {"properties", "required"}}
+    )
+
+
 def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """What in ``new`` would break a client written against ``old``."""
     problems = []
+    for scheme, definition in old["components"].get("securitySchemes", {}).items():
+        if _shape(new["components"].get("securitySchemes", {}).get(scheme)) != _shape(definition):
+            problems.append(f"security scheme {scheme} changed")
     for path, operations in old["paths"].items():
         for method, operation in operations.items():
             where = f"{method.upper()} {path}"
@@ -82,6 +96,18 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
             if current is None:
                 problems.append(f"{where} was removed")
                 continue
+            if operation.get("operationId") != current.get("operationId"):
+                problems.append(f"{where}: operationId changed")
+            if operation.get("security", old.get("security")) != current.get(
+                "security", new.get("security")
+            ):
+                problems.append(f"{where}: authentication changed")
+            body = current.get("requestBody", {})
+            if "requestBody" in operation:
+                if not _widens(_shape(operation["requestBody"]), _shape(body)):
+                    problems.append(f"{where}: request body changed")
+            elif body.get("required"):
+                problems.append(f"{where}: new required request body")
             before = {(p["in"], p["name"]): p for p in operation.get("parameters", [])}
             after = {(p["in"], p["name"]): p for p in current.get("parameters", [])}
             for key in before.keys() - after.keys():
@@ -89,20 +115,23 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
             for key, parameter in after.items():
                 if key not in before and parameter.get("required"):
                     problems.append(f"{where}: new required parameter {key[1]}")
-                elif key in before and not _widens(before[key], parameter):
+                elif key in before and not _widens(_shape(before[key]), _shape(parameter)):
                     problems.append(f"{where}: parameter {key[1]} changed")
-            for status, response in operation["responses"].items():
-                if status.startswith("2") and _shape(response) != _shape(
+            for status in operation["responses"].keys() | current["responses"].keys():
+                if _shape(operation["responses"].get(status)) != _shape(
                     current["responses"].get(status)
                 ):
                     problems.append(f"{where}: its {status} response changed")
-    requests = _request_schemas(new)
+    requests = _request_schemas(old)
     new_schemas = new["components"]["schemas"]
     for name, schema in old["components"]["schemas"].items():
         current = new_schemas.get(name)
         if current is None:
             problems.append(f"schema {name} was removed")
             continue
+        # Named enum and union components have no properties to iterate over.
+        if _schema_constraints(schema) != _schema_constraints(current):
+            problems.append(f"schema {name} changed constraints")
         for field, definition in schema.get("properties", {}).items():
             if field not in current.get("properties", {}):
                 problems.append(f"{name}.{field} was removed")
@@ -121,6 +150,9 @@ def breaking_changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 def test_openapi_document_matches_the_committed_contract() -> None:
     committed = json.loads(SNAPSHOT.read_text())
     current = server.app.openapi()
+    if baseline := os.environ.get("TWEETNOOK_V1_BASELINE"):
+        broken = breaking_changes(json.loads(Path(baseline).read_text()), current)
+        assert not broken, "Incompatible with the released v1 contract:\n" + "\n".join(broken)
     if current == committed:
         return
     broken = breaking_changes(committed, current)
@@ -174,6 +206,47 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
             "TagUpdateRequest.extra is newly required in a request",
         ]
     )
+
+
+def test_contract_check_preserves_wire_behavior_and_client_names():
+    old = json.loads(SNAPSHOT.read_text())
+    changed = copy.deepcopy(old)
+    tags = changed["paths"]["/api/v1/tags"]["get"]
+    tags["operationId"] = "renamed"
+    tags["security"] = []
+    next(p for p in tags["parameters"] if p["name"] == "limit")["schema"]["default"] = 3
+    del tags["responses"]["400"]
+    edit = changed["paths"]["/api/v1/tweets/{tweet_id}/tags"]["put"]
+    edit["requestBody"]["content"] = {}
+    changed["components"]["schemas"]["Outcome"]["enum"].append("different")
+    changed["components"]["schemas"]["Post"]["properties"]["text"] = {
+        "anyOf": [{"type": "string"}, {"type": "null"}]
+    }
+    changed["components"]["securitySchemes"]["AppPassword"]["scheme"] = "basic"
+    assert set(breaking_changes(old, changed)) == {
+        "GET /api/v1/tags: operationId changed",
+        "GET /api/v1/tags: authentication changed",
+        "GET /api/v1/tags: parameter limit changed",
+        "GET /api/v1/tags: its 400 response changed",
+        "PUT /api/v1/tweets/{tweet_id}/tags: request body changed",
+        "schema Outcome changed constraints",
+        "Post.text changed type",
+        "security scheme AppPassword changed",
+    }
+
+
+def test_binary_requests_and_fallbacks_are_visible_to_clients():
+    paths = server.app.openapi()["paths"]
+    media = paths["/media/{media_path}"]["get"]
+    assert any(
+        p["name"] == "Range" and p["in"] == "header" and not p["required"]
+        for p in media["parameters"]
+    )
+    for status in ("400", "416"):
+        assert set(media["responses"][status]["content"]) == {"text/plain"}
+    avatar = paths["/api/v1/authors/{user_id}/avatar"]["get"]
+    assert [p["name"] for p in avatar["parameters"]] == ["user_id"]
+    assert "X-Avatar-Placeholder" in avatar["responses"]["200"]["headers"]
 
 
 def test_the_document_lists_the_public_api_and_nothing_else() -> None:
@@ -438,6 +511,118 @@ def test_post_responses_match_their_models(api) -> None:
     conforms(ErrorResponse, invalid)
 
 
+@pytest.mark.parametrize("first", ["likes", "bookmarks", "all", "detail"])
+def test_same_post_across_collection_filters_and_card_cache(api, first):
+    client, _ = api
+    store = server.app.dependency_overrides[get_store]()
+    for day, collection in enumerate(("like", "bookmark"), 1):
+        _save(store, collection, make_tweet_result("27", f"copy from {collection}"))
+        weekday = "Sun" if day == 1 else "Mon"
+        with store.transaction():
+            store.conn.execute(
+                "UPDATE archive SET synced_at=?, created_at=? "
+                "WHERE tweet_id='27' AND collection_type=?",
+                (
+                    f"2026-03-0{day}T12:00:00Z",
+                    f"{weekday} Feb 0{day} 12:00:00 +0000 2026",
+                    collection,
+                ),
+            )
+    # The canonical object has a different capture time from either membership.
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive SET synced_at='2026-03-03T12:00:00Z', "
+            "created_at='Tue Feb 03 12:00:00 +0000 2026' "
+            "WHERE row_key='tweet_object:27'"
+        )
+
+    def read(view):
+        if view == "detail":
+            return _json(client, "GET", "/api/v1/tweets/27")
+        page = _json(client, "GET", "/api/v1/tweets", params={"collection": view})
+        return next(post for post in page["tweets"] if post["tweet_id"] == "27")
+
+    cold = read(first)
+    card_cache._WRITER.submit(lambda: None).result()
+    assert "27" in store.web_cards(["27"], card_cache.CARD_FORMAT)[1]
+    assert {m["name"]: m["synced_at"] for m in cold["collections"]} == {
+        "likes": "2026-03-01T12:00:00Z",
+        "bookmarks": "2026-03-02T12:00:00Z",
+    }
+    raw = _json(client, "GET", "/api/tweets/27/raw")["raw_json"]
+    assert cold["text"] == raw["legacy"]["full_text"] == "copy from bookmark"
+    assert cold["synced_at"] == "2026-03-03T12:00:00Z"
+    assert cold["created_at"] == "2026-02-03T12:00:00Z"
+    for view in ("likes", "bookmarks", "all", "detail"):
+        assert read(view) == cold
+
+
+def test_saved_quote_keeps_unknown_nested_membership_separate_from_empty(api):
+    client, _ = api
+    store = server.app.dependency_overrides[get_store]()
+    assert _json(client, "GET", "/api/v1/tweets/11")["collections"] == []
+    _save(store, "bookmark", make_tweet_result("11", "the quoted post", user_id="200"))
+    direct = _json(client, "GET", "/api/v1/tweets/11")
+    nested = _json(client, "GET", "/api/v1/tweets/10")["quoted_tweet"]
+    assert direct["tweet_id"] == nested["tweet_id"] == "11"
+    assert [m["name"] for m in direct["collections"]] == ["bookmarks"]
+    assert direct["hidden"] is False
+    assert nested["collections"] is None and nested["hidden"] is None
+
+
+@pytest.mark.parametrize("sort", ["default", "random"])
+def test_unseeded_pages_cover_static_archive_with_changing_limits(api, sort):
+    client, _ = api
+    seen = []
+    cursor = ""
+    for size in (1, 2, 4):
+        body = _json(
+            client, "GET", "/api/v1/tweets", params={"sort": sort, "limit": size, "cursor": cursor}
+        )
+        seen.extend(row["tweet_id"] for row in body["tweets"])
+        cursor = body["next_cursor"]
+        if cursor is None:
+            break
+    assert cursor is None
+    assert sorted(seen) == ["10", "12", "13", "14"]
+
+
+@pytest.mark.parametrize(
+    ("check", "expected"),
+    [
+        ("available", "available"),
+        ("restored", "available"),
+        ("enriched", "available"),
+        ("protected", "unknown"),
+        ("suspect", "unknown"),
+    ],
+)
+def test_history_distinguishes_confirmed_and_inconclusive_checks(api, check, expected):
+    client, _ = api
+    store = server.app.dependency_overrides[get_store]()
+    store.record_tweet_checks([("10", check, 200, "save", None)], checked_at="2026-03-01T00:00:00Z")
+    status = _json(client, "GET", "/api/v1/tweets/10/history")["status"]
+    assert status["state"] == expected
+    assert status["last_checked_at"] == "2026-03-01T00:00:00Z"
+
+
+def test_tag_replacement_order_with_an_in_flight_automated_result(api):
+    client, _ = api
+    store = server.app.dependency_overrides[get_store]()
+    generated = {"tags": ["generated"], "description": "auto"}
+    edit = {"tags": ["manual"], "description": "mine"}
+    url = "/api/v1/tweets/13/tags"
+    # Another writer finishes after the client has submitted the replacement.
+    assert _json(client, "PUT", url, json=edit)["tags"] == edit
+    store.save_tagging_result("13", generated)
+    assert _json(client, "GET", "/api/v1/tweets/13")["tags"] == generated
+    # Reversing the order with an omitted description keeps the latest description.
+    assert _json(client, "PUT", url, json={"tags": ["second"]})["tags"] == {
+        "tags": ["second"],
+        "description": "auto",
+    }
+
+
 def test_archive_responses_match_their_models(api) -> None:
     client, run_id = api
     tags = conforms(archive_models.TagList, _json(client, "GET", "/api/v1/tags?limit=1"))
@@ -543,10 +728,12 @@ def test_every_public_operation_accepts_the_app_password() -> None:
             assert {"AppPassword": []} in operation["security"], (method, path)
 
 
-def test_program_permissions_apply_even_beside_a_browser_session(api):
+def test_program_permissions_apply_even_beside_a_browser_session(api, monkeypatch):
     from tweetnook.web.deps import SESSION_COOKIE, create_session_token
+    from tweetnook.web.routes import dev_replay
 
     client, _ = api
+    monkeypatch.setattr(dev_replay, "_replay_source_enabled", lambda: True)
     server_state["password_hash"] = "login"
     client.cookies.set(SESSION_COOKIE, create_session_token("login"))
     for read_only in (True, False):
@@ -560,6 +747,8 @@ def test_program_permissions_apply_even_beside_a_browser_session(api):
             ("GET", "/api/access", None),
             ("GET", "/api/config", None),
             ("GET", "/api/setup", None),
+            ("PUT", "/api/setup/archive", None),
+            ("GET", "/api/dev/replay/status", None),
             ("GET", "/api/activity/server-log", None),
             ("GET", "/api/activity/schedule", None),
             ("GET", "/api/automated-tagging", None),

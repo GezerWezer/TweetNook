@@ -30,19 +30,21 @@ A browser signs in with the web password and calls the API with its session cook
 curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the search and order the same. You can change `limit` between pages. Stop when `next_cursor` is null. A cursor from the post list belongs to its search: sent with a different `q`, `collection`, `sort` or `random_seed`, it answers 400. On a list in like order, `cursor_expired` (409) means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the search and order the same. You can change `limit` between pages. Stop when `next_cursor` is null. Cursors are specific to their list. Keep the same query, collection, order and random seed for posts, target post for quotes, `q` for tags and job filter for runs. Changing lists or filters returns 400. These are live reads. Counts can differ and items can move across pages while the archive changes. For a complete export, page while the archive is idle. On a list in like order, `cursor_expired` (409) means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/v1/tweets/{id}` | One post, as it appears in a list. |
 | `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
-| `GET /api/v1/tweets/{id}/history` | Whether it's still on X, when that was checked, and what was recorded about it. Read each event's `type` and `via`; `event` and `source` are the same in words. |
+| `GET /api/v1/tweets/{id}/history` | Recorded checks and events. Status is `unknown` without a conclusive check or recorded loss. Read each event's `type` and `via`; `event` and `source` are the same in words. |
 | `GET /api/v1/tags` | Tags in use, most-used first; `q` narrows them. |
 | `GET /api/v1/authors?q=` | Authors of saved posts whose handle or name contains `q`. With `username=` instead, the author with exactly that handle. |
-| `GET /api/v1/authors/{user_id}` | An author, with each version of their profile (bio, follower counts) your archive captured. |
+| `GET /api/v1/authors/{user_id}` | An author and up to 100 distinct profile snapshots, newest first. `snapshots_truncated` flags older states beyond the limit. |
 
-Every post has the same fields wherever it appears: its text, author, links, media, counts, the post it quotes, its tags and every collection it's saved in, whichever list it came from. The reference describes each field.
+Posts include the same saved copy across collection filters. `collections` lists each membership and its own capture time. An empty list means the post is outside every collection. For nested quotes and reposts, `collections` and `hidden` can be null because they were not loaded. Keep known values when combining copies of the same ID. A post's `synced_at` describes its capture and can stay unchanged when tags, notes or visibility change.
+
+`reply_to` lists the handles a reply addresses. Conversations include up to 50 parents and 250 replies. Check `parents_truncated` and `reply_tree_truncated` for omitted posts. All direct replies appear in `replies`, including branches the web app initially folds. Lists and individual cards show Article excerpts. A conversation includes the entire saved copy, which can itself be `preview_only`. Check the Article's `status` for what the archive has.
 
 Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and step times also carry milliseconds.
 
@@ -54,17 +56,23 @@ A media item's `download.path`, such as `/media/1234/photo.jpg`, is the archived
 curl -H "Authorization: Bearer tn_..." -O "http://localhost:8000/media/1234/photo.jpg"
 ```
 
+Use the supplied media path as a URL, preserving slashes between path segments. A `Range` request can return 206 with a single range or `multipart/byteranges`. A malformed range (400) or an unsatisfiable range (416) returns plain text. The 416 response includes the file size in `Content-Range`.
+
+`GET /api/v1/authors/{user_id}/avatar` can fetch an avatar if downloads are enabled. A transparent fallback carries `X-Avatar-Placeholder: true`.
+
 ## Changing things
 
 `PUT /api/v1/tweets/{id}/hidden` hides a post from ordinary searches, and `DELETE` on the same path shows it again. Both return the new `hidden` value. A hidden post is still accessible by ID.
 
-`PUT /api/v1/tweets/{id}/tags` replaces the post's entire list of tags and returns the saved annotation. Send `{"tags":["travel"]}` to keep the existing description, or include `description` to change it. An empty string or null clears the description. The last write wins, so a stale list can overwrite another edit. `DELETE` on this path removes both tags and description and returns 204. An unknown post ID returns 404 for edits, history and notes.
+`PUT /api/v1/tweets/{id}/tags` replaces the post's entire list of tags and returns the saved annotation. Send `{"tags":["travel"]}` to keep the existing description, or include `description` to change it. An empty string or null clears the description. The last write wins. A stale list or an automated tagging result already in progress can replace another edit. `DELETE` on this path removes both tags and description and returns 204. An unknown post ID returns 404 for edits, history and notes.
 
 ## Following jobs
 
-`GET /api/v1/status` reports the archive, the running job with its steps or the job that finished last, the queue and the next scheduled sync. To follow changes instead of polling, `GET /api/v1/events` streams server-sent events: a `status` event with the same JSON when you connect and after each change, and a `heartbeat` event after 15 quiet seconds. Ignore events with other names.
+`GET /api/v1/status` reports the archive, the running job with its steps or the job that finished last, the queue and the next scheduled sync. To follow changes instead of polling, `GET /api/v1/events` streams server-sent events: a `status` event on connection and when the sampled snapshot changes, and a `heartbeat` after 15 quiet seconds. Brief runs can fall between samples. Reconnecting gives the latest snapshot without replay. Ignore other event names.
 
 `GET /api/v1/runs` lists retained runs newest first. Filter by a run's `job` key or pass `next_cursor` as `cursor` for the next page. `GET /api/v1/runs/{run_id}` includes steps and issues. Queued runs are visible by ID while waiting, but removal, launch failure or a restart can leave no history. Start and manage jobs in the web app or CLI.
+
+Check `outcome` on a run or its summary to see what finished. A `succeeded` state includes the outcomes `succeeded`, `no_work` (nothing due) and `paused` (a limit stopped the work until it can resume). A `failed` state includes `partial` (some work completed) and `failed`. A user stop gives `stopped`. Queued, running and interrupted runs have a null outcome. A nonzero worker exit overrides a reported success.
 
 ```bash
 curl -N -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/events"
@@ -72,7 +80,7 @@ curl -N -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/events"
 
 ## Errors
 
-Every error the API reports has the same shape:
+Except for the [file range errors](#media), API errors use this JSON shape.
 
 ```json
 {"detail": {"code": "not_found", "message": "Tweet not found"}}
@@ -93,7 +101,7 @@ New codes may appear in later releases; treat one you don't know by its HTTP sta
 
 Endpoints under `/api/v1` change only by adding things: new endpoints, new optional parameters and new fields. A program that ignores fields it doesn't know keeps working across updates. Changes that would break it wait for a new version at `/api/v2`.
 
-A parameter's list of accepted values can grow, such as a new sort order or job. Value lists in responses come in two kinds, and the reference says which each is. A list the reference gives as a fixed set (`enum`), such as a card's `type`, never grows: a card of a new type is left out instead. A list described as open, such as a collection's `name`, an availability `state` or an error `code`, can gain values, so handle one you don't know as the field's description says.
+A parameter can accept more values in the future. Response enums are fixed, including the card types. Unsupported cards leave `card` null. Other response strings, such as a job origin or an error code, can gain values. Treat unknown values as unspecified unless the reference gives a fallback. Display text such as a run's `summary` or a history event's `source` can be absent and can change wording.
 
 An Article's `content_state` and the `entities` in Community Note versions are X data and can change shape. A post's `display` block holds optional web layout hints outside the stability promise. Use `placeholder` to tell whether the archive holds a copy.
 

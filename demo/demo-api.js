@@ -162,6 +162,7 @@
         return {
             text,
             links: [...links.values()],
+            reply_to: replyRecipients(legacy, isReply, range),
             in_reply_to: replyId || replyName ? {tweet_id: replyId, username: replyName} : null,
             metrics: {
                 replies: legacy.reply_count, reposts: legacy.retweet_count, quotes: legacy.quote_count,
@@ -173,7 +174,6 @@
             placeholder: false,
             display: {
                 text_preview: preview,
-                reply_to: replyRecipients(legacy, isReply, range),
                 long_text: source.length > 280,
                 has_attachment: Boolean(tweet.media.length || tweet.quoted_tweet?.media?.length || tweet.quoted_tweet
                     || raw.card || legacy.quoted_status_permalink || legacy.entities.media.length),
@@ -824,7 +824,7 @@
                     saved_quote_count: state.tweets.filter(item => item.quoted_tweet_id === source.tweet_id).length,
                     parents,
                     replies,
-                    other_replies: [],
+                    parents_truncated: false,
                     reply_tree_truncated: false,
                 });
             }
@@ -849,6 +849,7 @@
                     id: author.id,
                     username: author.username,
                     display_name: author.display_name,
+                    snapshots_truncated: false,
                     snapshots: author.profile_snapshots?.length ? clone(author.profile_snapshots) : [{
                         display_name: author.display_name,
                         username: author.username,

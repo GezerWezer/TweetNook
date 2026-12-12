@@ -453,6 +453,13 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     assert outside.status_code == 416
     assert outside.headers["content-range"] == f"bytes */{len(body)}"
     assert outside.headers["content-type"].startswith("text/plain")
+    malformed = get(fresh, headers={"Range": "invalid"})
+    assert malformed.status_code == 400
+    assert malformed.headers["content-type"].startswith("text/plain")
+    multiple = get(fresh, headers={"Range": "bytes=0-9,100-119"})
+    assert multiple.status_code == 206
+    assert multiple.headers["content-type"].startswith("multipart/byteranges")
+    assert body[:10] in multiple.content and body[100:120] in multiple.content
 
 
 def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) -> None:

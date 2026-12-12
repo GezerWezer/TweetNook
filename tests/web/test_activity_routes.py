@@ -4,6 +4,7 @@ import json
 import os
 from io import StringIO
 
+import pytest
 from rich.console import Console
 
 from tweetnook.config import WebConfig, XDGPaths
@@ -11,6 +12,7 @@ from tweetnook.jobs.activity_history import reserve_run, update_run_metadata
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.web.deps import server_state
 from tweetnook.web.routes import activity
+from tweetnook.web.runs import run_model, run_summary, saved_run_model
 
 
 def _write_snapshot(path, *, pid: int, running: bool = True, title: str = "tweetnook sync"):
@@ -57,6 +59,7 @@ def test_stop_signals_the_running_worker(paths, make_web_client) -> None:
             "command": "tweetnook sync",
             "origin": "web",
             "state": "running",
+            "outcome": None,
             "started_at": "2026-12-09T03:00:02.000Z",
             "finished_at": None,
             "summary": "",
@@ -203,6 +206,9 @@ def test_runs_page_by_cursor_and_filter_by_job(paths, make_web_client) -> None:
     assert third["next_cursor"] is None
     assert first["runs"][0]["started_at"] == "2026-12-09T03:04:00.000Z"
 
+    changed = client.get("/api/v1/runs", params={"job": "sync", "cursor": first["next_cursor"]})
+    assert changed.status_code == 400
+    assert changed.json()["detail"]["code"] == "invalid_cursor"
     syncs = client.get("/api/v1/runs", params={"job": "sync"}).json()["runs"]
     assert [run["run_id"][-1] for run in syncs] == ["4", "2", "0"]
     assert {run["job"] for run in syncs} == {"sync"}
@@ -270,3 +276,27 @@ def test_schedule_save_error_does_not_echo_submitted_values(
     assert response.status_code == 400
     assert "secret-bearing-input" not in response.json()["detail"]["message"]
     assert "port" in response.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "state"),
+    [
+        ("paused", "succeeded"),
+        ("no_work", "succeeded"),
+        ("succeeded", "succeeded"),
+        ("failed", "failed"),
+        ("partial", "failed"),
+        ("stopped", "stopped"),
+        (None, "interrupted"),
+    ],
+)
+def test_run_result_survives_summary_and_detail(outcome, state):
+    record = {"outcome": outcome}
+    for model in (
+        run_summary(record),
+        run_model(record),
+        saved_run_model({**record, "snapshot": {"outcome": "succeeded"}}),
+    ):
+        assert (model["state"], model["outcome"]) == (state, outcome)
+    for status in ("running", "queued"):
+        assert run_summary({**record, "status": status})["outcome"] is None

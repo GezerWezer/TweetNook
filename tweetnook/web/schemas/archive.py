@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from tweetnook.jobs.outcome import Outcome
 from tweetnook.jobs.pipeline import IssueLevel, StepState
 from tweetnook.web.schemas.common import ApiModel, Time
 
@@ -47,6 +48,9 @@ class AuthorProfile(ApiModel):
     id: str = Field(description="The author's X user ID.")
     username: str | None = Field(description="The handle on the author's newest capture.")
     display_name: str | None
+    snapshots_truncated: bool = Field(
+        description="Older distinct states exceed the requested limit."
+    )
     snapshots: list[ProfileSnapshot] = Field(
         description="Distinct profile states, newest capture first. Captures without profile "
         "details, such as those from an official X export, add none."
@@ -61,16 +65,16 @@ class RunStep(ApiModel):
     are display-only text, as the CLI shows them; the numbers are the data."""
 
     key: str = Field(description="Stable within a job, such as `sync:likes:head` or `media`.")
-    title: str
+    title: str = Field(default="", description="Display-only.")
     state: StepState
     completed: int | float
     total: int | float | None = Field(description="Null when the amount of work is unknown.")
     unit: str = Field(description="What `completed` counts, such as `pages`. Display-only.")
-    activity: str
-    counters: str
-    detail: str
-    summary: str
-    reason: str = Field(description="Why the step failed or was skipped.")
+    activity: str = Field(default="", description="Display-only.")
+    counters: str = Field(default="", description="Display-only.")
+    detail: str = Field(default="", description="Display-only.")
+    summary: str = Field(default="", description="Display-only.")
+    reason: str = Field(default="", description="Why the step failed or was skipped.")
     paused: bool = Field(description="Stopped at a limit the next run resumes from.")
     recoverable: bool
     metrics: dict[str, Any] = Field(
@@ -79,10 +83,12 @@ class RunStep(ApiModel):
     )
     elapsed_seconds: float | None
     rate: float | None
-    rate_unit: str = Field(description="What `rate` counts per second. Display-only.")
+    rate_unit: str = Field(default="", description="What `rate` counts per second. Display-only.")
     eta_seconds: float | None
     progress_at: Time | None = Field(description="When the step last made progress. " + TIME)
-    show_progress: bool = Field(description="Whether `completed` of `total` is meaningful.")
+    show_progress: bool = Field(
+        default=True, description="Whether `completed` of `total` is meaningful."
+    )
 
 
 class RunIssue(ApiModel):
@@ -108,16 +114,23 @@ class RunSummary(ApiModel):
         description="The job's `key`, or null for a command outside the jobs list, such as "
         "Setup's archive migration."
     )
-    command: str | None = Field(description="The CLI command, such as `tweetnook sync`.")
+    command: str | None = Field(
+        default=None, description="The CLI command, such as `tweetnook sync`."
+    )
     origin: str | None = Field(description="`web`, `schedule` or `cli`.")
     state: RunState = Field(
         description="`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when "
         "its worker ended without recording a result. A run that stopped at a limit it resumes "
         "from succeeded."
     )
+    outcome: Outcome | None = Field(
+        description="Recorded result. Null while queued or running, or if interrupted. "
+        "`paused` stopped at a resumable limit, `no_work` found nothing due, and "
+        "`partial` failed after completing some work."
+    )
     started_at: Time | None = Field(description=TIME)
     finished_at: Time | None = Field(description=TIME)
-    summary: str = Field(description="Display-only.")
+    summary: str = Field(default="", description="Display-only.")
 
 
 class Run(RunSummary):

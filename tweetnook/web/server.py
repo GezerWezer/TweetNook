@@ -12,7 +12,7 @@ from stat import S_ISREG
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -647,6 +647,10 @@ class MediaFileResponse(FileResponse):
             "description": "The byte range a `Range` header asked for, as video players do; "
             "several ranges come as multipart/byteranges.",
         },
+        400: {
+            "content": {"text/plain": {"schema": {"type": "string"}}},
+            "description": "Malformed or unsupported `Range` header.",
+        },
         416: {
             "content": {"text/plain": {"schema": {"type": "string"}}},
             "headers": {
@@ -665,6 +669,9 @@ async def read_media(
         str, PathParameter(description="A media item's `download.path` without `/media/`.")
     ],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
+    _range: Annotated[
+        str | None, Header(alias="Range", description="Byte ranges such as `bytes=0-1023`.")
+    ] = None,
 ):
     """A file a payload names by `download.path` or a link card's `image`."""
     # Never follows a path outside the media directory.

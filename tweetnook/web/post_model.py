@@ -143,6 +143,7 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
         "text": text["text"],
         "links": _links(urls),
         "in_reply_to": _in_reply_to(raw, reply_name),
+        "reply_to": _reply_recipients(legacy, reply_name, is_reply, bounds),
         "metrics": _metrics(raw_json),
         "media": media,
         "card": _card(raw, urls, tweet) if raw is not None else None,
@@ -161,7 +162,6 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
         "placeholder": placeholder,
         "display": {
             "text_preview": text["text_preview"],
-            "reply_to": _reply_recipients(legacy, reply_name, is_reply, bounds),
             "long_text": text["long_text"],
             "has_attachment": text["has_attachment"],
             "expandable": text["expandable"],

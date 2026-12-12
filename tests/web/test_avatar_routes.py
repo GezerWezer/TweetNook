@@ -307,6 +307,7 @@ def test_disabled_avatar_fetch_returns_briefly_cached_transparent_png(
     second = client.get("/api/v1/authors/42/avatar")
 
     assert first.content == second.content == avatars.TRANSPARENT_PNG
+    assert first.headers["x-avatar-placeholder"] == second.headers["x-avatar-placeholder"] == "true"
     assert first.headers["content-type"] == "image/png"
     assert second.headers["content-type"] == "image/png"
     # Nothing is fetched or stored; the browser may reuse the placeholder briefly.

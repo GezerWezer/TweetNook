@@ -491,6 +491,9 @@ def test_post_endpoints_answer_404_for_ids_the_archive_holds_nothing_about(tmp_p
             for tweet_id in ("1", "8", "5"):
                 for path in ("history", "notes"):
                     assert client.get(f"/api/v1/tweets/{tweet_id}/{path}").status_code == 200
+                history = client.get(f"/api/v1/tweets/{tweet_id}/history").json()
+                assert history["status"]["state"] == "unknown"
+                assert history["status"]["last_checked_at"] is None
                 assert client.put(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
                 assert client.delete(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
             assert client.put("/api/v1/tweets/8/tags", json={"tags": ["x"]}).status_code == 200

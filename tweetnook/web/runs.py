@@ -4,6 +4,7 @@ and each job's last run, mapped from the run's saved metadata and its worker's s
 from __future__ import annotations
 
 import functools
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -65,12 +66,16 @@ def run_summary(record: dict[str, Any]) -> dict[str, Any]:
     """A run without its progress. `record` is run metadata or a worker snapshot."""
     command = record.get("title") or None
     job = JOBS_BY_TITLE.get(command or "")
+    state = run_state(record)
     return {
         "run_id": record.get("run_id"),
         "job": job.key if job is not None else None,
         "command": command,
         "origin": record.get("origin"),
-        "state": run_state(record),
+        "state": state,
+        "outcome": recorded_outcome(record)
+        if state in {"succeeded", "failed", "stopped"}
+        else None,
         "started_at": iso_time(record.get("started_at"), milliseconds=True),
         "finished_at": iso_time(record.get("completed_at"), milliseconds=True),
         "summary": record.get("summary") or "",
@@ -143,14 +148,18 @@ def saved_run_model(run: dict[str, Any]) -> dict[str, Any]:
     return run_model(run, run.get("snapshot") or {})
 
 
-def run_cursor(record: dict[str, Any]) -> str:
-    return encode_cursor([record.get("started_at") or 0, record.get("run_id") or ""])
+def run_cursor(record: dict[str, Any], job: str | None) -> str:
+    return encode_cursor("runs", job, [record.get("started_at") or 0, record.get("run_id") or ""])
 
 
-def cursor_key(cursor: str) -> tuple[float, str]:
-    """The (started_at, run_id) a cursor continues after; ValueError if it isn't one."""
-    started_at, run_id = decode_cursor(cursor, 2)
+def cursor_key(cursor: str, job: str | None) -> tuple[float, str]:
+    started_at, run_id = decode_cursor(cursor, "runs", job, 2)
+    if type(started_at) not in {int, float} or not isinstance(run_id, str):
+        raise ValueError("Invalid cursor.")
     try:
-        return float(started_at), str(run_id)
-    except (TypeError, ValueError) as exc:
+        timestamp = float(started_at)
+    except OverflowError as exc:
         raise ValueError("Invalid cursor.") from exc
+    if not math.isfinite(timestamp):
+        raise ValueError("Invalid cursor.")
+    return timestamp, run_id

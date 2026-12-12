@@ -251,10 +251,16 @@ def tweet_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
     missing = row.get("enrichment_state") == "terminal_unavailable"
     reason = row.get("enrichment_reason")
     last_check = store.get_tweet_check(tweet_id)
+    outcome = (last_check or {}).get("outcome")
+    state = "unknown"
+    if missing:
+        state = "unavailable"
+    elif outcome in {"available", "restored", "enriched"}:
+        state = "available"
     return {
         "tweet_id": tweet_id,
         "status": {
-            "state": "unavailable" if missing else "available",
+            "state": state,
             # The same codes as a post's availability, unknown ones folded the same way.
             "reason": (reason if reason in UNAVAILABLE_MESSAGES else "unavailable_unknown")
             if missing

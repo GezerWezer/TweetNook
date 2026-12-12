@@ -236,6 +236,9 @@ def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web
             "apple",
         ]
         assert rest["next_cursor"] is None
+        changed = client.get("/api/v1/tags", params={"q": "b", "cursor": first["next_cursor"]})
+        assert changed.status_code == 400
+        assert changed.json()["detail"]["code"] == "invalid_cursor"
     finally:
         store.close()
 
