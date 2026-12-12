@@ -27,7 +27,7 @@ from tweetnook.web.deps import (
 )
 from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
-from tweetnook.web.runs import cursor_key, run_cursor, run_summary, saved_run_model
+from tweetnook.web.runs import cursor_key, run_cursor, run_model, run_summary, saved_run_model
 from tweetnook.web.runtime_config import save_server_config
 from tweetnook.web.schemas.archive import Run, RunAccepted, RunList
 from tweetnook.web.schemas.common import errors
@@ -87,6 +87,13 @@ def activity_runs(
     )
 
 
+def _queued_run(run_id: str) -> dict[str, Any] | None:
+    supervisor = server_state.get("job_supervisor")
+    return next(
+        (item for item in getattr(supervisor, "queue", ()) if item.get("run_id") == run_id), None
+    )
+
+
 @router.get(
     "/runs/{run_id}",
     response_model=Run,
@@ -98,7 +105,10 @@ def activity_run(
     run_id: str,
     _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
-    """The run with its progress: final once it has finished."""
+    """The run while queued, running or finished. A removed queue entry has no history."""
+    # A launch reserves its run file before leaving the queue, under the same lock.
+    if item := _queued_run(run_id):
+        return json_response(run_model({**item, "status": "queued"}))
     paths = server_state.get("paths")
     try:
         run = read_run(paths.data_dir, run_id) if paths is not None else None
@@ -131,7 +141,7 @@ def _stopping(run_id: str) -> Response:
         404,
         409,
         codes={
-            409: "`not_running` (it has finished), `not_stoppable` (Setup's own command) or "
+            409: "`not_running` (queued or finished), `not_stoppable` (Setup's own command) or "
             "`stop_failed`"
         },
     ),
@@ -145,11 +155,16 @@ def stop_run(
     supervisor = server_state.get("job_supervisor")
     if supervisor is not None and supervisor.active_run_id == run_id:
         try:
-            supervisor.stop()
+            supervisor.stop(run_id=run_id)
             return _stopping(run_id)
         except JobConflictError:
             pass
 
+    if _queued_run(run_id):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "not_running", "message": "That run is still queued."},
+        )
     snapshot = read_active_snapshot()
     if snapshot is None or snapshot.get("run_id") != run_id:
         paths = server_state.get("paths")

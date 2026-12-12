@@ -40,7 +40,7 @@ Wildcard discovery skips IPv6 link-local candidates, including scoped socket res
 
 ## Workers
 
-`JobSupervisor` launches commands with the installed Python, explicit run identity/origin, and durable logs. It owns one active worker, records exit status, and can queue supported jobs. A separate process lock prevents a CLI writer from racing a web worker.
+`JobSupervisor` launches commands with the installed Python, explicit run identity/origin, and durable logs. It owns one active worker, records exit status, and assigns a run ID when it accepts a job. Waiting jobs exist only in memory until launch reserves their run files. A separate process lock prevents a CLI writer from racing a web worker.
 
 `jobs/context.py` owns archive-job preparation, lock acquisition, open, migration reporting, body and close. Storage exhaustion anywhere in that scope is classified as `StorageExhaustedError`; maintenance callers supply recovery text for work that may already be committed. A primary body error survives a failed store close.
 

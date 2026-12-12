@@ -2234,7 +2234,7 @@
           "Runs"
         ],
         "summary": "Get a job run",
-        "description": "The run with its progress: final once it has finished.",
+        "description": "The run while queued, running or finished. A removed queue entry has no history.",
         "operationId": "getRun",
         "security": [
           {
@@ -2372,7 +2372,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with the current state. Code `not_running` (it has finished), `not_stoppable` (Setup's own command) or `stop_failed`.",
+            "description": "The request conflicts with the current state. Code `not_running` (queued or finished), `not_stoppable` (Setup's own command) or `stop_failed`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3014,6 +3014,12 @@
         "properties": {
           "state": {
             "type": "string",
+            "enum": [
+              "none",
+              "initializing",
+              "ready",
+              "error"
+            ],
             "title": "State",
             "description": "`none` before an archive exists, `initializing` while Setup creates or imports it, `ready`, or `error` when it can't be opened."
           },
@@ -3661,6 +3667,16 @@
           },
           "state": {
             "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "stopped",
+              "interrupted",
+              "in_sync",
+              "never"
+            ],
             "title": "State",
             "description": "`running`, `in_sync` (running as a step of a sync) or `queued`; when idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or `never`."
           },
@@ -4951,6 +4967,18 @@
       },
       "QueuedJob": {
         "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id",
+            "description": "Use with GET /runs/{run_id} immediately. Null for a planned job that Setup or the scheduler has yet to submit."
+          },
           "job": {
             "type": "string",
             "title": "Job",
@@ -5015,6 +5043,7 @@
         "additionalProperties": true,
         "type": "object",
         "required": [
+          "run_id",
           "job",
           "origin",
           "position",
@@ -5142,8 +5171,16 @@
           },
           "state": {
             "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "stopped",
+              "interrupted"
+            ],
             "title": "State",
-            "description": "`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
+            "description": "`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
           "started_at": {
             "anyOf": [
@@ -5227,8 +5264,11 @@
         "properties": {
           "level": {
             "type": "string",
-            "title": "Level",
-            "description": "`warning` or `error`."
+            "enum": [
+              "warning",
+              "error"
+            ],
+            "title": "Level"
           },
           "message": {
             "type": "string",
@@ -5369,8 +5409,14 @@
           },
           "state": {
             "type": "string",
-            "title": "State",
-            "description": "`pending`, `active`, `complete`, `failed` or `skipped`."
+            "enum": [
+              "pending",
+              "active",
+              "complete",
+              "skipped",
+              "failed"
+            ],
+            "title": "State"
           },
           "completed": {
             "anyOf": [
@@ -5575,8 +5621,16 @@
           },
           "state": {
             "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "stopped",
+              "interrupted"
+            ],
             "title": "State",
-            "description": "`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
+            "description": "`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its worker ended without recording a result. A run that stopped at a limit it resumes from succeeded."
           },
           "started_at": {
             "anyOf": [

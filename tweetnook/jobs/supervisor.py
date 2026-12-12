@@ -115,7 +115,7 @@ class JobSupervisor:
         For callers on an event loop that only need to notice a change; the value can be a
         moment out of date.
         """
-        return (self._run_id, tuple(item["kind"] for item in list(self._queue)))
+        return (self._run_id, tuple(item["run_id"] for item in list(self._queue)))
 
     @property
     def active_pid(self) -> int | None:
@@ -267,6 +267,7 @@ class JobSupervisor:
             if any(item["kind"] == kind for item in self._queue):
                 raise JobConflictError(f"{title} is already queued.", "already_queued")
             item = {
+                "run_id": new_run_id(),
                 "kind": kind,
                 "cli_args": list(cli_args),
                 "origin": origin,
@@ -280,7 +281,15 @@ class JobSupervisor:
             # Counted now: a failed launch ahead of this job can have moved it up.
             position = self._queue.index(item) + 1
         logging.getLogger(__name__).info("Queued %s (%s, position %d)", title, origin, position)
-        return {"started": False, "queued": True, "kind": kind, "position": position}
+        return {
+            "started": False,
+            "queued": True,
+            "kind": kind,
+            "position": position,
+            "run_id": item["run_id"],
+            "origin": origin,
+            "queued_at": item["queued_at"],
+        }
 
     def dequeue(self, kind: str) -> bool:
         with self._lock:
@@ -300,7 +309,7 @@ class JobSupervisor:
                 self._retry_timer = None
             while self._queue and not self._shutdown and self._run_id is None:
                 item = self._queue[0]
-                run_id = new_run_id()
+                run_id = item["run_id"]
                 try:
                     started = self.start(
                         kind=item["kind"],
@@ -354,8 +363,10 @@ class JobSupervisor:
             probe.release()
             return False
 
-    def stop(self) -> dict[str, Any]:
+    def stop(self, *, run_id: str | None = None) -> dict[str, Any]:
         with self._lock:
+            if run_id is not None and self._run_id != run_id:
+                raise JobConflictError("That run has finished.", "not_running")
             process = self._process
             if process is None or process.poll() is not None:
                 raise JobConflictError("No Web or scheduled task is running.", "not_running")

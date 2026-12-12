@@ -945,7 +945,7 @@
             const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);
             if (runMatch && method === 'GET') {
                 const found = findRun(decodeURIComponent(runMatch[1]));
-                if (!found) return errorResponse('Run not found.', 404);
+                if (!found || (runMatch[2] && found.log == null)) return errorResponse('Run not found.', 404);
                 if (!runMatch[2]) return jsonResponse(clone(found.run));
                 const offset = url.searchParams.get('offset');
                 if (offset === null) return textResponse(found.log);

@@ -269,7 +269,10 @@
                 const current = snapshot(active, now());
                 if (current.running) return current;
                 history.unshift(current); lastActivity = current; active = null;
-                if (queue.length) active = makeRun(queue.shift(), current.completed_at, `demo-${++serial}-${current.completed_at}`);
+                if (queue.length) {
+                    const next = queue.shift();
+                    active = makeRun(next.job, current.completed_at, next.run_id);
+                }
             }
             return null;
         }
@@ -280,9 +283,8 @@
         history.push(syncSeed, checkSeed);
         if (seedLastActivity) lastActivity = syncSeed;
 
-        // The replay keeps no queue times; the server's own entries carry them.
-        function queuedJob(key) {
-            return {job: key, origin: 'web', position: queue.indexOf(key) + 1, queued_at: null, retry_at: null, removable: true};
+        function queuedJob(entry, index) {
+            return {...entry, position: index + 1};
         }
 
         function status() {
@@ -300,14 +302,14 @@
                 jobs: specs.filter(job => job.key !== 'tagging').map(({sync_step: syncStep, ...spec}) => {
                     const saved = history.find(run => run.title === spec.command) || null;
                     const available = ['sync', 'check'].includes(spec.key);
-                    const position = queue.indexOf(spec.key);
+                    const position = queue.findIndex(entry => entry.job === spec.key);
                     const inSync = active?.key === 'sync' && current?.steps.some(step => step.key === syncStep && step.state === 'active');
                     return {...copy(spec), state: active?.key === spec.key ? 'running' : position >= 0 ? 'queued' : inSync ? 'in_sync' : saved ? runModel(saved).state : 'never',
                         available, unavailable_reason: available ? null : 'Demo replay is available for Sync and Availability check',
                         last_run: saved ? runModel(saved) : null,
                         next_run_at: spec.key === 'sync' && syncSchedule.enabled ? iso(syncSchedule.next_run_at) : null,
                         with_sync: Boolean(syncStep),
-                        queue: position >= 0 ? queuedJob(spec.key) : null};
+                        queue: position >= 0 ? queuedJob(queue[position], position) : null};
                 }),
                 runs_this_week: history.filter(run => run.started_at >= now() - 7 * 86400).length + (current ? 1 : 0),
             };
@@ -319,9 +321,14 @@
             if (!['sync', 'check'].includes(key)) return {error: 'Only Sync and Availability check have demo replays.', status: 409};
             if (!options || typeof options !== 'object' || Array.isArray(options) || Object.keys(options).length) return {error: 'This replay does not accept run options.', status: 422, code: 'invalid_options'};
             if (active?.key === key) return {error: 'That job is already running.', status: 409, code: 'already_running'};
-            if (queue.includes(key)) return {error: 'That job is already queued.', status: 409, code: 'already_queued'};
-            if (active) { queue.push(key); return {run: null, queue: queuedJob(key)}; }
-            active = makeRun(key, now(), `demo-${++serial}-${now()}`);
+            if (queue.some(entry => entry.job === key)) return {error: 'That job is already queued.', status: 409, code: 'already_queued'};
+            const runId = 'demo-' + (++serial) + '-' + now();
+            if (active) {
+                const entry = {job: key, run_id: runId, origin: 'web', queued_at: iso(now()), retry_at: null, removable: true};
+                queue.push(entry);
+                return {run: null, queue: queuedJob(entry, queue.length - 1)};
+            }
+            active = makeRun(key, now(), runId);
             return {run: runSummary(snapshot(active, now())), queue: null};
         }
 
@@ -336,7 +343,7 @@
         function unqueue(key) {
             advance();
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
-            const index = queue.indexOf(key);
+            const index = queue.findIndex(entry => entry.job === key);
             if (index < 0) return {error: "That job isn't waiting.", status: 409, code: 'not_queued'};
             queue.splice(index, 1); return {};
         }
@@ -348,6 +355,12 @@
 
         function findRun(runId) {
             const current = advance();
+            const waiting = queue.find(entry => entry.run_id === runId);
+            if (waiting) return {run: {
+                run_id: runId, job: waiting.job, command: command(waiting.job), origin: waiting.origin,
+                state: 'queued', started_at: null, finished_at: null, updated_at: null, summary: '',
+                progress: {active_step: null, steps: [], issues: []},
+            }};
             const found = current?.run_id === runId ? current : history.find(run => run.run_id === runId);
             return found ? {run: runModel(found), log: log(made.get(runId), now())} : null;
         }

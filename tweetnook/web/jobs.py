@@ -17,6 +17,7 @@ def queued_job(
     """A waiting job as the API shows it, from a supervisor queue item or a stand-in."""
     return {
         "job": item["kind"],
+        "run_id": item.get("run_id"),
         "origin": item.get("origin"),
         "position": position,
         "queued_at": iso_time(item.get("queued_at")),
@@ -69,12 +70,12 @@ def jobs_payload(
             state = "queued"
             # Setup starts it from the web app's request, after the job it is running.
             queue_info = queued_job({"kind": job.key, "origin": "web"}, None, removable=False)
-        if job.key == "check" and check.get("deferred"):
+        elif job.key == "check" and check.get("deferred"):
             state = "queued"
             queue_info = queued_job(
                 {"kind": job.key, "origin": "schedule"}, None, retry_at=check.get("next_run_at")
             )
-        if job.key == "sync" and sync_deferred and schedule.get("next_run_at"):
+        elif job.key == "sync" and sync_deferred and schedule.get("next_run_at"):
             state = "queued"
             queue_info = queued_job(
                 {"kind": job.key, "origin": "schedule"},

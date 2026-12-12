@@ -116,18 +116,23 @@ def run_job(
             detail={"code": "start_failed", "message": f"Could not start the job: {exc}"},
         ) from exc
     if not result.get("started"):
-        item = next(
-            (item for item in supervisor.queue if item["kind"] == job.key),
-            {"kind": job.key, "origin": "web"},
-        )
-        body: dict[str, Any] = {"run": None, "queue": queued_job(item, result["position"])}
+        # The queue can advance or the same job can be resubmitted as soon as enqueue returns.
+        body: dict[str, Any] = {"run": None, "queue": queued_job(result, result["position"])}
     else:
         try:
             run = read_run(paths.data_dir, str(result["run_id"]))
         except ValueError:
             run = None
         body = {
-            "run": run_summary(run or {"run_id": result["run_id"], "running": True}),
+            "run": run_summary(
+                run
+                or {
+                    "run_id": result["run_id"],
+                    "running": True,
+                    "title": job.title,
+                    "origin": "web",
+                }
+            ),
             "queue": None,
         }
     return json_response(body, status_code=status.HTTP_202_ACCEPTED)

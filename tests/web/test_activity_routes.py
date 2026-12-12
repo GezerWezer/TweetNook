@@ -38,7 +38,7 @@ def test_stop_signals_the_running_worker(paths, make_web_client) -> None:
         active_run_id = run_id
 
         @staticmethod
-        def stop():
+        def stop(*, run_id):
             stops.append(run_id)
 
     server_state["paths"] = paths

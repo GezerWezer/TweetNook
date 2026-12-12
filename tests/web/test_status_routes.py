@@ -191,7 +191,15 @@ def test_status_lists_the_queue_and_the_schedule_as_data(tmp_path, make_web_clie
         active=False,
         active_run_id=None,
         last_result=None,
-        queue=[{"kind": "media", "origin": "schedule", "title": "x", "queued_at": 1765249200.0}],
+        queue=[
+            {
+                "run_id": "queued-media",
+                "kind": "media",
+                "origin": "schedule",
+                "title": "x",
+                "queued_at": 1765249200.0,
+            }
+        ],
     )
     server_state["schedule_manager"] = SimpleNamespace(
         status=lambda: {"enabled": True, "next_run_at": 1765260000, "relative": "in 3 hours"}
@@ -202,6 +210,7 @@ def test_status_lists_the_queue_and_the_schedule_as_data(tmp_path, make_web_clie
     assert status["queue"] == [
         {
             "job": "media",
+            "run_id": "queued-media",
             "origin": "schedule",
             "position": 1,
             "queued_at": "2025-12-09T03:00:00Z",

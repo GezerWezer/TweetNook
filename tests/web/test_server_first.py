@@ -993,6 +993,7 @@ def test_jobs_list_shows_what_setup_starts_next(coordinator, monkeypatch):
         "job": "enrich",
         "origin": "web",
         "position": None,
+        "run_id": None,
         "queued_at": None,
         "retry_at": None,
         "removable": False,

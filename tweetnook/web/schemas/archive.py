@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
+from tweetnook.jobs.pipeline import IssueLevel, StepState
 from tweetnook.web.schemas.common import ApiModel, Time
 
 
@@ -67,7 +68,7 @@ class RunStep(ApiModel):
 
     key: str = Field(description="Stable within a job, such as `sync:likes:head` or `media`.")
     title: str
-    state: str = Field(description="`pending`, `active`, `complete`, `failed` or `skipped`.")
+    state: StepState
     completed: int | float
     total: int | float | None = Field(description="Null when the amount of work is unknown.")
     unit: str = Field(description="What `completed` counts, such as `pages`. Display-only.")
@@ -91,7 +92,7 @@ class RunStep(ApiModel):
 
 
 class RunIssue(ApiModel):
-    level: str = Field(description="`warning` or `error`.")
+    level: IssueLevel
     message: str
     count: int = Field(description="How many times it happened.")
     latest: str | None = Field(description="The newest occurrence's message, when it differs.")
@@ -104,6 +105,9 @@ class RunProgress(ApiModel):
     issues: list[RunIssue]
 
 
+RunState = Literal["queued", "running", "succeeded", "failed", "stopped", "interrupted"]
+
+
 class RunSummary(ApiModel):
     run_id: str | None = Field(description="Null only when the run's history couldn't be saved.")
     job: str | None = Field(
@@ -112,9 +116,9 @@ class RunSummary(ApiModel):
     )
     command: str | None = Field(description="The CLI command, such as `tweetnook sync`.")
     origin: str | None = Field(description="`web`, `schedule` or `cli`.")
-    state: str = Field(
-        description="`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when its "
-        "worker ended without recording a result. A run that stopped at a limit it resumes "
+    state: RunState = Field(
+        description="`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when "
+        "its worker ended without recording a result. A run that stopped at a limit it resumes "
         "from succeeded."
     )
     started_at: Time | None = Field(description=TIME)
@@ -128,7 +132,7 @@ class Run(RunSummary):
 
 
 class ArchiveState(ApiModel):
-    state: str = Field(
+    state: Literal["none", "initializing", "ready", "error"] = Field(
         description="`none` before an archive exists, `initializing` while Setup creates or "
         "imports it, `ready`, or `error` when it can't be opened."
     )
@@ -143,6 +147,10 @@ class ArchiveState(ApiModel):
 class QueuedJob(ApiModel):
     """A job waiting to run, the same wherever it appears."""
 
+    run_id: str | None = Field(
+        description="Use with GET /runs/{run_id} immediately. Null for a planned job "
+        "that Setup or the scheduler has yet to submit."
+    )
     job: str = Field(description="The job's key, as in `/jobs`.")
     origin: str | None = Field(description="`web` (including a job Setup starts) or `schedule`.")
     position: int | None = Field(
@@ -232,7 +240,7 @@ class Job(ApiModel):
     description: str
     command: str = Field(description="The CLI command the job runs.")
     scheduled: bool
-    state: str = Field(
+    state: Literal[RunState, "in_sync", "never"] = Field(
         description="`running`, `in_sync` (running as a step of a sync) or `queued`; when "
         "idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or "
         "`never`."

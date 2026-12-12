@@ -46,9 +46,11 @@ def _format(moment: datetime, milliseconds: bool) -> str:
 
 
 def run_state(record: dict[str, Any]) -> str:
-    """`running`, `succeeded`, `failed`, `stopped`, or `interrupted` when the worker ended
+    """`queued`, `running`, `succeeded`, `failed`, `stopped`, or `interrupted` when the worker ended
     without a recorded result. A run that stopped at a limit it resumes from, or found
     nothing to do, succeeded; one that failed after saving some work failed."""
+    if record.get("status") == "queued":
+        return "queued"
     if record.get("running") or record.get("status") in {"starting", "running"}:
         return "running"
     outcome = recorded_outcome(record)
