@@ -174,7 +174,7 @@ def api_tweets(
     cursor: Annotated[
         str | None,
         Query(
-            description="Each page's `next_cursor`, passed with the same other parameters. "
+            description="Each page's `next_cursor`, with the same search and order. "
             "Omit it, or leave it empty, for the first page."
         ),
     ] = None,
@@ -184,8 +184,8 @@ def api_tweets(
     """Saved posts, newest first, or the matches of a search.
 
     A text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its
-    query, collection, order and `limit`: a 409 means the like order changed under it, so
-    start over.
+    query, collection, order and random seed. Page size may change. Restart on
+    `cursor_expired` if the like order changes.
     """
     try:
         internal_col = normalize_collection_name(collection)

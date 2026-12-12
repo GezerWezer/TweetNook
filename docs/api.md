@@ -30,7 +30,7 @@ Keep both passwords out of scripts you share. Anyone with either can read and ch
 curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?collection=likes&q=coffee%20has:image&limit=20"
 ```
 
-Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the other parameters the same. Stop when `next_cursor` is null. A cursor from the post list belongs to its search: sent with a different `q`, `collection`, `sort` or `limit`, it answers 400. On a list in like order, a 409 means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
+Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the search and order the same. You can change `limit` between pages. Stop when `next_cursor` is null. A cursor from the post list belongs to its search: sent with a different `q`, `collection`, `sort` or `random_seed`, it answers 400. On a list in like order, `cursor_expired` (409) means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
 | Endpoint | Returns |
 | --- | --- |

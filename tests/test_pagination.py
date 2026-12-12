@@ -58,6 +58,38 @@ def test_cursor_pages_match_complete_offset_order(store, sort, query):
     assert len(ids) == len(set(ids))
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"sort": "newest"},
+        {"sort": "liked_latest", "collection": "likes"},
+        {"q": "common"},
+        {"sort": "random", "random_seed": "8"},
+    ],
+)
+def test_post_cursor_continues_after_the_last_item_when_page_size_changes(store, params):
+    with _api_client(store) as client:
+
+        def page(limit, cursor=""):
+            response = client.get(
+                "/api/v1/tweets", params={**params, "cursor": cursor, "limit": limit}
+            )
+            assert response.status_code == 200
+            return response.json()
+
+        whole = page(100)
+        cursor = ""
+        seen = []
+        for size in (5, 17, 3, 60):
+            batch = page(size, cursor)
+            assert len(batch["tweets"]) == size
+            seen.extend(item["tweet_id"] for item in batch["tweets"])
+            cursor = batch["next_cursor"]
+            assert bool(cursor) == (len(seen) < 85)
+        assert seen == [item["tweet_id"] for item in whole["tweets"]]
+        assert set(seen) == {str(i) for i in range(85)}
+
+
 def test_chronological_cursor_survives_new_head_and_deleted_anchor(store):
     original = search_posts(store, None, limit=100).rows
     first = search_posts(store, None, limit=7, cursor="")
@@ -82,7 +114,7 @@ def test_chronological_cursor_survives_new_head_and_deleted_anchor(store):
 
 def test_cursor_rejects_wrong_context_malformed_types_and_changed_like_order(store):
     first = search_posts(store, None, limit=7, cursor="")
-    for change in ({"sort": "oldest"}, {"limit": 8}, {"collections": {"like"}}):
+    for change in ({"sort": "oldest"}, {"random_seed": 8}, {"collections": {"like"}}):
         kwargs = {"limit": 7, **change}
         with pytest.raises(SearchQueryError, match="Invalid pagination"):
             search_posts(store, None, cursor=first.next_cursor, **kwargs)

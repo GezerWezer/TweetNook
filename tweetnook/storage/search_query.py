@@ -671,7 +671,7 @@ def search_posts(
         mode = "feed"
     context = hashlib.sha256(
         json.dumps(
-            [query_groups, sorted(collections or []), effective_sort, limit, random_seed],
+            [query_groups, sorted(collections or []), effective_sort, random_seed],
             sort_keys=True,
             separators=(",", ":"),
         ).encode()

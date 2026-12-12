@@ -12,7 +12,7 @@
           "Posts"
         ],
         "summary": "List or search posts",
-        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection, order and `limit`: a 409 means the like order changed under it, so\nstart over.",
+        "description": "Saved posts, newest first, or the matches of a search.\n\nA text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its\nquery, collection, order and random seed. Page size may change. Restart on\n`cursor_expired` if the like order changes.",
         "operationId": "listTweets",
         "security": [
           {
@@ -123,10 +123,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Each page's `next_cursor`, passed with the same other parameters. Omit it, or leave it empty, for the first page.",
+              "description": "Each page's `next_cursor`, with the same search and order. Omit it, or leave it empty, for the first page.",
               "title": "Cursor"
             },
-            "description": "Each page's `next_cursor`, passed with the same other parameters. Omit it, or leave it empty, for the first page."
+            "description": "Each page's `next_cursor`, with the same search and order. Omit it, or leave it empty, for the first page."
           }
         ],
         "responses": {
