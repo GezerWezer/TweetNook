@@ -1034,7 +1034,9 @@ def test_app_password_help_explains_use_and_yes() -> None:
     text = " ".join(result.stdout.replace("│", " ").split())
     assert "print it once" in text
     assert "Authorization: Bearer <app password>" in text
+    assert "replaces only the selected app password" in text
     assert "leaves the web password and browser sessions alone" in text
+    assert "default allows per-post edits" in text
     assert "--yes" in text and "-y" in text
     assert "Replace an existing app password without asking" in text
 

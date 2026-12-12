@@ -289,7 +289,7 @@ def set_password() -> None:
 YES_OPTION = typer.Option(
     "--yes",
     "-y",
-    help="Replace an existing app password without asking. Programs using it stop working.",
+    help="Replace an existing app password without asking. Also skips the prompt for --revoke.",
 )
 
 
@@ -298,8 +298,9 @@ YES_OPTION = typer.Option(
     help=(
         "Make a new app password and print it once. Programs such as MCP clients and scripts "
         "send it as 'Authorization: Bearer <app password>' instead of the web password. It "
-        "replaces any earlier app password and leaves the web password and browser sessions "
-        "alone. A running server uses it from the next request."
+        "replaces only the selected app password and leaves the web password and browser sessions "
+        "alone. The default allows per-post edits. Use --read-only for a separate reader. "
+        "A running server uses it from the next request."
     ),
 )
 def app_password(
