@@ -53,12 +53,6 @@ class AuthorProfile(ApiModel):
     )
 
 
-class About(ApiModel):
-    version: str = Field(description="TweetNook's version, or `unknown` in a source checkout.")
-    python: str
-    archiving_since: Time | None = Field(description="ISO 8601 UTC.")
-
-
 TIME = "ISO 8601 UTC, to the millisecond."
 
 
@@ -193,52 +187,34 @@ class RunAccepted(ApiModel):
 
 
 class JobChoice(ApiModel):
-    value: str = Field(description="What to send as the option's value.")
-    label: str = Field(description="Display-only.")
-    help: str = Field(description="Display-only.")
-    flag: str | None = Field(description="The CLI flag picking it adds, if any.")
-    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+    value: str
+    description: str
+    danger: bool = Field(description="This choice deletes or overwrites data.")
 
 
 class JobOption(ApiModel):
-    """One option a run accepts, sent in `RunRequest.options` under its `key`."""
+    """An accepted value in RunRequest.options, keyed by the option name."""
 
     key: str
     kind: str = Field(
-        description="What the option's value is: `flag`, `negflag` and `level` take true or "
-        "false; `int` a whole number within `minimum` and `maximum`, or null; `text` a "
-        "string, or null; `choice` one of `choices`' values; `archive` takes no value and "
-        "imports the archive uploaded in Setup. New kinds may appear: leave an option of a "
-        "kind you don't know at its default."
+        description="boolean, integer, string or choice. Omit unknown kinds to use their defaults."
     )
-    flag: str | None = Field(
-        description="The CLI flag it sets: added when on for `flag`, when off for "
-        "`negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a "
-        "positional value or a `choice`, whose choices carry their own."
-    )
-    label: str = Field(description="Display-only.")
-    help: str = Field(description="Display-only.")
-    unit: str = Field(description="What an `int` counts, such as `pages`. Display-only.")
+    description: str
+    unit: str | None
     minimum: int | None
     maximum: int | None
-    placeholder: str = Field(description="Hint text for an empty field. Display-only.")
-    danger: bool = Field(description="It deletes or overwrites data; ask before running.")
+    danger: bool = Field(description="This option deletes or overwrites data.")
     disabled_when: list[tuple[str, Any]] = Field(
-        description="`[key, value]` pairs: while another option has that value, this one "
-        "doesn't apply and is ignored."
+        description="The option is ignored when any [key, value] pair matches."
     )
-    choices: list[JobChoice] = Field(description="For `choice`; the first is the default.")
-    unavailable: str | None = Field(
-        description="Why the server's configuration leaves it nothing to change, in words; "
-        "it is then ignored. Null when it applies."
-    )
+    choices: list[JobChoice]
+    unavailable: str | None = Field(description="Reason the server ignores this option, if any.")
 
 
 class Job(ApiModel):
     key: str = Field(description="Used in `/jobs/{key}/run`.")
     name: str
     description: str
-    command: str = Field(description="The CLI command the job runs.")
     scheduled: bool
     state: Literal[RunState, "in_sync", "never"] = Field(
         description="`running`, `in_sync` (running as a step of a sync) or `queued`; when "
@@ -247,7 +223,7 @@ class Job(ApiModel):
     )
     available: bool
     unavailable_reason: str | None
-    last_run: Run | None
+    last_run: RunSummary | None
     next_run_at: Time | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
     with_sync: bool = Field(description="Runs as a step of each sync.")
     queue: QueuedJob | None
@@ -259,7 +235,6 @@ class Job(ApiModel):
 
 class JobList(ApiModel):
     jobs: list[Job]
-    runs_this_week: int = Field(description="Runs started in the last 7 days (rolling).")
 
 
 class JobRun(ApiModel):

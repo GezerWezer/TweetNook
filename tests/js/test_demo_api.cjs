@@ -151,7 +151,7 @@ async function main() {
     assert.equal(publicStep('articles').state, 'skipped');
     assert.equal(publicStep('tagging'), undefined);
     assert.equal(publicStep('media').metrics.downloaded, 30);
-    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/v1/runs/demo-archive-replay/log')).text();
+    const publicReplayLog = await (await publicReplayStore.handle('https://example.test/api/activity/runs/demo-archive-replay/log')).text();
     assert.match(publicReplayLog, /^DEMO REPLAY:/);
     assert.match(publicReplayLog, /6 expanded · 15,936 skipped · 1 failed/);
     assert.match(publicReplayLog, /representative sample runs at their recorded timing/);
@@ -575,7 +575,7 @@ async function main() {
     let clock = startedAt;
     const activityStore = api.createStore(fixture, {now: () => clock, config: demoConfig, seedLastActivity: true});
     const status = () => request(activityStore, 'https://example.test/api/v1/status');
-    const jobs = () => request(activityStore, 'https://example.test/api/v1/jobs');
+    const jobs = () => request(activityStore, 'https://example.test/api/jobs');
     const startJob = key => request(activityStore, `https://example.test/api/v1/jobs/${key}/run`, {method: 'POST', body: JSON.stringify({options: {}})});
     // Runs come in the API's shape: ISO times to the millisecond, steps under progress.
     const steps = run => run.progress.steps;
@@ -727,14 +727,14 @@ async function main() {
     const logStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
     const logRun = (await request(logStore, 'https://example.test/api/v1/jobs/sync/run', {method: 'POST', body: '{}'})).body.run.run_id;
     const readLive = async offset => {
-        const response = await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log?offset=${offset}`);
+        const response = await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log?offset=${offset}`);
         return {text: await response.text(), next: Number(response.headers.get('X-Log-Offset'))};
     };
     clock += 10;
     const early = await readLive(0);
     clock += 10;
     const later = await readLive(early.next);
-    const whole = await (await logStore.handle(`https://example.test/api/v1/runs/${logRun}/log`)).text();
+    const whole = await (await logStore.handle(`https://example.test/api/activity/runs/${logRun}/log`)).text();
     assert.equal(early.text + later.text, whole);
     assert.match(early.text, /^DEMO REPLAY:.*recorded timing.*No Twitter\/X or model requests/m);
     // Transitions shorter than a poll interval are still logged, on the run's clock.
@@ -752,12 +752,12 @@ async function main() {
         const detail = (await request(activityStore, `https://example.test/api/v1/runs/${run.run_id}`)).body;
         assert.equal(detail.run_id, run.run_id);
         assert.ok(steps(detail).length > 0);
-        const response = await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=0`);
+        const response = await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=0`);
         const text = await response.text(), next = Number(response.headers.get('X-Log-Offset'));
         assert.match(text, /^DEMO REPLAY:/);
         assert.equal(next, new TextEncoder().encode(text).length);
-        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next}`)).text(), '');
-        assert.equal(await (await activityStore.handle(`https://example.test/api/v1/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
+        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next}`)).text(), '');
+        assert.equal(await (await activityStore.handle(`https://example.test/api/activity/runs/${run.run_id}/log?offset=${next + 100}`)).text(), text);
     }
     assert.equal((await activityStore.handle('https://example.test/api/v1/runs/missing')).status, 404);
     const serverLog = await (await activityStore.handle('https://example.test/api/activity/server-log?full=1')).text();

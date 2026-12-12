@@ -198,6 +198,26 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
     assert len(operation_ids) == len(set(operation_ids))
 
 
+def test_job_contract_keeps_domain_validation_and_closed_lifecycle_states():
+    document = server.app.openapi()
+    invalid = document["paths"]["/api/v1/jobs/{key}/run"]["post"]["responses"]["422"]
+    assert "invalid_options" in invalid["description"]
+    assert "invalid_request" in invalid["description"]
+    assert invalid["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorResponse")
+    schemas = document["components"]["schemas"]
+    states = {"queued", "running", "succeeded", "failed", "stopped", "interrupted"}
+    for name in ("Run", "RunSummary"):
+        assert set(schemas[name]["properties"]["state"]["enum"]) == states
+    assert set(schemas["Job"]["properties"]["state"]["enum"]) == states | {"in_sync", "never"}
+    assert set(schemas["RunStep"]["properties"]["state"]["enum"]) == {
+        "pending",
+        "active",
+        "complete",
+        "skipped",
+        "failed",
+    }
+
+
 def test_schema_names_are_the_models_class_names() -> None:
     # Two models sharing a class name make FastAPI name both after their modules
     # (`tweetnook__web__schemas__posts__Author`), and client generators use those as type
@@ -443,11 +463,14 @@ def test_archive_responses_match_their_models(api) -> None:
     ).authors
     conforms(archive_models.AuthorProfile, _json(client, "GET", f"/api/v1/authors/{author.id}"))
     conforms(ErrorResponse, _json(client, "GET", "/api/v1/authors/0", status=404))
-    conforms(archive_models.About, _json(client, "GET", "/api/v1/about"))
+    assert set(_json(client, "GET", "/api/about")) == {"version", "python", "archiving_since"}
+    assert client.get("/api/v1/about").status_code == 404
+    assert client.get(f"/api/v1/runs/{run_id}/log").status_code == 404
 
     jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
     sync_job = next(job for job in jobs.jobs if job.key == "sync")
     assert sync_job.last_run is not None and sync_job.last_run.run_id == run_id
+    assert "progress" not in sync_job.last_run.model_dump()
     status = conforms(archive_models.Status, _json(client, "GET", "/api/v1/status"))
     assert status.run is None
     assert status.last_run is not None and status.last_run.run_id == run_id
@@ -455,7 +478,7 @@ def test_archive_responses_match_their_models(api) -> None:
     assert [run.run_id for run in runs.runs] == [run_id]
     detail = conforms(archive_models.Run, _json(client, "GET", f"/api/v1/runs/{run_id}"))
     assert detail.state == "succeeded" and detail.progress.steps
-    log = client.get(f"/api/v1/runs/{run_id}/log?offset=0")
+    log = client.get(f"/api/activity/runs/{run_id}/log?offset=0")
     assert log.status_code == 200 and log.headers["x-log-offset"].isdigit()
     conforms(ErrorResponse, _json(client, "GET", "/api/v1/runs/missing", status=404))
 

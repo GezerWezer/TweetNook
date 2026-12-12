@@ -45,14 +45,13 @@ OPENAPI_TAGS = [
     {"name": "Tags", "description": "The archive's tags."},
     {"name": "Authors", "description": "Authors of saved posts."},
     {"name": "Media", "description": "Archived images and videos."},
-    {"name": "Archive", "description": "The server's version and when archiving began."},
     {
         "name": "Status",
         "description": "The archive, the running job, the queue and the schedule, polled or "
         "followed as events.",
     },
-    {"name": "Jobs", "description": "Sync, enrichment and the other jobs the CLI can run."},
-    {"name": "Runs", "description": "Job runs: their results and logs, and stopping one."},
+    {"name": "Jobs", "description": "Sync, enrichment and other archive jobs."},
+    {"name": "Runs", "description": "Job progress, results and stopping a run."},
 ]
 
 router = APIRouter(include_in_schema=False)

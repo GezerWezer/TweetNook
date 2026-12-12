@@ -35,7 +35,7 @@ from tweetnook.web.server_log import read_full_server_log, read_server_log
 from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix=API_V1, tags=["Runs"], responses=errors(401))
-# The schedule and the server log belong to Settings forms, outside the public API.
+# Scheduling and diagnostic logs belong to Settings.
 internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 
 
@@ -200,28 +200,10 @@ def stop_run(
     return _stopping(run_id)
 
 
-@router.get(
-    "/runs/{run_id}/log",
-    response_class=PlainTextResponse,
-    operation_id="getRunLog",
-    summary="Get a job run's log",
-    responses={
-        200: {
-            "content": {"text/plain": {"schema": {"type": "string"}}},
-            "headers": {
-                "X-Log-Offset": {
-                    "description": "With `offset`: the offset to ask for next.",
-                    "schema": {"type": "integer"},
-                }
-            },
-            "description": "The log as text.",
-        },
-        **errors(404),
-    },
-)
+@internal_router.get("/runs/{run_id}/log", response_class=PlainTextResponse)
 def activity_run_log(
     run_id: str,
-    _auth: Annotated[bool, Depends(verify_api_credentials)],
+    _auth: Annotated[bool, Depends(verify_credentials)],
     offset: Annotated[int | None, Query(ge=0)] = None,
     full: bool = False,
 ) -> PlainTextResponse:

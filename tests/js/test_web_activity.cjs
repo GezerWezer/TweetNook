@@ -603,7 +603,7 @@ test('activity log view follows a running log by byte offset', async () => {
     const page = Object.assign(nookLogsPage(), { nookLogLines: null });
 
     page.nookLogLines = await page.readLog('run/1', 0);
-    assert.equal(requests[0], '/api/v1/runs/run%2F1/log?offset=0');
+    assert.equal(requests[0], '/api/activity/runs/run%2F1/log?offset=0');
     assert.equal(page.logOffset, 52);
     assert.equal(page.nookLogLines.length, 2);
 
@@ -636,7 +636,7 @@ test('Download saves the full log from the server, whatever the view shows', asy
     page.saveText = (text, filename) => saved.push([text, filename]);
 
     await page.download();
-    assert.deepEqual(requests, ['/api/v1/runs/run%2F1/log?full=1']);
+    assert.deepEqual(requests, ['/api/activity/runs/run%2F1/log?full=1']);
     assert.deepEqual(saved, [['line one\nWARNING: every occurrence\n', 'run/1.log']]);
     assert.equal(page.downloadFailed, false);
 
@@ -668,7 +668,7 @@ test('Verbose shows the full log, is remembered, and shows only its last lines',
     page.toggleVerbose();
     await page.liveRequest?.promise;
     await new Promise(resolve => setImmediate(resolve));
-    assert.ok(requests.includes('/api/v1/runs/r1/log?full=1'));
+    assert.ok(requests.includes('/api/activity/runs/r1/log?full=1'));
     assert.equal(page.nookLogLines.length, 2);
     assert.equal(page.countOf('warning'), 1);
     assert.equal(context.localStorage.getItem('tweetnook.logs.verbose'), '1');

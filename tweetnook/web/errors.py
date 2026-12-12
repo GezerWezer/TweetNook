@@ -111,7 +111,7 @@ def _document_validation_errors(app: FastAPI) -> None:
 
     FastAPI documents its automatic 422s with its own list schema, which
     ``validation_error`` replaces, and files a declared error model under the route's
-    media type, such as text/plain for a log, though the handlers always answer JSON.
+    media type, such as text/event-stream, though the handlers always answer JSON.
     ``server_error`` can answer any operation, so each lists the 500.
     """
     build = app.openapi
@@ -125,7 +125,14 @@ def _document_validation_errors(app: FastAPI) -> None:
             for item in document.get("paths", {}).values():
                 for operation in item.values():
                     responses = operation.setdefault("responses", {})
-                    if "422" in responses:
+                    # Preserve route-specific errors such as rejected job options.
+                    validation = (
+                        responses.get("422", {}).get("content", {}).get("application/json", {})
+                    )
+                    if (
+                        validation.get("schema", {}).get("$ref")
+                        == "#/components/schemas/HTTPValidationError"
+                    ):
                         responses["422"]["description"] = ERROR_MEANINGS[422]
                         responses["422"]["content"] = copy.deepcopy(error_content)
                     for response in responses.values():

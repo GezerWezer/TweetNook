@@ -10,10 +10,10 @@ from pydantic import BaseModel, Field
 
 from tweetnook.config import AppConfig
 from tweetnook.jobs.activity_history import read_run
-from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, job_cli_args
+from tweetnook.jobs.catalog import JOBS_BY_KEY, JobOptionsError, JobSpec, job_cli_args
 from tweetnook.jobs.supervisor import JobConflictError
-from tweetnook.web.deps import API_V1, server_state, verify_api_credentials
-from tweetnook.web.jobs import jobs_payload, queued_job
+from tweetnook.web.deps import API_V1, server_state, verify_api_credentials, verify_credentials
+from tweetnook.web.jobs import PUBLIC_JOBS, jobs_payload, queued_job
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import run_summary
 from tweetnook.web.schemas.archive import JobList, JobRun
@@ -21,6 +21,9 @@ from tweetnook.web.schemas.common import errors
 from tweetnook.web.status import read_active_snapshot
 
 router = APIRouter(prefix=f"{API_V1}/jobs", tags=["Jobs"], responses=errors(401, 503))
+internal_router = APIRouter(
+    prefix="/api/jobs", include_in_schema=False, dependencies=[Depends(verify_credentials)]
+)
 
 
 class RunRequest(BaseModel):
@@ -36,7 +39,17 @@ def _config() -> AppConfig:
 
 @router.get("", response_model=JobList, operation_id="listJobs", summary="List jobs")
 def list_jobs(_auth: Annotated[bool, Depends(verify_api_credentials)]) -> Response:
-    """Every job the CLI can run, with its state, options, last run and next run."""
+    """Jobs that can be submitted through this API, with their options and latest result."""
+    return _list_jobs(for_browser=False)
+
+
+@internal_router.get("")
+def jobs_panel() -> Response:
+    """Include command previews, form controls, staged imports and the last run's steps."""
+    return _list_jobs(for_browser=True)
+
+
+def _list_jobs(*, for_browser: bool) -> Response:
     paths = server_state.get("paths")
     if paths is None:
         raise HTTPException(status_code=503, detail="The job service is not initialized.")
@@ -44,6 +57,7 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_api_credentials)]) -> Respon
     manager = server_state.get("schedule_manager")
     coordinator = server_state.get("setup_coordinator")
     payload = jobs_payload(
+        for_browser=for_browser,
         config=_config(),
         data_dir=paths.data_dir,
         active=read_active_snapshot(),
@@ -70,8 +84,7 @@ def list_jobs(_auth: Annotated[bool, Depends(verify_api_credentials)]) -> Respon
         codes={
             409: "`already_running`, `already_queued` or `server_stopping`",
             503: "`unavailable`, or `start_failed` when the worker couldn't start",
-            422: "`invalid_options`, its `errors` locating each option at "
-            "`body.options.<name>`; or `invalid_request`",
+            422: "`invalid_options` for rejected options at `body.options.<name>`",
         },
     ),
 )
@@ -82,20 +95,30 @@ def run_job(
 ) -> Response:
     """Start a job now (`run`), or queue it behind the one that's running (`queue`)."""
 
-    job = JOBS_BY_KEY.get(key)
+    job = PUBLIC_JOBS.get(key)
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job.")
+    return _submit(job, request)
+
+
+@internal_router.post("/import/run", status_code=status.HTTP_202_ACCEPTED)
+def run_import(request: RunRequest) -> Response:
+    # Only Setup can stage the upload this job consumes.
+    return _submit(JOBS_BY_KEY["import"], request)
+
+
+def _submit(job: JobSpec, request: RunRequest) -> Response:
     supervisor = server_state.get("job_supervisor")
     paths = server_state.get("paths")
     if supervisor is None or paths is None:
         raise HTTPException(status_code=503, detail="The job service is not initialized.")
-    staged = paths.staged_archive_file
+    staged = paths.staged_archive_file if job.key == "import" else None
     try:
         args = job_cli_args(
             job,
             request.options,
             _config(),
-            staged_archive=str(staged) if staged.is_file() else None,
+            staged_archive=str(staged) if staged and staged.is_file() else None,
         )
     except JobOptionsError as exc:
         issues = [

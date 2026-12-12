@@ -2404,136 +2404,13 @@
         }
       }
     },
-    "/api/v1/runs/{run_id}/log": {
-      "get": {
-        "tags": [
-          "Runs"
-        ],
-        "summary": "Get a job run's log",
-        "description": "The run's log. With ``offset``, only complete lines written since that byte offset;\n``X-Log-Offset`` gives the offset to pass next, so a live view can follow a long run.\nWith ``full``, the whole log with every occurrence of repeated issues and the tracebacks\nof handled errors.",
-        "operationId": "getRunLog",
-        "security": [
-          {
-            "AppPassword": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Run Id"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Offset"
-            }
-          },
-          {
-            "name": "full",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Full"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The log as text.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "headers": {
-              "X-Log-Offset": {
-                "description": "With `offset`: the offset to ask for next.",
-                "schema": {
-                  "type": "integer"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Nothing exists at this ID (code `not_found`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Setup isn't complete (code `setup_required`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/jobs": {
       "get": {
         "tags": [
           "Jobs"
         ],
         "summary": "List jobs",
-        "description": "Every job the CLI can run, with its state, options, last run and next run.",
+        "description": "Jobs that can be submitted through this API, with their options and latest result.",
         "operationId": "listJobs",
         "responses": {
           "200": {
@@ -2680,7 +2557,7 @@
             }
           },
           "422": {
-            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`). Code `invalid_options` for rejected options at `body.options.<name>`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2791,53 +2668,6 @@
             }
           }
         }
-      }
-    },
-    "/api/v1/about": {
-      "get": {
-        "tags": [
-          "Archive"
-        ],
-        "summary": "Get the server's version",
-        "description": "The installed version, its Python, and when this archive started saving.",
-        "operationId": "getAbout",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/About"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "AppPassword": []
-          }
-        ]
       }
     },
     "/media/{media_path}": {
@@ -2976,40 +2806,6 @@
   },
   "components": {
     "schemas": {
-      "About": {
-        "properties": {
-          "version": {
-            "type": "string",
-            "title": "Version",
-            "description": "TweetNook's version, or `unknown` in a source checkout."
-          },
-          "python": {
-            "type": "string",
-            "title": "Python"
-          },
-          "archiving_since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archiving Since",
-            "description": "ISO 8601 UTC."
-          }
-        },
-        "additionalProperties": true,
-        "type": "object",
-        "required": [
-          "version",
-          "python",
-          "archiving_since"
-        ],
-        "title": "About"
-      },
       "ArchiveState": {
         "properties": {
           "state": {
@@ -3656,11 +3452,6 @@
             "type": "string",
             "title": "Description"
           },
-          "command": {
-            "type": "string",
-            "title": "Command",
-            "description": "The CLI command the job runs."
-          },
           "scheduled": {
             "type": "boolean",
             "title": "Scheduled"
@@ -3698,7 +3489,7 @@
           "last_run": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Run"
+                "$ref": "#/components/schemas/RunSummary"
               },
               {
                 "type": "null"
@@ -3754,7 +3545,6 @@
           "key",
           "name",
           "description",
-          "command",
           "scheduled",
           "state",
           "available",
@@ -3772,44 +3562,23 @@
         "properties": {
           "value": {
             "type": "string",
-            "title": "Value",
-            "description": "What to send as the option's value."
+            "title": "Value"
           },
-          "label": {
+          "description": {
             "type": "string",
-            "title": "Label",
-            "description": "Display-only."
-          },
-          "help": {
-            "type": "string",
-            "title": "Help",
-            "description": "Display-only."
-          },
-          "flag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Flag",
-            "description": "The CLI flag picking it adds, if any."
+            "title": "Description"
           },
           "danger": {
             "type": "boolean",
             "title": "Danger",
-            "description": "It deletes or overwrites data; ask before running."
+            "description": "This choice deletes or overwrites data."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
           "value",
-          "label",
-          "help",
-          "flag",
+          "description",
           "danger"
         ],
         "title": "JobChoice"
@@ -3822,18 +3591,12 @@
             },
             "type": "array",
             "title": "Jobs"
-          },
-          "runs_this_week": {
-            "type": "integer",
-            "title": "Runs This Week",
-            "description": "Runs started in the last 7 days (rolling)."
           }
         },
         "additionalProperties": true,
         "type": "object",
         "required": [
-          "jobs",
-          "runs_this_week"
+          "jobs"
         ],
         "title": "JobList"
       },
@@ -3846,9 +3609,13 @@
           "kind": {
             "type": "string",
             "title": "Kind",
-            "description": "What the option's value is: `flag`, `negflag` and `level` take true or false; `int` a whole number within `minimum` and `maximum`, or null; `text` a string, or null; `choice` one of `choices`' values; `archive` takes no value and imports the archive uploaded in Setup. New kinds may appear: leave an option of a kind you don't know at its default."
+            "description": "boolean, integer, string or choice. Omit unknown kinds to use their defaults."
           },
-          "flag": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "unit": {
             "anyOf": [
               {
                 "type": "string"
@@ -3857,23 +3624,7 @@
                 "type": "null"
               }
             ],
-            "title": "Flag",
-            "description": "The CLI flag it sets: added when on for `flag`, when off for `negflag`, with 0 or 1 for `level`, with the value for `int` and `text`. Null for a positional value or a `choice`, whose choices carry their own."
-          },
-          "label": {
-            "type": "string",
-            "title": "Label",
-            "description": "Display-only."
-          },
-          "help": {
-            "type": "string",
-            "title": "Help",
-            "description": "Display-only."
-          },
-          "unit": {
-            "type": "string",
-            "title": "Unit",
-            "description": "What an `int` counts, such as `pages`. Display-only."
+            "title": "Unit"
           },
           "minimum": {
             "anyOf": [
@@ -3897,15 +3648,10 @@
             ],
             "title": "Maximum"
           },
-          "placeholder": {
-            "type": "string",
-            "title": "Placeholder",
-            "description": "Hint text for an empty field. Display-only."
-          },
           "danger": {
             "type": "boolean",
             "title": "Danger",
-            "description": "It deletes or overwrites data; ask before running."
+            "description": "This option deletes or overwrites data."
           },
           "disabled_when": {
             "items": {
@@ -3921,15 +3667,14 @@
             },
             "type": "array",
             "title": "Disabled When",
-            "description": "`[key, value]` pairs: while another option has that value, this one doesn't apply and is ignored."
+            "description": "The option is ignored when any [key, value] pair matches."
           },
           "choices": {
             "items": {
               "$ref": "#/components/schemas/JobChoice"
             },
             "type": "array",
-            "title": "Choices",
-            "description": "For `choice`; the first is the default."
+            "title": "Choices"
           },
           "unavailable": {
             "anyOf": [
@@ -3941,7 +3686,7 @@
               }
             ],
             "title": "Unavailable",
-            "description": "Why the server's configuration leaves it nothing to change, in words; it is then ignored. Null when it applies."
+            "description": "Reason the server ignores this option, if any."
           }
         },
         "additionalProperties": true,
@@ -3949,20 +3694,17 @@
         "required": [
           "key",
           "kind",
-          "flag",
-          "label",
-          "help",
+          "description",
           "unit",
           "minimum",
           "maximum",
-          "placeholder",
           "danger",
           "disabled_when",
           "choices",
           "unavailable"
         ],
         "title": "JobOption",
-        "description": "One option a run accepts, sent in `RunRequest.options` under its `key`."
+        "description": "An accepted value in RunRequest.options, keyed by the option name."
       },
       "JobRun": {
         "properties": {
@@ -6136,20 +5878,16 @@
       "description": "Archived images and videos."
     },
     {
-      "name": "Archive",
-      "description": "The server's version and when archiving began."
-    },
-    {
       "name": "Status",
       "description": "The archive, the running job, the queue and the schedule, polled or followed as events."
     },
     {
       "name": "Jobs",
-      "description": "Sync, enrichment and the other jobs the CLI can run."
+      "description": "Sync, enrichment and other archive jobs."
     },
     {
       "name": "Runs",
-      "description": "Job runs: their results and logs, and stopping one."
+      "description": "Job progress, results and stopping a run."
     }
   ]
 }

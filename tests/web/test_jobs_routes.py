@@ -279,9 +279,9 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
         check_status=lambda: {"on": False, "next_run_at": None, "deferred": False},
         sync_deferred=lambda: False,
     )
-    client = make_web_client(jobs.router)
+    client = make_web_client([jobs.router, jobs.internal_router])
 
-    data = client.get("/api/v1/jobs").json()
+    data = client.get("/api/jobs").json()
     by_key = {job["key"]: job for job in data["jobs"]}
 
     assert list(by_key) == [
@@ -332,6 +332,41 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     assert media_limit["unit"] == "items"
     assert "poster files" in media_limit["help"]
     assert set(data) == {"jobs", "runs_this_week"}
+    public = {job["key"]: job for job in client.get("/api/v1/jobs").json()["jobs"]}
+    assert public["media"]["last_run"] == {
+        key: value for key, value in last.items() if key not in {"progress", "updated_at"}
+    }
+    assert public["urls"]["queue"] == by_key["urls"]["queue"]
+    assert public["sync"]["next_run_at"] == by_key["sync"]["next_run_at"]
+
+
+def test_jobs_api_describes_accepted_values_without_cli_controls(tmp_path, make_web_client):
+    server_state["paths"] = _paths(tmp_path)
+    client = make_web_client([jobs.router, jobs.internal_router])
+    public = client.get("/api/v1/jobs").json()
+    panel = client.get("/api/jobs").json()
+    assert set(public) == {"jobs"}
+    catalog = {job["key"]: job for job in public["jobs"]}
+    assert set(catalog) == {job["key"] for job in panel["jobs"]} - {"import"}
+    assert "command" not in catalog["sync"]
+    for job in catalog.values():
+        assert job["defaults"].keys() == {option["key"] for option in job["options"]}
+        for option in job["options"]:
+            assert option["kind"] in {"boolean", "integer", "string", "choice"}
+            assert not {"flag", "placeholder", "label", "help"} & option.keys()
+            for choice in option["choices"]:
+                assert set(choice) == {"value", "description", "danger"}
+    sync = {o["key"]: o for o in catalog["sync"]["options"]}
+    assert sync["media"]["kind"] == sync["reply_linked_depth"]["kind"] == "boolean"
+    assert sync["limit"]["kind"] == "integer"
+    assert sync["limit"]["unit"] == "pages"
+    assert sync["limit"]["minimum"] == 1
+    assert sync["max_linked_depth"]["disabled_when"] == [["threads", False]]
+    assert next(c for c in sync["mode"]["choices"] if c["value"] == "full")["danger"] is True
+    assert sync["mode"]["kind"] == "choice"
+    assert {c["value"] for c in sync["mode"]["choices"]} >= {"normal", "backfill"}
+    assert catalog["sync"]["defaults"]["media"] is True
+    assert next(job for job in panel["jobs"] if job["key"] == "sync")["command"] == "tweetnook sync"
 
 
 def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
@@ -358,7 +393,7 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
 
     server_state["job_supervisor"] = Supervisor()
     server_state["schedule_manager"] = None
-    client = make_web_client(jobs.router)
+    client = make_web_client([jobs.router, jobs.internal_router])
 
     response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
 
@@ -391,11 +426,21 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     ]
     unknown = client.post("/api/v1/jobs/media/run", json={"options": {"b": 1, "a": 2}})
     assert [issue["loc"][-1] for issue in unknown.json()["detail"]["errors"]] == ["a", "b"]
-    no_archive = client.post("/api/v1/jobs/import/run", json={}).json()["detail"]
+    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 404
+    no_archive = client.post("/api/jobs/import/run", json={}).json()["detail"]
     assert (no_archive["code"], no_archive["errors"][0]["loc"]) == (
         "invalid_options",
         ["body", "options", "archive"],
     )
+    staged = server_state["paths"].staged_archive_file
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_bytes(b"fixture")
+    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 404
+    assert len(calls) == 1
+    assert (
+        client.post("/api/jobs/import/run", json={"options": {"offline": True}}).status_code == 202
+    )
+    assert calls[-1]["cli_args"] == ["import", "x-archive", "--offline", str(staged)]
     assert client.post("/api/v1/jobs/nope/run", json={}).status_code == 404
     removed = client.delete("/api/v1/jobs/media/queue")
     assert (removed.status_code, removed.content) == (204, b"")
@@ -482,10 +527,10 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
         state_path=paths.activity_status_file,
     ):
         pass
-    client = make_web_client(jobs.router)
+    client = make_web_client(jobs.internal_router)
 
     for _ in range(2):  # New requests recover the run from durable history.
-        data = client.get("/api/v1/jobs").json()
+        data = client.get("/api/jobs").json()
         retained = next(item for item in data["jobs"] if item["key"] == key)
         assert retained["state"] == ("failed" if failed else "succeeded")
         run = retained["last_run"]

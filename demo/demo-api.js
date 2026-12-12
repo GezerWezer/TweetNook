@@ -917,7 +917,7 @@
             }
             if (path.endsWith('/api/stats/refresh') && method === 'POST') return jsonResponse(statsSnapshot());
 
-            if (path.endsWith('/api/v1/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
+            if (path.endsWith('/api/jobs') && method === 'GET') return jsonResponse(jobsReplay.jobs());
             const jobMatch = path.match(/\/api\/v1\/jobs\/([^/]+)\/(run|queue)$/);
             if (jobMatch && jobMatch[2] === 'run' && method === 'POST') {
                 return replayResponse(jobsReplay.start(jobMatch[1], body.options ?? {}), 202);
@@ -942,7 +942,8 @@
                 return jsonResponse({runs: page, next_cursor});
             }
             if (path.endsWith('/api/activity/server-log') && method === 'GET') return textResponse(serverLog());
-            const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)(\/log)?$/);
+            const runMatch = path.match(/\/api\/v1\/runs\/([^/]+)$/)
+                || path.match(/\/api\/activity\/runs\/([^/]+)(\/log)$/);
             if (runMatch && method === 'GET') {
                 const found = findRun(decodeURIComponent(runMatch[1]));
                 if (!found || (runMatch[2] && found.log == null)) return errorResponse('Run not found.', 404);
@@ -968,7 +969,7 @@
 
             // The demo has no server: About shows the release the page was built from and the
             // sample archive's first sync as its archiving date.
-            if (path.endsWith('/api/v1/about') && method === 'GET') {
+            if (path.endsWith('/api/about') && method === 'GET') {
                 const synced = currentTweets().map(tweet => tweet.synced_at).filter(Boolean).sort();
                 return jsonResponse({
                     version: String(window.TWEETNOOK_DEMO_VERSION || 'demo'),

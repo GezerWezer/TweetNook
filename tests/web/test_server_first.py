@@ -142,7 +142,7 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
             assert detail.content == root.content
             assert "text/html" in detail.headers["content-type"]
         assert client.get("/api/v1/status").status_code == 200
-        assert client.get("/api/v1/about").status_code == 200
+        assert client.get("/api/about").status_code == 200
         assert client.get("/api/v1/tweets").json()["detail"]["code"] == "setup_required"
         assert client.get("/post/not-a-number").json()["detail"]["code"] == "setup_required"
         assert client.post("/api/setup/complete", json={"skip_auth": True}).status_code == 409

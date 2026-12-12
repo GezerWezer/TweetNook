@@ -111,17 +111,19 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/runs` | `activity.py` |
 | GET | `/api/v1/runs/{run_id}` | `activity.py` |
 | POST | `/api/v1/runs/{run_id}/stop` | `activity.py` |
-| GET | `/api/v1/runs/{run_id}/log` | `activity.py` |
 | GET | `/api/v1/jobs` | `jobs.py` |
 | POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
 | DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
-| GET | `/api/v1/about` | `about.py` |
 | GET | `/api/v1/openapi.json` | `api_docs.py` |
 
 Internal routes belong to the app's own screens: Setup, Settings, Analytics, notices and tagging. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
+| GET | `/api/activity/runs/{run_id}/log` | `activity.py` |
+| GET | `/api/about` | `about.py` |
+| GET | `/api/jobs` | `jobs.py` |
+| POST | `/api/jobs/import/run` | `jobs.py` |
 | GET | `/api/docs` | `api_docs.py` |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |

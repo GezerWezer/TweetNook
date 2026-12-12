@@ -33,7 +33,7 @@ test('every setup snippet carries the bearer header and the server origin', () =
     assert.deepEqual(Array.from(snippets, snippet => snippet.key), ['claude', 'codex', 'json', 'curl']);
     for (const { text } of snippets) {
         assert.match(text, /Bearer tn_secret/);
-        assert.match(text, /http:\/\/nook\.local:8000\/(mcp|api\/v1\/about)/);
+        assert.match(text, /http:\/\/nook\.local:8000\/(mcp|api\/v1\/status)/);
     }
     assert.equal(snippets[0].text,
         'claude mcp add --transport http tweetnook http://nook.local:8000/mcp --header "Authorization: Bearer tn_secret"');

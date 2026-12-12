@@ -879,7 +879,7 @@ test('About loads the version once and reports a failed request', async () => {
     await about.fetchAbout();
     assert.equal(about.aboutError, false);
     assert.equal(about.aboutData.version, '1.5.0');
-    assert.deepEqual(requests.filter(url => url === '/api/v1/about'), ['/api/v1/about', '/api/v1/about']);
+    assert.deepEqual(requests.filter(url => url === '/api/about'), ['/api/about', '/api/about']);
 
     // The archive counts load until a snapshot arrives, then stay.
     reply = { ok: true, json: async () => ({ summary: { unique_posts: 3, oldest_post: 'Mar 05, 2009' } }) };

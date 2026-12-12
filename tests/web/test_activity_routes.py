@@ -92,7 +92,7 @@ def test_activity_history_endpoints_return_manual_cli_logs(tmp_path, make_web_cl
         state_path=paths.activity_status_file,
     ) as pipeline:
         pipeline.final_note("manual sync complete")
-    client = make_web_client(activity.router)
+    client = make_web_client([activity.router, activity.internal_router])
 
     listing = client.get("/api/v1/runs").json()
     assert len(listing["runs"]) == 1 and listing["next_cursor"] is None
@@ -106,12 +106,12 @@ def test_activity_history_endpoints_return_manual_cli_logs(tmp_path, make_web_cl
         "succeeded",
         None,
     )
-    assert "tweetnook sync: started" in client.get(f"/api/v1/runs/{run_id}/log").text
-    assert client.get("/api/v1/runs/not-a-run/log").status_code == 404
-    full = client.get(f"/api/v1/runs/{run_id}/log", params={"full": 1})
+    assert "tweetnook sync: started" in client.get(f"/api/activity/runs/{run_id}/log").text
+    assert client.get("/api/activity/runs/not-a-run/log").status_code == 404
+    full = client.get(f"/api/activity/runs/{run_id}/log", params={"full": 1})
     assert full.status_code == 200
     assert "tweetnook sync: started" in full.text
-    assert client.get("/api/v1/runs/not-a-run/log", params={"full": 1}).status_code == 404
+    assert client.get("/api/activity/runs/not-a-run/log", params={"full": 1}).status_code == 404
 
 
 def test_schedule_endpoints_persist_validated_settings(tmp_path, make_web_client) -> None:
@@ -228,28 +228,28 @@ def test_activity_run_log_offset_returns_only_new_complete_lines(tmp_path, make_
         state_path=paths.activity_status_file,
     ) as pipeline:
         pipeline.final_note("manual sync complete")
-    client = make_web_client(activity.router)
+    client = make_web_client([activity.router, activity.internal_router])
     run_id = client.get("/api/v1/runs").json()["runs"][0]["run_id"]
     run_dir = next(path for path in tmp_path.rglob(run_id) if path.is_dir())
     log = run_dir / "console.log"
     log.write_text("first\nsecond\npart", encoding="utf-8")
 
-    first = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": 0})
+    first = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": 0})
     assert first.text == "first\nsecond\n"
     offset = int(first.headers["X-Log-Offset"])
     assert offset == len("first\nsecond\n")
 
     with log.open("a", encoding="utf-8") as handle:
         handle.write("ial line\nthird\n")
-    second = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": offset})
+    second = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": offset})
     assert second.text == "partial line\nthird\n"
     assert int(second.headers["X-Log-Offset"]) == log.stat().st_size
 
     # A replaced, shorter log starts over instead of returning nothing.
     log.write_text("new\n", encoding="utf-8")
-    restarted = client.get(f"/api/v1/runs/{run_id}/log", params={"offset": offset})
+    restarted = client.get(f"/api/activity/runs/{run_id}/log", params={"offset": offset})
     assert restarted.text == "new\n"
-    assert client.get(f"/api/v1/runs/{run_id}/log", params={"offset": -1}).status_code == 422
+    assert client.get(f"/api/activity/runs/{run_id}/log", params={"offset": -1}).status_code == 422
 
 
 def test_schedule_save_error_does_not_echo_submitted_values(

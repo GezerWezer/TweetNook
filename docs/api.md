@@ -1,6 +1,6 @@
 # API
 
-Your TweetNook server has an HTTP API for scripts and apps. It's the same API the web app uses, so anything you can read or do in the browser, a program can too: list and search your posts, open conversations, fetch media, edit tags and start jobs.
+Your TweetNook server has an HTTP API for scripts and apps. It's the same API the web app uses, so a program can list and search your posts, open conversations, fetch media, edit tags and start jobs.
 
 ## The reference
 
@@ -62,9 +62,9 @@ A change answers with what it changed: hiding returns `{"hidden": true}`, settin
 
 ## Following jobs
 
-`GET /api/v1/status` reports the archive, the running job with its steps, the job that finished last, the queue and the next scheduled sync. To follow changes instead of polling, `GET /api/v1/events` streams server-sent events: a `status` event with the same JSON when you connect and after each change, and a `heartbeat` event after 15 quiet seconds. Ignore events with other names.
+`GET /api/v1/status` reports the archive, the running job with its steps or the job that finished last, the queue and the next scheduled sync. To follow changes instead of polling, `GET /api/v1/events` streams server-sent events: a `status` event with the same JSON when you connect and after each change, and a `heartbeat` event after 15 quiet seconds. Ignore events with other names.
 
-Each time a job runs is a run. A run's `state` is `queued`, `running`, `succeeded`, `failed`, `stopped` or `interrupted` (the job ended without saying how it went, such as when its process was killed), and its times are ISO 8601 in UTC. `POST /api/v1/jobs/{key}/run` starts a job and answers `{"run": ..., "queue": null}`, or `{"run": null, "queue": ...}` with its place in the queue when another job is running. A waiting job has one shape everywhere it appears (a job's `queue`, the status `queue`, a run request's answer): its `run_id` (null until submitted), `job`, `origin`, `position` in line, `queued_at`, `retry_at` for a deferred run, and whether it is `removable`. `GET /api/v1/jobs` lists the jobs with each one's last run and the options it accepts (each option's `kind` says what value it takes, and `defaults` what it is when left out), and `GET /api/v1/runs` lists past runs, newest first: pass each response's `next_cursor` as `cursor` for the next page. `GET /api/v1/runs/{run_id}` works as soon as the job is queued and returns its steps once it starts. Removing a queued job leaves no history. The endpoint `/log` returns its log, and `POST /api/v1/runs/{run_id}/stop` asks a running job to stop. A run's `summary` and its steps' titles and text are for people to read; their wording can change.
+Each time a job runs is a run. A run's `state` is `queued`, `running`, `succeeded`, `failed`, `stopped` or `interrupted` (the job ended without saying how it went, such as when its process was killed), and its times are ISO 8601 in UTC. `POST /api/v1/jobs/{key}/run` starts a job and answers `{"run": ..., "queue": null}`, or `{"run": null, "queue": ...}` with its place in the queue when another job is running. A waiting job has one shape everywhere it appears (a job's `queue`, the status `queue`, a run request's answer): its `run_id` (null until submitted), `job`, `origin`, `position` in line, `queued_at`, `retry_at` for a deferred run, and whether it is `removable`. `GET /api/v1/jobs` lists jobs that can run without a staged upload, with each one's last run summary and the options it accepts (each option's `kind` says what value it takes, and `defaults` what it is when left out), and `GET /api/v1/runs` lists past runs, newest first: pass each response's `next_cursor` as `cursor` for the next page. `GET /api/v1/runs/{run_id}` works as soon as the job is queued and returns its steps once it starts. Removing a queued job leaves no history. `POST /api/v1/runs/{run_id}/stop` asks a running job to stop. A run's `summary` and its steps' titles and text are for people to read; their wording can change.
 
 ```bash
 curl -N -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/events"
@@ -97,7 +97,7 @@ A parameter's list of accepted values can grow, such as a new sort order or job.
 
 Three things are X's own data, passed on as TweetNook saved them, and can change shape: the `raw_json` from `/raw`, an Article's `content_state`, and the `entities` in Community Note versions. A post's `display` block is how the web app lays the post out, and its keys can change in any release; use `placeholder` to tell whether the archive holds a copy of the post.
 
-Other routes under `/api/` belong to the web app's Setup and Settings screens. They aren't in the reference and may change in any release.
+Other routes under `/api/` belong to the web app's Setup, Jobs and Settings screens. They aren't in the reference and may change in any release.
 
 ## Calling it from a web page
 

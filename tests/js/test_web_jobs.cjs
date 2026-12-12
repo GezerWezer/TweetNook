@@ -595,6 +595,29 @@ test('sync panel shows paused and skipped reasons, new tweets, and the server sc
     assert.equal(panel.scheduleLabel(), 'Scheduled syncs off');
 });
 
+test('jobs panel uses the internal forms and staged upload while ordinary jobs use v1', async () => {
+    const context = browserContext();
+    const calls = [];
+    context.fetch = async (url, init = {}) => {
+        calls.push([url, init.body && JSON.parse(init.body)]);
+        return {ok: true, json: async () => ({jobs: [{key: 'import'}, {key: 'sync'}], runs_this_week: 4})};
+    };
+    const { nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({nookSyncPanel})');
+    const panel = nookSyncPanel();
+    panel.fetchActivityStatus = async () => {};
+    await panel.loadJobs();
+    assert.equal(panel.jobsWeekRuns, 4);
+    assert.equal(await panel.runJob('import', {offline: true}), true);
+    assert.equal(await panel.runJob('sync', {media: false}), true);
+    assert.deepEqual(calls, [
+        ['/api/jobs', undefined],
+        ['/api/jobs/import/run', {options: {offline: true}}],
+        ['/api/jobs', undefined],
+        ['/api/v1/jobs/sync/run', {options: {media: false}}],
+        ['/api/jobs', undefined],
+    ]);
+});
+
 test('jobs panel retains import and enrichment results and keeps them selectable', () => {
     const context = browserContext();
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');

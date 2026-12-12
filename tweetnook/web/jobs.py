@@ -7,8 +7,22 @@ from typing import Any
 
 from tweetnook.config import AppConfig
 from tweetnook.jobs.activity_history import list_runs, read_run
-from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
-from tweetnook.web.runs import iso_time, run_state, saved_run_model
+from tweetnook.jobs.catalog import JOBS, JOBS_BY_KEY, JOBS_BY_TITLE, JobOption, option_defaults
+from tweetnook.web.runs import iso_time, run_state, run_summary, saved_run_model
+
+# New CLI jobs need an explicit public contract. Import depends on Setup's staged upload.
+PUBLIC_JOBS = {
+    key: JOBS_BY_KEY[key]
+    for key in ("sync", "check", "threads", "articles", "media", "urls", "tagging", "enrich")
+}
+_OPTION_KINDS = {
+    "flag": "boolean",
+    "negflag": "boolean",
+    "level": "boolean",
+    "int": "integer",
+    "text": "string",
+    "choice": "choice",
+}
 
 
 def queued_job(
@@ -26,6 +40,24 @@ def queued_job(
     }
 
 
+def _public_option(option: JobOption, config: AppConfig) -> dict[str, Any]:
+    return {
+        "key": option.key,
+        "kind": _OPTION_KINDS[option.kind],
+        "description": option.help,
+        "unit": option.unit or None,
+        "minimum": option.minimum,
+        "maximum": option.maximum,
+        "danger": option.danger,
+        "disabled_when": option.disabled_when,
+        "choices": [
+            {"value": choice.value, "description": choice.help, "danger": choice.danger}
+            for choice in option.choices
+        ],
+        "unavailable": option.unavailable_reason(config),
+    }
+
+
 def jobs_payload(
     *,
     config: AppConfig,
@@ -36,6 +68,7 @@ def jobs_payload(
     check: dict[str, Any],
     sync_deferred: bool,
     setup_queue: list[str] | None = None,
+    for_browser: bool = False,
 ) -> dict[str, Any]:
     """Every job with its state, last run and next run, for the Web jobs list.
 
@@ -44,7 +77,6 @@ def jobs_payload(
 
     last: dict[str, dict[str, Any]] = {}
     runs = list_runs(data_dir, limit=None) if data_dir is not None else []
-    week_ago = time.time() - 7 * 86400
     for run in runs:
         job = JOBS_BY_TITLE.get(str(run.get("title") or ""))
         if job is None or job.key in last or run.get("status") in {"starting", "running"}:
@@ -57,7 +89,8 @@ def jobs_payload(
     }
     queued = {item["kind"]: (index, item) for index, item in enumerate(queue)}
     jobs = []
-    for job in JOBS:
+    catalog = JOBS if for_browser else PUBLIC_JOBS.values()
+    for job in catalog:
         record = last.get(job.key)
         # An idle job shows how its last run ended, in the runs' own words.
         state = "never" if record is None else run_state(record)
@@ -99,7 +132,9 @@ def jobs_payload(
         if job.key == "check" and not config.fx_enabled:
             available, reason = False, "Needs FxTwitter"
         last_run = None
-        if record is not None and data_dir is not None:
+        if record and not for_browser:
+            last_run = run_summary(record)
+        elif record:
             try:
                 saved = read_run(data_dir, str(record["run_id"]))
             except ValueError:
@@ -110,7 +145,7 @@ def jobs_payload(
                 "key": job.key,
                 "name": job.name,
                 "description": job.description,
-                "command": job.title,
+                **({"command": job.title} if for_browser else {}),
                 "scheduled": job.scheduled,
                 "state": state,
                 "available": available,
@@ -119,10 +154,16 @@ def jobs_payload(
                 "next_run_at": iso_time(next_at),
                 "with_sync": with_sync,
                 "queue": queue_info,
-                "options": [option.as_dict(config) for option in job.options],
+                "options": [
+                    option.as_dict(config) if for_browser else _public_option(option, config)
+                    for option in job.options
+                ],
                 "defaults": option_defaults(job, config),
             }
         )
+    if not for_browser:
+        return {"jobs": jobs}
+    week_ago = time.time() - 7 * 86400
     return {
         "jobs": jobs,
         "runs_this_week": sum(1 for run in runs if (run.get("started_at") or 0) >= week_ago),
