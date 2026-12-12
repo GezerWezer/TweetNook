@@ -27,12 +27,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     const schedule = { configured: false, enabled: false, relative: 'Not configured', date: 'Use cron or a service timer' };
     context.fetch = async (url, options = {}) => {
         calls.push([url, options.method || 'GET']);
-        if (url === '/api/v1/jobs/enrich/run') {
+        if (url === '/api/jobs/enrich/run') {
             active = true;
             stopped = false;
             return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
         }
-        if (url === '/api/v1/runs/active-run/stop') {
+        if (url === '/api/activity/runs/active-run/stop') {
             active = false;
             stopped = true;
             return { ok: true, json: async () => ({ run: serverRun({ run_id: 'active-run', job: 'enrich', command: 'tweetnook import enrich' }) }) };
@@ -81,12 +81,12 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     assert.equal(app.activitySchedule.relative, 'Not configured');
     assert.equal(calls.filter(([url]) => url === '/api/activity/schedule').length, 1, 'an unchanged schedule is fetched once');
     await app.startActivity('enrich');
-    assert.ok(calls.some(([url, method]) => url === '/api/v1/jobs/enrich/run' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/jobs/enrich/run' && method === 'POST'));
     assert.equal(app.activityStartPending, false);
     assert.equal(app.activityStartingKind, null);
     assert.equal(app.activity.command, 'tweetnook import enrich');
     await app.stopActivity();
-    assert.ok(calls.some(([url, method]) => url === '/api/v1/runs/active-run/stop' && method === 'POST'));
+    assert.ok(calls.some(([url, method]) => url === '/api/activity/runs/active-run/stop' && method === 'POST'));
     assert.equal(app.activity, null);
     assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[0]), 'cancelled');
 });
@@ -613,7 +613,7 @@ test('jobs panel uses the internal forms and staged upload while ordinary jobs u
         ['/api/jobs', undefined],
         ['/api/jobs/import/run', {options: {offline: true}}],
         ['/api/jobs', undefined],
-        ['/api/v1/jobs/sync/run', {options: {media: false}}],
+        ['/api/jobs/sync/run', {options: {media: false}}],
         ['/api/jobs', undefined],
     ]);
 });

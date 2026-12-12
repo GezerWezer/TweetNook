@@ -38,19 +38,17 @@ class ErrorDetail(ApiModel):
         description=(
             "A stable identifier; each response lists the codes it can carry. They are "
             "`unauthorized` (401), `not_found` (404), `invalid_request` (422), "
-            "`internal_error` (500), `archive_not_ready` and `unavailable` (503); "
+            "`read_only` or `cross_origin` (403), `internal_error` (500), "
+            "`archive_not_ready` and `unavailable` (503); "
             "`invalid_query`, `invalid_cursor` and `invalid_sort` (400); `setup_required`, "
-            "`cursor_expired`, `already_running`, `already_queued`, `server_stopping`, "
-            "`not_queued`, `not_running`, `not_stoppable` and `stop_failed` (409); "
-            "`invalid_options` (422); and `start_failed` (503). New codes may appear: "
+            "`cursor_expired` (409). New codes may appear: "
             "treat an unknown one by its HTTP status."
         )
     )
     message: str = Field(description="A sentence for people; don't parse it.")
     errors: list[ValidationIssue] | None = Field(
         None,
-        description="With `invalid_request` or `invalid_options`: each invalid parameter or "
-        "body field.",
+        description="With `invalid_request`: each invalid parameter or body field.",
     )
 
 
@@ -60,7 +58,7 @@ class ErrorResponse(ApiModel):
 
 def errors(*statuses: int, codes: dict[int, str] | None = None) -> dict[int | str, dict[str, Any]]:
     """OpenAPI responses for the listed error statuses; ``codes`` names an operation's own
-    error codes for a status, as a phrase such as "`not_queued`"."""
+    error codes for a status, as a phrase such as "`invalid_query`"."""
     codes = codes or {}
     return {
         status: {
@@ -76,6 +74,8 @@ ERROR_MEANINGS = {
     400: "The search query or cursor is invalid, or the parameters don't go together.",
     401: "The app password (a bearer token) or the browser's session cookie is missing or "
     "wrong (code `unauthorized`).",
+    403: "Read-only app password (code `read_only`) or a browser write from another origin "
+    "(code `cross_origin`).",
     404: "Nothing exists at this ID (code `not_found`).",
     409: "The request conflicts with the current state.",
     422: "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",

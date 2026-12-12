@@ -17,6 +17,7 @@ from tweetnook.web.availability import (
 )
 from tweetnook.web.deps import get_store
 from tweetnook.web.post_model import post_model
+from tweetnook.web.routes.tweets import internal_router as internal_tweets_router
 from tweetnook.web.routes.tweets import router as tweets_router
 
 PROTECTED_PLACEHOLDER = (
@@ -434,13 +435,14 @@ def test_lists_send_models_and_raw_endpoint_returns_stored_documents(tmp_path) -
     )
     app = FastAPI()
     app.include_router(tweets_router)
+    app.include_router(internal_tweets_router)
     app.dependency_overrides[get_store] = lambda: store
     try:
         with TestClient(app) as client:
             listed = client.get("/api/v1/tweets?collection=all&sort=newest").json()["tweets"]
-            member = client.get("/api/v1/tweets/1/raw")
-            context = client.get("/api/v1/tweets/2/raw")
-            missing = client.get("/api/v1/tweets/3/raw")
+            member = client.get("/api/tweets/1/raw")
+            context = client.get("/api/tweets/2/raw")
+            missing = client.get("/api/tweets/3/raw")
     finally:
         store.close()
 
@@ -479,6 +481,7 @@ def test_post_endpoints_answer_404_for_ids_the_archive_holds_nothing_about(tmp_p
     )
     app = FastAPI()
     app.include_router(tweets_router)
+    app.include_router(internal_tweets_router)
     app.include_router(tags_router)
     install_error_handlers(app)
     app.dependency_overrides[get_store] = lambda: store
@@ -569,6 +572,7 @@ def test_quotes_page_includes_quoting_tweets_outside_collections(tmp_path) -> No
     store._merge_records(records)
     app = FastAPI()
     app.include_router(tweets_router)
+    app.include_router(internal_tweets_router)
     app.dependency_overrides[get_store] = lambda: store
     try:
         with TestClient(app) as client:
@@ -816,6 +820,7 @@ def test_a_post_shown_from_its_object_never_parses_its_membership_copy(
     )
     app = FastAPI()
     app.include_router(tweets_router)
+    app.include_router(internal_tweets_router)
     app.dependency_overrides[get_store] = lambda: store
     parsed = _counted_parses(monkeypatch)
     try:
@@ -823,7 +828,7 @@ def test_a_post_shown_from_its_object_never_parses_its_membership_copy(
             listed = client.get("/api/v1/tweets?collection=all&sort=newest").json()["tweets"]
             assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
             parsed.clear()
-            raw = client.get("/api/v1/tweets/1/raw").json()
+            raw = client.get("/api/tweets/1/raw").json()
             assert (parsed.count(member_json), parsed.count(object_json)) == (0, 1)
     finally:
         store.close()
@@ -864,6 +869,7 @@ def test_a_conversation_parses_each_post_once_and_keeps_video_geometry(
     )
     app = FastAPI()
     app.include_router(tweets_router)
+    app.include_router(internal_tweets_router)
     app.dependency_overrides[get_store] = lambda: store
     parsed = _counted_parses(monkeypatch)
     try:

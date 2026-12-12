@@ -46,7 +46,6 @@ from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import (
     MASKED_SECRET,
     mask_secrets,
-    refuse_app_password,
     remember_web_session,
     server_state,
     unmask,
@@ -709,6 +708,4 @@ def complete_setup(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ):
     """Set a password as the final first-run action, or change it after authentication."""
-    if request.password is not None or request.no_password:
-        refuse_app_password(http_request)
     return _finish_setup(request, http_request)

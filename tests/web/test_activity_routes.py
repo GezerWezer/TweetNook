@@ -43,9 +43,9 @@ def test_stop_signals_the_running_worker(paths, make_web_client) -> None:
 
     server_state["paths"] = paths
     server_state["job_supervisor"] = Supervisor()
-    client = make_web_client(activity.router)
+    client = make_web_client(activity.internal_router)
 
-    response = client.post(f"/api/v1/runs/{run_id}/stop")
+    response = client.post(f"/api/activity/runs/{run_id}/stop")
 
     assert response.status_code == 202
     assert stops == [run_id]
@@ -70,14 +70,14 @@ def test_stop_refuses_a_finished_or_unknown_run(paths, make_web_client) -> None:
         Console(file=StringIO()), "tweetnook sync", state_path=paths.activity_status_file
     ) as pipeline:
         run_id = pipeline.run_id
-    client = make_web_client(activity.router)
+    client = make_web_client(activity.internal_router)
 
-    finished = client.post(f"/api/v1/runs/{run_id}/stop")
+    finished = client.post(f"/api/activity/runs/{run_id}/stop")
     assert finished.status_code == 409
     assert finished.json()["detail"]["code"] == "not_running"
-    unknown = client.post("/api/v1/runs/20261209T030002Z-000000000000/stop")
+    unknown = client.post("/api/activity/runs/20261209T030002Z-000000000000/stop")
     assert unknown.status_code == 404
-    assert client.post("/api/v1/runs/not-a-run/stop").status_code == 404
+    assert client.post("/api/activity/runs/not-a-run/stop").status_code == 404
 
 
 def test_activity_history_endpoints_return_manual_cli_logs(tmp_path, make_web_client) -> None:

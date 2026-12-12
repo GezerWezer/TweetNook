@@ -366,11 +366,12 @@ class ScheduleManager:
         with self._lock:
             return bool(self._state.get("sync_deferred"))
 
-    def skip_deferred_check(self, *, now: float | None = None) -> bool:
+    def skip_deferred_check(self, *, expected_retry: int, now: float | None = None) -> bool:
         """Drop the deferred check; the next one runs at its usual time."""
 
         with self._lock:
-            if not self.check_status()["deferred"]:
+            check = self.check_status()
+            if not check["deferred"] or int(check["next_run_at"]) != expected_retry:
                 return False
             timestamp = time.time() if now is None else now
             self._state["check_next_run_at"] = next_run_after(

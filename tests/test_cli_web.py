@@ -1037,3 +1037,22 @@ def test_app_password_help_explains_use_and_yes() -> None:
     assert "leaves the web password and browser sessions alone" in text
     assert "--yes" in text and "-y" in text
     assert "Replace an existing app password without asking" in text
+
+    assert "--read-only" in text and "without editing" in text
+    assert "--revoke" in text and "Disable the selected app password" in text
+
+
+def test_read_only_password_is_independent(monkeypatch, tmp_path: Path):
+    from tweetnook.config import load_config_at
+
+    _, paths = _configured(tmp_path)
+    monkeypatch.setattr(cli_web, "load_config", lambda: load_config_at(paths))
+    command = ["web", "app-password"]
+    assert runner.invoke(cli.app, command).exit_code == 0
+    writer = _saved_web(paths)["app_password_hash"]
+    result = runner.invoke(cli.app, [*command, "--read-only"])
+    assert result.exit_code == 0
+    digest = hashlib.sha256(result.stdout.splitlines()[0].encode()).hexdigest()
+    assert _saved_web(paths)["read_only_app_password_hash"].endswith("$" + digest)
+    assert runner.invoke(cli.app, [*command, "--read-only", "--revoke", "--yes"]).exit_code == 0
+    assert _saved_web(paths) == {"app_password_hash": writer}

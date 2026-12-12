@@ -170,7 +170,7 @@ class Post(ApiModel):
     tweet_id: str
     author: Author
     created_at: Time | None = Field(
-        description="When it was posted; null when X's date couldn't be read (`/raw` has it)."
+        description="When it was posted; null when X's date couldn't be read."
     )
     synced_at: Time | None = Field(description="When the copy shown was last captured.")
     text: str = Field(
@@ -257,14 +257,6 @@ class QuotePage(ApiModel):
     )
     total: int | None = Field(
         description="Saved posts quoting it, on the first page; null on continuation pages."
-    )
-
-
-class RawTweet(ApiModel):
-    tweet_id: str
-    raw_json: dict[str, Any] = Field(
-        description="X's own JSON for the post, as captured. Its shape is X's and is not "
-        "covered by this API's stability promise."
     )
 
 

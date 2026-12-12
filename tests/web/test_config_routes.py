@@ -47,6 +47,7 @@ user_id = "123"
 [web]
 password_hash = "password-secret"
 app_password_hash = "app-password-secret"
+read_only_app_password_hash = "reader-secret"
 port = 9000
 
 [database]
@@ -66,6 +67,7 @@ api_key = "gemini-secret"
     assert data["values"]["auth"]["auth_token"] == "********"
     assert data["values"]["auth"]["ct0"] == "********"
     assert data["values"]["web"]["password_hash"] == "********"
+    assert data["values"]["web"]["read_only_app_password_hash"] == "********"
     assert data["values"]["web"]["app_password_hash"] == "********"
     assert data["values"]["tagging"]["api_key"] == "********"
     assert data["values"]["web"]["port"] == 9000
@@ -109,6 +111,7 @@ def test_get_schema_returns_ui_contract(make_web_client) -> None:
     assert not any(path.startswith("tagging.") for path in schema["whitelist"])
     assert "auth.auth_token" in schema["blacklist"]
     assert "web.password_hash" in schema["blacklist"]
+    assert "web.read_only_app_password_hash" in schema["blacklist"]
     assert "web.app_password_hash" in schema["blacklist"]
 
 
@@ -280,6 +283,10 @@ def test_database_tuning_applies_to_open_store_and_new_readers(
     ("changes", "message"),
     [
         ({"web.password_hash": "new-hash"}, "cannot be changed"),
+        (
+            {"web.read_only_app_password_hash": "new-hash"},
+            "web.read_only_app_password_hash cannot be changed",
+        ),
         ({"web.app_password_hash": "new-hash"}, "web.app_password_hash cannot be changed"),
         ({"web.auto_start": True}, "Unknown configuration field"),
         ({"tagging.free_rpd": 0}, "greater than or equal to 1"),

@@ -1,4 +1,4 @@
-"""Tags, authors, jobs, runs and status in the public API."""
+"""Tags, authors, runs and status in the public API."""
 
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ class QueuedJob(ApiModel):
         description="Use with GET /runs/{run_id} immediately. Null for a planned job "
         "that Setup or the scheduler has yet to submit."
     )
-    job: str = Field(description="The job's key, as in `/jobs`.")
+    job: str = Field(description="The job key used to filter runs.")
     origin: str | None = Field(description="`web` (including a job Setup starts) or `schedule`.")
     position: int | None = Field(
         description="Its place behind the running job, from 1. Null for a job Setup or the "
@@ -155,7 +155,7 @@ class QueuedJob(ApiModel):
         description="When it joined the line. ISO 8601 UTC; null when `position` is."
     )
     retry_at: Time | None = Field(description="When a deferred run is due. ISO 8601 UTC.")
-    removable: bool = Field(description="Whether `DELETE /jobs/{key}/queue` can remove it.")
+    removable: bool = Field(False, description="Whether the web app offers removal.")
 
 
 class ScheduleState(ApiModel):
@@ -177,70 +177,4 @@ class RunList(ApiModel):
     runs: list[RunSummary] = Field(description="Newest first.")
     next_cursor: str | None = Field(
         description="Pass as `cursor` for the next page; null on the last."
-    )
-
-
-class RunAccepted(ApiModel):
-    """The run a request acted on, as it stands when the request is accepted."""
-
-    run: RunSummary
-
-
-class JobChoice(ApiModel):
-    value: str
-    description: str
-    danger: bool = Field(description="This choice deletes or overwrites data.")
-
-
-class JobOption(ApiModel):
-    """An accepted value in RunRequest.options, keyed by the option name."""
-
-    key: str
-    kind: str = Field(
-        description="boolean, integer, string or choice. Omit unknown kinds to use their defaults."
-    )
-    description: str
-    unit: str | None
-    minimum: int | None
-    maximum: int | None
-    danger: bool = Field(description="This option deletes or overwrites data.")
-    disabled_when: list[tuple[str, Any]] = Field(
-        description="The option is ignored when any [key, value] pair matches."
-    )
-    choices: list[JobChoice]
-    unavailable: str | None = Field(description="Reason the server ignores this option, if any.")
-
-
-class Job(ApiModel):
-    key: str = Field(description="Used in `/jobs/{key}/run`.")
-    name: str
-    description: str
-    scheduled: bool
-    state: Literal[RunState, "in_sync", "never"] = Field(
-        description="`running`, `in_sync` (running as a step of a sync) or `queued`; when "
-        "idle, its last run's state (`succeeded`, `failed`, `stopped` or `interrupted`), or "
-        "`never`."
-    )
-    available: bool
-    unavailable_reason: str | None
-    last_run: RunSummary | None
-    next_run_at: Time | None = Field(description="Its next scheduled run. ISO 8601 UTC.")
-    with_sync: bool = Field(description="Runs as a step of each sync.")
-    queue: QueuedJob | None
-    options: list[JobOption] = Field(description="The options `run` accepts.")
-    defaults: dict[str, Any] = Field(
-        description="Each option's value when a run leaves it out, by `key`."
-    )
-
-
-class JobList(ApiModel):
-    jobs: list[Job]
-
-
-class JobRun(ApiModel):
-    """Exactly one of the two is set."""
-
-    run: RunSummary | None = Field(description="The run, when the job started; otherwise null.")
-    queue: QueuedJob | None = Field(
-        description="Its place, when it waits behind the running job; otherwise null."
     )

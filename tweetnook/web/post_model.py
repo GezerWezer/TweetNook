@@ -6,7 +6,7 @@ card or poll and the Community Note, with quoted and reposted posts nested in th
 shape, plus every collection the post is saved in. The renderer's own hints (the
 collapsed preview, the reply line, line-clamp inputs) sit in ``display``,
 which the API leaves outside its stability promise. X's own tweet JSON stays behind
-``/api/v1/tweets/{id}/raw``.
+``/api/tweets/{id}/raw``.
 
 The browser renders these fields as they are (``static/js/feed/render/``). The rules
 below are the ones the browser used to apply to X's payload, kept exact so cards render

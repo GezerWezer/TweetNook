@@ -340,10 +340,10 @@
             return {run: runSummary(history.find(run => run.run_id === runId))};
         }
 
-        function unqueue(key) {
+        function unqueue(key, runId) {
             advance();
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
-            const index = queue.findIndex(entry => entry.job === key);
+            const index = queue.findIndex(entry => entry.job === key && entry.run_id === runId);
             if (index < 0) return {error: "That job isn't waiting.", status: 409, code: 'not_queued'};
             queue.splice(index, 1); return {};
         }

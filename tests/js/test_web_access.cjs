@@ -17,7 +17,7 @@ function accessApp(responses, requests) {
     return accessMethods();
 }
 
-const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, via_app_password: false };
+const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, read_only_app_password: null };
 
 test('the MCP address stays available without credentials and uses the current origin', () => {
     const app = accessApp([], []);
@@ -49,6 +49,7 @@ test('a generated app password is shown until the page is opened again', async (
     ], requests);
 
     await app.fetchAccess();
+    app.accessReadOnly = false;
     app.accessPort = 8123;
     await app.generateAppPassword();
     assert.equal(app.accessPort, 8123, 'generating a password must preserve an unsaved address');
@@ -61,7 +62,7 @@ test('a generated app password is shown until the page is opened again', async (
     assert.equal(app.accessNewAppPassword, '');
     assert.equal(app.accessSnippets().length, 0);
     assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`),
-        ['GET /api/access', 'POST /api/access/app-password', 'GET /api/access']);
+        ['GET /api/access', 'POST /api/access/app-password?read_only=false', 'GET /api/access']);
 });
 
 test('the login form checks the confirmation before sending and clears after saving', async () => {
@@ -117,6 +118,7 @@ test('the app password row says when it was made and whether it is checked', () 
     assert.equal(app.accessAppPasswordHelp(), '');
     app.accessData = { ...ACCESS, password_set: false };
     assert.equal(app.accessAppPasswordHelp(), 'Not checked until a web password is set');
+    app.accessReadOnly = false;
     app.accessData = { ...ACCESS, app_password: { created_at: '2026-12-10T12:00:00Z' } };
     assert.match(app.accessAppPasswordHelp(), /^Made .*2026$/);
     app.accessData = { ...ACCESS, password_set: false, app_password: { created_at: '2026-12-10T12:00:00Z' } };
@@ -133,6 +135,26 @@ test('Access is a Settings page with its own nav entry, hidden in the demo', () 
     const access = html.slice(start, end);
     assert.doesNotMatch(access, /<select\b/);
     assert.match(access, /Programs using the current one stop working/);
+});
+
+test('the default read-only credential rotates and revokes separately', async () => {
+    const requests = [];
+    const writer = {created_at: '2026-12-10T00:00:00Z'};
+    const app = accessApp([
+        [200, {...ACCESS, app_password: writer, read_only_app_password: {created_at: '2025-12-10T00:00:00Z'}, new_app_password: 'tn_once'}],
+        [200, {...ACCESS, app_password: writer}],
+    ], requests);
+    await app.generateAppPassword();
+    assert.match(app.accessAppPasswordHelp(), /2025/);
+    app.accessNewAppPassword = '';
+    await app.generateAppPassword(true);
+    assert.equal(app.selectedAppPassword(), null);
+    app.accessReadOnly = false;
+    assert.equal(app.selectedAppPassword(), writer);
+    assert.deepEqual(requests.map(({url, method}) => [url, method]), [
+        ['/api/access/app-password?read_only=true', 'POST'],
+        ['/api/access/app-password?read_only=true', 'DELETE'],
+    ]);
 });
 
 run();

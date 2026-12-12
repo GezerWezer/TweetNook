@@ -19,6 +19,7 @@
       "auth.user_id",
       "web.password_hash",
       "web.app_password_hash",
+      "web.read_only_app_password_hash",
       "web.host",
       "web.port",
       "sync.collections",
@@ -425,6 +426,7 @@
     "web": {
       "password_hash": null,
       "app_password_hash": null,
+      "read_only_app_password_hash": null,
       "host": "0.0.0.0",
       "port": 8000,
       "fetch_avatars": true,

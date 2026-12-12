@@ -38,7 +38,7 @@ List, detail and quote payloads carry posts in the post model below; X's own JSO
 
 ## Post model
 
-`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, and each reply in `replies` and `other_replies` with its `descendants`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/v1/tweets/{tweet_id}/raw` returns.
+`web/post_model.py` turns each annotated post (`annotate_web_tweets`) into the model every post payload carries: feed pages, the stored feed cards, conversations (`main`, `parents`, and each reply in `replies` and `other_replies` with its `descendants`) and quote pages. The browser draws its fields as they are and never reads X's JSON, which only `/api/tweets/{tweet_id}/raw` returns.
 
 | Field | Contents |
 | --- | --- |
@@ -78,7 +78,7 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
-The page and internal routes require `verify_credentials`, and `/api/v1` and `/media` require `verify_api_credentials` (no web password). Routes that change access (the login, the app password, browser sessions, and Setup's password choice) refuse the app password with `require_login` or `refuse_app_password`, so a program holding it can't lock the owner out; archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
+The page and internal routes require `verify_credentials`, and `/api/v1` and `/media` require `verify_api_credentials` (no web password). App passwords can only use the public API and media. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
@@ -93,7 +93,6 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tweets/{tweet_id}` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/thread` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
-| GET | `/api/v1/tweets/{tweet_id}/raw` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/history` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/notes` | `tweets.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
@@ -103,27 +102,26 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | DELETE | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/tags` | `tags.py` |
 | GET | `/api/v1/tags` | `tags.py` |
-| DELETE | `/api/v1/tags/{tag:path}` | `tags.py` |
-| POST | `/api/v1/tags/merge` | `tags.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
 | GET | `/api/v1/status` | `status.py` |
 | GET | `/api/v1/events` | `status.py` |
 | GET | `/api/v1/runs` | `activity.py` |
 | GET | `/api/v1/runs/{run_id}` | `activity.py` |
-| POST | `/api/v1/runs/{run_id}/stop` | `activity.py` |
-| GET | `/api/v1/jobs` | `jobs.py` |
-| POST | `/api/v1/jobs/{key}/run` | `jobs.py` |
-| DELETE | `/api/v1/jobs/{key}/queue` | `jobs.py` |
 | GET | `/api/v1/openapi.json` | `api_docs.py` |
 
-Internal routes belong to the app's own screens: Setup, Settings, Analytics, notices and tagging. They stay under `/api/` and may change in any release.
+Internal routes serve the app's screens, job controls, raw payloads and global tag operations. They stay under `/api/` and may change in any release.
 
 | Method | Path | Module |
 | --- | --- | --- |
 | GET | `/api/activity/runs/{run_id}/log` | `activity.py` |
 | GET | `/api/about` | `about.py` |
 | GET | `/api/jobs` | `jobs.py` |
-| POST | `/api/jobs/import/run` | `jobs.py` |
+| GET | `/api/tweets/{tweet_id}/raw` | `tweets.py` |
+| DELETE | `/api/tags/{tag:path}` | `tags.py` |
+| POST | `/api/tags/merge` | `tags.py` |
+| POST | `/api/activity/runs/{run_id}/stop` | `activity.py` |
+| POST | `/api/jobs/{key}/run` | `jobs.py` |
+| DELETE | `/api/jobs/{key}/queue` | `jobs.py` |
 | GET | `/api/docs` | `api_docs.py` |
 | GET | `/api/config` | `config.py` |
 | GET | `/api/config/defaults` | `config.py` |
@@ -131,6 +129,7 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 | POST | `/api/config` | `config.py` |
 | GET | `/api/access` | `access.py` |
 | POST | `/api/access/app-password` | `access.py` |
+| DELETE | `/api/access/app-password` | `access.py` |
 | POST | `/api/access/password` | `access.py` |
 | POST | `/api/access/sign-out-others` | `access.py` |
 | GET | `/api/stats` | `stats.py` |
@@ -173,7 +172,7 @@ Internal routes belong to the app's own screens: Setup, Settings, Analytics, not
 
 The OpenAPI document lists the public API and `/media`; every other router sets `include_in_schema=False`. It's served at `/api/v1/openapi.json`, and RapiDoc shows it at `/api/docs` (`routes/api_docs.py`), both behind the login. FastAPI's own `/docs`, `/redoc` and `/openapi.json` are turned off because they would be served without a login. Public routes and `/media` depend on `verify_api_credentials`, which declares the `AppPassword` bearer scheme (`app_password_scheme`) and accepts it or the session cookie, never HTTP Basic; `tests/web/test_api_contract.py` checks that each operation lists it. RapiDoc is vendored from the `rapidoc` package by `dev/web/build.cjs`. The page shows only Classic Light and Classic Dark: it loads `themes.js` and `static/js/api-docs.js`, which paints the classic theme on the same side as the app's theme (or the one last picked with the page's toggle, saved as `tvx-api-docs-scheme`), and `static/css/api-docs.css` maps the painted variables onto RapiDoc's tokens. RapiDoc's `color-scheme="auto"` follows the `color-scheme` that painting sets on `<html>`. RapiDoc's own icons are hard-coded in its shadow DOM, so `static/css/api-docs-rapidoc.css`, which RapiDoc copies in through its `css-file` attribute, masks them with the app's XDS icons and, in RapiDoc's wide layout, starts its two scroll areas below the page's header, which floats over them as the app's glass, and gives the sidebar's sticky filter strip the same glass so the two read as one surface; it also stacks each request parameter into one column inside RapiDoc's card and gives each response's Example and Schema tabs the same card, reaching the request and response components' own shadow roots through the parts they export; and draws RapiDoc's search popup as the app's dialogs. RapiDoc jumps to a section with `scrollTo({ top })`, which ignores scroll padding, so `api-docs.js` wraps its main column's `scrollTo` to stop each jump the header's height short; each rule starts with `:host` to outrank RapiDoc's adopted stylesheets. The server picker is hidden: the document lists no servers, so Try uses the page's origin.
 
-Errors have one shape, `{"detail": {"code", "message"}}`: `web/errors.py` gives an `HTTPException` raised with a plain message its status's code (`not_found`, `conflict`, ...), keeps a code the raiser chose (`setup_required`, `cursor_expired`, `not_queued`, ...), turns FastAPI's validation errors into `invalid_request` with the issues under `errors`, and answers any other exception with a generic `internal_error` 500, after which Starlette re-raises it so the traceback is logged. A public route raises a condition a client must tell apart with its own code: `search_error` and `invalid_cursor` in `web/errors.py` map search and cursor failures, `JobConflictError.code` carries the supervisor's reason, and `JobOptionsError.options` names the options a job refused. `ErrorDetail.code` in `schemas/common.py` lists every code, and `errors(..., codes=...)` names each operation's own in the reference. The UI reads them with `apiErrorMessage` and `apiErrorCode` from `core/http.js`.
+Errors have one shape, `{"detail": {"code", "message"}}`: `web/errors.py` gives an `HTTPException` raised with a plain message its status's code (`not_found`, `conflict`, ...), keeps a code the raiser chose (`setup_required`, `cursor_expired`, `not_queued`, ...), turns FastAPI's validation errors into `invalid_request` with the issues under `errors`, and answers any other exception with a generic `internal_error` 500, after which Starlette re-raises it so the traceback is logged. A public route raises a condition a client must tell apart with its own code: `search_error` and `invalid_cursor` in `web/errors.py` map search and cursor failures, and internal job routes distinguish supervisor conflicts from invalid options. `ErrorDetail.code` in `schemas/common.py` lists every code, and `errors(..., codes=...)` names each operation's own in the reference. The UI reads them with `apiErrorMessage` and `apiErrorCode` from `core/http.js`.
 
 Response models in `web/schemas/` only document responses. Handlers return `json_response` (`web/responses.py`), which serializes with orjson, or stored card bytes. FastAPI validates and re-encodes any other return value against `response_model`, which would cost time on every feed page and turn a model mismatch into a 500. The tests check the models instead: `tests/web/test_api_contract.py` validates real responses from a seeded archive and the recorded post models, and fails on a field the models don't list. Models whose keys vary (`OpenModel`, such as an Article's content) are exempt from that check.
 
@@ -197,11 +196,11 @@ Article search uses the shared query parser and matches saved Article text in Py
 
 Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and up to 250 descendant replies with indexed breadth-first frontier reads. Each direct reply is `{tweet, descendants}`, the replies below it flattened in display order as `{tweet, depth, parent_tweet_id}` (a direct reply is depth 1). Mention-only direct replies below five likes can be placed in `other_replies`; media, links, quotes, substantive text, and saved branches retain primary visibility. `saved_quote_count` counts the saved posts that quote the focal post.
 
-The public lists that page (posts, quotes, tags and runs) return `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`; an empty cursor is the first page. Author search and an author's snapshots return one bounded list, and `/jobs` returns every publicly runnable job. Post cursors come from the search compiler (above) and are bound to their query, collection, sort and seed, so a cursor from another search is a 400. Quote, tag and run cursors come from `web/cursors.py`, the sort key of the page's last item as URL-safe base64 JSON. Those lists continue after that key in their own order, so an item added or removed between requests doesn't shift the next page as an offset would. A cursor that doesn't decode to the list's key is a 400; the key isn't bound to anything else, so a well-formed key from elsewhere is accepted and pages from that point. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100.
+The public lists that page (posts, quotes, tags and runs) return `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`; an empty cursor is the first page. Author search and an author's snapshots each return a bounded list. Post cursors come from the search compiler (above) and are bound to their query, collection, sort and seed, so a cursor from another search is a 400. Quote, tag and run cursors come from `web/cursors.py`, the sort key of the page's last item as URL-safe base64 JSON. Those lists continue after that key in their own order, so an item added or removed between requests doesn't shift the next page as an offset would. A cursor that doesn't decode to the list's key is a 400; the key isn't bound to anything else, so a well-formed key from elsewhere is accepted and pages from that point. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100.
 
 Author search selects one saved row per case-insensitive handle (`tweetnook_authors`) using the newest post date and a known author ID. ID, spelling and display name come from that row. Exact handles rank before prefixes and substrings, and SQL wildcard characters in the query are literal text. `username` keeps only the handle's row, so the profile card resolves a mention's handle to an ID before it asks for the author.
 
-Tag deletion (`DELETE /api/v1/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
+Tag deletion (`DELETE /api/tags/{tag}`) captures the remaining path, including slashes inside a label. Clients encode the complete label once with `encodeURIComponent`; the server uses the decoded value without another decoding pass.
 
 The Web conversation-expansion job selects due archive targets. Its options omit `--refresh`, which the CLI reserves for explicit post targets. Unsupported run options are rejected before a job is queued.
 

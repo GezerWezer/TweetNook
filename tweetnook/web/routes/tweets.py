@@ -22,7 +22,13 @@ from tweetnook.storage.search_query import (
 from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
 from tweetnook.web.cursors import decode_cursor, encode_cursor
-from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
+from tweetnook.web.deps import (
+    API_V1,
+    require_known_tweet,
+    require_store,
+    verify_api_credentials,
+    verify_credentials,
+)
 from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
 from tweetnook.web.post_model import post_model
@@ -35,7 +41,6 @@ from tweetnook.web.schemas.posts import (
     NoteHistory,
     Post,
     QuotePage,
-    RawTweet,
     Thread,
     TweetCount,
     TweetHistory,
@@ -43,6 +48,9 @@ from tweetnook.web.schemas.posts import (
 )
 
 router = APIRouter(prefix=API_V1, responses=errors(401, 503))
+internal_router = APIRouter(
+    prefix="/api", include_in_schema=False, dependencies=[Depends(verify_credentials)]
+)
 POSTS = ["Posts"]
 AUTHORS = ["Authors"]
 SearchText = Annotated[
@@ -517,21 +525,12 @@ def api_tweet_quotes(
     )
 
 
-@router.get(
-    "/tweets/{tweet_id}/raw",
-    response_model=RawTweet,
-    operation_id="getRawTweet",
-    summary="Get X's own JSON for a post",
-    tags=POSTS,
-    responses=errors(404),
-)
+@internal_router.get("/tweets/{tweet_id}/raw")
 def api_tweet_raw(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
-    _auth: bool = Depends(verify_api_credentials),
 ):
-    """The captured X document the post model is built from: for a saved post, the copy
-    lists show; for any other post, its stored object."""
+    """The stored payload used for rendering, which can combine several observations."""
     tweets = store.fetch_tweets_by_ids([tweet_id], parse_raw_json=False)
     if tweets:
         annotate_web_tweets(store, tweets)
@@ -591,7 +590,7 @@ def api_tweet_notes(
     operation_id="hideTweet",
     summary="Hide a post",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(403, 404),
 )
 def api_hide_tweet(
     tweet_id: PostId,
@@ -610,7 +609,7 @@ def api_hide_tweet(
     operation_id="unhideTweet",
     summary="Show a hidden post again",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(403, 404),
 )
 def api_unhide_tweet(
     tweet_id: PostId,

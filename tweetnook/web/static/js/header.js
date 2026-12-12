@@ -794,14 +794,14 @@ function nookSyncPanel() {
     },
     jobAction(job) {
       if (job.state === 'running') return this.stopActivity();
-      if (job.state === 'queued') return this.unqueue(job.key);
+      if (job.state === 'queued') return this.unqueue(job.key, job.queue);
       if (job.key === 'import') return this.openOptions(job.key);
       return this.runJob(job.key);
     },
     async runJob(key, options = {}) {
       this.jobBusy = true; this.jobError = '';
       try {
-        const url = key === 'import' ? '/api/jobs/import/run' : `/api/v1/jobs/${key}/run`;
+        const url = `/api/jobs/${key}/run`;
         const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the job'));
@@ -815,9 +815,11 @@ function nookSyncPanel() {
         this.jobBusy = false;
       }
     },
-    async unqueue(key) {
+    async unqueue(key, queue) {
       this.jobError = '';
-      const response = await fetch(`/api/v1/jobs/${key}/queue`, { method: 'DELETE' }).catch(() => null);
+      const target = queue.run_id ? 'run_id=' + encodeURIComponent(queue.run_id)
+        : 'retry_at=' + Math.floor(Date.parse(queue.retry_at) / 1000);
+      const response = await fetch(`/api/jobs/${key}/queue?${target}`, { method: 'DELETE' }).catch(() => null);
       if (!response?.ok) this.jobError = 'Could not remove it from the queue';
       await this.loadJobs();
     },

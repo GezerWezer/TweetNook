@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -154,7 +155,7 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
     broken["paths"]["/api/v1/tags"]["get"]["parameters"].append(
         {"in": "query", "name": "extra", "required": True, "schema": {"type": "string"}}
     )
-    broken["components"]["schemas"]["TagMergeRequest"]["required"].append("extra")
+    broken["components"]["schemas"]["TagUpdateRequest"]["required"].append("extra")
     collection = next(
         p
         for p in broken["paths"]["/api/v1/tweets"]["get"]["parameters"]
@@ -170,7 +171,7 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
             "Post.text was removed",
             "Metrics.likes changed type",
             "GET /api/v1/tags: new required parameter extra",
-            "TagMergeRequest.extra is newly required in a request",
+            "TagUpdateRequest.extra is newly required in a request",
         ]
     )
 
@@ -198,17 +199,20 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
     assert len(operation_ids) == len(set(operation_ids))
 
 
-def test_job_contract_keeps_domain_validation_and_closed_lifecycle_states():
+def test_public_contract_excludes_controls_and_keeps_closed_lifecycle_states():
     document = server.app.openapi()
-    invalid = document["paths"]["/api/v1/jobs/{key}/run"]["post"]["responses"]["422"]
-    assert "invalid_options" in invalid["description"]
-    assert "invalid_request" in invalid["description"]
-    assert invalid["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorResponse")
+    assert sum(len(methods) for methods in document["paths"].values()) == 20
+    assert {path for path, methods in document["paths"].items() if methods.keys() - {"get"}} == {
+        "/api/v1/tweets/{tweet_id}/hidden",
+        "/api/v1/tweets/{tweet_id}/tags",
+    }
+    assert "/api/v1/jobs" not in document["paths"]
+    assert "/api/v1/tweets/{tweet_id}/raw" not in document["paths"]
     schemas = document["components"]["schemas"]
     states = {"queued", "running", "succeeded", "failed", "stopped", "interrupted"}
     for name in ("Run", "RunSummary"):
         assert set(schemas[name]["properties"]["state"]["enum"]) == states
-    assert set(schemas["Job"]["properties"]["state"]["enum"]) == states | {"in_sync", "never"}
+    assert "Job" not in schemas and "RawTweet" not in schemas
     assert set(schemas["RunStep"]["properties"]["state"]["enum"]) == {
         "pending",
         "active",
@@ -419,7 +423,7 @@ def test_post_responses_match_their_models(api) -> None:
     quotes = conforms(post_models.QuotePage, _json(client, "GET", "/api/v1/tweets/11/quotes"))
     assert [post.tweet_id for post in quotes.tweets] == ["10"]
     assert quotes.total == 1 and quotes.next_cursor is None
-    conforms(post_models.RawTweet, _json(client, "GET", "/api/v1/tweets/10/raw"))
+    assert _json(client, "GET", "/api/tweets/10/raw")["raw_json"]["rest_id"] == "10"
     conforms(post_models.TweetHistory, _json(client, "GET", "/api/v1/tweets/10/history"))
     conforms(post_models.NoteHistory, _json(client, "GET", "/api/v1/tweets/10/notes"))
     conforms(post_models.HiddenState, _json(client, "PUT", "/api/v1/tweets/13/hidden"))
@@ -449,12 +453,12 @@ def test_archive_responses_match_their_models(api) -> None:
         _json(
             client,
             "POST",
-            "/api/v1/tags/merge",
+            "/api/tags/merge",
             json={"primary_tag": "Photos", "merge_tags": ["Quotes"]},
         ),
     )
     assert merged.tag == "Photos"
-    assert client.delete("/api/v1/tags/Photos").status_code == 204
+    assert client.delete("/api/tags/Photos").status_code == 204
     conforms(ErrorResponse, _json(client, "GET", "/api/v1/tags?cursor=bad!", status=400))
     authors = conforms(archive_models.AuthorList, _json(client, "GET", "/api/v1/authors?q=user"))
     assert authors.authors
@@ -467,10 +471,10 @@ def test_archive_responses_match_their_models(api) -> None:
     assert client.get("/api/v1/about").status_code == 404
     assert client.get(f"/api/v1/runs/{run_id}/log").status_code == 404
 
-    jobs = conforms(archive_models.JobList, _json(client, "GET", "/api/v1/jobs"))
-    sync_job = next(job for job in jobs.jobs if job.key == "sync")
-    assert sync_job.last_run is not None and sync_job.last_run.run_id == run_id
-    assert "progress" not in sync_job.last_run.model_dump()
+    panel = _json(client, "GET", "/api/jobs")
+    sync_job = next(job for job in panel["jobs"] if job["key"] == "sync")
+    assert sync_job["last_run"]["run_id"] == run_id
+    assert "progress" in sync_job["last_run"]
     status = conforms(archive_models.Status, _json(client, "GET", "/api/v1/status"))
     assert status.run is None
     assert status.last_run is not None and status.last_run.run_id == run_id
@@ -537,3 +541,76 @@ def test_every_public_operation_accepts_the_app_password() -> None:
     for path, operations in document["paths"].items():
         for method, operation in operations.items():
             assert {"AppPassword": []} in operation["security"], (method, path)
+
+
+def test_program_permissions_apply_even_beside_a_browser_session(api):
+    from tweetnook.web.deps import SESSION_COOKIE, create_session_token
+
+    client, _ = api
+    server_state["password_hash"] = "login"
+    client.cookies.set(SESSION_COOKIE, create_session_token("login"))
+    for read_only in (True, False):
+        password = "tn_" + ("a" if read_only else "b") * 40
+        field = "read_only_app_password_hash" if read_only else "app_password_hash"
+        server_state[field] = "sha256$1$" + hashlib.sha256(password.encode()).hexdigest()
+        headers = {"Authorization": f"Bearer {password}"}
+        for path in ["/api/v1/status", "/api/v1/openapi.json", "/api/v1/tweets", "/api/v1/tags"]:
+            assert client.get(path, headers=headers).status_code == 200
+        for method, path, body in [
+            ("GET", "/api/access", None),
+            ("GET", "/api/config", None),
+            ("GET", "/api/setup", None),
+            ("GET", "/api/activity/server-log", None),
+            ("GET", "/api/activity/schedule", None),
+            ("GET", "/api/automated-tagging", None),
+            ("GET", "/api/jobs", None),
+            ("GET", "/api/tweets/10/raw", None),
+            ("POST", "/api/jobs/sync/run", {}),
+            ("DELETE", "/api/jobs/sync/queue", None),
+            ("DELETE", "/api/tags/Photos", None),
+            ("POST", "/api/activity/runs/x/stop", None),
+            ("POST", "/api/tags/merge", {"primary_tag": "Photos", "merge_tags": ["Quotes"]}),
+        ]:
+            result = client.request(method, path, headers=headers, json=body)
+            assert (
+                result.status_code == 403 and result.json()["detail"]["code"] == "login_required"
+            ), path
+        for method, resource, body, success in [
+            ("PUT", "hidden", None, 200),
+            ("DELETE", "hidden", None, 200),
+            ("PUT", "tags", {"tags": ["changed"]}, 200),
+            ("DELETE", "tags", None, 204),
+        ]:
+            response = client.request(
+                method, f"/api/v1/tweets/10/{resource}", headers=headers, json=body
+            )
+            assert response.status_code == (403 if read_only else success)
+            if read_only:
+                assert response.json()["detail"]["code"] == "read_only"
+                assert client.get("/api/v1/tweets/10").json()["tags"]["tags"] == [
+                    "Photos",
+                    "Quotes",
+                ]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "null"},
+        {"Origin": "https://other.invalid"},
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+    ],
+)
+def test_cross_origin_browser_writes_are_refused_even_without_login(api, headers):
+    client, _ = api
+    for path in ["/api/v1/tweets/10/hidden", "/api/jobs/sync/run"]:
+        response = client.request(
+            "PUT" if path.endswith("hidden") else "POST", path, headers=headers
+        )
+        assert response.status_code == 403 and response.json()["detail"]["code"] == "cross_origin"
+    assert not client.get("/api/v1/tweets/10").json()["hidden"]
+    assert (
+        client.put("/api/v1/tweets/10/hidden", headers={"Origin": "http://testserver"}).status_code
+        == 200
+    )

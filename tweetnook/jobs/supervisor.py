@@ -291,11 +291,14 @@ class JobSupervisor:
             "queued_at": item["queued_at"],
         }
 
-    def dequeue(self, kind: str) -> bool:
+    def dequeue(self, kind: str, run_id: str) -> bool:
+        """A delayed click must not remove a later submission of the same job."""
         with self._lock:
-            before = len(self._queue)
-            self._queue = [item for item in self._queue if item["kind"] != kind]
-            return len(self._queue) != before
+            for index, item in enumerate(self._queue):
+                if item["kind"] == kind and item["run_id"] == run_id:
+                    self._queue.pop(index)
+                    return True
+            return False
 
     def _start_next(self, *, requested: dict[str, Any] | None = None) -> dict[str, Any] | None:
         """Start the queue's head. An idle queue always has a running job or a timer afterwards.
