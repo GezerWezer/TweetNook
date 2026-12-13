@@ -73,7 +73,7 @@ Web tag/config edits and inline tagging previews can run alongside long jobs bec
 
 TweetNook assumes a trusted local administrator and trusted archive inputs. The built-in server serves HTTP and uses a shared password, with no per-user permissions. CSRF and origin checks are incomplete. Stored URLs can contact arbitrary hosts, and remote fetches have no general response-size budget. Use a trusted network, or put remote access behind a VPN or HTTPS reverse proxy.
 
-Filesystem checks depend on the operation. `/media` checks resolved paths for traversal and symlink escapes. Imports, downloads and tagging inputs do not all enforce that containment; extracted imports need trusted, symlink-free files.
+Filesystem checks depend on the operation. The media routes check resolved paths for traversal and symlink escapes. Imports, downloads and tagging inputs do not all enforce that containment; extracted imports need trusted, symlink-free files.
 
 Static assets and default FastAPI schema endpoints are public. Archive routes require the configured password when one is set. API secret masking and log-argument filtering cover selected fields; configuration, captures, logs and AI-usage records can still contain private data. Configuration and owned temporary files are private (`0600`); other file permissions outside installer-managed directories follow the process umask. Keep real account data and credentials out of published fixtures.
 

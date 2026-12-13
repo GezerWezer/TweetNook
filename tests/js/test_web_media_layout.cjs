@@ -382,7 +382,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     for (const content of [
         { media: [{ type: 'photo', download: { path: '/media/saved.jpg' } }] },
         { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
-        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/media/card.jpg' } },
+        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' } },
     ]) {
         const tweet = { ...missing, ...content, placeholder: false, display: { text_missing: false } };
         assert.equal(app.isPlaceholderTweet(tweet), false);
@@ -400,10 +400,10 @@ test('link cards show archived large images and summary thumbnails', () => {
     const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
     for (const type of ['summary', 'summary_large_image']) {
-        const card = { type, title: 'A saved story', description: null, domain: null, url: null, image: '/media/1/card%20image.jpg' };
+        const card = { type, title: 'A saved story', description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' };
         const tweet = { card, media: [] };
         const html = app.renderCard(tweet);
-        assert.match(html, /<img src="\/media\/1\/card%20image.jpg" alt=""/);
+        assert.match(html, /<img src="\/api\/v1\/tweets\/1\/media\/link-card%3Aab" alt=""/);
         assert.match(html, /A saved story/);
         assert.equal(html.includes('link-card-summary'), type === 'summary');
         assert.doesNotMatch(html, /src="https?:/);
@@ -559,7 +559,7 @@ test('phone layout follows the X app: strip heights, dates, large link cards, co
 
     const html = app.renderCard({card: {
         type: 'summary_large_image', title: 'Headline <b>', description: null, domain: 'example.com',
-        url: null, image: '/media/cards/card.jpg',
+        url: null, image: '/api/v1/tweets/1/media/link-card%3Aab',
     }});
     assert.match(html, /class="link-card link-card-large /);
     assert.match(html, /<span class="link-card-overlay-title">Headline &lt;b&gt;<\/span><\/div>/);

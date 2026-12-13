@@ -8,11 +8,10 @@ import sys
 import threading
 from contextlib import ExitStack, asynccontextmanager, suppress
 from pathlib import Path
-from stat import S_ISREG
 from typing import Annotated, Any
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -36,7 +35,6 @@ from tweetnook.web.chirp_font import start_chirp_download
 from tweetnook.web.deps import (
     WebSessionMiddleware,
     server_state,
-    verify_api_credentials,
     verify_credentials,
     watch_saved_password,
 )
@@ -57,6 +55,8 @@ from tweetnook.web.routes.dev_replay import router as dev_replay_router
 from tweetnook.web.routes.fonts import router as fonts_router
 from tweetnook.web.routes.jobs import internal_router as internal_jobs_router
 from tweetnook.web.routes.jobs import router as jobs_router
+from tweetnook.web.routes.media import MEDIA_FILE_PATH
+from tweetnook.web.routes.media import router as media_router
 from tweetnook.web.routes.notices import router as notices_router
 from tweetnook.web.routes.setup import router as setup_router
 from tweetnook.web.routes.stats import router as stats_router
@@ -64,7 +64,6 @@ from tweetnook.web.routes.status import router as status_router
 from tweetnook.web.routes.tags import router as tags_router
 from tweetnook.web.routes.tweets import router as tweets_router
 from tweetnook.web.runtime_config import lifecycle_lock as _lifecycle_lock
-from tweetnook.web.schemas.common import errors
 from tweetnook.web.setup_coordinator import SetupCoordinator
 from tweetnook.web.stats_cache import DailyStatsRefresher, web_stats_cache
 from tweetnook.web.warmup import ArchiveWarmer
@@ -389,6 +388,7 @@ app.include_router(tags_router)
 app.include_router(config_router)
 app.include_router(stats_router)
 app.include_router(avatars_router)
+app.include_router(media_router)
 app.include_router(status_router)
 app.include_router(activity_router)
 app.include_router(activity_internal_router)
@@ -426,7 +426,11 @@ class TextGZipMiddleware:
 def _compressible_path(path: str) -> bool:
     if path == "/api/v1/events":
         return False
-    if path.startswith(("/media/", "/fonts/")) or _AVATAR_PATH.fullmatch(path):
+    if (
+        path.startswith("/fonts/")
+        or _AVATAR_PATH.fullmatch(path)
+        or MEDIA_FILE_PATH.fullmatch(path)
+    ):
         return False
     if path.startswith("/api/dev/replay/x/") and ".twimg.com/" in path:
         return False
@@ -601,86 +605,6 @@ def read_post_quotes(
     _auth: Annotated[bool, Depends(verify_credentials)],
 ):
     return _serve_web_app(request)
-
-
-class MediaFileResponse(FileResponse):
-    # Each chunk is read on a worker thread; 64 KB chunks cost a hop per chunk of video.
-    chunk_size = 1024 * 1024
-
-
-@app.get(
-    "/media/{media_path:path}",
-    response_class=FileResponse,
-    operation_id="getMedia",
-    summary="Get an archived media file",
-    tags=["Media"],
-    responses={
-        200: {
-            "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}},
-            "description": "The whole file.",
-        },
-        206: {
-            "content": {
-                "*/*": {"schema": {"type": "string", "format": "binary"}},
-                "multipart/byteranges": {"schema": {"type": "string", "format": "binary"}},
-            },
-            "headers": {"Content-Range": {"schema": {"type": "string"}}},
-            "description": "The byte range a `Range` header asked for, as video players do; "
-            "several ranges come as multipart/byteranges.",
-        },
-        416: {
-            "content": {"text/plain": {"schema": {"type": "string"}}},
-            "headers": {
-                "Content-Range": {
-                    "description": "`bytes */` and the file's size.",
-                    "schema": {"type": "string"},
-                }
-            },
-            "description": "The `Range` header asks for bytes outside the file.",
-        },
-        **errors(401, 404),
-    },
-)
-async def read_media(
-    media_path: Annotated[
-        str, PathParameter(description="A media item's `download.path` without `/media/`.")
-    ],
-    _auth: Annotated[bool, Depends(verify_api_credentials)],
-):
-    """A file a payload names by `download.path` or a link card's `image`."""
-    # Never follows a path outside the media directory.
-    paths = server_state.get("paths")
-    if paths is None:
-        raise HTTPException(status_code=404, detail="Media file not found")
-
-    root = _resolved_media_root(paths.media_dir)
-    # realpath follows symlinks, so a link out of the media directory fails the check.
-    target = os.path.realpath(os.path.join(root, media_path))
-    if not target.startswith(root + os.sep):
-        raise HTTPException(status_code=404, detail="Media file not found")
-    try:
-        stat = os.stat(target)
-    except OSError:
-        stat = None
-    if stat is None or not S_ISREG(stat.st_mode):
-        raise HTTPException(status_code=404, detail="Media file not found")
-    # Downloaded media keeps its path for life. Without immutable, Safari and Firefox
-    # revalidate every image on reload. Passing the stat saves FileResponse a second one.
-    return MediaFileResponse(
-        target, stat_result=stat, headers={"Cache-Control": "private, max-age=2592000, immutable"}
-    )
-
-
-_media_root: tuple[Path, str] | None = None
-
-
-def _resolved_media_root(media_dir: Path) -> str:
-    """Resolve the media directory once per configured path, not once per request."""
-    global _media_root
-    cached = _media_root
-    if cached is None or cached[0] != media_dir:
-        cached = _media_root = (media_dir, os.path.realpath(media_dir))
-    return cached[1]
 
 
 # Uvicorn's exit status when the server never started, such as a port already in use.

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TweetNook API",
-    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the\nbrowser's login and isn't accepted here; the session cookie the web app gets when it opens\nis. A server without a web password needs neither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. A response value given as an `enum` never gains one; a value described as\nopen (a collection `name`, an availability `state`, an error `code`) can, and its description\nsays how to treat an unknown one. Outside the promise are a post's `display` hints and three\nthings that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's\n`content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.path` and a link card's `image` are `/media/...` paths\non this server; fetch them with the same credentials.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
+    "description": "The archive's own API: the web app uses these same endpoints.\n\n**Authentication.** Programs send the app password, made in Settings > Access or with\n`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the\nbrowser's login and isn't accepted here; the session cookie the web app gets when it opens\nis. A server without a web password needs neither.\n\n**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response\nfields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may\naccept new values. A response value given as an `enum` never gains one; a value described as\nopen (a collection `name`, an availability `state`, an error `code`) can, and its description\nsays how to treat an unknown one. Outside the promise are a post's `display` hints and three\nthings that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's\n`content_state`, and the `entities` of Community Note versions.\n\n**Errors** carry `{\"detail\": {\"code\", \"message\"}}`. A request that doesn't match this\nreference answers 422 with code `invalid_request` and lists each problem in `errors`. Until\nSetup is complete, archive endpoints answer 409 with code `setup_required`; while the archive\nopens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code\n`internal_error`.\n\n**Media.** A media item's `download.path` and `download.thumbnail_path`, and a link card's\n`image`, are paths on this server that name the post and the media item\n(`/api/v1/tweets/{id}/media/{media_key}`); fetch them with the same credentials.\n\n**From a browser** the API serves only its own pages: another site's scripts can't call it.\nCall it from a server, a script or an app.\n",
     "version": "1"
   },
   "paths": {
@@ -1998,6 +1998,314 @@
         }
       }
     },
+    "/api/v1/tweets/{tweet_id}/media/{media_key}": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Get an archived media file",
+        "description": "The file a post model names by a media item's `download.path` or a link card's\n`image`. 404 until the file is downloaded.",
+        "operationId": "getMediaFile",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          },
+          {
+            "name": "media_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The media item's `media_key`, as the post model gives it.",
+              "title": "Media Key"
+            },
+            "description": "The media item's `media_key`, as the post model gives it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The byte range a `Range` header asked for, as video players do; several ranges come as multipart/byteranges."
+          },
+          "416": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes */` and the file's size.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The `Range` header asks for bytes outside the file."
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/media/{media_key}/poster": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Get a video's archived poster",
+        "description": "The still a post model names by a media item's `download.thumbnail_path`.",
+        "operationId": "getMediaPoster",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The post's X ID.",
+              "title": "Tweet Id"
+            },
+            "description": "The post's X ID."
+          },
+          {
+            "name": "media_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The media item's `media_key`, as the post model gives it.",
+              "title": "Media Key"
+            },
+            "description": "The media item's `media_key`, as the post model gives it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file.",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "206": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "multipart/byteranges": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The byte range a `Range` header asked for, as video players do; several ranges come as multipart/byteranges."
+          },
+          "416": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "Content-Range": {
+                "description": "`bytes */` and the file's size.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The `Range` header asks for bytes outside the file."
+          },
+          "404": {
+            "description": "Nothing exists at this ID (code `not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/status": {
       "get": {
         "tags": [
@@ -2659,139 +2967,6 @@
           },
           "500": {
             "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/media/{media_path}": {
-      "get": {
-        "tags": [
-          "Media"
-        ],
-        "summary": "Get an archived media file",
-        "description": "A file a payload names by `download.path` or a link card's `image`.",
-        "operationId": "getMedia",
-        "security": [
-          {
-            "AppPassword": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "media_path",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "description": "A media item's `download.path` without `/media/`.",
-              "title": "Media Path"
-            },
-            "description": "A media item's `download.path` without `/media/`."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The whole file.",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "206": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "multipart/byteranges": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            },
-            "headers": {
-              "Content-Range": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The byte range a `Range` header asked for, as video players do; several ranges come as multipart/byteranges."
-          },
-          "416": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "headers": {
-              "Content-Range": {
-                "description": "`bytes */` and the file's size.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "The `Range` header asks for bytes outside the file."
-          },
-          "401": {
-            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Nothing exists at this ID (code `not_found`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Setup isn't complete (code `setup_required`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -3832,7 +4007,7 @@
               }
             ],
             "title": "Image",
-            "description": "The archived picture as a `/media/...` path, never a remote address."
+            "description": "The archived picture's path on this server, in the form of a media item's `download.path`; never a remote address."
           }
         },
         "additionalProperties": true,
@@ -4005,7 +4180,7 @@
               }
             ],
             "title": "Path",
-            "description": "The archived file as a `/media/...` path on this server, the same form as a link card's `image`. Null until the file is downloaded."
+            "description": "The archived file's path on this server, `/api/v1/tweets/{id}/media/{media_key}`. Null until the file is downloaded."
           },
           "thumbnail_path": {
             "anyOf": [
@@ -4017,7 +4192,7 @@
               }
             ],
             "title": "Thumbnail Path",
-            "description": "A video's archived poster, as a `/media/...` path."
+            "description": "A video's archived poster: the file's path followed by `/poster`. Null until the poster is downloaded."
           }
         },
         "additionalProperties": true,

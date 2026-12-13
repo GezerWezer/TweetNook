@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import quote
 
 from tweetnook.storage.common import parse_created_at
+from tweetnook.web.deps import API_V1
 
 # JavaScript's \s and String.prototype.trim() set: WhiteSpace and LineTerminator. Python's
 # str.isspace() differs (it counts \x1c-\x1f and \x85, and not U+FEFF).
@@ -85,8 +86,12 @@ _MEDIA_FIELDS = (
     "aspect_ratio",
     "alt_text",
 )
-# Saved download fields and the API's names for them, as `/media/...` URL paths.
-_DOWNLOAD_FIELDS = {"local_path": "path", "thumbnail_local_path": "thumbnail_path"}
+# Saved download fields, the API's names for them, and the suffix of the route that serves
+# each (routes/media.py).
+_DOWNLOAD_FIELDS = {
+    "local_path": ("path", ""),
+    "thumbnail_local_path": ("thumbnail_path", "/poster"),
+}
 # A list card shows an article's title and an excerpt; the post view carries the full body.
 _ARTICLE_EXCERPT_CHARS = 600
 # Collection types as the API names them, in filters and payloads alike.
@@ -107,12 +112,13 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
     availability = tweet.get("availability")
     availability = availability if isinstance(availability, dict) else None
     placeholder = _truthy((availability or {}).get("placeholder"))
-    media = _slim_media(tweet.get("media"))
+    tweet_id = tweet.get("tweet_id")
+    media = _slim_media(tweet.get("media"), tweet_id)
     article = tweet.get("article")
     if isinstance(article, dict) and list_card:
-        article = _article_excerpt(article)
+        article = _article_excerpt(article, tweet_id)
     elif isinstance(article, dict) and "media" in article:
-        article = {**article, "media": _slim_media(article["media"])}
+        article = {**article, "media": _slim_media(article["media"], tweet_id)}
     if isinstance(article, dict) and "published_at" in article:
         article = {**article, "published_at": _iso_time(article["published_at"])}
     shown_article = (
@@ -694,7 +700,10 @@ def _local_card_image(tweet: dict[str, Any], remote: Any) -> str | None:
     """The archived copy of a card picture, from the post's link-card or own media."""
     if not _truthy(remote):
         return None
-    for item in _slim_media(tweet.get("card_media")) + _slim_media(tweet.get("media")):
+    tweet_id = tweet.get("tweet_id")
+    for item in _slim_media(tweet.get("card_media"), tweet_id) + _slim_media(
+        tweet.get("media"), tweet_id
+    ):
         if not isinstance(item, dict):
             continue
         download = item.get("download")
@@ -706,17 +715,17 @@ def _local_card_image(tweet: dict[str, Any], remote: Any) -> str | None:
     return None
 
 
-def _media_url(path: Any) -> str | None:
-    """A saved file's ``media/...`` path as the URL path it is served at, or None for
-    anything that could point outside the media folder."""
-    if (
-        isinstance(path, str)
-        and path.startswith("media/")
-        and ".." not in path
-        and "\\" not in path
-    ):
-        return "/" + "/".join(quote(part, safe=_URI_COMPONENT_SAFE) for part in path.split("/"))
-    return None
+def _media_url(tweet_id: Any, media_key: Any, saved_path: Any, suffix: str) -> str | None:
+    """Where the API serves a post's saved media file, or None until it is downloaded.
+
+    The path names the post and media item, never the file's place in the data folder, so
+    the storage layout stays the server's own.
+    """
+    if not (_truthy(saved_path) and _truthy(tweet_id) and _truthy(media_key)):
+        return None
+    post = quote(str(tweet_id), safe=_URI_COMPONENT_SAFE)
+    item = quote(str(media_key), safe=_URI_COMPONENT_SAFE)
+    return f"{API_V1}/tweets/{post}/media/{item}{suffix}"
 
 
 def _card(
@@ -799,7 +808,7 @@ def _note(raw: dict[str, Any]) -> dict[str, Any] | None:
     return {"text": text, "links": links, "proposed": pivot.get("visualStyle") == "Tentative"}
 
 
-def _slim_media(items: Any) -> list[Any]:
+def _slim_media(items: Any, tweet_id: Any) -> list[Any]:
     if not isinstance(items, list):
         return []
     slim = []
@@ -810,17 +819,17 @@ def _slim_media(items: Any) -> list[Any]:
         picked = {key: item[key] for key in _MEDIA_FIELDS if key in item}
         if isinstance(item.get("download"), dict):
             picked["download"] = {
-                name: _media_url(item["download"][key])
-                for key, name in _DOWNLOAD_FIELDS.items()
+                name: _media_url(tweet_id, item.get("media_key"), item["download"][key], suffix)
+                for key, (name, suffix) in _DOWNLOAD_FIELDS.items()
                 if key in item["download"]
             }
         slim.append(picked)
     return slim
 
 
-def _article_excerpt(article: dict[str, Any]) -> dict[str, Any]:
+def _article_excerpt(article: dict[str, Any], tweet_id: Any) -> dict[str, Any]:
     excerpt = {key: value for key, value in article.items() if key != "content_state"}
-    excerpt["media"] = _slim_media(article.get("media"))
+    excerpt["media"] = _slim_media(article.get("media"), tweet_id)
     text = article.get("content_text")
     if isinstance(text, str) and len(text) > _ARTICLE_EXCERPT_CHARS:
         excerpt["content_text"] = text[:_ARTICLE_EXCERPT_CHARS]

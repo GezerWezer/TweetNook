@@ -59,7 +59,7 @@ function tweetMediaMethods() {
                 const vanityUrl = card.domain || '';
                 const expandedUrl = httpURL(card.url || vanityUrl || '#');
                 // The model links only archived card pictures; anything else draws none.
-                const image = typeof card.image === 'string' && card.image.startsWith('/media/') ? card.image : null;
+                const image = typeof card.image === 'string' && card.image.startsWith('/api/v1/tweets/') ? card.image : null;
                 const large = name === 'summary_large_image' && image;
                 // A large card's title sits over its picture.
                 const overlay = large && title ? html`<span class="link-card-overlay-title">${title}</span>` : '';

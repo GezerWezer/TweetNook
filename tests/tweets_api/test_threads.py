@@ -123,6 +123,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
             return [
                 {
                     "tweet_id": tweet_id,
+                    "media_key": f"7_{tweet_id}",
                     "position": 0,
                     "media_type": "video",
                     "width": None,
@@ -213,10 +214,18 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
                 }
             ]
         assert record_type == "media"
-        if columns == ["tweet_id", "source", "media_url", "thumbnail_url", "local_path"]:
+        if columns == [
+            "tweet_id",
+            "media_key",
+            "source",
+            "media_url",
+            "thumbnail_url",
+            "local_path",
+        ]:
             return []
         assert columns == [
             "tweet_id",
+            "media_key",
             "source",
             "position",
             "media_type",
@@ -231,6 +240,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         return [
             {
                 "tweet_id": "quoted",
+                "media_key": "7_9",
                 "position": 0,
                 "media_type": "video",
                 "width": 1600,
@@ -251,7 +261,7 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
     assert result["main"]["tags"] == {"tags": ["Night"]}
     quoted = result["main"]["quoted_tweet"]
     assert quoted["tags"] == {"tags": ["Quoted Topic"]}
-    assert quoted["media"][0]["download"]["path"] == "/media/quote.mp4"
+    assert quoted["media"][0]["download"]["path"] == "/api/v1/tweets/quoted/media/7_9"
     assert quoted["media"][0]["aspect_ratio"] == [3, 4]
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]
     assert [tweet["tweet_id"] for tweet in result["parents"]] == ["parent"]
@@ -294,6 +304,7 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
         "media": {
             "source",
             "tweet_id",
+            "media_key",
             "position",
             "media_type",
             "media_url",

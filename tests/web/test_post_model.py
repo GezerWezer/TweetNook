@@ -260,7 +260,13 @@ def test_a_post_with_nothing_captured_is_text_missing() -> None:
 
 def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> None:
     download = {"state": "done", "local_path": "media/a.mp4", "sha256": "x", "byte_size": 9}
-    media = {"type": "video", "url": "u", "variants": [{"url": "v"}], "download": download}
+    media = {
+        "media_key": "7_5",
+        "type": "video",
+        "url": "u",
+        "variants": [{"url": "v"}],
+        "download": download,
+    }
     bindings = [
         {"key": "title", "value": {"string_value": "Title"}},
         {"key": "player_url", "value": {"string_value": "https://player"}},
@@ -284,7 +290,14 @@ def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> N
     listed = post_model(copy.deepcopy(tweet), list_card=True)
     thread = post_model(copy.deepcopy(tweet))
 
-    assert listed["media"] == [{"type": "video", "url": "u", "download": {"path": "/media/a.mp4"}}]
+    assert listed["media"] == [
+        {
+            "media_key": "7_5",
+            "type": "video",
+            "url": "u",
+            "download": {"path": "/api/v1/tweets/1/media/7_5"},
+        }
+    ]
     assert "urls" not in listed
     assert listed["card"] == {
         "type": "summary",
@@ -512,27 +525,23 @@ def test_card_pictures_link_only_matching_archived_copies() -> None:
         return post_model(tweet)["card"]["image"]
 
     assert image([]) is None
-    assert image([{"url": remote, "download": {"local_path": "media/100/card image.jpg"}}]) == (
-        "/media/100/card%20image.jpg"
-    )
+    card = {"media_key": "link-card:ab", "url": remote, "download": {"local_path": "media/1/c.jpg"}}
+    assert image([card]) == "/api/v1/tweets/1/media/link-card%3Aab"
     # A video poster matches by its thumbnail URL.
-    poster = {"thumbnail_url": remote, "download": {"thumbnail_local_path": "media/100/poster.jpg"}}
-    assert image([poster]) == "/media/100/poster.jpg"
+    poster = {
+        "media_key": "7_2",
+        "thumbnail_url": remote,
+        "download": {"thumbnail_local_path": "media/1/7_2_thumb.jpg"},
+    }
+    assert image([poster]) == "/api/v1/tweets/1/media/7_2/poster"
     # The post's own media can hold the picture when the card's copy wasn't saved separately.
-    assert image([], [{"url": remote, "download": {"local_path": "media/100/own.jpg"}}]) == (
-        "/media/100/own.jpg"
-    )
-    assert (
-        image([{"url": "https://example.com/other.jpg", "download": {"local_path": "media/x.jpg"}}])
-        is None
-    )
-    for path in (
-        "https://example.com/a.jpg",
-        "//example.com/a.jpg",
-        "media/../a.jpg",
-        "media\\a.jpg",
-    ):
-        assert image([{"url": remote, "download": {"local_path": path}}]) is None
+    own = {"media_key": "3_3", "url": remote, "download": {"local_path": "media/1/3_3.jpg"}}
+    assert image([], [own]) == "/api/v1/tweets/1/media/3_3"
+    other = {**card, "url": "https://example.com/other.jpg"}
+    assert image([other]) is None
+    # Nothing is offered until the file is saved, or for an item the route can't look up.
+    assert image([{**card, "download": {"local_path": None}}]) is None
+    assert image([{"url": remote, "download": {"local_path": "media/1/c.jpg"}}]) is None
 
 
 def test_saved_card_media_counts_as_something_to_show() -> None:
@@ -543,17 +552,23 @@ def test_saved_card_media_counts_as_something_to_show() -> None:
     assert post_model(_post(raw, text=""))["display"]["text_missing"] is True
 
 
-def test_media_files_are_served_paths_in_lists_and_full_posts() -> None:
-    saved = {"download": {"local_path": "media/1/a b.jpg", "thumbnail_local_path": "media/1/p.jpg"}}
+def test_media_files_are_post_scoped_api_paths_in_lists_and_full_posts() -> None:
+    saved = {
+        "media_key": "a b",
+        "download": {"local_path": "media/1/a.mp4", "thumbnail_local_path": "media/1/p.jpg"},
+    }
     tweet = _post(None, media=[dict(saved)], article={"title": "A", "media": [dict(saved)]})
-    served = {"path": "/media/1/a%20b.jpg", "thumbnail_path": "/media/1/p.jpg"}
+    served = {
+        "path": "/api/v1/tweets/1/media/a%20b",
+        "thumbnail_path": "/api/v1/tweets/1/media/a%20b/poster",
+    }
 
     for model in (post_model(tweet), post_model(tweet, list_card=True)):
         assert model["media"][0]["download"] == served
         assert model["article"]["media"][0]["download"] == served
-    # A path that could leave the media folder is never offered.
-    escaping = _post(None, media=[{"download": {"local_path": "media/../config.toml"}}])
-    assert post_model(escaping)["media"][0]["download"] == {"path": None}
+    # Where the file sits in the data folder never reaches the payload.
+    nested = _post(None, media=[{"media_key": "3_1", "download": {"local_path": "x/../y.jpg"}}])
+    assert post_model(nested)["media"][0]["download"] == {"path": "/api/v1/tweets/1/media/3_1"}
 
 
 def test_every_post_time_is_iso_utc_or_null() -> None:

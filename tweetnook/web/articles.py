@@ -26,7 +26,6 @@ def _media(row: dict[str, Any]) -> dict[str, Any]:
     raw = _dict(row.get("raw_json"))
     return {
         **media_payload(row),
-        "media_key": row.get("media_key"),
         "media_id": raw.get("media_id"),
         "alt_text": raw.get("alt_text") or "",
     }

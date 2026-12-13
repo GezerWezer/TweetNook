@@ -26,6 +26,11 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         store._merge_records(list(buffer.records.values()))
         cards = [row for row in store.list_media_rows() if row["source"] == "link_card"]
         assert len(cards) == 1
+        assert cards[0]["media_key"].startswith("link-card:")
+        # Each post's card picture is its own media row, so its path names that post.
+        image = "/api/v1/tweets/1/media/link-card%3A" + cards[0]["media_key"].removeprefix(
+            "link-card:"
+        )
         store.merge_rows(
             [
                 dict(
@@ -46,7 +51,7 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         ]
         for node in nodes:
             assert node["card"]["type"] == "summary_large_image"
-            assert node["card"]["image"] == "/media/1/card.jpg"
+            assert node["card"]["image"] == image
             assert len(node["media"]) == 1
             assert node["media"][0]["url"] == "https://x.test/photo"
         assert len(by_id["2"]["quoted_tweet"]["media"]) == 1
@@ -58,7 +63,7 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         assert response.status_code == 200
         main = response.json()["main"]
         assert len(main["media"]) == 1
-        assert main["card"]["image"] == "/media/1/card.jpg"
+        assert main["card"]["image"] == image
 
 
 def test_link_card_images_do_not_match_tweet_media_filters_and_survive_deletion(tmp_path):
