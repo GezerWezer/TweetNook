@@ -191,10 +191,10 @@ test('incomplete enrichment starts the fixed Web action, refreshes status and ca
     const requests = [];
     context.fetch = async (url, options = {}) => {
         requests.push([url, options.method || 'GET']);
-        if (url === '/api/v1/jobs/enrich/run') {
+        if (url === '/api/jobs/enrich/run') {
             return {ok: true, json: async () => ({run: serverRun({run_id: 'run-1', job: 'enrich', command: 'tweetnook import enrich'})})};
         }
-        if (url === '/api/v1/runs/run-1/stop') return {ok: true, json: async () => ({run: serverRun({run_id: 'run-1', job: 'enrich'})})};
+        if (url === '/api/activity/runs/run-1/stop') return {ok: true, json: async () => ({run: serverRun({run_id: 'run-1', job: 'enrich'})})};
         throw new Error(`unexpected request: ${url}`);
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -205,11 +205,11 @@ test('incomplete enrichment starts the fixed Web action, refreshes status and ca
 
     await app.startActivity('enrich');
 
-    assert.deepEqual(requests, [['/api/v1/jobs/enrich/run', 'POST']]);
+    assert.deepEqual(requests, [['/api/jobs/enrich/run', 'POST']]);
     assert.equal(activityRefreshes, 1);
     // Before status reports the run, Stop uses the run the start answered with.
     await app.stopActivity();
-    assert.deepEqual(requests.at(-1), ['/api/v1/runs/run-1/stop', 'POST']);
+    assert.deepEqual(requests.at(-1), ['/api/activity/runs/run-1/stop', 'POST']);
     assert.equal(activityRefreshes, 2);
     const html = pageHtml();
     assert.match(html, /Continue enrichment/);

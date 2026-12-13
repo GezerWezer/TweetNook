@@ -39,9 +39,7 @@ API_V1 = "/api/v1"
 
 server_state: dict[str, Any] = {}
 security = HTTPBasic(auto_error=False)
-# Declares the app password in the OpenAPI document (through verify_api_credentials). The
-# token itself is read from the header by _bearer_token, so every caller of
-# check_credentials sees it, including the page and internal routes.
+# Programs authenticate only on routes using verify_api_credentials.
 app_password_scheme = HTTPBearer(
     auto_error=False,
     scheme_name="AppPassword",
@@ -63,7 +61,7 @@ MASKED_SECRET = "********"
 # Config fields no response returns in clear text, by config section.
 SECRET_FIELDS: dict[str, tuple[str, ...]] = {
     "auth": ("auth_token", "ct0"),
-    "web": ("password_hash", "app_password_hash"),
+    "web": ("password_hash", "app_password_hash", "read_only_app_password_hash"),
     "tagging": ("api_key",),
     "replay": ("password",),
 }
@@ -199,16 +197,16 @@ def watch_saved_password(paths: XDGPaths) -> None:
     server_state[_PASSWORD_FILE_STAMP] = ()
 
 
-def _saved_web_credentials(paths: XDGPaths) -> tuple[str | None, str | None]:
-    """The saved login password hash and app password hash."""
+def _saved_web_credentials(paths: XDGPaths) -> dict[str, str | None]:
+    """Read the browser and program credentials from one config snapshot."""
     # Read directly rather than through load_config_at, which treats a missing file as an
     # empty configuration and so as "no password".
     with paths.config_file.open("rb") as handle:
         web = tomllib.load(handle).get("web", {})
     if not isinstance(web, dict):
         raise ValueError("web is not a table")
-    values = web.get("password_hash"), web.get("app_password_hash")
-    for field, value in zip(("password_hash", "app_password_hash"), values, strict=True):
+    values = {field: web.get(field) for field in SECRET_FIELDS["web"]}
+    for field, value in values.items():
         if value is not None and not isinstance(value, str):
             raise ValueError(f"web.{field} is not a string")
     return values
@@ -235,7 +233,7 @@ def _follow_saved_password() -> None:
         if stamp == server_state[_PASSWORD_FILE_STAMP]:
             return
         try:
-            password_hash, app_password_hash = _saved_web_credentials(paths)
+            credentials = _saved_web_credentials(paths)
         except (OSError, ValueError) as error:
             # Retried on every request: fixing a permission leaves the stamp unchanged.
             # The warning is once per version of the file.
@@ -246,8 +244,7 @@ def _follow_saved_password() -> None:
                     error.__class__.__name__,
                 )
             return
-        server_state["password_hash"] = password_hash
-        server_state["app_password_hash"] = app_password_hash
+        server_state.update(credentials)
         server_state[_PASSWORD_FILE_STAMP] = stamp
 
 
@@ -256,22 +253,25 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip() if scheme.lower() == "bearer" else None
 
 
-def _check_app_password(request: Request, token: str) -> bool:
+def _check_app_password(request: Request, token: str, *, api: bool) -> bool:
     # A bearer token is only ever the app password, so a wrong one fails even beside a valid
     # session cookie. It never issues a cookie: programs send it on every request.
-    if not verify_app_password(token, server_state.get("app_password_hash")):
+    read_only = verify_app_password(token, server_state.get("read_only_app_password_hash"))
+    if not read_only and not verify_app_password(token, server_state.get("app_password_hash")):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect app password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    request.state.app_password = True
+    if not api:
+        raise HTTPException(
+            403, detail={"code": "login_required", "message": "Sign in with the web password."}
+        )
+    if read_only and request.method not in {"GET", "HEAD"}:
+        raise HTTPException(
+            403, detail={"code": "read_only", "message": "This app password only permits reading."}
+        )
     return True
-
-
-def used_app_password(request: Request) -> bool:
-    """Whether the request was authenticated by the app password rather than the login."""
-    return getattr(request.state, "app_password", False)
 
 
 _API_LOGIN_REQUIRED = HTTPException(
@@ -283,20 +283,20 @@ _API_LOGIN_REQUIRED = HTTPException(
 
 
 def check_credentials(
-    request: Request, credentials: HTTPBasicCredentials | None, *, allow_basic: bool = True
+    request: Request, credentials: HTTPBasicCredentials | None, *, api: bool = False
 ) -> bool:
     """The whole login check, which may wait on ``config_lock`` and the password hash.
 
     Routes depend on verify_credentials or verify_api_credentials, which call this in the
-    threadpool when a request needs it; synchronous callers call it directly. Without
-    ``allow_basic`` the web password is not accepted, only a session or the app password.
+    threadpool when a request needs it; synchronous callers call it directly. The API
+    accepts sessions and app passwords. Internal routes accept sessions and the login.
     """
     _follow_saved_password()
     expected_hash = server_state.get("password_hash")
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token)
+        return _check_app_password(request, token, api=api)
 
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     if age is not None:
@@ -304,7 +304,7 @@ def check_credentials(
             setattr(request.state, _ISSUE_SESSION, expected_hash)
         return True
 
-    if not allow_basic:
+    if api:
         raise _API_LOGIN_REQUIRED
     if credentials is None:
         raise HTTPException(
@@ -333,7 +333,7 @@ def check_credentials(
     return True
 
 
-def _decided_on_the_loop(request: Request) -> bool:
+def _decided_on_the_loop(request: Request, *, api: bool) -> bool:
     """True for a request that needs neither the threadpool nor the lock to accept.
 
     The common request, with a session cookie that needs no renewal or the app password,
@@ -347,7 +347,7 @@ def _decided_on_the_loop(request: Request) -> bool:
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token)
+        return _check_app_password(request, token, api=api)
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     return age is not None and age < SESSION_RENEW_AGE
 
@@ -356,9 +356,8 @@ async def verify_credentials(
     request: Request,
     credentials: Annotated[HTTPBasicCredentials | None, Depends(security)],
 ) -> bool:
-    """The login check for the page and internal routes: a session cookie, the web password
-    (HTTP Basic, the browser's login, which issues the cookie) or the app password."""
-    if _decided_on_the_loop(request):
+    """The browser's login or the session cookie it issued."""
+    if _decided_on_the_loop(request, api=False):
         return True
     return await run_in_threadpool(check_credentials, request, credentials)
 
@@ -372,36 +371,9 @@ async def verify_api_credentials(
     """The public API's login check: the app password, or the session cookie the browser got
     when it opened the page. Programs never send the web password, so a leaked script
     exposes only the credential that can be regenerated without changing the login."""
-    if _decided_on_the_loop(request):
+    if _decided_on_the_loop(request, api=True):
         return True
-    return await run_in_threadpool(
-        functools.partial(check_credentials, request, None, allow_basic=False)
-    )
-
-
-def refuse_app_password(request: Request) -> None:
-    """403 for a request the app password authenticated.
-
-    Changing who can reach the server (the login, the app password itself, browser sessions)
-    needs the login: a program holding the app password, such as an agent reading posts
-    strangers wrote, must not be able to lock the owner out or keep itself in.
-    """
-    if used_app_password(request):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "code": "login_required",
-                "message": "Sign in with the web password to change access.",
-            },
-        )
-
-
-async def require_login(
-    request: Request, _auth: Annotated[bool, Depends(verify_credentials)]
-) -> bool:
-    """verify_credentials, refusing the app password."""
-    refuse_app_password(request)
-    return True
+    return await run_in_threadpool(functools.partial(check_credentials, request, None, api=True))
 
 
 def remember_web_session(request: Request) -> None:

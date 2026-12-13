@@ -93,7 +93,7 @@ function tweetMenuMethods() {
                 return Promise.resolve(null);
             }
             if (!rawTweetRequests.has(tweetId)) {
-                rawTweetRequests.set(tweetId, globalThis.fetch(`/api/v1/tweets/${tweetId}/raw`)
+                rawTweetRequests.set(tweetId, globalThis.fetch(`/api/tweets/${tweetId}/raw`)
                     .then(response => (response.ok ? response.json() : null))
                     .then(data => data?.raw_json || null)
                     .catch(() => null)

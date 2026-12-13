@@ -226,6 +226,7 @@
         function runSummary(snapshot) {
             return {run_id: snapshot.run_id, job: made.get(snapshot.run_id).key, command: snapshot.title, origin: 'demo',
                 state: snapshot.running ? 'running' : snapshot.stopped ? 'stopped' : 'succeeded',
+                outcome: snapshot.running ? null : snapshot.stopped ? 'stopped' : 'succeeded',
                 started_at: iso(snapshot.started_at), finished_at: iso(snapshot.completed_at), summary: snapshot.summary};
         }
         function runModel(snapshot) {
@@ -340,10 +341,10 @@
             return {run: runSummary(history.find(run => run.run_id === runId))};
         }
 
-        function unqueue(key) {
+        function unqueue(key, runId) {
             advance();
             if (!specFor(key)) return {error: 'Unknown job.', status: 404};
-            const index = queue.findIndex(entry => entry.job === key);
+            const index = queue.findIndex(entry => entry.job === key && entry.run_id === runId);
             if (index < 0) return {error: "That job isn't waiting.", status: 409, code: 'not_queued'};
             queue.splice(index, 1); return {};
         }
@@ -358,7 +359,7 @@
             const waiting = queue.find(entry => entry.run_id === runId);
             if (waiting) return {run: {
                 run_id: runId, job: waiting.job, command: command(waiting.job), origin: waiting.origin,
-                state: 'queued', started_at: null, finished_at: null, updated_at: null, summary: '',
+                state: 'queued', outcome: null, started_at: null, finished_at: null, updated_at: null, summary: '',
                 progress: {active_step: null, steps: [], issues: []},
             }};
             const found = current?.run_id === runId ? current : history.find(run => run.run_id === runId);

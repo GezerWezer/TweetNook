@@ -133,7 +133,7 @@ def test_activity_fallback_requires_the_recorded_lifetime(
     monkeypatch.setattr(os, "kill", lambda pid, sig: calls.append(("pid", pid, sig)))
     monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append(("group", pid, sig)))
 
-    response = make_web_client(activity.router).post("/api/v1/runs/run/stop")
+    response = make_web_client(activity.internal_router).post("/api/activity/runs/run/stop")
 
     allowed = identity_kind == "current" or (identity_kind == "wrong-group" and origin == "cli")
     assert response.status_code == (202 if allowed else 409)

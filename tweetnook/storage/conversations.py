@@ -88,11 +88,11 @@ class ConversationsMixin(ConnectionMixin):
 
         return normalized[:limit], len(normalized) > limit
 
-    def ancestor_chain(self, tweet_id: str) -> list[str]:
+    def ancestor_chain(self, tweet_id: str, *, limit: int = 50) -> list[str]:
         """Resolve one chain in directional lookup order, excluding cycles and the focal ID.
 
-        One recursive statement walks up to 50 parents; each step prefers the tweet's own
-        reply_to/thread_parent relation, then a thread_child relation pointing at it.
+        A recursive query prefers the post's own reply_to/thread_parent relation
+        at each step, then a thread_child relation pointing at it.
         """
         relation = f"'{RecordType.TWEET_RELATION}'"
 
@@ -117,12 +117,12 @@ class ConversationsMixin(ConnectionMixin):
                 SELECT chain.parent, chain.depth + 1, chain.path || chain.parent || ',',
                        {parent_of("chain.parent")}
                 FROM chain
-                WHERE chain.parent IS NOT NULL AND chain.depth < 50
+                WHERE chain.parent IS NOT NULL AND chain.depth < ?2
                   AND instr(chain.path, ',' || chain.parent || ',') = 0
             )
             SELECT id FROM chain WHERE depth > 0 ORDER BY depth
             """,
-            (tweet_id,),
+            (tweet_id, limit),
         ).fetchall()
         return [str(row[0]) for row in rows]
 

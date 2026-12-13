@@ -64,7 +64,6 @@ def test_job_catalog_uses_all_retained_history_for_latest_result_and_weekly_coun
     _write_run(tmp_path, 202, "tweetnook media download", 1799999300, status="running")
     _write_run(tmp_path, 203, "tweetnook sync", 1700000000)
     result = jobs_payload(
-        for_browser=True,
         config=AppConfig(),
         data_dir=tmp_path,
         active=None,

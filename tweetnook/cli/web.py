@@ -289,7 +289,7 @@ def set_password() -> None:
 YES_OPTION = typer.Option(
     "--yes",
     "-y",
-    help="Replace an existing app password without asking. Programs using it stop working.",
+    help="Replace an existing app password without asking. Also skips the prompt for --revoke.",
 )
 
 
@@ -298,25 +298,46 @@ YES_OPTION = typer.Option(
     help=(
         "Make a new app password and print it once. Programs such as MCP clients and scripts "
         "send it as 'Authorization: Bearer <app password>' instead of the web password. It "
-        "replaces any earlier app password and leaves the web password and browser sessions "
-        "alone. A running server uses it from the next request."
+        "replaces only the selected app password and leaves the web password and browser sessions "
+        "alone. The default allows per-post edits. Use --read-only for a separate reader. "
+        "A running server uses it from the next request."
     ),
 )
-def app_password(yes: Annotated[bool, YES_OPTION] = False) -> None:
+def app_password(
+    yes: Annotated[bool, YES_OPTION] = False,
+    read_only: Annotated[
+        bool,
+        typer.Option(
+            "--read-only",
+            help="Select the separate app password for reading the archive without editing it.",
+        ),
+    ] = False,
+    revoke: Annotated[
+        bool,
+        typer.Option(
+            "--revoke", help="Disable the selected app password without generating a replacement."
+        ),
+    ] = False,
+) -> None:
     console = Console()
     config, paths = load_config()
-    if config.web.app_password_hash and not yes:
+    field = "read_only_app_password_hash" if read_only else "app_password_hash"
+    label = "read-only app password" if read_only else "app password"
+    if getattr(config.web, field) and not yes:
+        action = "Revoke" if revoke else "Replace"
         typer.confirm(
-            "Replace the app password? Every program using it stops working until it gets "
-            "the new one.",
+            f"{action} the {label}? Every program using it stops working.",
             abort=True,
         )
-    password, saved = generate_app_password()
+    password, saved = ("", None) if revoke else generate_app_password()
     try:
-        update_config_values(paths, {"web.app_password_hash": saved})
+        update_config_values(paths, {f"web.{field}": saved})
     except OSError as exc:
         console.print(f"[red]Failed to save the app password: {exc}[/red]")
         raise typer.Exit(1) from exc
+    if revoke:
+        console.print(f"Revoked the {label}.")
+        return
     console.print(password, markup=False, highlight=False, soft_wrap=True)
     console.print(
         "This is the only time it is shown. Send it as: Authorization: Bearer <app password>",

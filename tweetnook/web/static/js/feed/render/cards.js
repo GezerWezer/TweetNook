@@ -170,7 +170,7 @@ function feedCardMethods() {
         // The server lists who a reply answers: the handles X moved out of its text,
         // then the replied-to author.
         getReplyRecipients(tweet) {
-            return tweet?.display?.reply_to || [];
+            return tweet?.reply_to || [];
         },
 
         renderReplyRecipients(tweet, className = '') {

@@ -70,6 +70,12 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
         200: {
             "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}},
             "description": "The image, or a transparent pixel when there is none.",
+            "headers": {
+                "X-Avatar-Placeholder": {
+                    "description": "Present only on the transparent fallback.",
+                    "schema": {"type": "boolean"},
+                }
+            },
         }
     },
 )
@@ -79,7 +85,7 @@ async def get_avatar(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
     v: Annotated[
         str | None,
-        Query(description="Any value marks the URL as versioned, so it is cached for a month."),
+        Query(include_in_schema=False),
     ] = None,
 ):
     """A saved avatar, or one fetched on first request when Settings allows it."""
@@ -97,7 +103,11 @@ def _avatar_response(user_id: str, store: Any, versioned: bool = False):
     avatar = load_avatar(avatars_dir, user_id, store, fetch=fetch)
     if avatar is None:
         headers = TRANSPARENT_CACHE_HEADERS if fetch else DISABLED_CACHE_HEADERS
-        return Response(content=TRANSPARENT_PNG, media_type="image/png", headers=headers)
+        return Response(
+            content=TRANSPARENT_PNG,
+            media_type="image/png",
+            headers={**headers, "X-Avatar-Placeholder": "true"},
+        )
     if avatar.cache_path is not None:
         # Only the on-demand cache is evicted by last use; core avatars are kept regardless.
         if (

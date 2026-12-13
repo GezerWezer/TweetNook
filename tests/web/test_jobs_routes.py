@@ -213,7 +213,7 @@ def test_jobs_wait_in_a_queue_behind_the_running_one(tmp_path) -> None:
             "kind": "media",
             "run_id": first["run_id"],
         }
-        assert supervisor.dequeue("urls") is True
+        assert supervisor.dequeue("urls", supervisor.queue[0]["run_id"]) is True
         assert supervisor._start_next() is None
         assert started == ["media"]
         assert supervisor.queue == []
@@ -245,7 +245,10 @@ def test_a_deferred_check_shows_as_waiting_and_can_be_skipped(tmp_path) -> None:
 
     status = manager.check_status()
     assert status["deferred"] is True
-    assert manager.skip_deferred_check(now=due + 60) is True
+    assert manager.skip_deferred_check(expected_retry=0, now=due + 60) is False
+    assert (
+        manager.skip_deferred_check(expected_retry=int(status["next_run_at"]), now=due + 60) is True
+    )
     assert manager.check_status()["deferred"] is False
     # The next check is tomorrow's, at its usual time.
     assert manager._state["check_next_run_at"] == due + 86_400
@@ -279,7 +282,7 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
         check_status=lambda: {"on": False, "next_run_at": None, "deferred": False},
         sync_deferred=lambda: False,
     )
-    client = make_web_client([jobs.router, jobs.internal_router])
+    client = make_web_client(jobs.router)
 
     data = client.get("/api/jobs").json()
     by_key = {job["key"]: job for job in data["jobs"]}
@@ -332,33 +335,20 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     assert media_limit["unit"] == "items"
     assert "poster files" in media_limit["help"]
     assert set(data) == {"jobs", "runs_this_week"}
-    public = {job["key"]: job for job in client.get("/api/v1/jobs").json()["jobs"]}
-    assert public["media"]["last_run"] == {
-        key: value for key, value in last.items() if key not in {"progress", "updated_at"}
-    }
-    assert public["urls"]["queue"] == by_key["urls"]["queue"]
-    assert public["sync"]["next_run_at"] == by_key["sync"]["next_run_at"]
+    assert client.get("/api/v1/jobs").status_code == 404
 
 
-def test_jobs_api_describes_accepted_values_without_cli_controls(tmp_path, make_web_client):
+def test_jobs_panel_describes_accepted_values(tmp_path, make_web_client):
     server_state["paths"] = _paths(tmp_path)
-    client = make_web_client([jobs.router, jobs.internal_router])
-    public = client.get("/api/v1/jobs").json()
+    client = make_web_client(jobs.router)
     panel = client.get("/api/jobs").json()
-    assert set(public) == {"jobs"}
-    catalog = {job["key"]: job for job in public["jobs"]}
-    assert set(catalog) == {job["key"] for job in panel["jobs"]} - {"import"}
-    assert "command" not in catalog["sync"]
+    catalog = {job["key"]: job for job in panel["jobs"]}
     for job in catalog.values():
         assert job["defaults"].keys() == {option["key"] for option in job["options"]}
-        for option in job["options"]:
-            assert option["kind"] in {"boolean", "integer", "string", "choice"}
-            assert not {"flag", "placeholder", "label", "help"} & option.keys()
-            for choice in option["choices"]:
-                assert set(choice) == {"value", "description", "danger"}
     sync = {o["key"]: o for o in catalog["sync"]["options"]}
-    assert sync["media"]["kind"] == sync["reply_linked_depth"]["kind"] == "boolean"
-    assert sync["limit"]["kind"] == "integer"
+    assert sync["media"]["kind"] == "negflag"
+    assert sync["reply_linked_depth"]["kind"] == "level"
+    assert sync["limit"]["kind"] == "int"
     assert sync["limit"]["unit"] == "pages"
     assert sync["limit"]["minimum"] == 1
     assert sync["max_linked_depth"]["disabled_when"] == [["threads", False]]
@@ -388,14 +378,14 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
                 "queued_at": 1765249200.0,
             }
 
-        def dequeue(self, kind):
-            return kind == "media"
+        def dequeue(self, kind, run_id):
+            return kind == "media" and run_id == "queued-media"
 
     server_state["job_supervisor"] = Supervisor()
     server_state["schedule_manager"] = None
-    client = make_web_client([jobs.router, jobs.internal_router])
+    client = make_web_client(jobs.router)
 
-    response = client.post("/api/v1/jobs/media/run", json={"options": {"photos_only": True}})
+    response = client.post("/api/jobs/media/run", json={"options": {"photos_only": True}})
 
     assert response.status_code == 202
     assert response.json() == {
@@ -418,13 +408,15 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
             "title": "tweetnook media download",
         }
     ]
-    negative = client.post("/api/v1/jobs/media/run", json={"options": {"limit": -1}})
+    assert client.post("/api/jobs/media/run", json={"optinos": {"limit": 1}}).status_code == 422
+    assert len(calls) == 1
+    negative = client.post("/api/jobs/media/run", json={"options": {"limit": -1}})
     assert negative.status_code == 422
     assert negative.json()["detail"]["code"] == "invalid_options"
     assert [issue["loc"] for issue in negative.json()["detail"]["errors"]] == [
         ["body", "options", "limit"]
     ]
-    unknown = client.post("/api/v1/jobs/media/run", json={"options": {"b": 1, "a": 2}})
+    unknown = client.post("/api/jobs/media/run", json={"options": {"b": 1, "a": 2}})
     assert [issue["loc"][-1] for issue in unknown.json()["detail"]["errors"]] == ["a", "b"]
     assert client.post("/api/v1/jobs/import/run", json={}).status_code == 404
     no_archive = client.post("/api/jobs/import/run", json={}).json()["detail"]
@@ -441,10 +433,10 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
         client.post("/api/jobs/import/run", json={"options": {"offline": True}}).status_code == 202
     )
     assert calls[-1]["cli_args"] == ["import", "x-archive", "--offline", str(staged)]
-    assert client.post("/api/v1/jobs/nope/run", json={}).status_code == 404
-    removed = client.delete("/api/v1/jobs/media/queue")
+    assert client.post("/api/jobs/nope/run", json={}).status_code == 404
+    removed = client.delete("/api/jobs/media/queue?run_id=queued-media")
     assert (removed.status_code, removed.content) == (204, b"")
-    waiting = client.delete("/api/v1/jobs/urls/queue")
+    waiting = client.delete("/api/jobs/urls/queue?run_id=queued-urls")
     assert (waiting.status_code, waiting.json()["detail"]["code"]) == (409, "not_queued")
 
 
@@ -453,24 +445,33 @@ def test_queue_identity_across_endpoints_and_resubmission(tmp_path, make_web_cli
     supervisor = JobSupervisor(paths, AppConfig())
     monkeypatch.setattr(supervisor, "external_activity_is_running", lambda: True)
     server_state.update(paths=paths, job_supervisor=supervisor)
-    client = make_web_client([jobs.router, status.router, activity.router])
+    client = make_web_client(
+        [jobs.router, status.router, activity.router, activity.internal_router]
+    )
     try:
-        path = "/api/v1/jobs/media"
+        path = "/api/jobs/media"
         entry = client.post(f"{path}/run", json={}).json()["queue"]
         assert entry["run_id"] and entry["position"] == 1
         assert client.get("/api/v1/status").json()["queue"] == [entry]
-        catalog = client.get("/api/v1/jobs").json()["jobs"]
+        catalog = client.get("/api/jobs").json()["jobs"]
         assert next(job["queue"] for job in catalog if job["key"] == "media") == entry
         run_path = f"/api/v1/runs/{entry['run_id']}"
         run = client.get(run_path).json()
         assert run["run_id"] == entry["run_id"]
         assert (run["job"], run["state"], run["started_at"]) == ("media", "queued", None)
         assert run["progress"] == {"active_step": None, "steps": [], "issues": []}
-        assert client.post(f"{run_path}/stop").json()["detail"]["code"] == "not_running"
+        assert (
+            client.post(f"/api/activity/runs/{entry['run_id']}/stop").json()["detail"]["code"]
+            == "not_running"
+        )
         before = supervisor.change_key
-        assert client.delete(f"{path}/queue").status_code == 204
+        assert client.delete(f"{path}/queue").status_code == 422
+        removal = f"{path}/queue?run_id={entry['run_id']}"
+        assert client.delete(removal).status_code == 204
         replacement = client.post(f"{path}/run", json={}).json()["queue"]
         assert replacement["run_id"] != entry["run_id"]
+        assert client.delete(removal).status_code == 409
+        assert supervisor.queue[0]["run_id"] == replacement["run_id"]
         assert supervisor.change_key != before
         assert client.get(run_path).status_code == 404
     finally:
@@ -489,7 +490,7 @@ def test_run_endpoint_answers_with_the_started_run(tmp_path, make_web_client) ->
     server_state["schedule_manager"] = None
     client = make_web_client(jobs.router)
 
-    response = client.post("/api/v1/jobs/media/run", json={})
+    response = client.post("/api/jobs/media/run", json={})
 
     assert response.status_code == 202
     body = response.json()
@@ -527,7 +528,7 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
         state_path=paths.activity_status_file,
     ):
         pass
-    client = make_web_client(jobs.internal_router)
+    client = make_web_client(jobs.router)
 
     for _ in range(2):  # New requests recover the run from durable history.
         data = client.get("/api/jobs").json()
@@ -583,7 +584,7 @@ def test_a_job_the_supervisor_refuses_answers_with_its_reason(tmp_path, make_web
             raise JobConflictError("Media download is already queued.", "already_queued")
 
     server_state["job_supervisor"] = Supervisor()
-    response = make_web_client(jobs.router).post("/api/v1/jobs/media/run", json={})
+    response = make_web_client(jobs.router).post("/api/jobs/media/run", json={})
 
     assert response.status_code == 409
     assert response.json() == {

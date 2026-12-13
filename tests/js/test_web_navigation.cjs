@@ -494,14 +494,14 @@ function renderedThreadReplies({ panel = false } = {}) {
         tweet_id: 'q1',
         text: 'quoted',
         author: author('9'),
-        display: { reply_to: ['frank'] },
+        reply_to: ['frank'],
         quoted_tweet: { tweet_id: 'q2', text: 'nested', author: author('8') },
     };
     const reply = {
         tweet_id: 'r1',
         text: 'reply',
         author: author('3'),
-        display: { reply_to: ['u2'] },
+        reply_to: ['u2'],
         in_reply_to: { tweet_id: 'c1', username: 'u2' },
         quoted_tweet: { tweet_id: 'gone', placeholder: true },
     };
@@ -509,7 +509,7 @@ function renderedThreadReplies({ panel = false } = {}) {
         tweet_id: 'c1',
         text: 'child',
         author: author('2'),
-        display: { reply_to: ['someone'] },
+        reply_to: ['someone'],
         in_reply_to: { tweet_id: 'x', username: 'someone' },
         quoted_tweet: quote,
     };
@@ -597,7 +597,7 @@ test('thread parents render shared quotes with the right layout, interactions, a
         tweet_id: 'quoted-parent',
         text: `A quoted post ${'word '.repeat(80)}`,
         author: { id: 'quote-author', username: 'q', display_name: 'Quote Author' },
-        display: { reply_to: ['frank'] },
+        reply_to: ['frank'],
         note: { text: 'Context from the note', links: [], proposed: false },
         media: [video],
     };
@@ -757,12 +757,15 @@ test('mention-only replies wait behind Show other replies until regular replies 
     const data = {
         main: { tweet_id: '1' },
         parents: [],
-        replies: Array.from({ length: 31 }, (_, index) => reply(`r${index}`)),
-        other_replies: [reply('spam1'), reply('spam2')],
+        replies: [
+            { ...reply('spam1'), collapsed: true },
+            ...Array.from({ length: 31 }, (_, index) => reply(`r${index}`)),
+            { ...reply('spam2'), collapsed: true },
+        ],
     };
     const ids = list => Array.from(list, item => item.tweet.tweet_id);
 
-    assert.deepEqual(ids(app.threadReplies(data, false)), ids(data.replies));
+    assert.deepEqual(ids(app.threadReplies(data, false)), ids(data.replies.slice(1, -1)));
     assert.equal(app.firstOtherReplyId(data, false), null);
     assert.equal(app.firstOtherReplyId(data, true), 'spam1');
     assert.equal(app.hasOtherReplies(data, app.threadReplyLimit, app.threadOtherReplies), false);
@@ -776,7 +779,7 @@ test('mention-only replies wait behind Show other replies until regular replies 
         ids(app.visibleReplies(app.threadReplies(data, app.threadOtherReplies), app.threadReplyLimit)).slice(-2),
         ['spam1', 'spam2'],
     );
-    assert.equal(app.hasOtherReplies({ replies: [], other_replies: [] }, 30, false), false);
+    assert.equal(app.hasOtherReplies({ replies: [] }, 30, false), false);
     assert.deepEqual(ids(app.threadReplies({ replies: [reply('a')] }, true)), ['a']);
 
     app.activeRoute = { viewMode: 'thread', tweetId: '1' };

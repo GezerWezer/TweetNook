@@ -14,6 +14,7 @@ from tweetnook.web.deps import SESSION_COOKIE, SESSION_RENEW_AGE, server_state
 
 PASSWORD_HASH = hashlib.sha256(b"secret").hexdigest()
 APP_TOKEN = "tn_" + "k" * 40
+READER_TOKEN = "tn_" + "r" * 40
 
 
 def _paths(tmp_path: Path) -> XDGPaths:
@@ -40,15 +41,19 @@ def _media(tweet_id: str, media_key: str, local_path: str | None, **fields) -> d
     }
 
 
+def _saved(token: str) -> str:
+    """An app password's saved form, built without the code under test."""
+    return f"sha256$1800000000${hashlib.sha256(token.encode()).hexdigest()}"
+
+
 def _serve(paths: XDGPaths, store: ArchiveStore) -> None:
-    # The saved form of the app password, built without the code under test.
-    saved = f"sha256$1800000000${hashlib.sha256(APP_TOKEN.encode()).hexdigest()}"
     server_state.update(
         {
             "paths": paths,
             "store": store,
             "password_hash": PASSWORD_HASH,
-            "app_password_hash": saved,
+            "app_password_hash": _saved(APP_TOKEN),
+            "read_only_app_password_hash": _saved(READER_TOKEN),
         }
     )
 
@@ -92,6 +97,9 @@ def test_media_is_looked_up_by_post_and_key_and_stays_in_the_media_folder(tmp_pa
                 return client.get(path, headers=bearer)
 
             photo = get("/api/v1/tweets/1/media/3_1")
+            read_only = client.get(
+                "/api/v1/tweets/1/media/3_1", headers={"Authorization": f"Bearer {READER_TOKEN}"}
+            )
             video = get("/api/v1/tweets/1/media/7_2")
             poster = get("/api/v1/tweets/1/media/7_2/poster")
             card = get("/api/v1/tweets/1/media/link-card%3Aab")
@@ -112,6 +120,7 @@ def test_media_is_looked_up_by_post_and_key_and_stays_in_the_media_folder(tmp_pa
     assert photo.content == b"photo"
     assert photo.headers["content-type"] == "image/jpeg"
     assert photo.headers["cache-control"] == "private, max-age=2592000, immutable"
+    assert read_only.status_code == 200 and read_only.content == b"photo"
     assert video.content == b"video"
     assert video.headers["content-type"] == "video/mp4"
     assert poster.content == b"poster"
@@ -150,6 +159,8 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
         renewed = get(aging, headers={"Range": "bytes=0-9"})
         refused = get(forged)
         outside = get(fresh, headers={"Range": f"bytes={len(body)}-"})
+        malformed = get(fresh, headers={"Range": "invalid"})
+        multiple = get(fresh, headers={"Range": "bytes=0-9,100-119"})
 
     assert whole.status_code == 200 and whole.content == body
     assert "set-cookie" not in whole.headers
@@ -162,3 +173,8 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     assert outside.status_code == 416
     assert outside.headers["content-range"] == f"bytes */{len(body)}"
     assert outside.headers["content-type"].startswith("text/plain")
+    assert malformed.status_code == 400
+    assert malformed.headers["content-type"].startswith("text/plain")
+    assert multiple.status_code == 206
+    assert multiple.headers["content-type"].startswith("multipart/byteranges")
+    assert body[:10] in multiple.content and body[100:120] in multiple.content

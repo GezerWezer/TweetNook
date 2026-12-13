@@ -301,7 +301,7 @@ test('tag settings search all pages and preserve merge selection through paging 
     page.keep = 'Tag 204';
     page.fetchGlobalTags = async () => { page.globalTags = [{ tag: 'Tag 204', count: 310 }]; };
     await page.submitMerge();
-    assert.equal(requests[0][0], '/api/v1/tags/merge');
+    assert.equal(requests[0][0], '/api/tags/merge');
     assert.deepEqual(JSON.parse(requests[0][1].body), { primary_tag: 'Tag 204', merge_tags: ['Tag 104'] });
     assert.equal(page.countOf('Tag 204'), 310);
     assert.equal(page.selected.length, 0);
@@ -332,7 +332,7 @@ test('global tag deletion encodes slashes and reserved characters in the submitt
 
     await page.deleteTag();
 
-    assert.deepEqual(requests, [['/api/v1/tags/UI%2FUX%20%3F%23%25', 'DELETE']]);
+    assert.deepEqual(requests, [['/api/tags/UI%2FUX%20%3F%23%25', 'DELETE']]);
     assert.deepEqual(Array.from(page.globalTags, tag => tag.tag), ['Keep']);
     assert.equal(page.confirmDelete, null);
     assert.equal(page.busy, false);

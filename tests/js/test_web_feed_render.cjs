@@ -124,7 +124,7 @@ test('reply recipients render the model\'s handles safely and open profile cards
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const reply = (text, recipients, username = recipients[0]) => ({
-        tweet_id: 'reply', text, display: { reply_to: recipients },
+        tweet_id: 'reply', text, reply_to: recipients,
         in_reply_to: { tweet_id: 'parent', username },
     });
 
@@ -138,7 +138,7 @@ test('reply recipients render the model\'s handles safely and open profile cards
     assert.equal(app.getReplyTo(primary), 'SECOND', 'primary reply target');
     assert.deepEqual(Array.from(app.getReplyRecipients({ text: '@ordinary mention' })), []);
     assert.equal(app.getReplyTo({ text: 'no reply' }), null);
-    assert.equal(app.renderReplyRecipients({ text: 'no reply', display: { reply_to: [] } }), '');
+    assert.equal(app.renderReplyRecipients({ text: 'no reply', reply_to: [] }), '');
 
     const hostileName = '<img src=x onerror=alert(1)>';
     const hostileHtml = app.renderReplyRecipients(reply('body', [hostileName]));
@@ -739,12 +739,12 @@ test('feed cards escape hostile names, handles, reply targets, dates, sync label
         text: 'Hello',
         author: { id: '"><img>', username: hostile, display_name: hostile },
         synced_at: '2026-01-01T00:00:00Z',
-        display: { reply_to: [hostile] },
+        reply_to: [hostile],
         in_reply_to: { tweet_id: null, username: hostile },
         quoted_tweet: {
             tweet_id: '2"><b>', text: 'Quoted',
             author: { id: '3', username: hostile, display_name: hostile },
-            display: { reply_to: [hostile] },
+            reply_to: [hostile],
         },
         retweeted_tweet: null,
     };

@@ -66,10 +66,10 @@
                     <div class="nook-td-error" role="alert" x-show="historyError"><span x-text="historyError"></span></div>
                     <template x-if="historyData">
                         <div>
-                            <div class="nook-history-status" :class="historyData.status.state === 'unavailable' ? 'is-missing' : 'is-available'">
-                                <span class="nook-history-status-icon" x-html="historyData.status.state === 'unavailable' ? missingIcon() : availableIcon()"></span>
+                            <div class="nook-history-status" :class="{ 'is-missing': historyData.status.state === 'unavailable', 'is-available': historyData.status.state === 'available' }">
+                                <span class="nook-history-status-icon" x-show="historyData.status.state !== 'unknown'" x-html="historyData.status.state === 'unavailable' ? missingIcon() : availableIcon()"></span>
                                 <div>
-                                    <strong x-text="historyData.status.state === 'unavailable' ? 'Missing from X' : 'On X'"></strong>
+                                    <strong x-text="historyData.status.state === 'unavailable' ? 'Missing from X' : historyData.status.state === 'available' ? 'On X' : 'Availability unknown'"></strong>
                                     <span x-show="historyStatusMessage()" x-text="historyStatusMessage()"></span>
                                     <span class="nook-history-status-meta" x-text="historyStatusMeta()"></span>
                                 </div>

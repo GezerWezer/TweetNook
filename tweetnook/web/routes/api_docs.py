@@ -14,20 +14,18 @@ DOCS_PATH = "/api/docs"
 API_DESCRIPTION = """\
 The archive's own API: the web app uses these same endpoints.
 
-**Authentication.** Programs send the app password, made in Settings > Access or with
-`tweetnook web app-password`, as `Authorization: Bearer tn_...`. The web password is the
-browser's login and isn't accepted here; the session cookie the web app gets when it opens
-is. A server without a web password needs neither.
+**Authentication.** Use Settings > Access or `tweetnook web app-password --read-only`
+for read access. Omit `--read-only` to also edit individual posts. Send the chosen
+password as `Authorization: Bearer tn_...`. Browser requests use a session cookie.
+A server without a web password is open to anyone who can reach it.
 
 **Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response
 fields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may
-accept new values. A response value given as an `enum` never gains one; a value described as
-open (a collection `name`, an availability `state`, an error `code`) can, and its description
-says how to treat an unknown one. Outside the promise are a post's `display` hints and three
-things that are X's own data, passed on as captured: `raw_json` from `/raw`, an Article's
-`content_state`, and the `entities` of Community Note versions.
+accept new values. Response enums are fixed. Other strings can gain values, so
+handle unknown values as unspecified unless the field gives a specific fallback.
+Layout hints in `display`, Article `content_state` and Community Note `entities` can change shape.
 
-**Errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
+**JSON errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
 reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until
 Setup is complete, archive endpoints answer 409 with code `setup_required`; while the archive
 opens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code
@@ -35,10 +33,11 @@ opens, 503 with code `archive_not_ready`. An unexpected server failure answers 5
 
 **Media.** A media item's `download.path` and `download.thumbnail_path`, and a link card's
 `image`, are paths on this server that name the post and the media item
-(`/api/v1/tweets/{id}/media/{media_key}`); fetch them with the same credentials.
+(`/api/v1/tweets/{id}/media/{media_key}`). Fetch them with the same credentials. File range
+errors (400 and 416) are plain text.
 
-**From a browser** the API serves only its own pages: another site's scripts can't call it.
-Call it from a server, a script or an app.
+**Browser access.** Browser writes require the same origin. No cross-origin reads
+are enabled for scripts. Use a server, a script or a native app.
 """
 
 OPENAPI_TAGS = [
@@ -51,8 +50,7 @@ OPENAPI_TAGS = [
         "description": "The archive, the running job, the queue and the schedule, polled or "
         "followed as events.",
     },
-    {"name": "Jobs", "description": "Sync, enrichment and other archive jobs."},
-    {"name": "Runs", "description": "Job progress, results and stopping a run."},
+    {"name": "Runs", "description": "Job progress and results."},
 ]
 
 router = APIRouter(include_in_schema=False)

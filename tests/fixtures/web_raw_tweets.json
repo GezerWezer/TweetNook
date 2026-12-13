@@ -3633,13 +3633,13 @@
     "placeholder": false,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": true,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "retweeted_tweet": null,
    "collections": [
@@ -3659,15 +3659,15 @@
    "placeholder": false,
    "display": {
     "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
-    "reply_to": [
-     "Dave"
-    ],
     "long_text": true,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": [
+    "Dave"
+   ]
   },
   {
    "tweet_id": "100",
@@ -3810,13 +3810,13 @@
     "placeholder": false,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": true,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "retweeted_tweet": null,
    "collections": [
@@ -3836,15 +3836,15 @@
    "placeholder": false,
    "display": {
     "text_preview": "#tag @bob https://t.co/link https://t.co/media https://t.co/quote long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text",
-    "reply_to": [
-     "Dave"
-    ],
     "long_text": true,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": [
+    "Dave"
+   ]
   },
   {
    "tweet_id": "301",
@@ -3951,13 +3951,13 @@
     "placeholder": false,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": true,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "collections": [
     {
@@ -3976,13 +3976,13 @@
    "placeholder": false,
    "display": {
     "text_preview": null,
-    "reply_to": [],
     "long_text": false,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": []
   },
   {
    "tweet_id": "301",
@@ -4100,13 +4100,13 @@
     "placeholder": false,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": true,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "collections": [
     {
@@ -4125,13 +4125,13 @@
    "placeholder": false,
    "display": {
     "text_preview": null,
-    "reply_to": [],
     "long_text": false,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": []
   },
   {
    "tweet_id": "400",
@@ -4232,13 +4232,13 @@
     "placeholder": false,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": true,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "retweeted_tweet": null,
    "collections": [
@@ -4264,15 +4264,15 @@
    "placeholder": false,
    "display": {
     "text_preview": null,
-    "reply_to": [
-     "frank"
-    ],
     "long_text": false,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": [
+    "frank"
+   ]
   },
   {
    "tweet_id": "500",
@@ -4356,13 +4356,13 @@
     "placeholder": true,
     "display": {
      "text_preview": null,
-     "reply_to": [],
      "long_text": false,
      "has_attachment": false,
      "expandable": null,
      "text_missing": false,
      "note_history": false
-    }
+    },
+    "reply_to": []
    },
    "retweeted_tweet": null,
    "collections": [
@@ -4382,13 +4382,13 @@
    "placeholder": false,
    "display": {
     "text_preview": null,
-    "reply_to": [],
     "long_text": false,
     "has_attachment": true,
     "expandable": null,
     "text_missing": false,
     "note_history": false
-   }
+   },
+   "reply_to": []
   }
  ]
 }

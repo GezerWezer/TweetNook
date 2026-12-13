@@ -320,7 +320,7 @@ function activityMethods() {
             this.activityStartingKind = kind;
             this.activityError = null;
             try {
-                const response = await fetch(`/api/v1/jobs/${kind}/run`, {
+                const response = await fetch(`/api/jobs/${kind}/run`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ options: {} }),
@@ -341,7 +341,7 @@ function activityMethods() {
             if (!runId) return;
             this.activityError = null;
             try {
-                const response = await fetch(`/api/v1/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' });
+                const response = await fetch(`/api/activity/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
                     throw new Error(apiErrorMessage(data, 'Could not stop task'));

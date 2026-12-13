@@ -10,7 +10,7 @@ from pathlib import Path
 from stat import S_ISREG
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
@@ -26,6 +26,10 @@ MEDIA_FILE_PATH = re.compile(r"/api/v1/tweets/[^/]+/media/[^/]+(?:/poster)?")
 MediaKey = Annotated[
     str, PathParameter(description="The media item's `media_key`, as the post model gives it.")
 ]
+# Starlette's FileResponse reads it; declared so the reference documents it.
+ByteRange = Annotated[
+    str | None, Header(alias="Range", description="Byte ranges such as `bytes=0-1023`.")
+]
 
 _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
@@ -40,6 +44,10 @@ _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
         "headers": {"Content-Range": {"schema": {"type": "string"}}},
         "description": "The byte range a `Range` header asked for, as video players do; "
         "several ranges come as multipart/byteranges.",
+    },
+    400: {
+        "content": {"text/plain": {"schema": {"type": "string"}}},
+        "description": "Malformed or unsupported `Range` header.",
     },
     416: {
         "content": {"text/plain": {"schema": {"type": "string"}}},
@@ -72,6 +80,7 @@ def get_media_file(
     media_key: MediaKey,
     store: Annotated[Any, Depends(require_store)],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
+    _range: ByteRange = None,
 ):
     """The file a post model names by a media item's `download.path` or a link card's
     `image`. 404 until the file is downloaded."""
@@ -90,6 +99,7 @@ def get_media_poster(
     media_key: MediaKey,
     store: Annotated[Any, Depends(require_store)],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
+    _range: ByteRange = None,
 ):
     """The still a post model names by a media item's `download.thumbnail_path`."""
     return _saved_file(store, tweet_id, media_key, "thumbnail_local_path")

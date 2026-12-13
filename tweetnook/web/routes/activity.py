@@ -29,7 +29,7 @@ from tweetnook.web.errors import invalid_cursor
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import cursor_key, run_cursor, run_model, run_summary, saved_run_model
 from tweetnook.web.runtime_config import save_server_config
-from tweetnook.web.schemas.archive import Run, RunAccepted, RunList
+from tweetnook.web.schemas.archive import Run, RunList
 from tweetnook.web.schemas.common import errors
 from tweetnook.web.server_log import read_full_server_log, read_server_log
 from tweetnook.web.status import read_active_snapshot
@@ -48,12 +48,11 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 )
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
-    # A string, as in /jobs/{key}/run, so a job added later isn't a change to this parameter.
-    job: Annotated[
-        str | None, Query(description="Only this job's runs, by its `key` in `/jobs`.")
-    ] = None,
+    job: Annotated[str | None, Query(description="Filter by a run's `job` key.")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    cursor: Annotated[str | None, Query(description="A previous page's `next_cursor`.")] = None,
+    cursor: Annotated[
+        str | None, Query(description="A previous page's `next_cursor` with the same job filter.")
+    ] = None,
 ) -> Response:
     """Retained runs, newest first."""
     if job is not None and job not in JOBS_BY_KEY:
@@ -62,7 +61,7 @@ def activity_runs(
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
-            after = cursor_key(cursor)
+            after = cursor_key(cursor, job)
         except ValueError as exc:
             raise invalid_cursor(exc) from exc
     paths = server_state.get("paths")
@@ -82,7 +81,7 @@ def activity_runs(
     return json_response(
         {
             "runs": [run_summary(record) for record in page],
-            "next_cursor": run_cursor(page[-1]) if more else None,
+            "next_cursor": run_cursor(page[-1], job) if more else None,
         }
     )
 
@@ -131,25 +130,8 @@ def _stopping(run_id: str) -> Response:
     return json_response({"run": summary}, status_code=status.HTTP_202_ACCEPTED)
 
 
-@router.post(
-    "/runs/{run_id}/stop",
-    status_code=status.HTTP_202_ACCEPTED,
-    response_model=RunAccepted,
-    operation_id="stopRun",
-    summary="Stop a running job",
-    responses=errors(
-        404,
-        409,
-        codes={
-            409: "`not_running` (queued or finished), `not_stoppable` (Setup's own command) or "
-            "`stop_failed`"
-        },
-    ),
-)
-def stop_run(
-    run_id: str,
-    _auth: Annotated[bool, Depends(verify_api_credentials)],
-) -> Response:
+@internal_router.post("/runs/{run_id}/stop", status_code=status.HTTP_202_ACCEPTED)
+def stop_run(run_id: str, _auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
     """Ask the run's worker to stop; it saves its progress first. The run stays `running`
     until its worker exits."""
     supervisor = server_state.get("job_supervisor")
