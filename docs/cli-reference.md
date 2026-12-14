@@ -71,7 +71,7 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 | `ocr download [PACKS...]` | Downloads the model if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
 | `ocr remove PACKS...` | Deletes script packs; what they read stays saved. |
 
-`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs the `ocr` extra (`tweetnook[ocr]`) and the model, which `ocr download` or Settings > Text in media downloads into the data folder. The model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Arabic, Devanagari, Thai or Greek. A run can be stopped and continued: the next one reads only what is left.
+`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs the `ocr` extra (`tweetnook[ocr]`) and the model, which `ocr download` or Settings > Add-ons > Text in media downloads into the data folder. The model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Arabic, Devanagari, Thai or Greek. A run can be stopped and continued: the next one reads only what is left.
 
 Tag previews use real provider requests and allowances. See [automated tagging](automated-tagging.md) before enabling it.
 

@@ -1,0 +1,10 @@
+/* Settings > Add-ons: the list of optional features and each one's nested page. */
+.nook-addons-intro { margin:12px 0 4px; }
+/* As a run's state in Logs: what needs attention stands out, a ready add-on doesn't. */
+.nook-addon-state.is-running { color:var(--accent-color); font-weight:700; }
+.nook-addon-state.is-setup { color:var(--text-primary); font-weight:700; }
+.nook-ocr-pack + .nook-ocr-pack { border-top:1px solid var(--border-color); }
+.nook-ocr-pack { padding:4px 0 12px; }
+.nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+.nook-ocr .nook-setting-help code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; }
+.nook-ocr-installed { color:var(--accent-color); font-weight:700; }

@@ -95,6 +95,7 @@ function tweetApp() {
         nookSyncCollections: ['bookmarks', 'likes'],
         nookLogOpenRunId: null,
         nookLogRun: null,
+        nookAddon: null,
         nookLogLines: null,
         nookDetailScrolled: false,
         videoPlayback: 'autoplay', // 'autoplay' | 'paused'

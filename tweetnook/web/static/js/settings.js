@@ -10,7 +10,7 @@ function nookSettingsRestoreFocus() {
 }
 function nookSettingsTitle(key) {
   return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
-    'automated-tagging':'Automated tagging',notifications:'Notifications',
+    'automated-tagging':'Automated tagging',addons:'Add-ons',notifications:'Notifications',
     setup:'Setup',config:'Configuration',access:'Access',logs:'Logs',about:'About'}[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
@@ -20,6 +20,7 @@ function nookSettingsFocus(app) {
 }
 function nookSettingsNavigate(app, key) {
   app.nookLogRun = null;
+  app.nookAddon = null;
   app.nookDetailScrolled = false;
   app.settingsTab = key;
   app.nookSettingsDetail = true;
@@ -43,6 +44,12 @@ function nookSettingsBack(app) {
     app.$nextTick(() => document.querySelector(`.nook-log-row[data-run="${CSS.escape(runId)}"]`)?.focus());
     return;
   }
+  if (app.settingsTab === 'addons' && app.nookAddon) {
+    const addon = app.nookAddon;
+    app.nookAddon = null;
+    app.$nextTick(() => document.querySelector(`.nook-addon-row[data-addon="${CSS.escape(addon)}"]`)?.focus());
+    return;
+  }
   app.nookSettingsDetail = false;
   app.$nextTick(() => document.getElementById('nook-nav-' + app.settingsTab)?.focus());
 }
@@ -50,7 +57,7 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','automated-tagging','notifications','config','access','logs','setup','about'].includes(requested))
+  if (['appearance','schedule','tags','automated-tagging','addons','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
 }
 function nookSettingsTrap(event, shell) {
@@ -468,7 +475,7 @@ function nookLogParse(text, { dated = false } = {}) {
 // Runs are titled with their command ("tweetnook sync"); the list shows a plain name instead.
 const NOOK_RUN_TITLES = {
   sync: 'Archive sync', 'sync all': 'Archive sync', 'sync bookmarks': 'Bookmark sync', 'sync likes': 'Like sync', 'sync tweets': 'Tweet sync',
-  tag: 'Automated tagging', rehydrate: 'Archive enrichment', enrich: 'Archive preparation', 'import enrich': 'Archive preparation', 'import x-archive': 'Archive import',
+  tag: 'Automated tagging', 'ocr run': 'Text in media', rehydrate: 'Archive enrichment', enrich: 'Archive preparation', 'import enrich': 'Archive preparation', 'import x-archive': 'Archive import',
 };
 function nookRunTitle(title) {
   const command = String(title || '').replace(/^tweetnook\s+/, '').trim();
