@@ -39,8 +39,9 @@ When every post is tagged, the server points the agent to the passes that follow
 - **Cleanup** reads every tag in the archive and proposes merges, renames and drops, once
   enough new tags have built up.
 
-A cleanup changes nothing by itself. The agent saves its plan for you to review, and you
-apply or dismiss it in TweetNook. Once a plan merges a spelling into a tag, later results
-that use that spelling are saved under the tag.
+A cleanup changes nothing by itself. The agent saves its plan for you to review in
+Settings > Add-ons > Agent tagging, which also shows how much of the archive is tagged. Untick
+any change to leave it out, then apply the plan or dismiss it. Once a plan merges a spelling
+into a tag, later results that use that spelling are saved under the tag.
 
 Tags you set yourself are yours: an agent's later passes never change them.

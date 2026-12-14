@@ -8,9 +8,10 @@
  * remove languages, which the server keeps as script packs. The page also shows how much of the
  * archive is read and starts the OCR job. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
+ * Agent tagging's state and methods are in features/agent-tagging.js.
  */
 
-const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging' };
+const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-tagging': 'Agent tagging' };
 const NOOK_OCR_JOB_TITLE = 'tweetnook ocr run';
 const NOOK_OCR_POLL_MS = 1500;
 // A run can finish before the activity status ever shows it, so the page keeps polling a while.
@@ -23,9 +24,13 @@ function nookAddonTitle(key) {
 function nookAddonsPage() {
     return {
         ...nookOcrMethods(),
+        ...nookAgentTagging(),
 
         init() {
-            const refresh = () => this.refreshOcr();
+            const refresh = () => {
+                this.refreshOcr();
+                if (this.ocrVisible()) this.refreshAgent();
+            };
             this.$watch('showSettingsModal', refresh);
             this.$watch('settingsTab', refresh);
             this.$watch('nookAddon', () => {
@@ -37,6 +42,9 @@ function nookAddonsPage() {
                     this.ocrLanguages = null;
                     this.fetchOcrLanguages();
                 }
+                this.agentConfirm = null;
+                this.agentOutcome = null;
+                this.agentCopied = false;
             });
             refresh();  // Settings can open straight onto this page.
         },

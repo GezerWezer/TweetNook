@@ -197,7 +197,7 @@ def new_tags_since_cleanup(store: ArchiveStore, vocabulary: Vocabulary) -> int:
     return sum(1 for tag, _count in vocabulary.tags if match_key(tag) not in reviewed)
 
 
-def has_pending_plan(store: ArchiveStore) -> int | None:
+def pending_plan_id(store: ArchiveStore) -> int | None:
     pending = [plan["id"] for plan in store.agent_plans() if plan["state"] == "pending"]
     return pending[0] if pending else None
 

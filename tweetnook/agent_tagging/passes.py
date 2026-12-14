@@ -204,7 +204,7 @@ class AgentTagging:
             "claimed": len(self.store.agent_live_claims(TAG_PASS)),
             "audited": self.store.agent_audit_count(),
             "new_tags_since_cleanup": cleanup.new_tags_since_cleanup(self.store, self.vocabulary),
-            "pending_plan": cleanup.has_pending_plan(self.store),
+            "pending_plan": cleanup.pending_plan_id(self.store),
         }
         status["next_pass"] = None if left else self.next_pass()
         return status
@@ -221,7 +221,7 @@ class AgentTagging:
         if found:
             return {"pass": "backfill"}
         new_tags = cleanup.new_tags_since_cleanup(self.store, self.vocabulary)
-        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS and not cleanup.has_pending_plan(self.store):
+        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS and not cleanup.pending_plan_id(self.store):
             return {"pass": "cleanup", "new_tags": new_tags}
         return None
 

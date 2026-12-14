@@ -46,3 +46,13 @@
 .nook-ocr-language.is-included .nook-checkbox { opacity:.45; }
 .nook-ocr-languages-empty { margin:0; padding:12px 16px; }
 .nook-ocr-setup .nook-ocr-row { align-items:center; }
+
+/* Agent tagging: a cleanup plan's changes, each ticked to apply or unticked to leave out. */
+.nook-agent-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+.nook-agent-plan + .nook-agent-plan { margin-top:20px; padding-top:20px; border-top:1px solid var(--border-color); }
+.nook-agent-change { display:flex; align-items:flex-start; gap:12px; padding:10px 0; cursor:pointer; }
+.nook-agent-change + .nook-agent-change { border-top:1px solid var(--border-color); }
+.nook-agent-change .nook-checkbox { flex-shrink:0; margin-top:1px; }
+.nook-agent-outcome { display:flex; flex-direction:column; gap:2px; margin-bottom:16px; }
+.nook-agent .nook-access-address { margin-top:12px; }
+.nook-agent .nook-access-address code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }

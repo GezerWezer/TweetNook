@@ -18,6 +18,12 @@
 </svg></span><span class="nook-category-copy"><span>Automated tagging</span></span><span class="nook-addon-state" :class="'is-' + taggingState().kind" x-text="taggingState().label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
 </svg></span></button>
+                            <button type="button" class="nook-settings-nav nook-addon-row" data-addon="agent-tagging" @click="open('agent-tagging')" :aria-label="'Agent tagging, ' + agentState().label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+  <path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m0 2v12h16V6z" />
+  <path d="m6.3 9.7 1.4-1.4 3.7 3.7-3.7 3.7-1.4-1.4 2.3-2.3zM12 14h6v2h-6z" />
+</svg></span><span class="nook-category-copy"><span>Agent tagging</span></span><span class="nook-addon-state" :class="'is-' + agentState().kind" x-text="agentState().label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
+</svg></span></button>
                         </div>
 
                         <!-- Automated tagging's own page is settings/automated-tagging.html; this shows while it isn't installed -->
@@ -31,6 +37,8 @@
                                 </section>
                             </div>
                         </template>
+
+                        <!-- include settings/agent-tagging.html -->
 
                         <!-- OCR: text in images and videos -->
                         <template x-if="nookAddon === 'ocr' && ocr">
