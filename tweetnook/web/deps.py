@@ -44,7 +44,10 @@ app_password_scheme = HTTPBearer(
     auto_error=False,
     scheme_name="AppPassword",
     bearerFormat="tn_...",
-    description="The app password from Settings > Access or `tweetnook web app-password`.",
+    description=(
+        "Bearer token from Settings > Access or `tweetnook web app-password` (`--read-only` for "
+        "read access). Leave blank on this page to use your browser session with Try."
+    ),
 )
 _password_check = RecentPasswordCheck()
 

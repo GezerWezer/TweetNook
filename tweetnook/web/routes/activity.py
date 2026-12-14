@@ -5,7 +5,7 @@ from __future__ import annotations
 import signal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import PlainTextResponse, Response
 
 from tweetnook.config import ScheduleConfig, config_error_message
@@ -42,19 +42,41 @@ internal_router = APIRouter(prefix="/api/activity", include_in_schema=False)
 @router.get(
     "/runs",
     response_model=RunList,
+    response_description="Page of retained job run summaries, newest first.",
     operation_id="listRuns",
     summary="List job runs",
-    responses=errors(400, 404, codes={400: "`invalid_cursor`"}),
+    responses=errors(
+        400,
+        404,
+        descriptions={
+            400: "Cursor is malformed or does not match the `job` filter (code `invalid_cursor`).",
+            404: "Unknown job key in the `job` filter (code `not_found`).",
+        },
+    ),
 )
 def activity_runs(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
-    job: Annotated[str | None, Query(description="Filter by a run's `job` key.")] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    job: Annotated[
+        str | None,
+        Query(
+            description="Optional job key to filter by (for example, `sync`, `media`, `check`, "
+            "`threads`, `articles`, `urls`, `tagging`, `import`, or `enrich`)."
+        ),
+    ] = None,
+    limit: Annotated[
+        int,
+        Query(ge=1, le=200, description="Maximum number of runs to return per page (1 to 200)."),
+    ] = 50,
     cursor: Annotated[
-        str | None, Query(description="A previous page's `next_cursor` with the same job filter.")
+        str | None,
+        Query(
+            description="Opaque `next_cursor` from the previous page, using the same `job` "
+            "filter. Omit or leave empty for the first page."
+        ),
     ] = None,
 ) -> Response:
-    """Retained runs, newest first."""
+    """List retained job runs from newest to oldest. Filter by a job key with `job`, or omit
+    `job` to list all retained runs."""
     if job is not None and job not in JOBS_BY_KEY:
         raise HTTPException(status_code=404, detail="Unknown job.")
     title = JOBS_BY_KEY[job].title if job is not None else None
@@ -96,15 +118,21 @@ def _queued_run(run_id: str) -> dict[str, Any] | None:
 @router.get(
     "/runs/{run_id}",
     response_model=Run,
+    response_description="Full job run record including step progress and reported issues.",
     operation_id="getRun",
     summary="Get a job run",
-    responses=errors(404),
+    responses=errors(404, descriptions={404: "Run not found (code `not_found`)."}),
 )
 def activity_run(
-    run_id: str,
+    run_id: Annotated[
+        str,
+        Path(description="Run identifier returned by `GET /api/v1/runs` or `GET /api/v1/status`."),
+    ],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
-    """The run while queued, running or finished. A removed queue entry has no history."""
+    """Fetch a single job run by ID while it is queued, running, or retained after finishing,
+    including step-by-step progress and issues. Queued runs removed before starting, failed
+    launches, or server restarts may leave no saved run history."""
     # A launch reserves its run file before leaving the queue, under the same lock.
     if item := _queued_run(run_id):
         return json_response(run_model({**item, "status": "queued"}))

@@ -400,8 +400,22 @@
     font-size: calc(var(--font-size-base, 15px) * 1.133333);
 }
 
-:host #overview #api-description > p:nth-child(2) {
+:host #overview #api-description > :nth-child(2) {
     margin-top: 24px;
+}
+
+/* RapiDoc sets overflow-wrap: anywhere on .m-markdown, which lets table
+   columns collapse to single characters. Keep normal wrapping in Markdown
+   tables, and keep short leading columns and code tokens intact (tables
+   already scroll horizontally on narrow viewports). */
+:host .m-markdown table {
+    overflow-wrap: normal;
+}
+
+:host .m-markdown table th:first-child,
+:host .m-markdown table td:first-child,
+:host .m-markdown table code {
+    white-space: nowrap;
 }
 
 /* Too narrow for two columns: the logo heads the overview instead. */

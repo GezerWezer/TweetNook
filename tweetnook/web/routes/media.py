@@ -24,42 +24,57 @@ router = APIRouter(prefix=API_V1, tags=["Media"], responses=errors(401, 503))
 MEDIA_FILE_PATH = re.compile(r"/api/v1/tweets/[^/]+/media/[^/]+(?:/poster)?")
 
 MediaKey = Annotated[
-    str, PathParameter(description="The media item's `media_key`, as the post model gives it.")
+    str,
+    PathParameter(
+        description="Media item's `media_key` from the post response (for example, `3_5678`)."
+    ),
 ]
 # Starlette's FileResponse reads it; declared so the reference documents it.
 ByteRange = Annotated[
-    str | None, Header(alias="Range", description="Byte ranges such as `bytes=0-1023`.")
+    str | None,
+    Header(alias="Range", description="Optional HTTP byte range (for example, `bytes=0-1023`)."),
 ]
 
 _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
         "content": {"*/*": {"schema": {"type": "string", "format": "binary"}}},
-        "description": "The whole file.",
+        "description": "Complete media file. `Content-Type` matches the stored file format.",
     },
     206: {
         "content": {
             "*/*": {"schema": {"type": "string", "format": "binary"}},
             "multipart/byteranges": {"schema": {"type": "string", "format": "binary"}},
         },
-        "headers": {"Content-Range": {"schema": {"type": "string"}}},
-        "description": "The byte range a `Range` header asked for, as video players do; "
-        "several ranges come as multipart/byteranges.",
+        "headers": {
+            "Content-Range": {
+                "description": "Byte range served and total file size (for example, "
+                "`bytes 0-1023/4096`).",
+                "schema": {"type": "string"},
+            }
+        },
+        "description": "Requested byte range for a `Range` header, used for video seeking. "
+        "Multiple ranges are returned as `multipart/byteranges`.",
     },
     400: {
         "content": {"text/plain": {"schema": {"type": "string"}}},
-        "description": "Malformed or unsupported `Range` header.",
+        "description": "Malformed or unsupported `Range` header (plain text).",
     },
     416: {
         "content": {"text/plain": {"schema": {"type": "string"}}},
         "headers": {
             "Content-Range": {
-                "description": "`bytes */` and the file's size.",
+                "description": "Total file size in the form `bytes */<size>`.",
                 "schema": {"type": "string"},
             }
         },
-        "description": "The `Range` header asks for bytes outside the file.",
+        "description": "Requested byte range lies outside the file (plain text).",
     },
-    **errors(404),
+    **errors(
+        404,
+        descriptions={
+            404: "Post, media key, or downloaded local file not found (code `not_found`)."
+        },
+    ),
 }
 
 
@@ -72,7 +87,7 @@ class MediaFileResponse(FileResponse):
     "/tweets/{tweet_id}/media/{media_key}",
     response_class=FileResponse,
     operation_id="getMediaFile",
-    summary="Get an archived media file",
+    summary="Get media file",
     responses=_FILE_RESPONSES,
 )
 def get_media_file(
@@ -82,8 +97,9 @@ def get_media_file(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
     _range: ByteRange = None,
 ):
-    """The file a post model names by a media item's `download.path` or a link card's
-    `image`. 404 until the file is downloaded."""
+    """Download an archived photo, video, GIF, or link-card image referenced by a post's
+    `media[].download.path` or `card.image`. Supports HTTP `Range` requests for video seeking.
+    Returns `404` until the file has been downloaded locally."""
     return _saved_file(store, tweet_id, media_key, "local_path")
 
 
@@ -91,7 +107,7 @@ def get_media_file(
     "/tweets/{tweet_id}/media/{media_key}/poster",
     response_class=FileResponse,
     operation_id="getMediaPoster",
-    summary="Get a video's archived poster",
+    summary="Get video poster",
     responses=_FILE_RESPONSES,
 )
 def get_media_poster(
@@ -101,7 +117,9 @@ def get_media_poster(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
     _range: ByteRange = None,
 ):
-    """The still a post model names by a media item's `download.thumbnail_path`."""
+    """Download a video's archived poster image referenced by a post's
+    `media[].download.thumbnail_path`. Supports HTTP `Range` requests. Returns `404` until the
+    poster has been downloaded locally."""
     return _saved_file(store, tweet_id, media_key, "thumbnail_local_path")
 
 

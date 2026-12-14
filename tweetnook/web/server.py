@@ -326,7 +326,7 @@ def _setup_gate_response(path: str) -> JSONResponse | None:
     return None
 
 
-_SETUP_REQUIRED = "Before Setup is complete, code `setup_required`."
+_SETUP_REQUIRED = "Also returned before initial Setup finishes (code `setup_required`)."
 
 
 def _document_setup_gate(app: FastAPI) -> None:
@@ -346,7 +346,8 @@ def _document_setup_gate(app: FastAPI) -> None:
                         responses["409"]["description"] += " " + _SETUP_REQUIRED
                     else:
                         responses["409"] = {
-                            "description": "Setup isn't complete (code `setup_required`).",
+                            "description": "Initial Setup has not been completed "
+                            "(code `setup_required`).",
                             "content": {
                                 "application/json": {
                                     "schema": {"$ref": "#/components/schemas/ErrorResponse"}

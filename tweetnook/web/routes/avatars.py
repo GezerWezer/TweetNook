@@ -64,15 +64,17 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
 @router.get(
     "/authors/{user_id}/avatar",
     operation_id="getAuthorAvatar",
-    summary="Get an author's avatar",
+    summary="Get author avatar",
     response_class=Response,
     responses={
         200: {
             "content": {"image/*": {"schema": {"type": "string", "format": "binary"}}},
-            "description": "The image, or a transparent pixel when there is none.",
+            "description": "Avatar image (`Content-Type` matches the stored format), or a 1x1 "
+            "transparent PNG fallback when unavailable.",
             "headers": {
                 "X-Avatar-Placeholder": {
-                    "description": "Present only on the transparent fallback.",
+                    "description": "Set to `true` only when the response is the transparent "
+                    "fallback image.",
                     "schema": {"type": "boolean"},
                 }
             },
@@ -80,7 +82,7 @@ def _fetch_avatar(url: str, *, timeout: float) -> httpx.Response:
     },
 )
 async def get_avatar(
-    user_id: Annotated[str, PathParameter(description="The author's X user ID.")],
+    user_id: Annotated[str, PathParameter(description="Numeric X user ID of the author.")],
     store: Annotated[Any, Depends(require_store)],
     _auth: Annotated[bool, Depends(verify_api_credentials)],
     v: Annotated[
@@ -88,7 +90,9 @@ async def get_avatar(
         Query(include_in_schema=False),
     ] = None,
 ):
-    """A saved avatar, or one fetched on first request when Settings allows it."""
+    """Return an author's cached avatar image. When avatar downloads are enabled in Settings,
+    an uncached avatar is fetched on demand on the first request. If no avatar is available,
+    returns a 1x1 transparent PNG with `X-Avatar-Placeholder: true`."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(
         _AVATAR_EXECUTOR, _avatar_response, user_id, store, v is not None

@@ -736,7 +736,11 @@ def test_every_public_operation_accepts_the_app_password() -> None:
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "tn_...",
-        "description": "The app password from Settings > Access or `tweetnook web app-password`.",
+        "description": (
+            "Bearer token from Settings > Access or `tweetnook web app-password` "
+            "(`--read-only` for read access). Leave blank on this page to use your browser "
+            "session with Try."
+        ),
     }
     for path, operations in document["paths"].items():
         for method, operation in operations.items():

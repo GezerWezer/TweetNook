@@ -21,27 +21,29 @@ router = APIRouter(prefix=API_V1, tags=["Status"], responses=errors(401))
 @router.get(
     "/status",
     response_model=Status,
+    response_description="Current archive state, active or last finished job, queue, and schedule.",
     operation_id="getStatus",
-    summary="Get the archive's and jobs' current state",
+    summary="Get archive status",
 )
 def get_status(
     _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> Response:
-    """The archive, the running job or else the last finished one, the queue and the schedule."""
+    """Return a snapshot of archive readiness, the currently running job (or the last finished
+    job when idle), queued jobs, and the scheduled sync state. Available before initial Setup
+    finishes."""
     return json_response(status_payload())
 
 
 @router.get(
     "/events",
     operation_id="streamEvents",
-    summary="Follow status changes",
+    summary="Stream status events",
     response_class=StreamingResponse,
     responses={
         200: {
             "content": {"text/event-stream": {"schema": {"type": "string"}}},
-            "description": "Server-sent events. The first `status` event carries `/status`'s "
-            "JSON. Updates are sampled and can skip transitions. Reconnect for the latest "
-            "snapshot without replay. A `heartbeat` follows 15 quiet seconds. Ignore other events.",
+            "description": "Server-Sent Events stream emitting `status` snapshots (same JSON "
+            "shape as `GET /api/v1/status`) and periodic `heartbeat` events.",
         }
     },
 )
@@ -49,6 +51,16 @@ async def stream_events(
     request: Request,
     _auth: Annotated[bool, Depends(verify_api_credentials)],
 ) -> StreamingResponse:
+    """Subscribe to live status updates over Server-Sent Events (`text/event-stream`).
+
+    Immediately emits a `status` event carrying the same JSON payload as `GET /api/v1/status`,
+    followed by a new `status` event whenever the sampled snapshot changes, and a `heartbeat`
+    event after 15 seconds of inactivity.
+
+    Updates are sampled rather than buffered, so very brief runs can fall between samples and
+    reconnecting delivers the latest snapshot without replay. Ignore unrecognized event names.
+    Available before initial Setup finishes.
+    """
     stream = server_state.get("event_stream")
     if stream is None:
         stream = EventStream(stream_events_reader(), wake_key=wake_key)

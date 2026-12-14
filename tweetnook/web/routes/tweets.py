@@ -60,12 +60,18 @@ AUTHORS: list[str | Enum] = ["Authors"]
 SearchText = Annotated[
     str | None,
     Query(
-        description='A search, in the syntax of the app\'s search box: words, "phrases", '
-        "`from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
+        description='Search query using the web search syntax: words, quoted "phrases", '
+        "`from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, "
+        "`since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. "
+        "Omit to list all posts in the selected collection."
     ),
 ]
 Collection = Annotated[
-    Literal["all", "likes", "bookmarks", "tweets"], Query(description="Which saved posts.")
+    Literal["all", "likes", "bookmarks", "tweets"],
+    Query(
+        description="Collection to filter by: `all` (every saved collection), `likes`, "
+        "`bookmarks`, or `tweets`."
+    ),
 ]
 Sort = Annotated[
     Literal[
@@ -81,10 +87,11 @@ Sort = Annotated[
         "added_earliest",
     ],
     Query(
-        description="`default` is relevance for a text search, else newest. `relevance` without "
-        "search words is newest. `liked_latest` and `liked_earliest`, the order you liked "
-        "posts, need `collection=likes`. `added_latest` and `added_earliest` order by when "
-        "the archive first saved each post in the collection, as `added_at` gives it."
+        description="Sort order. `default` sorts by relevance when `q` contains search text and "
+        "newest first otherwise. `relevance` falls back to newest first without search text. "
+        "`liked_latest` and `liked_earliest` follow your X like order and require "
+        "`collection=likes`. `added_latest` and `added_earliest` sort by when the archive first "
+        "saved each post in the collection (`added_at`)."
     ),
 ]
 
@@ -166,15 +173,19 @@ def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> st
 @router.get(
     "/tweets",
     response_model=TweetPage,
+    response_description="Page of matching posts with pagination cursor and highlight terms.",
     operation_id="listTweets",
     summary="List or search posts",
     tags=POSTS,
     responses=errors(
         400,
         409,
-        codes={
-            400: "`invalid_query`, `invalid_cursor` or `invalid_sort`",
-            409: "`cursor_expired`: like order changed, so start again",
+        descriptions={
+            400: "Invalid search query (`invalid_query`), invalid or mismatched cursor "
+            "(`invalid_cursor`), or like-order sort used outside `collection=likes` "
+            "(`invalid_sort`).",
+            409: "Like order changed while paging (code `cursor_expired`); restart from the "
+            "first page.",
         },
     ),
 )
@@ -182,25 +193,36 @@ def api_tweets(
     q: SearchText = None,
     collection: Collection = "all",
     sort: Sort = "default",
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(
+        20, ge=1, le=100, description="Maximum number of posts to return per page (1 to 100)."
+    ),
     random_seed: int | None = Query(
-        None, ge=0, le=2_147_483_647, description="Keeps `random` order stable across pages."
+        None,
+        ge=0,
+        le=2_147_483_647,
+        description="Integer seed for `sort=random`. Without one, each first page starts a "
+        "new order and its `next_cursor` keeps that order; pass the same seed to repeat it.",
     ),
     cursor: Annotated[
         str | None,
         Query(
-            description="Each page's `next_cursor`, with the same search and order. "
-            "Omit it, or leave it empty, for the first page."
+            description="Opaque `next_cursor` from the previous page, keeping `q`, `collection`, "
+            "`sort`, and `random_seed` unchanged. Omit or leave empty for the first page."
         ),
     ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Saved posts, newest first, or the matches of a search.
+    """List saved posts or search across the archive.
 
-    A text search's `total` is null; ask `/tweets/count` for it. A cursor is tied to its
-    query, collection, order and random seed. Page size may change. Restart on
-    `cursor_expired` if the like order changes.
+    Returns posts newest first, or by relevance when `q` contains search text. Hidden and
+    uncaptured posts are excluded unless explicitly matched with `is:hidden` or `is:uncaptured`.
+
+    For text searches and continuation pages, `total` is `null`; call `GET /api/v1/tweets/count`
+    with the same `q` and `collection` to get the exact match count. Cursors stay bound to their
+    `q`, `collection`, `sort`, and `random_seed`, while `limit` may change between pages. When
+    paging in like order, a `409` (`cursor_expired`) means the order changed and you should start
+    again from the first page.
     """
     try:
         internal_col = normalize_collection_name(collection)
@@ -232,10 +254,11 @@ def api_tweets(
 @router.get(
     "/tweets/count",
     response_model=TweetCount,
+    response_description="Exact number of matching posts.",
     operation_id="countTweets",
-    summary="Count the posts a search matches",
+    summary="Count matching posts",
     tags=POSTS,
-    responses=errors(400, codes={400: "`invalid_query`"}),
+    responses=errors(400, descriptions={400: "Invalid search query (code `invalid_query`)."}),
 )
 def api_tweets_count(
     q: SearchText = None,
@@ -243,7 +266,8 @@ def api_tweets_count(
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """The exact number of posts `/tweets` would list for the same query and collection."""
+    """Return the exact number of posts `GET /api/v1/tweets` would match for the same `q` and
+    `collection`. Useful for text searches, where `/tweets` omits `total`."""
     try:
         internal_col = normalize_collection_name(collection)
         total = count_posts(
@@ -259,10 +283,11 @@ def api_tweets_count(
 @router.get(
     "/tweets/facets",
     response_model=TweetFacets,
+    response_description="Total matches and grouped bucket counts.",
     operation_id="facetTweets",
-    summary="Count a search's posts by author, date, tag and more",
+    summary="Count posts by facet",
     tags=POSTS,
-    responses=errors(400, codes={400: "`invalid_query`"}),
+    responses=errors(400, descriptions={400: "Invalid search query (code `invalid_query`)."}),
 )
 def api_tweets_facets(
     by: Annotated[
@@ -280,20 +305,36 @@ def api_tweets_facets(
             "media_type",
         ],
         Query(
-            description="What to group by. Dates and hours are when posts were published, "
-            "in UTC. `mention` is accounts the posts mention, `domain` the hosts of their "
-            "links and `lang` the language X detected."
+            description="Facet to group matching posts by. `year`, `month`, `day`, and `hour` "
+            "use UTC publication time. `mention` groups mentioned handles, `domain` groups "
+            "linked hostnames, `lang` groups X's detected language code, and `media_type` groups "
+            "attached media types."
         ),
     ],
     q: SearchText = None,
     collection: Collection = "all",
-    limit: int = Query(20, ge=1, le=1000, description="Most buckets, except for time facets."),
+    limit: int = Query(
+        20,
+        ge=1,
+        le=1000,
+        description="Maximum number of buckets to return for non-time facets (1 to 1,000). "
+        "Ignored for time facets.",
+    ),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """How many of the posts `/tweets` would list fall under each value. Pass a bucket's
-    key back in `q` to list them: `from:` takes the author's handle, `tag:`, `#`,
-    `mentions:`, `url:` and `lang:` take theirs, and `since:`/`until:` a time range."""
+    """Group posts matching `q` and `collection` by a facet and count each bucket.
+
+    Time facets (`year`, `month`, `day`, `hour`) return every bucket in UTC chronological order,
+    ignoring `limit`. Value facets return the largest buckets first, up to `limit`, with
+    `truncated: true` if more buckets exist. Posts with multiple values (such as several tags or
+    hashtags) count once in each bucket.
+
+    Feed a bucket back into `GET /api/v1/tweets` via `q`: use `from:<author.username>` for
+    `author`, `tag:<key>` for `tag`, `#<key>` for `hashtag`, `mentions:<key>` for `mention`,
+    `url:<key>` for `domain`, `lang:<key>` for `lang`, `has:image` or `has:video` for
+    `media_type`, and `since:`/`until:` for date ranges.
+    """
     try:
         internal_col = normalize_collection_name(collection)
         counts = facet_posts(
@@ -346,21 +387,23 @@ def _lookup_ids(ids: str) -> list[str]:
 @router.get(
     "/tweets/lookup",
     response_model=TweetLookup,
+    response_description="Found posts in requested order, plus any missing IDs.",
     operation_id="lookupTweets",
-    summary="Get several posts by ID",
+    summary="Look up posts by ID",
     tags=POSTS,
     responses=errors(422),
 )
 def api_tweets_lookup(
     ids: Annotated[
         str,
-        Query(description=f"Up to {LOOKUP_LIMIT} post IDs, separated by commas."),
+        Query(description=f"Comma-separated list of 1 to {LOOKUP_LIMIT} numeric post IDs."),
     ],
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Each post as `/tweets/{id}` gives it, in the order asked, and the IDs the archive
-    doesn't have. A repeated ID appears once."""
+    """Fetch up to 100 posts in a single request by comma-separated ID. Found posts are returned
+    in the same card shape as `GET /api/v1/tweets/{tweet_id}`, in the order requested, with
+    duplicate IDs deduplicated. Any IDs not found in the archive are listed in `missing`."""
     tweet_ids = _lookup_ids(ids)
     cards = dict(feed_cards(store, tweet_ids))
     # As for one post: those outside every collection have no stored card.
@@ -385,18 +428,23 @@ def api_tweets_lookup(
 @router.get(
     "/tweets/{tweet_id}",
     response_model=Post,
+    response_description="The requested post.",
     operation_id="getTweet",
-    summary="Get one post",
+    summary="Get a post",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, descriptions={404: "Post not found in the archive (code `not_found`)."}),
 )
 def api_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """One post as lists show it, saved or not: a quoted post, a reply or a conversation's
-    post has an ID too. An Article is an excerpt here; `/thread` includes the saved body."""
+    """Fetch a single post by ID in the same card shape used by `GET /api/v1/tweets`.
+
+    Returns posts saved in your collections as well as context posts stored outside collections
+    (such as quoted posts, replies, and thread parents) and hidden posts. Articles are returned
+    as excerpts here; call `GET /api/v1/tweets/{tweet_id}/thread` for the full saved Article body.
+    """
     for _tweet_id, card in feed_cards(store, [tweet_id]):
         return Response(card, media_type="application/json")
     # Posts outside every collection (quoted, replied to, in a conversation) have no stored
@@ -417,21 +465,27 @@ def api_tweet(
 @router.get(
     "/tweets/{tweet_id}/thread",
     response_model=Thread,
+    response_description="The post, its archived parent chain, and its reply tree.",
     operation_id="getThread",
-    summary="Get a post's conversation",
+    summary="Get a conversation",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, descriptions={404: "Post not found in the archive (code `not_found`)."}),
 )
 def api_tweet_thread(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """The post with the saved posts above it and its reply tree.
+    """Fetch a post together with its archived ancestor chain (`parents`) and reply tree
+    (`replies`).
 
-    Each direct reply carries its own replies, depth-first, as one flat list with their
-    depth and parent. Includes up to 50 parents and 250 replies across all branches.
-    Articles include as much of each body as the archive has, which may be only a preview.
+    Includes up to 50 parent posts (oldest first) and up to 250 replies across all branches;
+    check `parents_truncated` and `reply_tree_truncated` to see whether more archived posts were
+    omitted. Each direct reply lists its nested replies depth-first in `descendants` with `depth`
+    and `parent_tweet_id`.
+
+    Unlike list endpoints, Articles include the full saved body when available (check
+    `article.status` for `body_present` or `preview_only`).
     """
     parent_limit = 50
     ancestor_ids = store.ancestor_chain(tweet_id, limit=parent_limit + 1)
@@ -608,23 +662,38 @@ def api_tweet_thread(
 @router.get(
     "/tweets/{tweet_id}/quotes",
     response_model=QuotePage,
+    response_description="Page of posts quoting the target post.",
     operation_id="listQuotes",
-    summary="List posts quoting a post",
+    summary="List quoting posts",
     tags=POSTS,
-    responses=errors(400, codes={400: "`invalid_cursor`"}),
+    responses=errors(
+        400,
+        descriptions={
+            400: "Cursor is malformed or belongs to a different post or endpoint "
+            "(code `invalid_cursor`)."
+        },
+    ),
 )
 def api_tweet_quotes(
     tweet_id: PostId,
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(
+        20,
+        ge=1,
+        le=100,
+        description="Maximum number of quoting posts to return per page (1 to 100).",
+    ),
     cursor: Annotated[
         str | None,
-        Query(description="A previous page's `next_cursor` for the same post."),
+        Query(
+            description="Opaque `next_cursor` from the previous page for the same `tweet_id`. "
+            "Omit or leave empty for the first page."
+        ),
     ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Saved posts that quote it, newest first. A quote whose post wasn't captured keeps its
-    place as a placeholder, so the pages add up to `total`."""
+    """List archived posts that quote `tweet_id`, newest first. If a quoting post's content was
+    never captured, it keeps its place as a placeholder so paginated items match `total`."""
     before = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
@@ -688,17 +757,19 @@ def api_tweet_raw(
 @router.get(
     "/tweets/{tweet_id}/history",
     response_model=TweetHistory,
+    response_description="Current availability status and chronological history events.",
     operation_id="getTweetHistory",
-    summary="Get a post's availability history",
+    summary="Get availability history",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, descriptions={404: "Post not found in the archive (code `not_found`)."}),
 )
 def api_tweet_history(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """When it was saved, checked, looked up, copied, and when its Community Note changed."""
+    """Return a post's current availability status on X and its recorded history of archive
+    captures, availability checks, login lookups, FxTwitter copies, and Community Note changes."""
     require_known_tweet(store, tweet_id)
     return json_response(tweet_history(store, tweet_id))
 
@@ -706,17 +777,19 @@ def api_tweet_history(
 @router.get(
     "/tweets/{tweet_id}/notes",
     response_model=NoteHistory,
+    response_description="All recorded Community Note versions for the post.",
     operation_id="getTweetNotes",
-    summary="Get a post's Community Note versions",
+    summary="Get Community Notes",
     tags=POSTS,
-    responses=errors(404),
+    responses=errors(404, descriptions={404: "Post not found in the archive (code `not_found`)."}),
 )
 def api_tweet_notes(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Every recorded version of the post's Community Note, removed ones included."""
+    """Return every Community Note version recorded for a post, newest first, including notes
+    that were later edited or removed on X."""
     require_known_tweet(store, tweet_id)
     return json_response(tweet_note_history(store, tweet_id))
 
@@ -724,17 +797,24 @@ def api_tweet_notes(
 @router.put(
     "/tweets/{tweet_id}/hidden",
     response_model=HiddenState,
+    response_description="Updated hidden state (`hidden: true`).",
     operation_id="hideTweet",
     summary="Hide a post",
     tags=POSTS,
-    responses=errors(403, 404),
+    responses=errors(
+        403,
+        404,
+        descriptions={404: "Post not found in the archive (code `not_found`)."},
+    ),
 )
 def api_hide_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
-    """Hide a post from lists and searches; `is:hidden` still finds it."""
+    """Hide a post from default feeds, searches, counts, and facets. The post remains accessible
+    by ID and can still be found with `is:hidden`. Requires a Read and edit app password or
+    browser session."""
     require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, True)
     return json_response({"hidden": True})
@@ -743,17 +823,23 @@ def api_hide_tweet(
 @router.delete(
     "/tweets/{tweet_id}/hidden",
     response_model=HiddenState,
+    response_description="Updated hidden state (`hidden: false`).",
     operation_id="unhideTweet",
-    summary="Show a hidden post again",
+    summary="Unhide a post",
     tags=POSTS,
-    responses=errors(403, 404),
+    responses=errors(
+        403,
+        404,
+        descriptions={404: "Post not found in the archive (code `not_found`)."},
+    ),
 )
 def api_unhide_tweet(
     tweet_id: PostId,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
-    """Show a hidden post in lists and searches again."""
+    """Restore a hidden post to normal feeds, searches, counts, and facets. Requires a Read and
+    edit app password or browser session."""
     require_known_tweet(store, tweet_id)
     store.set_tweet_hidden(tweet_id, False)
     return json_response({"hidden": False})
@@ -762,21 +848,30 @@ def api_unhide_tweet(
 @router.get(
     "/authors",
     response_model=AuthorList,
+    response_description="Matching archived authors.",
     operation_id="searchAuthors",
     summary="Search authors",
     tags=AUTHORS,
 )
 def search_authors_api(
-    q: str = Query("", description="Part of a handle or display name."),
-    username: str = Query(
-        "", description="An exact handle, in any case: lists only the author who has it."
+    q: str = Query(
+        "",
+        description="Case-insensitive substring matched against handle or display name "
+        "(leading `@` optional).",
     ),
-    limit: int = Query(10, ge=1, le=50),
+    username: str = Query(
+        "",
+        description="Case-insensitive exact handle lookup (leading `@` optional).",
+    ),
+    limit: int = Query(
+        10, ge=1, le=50, description="Maximum number of authors to return (1 to 50)."
+    ),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Authors of saved posts whose handle or name contains `q`, or whose handle is
-    `username`. With neither, the list is empty."""
+    """Search authors of saved posts by partial handle or display name (`q`), or look up a
+    single author by exact handle (`username`). Leading `@` is optional on both parameters. If
+    both are given, both must match; if neither is given, returns an empty list."""
     authors = store.search_authors(q, limit=limit, username=username)
     return json_response({"authors": authors})
 
@@ -784,19 +879,28 @@ def search_authors_api(
 @router.get(
     "/authors/{user_id}",
     response_model=AuthorProfile,
+    response_description="Author identity and captured profile snapshots.",
     operation_id="getAuthor",
-    summary="Get an author and their captured profiles",
+    summary="Get an author",
     tags=AUTHORS,
-    responses=errors(404),
+    responses=errors(
+        404, descriptions={404: "Author not found in the archive (code `not_found`)."}
+    ),
 )
 def author_api(
-    user_id: Annotated[str, Path(description="The author's X user ID.")],
-    limit: int = Query(50, ge=1, le=100, description="Most snapshots to return."),
+    user_id: Annotated[str, Path(description="Numeric X user ID of the author.")],
+    limit: int = Query(
+        50,
+        ge=1,
+        le=100,
+        description="Maximum number of distinct profile snapshots to return (1 to 100).",
+    ),
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """An author of any archived post, with each distinct profile state captured, most
-    recently fetched first. Find an ID by handle with `/authors?username=`."""
+    """Return an archived author's identity along with each distinct profile state captured over
+    time, newest first. Resolve a handle to a `user_id` with
+    `GET /api/v1/authors?username=<handle>`."""
     author = store.author_identity(user_id)
     if author is None:
         raise HTTPException(status_code=404, detail="No archived post is by this author.")

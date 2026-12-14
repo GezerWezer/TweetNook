@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 # Parameters are declared with Annotated so a handler called directly, as the tests call
 # them, gets the plain default rather than FastAPI's marker object.
-PostId = Annotated[str, Path(description="The post's X ID.")]
+PostId = Annotated[str, Path(description="Numeric X post ID.")]
 # Every time the API sends: ISO 8601 UTC with Z, to the second (run times to the millisecond).
 Time = Annotated[str, WithJsonSchema({"type": "string", "format": "date-time"})]
 
@@ -28,58 +28,68 @@ class OpenModel(ApiModel):
 
 
 class ValidationIssue(OpenModel):
-    loc: list[str | int]
-    msg: str
-    type: str
+    """Details for a single invalid parameter or request body field."""
+
+    loc: list[str | int] = Field(
+        description='Location of the invalid value (for example, `["query", "limit"]`).'
+    )
+    msg: str = Field(description="Human-readable explanation of the validation error.")
+    type: str = Field(description="Machine-readable validation error type.")
 
 
 class ErrorDetail(ApiModel):
+    """Structured error payload returned inside `ErrorResponse.detail`."""
+
     code: str = Field(
         description=(
-            "A stable identifier; each response lists the codes it can carry. They are "
-            "`unauthorized` (401), `not_found` (404), `invalid_request` (422), "
-            "`read_only` or `cross_origin` (403), `internal_error` (500), "
-            "`archive_not_ready` and `unavailable` (503); "
-            "`invalid_query`, `invalid_cursor` and `invalid_sort` (400); `setup_required`, "
-            "`cursor_expired` (409). New codes may appear: "
-            "treat an unknown one by its HTTP status."
+            "Stable machine-readable error code. See the Errors section in the Overview and each "
+            "operation's responses for possible codes. Handle unknown codes by their HTTP status."
         )
     )
-    message: str = Field(description="A sentence for people; don't parse it.")
+    message: str = Field(
+        description="Human-readable summary for display or logs; do not parse programmatically."
+    )
     errors: list[ValidationIssue] | None = Field(
         None,
-        description="With `invalid_request`: each invalid parameter or body field.",
+        description="Per-field validation issues; present only when `code` is `invalid_request`.",
     )
 
 
 class ErrorResponse(ApiModel):
-    detail: ErrorDetail
+    """Standard JSON error envelope returned for API errors."""
+
+    detail: ErrorDetail = Field(description="Structured error details.")
 
 
-def errors(*statuses: int, codes: dict[int, str] | None = None) -> dict[int | str, dict[str, Any]]:
-    """OpenAPI responses for the listed error statuses; ``codes`` names an operation's own
-    error codes for a status, as a phrase such as "`invalid_query`"."""
-    codes = codes or {}
+def errors(
+    *statuses: int,
+    descriptions: dict[int, str] | None = None,
+) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI responses for the listed error statuses.
+
+    ``descriptions`` overrides the default sentence for a status when a route has a more
+    specific failure condition.
+    """
+    descriptions = descriptions or {}
     return {
         status: {
             "model": ErrorResponse,
-            "description": ERROR_MEANINGS[status]
-            + (f" Code {codes[status]}." if status in codes else ""),
+            "description": descriptions.get(status, ERROR_MEANINGS[status]),
         }
         for status in statuses
     }
 
 
 ERROR_MEANINGS = {
-    400: "The search query or cursor is invalid, or the parameters don't go together.",
-    401: "The app password (a bearer token) or the browser's session cookie is missing or "
-    "wrong (code `unauthorized`).",
-    403: "Read-only app password (code `read_only`) or a browser write from another origin "
-    "(code `cross_origin`).",
-    404: "Nothing exists at this ID (code `not_found`).",
-    409: "The request conflicts with the current state.",
-    422: "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
-    503: "The archive or job service is still starting (code `archive_not_ready` or "
-    "`unavailable`).",
-    500: "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+    400: "Invalid request parameters.",
+    401: "Missing or invalid credentials (code `unauthorized`). Provide a valid bearer app "
+    "password or browser session cookie.",
+    403: "Forbidden. Either a read-only app password attempted a write (code `read_only`) or a "
+    "browser sent a cross-origin write (code `cross_origin`).",
+    404: "Requested resource not found (code `not_found`).",
+    409: "Request conflicts with the current server state.",
+    422: "Request parameters or body failed validation (code `invalid_request`). See "
+    "`detail.errors` for per-field details.",
+    503: "Archive is still opening or initializing (code `archive_not_ready`). Retry shortly.",
+    500: "Unexpected server error (code `internal_error`). Check the server log for the traceback.",
 }
