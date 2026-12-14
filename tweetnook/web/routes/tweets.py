@@ -199,7 +199,8 @@ def api_tweets(
         None,
         ge=0,
         le=2_147_483_647,
-        description="Integer seed to keep `sort=random` deterministic across pages.",
+        description="Integer seed for `sort=random`. Without one, each first page starts a "
+        "new order and its `next_cursor` keeps that order; pass the same seed to repeat it.",
     ),
     cursor: Annotated[
         str | None,

@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import re
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -222,6 +223,8 @@ def _read_page_cursor(token: str, context: str, mode: str) -> dict[str, Any]:
             for key in ("like_position", "revision"):
                 if type(after.get(key)) is not int or not 0 <= after[key] < 2**63:
                     raise ValueError
+        if "seed" in value and (type(value["seed"]) is not int or not 0 <= value["seed"] < 2**31):
+            raise ValueError
         return value
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError) as exc:
         raise SearchCursorError("Invalid pagination cursor for this search.") from exc
@@ -749,6 +752,7 @@ def search_posts(
     ).hexdigest()[:24]
     offset = (page - 1) * limit
     after = None
+    continuation = None
     if cursor is not None:
         page, offset = 1, 0
         if cursor:
@@ -756,6 +760,10 @@ def search_posts(
             page = continuation["page"]
             offset = continuation["offset"] if mode == "offset" else 0
             after = continuation["after"] if mode != "offset" else None
+    if effective_sort == "random" and random_seed is None:
+        # A fixed default would list the same order on every request. The cursor carries
+        # the seed picked here, so later pages continue the same order.
+        random_seed = continuation.get("seed", 0) if continuation else secrets.randbelow(2**31)
     revision = store.cache_revision("like_order") if cursor is not None and mode == "like" else None
     if after and mode == "like" and after["revision"] != revision:
         raise SearchCursorExpiredError("Like order changed. Reload the list to continue.")
@@ -810,6 +818,8 @@ def search_posts(
             "offset": offset + limit,
             "page": page + 1,
         }
+        if effective_sort == "random":
+            payload["seed"] = random_seed
         next_cursor = (
             base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode())
             .decode()
