@@ -45,5 +45,26 @@ def test_ipv6_discovery_does_not_advertise_interface_local_addresses(
     assert all(probe.closed for probe in sockets)
 
 
+@pytest.mark.parametrize(
+    ("host", "discovered", "expected"),
+    [
+        ("0.0.0.0", "192.0.2.7", "http://192.0.2.7:8000"),
+        ("0.0.0.0", None, None),
+        ("::", "2001:db8::5", "http://[2001:db8::5]:8000"),
+        ("192.0.2.9", None, "http://192.0.2.9:8000"),
+        ("nook.lan", None, "http://nook.lan:8000"),
+        ("127.0.0.1", None, None),
+        ("::1", None, None),
+        ("localhost", None, None),
+    ],
+)
+def test_the_network_address_is_left_out_for_a_server_on_this_device_only(
+    monkeypatch, host, discovered, expected
+):
+    monkeypatch.setattr(address, "_discover_device_address", lambda _family: discovered)
+
+    assert address.network_web_url(host, 8000) == expected
+
+
 def test_explicit_scoped_listener_host_is_still_formatted_as_configured():
     assert address.display_web_url("fe80::1234%3", 9123) == "http://[fe80::1234%253]:9123"

@@ -1,0 +1,208 @@
+"""The archive MCP: reading and searching the archive through the public API."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import re
+import sqlite3
+from functools import partial
+
+from PIL import Image
+
+from tests.agent_tagging.conftest import AGENT, READER
+from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
+from tweetnook.mcp import archive as archive_mcp
+from tweetnook.storage import search_query
+from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget, ocr_db_beside
+
+
+def _agent(client, headers=READER):
+    return partial(call, client, ARCHIVE, headers=headers)
+
+
+def test_search_lists_posts_a_page_at_a_time(archive, client) -> None:
+    archive.post("1", text="cats on keyboards")
+    archive.post("2", text="dogs in parks")
+    archive.post("3", text="more cats", photos=1)
+    tool = _agent(client)
+
+    first = texts(tool("search_posts", query="cats", limit=1, sort="newest"))
+    assert "Post 3 · 2023-11-20 00:00 UTC · @ann (Ann) · saved in bookmarks\nmore cats" in first
+    assert "Media: photo [media_key p1]" in first
+    cursor = first.rsplit("cursor=", 1)[1]
+
+    second = texts(tool("search_posts", query="cats", limit=1, sort="newest", cursor=cursor))
+    assert "Post 1 " in second and "Post 3 " not in second and "cursor=" not in second
+
+
+def _query_help(client) -> str:
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    [search] = [tool for tool in tools if tool["name"] == "search_posts"]
+    return search["inputSchema"]["properties"]["query"]["description"]
+
+
+def test_the_query_describes_every_search_operator(client) -> None:
+    # The model learns the syntax only from this text, so it must name everything the parser
+    # takes, other than the legacy filter: forms that has: and is: cover.
+    described = _query_help(client)
+    for key in search_query._FILTER_KEYS - {"filter"}:
+        assert re.search(rf"(?<![\w]){key}:", described), key
+    values = search_query._FILTER_VALUES
+    has = re.search(r"has:([\w|]+)", described)[1]
+    assert set(has.split("|")) == values["has"]
+    listed = re.sub(r" \([^)]*\)", "", re.search(r"is:([^;.]+)", described)[1])
+    assert set(listed.split("|")) == values["is"]
+
+
+def test_facets_names_only_operators_search_accepts(client) -> None:
+    # facets tells the model how to search a bucket; an operator the parser doesn't take
+    # would send it to a search that fails.
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    [facets] = [tool["description"] for tool in tools if tool["name"] == "facets"]
+    advice = facets.split("Search a bucket with ", 1)[1]
+    named = re.findall(r"(\w+):", advice)
+    assert named and set(named) <= search_query._FILTER_KEYS, named
+    has = re.search(r"has:([\w|]+)", advice)[1]
+    assert set(has.split("|")) <= search_query._FILTER_VALUES["has"]
+
+
+def test_or_joins_only_the_clauses_beside_it(archive, client) -> None:
+    # The query's description gives this as its example of how OR groups.
+    archive.post("1", text="cats sleep")
+    archive.post("2", text="dogs sleep")
+    archive.post("3", text="dogs run")
+    archive.post("4", text="cats sleep in boxes")
+    assert "a OR b c = (a or b) and c" in _query_help(client)
+    tool = _agent(client)
+
+    found = texts(tool("search_posts", query="cats OR dogs sleep -boxes"))
+
+    assert sorted(re.findall(r"^Post (\d+) ", found, re.M)) == ["1", "2"]
+
+
+def _read_image(archive, tweet_id: str, *lines: str) -> None:
+    """Text read from the post's first photo, a line each."""
+    box = ((0, 0), (10, 0), (10, 5), (0, 5))
+    target = OcrTarget(tweet_id, "p1", 0, OcrPart.IMAGE, f"media/{tweet_id}-p1.png")
+    reading = OcrReading(900, 600, tuple(OcrLine(line, 0.9, box) for line in lines))
+    with OcrIndex(ocr_db_beside(archive.store.db_path)) as index:
+        index.save(target, [reading], reader="test")
+
+
+def test_search_shows_the_image_lines_that_matched(archive, client) -> None:
+    archive.post("1", text="a sign I saw", photos=1)
+    archive.post("2", text="coffee at home", photos=1)
+    _read_image(archive, "1", "Coffee shop", "Open late")
+    _read_image(archive, "2", "Kitchen")
+
+    found = texts(_agent(client)("search_posts", query="coffee"))
+
+    blocks = {block.split(" ", 2)[1]: block for block in found.split("\n\n")}
+    # Only the matching line, so the agent sees why a post with no such word was found.
+    assert blocks["1"].endswith("Media: photo [media_key p1]\nMatched in image text: Coffee shop")
+    assert "image text" not in blocks["2"]
+
+
+def test_reading_a_post_includes_its_image_text(archive, client, monkeypatch) -> None:
+    archive.post("1", photos=1)
+    archive.post("2", photos=1)
+    archive.post("3")
+    _read_image(archive, "1", "Coffee shop", "Open late")
+    _read_image(archive, "2", "x" * 50)
+    monkeypatch.setattr(archive_mcp, "IMAGE_TEXT_CHARS", 40)
+
+    found = texts(_agent(client)("get_posts", ids=["1", "2", "3"])).split("\n\n")
+
+    assert found[0].endswith("\nImage text: Coffee shop / Open late")
+    assert found[1].endswith("\nImage text: " + "x" * 40 + "…")
+    assert "Image text" not in found[2]
+
+
+def test_a_post_says_when_it_was_saved_and_search_its_likes(archive, client) -> None:
+    archive.post("1", text="cats")
+    with sqlite3.connect(archive.store.db_path) as db:
+        db.execute(
+            "UPDATE archive SET added_at = '2026-05-15T12:35:00Z' WHERE row_key = ?",
+            ("tweet:bookmark::1",),
+        )
+        db.execute(
+            "UPDATE archive SET raw_json = ? WHERE row_key = ?",
+            (json.dumps({"legacy": {"favorite_count": 3127}}), "tweet_object:1"),
+        )
+    tool = _agent(client)
+
+    listed = texts(tool("search_posts", query="cats"))
+    read = texts(tool("get_posts", ids=["1"]))
+
+    header = "Post 1 · 2023-11-20 00:00 UTC · @ann (Ann)"
+    assert listed.startswith(header + " · 3127 likes · saved in bookmarks 2026-05-15\n")
+    # In full the counts have their own line.
+    assert read.startswith(header + " · saved in bookmarks 2026-05-15\n")
+    assert read.endswith("\n3127 likes")
+
+
+def test_the_instructions_say_how_to_link_a_post(client) -> None:
+    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
+
+    instructions = initialized["instructions"]
+    assert "https://x.com/{handle}/status/{id}" in instructions
+    assert "http://testserver/post/{id}" in instructions
+
+
+def test_reading_posts_shows_tags_and_what_is_missing(archive, client) -> None:
+    archive.post("2")
+    archive.post("1", text="a reply", quotes="2")
+    archive.store.set_post_tags("1", ["Cats"], description="A cat asleep.")
+    tool = _agent(client)
+
+    found = texts(tool("get_posts", ids=["1", "404"]))
+
+    assert "Tags: Cats\nDescription: A cat asleep." in found
+    assert "Quoting: Post 2 " in found
+    assert found.endswith("Not in the archive: 404")
+
+
+def test_a_video_lists_its_length(archive, client) -> None:
+    archive.post("1", video="still")
+
+    found = texts(_agent(client)("get_posts", ids=["1"]))
+
+    assert "Media: video 4s not saved [media_key v]" in found
+
+
+def test_media_comes_downscaled(archive, client, store) -> None:
+    archive.post("1", photos=1)
+    path = archive.paths.data_dir / "media/1-p1.png"
+    Image.new("RGB", (3000, 1500), "white").save(path)
+    tool = _agent(client)
+
+    result = tool("view_media", post_id="1", media_key="p1")
+
+    [part] = result["content"]
+    assert images(result) == 1
+    assert Image.open(io.BytesIO(base64.b64decode(part["data"]))).size == (1024, 512)
+    assert tool("view_media", post_id="1", media_key="nope")["isError"] is True
+
+
+def test_the_archive_server_only_reads(archive, client) -> None:
+    archive.post("1")
+    archive.store.set_post_tags("1", ["Cats"])
+
+    # Agents tag through the tagging server, so even the read-and-edit password, which the
+    # archive server also accepts, gets no tool that writes.
+    listed = rpc(client, ARCHIVE, "tools/list", headers=AGENT).json()["result"]["tools"]
+    assert {tool["name"] for tool in listed} == {
+        "search_posts",
+        "get_posts",
+        "get_thread",
+        "get_quotes",
+        "facets",
+        "find_authors",
+        "list_tags",
+        "view_media",
+        "media_text",
+        "archive_status",
+    }
+    assert texts(_agent(client, AGENT)("list_tags", query="cat")) == "Cats (1)"

@@ -117,7 +117,7 @@ A parameter can accept more values in the future. Response enums are fixed, incl
 
 An Article's `content_state` and the `entities` in Community Note versions are X data and can change shape. A post's `display` block holds optional web layout hints outside the stability promise. Use `placeholder` to tell whether the archive holds a copy.
 
-Other routes under `/api/` belong to the web app. App passwords cannot use them. This includes raw payloads, job controls, global tag changes, settings and logs.
+Other routes under `/api/` belong to the web app, and app passwords cannot use them: raw payloads, job controls, global tag changes, settings and logs. The exception is agent tagging's routes, which the [tagging MCP server](agents.md) uses.
 
 ## Calling it from a web page
 

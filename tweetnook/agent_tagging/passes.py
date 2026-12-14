@@ -233,6 +233,14 @@ class AgentTagging:
 
     # Where a run stands ---------------------------------------------------------------------
 
+    def progress(self) -> dict[str, int]:
+        """What the Add-ons page shows. Unlike ``status`` it reads no posts, which can
+        take seconds on a large archive that is all tagged."""
+        return {
+            "tagged": self.store.agent_tagged_count(),
+            "claimed": self.store.agent_live_claim_count(TAG_PASS),
+        }
+
     def status(self) -> dict[str, Any]:
         left = self.store.agent_untagged_count()
         tagged = self.store.agent_tagged_count()

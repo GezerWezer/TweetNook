@@ -19,18 +19,27 @@ function accessApp(responses, requests) {
 
 const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, read_only_app_password: null };
 
-test('an IPv6 server address is written with brackets', () => {
+test('the MCP address goes with the kind of app password and uses the current origin', () => {
     const app = accessApp([], []);
     app.accessData = { ...ACCESS, host: '::1' };
+    assert.equal(app.accessMcpUrl, 'http://localhost/mcp/archive');
+    app.accessReadOnly = false;
+    assert.equal(app.accessMcpUrl, 'http://localhost/mcp/tagging');
     assert.equal(app.accessServerAddress(), '[::1]:8000');
     assert.equal(app.accessSnippets().length, 0);
 });
 
-test('the example request carries the bearer header and the server origin', () => {
+test('every setup snippet carries the bearer header and the server origin', () => {
     const { nookAccessSnippets } = loadScripts(browserContext(), ['features/access.js'], '({nookAccessSnippets})');
-    const snippets = nookAccessSnippets('http://nook.local:8000', 'tn_secret');
-    assert.deepEqual(Array.from(snippets, snippet => snippet.key), ['curl']);
-    assert.equal(snippets[0].text, 'curl -H "Authorization: Bearer tn_secret" http://nook.local:8000/api/v1/status');
+    const snippets = nookAccessSnippets('http://nook.local:8000', 'http://nook.local:8000/mcp/archive', 'tn_secret');
+    assert.deepEqual(Array.from(snippets, snippet => snippet.key), ['claude', 'codex', 'json', 'curl']);
+    for (const { text } of snippets) {
+        assert.match(text, /Bearer tn_secret/);
+        assert.match(text, /http:\/\/nook\.local:8000\/(mcp\/archive|api\/v1\/status)/);
+    }
+    assert.equal(snippets[0].text,
+        'claude mcp add --transport http tweetnook http://nook.local:8000/mcp/archive --header "Authorization: Bearer tn_secret"');
+    assert.equal(JSON.parse(snippets[2].text).mcpServers.tweetnook.headers.Authorization, 'Bearer tn_secret');
 });
 
 test('a generated app password is shown until the page is opened again', async () => {
@@ -49,7 +58,7 @@ test('a generated app password is shown until the page is opened again', async (
     assert.equal(app.accessServerChanged(), true);
     assert.equal(app.accessNewAppPassword, 'tn_once');
     assert.equal('new_app_password' in app.accessData, false, 'dismissing the reveal must leave no second copy');
-    assert.equal(app.accessSnippets().length, 1);
+    assert.equal(app.accessSnippets().length, 4);
     await app.fetchAccess();
 
     assert.equal(app.accessNewAppPassword, '');
@@ -122,6 +131,7 @@ test('Access is a Settings page with its own nav entry, hidden in the demo', () 
     const html = pageHtml();
     assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
     assert.match(html, /x-show="settingsTab === 'access'"/);
+    assert.match(html, /@click="nookSettingsNavigate\(\$data, 'access'\)">Connect an agent<\/button>/);
     const start = html.indexOf('<!-- Access:');
     const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
     const access = html.slice(start, end);

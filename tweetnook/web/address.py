@@ -74,7 +74,23 @@ def display_web_host(bind_host: str) -> str:
 def display_web_url(bind_host: str, port: int) -> str:
     """Build the Web UI URL a user can actually open in a browser."""
 
+    return _web_url(display_web_host(bind_host), port)
+
+
+def network_web_url(bind_host: str, port: int) -> str | None:
+    """The Web UI URL another device on the network can use, or None when the server
+    listens on this device only."""
     host = display_web_host(bind_host)
+    try:
+        if ipaddress.ip_address(host.split("%", 1)[0]).is_loopback:
+            return None
+    except ValueError:
+        if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+            return None
+    return _web_url(host, port)
+
+
+def _web_url(host: str, port: int) -> str:
     if host.startswith("[") and host.endswith("]"):
         url_host = host
     elif ":" in host:

@@ -1,0 +1,387 @@
+"""The tagging MCP: what an agent reads for a batch, and what its calls change."""
+
+from __future__ import annotations
+
+import base64
+import io
+from functools import partial
+
+from PIL import Image
+
+from tests.agent_tagging.conftest import AGENT, MONDAY
+from tests.mcp.conftest import TAGGING, call, images, rpc, texts
+from tweetnook.agent_tagging import cleanup
+from tweetnook.mcp.rules import (
+    AUDIT_RULES,
+    BACKFILL_RULES,
+    BATCH_RULES,
+    CLEANUP_RULES,
+    FIRST_RUN,
+    RULES,
+)
+
+
+def _agent(client, headers=AGENT):
+    """An agent's MCP session: initialized as Claude Code, then calling tools."""
+    started = rpc(
+        client,
+        TAGGING,
+        "initialize",
+        {"clientInfo": {"name": "claude-code", "version": "2.1"}},
+        headers=headers,
+    )
+    session = started.headers["mcp-session-id"]
+    return partial(call, client, TAGGING, headers=headers, session=session)
+
+
+def _result(post_id: str, *tags: str) -> dict:
+    return {
+        "post_id": post_id,
+        "description": "A cat sits on a keyboard while its owner tries to work.",
+        "tags": [{"tag": tag, "why": "shown"} for tag in tags],
+        "sources": ["https://example.com/cat"],
+    }
+
+
+def test_a_batch_shows_each_post_with_its_images(archive, client) -> None:
+    archive.post("1", text="look at this", photos=1)
+    archive.post("2", photos=6)
+    archive.post("3", video="file")
+    archive.post("4", video="still", quotes="1")
+
+    result = _agent(client)("next_posts", count=5)
+
+    words = texts(result)
+    assert "Post 1 · 2023-11-20 · post by Ann (@ann)\nlook at this" in words
+    assert "image 1:" in words
+    # Six photos: one sheet of six, not six images.
+    assert "images 1, 2, 3, 4, 5, 6 of 6 (contact sheet, call image to zoom in):" in words
+    assert "video 1, 4s: 6 frames at " in words
+    assert "video 1, 4s still:" in words
+    assert "Quotes post 1 by Ann (@ann), 2023-11-20, shown above in this batch." in words
+    assert images(result) == 4
+
+
+def test_submitting_saves_as_the_client_and_hands_out_the_next_batch(archive, client) -> None:
+    for tweet_id in ("1", "2"):
+        archive.post(tweet_id)
+    tool = _agent(client)
+    tool("next_posts", count=1)
+
+    result = tool("submit", posts=[_result("1", "Cats")], next=1)
+
+    assert texts(result).startswith("Saved 1 post.")
+    assert "Post 2 · " in texts(result)
+    assert archive.store.agent_tagging_records(["1"])["1"]["tagger"] == "claude-code 2.1"
+
+    done = tool("submit", posts=[_result("2", "Cats")], next=0)
+    assert texts(done) == "Saved 1 post."
+    assert texts(tool("status")).startswith("Tagged by agents: 2. Left: 0.")
+
+
+def test_a_batch_with_nothing_saved_hands_out_nothing(archive, client) -> None:
+    archive.post("1")
+    archive.post("2")
+    tool = _agent(client)
+
+    result = tool("submit", posts=[_result("404", "Cats")], next=5)
+
+    assert texts(result) == "Saved 0 posts.\nunknown post_id '404'"
+    assert "Post 2" not in texts(result)
+
+
+def test_a_proxied_client_is_saved_under_the_name_it_sends(archive, client) -> None:
+    archive.post("1")
+    # mcp-proxy initializes under its SDK's name; the header names the app behind it.
+    headers = {**AGENT, "X-TweetNook-Client": "Claude Desktop"}
+    started = rpc(
+        client,
+        TAGGING,
+        "initialize",
+        {"clientInfo": {"name": "mcp", "version": "0.1"}},
+        headers=headers,
+    )
+    tool = partial(
+        call, client, TAGGING, headers=headers, session=started.headers["mcp-session-id"]
+    )
+
+    tool("next_posts", count=1)
+    tool("submit", posts=[_result("1", "Cats")], next=0)
+
+    assert archive.store.agent_tagging_records(["1"])["1"]["tagger"] == "Claude Desktop"
+
+
+def test_a_workers_first_batch_carries_the_tagging_rules(archive, client) -> None:
+    archive.post("1")
+    archive.post("2")
+    tool = _agent(client)
+
+    first = texts(tool("next_posts", count=1))
+    # The rules for tagging, without the lead agent's part about starting workers.
+    assert first.startswith("You tag posts from someone's archive")
+    assert "Work in a loop: next_posts gives a batch of posts." in first
+    assert "Start a new run by calling status." not in first
+    assert "sub-orchestrator" not in first
+    assert "Post 1 · " in first
+
+    following = texts(tool("submit", posts=[_result("1", "Cats")], next=1))
+    assert "Post 2 · " in following and "Work in a loop" not in following
+
+
+def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(client) -> None:
+    rules = " ".join(texts(_agent(client)("rules")).split())
+
+    assert "warn the user that in one long session accuracy drops" in rules
+    # Without this line a sub-orchestrator that can't nest tags the whole wave by itself.
+    assert (
+        "If you do not have a tool to start subagents, do not tag posts yourself: return "
+        "immediately saying nesting isn't available."
+    ) in rules
+    # The count the server suggests a cleanup at, which status only names once a run is over.
+    assert f"status counts {cleanup.SUGGEST_AFTER_NEW_TAGS} or more new tags" in rules
+
+
+def test_vocab_and_closer_looks(archive, client) -> None:
+    archive.post("1", photos=2, video="file")
+    archive.store.set_post_tags("1", ["Persona 5", "Persona 4", "Cats"])
+    archive.post("2")
+    archive.store.set_post_tags("2", ["Persona 5"])
+    tool = _agent(client)
+
+    assert texts(tool("vocab", terms=["persona", "dog"])) == (
+        "persona: Persona 5 (2), Persona 4 (1)\ndog: none"
+    )
+    closer = tool("image", post_id="1", numbers=[2, 1, 2])
+    assert texts(closer) == "image 2:\nimage 1:" and images(closer) == 2
+    frames = tool("video", post_id="1", number=3)
+    assert (
+        texts(frames)
+        == (
+            # Twenty frames at 10 a second, spread from 5% to 95% of the clip.
+            "video 3: 6 frames at 0.1s, 0.4s, 0.8s, 1.1s, 1.5s, 1.9s, left to right, top to bottom:"
+        )
+        and images(frames) == 1
+    )
+    [_, resource] = tool("video", post_id="1", number=3, **{"as": "file"})["content"]
+    assert (
+        base64.b64decode(resource["resource"]["blob"])
+        == (archive.paths.data_dir / "media/1.mp4").read_bytes()
+    )
+    assert tool("image", post_id="1", numbers=[9])["isError"] is True
+
+
+def _sizes(result: dict) -> list[tuple[int, int]]:
+    return [
+        Image.open(io.BytesIO(base64.b64decode(part["data"]))).size
+        for part in result["content"]
+        if part["type"] == "image"
+    ]
+
+
+def test_zooming_returns_a_photo_larger_than_its_post_did(archive, client) -> None:
+    archive.post("1", photos=1, photo_size=(3000, 1500))
+    archive.post("2", photos=1, photo_size=(900, 600))
+    tool = _agent(client)
+
+    assert _sizes(tool("next_posts", count=2)) == [(768, 384), (768, 512)]
+    assert _sizes(tool("image", post_id="1", numbers=[1])) == [(1536, 768)]
+    # A small photo comes at its own size rather than blown up.
+    assert _sizes(tool("image", post_id="2", numbers=[1])) == [(900, 600)]
+
+
+def test_ocr_text_is_named_as_ocr_that_may_be_wrong(archive, client) -> None:
+    archive.post("1", photos=1)
+    archive.post("2", photos=1, photo_size=(800, 2400))
+    archive.post("3", video="still")
+    archive.post("10", photos=5, saved=False)
+    archive.post("11", quotes="10")
+    for tweet_id, media_key in (("1", "p1"), ("2", "p1"), ("3", "v"), ("10", "p1")):
+        archive.ocr(tweet_id, media_key, f"words on {tweet_id}")
+    tool = _agent(client)
+
+    words = texts(tool("next_posts", count=5))
+    assert "words on 1\n" not in words
+    assert "\nOCR (may have errors): words on 2" in words
+    assert "Video OCR (may have errors): words on 3" in words
+    assert "\nOCR (may have errors): words on 10" in words
+
+
+def test_an_untagged_quote_comes_with_its_ocr_text(archive, client) -> None:
+    archive.post("10", photos=5, saved=False, state="pending")
+    archive.post("11", quotes="10")
+    archive.ocr("10", "p1", "words on a sheet")
+
+    words = texts(_agent(client)("next_posts", count=5))
+
+    assert "Quoted OCR (may have errors): words on a sheet" in words
+
+
+def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
+    store = archive.store
+    archive.post("1")
+    store.save_tagging_result("1", tags=["Potential Shoe Sale"], description="", tagger="agent")
+    archive.post("2", text="is the potential shoe sale real")
+    store.save_tagging_result("2", tags=[], description="A question.", tagger="agent")
+    tool = _agent(client)
+
+    audit = texts(tool("audit_posts", count=5))
+    assert audit.startswith(AUDIT_RULES + "Audit progress: 0 done, 1 left.")
+    assert "Flagged because: no tags and no web research" in audit
+    assert "Post 1 " not in audit
+    kept = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
+    assert texts(kept).startswith("Kept 1, saved 0.\nNext pass: backfill.")
+
+    page = texts(tool("backfill"))
+    assert "Post 2: is the potential shoe sale real" in page
+    assert "Names: Potential Shoe Sale" in page and page.endswith("This is the last page.")
+    answered = tool(
+        "add_tags",
+        posts=[{"post_id": "2", "tags": [{"tag": "potential shoe sale", "why": "named"}]}],
+    )
+    assert texts(answered) == "Answered 1 posts; added 1 tags."
+    assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
+
+    table = texts(tool("tag_table"))
+    assert table.startswith(
+        CLEANUP_RULES
+        + "\n1 tags on 1 pages, 1 of them marked [new] (tags marked [locked] are established, "
+        "owner-set or undone and can only be merged into)."
+    )
+    assert table.endswith("Page 1 of 1:\nPotential Shoe Sale (2) [new]: A question.")
+    rename = {
+        "action": "rename",
+        "tag": "Potential Shoe Sale",
+        "into": "Shoe Sale Rumor",
+        "why": "clearer",
+    }
+    cleaned = tool("cleanup_tags", changes=[rename, {**rename, "tag": "Nope"}])
+    assert texts(cleaned) == (
+        "Applied cleanup 1: 0 merges, 1 rename, 0 drops.\n"
+        "Skipped (send a corrected one again if it was a slip):\n"
+        "Change 2: 'Nope' is not an existing tag"
+    )
+    assert store.saved_tags(["2"])["2"]["tags"] == ["Shoe Sale Rumor"]
+    # Judged once, so a later table doesn't offer it again.
+    assert texts(tool("tag_table")).endswith("Page 1 of 1:\nShoe Sale Rumor (2)")
+    assert tool("cleanup_tags", changes=[{**rename, "action": "drop"}])["isError"] is True
+    assert texts(tool("cleanup_tags", changes=[])) == "Recorded that the new tags need no changes."
+
+
+def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive, client) -> None:
+    store = archive.store
+    for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
+        tweet_id = str(5000 + number)
+        archive.post(tweet_id)
+        store.save_tagging_result(
+            tweet_id, tags=[f"Topic {number}"], description="", tagger="agent"
+        )
+    archive.post("1")
+    archive.post("2", text="is the potential shoe sale real")
+    tool = _agent(client)
+    tool("next_posts", count=5)
+
+    unresearched = {
+        "post_id": "2",
+        "description": "Someone asks whether a rumored event is actually happening.",
+        "tags": [],
+    }
+    tagged = tool("submit", posts=[_result("1", "Potential Shoe Sale"), unresearched], next=0)
+    assert "Next pass: 1 post is queued for a second-look audit." in texts(tagged)
+    assert "15-20 posts each" in texts(tagged)
+    # An agent without subagents would otherwise audit on top of the posts it just tagged.
+    assert texts(tagged).endswith("ask the user to start a fresh chat for the audit.")
+
+    audited = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
+    assert f"Next pass: {cleanup.SUGGEST_AFTER_NEW_TAGS + 1} new tags" in texts(audited)
+    assert "one fresh subagent" in texts(audited)
+    assert "tag_table and call cleanup_tags" in texts(audited)
+
+    cleaned = texts(tool("cleanup_tags", changes=[]))
+    assert cleaned.startswith("Recorded that the new tags need no changes.\nNext pass: backfill.")
+
+    assert texts(tool("backfill")).endswith("This is the last page.")
+    answered = tool("add_tags", posts=[{"post_id": "2", "tags": []}])
+    assert texts(answered) == "Answered 1 posts; added 0 tags."
+
+
+def test_a_warning_on_the_last_post_leaves_a_way_on(archive, client) -> None:
+    archive.post("1")
+    short = {**_result("1", "Cats"), "description": "A cat."}
+
+    answer = texts(_agent(client)("submit", posts=[short], next=0))
+
+    assert "Post 1: the description is too short" in answer
+    assert answer.endswith("then call status for the next pass.")
+
+
+def test_saved_preferences_follow_every_passes_rules(archive, client) -> None:
+    store = archive.store
+    archive.post("1")
+    archive.post("2")
+    archive.post("3")
+    store.save_tagging_result("3", tags=["Potential Shoe Sale"], description="", tagger="agent")
+    archive.post("4", text="is the potential shoe sale real")
+    store.save_tagging_result("4", tags=[], description="A question.", tagger="agent")
+    tool = _agent(client)
+    addendum = (
+        "\n\nOwner preferences (override the defaults above where they conflict):\n"
+        "Tag recipes by cuisine.\n"
+    )
+    assert "Owner preferences" not in texts(tool("rules"))
+
+    saved = texts(tool("save_preferences", instructions=" Tag recipes by cuisine. "))
+    assert "\nTag recipes by cuisine.\n" in saved
+    assert "Settings > Add-ons > Agent tagging" in saved
+
+    # No reconnecting: the session that was open before the change gets it too.
+    assert texts(tool("rules")) == RULES.rstrip() + addendum
+    assert BATCH_RULES.rstrip() + addendum in texts(tool("next_posts", count=1))
+    assert texts(tool("audit_posts")).startswith(AUDIT_RULES.rstrip() + addendum)
+    assert texts(tool("backfill")).startswith(BACKFILL_RULES.rstrip() + addendum)
+    assert texts(tool("tag_table")).startswith(CLEANUP_RULES.rstrip() + addendum)
+    assert "The owner has set tagging preferences" in texts(tool("status"))
+    # The rules came with the worker's first batch; the next doesn't repeat them.
+    assert "Owner preferences" not in texts(tool("submit", posts=[_result("1", "Cats")], next=1))
+
+    assert texts(tool("save_preferences", instructions="")).startswith("Cleared")
+    assert texts(tool("rules")) == RULES
+
+
+def test_preferences_the_server_refuses_leave_the_saved_ones(archive, client) -> None:
+    tool = _agent(client)
+    tool("save_preferences", instructions="Keep me")
+
+    assert tool("save_preferences", instructions="x" * 4001)["isError"] is True
+    assert tool("save_preferences")["isError"] is True
+    assert "Keep me" in texts(tool("rules"))
+
+
+def test_a_first_run_starts_with_a_sample(archive, client) -> None:
+    for number in range(30):
+        archive.post(str(100 + number))
+    tool = _agent(client)
+    assert texts(tool("status")) == "Tagged by agents: 0. Left: 30."
+
+    archive.post("130")
+    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN}"
+
+    tool("next_posts", count=1, order="random")
+    tool("submit", posts=[_result("130", "Cats")], next=0)
+    archive.post("131")
+    assert FIRST_RUN not in texts(tool("status"))
+
+
+def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:
+    for number in range(3):
+        archive.post(str(100 + number), ts=MONDAY + number)
+    # Newest first, where the default order is oldest first inside a week.
+    monkeypatch.setattr(
+        "tweetnook.agent_tagging.picker.random.shuffle", lambda ids: ids.sort(reverse=True)
+    )
+    tool = _agent(client)
+
+    assert "Post 102 · " in texts(tool("next_posts", count=1, order="random"))
+    following = tool("submit", posts=[_result("102", "Cats")], next=1, order="random")
+    assert "Post 101 · " in texts(following)
+    following = tool("submit", posts=[_result("101", "Cats")], next=1)
+    assert "Post 100 · " in texts(following)

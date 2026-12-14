@@ -3,10 +3,13 @@
  * signing out other browsers, and the web server's address.
  */
 
-// A ready-to-paste request that sends a new app password as a bearer header.
-function nookAccessSnippets(origin, password) {
+// Ready-to-paste setup for an app password. Every client sends it as a bearer header.
+function nookAccessSnippets(origin, mcp, password) {
     const header = `Authorization: Bearer ${password}`;
     return [
+        { key: 'claude', name: 'Claude Code', label: 'Claude Code', text: `claude mcp add --transport http tweetnook ${mcp} --header "${header}"` },
+        { key: 'codex', name: 'Codex', label: 'Codex (~/.codex/config.toml)', text: `[mcp_servers.tweetnook]\nurl = "${mcp}"\nhttp_headers = { Authorization = "Bearer ${password}" }` },
+        { key: 'json', name: 'Other MCP', label: 'Other MCP clients', text: JSON.stringify({ mcpServers: { tweetnook: { type: 'http', url: mcp, headers: { Authorization: `Bearer ${password}` } } } }, null, 2) },
         { key: 'curl', name: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/status` },
     ];
 }
@@ -20,6 +23,9 @@ function nookAccessDate(timestamp) {
 
 function accessMethods() {
     return {
+        // Agent tagging refuses the read-only password, and the archive needs no more than it.
+        get accessMcpUrl() { return location.origin + (this.accessReadOnly ? '/mcp/archive' : '/mcp/tagging'); },
+
         accessServerAddress() {
             const { host, port } = this.accessData;
             return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
@@ -90,7 +96,7 @@ function accessMethods() {
         },
 
         accessSnippets() {
-            return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessNewAppPassword) : [];
+            return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessMcpUrl, this.accessNewAppPassword) : [];
         },
 
         async generateAppPassword(revoke = false) {
