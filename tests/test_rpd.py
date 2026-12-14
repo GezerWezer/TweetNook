@@ -291,7 +291,7 @@ def test_reservation_rejects_owned_transactions_and_commits_before_return(tmp_pa
     store = _archive_store(path)
     try:
         with store.transaction(write=write):
-            store.update_media_tags("unrelated", ["Keep"])
+            store.set_post_tags("unrelated", ["Keep"])
             with pytest.raises(RuntimeError, match="outermost transaction"):
                 _reserve(store, limit=1)
         assert store.get_tag_counts() == [{"tag": "Keep", "count": 1}]
@@ -310,7 +310,7 @@ def test_reservation_rejects_owned_transactions_and_commits_before_return(tmp_pa
             reader.close()
         with pytest.raises(ValueError, match="later failure"):
             with store.transaction():
-                store.update_media_tags("failed", ["Lose"])
+                store.set_post_tags("failed", ["Lose"])
                 raise ValueError("later failure")
     finally:
         store.close()

@@ -56,15 +56,6 @@ def store(tmp_path):
                 )
             )
     tags = {"1": ["Travel", "Food"], "2": ["food"], "3": ["Travel"]}
-    for tweet_id, values in tags.items():
-        records.append(
-            store._record(
-                row_key=f"media_tag:{tweet_id}",
-                record_type="media_tag",
-                tweet_id=tweet_id,
-                raw_json=json.dumps({"tags": values}),
-            )
-        )
     links = [("1", "example.com"), ("1", "news.org"), ("3", "example.com")]
     for index, (tweet_id, host) in enumerate(links):
         records.append(
@@ -89,6 +80,8 @@ def store(tmp_path):
             )
         )
     store._merge_records(records)
+    for tweet_id, values in tags.items():
+        store.set_post_tags(tweet_id, values)
     store.set_tweet_hidden("5", True)
     yield store
     store.close()

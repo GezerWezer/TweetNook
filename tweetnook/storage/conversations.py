@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .common import clause_in
-from .db import ConnectionMixin
 from .record_types import RecordType
+from .tags import TagsMixin
 
 
 @dataclass(slots=True)
@@ -15,10 +15,10 @@ class ThreadObservations:
     objects: list[dict[str, Any]]
     media: list[dict[str, Any]]
     memberships: list[dict[str, Any]]
-    tags: list[dict[str, Any]]
+    tags: dict[str, dict[str, Any]]
 
 
-class ConversationsMixin(ConnectionMixin):
+class ConversationsMixin(TagsMixin):
     def reply_subtree(
         self,
         tweet_id: str,
@@ -184,13 +184,7 @@ class ConversationsMixin(ConnectionMixin):
             limit=related_count * 3,
             indexed_by="idx_archive_tweet_record",
         )
-        tag_rows = self._query(
-            f"record_type = '{RecordType.MEDIA_TAG}' AND {related.sql}",
-            related.params,
-            cols=["tweet_id", "raw_json"],
-            limit=related_count,
-            indexed_by="idx_archive_tweet_record",
-        )
+        tags = self.saved_tags(related_ids)
 
         # A membership's payload is shown only for a post without a stored object, so the
         # large raw_json column is read for those memberships alone.
@@ -206,7 +200,7 @@ class ConversationsMixin(ConnectionMixin):
         for row in col_rows:
             row["raw_json"] = payloads.get(row.pop("row_key"))
 
-        return ThreadObservations(objs, media, col_rows, tag_rows)
+        return ThreadObservations(objs, media, col_rows, tags)
 
     def knows_tweet(self, tweet_id: str) -> bool:
         """Whether the archive holds the post, or a reply or quote relation naming it: every

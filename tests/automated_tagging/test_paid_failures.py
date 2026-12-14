@@ -73,10 +73,7 @@ async def test_paid_finite_failure_classification_reserves_and_logs(monkeypatch,
         assert state.attempts == 2
         assert records[0]["request_id"] == records[1]["request_id"]
         assert [r["attempt"] for r in records] == [1, 2]
-        assert (
-            store.conn.execute("SELECT 1 FROM archive WHERE row_key='tagging_retry:1'").fetchone()
-            is None
-        )
+        assert store.retry("1") is None
 
 
 @pytest.mark.asyncio
@@ -118,10 +115,7 @@ async def test_paid_uncertainty_stops_at_budget_or_policy_without_another_dispat
     assert budget["reserved"] == Decimal("0.02")
     assert budget["unknown"] == 1
     assert budget["unreserved"] == 0
-    assert (
-        store.conn.execute("SELECT value FROM archive WHERE row_key='tagging_retry:1'").fetchone()
-        is None
-    )
+    assert store.retry("1") is None
 
 
 @pytest.mark.asyncio
@@ -312,9 +306,9 @@ async def test_paid_queue_continues_after_a_rejected_tweet(monkeypatch, paths):
         paths,
         console()[0],
     ) == tagging.TaggingRunResult(processed=2, tagged=1, batches=2)
-    assert store.media_tag("1") is None
-    assert json.loads(store.media_tag("2")[0])["tags"] == ["One", "Two"]
-    assert store.conn.execute("SELECT 1 FROM archive WHERE row_key='tagging_retry:1'").fetchone()
+    assert store.saved("1") is None
+    assert store.saved("2")["tags"] == ["One", "Two"]
+    assert store.retry("1")
 
 
 @pytest.mark.asyncio
@@ -346,7 +340,7 @@ async def test_paid_ledger_write_failure_stops_queue_without_a_second_request(mo
     )
     assert state.stop_reason == "the usage ledger could not be saved"
     assert len(interactions.calls) == 1
-    assert store.media_tag("1") is None
+    assert store.saved("1") is None
 
 
 @pytest.mark.asyncio
@@ -470,10 +464,8 @@ async def test_paid_unusable_normalized_tags_defer_only_outside_dry_run(
         )
         == 0
     )
-    deferred = store.conn.execute(
-        "SELECT 1 FROM archive WHERE row_key='tagging_retry:1'"
-    ).fetchone()
+    deferred = store.retry("1")
     assert bool(deferred) is not dry_run
-    assert store.media_tag("1") is None
+    assert store.saved("1") is None
     if dry_run:
         assert store.conn.total_changes == before

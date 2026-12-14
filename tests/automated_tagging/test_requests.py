@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 
 import pytest
@@ -48,7 +47,7 @@ async def test_optional_prompt_sections_and_existing_tags_are_sent_directly(
     assert "Tagging context:\n- Deadlock" in prompt
     assert "Prefer canonical capitalization." in prompt
     assert "search_existing_tags" not in prompt
-    assert json.loads(store.media_tag("1")["raw_json"])["tags"][0] == "Deadlock"
+    assert store.saved("1")["tags"][0] == "Deadlock"
 
 
 @pytest.mark.asyncio
@@ -62,7 +61,7 @@ async def test_invalid_structured_output_is_recoverable_and_not_saved(monkeypatc
         store, config(), paths, console()[0], ["1"], content_type="text"
     )
     assert tagged == 0
-    assert store.media_tag("1") is None
+    assert store.saved("1") is None
 
 
 @pytest.mark.asyncio
@@ -108,7 +107,7 @@ async def test_dry_run_returns_preview_without_persisting_tags(monkeypatch, path
     )
 
     assert tagged == 1
-    assert store.media_tag("1") is None
+    assert store.saved("1") is None
     assert previews[0].model == "gemini-3.6-flash"
     assert previews[0].tags == ["Deadlock", "Ivy (Deadlock)"]
 

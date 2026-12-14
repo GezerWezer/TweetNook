@@ -62,11 +62,21 @@ class Store(ArchiveStore):
         tags = [{"tag": "Deadlock", "count": 9}, {"tag": "Ivy (Deadlock)", "count": 3}]
         return [tag for tag in tags if query.casefold() in tag["tag"].casefold()][:limit]
 
-    def media_tag(self, tweet_id: str):
-        return self.conn.execute(
-            "SELECT raw_json FROM archive WHERE record_type = 'media_tag' AND tweet_id = ?",
-            (tweet_id,),
+    def saved(self, tweet_id: str) -> dict[str, Any] | None:
+        """The post's saved tags and description, or None."""
+        return self.saved_tags([tweet_id]).get(tweet_id)
+
+    def tagging(self, tweet_id: str) -> dict[str, Any] | None:
+        """The post's tagging record (tagger, state, retry backoff), or None."""
+        row = self.conn.execute(
+            "SELECT * FROM post_tagging WHERE tweet_id = ?", (tweet_id,)
         ).fetchone()
+        return dict(row) if row else None
+
+    def retry(self, tweet_id: str) -> dict[str, Any] | None:
+        """The post's tagging record while it waits out a retry backoff, or None."""
+        record = self.tagging(tweet_id)
+        return record if record and record["next_retry_at"] is not None else None
 
 
 class QueueStore:

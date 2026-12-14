@@ -414,7 +414,7 @@ def _description_match(value: str) -> str:
     return " ".join(phrases)
 
 
-def _media_tag_match(matching_tweet_ids: str, params: tuple[Any, ...] = ()) -> Clause:
+def _with_quoting_posts(matching_tweet_ids: str, params: tuple[Any, ...] = ()) -> Clause:
     """Match selected tweets and their direct quoting posts, like tag searches."""
     sql = (
         "archive.tweet_id IN ("
@@ -539,7 +539,7 @@ def _normalized_filter_expr(
     elif (key, value) == ("is", "uncaptured"):
         expression = Clause(f"archive.tweet_id IN ({UNCAPTURED_TWEET_IDS_SQL})")
     elif (key, value) == ("has", "note"):
-        expression = _media_tag_match(COMMUNITY_NOTE_TWEET_IDS_SQL)
+        expression = _with_quoting_posts(COMMUNITY_NOTE_TWEET_IDS_SQL)
     elif key in {"min_retweets", "min_faves", "min_replies"}:
         count_field = {
             "min_retweets": "retweet_count",
@@ -567,15 +567,15 @@ def _normalized_filter_expr(
     elif key == "card_name":
         expression = Clause(f"{_fact('card_name')} = ?", (value,))
     elif key == "tag":
-        expression = _media_tag_match(
-            "SELECT DISTINCT tweet_id FROM tweetnook_tags WHERE tag_key = ?",
+        expression = _with_quoting_posts(
+            "SELECT tweet_id FROM post_tags WHERE tag_key = ?",
             (tag_key(value),),
         )
     elif key == "description":
-        expression = _media_tag_match(
-            "SELECT DISTINCT described.tweet_id FROM archive_description_fts "
-            "JOIN archive described ON described.rowid = archive_description_fts.rowid "
-            "WHERE archive_description_fts MATCH ?",
+        expression = _with_quoting_posts(
+            "SELECT described.tweet_id FROM post_description_fts "
+            "JOIN post_descriptions described ON described.rowid = post_description_fts.rowid "
+            "WHERE post_description_fts MATCH ?",
             (_description_match(value),),
         )
     elif key == "hashtag":

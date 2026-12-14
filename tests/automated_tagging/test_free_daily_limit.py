@@ -106,12 +106,7 @@ async def test_retry_after_a_busy_response_needs_its_own_reservation(
     text = " ".join(output.getvalue().split())
     assert "Gemini API busy. Retrying" in text
     assert f"Gemini daily request limit reached for {MODEL} (1/1)." in text
-    assert (
-        store.conn.execute(
-            "SELECT COUNT(*) FROM archive WHERE record_type = 'media_tag'"
-        ).fetchone()[0]
-        == 0
-    )
+    assert store.conn.execute("SELECT COUNT(*) FROM post_tagging").fetchone()[0] == 0
 
 
 async def test_failed_reservation_write_sends_no_request(

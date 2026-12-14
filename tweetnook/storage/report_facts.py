@@ -267,17 +267,7 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
         eligible_tweets, tagged_tweets = self.get_tagging_coverage_counts()
         # One pass over the tag arrays yields the distinct count, the total and the top tags.
         tag_counts = conn.execute(
-            f"""
-            SELECT tweetnook_tag_key(t.value) AS tag, count(*) AS count
-            FROM (
-                SELECT raw_json FROM archive
-                WHERE record_type = '{RecordType.MEDIA_TAG}'
-                  AND (enrichment_state = 'done' OR enrichment_state IS NULL)
-                  AND json_valid(raw_json)
-            ) a, json_each(a.raw_json, '$.tags') AS t
-            WHERE t.value IS NOT NULL
-            GROUP BY tweetnook_tag_key(t.value)
-            """
+            "SELECT tag_key AS tag, count(*) AS count FROM post_tags GROUP BY tag_key"
         ).fetchall()
         unique_tags = sum(1 for row in tag_counts if row[0] is not None)
         total_tag_instances = sum(int(row[1]) for row in tag_counts)
@@ -287,14 +277,7 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
         )[:20]
         top_tags = [{"tag": row[0], "count": row[1]} for row in top_tags_rows]
         usage_tagged_tweets = int(
-            self.conn.execute(
-                f"SELECT COUNT(DISTINCT a.tweet_id) FROM archive AS a, "
-                "json_each(CASE WHEN json_valid(a.raw_json) THEN a.raw_json ELSE '{}' END, "
-                "'$.tags') t "
-                f"WHERE a.record_type = '{RecordType.MEDIA_TAG}' "
-                "AND (a.enrichment_state = 'done' OR a.enrichment_state IS NULL) "
-                "AND t.value IS NOT NULL"
-            ).fetchone()[0]
+            self.conn.execute("SELECT COUNT(DISTINCT tweet_id) FROM post_tags").fetchone()[0]
         )
         return TaggingFacts(
             eligible_tweets,
@@ -357,7 +340,12 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
         core_db_count, core_db_bytes = get_db_stats("tweet", "raw_json", "text")
         threads_count, threads_bytes = get_db_stats("tweet_object", "raw_json")
         articles_count, articles_bytes = get_db_stats("article", "content_text", "summary_text")
-        tags_count, tags_bytes = get_db_stats("media_tag", "raw_json")
+        tags_count, tags_bytes = self.conn.execute(
+            "SELECT COUNT(DISTINCT tweet_id), SUM(size) FROM ("
+            "SELECT tweet_id, length(CAST(tag AS BLOB)) AS size FROM post_tags "
+            "UNION ALL SELECT tweet_id, length(CAST(description AS BLOB)) FROM post_descriptions)"
+        ).fetchone()
+        tags_count, tags_bytes = int(tags_count or 0), int(tags_bytes or 0)
         _tweet_count, profiles_bytes = get_db_stats(
             "tweet", "author_username", "author_display_name"
         )

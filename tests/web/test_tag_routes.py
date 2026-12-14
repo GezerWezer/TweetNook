@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable
 
 import httpx
@@ -52,11 +51,11 @@ class TagStore:
             raise self.failure
         self.calls.append(args)
 
-    def delete_media_tag(self, tweet_id):
-        self._call("delete_media_tag", tweet_id)
+    def clear_post_tags(self, tweet_id):
+        self._call("clear_post_tags", tweet_id)
 
-    def update_media_tags(self, tweet_id, tags, *, description=None):
-        self._call("update_media_tags", tweet_id, tags, description)
+    def set_post_tags(self, tweet_id, tags, *, description=None):
+        self._call("set_post_tags", tweet_id, tags, description)
         return {"tags": ["Bird", "Night sky"], "description": "Evening birds"}
 
     def delete_global_tag(self, tag):
@@ -77,12 +76,12 @@ class TagStore:
 @pytest.mark.parametrize(
     ("method", "path", "json_body", "expected_calls", "expected"),
     [
-        ("delete", "/api/v1/tweets/t1/tags", None, [("delete_media_tag", "t1")], None),
+        ("delete", "/api/v1/tweets/t1/tags", None, [("clear_post_tags", "t1")], None),
         (
             "put",
             "/api/v1/tweets/t1/tags",
             {"tags": ["Bird", "Night sky"], "description": "Evening birds"},
-            [("update_media_tags", "t1", ["Bird", "Night sky"], "Evening birds")],
+            [("set_post_tags", "t1", ["Bird", "Night sky"], "Evening birds")],
             {"tags": {"tags": ["Bird", "Night sky"], "description": "Evening birds"}},
         ),
         (
@@ -209,7 +208,7 @@ def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web
             "3": ["SKY", "Cat", "Dog", "Zed"],
         }
         for tweet_id, tags in tagged.items():
-            store.update_media_tags(tweet_id, tags)
+            store.set_post_tags(tweet_id, tags)
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
 
         pages, cursor = [], None
@@ -248,9 +247,9 @@ def test_merge_answers_with_the_primary_tags_new_count(tmp_path, make_web_client
 
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
-        store.update_media_tags("1", ["bird"])
-        store.update_media_tags("2", ["Birds"])
-        store.update_media_tags("3", ["BIRD", "birdie"])
+        store.set_post_tags("1", ["bird"])
+        store.set_post_tags("2", ["Birds"])
+        store.set_post_tags("3", ["BIRD", "birdie"])
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
 
         response = client.post(
@@ -373,22 +372,17 @@ def test_slash_tag_deletion_reaches_real_archive(tmp_path, make_web_client):
 
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
-        store.update_media_tags("101", ["UI/UX", "Keep"], description="Saved note")
-        store.update_media_tags("202", ["UI/UX"])
+        store.set_post_tags("101", ["UI/UX", "Keep"], description="Saved note")
+        store.set_post_tags("202", ["UI/UX"])
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
 
         response = client.delete("/api/tags/UI%2FUX")
 
         assert response.status_code == 204
         assert store.get_tag_counts(limit=-1) == [{"tag": "Keep", "count": 1}]
-        saved = store.conn.execute(
-            "SELECT raw_json FROM archive WHERE row_key='media_tag:101'"
-        ).fetchone()[0]
-        assert json.loads(saved) == {"tags": ["Keep"], "description": "Saved note"}
-        assert (
-            store.conn.execute("SELECT 1 FROM archive WHERE row_key='media_tag:202'").fetchone()
-            is None
-        )
+        assert store.saved_tags(["101", "202"]) == {
+            "101": {"tags": ["Keep"], "description": "Saved note"}
+        }
     finally:
         store.close()
 
@@ -399,7 +393,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
         _save_post(store, "42")
-        store.update_media_tags("42", ["Old"], description="Saved description")
+        store.set_post_tags("42", ["Old"], description="Saved description")
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
         response = client.put(
             "/api/v1/tweets/42/tags",
@@ -408,19 +402,12 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         expected = {"tags": ["Straße", "Σ", "École"], "description": "Saved description"}
         assert response.status_code == 200
         assert response.json() == {"tags": expected}
-        assert (
-            json.loads(
-                store.conn.execute(
-                    "SELECT raw_json FROM archive WHERE row_key = 'media_tag:42'"
-                ).fetchone()[0]
-            )
-            == expected
-        )
+        assert store.saved_tags(["42"])["42"] == expected
 
         # An explicit null clears the description as an empty string does; omitting keeps it.
         nulled = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"], "description": None})
-        assert nulled.json() == {"tags": {"tags": ["Kept"], "description": ""}}
-        store.update_media_tags("42", ["Kept"], description="Again")
+        assert nulled.json() == {"tags": {"tags": ["Kept"], "description": None}}
+        store.set_post_tags("42", ["Kept"], description="Again")
         kept = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"]})
         assert kept.json() == {"tags": {"tags": ["Kept"], "description": "Again"}}
 
@@ -438,7 +425,7 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
         _save_post(store, "42")
-        store.update_media_tags("42", ["Only"], description="valuable description")
+        store.set_post_tags("42", ["Only"], description="valuable description")
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
         response = (
             client.delete("/api/tags/Only")
@@ -446,19 +433,14 @@ def test_removing_last_label_keeps_saved_description(tmp_path, make_web_client, 
             else client.put("/api/v1/tweets/42/tags", json={"tags": []})
         )
         assert response.status_code == (204 if global_delete else 200)
-        assert (
-            store.conn.execute(
-                "SELECT raw_json FROM archive WHERE row_key='media_tag:42'"
-            ).fetchone()[0]
-            == '{"description": "valuable description", "tags": []}'
-        )
+        assert store.saved_tags(["42"])["42"] == {
+            "description": "valuable description",
+            "tags": [],
+        }
         assert (
             client.put("/api/v1/tweets/42/tags", json={"tags": [], "description": ""}).status_code
             == 200
         )
-        assert (
-            store.conn.execute("SELECT 1 FROM archive WHERE row_key='media_tag:42'").fetchone()
-            is None
-        )
+        assert store.saved_tags(["42"]) == {}
     finally:
         store.close()

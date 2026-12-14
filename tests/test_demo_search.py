@@ -166,17 +166,6 @@ def sqlite_fixture(tmp_path, fixture):
                 **values,
             )
         )
-        if tweet["tags"] or tweet["description"]:
-            records.append(
-                store._record(
-                    row_key=f"media_tag:{tid}",
-                    record_type="media_tag",
-                    tweet_id=tid,
-                    raw_json=json.dumps(
-                        {"tags": tweet["tags"], "description": tweet["description"]}
-                    ),
-                )
-            )
         if tweet["quoted_tweet_id"]:
             records.append(
                 store._record(
@@ -209,6 +198,11 @@ def sqlite_fixture(tmp_path, fixture):
                 )
             )
     store._merge_records(records)
+    for tweet in fixture["tweets"]:
+        if tweet["tags"] or tweet["description"]:
+            store.set_post_tags(
+                str(tweet["tweet_id"]), tweet["tags"], description=tweet["description"]
+            )
     for tweet in fixture["tweets"]:
         if tweet.get("hidden"):
             store.set_tweet_hidden(tweet["tweet_id"], True)

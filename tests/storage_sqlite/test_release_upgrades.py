@@ -32,6 +32,7 @@ RELEASED_SCHEMAS = {
     12: "v1.2.0",
     13: "v1.3.1",
     14: "v1.4.0",
+    15: "v1.6.0",
 }
 # Schema 13 had already dropped the follow-up columns and merged duplicate media.
 BEFORE_SCHEMA_13 = sorted(version for version in RELEASED_SCHEMAS if version < 13)
@@ -105,7 +106,13 @@ def released_archive(db_path: Path, version: int) -> None:
                     None,
                     None,
                     None,
-                    json.dumps({"description": "foghorn beside the rocks"}),
+                    json.dumps(
+                        {
+                            "description": "foghorn beside the rocks",
+                            # Repeated in another case: one tag, kept at its first spelling.
+                            "tags": ["Lighthouse", "lighthouse", "Coast", 3],
+                        }
+                    ),
                 ),
             ],
         )
@@ -131,11 +138,15 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
             " WHERE row_key = 'tweet:100'"
         ).fetchone()
         assert tuple(facts) == (7, 2, "\x1fcoast\x1f")
-        descriptions = store.conn.execute(
-            "SELECT rowid FROM archive_description_fts"
-            " WHERE archive_description_fts MATCH 'foghorn'"
-        ).fetchall()
-        assert len(descriptions) == 1
+        assert store.saved_tags(["100"]) == {
+            "100": {"tags": ["Lighthouse", "Coast"], "description": "foghorn beside the rocks"}
+        }
+        assert [row["tweet_id"] for row in search_posts(store, "description:foghorn").rows] == [
+            "100"
+        ]
+        assert not store.conn.execute(
+            "SELECT 1 FROM archive WHERE record_type = 'media_tag'"
+        ).fetchone()
     finally:
         store.close()
 
@@ -268,7 +279,7 @@ def test_schema_14_upgrade_builds_the_store_tables_from_saved_rows(
     try:
         assert store.migration_report.from_version == 14
         tags = store.conn.execute(
-            "SELECT tweet_id, tag FROM tweetnook_tags ORDER BY position"
+            "SELECT tweet_id, tag FROM post_tags ORDER BY position"
         ).fetchall()
         assert [tuple(row) for row in tags] == [("100", "Coast"), ("100", "Fog")]
         authors = store.conn.execute(

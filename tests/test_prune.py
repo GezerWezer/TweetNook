@@ -246,7 +246,7 @@ def test_prune_preview_leaves_no_transaction_on_writer_or_private_reader(paths):
             assert not store.conn.execute(
                 "SELECT 1 FROM sqlite_temp_master WHERE name IN ('prune_rows', 'prune_ids')"
             ).fetchall()
-        writer.update_media_tags("100", ["Still writable"])
+        writer.set_post_tags("100", ["Still writable"])
     finally:
         reader.close()
         writer.close()

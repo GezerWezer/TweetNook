@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 
 import pytest
@@ -23,14 +22,11 @@ from tweetnook.tagging import tagger as tagging
 
 
 def saved(store: Store, tweet_id: str) -> dict | None:
-    row = store.media_tag(tweet_id)
-    return json.loads(row["raw_json"]) if row is not None else None
+    return store.saved(tweet_id)
 
 
 def retry_row(store: Store, tweet_id: str):
-    return store.conn.execute(
-        "SELECT 1 FROM archive WHERE row_key = ?", (f"tagging_retry:{tweet_id}",)
-    ).fetchone()
+    return store.retry(tweet_id)
 
 
 def free_setup(monkeypatch, responses: list, tweet_ids=("1",)) -> Store:
@@ -106,7 +102,7 @@ async def test_a_meaningful_description_is_saved_as_written(monkeypatch, paths):
 
     assert await tagging.tag_media_tweets(store, config(), paths, console()[0], ["1"]) == 1
 
-    assert saved(store, "1") == {"tags": ["Cats", "Shelves"], "description": written}
+    assert saved(store, "1") == {"tags": ["Cats", "Shelves"], "description": written.strip()}
 
 
 async def test_text_results_still_need_no_description(monkeypatch, paths):
@@ -117,7 +113,7 @@ async def test_text_results_still_need_no_description(monkeypatch, paths):
         )
         == 1
     )
-    assert saved(store, "1") == {"tags": ["One", "Two"]}
+    assert saved(store, "1") == {"tags": ["One", "Two"], "description": None}
 
 
 async def test_duplicate_result_counts_once_and_first_usable_wins(monkeypatch, paths):
@@ -137,7 +133,7 @@ async def test_duplicate_result_counts_once_and_first_usable_wins(monkeypatch, p
         store, config(), paths, console()[0], ["1"], content_type="text"
     )
     assert tagged == 1
-    assert saved(store, "1") == {"tags": ["Second", "Result"]}
+    assert saved(store, "1") == {"tags": ["Second", "Result"], "description": None}
 
 
 async def test_duplicate_preview_is_offered_once(monkeypatch, paths):
@@ -179,7 +175,7 @@ async def test_foreign_and_missing_targets_do_not_cost_the_valid_result(monkeypa
     )
     assert tagged == 1
     assert saved(store, "999") is None
-    assert saved(store, "1") == {"tags": ["One", "Two"]}
+    assert saved(store, "1") == {"tags": ["One", "Two"], "description": None}
     assert saved(store, "2") is None
 
 
@@ -188,7 +184,7 @@ PRIOR = {"tags": ["Earlier", "Tags"], "description": "An earlier description."}
 
 def store_with_saved_output(monkeypatch, responses: list) -> Store:
     store = free_setup(monkeypatch, responses)
-    store.save_tagging_result("1", PRIOR)
+    store.save_tagging_result("1", **PRIOR, tagger="gemini-test")
     return store
 
 
@@ -210,10 +206,7 @@ async def test_failed_retag_keeps_saved_output(monkeypatch, paths, response):
 
     assert tagged == 0
     assert saved(store, "1") == PRIOR
-    state = store.conn.execute(
-        "SELECT enrichment_state FROM archive WHERE row_key = 'media_tag:1'"
-    ).fetchone()[0]
-    assert state == "done"
+    assert store.tagging("1")["state"] == "done"
 
 
 async def test_failed_first_attempt_leaves_a_retryable_marker(monkeypatch, paths):
@@ -221,11 +214,8 @@ async def test_failed_first_attempt_leaves_a_retryable_marker(monkeypatch, paths
 
     await tagging.tag_media_tweets(store, config(), paths, console()[0], ["1"], content_type="text")
 
-    assert saved(store, "1") == {}
-    state = store.conn.execute(
-        "SELECT enrichment_state FROM archive WHERE row_key = 'media_tag:1'"
-    ).fetchone()[0]
-    assert state == "failed"
+    assert saved(store, "1") is None
+    assert store.tagging("1")["state"] == "failed"
 
 
 async def test_successful_retag_replaces_saved_output(monkeypatch, paths):
@@ -238,4 +228,4 @@ async def test_successful_retag_replaces_saved_output(monkeypatch, paths):
     )
 
     assert tagged == 1
-    assert saved(store, "1") == {"tags": ["New", "Tags"]}
+    assert saved(store, "1") == {"tags": ["New", "Tags"], "description": None}

@@ -1,17 +1,19 @@
 from __future__ import annotations
 
-import json
 import time
 
 from tweetnook.storage import ArchiveStore, open_archive_store
 
 
 def _tag_payload(store, tweet_id: str) -> dict[str, object] | None:
+    return store.saved_tags([tweet_id]).get(tweet_id)
+
+
+def _tagging(store, tweet_id: str) -> dict[str, object] | None:
     row = store.conn.execute(
-        "SELECT raw_json FROM archive WHERE record_type = 'media_tag' AND tweet_id = ?",
-        (tweet_id,),
+        "SELECT * FROM post_tagging WHERE tweet_id = ?", (tweet_id,)
     ).fetchone()
-    return json.loads(row["raw_json"]) if row is not None else None
+    return dict(row) if row is not None else None
 
 
 def _seed_tag_candidate(
@@ -68,7 +70,7 @@ def test_tagging_eligibility_filters_dedupes_orders_and_limits(paths) -> None:
     _seed_tag_candidate(store, "pending", created_at_ts=50, enrichment_state="pending")
     _seed_tag_candidate(store, "no-media", created_at_ts=40, with_media=False)
     _seed_tag_candidate(store, "tagged", created_at_ts=60)
-    store.update_media_tags("tagged", ["Existing"])
+    store.set_post_tags("tagged", ["Existing"])
     statements: list[str] = []
     store.conn.set_trace_callback(statements.append)
 
@@ -77,7 +79,7 @@ def test_tagging_eligibility_filters_dedupes_orders_and_limits(paths) -> None:
     assert {candidate["content_type"] for candidate in text_candidates} == {"text"}
     assert store.get_tagging_coverage_counts() == (5, 1)
 
-    store.update_media_tags("no-media", ["Text Topic"])
+    store.set_post_tags("no-media", ["Text Topic"])
     media_candidates = store.get_eligible_tagging_candidates(limit=20)
     assert [candidate["tweet_id"] for candidate in media_candidates] == [
         "newest",
@@ -189,14 +191,11 @@ def test_tagging_backoff_is_persistent_indexed_and_preserves_tags(paths):
     store = open_archive_store(paths, create=True)
     _seed_tag_candidate(store, "newest", created_at_ts=30, with_media=False)
     _seed_tag_candidate(store, "older", created_at_ts=20, with_media=False)
-    store.update_media_tags("newest", ["Manual"])
+    store.set_post_tags("newest", ["Manual"])
     store.defer_tagging_failure(["newest", "older"])
     store.defer_tagging_failure(["older"])
     assert _tag_payload(store, "newest")["tags"] == ["Manual"]
-    row = store.conn.execute(
-        "SELECT value FROM archive WHERE row_key='tagging_retry:older'"
-    ).fetchone()
-    state = json.loads(row[0])
+    state = _tagging(store, "older")
     assert state["attempts"] == 2
     assert state["next_retry_at"] > time.time() + 7100
     store.close()
@@ -208,56 +207,24 @@ def test_tagging_backoff_is_persistent_indexed_and_preserves_tags(paths):
     for query in [q for q in statements if "AS sort_ts" in q]:
         plan = store.conn.execute("EXPLAIN QUERY PLAN " + query).fetchall()
         assert not any("TEMP B-TREE" in r["detail"] for r in plan)
-        assert any("row_key=?" in r["detail"] for r in plan)
-    store.conn.execute(
-        "UPDATE archive SET value=? WHERE row_key='tagging_retry:older'",
-        (json.dumps({"attempts": 2, "next_retry_at": 0}),),
-    )
+        assert any("post_tagging" in r["detail"] for r in plan)
+    store.conn.execute("UPDATE post_tagging SET next_retry_at = 0 WHERE tweet_id = 'older'")
     assert [r["tweet_id"] for r in store.get_eligible_tagging_candidates()] == ["older"]
     store.close()
 
 
-def test_failed_and_pending_tag_rows_remain_eligible_but_done_valid_rows_do_not(paths) -> None:
+def test_failed_and_described_posts_remain_eligible_but_tagged_posts_do_not(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    for tweet_id in ("none", "failed", "pending", "done-invalid", "done-valid"):
+    for tweet_id in ("none", "failed", "described", "tagged"):
         _seed_tag_candidate(store, tweet_id, created_at_ts=10, with_media=False)
-    store._merge_records(
-        [
-            store._record(
-                row_key="media_tag:failed",
-                record_type="media_tag",
-                tweet_id="failed",
-                raw_json=json.dumps({"error": "temporary"}),
-                enrichment_state="failed",
-            ),
-            store._record(
-                row_key="media_tag:pending",
-                record_type="media_tag",
-                tweet_id="pending",
-                raw_json=json.dumps({}),
-                enrichment_state="pending",
-            ),
-            store._record(
-                row_key="media_tag:done-invalid",
-                record_type="media_tag",
-                tweet_id="done-invalid",
-                raw_json="not json",
-                enrichment_state="done",
-            ),
-            store._record(
-                row_key="media_tag:done-valid",
-                record_type="media_tag",
-                tweet_id="done-valid",
-                raw_json=json.dumps({"tags": ["One", "Two"]}),
-                enrichment_state="done",
-            ),
-        ]
-    )
+    store.mark_tagging_failed(["failed"])
+    store.set_post_tags("described", [], description="Written by hand")
+    store.set_post_tags("tagged", ["One", "Two"])
 
     eligible = {row["tweet_id"] for row in store.get_eligible_tagging_candidates(limit=20)}
-    assert eligible == {"none", "failed", "pending", "done-invalid"}
-    assert store.get_tagging_coverage_counts() == (5, 1)
+    assert eligible == {"none", "failed", "described"}
+    assert store.get_tagging_coverage_counts() == (4, 1)
     store.close()
 
 
@@ -313,59 +280,47 @@ def test_tagging_candidates_include_and_dedupe_direct_quoted_originals(paths) ->
     store.close()
 
 
-def test_update_media_tags_creates_normalizes_and_is_idempotent(paths) -> None:
+def test_set_post_tags_creates_normalizes_and_is_idempotent(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
 
-    store.update_media_tags("1", [" Nature ", "nature", "", "SKY", "sky"])
+    store.set_post_tags("1", [" Nature ", "nature", "", "SKY", "sky"])
     first = _tag_payload(store, "1")
-    store.update_media_tags("1", ["Nature", "SKY"])
+    store.set_post_tags("1", ["Nature", "SKY"])
     second = _tag_payload(store, "1")
 
-    assert first == second == {"description": "", "tags": ["Nature", "SKY"]}
+    assert first == second == {"description": None, "tags": ["Nature", "SKY"]}
     assert (
-        store.conn.execute(
-            "SELECT COUNT(*) FROM archive WHERE record_type = 'media_tag' AND tweet_id = '1'"
-        ).fetchone()[0]
-        == 1
+        store.conn.execute("SELECT COUNT(*) FROM post_tags WHERE tweet_id = '1'").fetchone()[0] == 2
     )
     store.close()
 
 
-def test_update_media_tags_preserves_description(paths) -> None:
+def test_set_post_tags_preserves_description(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store._merge_records(
-        [
-            store._record(
-                row_key="media_tag:1",
-                record_type="media_tag",
-                tweet_id="1",
-                raw_json=json.dumps({"description": "A scene", "tags": ["Old"]}),
-            ),
-        ]
-    )
+    store.set_post_tags("1", ["Old"], description="A scene")
 
-    store.update_media_tags("1", ["New"])
+    store.set_post_tags("1", ["New"])
 
     assert _tag_payload(store, "1") == {"description": "A scene", "tags": ["New"]}
     store.close()
 
 
-def test_update_media_tags_can_edit_clear_and_store_description_without_tags(paths) -> None:
+def test_set_post_tags_can_edit_clear_and_store_description_without_tags(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
 
-    store.update_media_tags("1", ["Nature"], description="  A quiet scene  ")
+    store.set_post_tags("1", ["Nature"], description="  A quiet scene  ")
     assert _tag_payload(store, "1") == {
         "description": "A quiet scene",
         "tags": ["Nature"],
     }
 
-    store.update_media_tags("1", ["Nature"], description="  ")
-    assert _tag_payload(store, "1") == {"description": "", "tags": ["Nature"]}
+    store.set_post_tags("1", ["Nature"], description="  ")
+    assert _tag_payload(store, "1") == {"description": None, "tags": ["Nature"]}
 
-    store.update_media_tags("2", [], description="Description only")
+    store.set_post_tags("2", [], description="Description only")
     assert _tag_payload(store, "2") == {
         "description": "Description only",
         "tags": [],
@@ -373,53 +328,46 @@ def test_update_media_tags_can_edit_clear_and_store_description_without_tags(pat
     store.close()
 
 
-def test_empty_update_and_delete_media_tag_remove_row(paths) -> None:
+def test_empty_update_and_clear_remove_everything_saved(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["Nature"])
-    store.update_media_tags("1", [" ", ""])
+    store.set_post_tags("1", ["Nature"])
+    store.set_post_tags("1", [" ", ""])
     assert _tag_payload(store, "1") is None
 
-    store.update_media_tags("1", ["Nature"])
-    store.delete_media_tag("1")
-    store.delete_media_tag("missing")
+    store.save_tagging_result("1", tags=["Nature"], description="", tagger="model")
+    store.clear_post_tags("1")
+    store.clear_post_tags("missing")
     assert _tag_payload(store, "1") is None
+    # A cleared post is new to automated tagging again.
+    assert _tagging(store, "1") is None
     store.close()
 
 
-def test_delete_global_tag_is_case_insensitive_and_removes_empty_rows(paths) -> None:
+def test_delete_global_tag_is_case_insensitive_and_keeps_tagging_records(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["Nature", "Sky"])
-    store.update_media_tags("2", ["NATURE"])
-    store._merge_records(
-        [
-            store._record(
-                row_key="media_tag:broken",
-                record_type="media_tag",
-                tweet_id="broken",
-                raw_json="{not-json",
-            )
-        ]
-    )
+    store.set_post_tags("1", ["Nature", "Sky"])
+    store.save_tagging_result("2", tags=["NATURE"], description="", tagger="model")
+    store.set_post_tags("3", ["nature"], description="A field")
 
     store.delete_global_tag("nature")
 
-    assert _tag_payload(store, "1") == {"description": "", "tags": ["Sky"]}
+    assert _tag_payload(store, "1") == {"description": None, "tags": ["Sky"]}
     assert _tag_payload(store, "2") is None
-    assert (
-        store.conn.execute("SELECT raw_json FROM archive WHERE tweet_id = 'broken'").fetchone()[0]
-        == "{not-json"
-    )
+    assert _tag_payload(store, "3") == {"description": "A field", "tags": []}
+    # A tagger that looked at a post doesn't get it back because its tag was dropped.
+    assert _tagging(store, "2")["state"] == "done"
+    assert store.tag_count("Nature") == {"tag": "Nature", "count": 0}
     store.close()
 
 
 def test_merge_global_tags_is_case_insensitive_and_deduplicates(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["Landscape", "Nature", "SKY", "sky"])
-    store.update_media_tags("2", ["nature", "Portrait"])
-    store.update_media_tags("3", ["Unrelated"])
+    store.set_post_tags("1", ["Landscape", "Nature", "SKY", "sky"])
+    store.set_post_tags("2", ["nature", "Portrait"])
+    store.set_post_tags("3", ["Unrelated"])
 
     store.merge_global_tags("Scenery", [" nature ", "SKY", "scenery", "NATURE"])
 
@@ -432,7 +380,7 @@ def test_merge_global_tags_is_case_insensitive_and_deduplicates(paths) -> None:
 def test_merge_global_tags_noops_for_blank_primary_or_empty_sources(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["Nature"])
+    store.set_post_tags("1", ["Nature"])
 
     store.merge_global_tags("", ["Nature"])
     store.merge_global_tags("Scenery", [])
@@ -445,9 +393,9 @@ def test_merge_global_tags_noops_for_blank_primary_or_empty_sources(paths) -> No
 def test_tag_counts_support_query_and_unlimited_results(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["Nature", "Sky"])
-    store.update_media_tags("2", ["nature", "City"])
-    store.update_media_tags("3", ["Portrait"])
+    store.set_post_tags("1", ["Nature", "Sky"])
+    store.set_post_tags("2", ["nature", "City"])
+    store.set_post_tags("3", ["Portrait"])
 
     all_counts = store.get_tag_counts(limit=-1)
     nature_counts = store.get_tag_counts(query="NAT", limit=50)
@@ -463,8 +411,8 @@ def test_tag_counts_support_query_and_unlimited_results(paths) -> None:
 def test_tag_counts_match_all_partial_fragments_literally(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
-    store.update_media_tags("1", ["REM (Deadlock)", "REM (Sleep)", "Deadlock"])
-    store.update_media_tags("2", ["REM (Deadlock)", "100%_literal [tag]"])
+    store.set_post_tags("1", ["REM (Deadlock)", "REM (Sleep)", "Deadlock"])
+    store.set_post_tags("2", ["REM (Deadlock)", "100%_literal [tag]"])
 
     for query in ("rem D", " REM   d ", "D\tREM", "em dead"):
         assert store.get_tag_counts(query=query) == [{"tag": "REM (Deadlock)", "count": 2}]
@@ -476,7 +424,7 @@ def test_tag_counts_match_all_partial_fragments_literally(paths) -> None:
     store.close()
 
 
-def test_export_includes_media_tags_only_for_tagged_tweets(paths) -> None:
+def test_export_includes_tags_only_for_tagged_tweets(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
     store._merge_records(
@@ -499,12 +447,12 @@ def test_export_includes_media_tags_only_for_tagged_tweets(paths) -> None:
             ),
         ]
     )
-    store.update_media_tags("1", ["Nature"])
+    store.set_post_tags("1", ["Nature"])
 
     exported = {row["tweet_id"]: row for row in store.export_rows("bookmark")}
 
-    assert exported["1"]["media_tags"]["tags"] == ["Nature"]
-    assert exported["2"]["media_tags"] is None
+    assert exported["1"]["tags"]["tags"] == ["Nature"]
+    assert exported["2"]["tags"] is None
     store.close()
 
 
@@ -554,28 +502,18 @@ def test_streaming_and_explicit_tagging_use_the_same_direct_quote(paths):
         store.close()
 
 
-def _tag_row(store: ArchiveStore, tweet_id: str) -> tuple[dict, str]:
-    raw_json, state = store.conn.execute(
-        "SELECT raw_json, enrichment_state FROM archive WHERE row_key = ?",
-        (f"media_tag:{tweet_id}",),
-    ).fetchone()
-    return json.loads(raw_json), state
-
-
 def test_automated_tagging_keeps_a_description_that_outlived_its_tags(tmp_path) -> None:
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
-        store.update_media_tags("1", ["only"], description="written by hand")
-        store.update_media_tags("1", [])
+        store.set_post_tags("1", ["only"], description="written by hand")
+        store.set_post_tags("1", [])
 
         store.mark_tagging_failed(["1"])
-        assert _tag_row(store, "1") == (
-            {"description": "written by hand", "tags": []},
-            "done",
-        )
+        assert _tag_payload(store, "1") == {"description": "written by hand", "tags": []}
+        assert _tagging(store, "1")["state"] == "failed"
 
-        store.save_tagging_result("1", {"tags": ["one", "two"], "description": "generated"})
-        assert _tag_row(store, "1")[0] == {
+        store.save_tagging_result("1", tags=["one", "two"], description="generated", tagger="model")
+        assert _tag_payload(store, "1") == {
             "description": "written by hand",
             "tags": ["one", "two"],
         }
@@ -583,16 +521,44 @@ def test_automated_tagging_keeps_a_description_that_outlived_its_tags(tmp_path) 
         store.close()
 
 
-def test_tagging_failure_never_replaces_saved_tags_and_marks_empty_rows(tmp_path) -> None:
+def test_tagging_failure_never_replaces_saved_tags_and_marks_untagged_posts(tmp_path) -> None:
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
-        store.update_media_tags("1", ["one", "two"], description="saved")
+        store.set_post_tags("1", ["one", "two"], description="saved")
         store.mark_tagging_failed(["1", "2"])
-        assert _tag_row(store, "1")[0]["tags"] == ["one", "two"]
-        assert _tag_row(store, "2") == ({}, "failed")
+        assert _tag_payload(store, "1")["tags"] == ["one", "two"]
+        assert _tagging(store, "1") is None
+        assert _tag_payload(store, "2") is None
+        assert _tagging(store, "2")["state"] == "failed"
 
-        # Regenerating tags that exist replaces them along with their description.
-        store.save_tagging_result("1", {"tags": ["three", "four"]})
-        assert _tag_row(store, "1")[0] == {"tags": ["three", "four"]}
+        # Regenerating tags replaces them, but never the owner's description.
+        store.save_tagging_result("1", tags=["three", "four"], description="", tagger="model")
+        assert _tag_payload(store, "1") == {"tags": ["three", "four"], "description": "saved"}
+    finally:
+        store.close()
+
+
+def test_a_tagger_replaces_its_own_description_and_records_its_notes(tmp_path) -> None:
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    try:
+        store.defer_tagging_failure(["1"])
+        store.save_tagging_result(
+            "1",
+            tags=["one"],
+            description="first pass",
+            tagger="model-a",
+            unsure=["Maybe X"],
+            sources=["https://example.com/x"],
+        )
+        store.save_tagging_result("1", tags=["two"], description="second pass", tagger="model-b")
+
+        assert _tag_payload(store, "1") == {"tags": ["two"], "description": "second pass"}
+        record = _tagging(store, "1")
+        assert (record["tagger"], record["state"], record["attempts"]) == ("model-b", "done", 0)
+        assert record["next_retry_at"] is None and record["unsure"] is None
+        written_by = store.conn.execute(
+            "SELECT written_by FROM post_descriptions WHERE tweet_id = '1'"
+        ).fetchone()[0]
+        assert written_by == "model-b"
     finally:
         store.close()

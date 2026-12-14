@@ -186,10 +186,9 @@ def persist(
                     )
                 _print_tag_preview(run, context, description=description, tags=tags)
                 continue
-            payload: dict[str, Any] = {"tags": tags}
-            if description:
-                payload["description"] = description
-            run.store.save_tagging_result(tweet_id, payload)
+            run.store.save_tagging_result(
+                tweet_id, tags=tags, description=description or "", tagger=run.model_name
+            )
 
     tagged_count = len(accepted)
     if run.dry_run:

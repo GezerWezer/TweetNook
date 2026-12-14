@@ -58,17 +58,16 @@ def no_waits(monkeypatch):
     monkeypatch.setattr(tagging, "_wait_for_free_rpm", no_rpm_wait)
 
 
-def media_tag_rows(store: ArchiveStore) -> list[tuple[str, str]]:
+def tagging_rows(store: ArchiveStore) -> list[tuple[str, str]]:
     return store.conn.execute(
-        "SELECT tweet_id, enrichment_state FROM archive WHERE record_type = 'media_tag'"
-        " ORDER BY tweet_id"
+        "SELECT tweet_id, state FROM post_tagging ORDER BY tweet_id"
     ).fetchall()
 
 
 def fill_disk_on_tag_write(store: ArchiveStore) -> None:
     # Fails the provider response's own result write, after the request has been paid for.
     store.conn.execute(
-        "CREATE TRIGGER full_disk BEFORE INSERT ON archive WHEN NEW.record_type = 'media_tag'"
+        "CREATE TRIGGER full_disk BEFORE INSERT ON post_tagging"
         " BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
     )
     store.conn.commit()
@@ -97,7 +96,7 @@ async def test_spent_daily_allowance_sends_nothing_and_leaves_every_candidate_un
     assert result.outcome is Outcome.PAUSED
     assert models.generate_calls == []
     assert get_rpd_status(store, model=MODEL, limit=1).used == 1
-    assert media_tag_rows(store) == []
+    assert tagging_rows(store) == []
     step = reporter._step_by_key["tagging"]
     assert step.paused is True
     assert "daily request limit" in step.reason
@@ -118,7 +117,7 @@ async def test_allowance_spent_partway_saves_what_finished_and_pauses(
 
     assert result == tagging.TaggingRunResult(processed=2, tagged=2, batches=1)
     assert result.outcome is Outcome.PAUSED
-    assert [row[0] for row in media_tag_rows(store)] == ["4", "5"]
+    assert [row[0] for row in tagging_rows(store)] == ["4", "5"]
     assert reporter._step_by_key["tagging"].paused is True
     assert reporter._step_by_key["tagging"].metrics == {"tagged": 2, "requests": 1}
 
@@ -155,7 +154,7 @@ async def test_tweet_with_nothing_to_send_does_not_use_up_the_limit(
 
     assert result.tagged == result.batches == 1
     assert len(models.generate_calls) + len(interactions.calls) == 1
-    assert [row[0] for row in media_tag_rows(store)] == ["4"]
+    assert [tweet_id for tweet_id in ("3", "4", "5") if store.saved_tags([tweet_id])] == ["4"]
 
 
 async def test_split_batch_reports_each_attempt_it_sent(monkeypatch, paths, store) -> None:
@@ -243,7 +242,7 @@ async def test_free_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
         )
 
     assert len(models.generate_calls) == 1
-    assert media_tag_rows(store) == []
+    assert tagging_rows(store) == []
 
 
 async def test_paid_result_write_on_a_full_disk_stops_the_run_as_storage_exhaustion(
@@ -260,7 +259,7 @@ async def test_paid_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
         )
 
     assert len(interactions.calls) == 1
-    assert media_tag_rows(store) == []
+    assert tagging_rows(store) == []
 
 
 @pytest.mark.parametrize(

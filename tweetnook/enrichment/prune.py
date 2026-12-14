@@ -16,6 +16,7 @@ from tweetnook.enrichment.prune_files import (
 )
 from tweetnook.enrichment.threads import walk_linked_statuses
 from tweetnook.storage import ArchiveStore
+from tweetnook.storage.prune import TAGGED_POSTS
 
 ROW_LABELS = {
     "tweet_object": "tweets",
@@ -24,8 +25,8 @@ ROW_LABELS = {
     "url_ref": "link refs",
     "url": "unfurled links",
     "article": "articles",
-    "media_tag": "media tags",
     "tweet_hidden": "hidden markers",
+    TAGGED_POSTS: "tagged posts",
     "raw_capture": "raw API captures",
 }
 
@@ -211,8 +212,8 @@ def describe_prune_plan(plan: PrunePlan) -> list[str]:
         if plan.row_counts.get(name)
     )
     lines.append(f"  {plan.row_total:>10,}  database rows: {detail}")
-    if plan.row_counts.get("media_tag"):
-        lines.append("  Includes Gemini media tags on out-of-scope tweets.")
+    if plan.row_counts.get(TAGGED_POSTS):
+        lines.append("  Includes tags and descriptions on out-of-scope tweets.")
     return lines
 
 

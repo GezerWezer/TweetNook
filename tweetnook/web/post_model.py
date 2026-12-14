@@ -161,7 +161,7 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
         # Nested posts are read without their memberships or hidden flag.
         "collections": _memberships(memberships) if isinstance(memberships, list) else None,
         "hidden": tweet.get("hidden"),
-        "tags": tweet.get("media_tags"),
+        "tags": tweet.get("tags"),
         "availability": (
             {"state": availability.get("state"), "reason": availability.get("reason")}
             if availability is not None

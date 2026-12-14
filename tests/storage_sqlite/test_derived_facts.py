@@ -392,7 +392,7 @@ def test_schema_v8_upgrade_backfills_search_facts_and_reports(tmp_path: Path) ->
 
     migrated = ArchiveStore(db_path, create=False)
 
-    assert migrated.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 15
+    assert migrated.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 16
     assert migrated.migration_report.from_version == 8
     assert [row["tweet_id"] for row in search_posts(migrated, "is:reply").rows] == ["1"]
     assert [row["tweet_id"] for row in search_posts(migrated, "-is:reply").rows] == ["2"]
@@ -451,15 +451,18 @@ def test_schema_v9_upgrade_backfills_the_description_index(tmp_path: Path) -> No
             for tweet_id in ("1", "2", "3")
         ]
     )
-    initial.update_media_tags("1", ["boats"], description="Sailboat at dusk")
-    initial.update_media_tags("2", ["untitled"])
-    initial.conn.execute(
+    # Schema 9 kept a post's tags and description in one archive row, with no index.
+    initial.conn.executemany(
         "INSERT INTO archive (row_key, record_type, tweet_id, raw_json) "
-        "VALUES ('media_tag:3', 'media_tag', '3', 'not json')"
+        "VALUES (?, 'media_tag', ?, ?)",
+        [
+            ("media_tag:1", "1", '{"tags": ["boats"], "description": "Sailboat at dusk"}'),
+            ("media_tag:2", "2", '{"tags": ["untitled"]}'),
+            ("media_tag:3", "3", "not json"),
+        ],
     )
-    for trigger in ("archive_description_ai", "archive_description_au", "archive_description_ad"):
-        initial.conn.execute(f"DROP TRIGGER {trigger}")
-    initial.conn.execute("DROP TABLE archive_description_fts")
+    for table in ("post_description_fts", "post_tags", "post_descriptions", "post_tagging"):
+        initial.conn.execute(f"DROP TABLE {table}")
     add_released_followup_columns(initial)
     initial.conn.execute("PRAGMA user_version = 9")
     initial.conn.commit()
@@ -470,7 +473,7 @@ def test_schema_v9_upgrade_backfills_the_description_index(tmp_path: Path) -> No
     assert migrated.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert migrated.migration_report.from_version == 9
     assert [row["tweet_id"] for row in search_posts(migrated, "description:sailboat").rows] == ["1"]
-    migrated.update_media_tags("2", ["untitled"], description="Harbor sailboat")
+    migrated.set_post_tags("2", ["untitled"], description="Harbor sailboat")
     assert sorted(
         row["tweet_id"] for row in search_posts(migrated, "description:sailboat").rows
     ) == ["1", "2"]

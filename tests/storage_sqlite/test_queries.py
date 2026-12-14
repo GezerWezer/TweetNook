@@ -212,14 +212,14 @@ def test_fetch_tweets_preserves_requested_order_and_hydrates_tags(paths) -> None
     store = open_archive_store(paths, create=True)
     assert store is not None
     _seed_search_rows(store)
-    store.update_media_tags("1", ["Nature", "Sky"])
-    store.update_media_tags("2", ["City"])
+    store.set_post_tags("1", ["Nature", "Sky"])
+    store.set_post_tags("2", ["City"])
 
     rows = store.fetch_tweets_by_ids(["2", "missing", "1"])
 
     assert [row["tweet_id"] for row in rows] == ["2", "1"]
-    assert rows[0]["media_tags"]["tags"] == ["City"]
-    assert rows[1]["media_tags"]["tags"] == ["Nature", "Sky"]
+    assert rows[0]["tags"]["tags"] == ["City"]
+    assert rows[1]["tags"]["tags"] == ["Nature", "Sky"]
     store.close()
 
 

@@ -137,7 +137,7 @@ async def test_cancellation_through_the_sync_sdk_fallback_settles_too(monkeypatc
 
     records = ledger_records(AIUsageLedger(paths.ai_usage_dir))
     assert [record["status"] for record in records] == ["billing_unknown"]
-    assert store.media_tag("1") is None
+    assert store.saved("1") is None
 
 
 async def test_cancellation_before_dispatch_records_nothing(monkeypatch, paths):

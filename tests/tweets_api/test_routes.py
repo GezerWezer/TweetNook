@@ -38,6 +38,9 @@ class QuotesStore(ConversationsMixin, PresentationMixin):
     def note_observations(self, tweet_ids):
         return {}
 
+    def saved_tags(self, tweet_ids):
+        return {}
+
     def __init__(self) -> None:
         self.conn = QuotesConnection()
         self.query: dict[str, Any] | None = None

@@ -41,10 +41,9 @@ _VALUE_SQL = {
         "facts.mentions",
         f"{_MEMBERS} LEFT JOIN archive_tweet_facts AS facts ON facts.row_key = member.row_key",
     ),
-    # The tag list counts only finished annotations, so these counts agree with it.
     "tag": (
         "tags.tag_key, tags.tag",
-        "LEFT JOIN tweetnook_tags AS tags ON tags.tweet_id = matches.tweet_id AND tags.counted = 1",
+        "LEFT JOIN post_tags AS tags ON tags.tweet_id = matches.tweet_id",
     ),
     "domain": (
         "attached.url_host",

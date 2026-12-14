@@ -206,7 +206,7 @@ def missing_web_tweet(tweet_id: str) -> dict[str, Any]:
         "synced_at": None,
         "raw_json": None,
         "media": [],
-        "media_tags": None,
+        "tags": None,
         "_relation_only": True,
     }
     tweet["availability"] = availability_for_tweet(tweet, None, relation_only=True)
@@ -255,7 +255,7 @@ def _normalized_object_tweet(row: dict[str, Any]) -> dict[str, Any]:
         "tweet_id": row.get("tweet_id"),
         **content,
         "media": raw_media_payloads(content["raw_json"]),
-        "media_tags": None,
+        "tags": None,
     }
 
 
@@ -470,12 +470,7 @@ def _attach_targets(
     for row in media_rows:
         if row.get("tweet_id"):
             media_by_id.setdefault(str(row["tweet_id"]), []).append(row)
-    tag_rows = observations.tags
-    tags_by_id: dict[str, dict[str, Any]] = {}
-    for row in tag_rows:
-        payload = _json_dict(row.get("raw_json"))
-        if row.get("tweet_id") and payload is not None:
-            tags_by_id[str(row["tweet_id"])] = payload
+    tags_by_id = observations.tags
 
     pending: list[tuple[dict[str, Any], dict[str, Any] | None, bool]] = []
     for tweet in tweets:
@@ -514,7 +509,7 @@ def _attach_targets(
                     media_payload(row, media_source_raw) for row in media_by_id[target_id][:10]
                 ]
             if target_id:
-                attached["media_tags"] = tags_by_id.get(target_id)
+                attached["tags"] = tags_by_id.get(target_id)
             tweet[field_name] = attached
             pending.append((attached, target_object, target_object is None and embedded is None))
 

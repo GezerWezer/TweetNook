@@ -52,5 +52,5 @@ def normalized_embedded_tweet(raw: dict[str, Any], tweet_id: str | None) -> dict
         "synced_at": None,
         "raw_json": raw,
         "media": raw_media_payloads(raw),
-        "media_tags": None,
+        "tags": None,
     }

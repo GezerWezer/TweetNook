@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import pytest
@@ -14,11 +13,12 @@ from tweetnook.storage.search_query import search_posts
 
 
 def _tags(store: Any, tweet_id: str) -> list[str]:
-    row = store.conn.execute(
-        "SELECT json_extract(raw_json, '$.tags') FROM archive WHERE row_key = ?",
-        (f"media_tag:{tweet_id}",),
-    ).fetchone()
-    return json.loads(row[0]) if row else []
+    return [
+        row[0]
+        for row in store.conn.execute(
+            "SELECT tag FROM post_tags WHERE tweet_id = ? ORDER BY position", (tweet_id,)
+        )
+    ]
 
 
 @pytest.fixture
@@ -38,8 +38,8 @@ SAME_TAG = [
 
 @pytest.mark.parametrize(("left", "right", "key"), SAME_TAG)
 def test_counts_and_autocomplete_group_one_tag(store, left: str, right: str, key: str) -> None:
-    store.update_media_tags("1", [left])
-    store.update_media_tags("2", [right.strip()])
+    store.set_post_tags("1", [left])
+    store.set_post_tags("2", [right.strip()])
 
     [counted] = store.get_tag_counts(query=key[:3].upper())
 
@@ -49,8 +49,8 @@ def test_counts_and_autocomplete_group_one_tag(store, left: str, right: str, key
 
 @pytest.mark.parametrize(("left", "right", "key"), SAME_TAG)
 def test_coverage_counts_one_tag(store, left: str, right: str, key: str) -> None:
-    store.update_media_tags("1", [left])
-    store.update_media_tags("2", [right.strip()])
+    store.set_post_tags("1", [left])
+    store.set_post_tags("2", [right.strip()])
 
     facts = store.tagging_coverage()
 
@@ -60,8 +60,8 @@ def test_coverage_counts_one_tag(store, left: str, right: str, key: str) -> None
 
 @pytest.mark.parametrize(("left", "right", "key"), SAME_TAG)
 def test_global_delete_removes_every_spelling(store, left: str, right: str, key: str) -> None:
-    store.update_media_tags("1", [left, "kept"])
-    store.update_media_tags("2", [right.strip(), "kept"])
+    store.set_post_tags("1", [left, "kept"])
+    store.set_post_tags("2", [right.strip(), "kept"])
 
     store.delete_global_tag(right)
 
@@ -70,9 +70,9 @@ def test_global_delete_removes_every_spelling(store, left: str, right: str, key:
 
 
 def test_merge_reaches_every_spelling_and_keeps_the_rest(store) -> None:
-    store.update_media_tags("1", ["Straße", "kept"])
-    store.update_media_tags("2", ["STRASSE"])
-    store.update_media_tags("3", ["other"])
+    store.set_post_tags("1", ["Straße", "kept"])
+    store.set_post_tags("2", ["STRASSE"])
+    store.set_post_tags("3", ["other"])
 
     store.merge_global_tags("Road", [" strasse "])
 
@@ -82,7 +82,7 @@ def test_merge_reaches_every_spelling_and_keeps_the_rest(store) -> None:
 
 
 def test_merging_into_a_spelling_of_the_primary_changes_nothing(store) -> None:
-    store.update_media_tags("1", ["Straße"])
+    store.set_post_tags("1", ["Straße"])
 
     store.merge_global_tags("STRASSE", ["straße"])
 
@@ -90,7 +90,7 @@ def test_merging_into_a_spelling_of_the_primary_changes_nothing(store) -> None:
 
 
 def test_saving_deduplicates_by_the_same_rule_and_keeps_the_spelling(store) -> None:
-    store.update_media_tags("1", ["Straße", " STRASSE ", "École", "école"])
+    store.set_post_tags("1", ["Straße", " STRASSE ", "École", "école"])
 
     assert _tags(store, "1") == ["Straße", "École"]
 
@@ -100,7 +100,7 @@ def test_saving_deduplicates_by_the_same_rule_and_keeps_the_spelling(store) -> N
 )
 def test_tag_search_finds_every_spelling(store, query: str) -> None:
     persist_like_page(store, make_tweet_result("1", "tagged"))
-    store.update_media_tags("1", ["École", "STRASSE"])
+    store.set_post_tags("1", ["École", "STRASSE"])
 
     assert [row["tweet_id"] for row in search_posts(store, query).rows] == ["1"]
 

@@ -47,12 +47,6 @@ def _seed_stats_store(tmp_path) -> ArchiveStore:
                 thumbnail_local_path="media/1-poster.jpg",
             ),
             store._record(
-                row_key="media_tag:1",
-                record_type="media_tag",
-                tweet_id="1",
-                raw_json=json.dumps({"tags": ["Bird", "Sky"]}),
-            ),
-            store._record(
                 row_key="raw_capture:thread:1",
                 record_type="raw_capture",
                 operation="ThreadExpandDetail",
@@ -67,6 +61,7 @@ def _seed_stats_store(tmp_path) -> ArchiveStore:
             ),
         ]
     )
+    store.set_post_tags("1", ["Bird", "Sky"])
     media_dir = tmp_path / "media"
     media_dir.mkdir()
     (media_dir / "1.mp4").write_bytes(b"video")

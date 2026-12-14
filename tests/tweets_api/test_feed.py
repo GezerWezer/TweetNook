@@ -30,7 +30,7 @@ def _row(**overrides: Any) -> dict[str, Any]:
                 "display_url": "example.com/Story",
             }
         ],
-        "media_tags": {"tags": ["Landscape", "Night"]},
+        "tags": {"tags": ["Landscape", "Night"]},
         "enrichment_state": "resurrected",
         "raw_json": {
             "source": '<a href="https://example.test">Twitter Web App</a>',
