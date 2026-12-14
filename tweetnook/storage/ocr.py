@@ -441,6 +441,27 @@ def ocr_post_text(archive_db_path: Path, tweet_id: str) -> dict[str, Any] | None
     }
 
 
+def ocr_post_texts(archive_db_path: Path, tweet_ids: Iterable[str]) -> dict[str, str]:
+    """Each post's merged media text, for posts whose media OCR has read text in."""
+    conn = _open_for_reading(archive_db_path)
+    if conn is None:
+        return {}
+    unique = list(dict.fromkeys(tweet_ids))
+    texts: dict[str, str] = {}
+    try:
+        for start in range(0, len(unique), 500):
+            chunk = unique[start : start + 500]
+            marks = ", ".join("?" for _ in chunk)
+            for tweet_id, text in conn.execute(
+                f"SELECT tweet_id, text FROM post WHERE tweet_id IN ({marks})", chunk
+            ):
+                if text:
+                    texts[tweet_id] = text
+    finally:
+        conn.close()
+    return texts
+
+
 def _fold(word: str) -> str:
     # FTS5's default tokenizer folds case and Latin diacritics; matching words the same way
     # marks what the index matched.

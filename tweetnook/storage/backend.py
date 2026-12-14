@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from tweetnook.config import DatabaseConfig, XDGPaths
 
+from .agent_tagging import AgentTaggingMixin
 from .authors import AuthorsMixin
 from .checks import ChecksMixin
 from .connection import SerializedConnection
@@ -66,6 +67,7 @@ class ArchiveStore(
     AuthorsMixin,
     RelationsMixin,
     ConversationsMixin,
+    AgentTaggingMixin,
     TagsMixin,
     PruneMixin,
     WebCardsMixin,

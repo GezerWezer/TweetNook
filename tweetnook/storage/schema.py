@@ -15,6 +15,7 @@ from typing import Any
 from tweetnook.core.exceptions import ArchiveUpgradeError
 from tweetnook.core.unavailability import PLACEHOLDER_TEXT_MARKER, PLACEHOLDER_TEXT_PREFIXES
 
+from .agent_tagging import create_agent_tables
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at
 from .db import ConnectionMixin, connect_read_only
 from .record_types import RecordType
@@ -592,6 +593,7 @@ class SchemaMixin(ConnectionMixin):
     def _create_canonical_tables(self) -> None:
         """Saved data beside the archive table, which no rebuild of derived state may touch."""
         create_tag_tables(self.conn)
+        create_agent_tables(self.conn)
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "

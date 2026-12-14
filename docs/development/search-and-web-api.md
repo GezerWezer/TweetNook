@@ -77,12 +77,13 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
+- `routes/agent_tagging.py` serves the tagging MCP: batches of posts and their results, the tag table and cleanup plans, backfill pages, and the JPEGs an agent looks at (downscaled photos, contact sheets, video frame grids). Its shapes follow the MCP's tools, so it stays internal.
 - Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
-The page and internal routes require `verify_credentials`, and `/api/v1` requires `verify_api_credentials` (no web password). App passwords can only use the public API. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
+The page and internal routes require `verify_credentials`, and `/api/v1` requires `verify_api_credentials` (no web password). App passwords can only use the public API, apart from the agent tagging routes: the tagging MCP runs as its own program and signs in with the app password. Applying or dismissing a cleanup plan there still takes the browser session, so an agent can't approve its own plan. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
@@ -183,6 +184,19 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | POST | `/api/ocr/models/{key}` | `ocr_settings.py` |
 | DELETE | `/api/ocr/models/{key}` | `ocr_settings.py` |
 | DELETE | `/api/ocr/unused` | `ocr_settings.py` |
+| GET | `/api/agent-tagging/status` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/batches` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/results` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/vocabulary` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/cleanup-plans` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/cleanup-plans` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/cleanup-plans/{plan_id}/apply` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/cleanup-plans/{plan_id}/dismiss` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/backfill` | `agent_tagging.py` |
+| POST | `/api/agent-tagging/backfill` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/image` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/posts/{tweet_id}/sheet` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/frames` | `agent_tagging.py` |
 
 ## OpenAPI document
 

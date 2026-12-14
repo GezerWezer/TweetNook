@@ -23,6 +23,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `checks.py` | Availability check results, context checks and Community Notes. |
 | `tag_schema.py` | The tag tables and description index, and the upgrade that moves tags out of archive rows. |
 | `tags.py` | Post tags and descriptions, global tag edits, hidden tweets, tagging candidates and the tagger's record. |
+| `agent_tagging.py` | Agent tagging's own tables (claims, cleanup plans, aliases, audits and backfill decisions) and the reads its passes make. |
 | `presentation.py` | Batched saved post/attachment/article/link-card observations, note observation state and archive-save history facts. |
 | `conversations.py` | Directional ancestor/reply traversal, bounded thread observations, quote counts/pages and stored tweet JSON. |
 | `relations.py` | Known-ID, thread-target, URL-reference and quote lookups. |
@@ -131,7 +132,9 @@ Three tables in `storage/tag_schema.py` hold what tagging saves, keyed by tweet 
 
 They are separate because they change separately: an owner edits tags without touching the description, a global tag edit rewrites `post_tags` rows alone, and the retry state of a post with no tags needs a home that isn't a tag. `saved_tags(ids)` reads tags and description together for cards, threads and exports. `post_description_fts` indexes descriptions through triggers on `post_descriptions`, and the feed card cache watches both content tables.
 
-`set_post_tags` is the owner's edit. Removing labels preserves an existing description, including removal of the final label; passing an empty description explicitly clears it. `clear_post_tags` deletes a post's rows from all three tables, so automated tagging sees it as new. A global tag delete or merge changes `post_tags` only, so a tagger that already looked at a post doesn't get it back.
+`set_post_tags` is the owner's edit, and it takes the post over: the tagger's record goes, so passes that revise a tagger's results leave the owner's tags alone. Removing labels preserves an existing description, including removal of the final label; passing an empty description explicitly clears it. `clear_post_tags` deletes a post's rows from all three tables, so automated tagging sees it as new. A global tag delete or merge changes `post_tags` only, so a tagger that already looked at a post doesn't get it back.
+
+Agent tagging keeps its state in the archive too, in tables `create_agent_tables` makes beside the tag tables. `agent_claims` holds the posts handed to workers, so a pick and its claims commit together and a stopped worker's claims expire after half an hour. `agent_cleanup_plans` holds proposed vocabulary changes until the owner applies or dismisses them, `agent_tag_aliases` the spellings an applied plan retired, and `agent_cleanup_reviewed`, `agent_audits` and `agent_backfill_reviewed` what the follow-up passes have already looked at. Their tag keys are agent tagging's loose match keys, not `tag_key`. Pruning a post removes its rows from the per-post tables.
 
 Tagging uses storage-owned quote/type classification and `tagging_context(ids)` for bounded media and text inputs. A post is a candidate when it has no tags and no retry time in the future. `save_tagging_result` and `mark_tagging_failed` own the tagger's writes; the feature validates provider output and retains its batch transaction. A failed attempt never replaces saved tags or a description. A tagger replaces a description it or another tagger wrote, but never the owner's, and generated tags join a legacy description that outlived its tags instead of replacing it.
 

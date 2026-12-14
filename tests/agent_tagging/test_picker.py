@@ -1,0 +1,98 @@
+"""Which posts a tag batch hands out, in what order, and how parallel workers share weeks."""
+
+from __future__ import annotations
+
+from tests.agent_tagging.conftest import DAY, MONDAY, WEEK
+
+
+def _ids(batch) -> list[str]:
+    return [post["id"] for post in batch["posts"]]
+
+
+def _result(tweet_id: str) -> dict:
+    return {
+        "post_id": tweet_id,
+        "tags": [{"tag": "Topic", "why": "shown"}],
+        "description": f"Post {tweet_id} shows a topic worth finding again.",
+    }
+
+
+def test_newest_week_first_and_oldest_first_inside_a_week(archive, tagging) -> None:
+    archive.post("101", ts=MONDAY + DAY)
+    archive.post("102", ts=MONDAY + 2 * DAY)
+    archive.post("201", ts=MONDAY + WEEK + 3 * DAY)
+    archive.post("202", ts=MONDAY + WEEK + DAY)
+    archive.post("900", ts=None)
+
+    assert _ids(tagging.tag_batch(5)) == ["202", "201", "101", "102", "900"]
+
+
+def test_an_untagged_quoted_post_comes_just_before_its_quoter(archive, tagging) -> None:
+    archive.post("10", ts=MONDAY - 30 * DAY, saved=False)
+    archive.post("20", ts=MONDAY, quotes="10")
+    archive.post("30", ts=MONDAY - 40 * DAY, saved=False)
+    archive.post("40", ts=MONDAY + DAY, quotes="30")
+    archive.store.set_post_tags("30", ["Already"])
+
+    # The pair isn't split, so a batch can run one past its count rather than separate them.
+    assert _ids(tagging.tag_batch(1)) == ["10", "20"]
+    assert _ids(tagging.tag_batch(5)) == ["40"]
+
+
+def test_looked_at_and_unavailable_posts_are_left_out(archive, tagging) -> None:
+    archive.post("1", ts=MONDAY + 1)
+    archive.post("2", ts=MONDAY + 2)
+    archive.post("3", ts=MONDAY + 3, state="terminal_unavailable", text="")
+    archive.post("4", ts=MONDAY + 4, state="terminal_unavailable", text="Still saved")
+    archive.post("5", ts=MONDAY + 5, state="pending")
+    archive.post("6", ts=MONDAY + 6)
+    archive.store.save_tagging_result("2", tags=[], description="", tagger="agent")
+    archive.store.set_post_tags("6", [], description="Only a description")
+
+    assert _ids(tagging.tag_batch(5)) == ["1", "4", "6"]
+    assert tagging.status()["left"] == 3
+
+
+def test_parallel_workers_take_different_weeks_until_a_batch_comes_back(archive, tagging) -> None:
+    for offset, tweet_id in enumerate(["21", "22", "23"]):
+        archive.post(tweet_id, ts=MONDAY + WEEK + offset)
+    archive.post("11", ts=MONDAY + 1)
+    archive.post("12", ts=MONDAY + 2)
+
+    first = _ids(tagging.tag_batch(2))
+    second = _ids(tagging.tag_batch(2))
+    assert (first, second) == (["21", "22"], ["11", "12"])
+
+    # A worker that submits part of its batch has moved on: the post it left out stays
+    # claimed, but its week is free for the next worker.
+    tagging.save_results([_result("21")], "worker")
+    assert _ids(tagging.tag_batch(2)) == ["23"]
+    # Every week left is busy now, so nothing is left to hand out.
+    assert tagging.tag_batch(2)["posts"] == []
+
+
+def test_when_every_week_is_busy_a_batch_shares_one(archive, tagging) -> None:
+    for offset, tweet_id in enumerate(["1", "2", "3", "4"]):
+        archive.post(tweet_id, ts=MONDAY + offset)
+
+    assert _ids(tagging.tag_batch(2)) == ["1", "2"]
+    assert _ids(tagging.tag_batch(2)) == ["3", "4"]
+
+
+def test_an_empty_batch_says_whether_others_hold_the_rest(archive, tagging) -> None:
+    archive.post("1")
+    tagging.tag_batch(5)
+
+    batch = tagging.tag_batch(5)
+
+    assert batch["posts"] == [] and batch["left"] == 1 and batch["claimed"] == 1
+    assert "next_pass" not in batch
+
+
+def test_expired_claims_are_handed_out_again(archive, tagging) -> None:
+    archive.post("1")
+    tagging.tag_batch(5)
+    with archive.store.transaction():
+        archive.store.conn.execute("UPDATE agent_claims SET claimed_at = claimed_at - 3600")
+
+    assert _ids(tagging.tag_batch(5)) == ["1"]

@@ -1,0 +1,257 @@
+"""Batches of posts for the tag and audit passes, the results that come back, and where a
+run stands.
+
+Workers claim the posts of a batch when it is handed out, in the same transaction as the
+pick, so two workers never get the same post. A claim ends when the post's result comes
+back, or after half an hour for a worker that stopped.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from tweetnook.config import XDGPaths
+from tweetnook.storage import ArchiveStore
+from tweetnook.storage.agent_tagging import AUDIT_PASS, CLAIM_SECONDS, TAG_PASS
+
+from . import cleanup
+from .audit import audit_candidates
+from .backfill import backfill_page
+from .picker import busy_weeks, pick
+from .posts import PostReader
+from .results import Result, ResultError, parse_result, warnings
+from .vocabulary import Vocabulary, match_key
+
+MAX_BATCH = 5
+COMMON_TAGS = 25
+NEARBY_TAGS = 20
+NEARBY_DAYS = 3
+_DAY = 24 * 3600
+
+
+class AgentTagging:
+    def __init__(self, store: ArchiveStore, paths: XDGPaths):
+        self.store = store
+        self.paths = paths
+        self._vocabulary: Vocabulary | None = None
+
+    @property
+    def vocabulary(self) -> Vocabulary:
+        if self._vocabulary is None:
+            self._vocabulary = Vocabulary.load(self.store)
+        return self._vocabulary
+
+    # Handing out posts ----------------------------------------------------------------------
+
+    def tag_batch(self, count: int) -> dict[str, Any]:
+        count = max(1, min(MAX_BATCH, count))
+        batch_id = uuid.uuid4().hex
+        with self.store.transaction():
+            live = self.store.agent_live_claims(TAG_PASS)
+            claimed = {tweet_id for tweet_id, _released in live}
+            working = [tweet_id for tweet_id, released in live if not released]
+            ids = pick(self.store, count, claimed, busy_weeks(self.store, working))
+            self.store.agent_claim(TAG_PASS, ids, batch_id)
+        left = self.store.agent_untagged_count()
+        batch: dict[str, Any] = {"pass": TAG_PASS, "batch_id": batch_id, "left": left}
+        if not ids:
+            batch.update(posts=[], claimed=len(claimed), claim_minutes=CLAIM_SECONDS // 60)
+            if not left:
+                batch["next_pass"] = self.next_pass()
+            return batch
+        batch.update(self._context(ids), posts=PostReader(*self._reader()).views(ids))
+        return batch
+
+    def audit_batch(self, count: int) -> dict[str, Any]:
+        count = max(1, min(MAX_BATCH, count))
+        batch_id = uuid.uuid4().hex
+        picked: list[tuple[str, str]] = []
+        with self.store.transaction():
+            claimed = {tweet_id for tweet_id, _ in self.store.agent_live_claims(AUDIT_PASS)}
+            for candidate in audit_candidates(self.store, self.vocabulary, claimed):
+                picked.append(candidate)
+                if len(picked) >= count:
+                    break
+            self.store.agent_claim(AUDIT_PASS, [tweet_id for tweet_id, _ in picked], batch_id)
+        left = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
+        batch: dict[str, Any] = {
+            "pass": AUDIT_PASS,
+            "batch_id": batch_id,
+            "left": left,
+            "audited": self.store.agent_audit_count(),
+        }
+        if not picked:
+            batch.update(posts=[], claimed=len(claimed), claim_minutes=CLAIM_SECONDS // 60)
+            if not left:
+                batch["next_pass"] = self.next_pass(after_audit=True)
+            return batch
+        ids = [tweet_id for tweet_id, _reason in picked]
+        views = PostReader(*self._reader()).views(ids)
+        saved = self.store.saved_tags(ids)
+        records = self.store.agent_tagging_records(ids)
+        for view, (tweet_id, reason) in zip(views, picked, strict=True):
+            current = saved.get(tweet_id) or {"tags": [], "description": None}
+            record = records.get(tweet_id) or {}
+            view["current"] = {
+                **current,
+                "unsure": record.get("unsure", []),
+                "sources": record.get("sources", []),
+            }
+            view["flagged_because"] = reason
+        batch.update(self._context(ids), posts=views)
+        return batch
+
+    # Taking results back --------------------------------------------------------------------
+
+    def save_results(self, posts: list[Any], client: str) -> dict[str, Any]:
+        """Save each post's result in place of its last one; a post that fails a check is
+        reported and the rest are saved."""
+        outcome = self._save(posts, client, TAG_PASS)
+        del outcome["saved_ids"]
+        if outcome["saved"] and not outcome["problems"]:
+            left = self.store.agent_untagged_count()
+            outcome["left"] = left
+            if not left:
+                outcome["next_pass"] = self.next_pass()
+        return outcome
+
+    def save_audits(self, posts: list[Any], client: str) -> dict[str, Any]:
+        """Each audited post is kept as it is (``keep: true``) or saved with a new result."""
+        known = self.store.agent_tagging_records([_post_id(item) for item in posts])
+        kept: list[str] = []
+        rewritten: list[Any] = []
+        problems: list[str] = []
+        for item in posts:
+            tweet_id = _post_id(item)
+            if (known.get(tweet_id) or {}).get("state") != "done":
+                problems.append(f"Post {tweet_id!r}: not tagged by a tagger, so not audited")
+            elif isinstance(item, dict) and item.get("keep") and not item.get("tags"):
+                kept.append(tweet_id)
+            else:
+                rewritten.append(item)
+        with self.store.transaction():
+            for tweet_id in kept:
+                self.store.agent_mark_audited(tweet_id, changed=False)
+            self.store.agent_finish_claims(AUDIT_PASS, kept)
+            outcome = self._save(rewritten, client, AUDIT_PASS)
+            for tweet_id in outcome.pop("saved_ids"):
+                self.store.agent_mark_audited(tweet_id, changed=True)
+        outcome["problems"] = [*problems, *outcome["problems"]]
+        outcome["kept"] = len(kept)
+        return outcome
+
+    def _save(self, posts: list[Any], client: str, pass_name: str) -> dict[str, Any]:
+        vocabulary = self.vocabulary
+        results: list[Result] = []
+        problems: list[str] = []
+        for item in posts:
+            try:
+                results.append(parse_result(item, vocabulary))
+            except ResultError as exc:
+                problems.append(str(exc))
+        ids = [result.post_id for result in results]
+        known = self.store.agent_post_objects(ids)
+        quotes = self.store.tagging_quote_targets(ids)
+        quoted_tags = self.store.saved_tags(list(quotes.values()))
+        saved_ids: list[str] = []
+        notes: list[dict[str, Any]] = []
+        described: dict[str, str] = {}
+        with self.store.transaction():
+            for result in results:
+                if result.post_id not in known:
+                    problems.append(f"unknown post_id {result.post_id!r}")
+                    continue
+                self.store.save_tagging_result(
+                    result.post_id,
+                    tags=result.tags,
+                    description=result.description,
+                    tagger=client or "agent",
+                    unsure=result.unsure,
+                    sources=result.sources,
+                )
+                # A new result starts its follow-up passes over.
+                self.store.agent_forget_reviews(result.post_id)
+                saved_ids.append(result.post_id)
+                key = match_key(result.description)
+                found = warnings(
+                    result,
+                    vocabulary,
+                    same_description_as=described.get(key) if key else None,
+                    quoted_tags=(quoted_tags.get(quotes.get(result.post_id, "")) or {}).get("tags")
+                    or [],
+                )
+                if key:
+                    described.setdefault(key, result.post_id)
+                if found:
+                    notes.append({"post_id": result.post_id, "warnings": found})
+            self.store.agent_finish_claims(pass_name, saved_ids)
+        self._vocabulary = None
+        return {
+            "saved": len(saved_ids),
+            "saved_ids": saved_ids,
+            "problems": problems,
+            "warnings": notes,
+        }
+
+    # Where a run stands ---------------------------------------------------------------------
+
+    def status(self) -> dict[str, Any]:
+        left = self.store.agent_untagged_count()
+        status = {
+            "tagged": self.store.agent_tagged_count(),
+            "left": left,
+            "claimed": len(self.store.agent_live_claims(TAG_PASS)),
+            "audited": self.store.agent_audit_count(),
+            "new_tags_since_cleanup": cleanup.new_tags_since_cleanup(self.store, self.vocabulary),
+            "pending_plan": cleanup.has_pending_plan(self.store),
+        }
+        status["next_pass"] = None if left else self.next_pass()
+        return status
+
+    def next_pass(self, *, after_audit: bool = False) -> dict[str, Any] | None:
+        """The follow-up pass worth running once tagging is done: an audit of posts that
+        look under-researched, a backfill of tags posts' words name, or a cleanup once
+        enough new tags have piled up. None when none is."""
+        if not after_audit:
+            audits = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
+            if audits:
+                return {"pass": "audit", "posts": audits}
+        found, _cursor = backfill_page(self.store, self.vocabulary, limit=1)
+        if found:
+            return {"pass": "backfill"}
+        new_tags = cleanup.new_tags_since_cleanup(self.store, self.vocabulary)
+        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS and not cleanup.has_pending_plan(self.store):
+            return {"pass": "cleanup", "new_tags": new_tags}
+        return None
+
+    # Helpers ---------------------------------------------------------------------------------
+
+    def _reader(self) -> tuple[ArchiveStore, XDGPaths, Vocabulary]:
+        return self.store, self.paths, self.vocabulary
+
+    def _context(self, ids: list[str]) -> dict[str, Any]:
+        """The archive's themes, which a fresh worker lacks: its most used tags, and those on
+        posts saved within a few days of the batch, where a burst of posts on one meme or
+        event sits."""
+        top = self.vocabulary.tags[:COMMON_TAGS]
+        skip = {match_key(tag) for tag, _count in top}
+        # Quoted posts pulled in from months earlier would stretch the span to months, and
+        # only saved posts have a saved date.
+        dates = [ts for ts in self.store.agent_post_weeks(ids).values() if ts is not None]
+        nearby: dict[str, list] = {}
+        if dates:
+            span = (min(dates) - NEARBY_DAYS * _DAY, max(dates) + NEARBY_DAYS * _DAY)
+            for tag, count in self.store.agent_tag_counts_between(*span):
+                key = match_key(tag)
+                if key and key not in skip:
+                    nearby.setdefault(key, [tag, 0])[1] += count
+        ranked = sorted(nearby.values(), key=lambda entry: -entry[1])[:NEARBY_TAGS]
+        return {
+            "common_tags": [{"tag": tag, "count": count} for tag, count in top],
+            "nearby_tags": [{"tag": tag, "count": count} for tag, count in ranked],
+        }
+
+
+def _post_id(item: Any) -> str:
+    return str(item.get("post_id") or "").strip() if isinstance(item, dict) else ""

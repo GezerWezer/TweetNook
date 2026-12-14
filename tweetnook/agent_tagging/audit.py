@@ -1,0 +1,113 @@
+"""The audit pass: a second look at tagged posts whose results look under-researched.
+
+A tagging pass decides in one turn whether a post needs web research, so a borderline post
+often stops at broad tags where a search would have found the specific meme, event or
+reference. Once tagging and cleanup have settled the vocabulary, the audit hands out the
+posts that show the signs: a guess left unresolved, no tags at all, or only the archive's
+broadest tags on a post with image text, video or a description that names a format, all
+without a source.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from typing import Any
+
+from tweetnook.storage import ArchiveStore
+from tweetnook.storage.ocr import ocr_post_texts
+
+from .vocabulary import Vocabulary, match_key
+
+# A tag is broad when it is among the most used and on at least a share of tagged posts,
+# so an audit takes a similar share of a small or a large archive.
+BROAD_TAGS = 30
+BROAD_SHARE = 65
+MIN_BROAD_COUNT = 3
+# A media-less quote this short is a reaction, which the rules leave untagged.
+MAX_REACTION_WORDS = 15
+_CHUNK = 200
+
+_FORMAT_CUE = re.compile(
+    r"\b(meme|parody|edit|edited|format|template|emote|emoticon|reaction|redraw|"
+    r"reference|clip|skit|screenshot)\b",
+    re.I,
+)
+
+
+def audit_candidates(
+    store: ArchiveStore, vocabulary: Vocabulary, skip: set[str]
+) -> Iterator[tuple[str, str]]:
+    """(post, why it is flagged) for tagged posts not audited yet, oldest first, so a batch
+    shares nearby tags."""
+    broad_min = max(MIN_BROAD_COUNT, store.agent_tagged_count() // BROAD_SHARE)
+    broad = {match_key(tag) for tag, count in vocabulary.tags[:BROAD_TAGS] if count >= broad_min}
+    audited = store.agent_audited()
+    chunk: list[dict[str, Any]] = []
+    for record in store.agent_tagged_posts():
+        if record["tweet_id"] in audited or record["tweet_id"] in skip:
+            continue
+        chunk.append(record)
+        if len(chunk) >= _CHUNK:
+            yield from _flagged(store, chunk, broad)
+            chunk = []
+    if chunk:
+        yield from _flagged(store, chunk, broad)
+
+
+def _flagged(
+    store: ArchiveStore, records: list[dict[str, Any]], broad: set[str]
+) -> Iterator[tuple[str, str]]:
+    ids = [record["tweet_id"] for record in records]
+    quotes = store.tagging_quote_targets(ids)
+    saved = store.saved_tags([*ids, *quotes.values()])
+    objects = store.agent_post_objects(ids)
+    media = store.agent_post_media(ids)
+    image_text = ocr_post_texts(store.db_path, ids)
+    for record in records:
+        tweet_id = record["tweet_id"]
+        if tweet_id not in objects:
+            continue
+        reason = _reason(
+            record,
+            saved=saved.get(tweet_id) or {"tags": [], "description": None},
+            quoted_tags=(saved.get(quotes.get(tweet_id, "")) or {}).get("tags") or [],
+            text=objects[tweet_id].get("text") or "",
+            media=media.get(tweet_id, []),
+            has_image_text=bool(image_text.get(tweet_id)),
+            broad=broad,
+        )
+        if reason:
+            yield tweet_id, reason
+
+
+def _reason(
+    record: dict[str, Any],
+    *,
+    saved: dict[str, Any],
+    quoted_tags: list[str],
+    text: str,
+    media: list[dict[str, Any]],
+    has_image_text: bool,
+    broad: set[str],
+) -> str | None:
+    if record["unsure"]:
+        return "unresolved guess in unsure"
+    if record["sources"]:
+        return None
+    tags = saved["tags"]
+    has_video = any((row.get("media_type") or "photo") != "photo" for row in media)
+    if not tags:
+        if quoted_tags and not media and len(text.split()) <= MAX_REACTION_WORDS:
+            return None
+        return "no tags and no web research"
+    description = saved.get("description") or ""
+    if (
+        len(tags) <= 2
+        and all(match_key(tag) in broad for tag in tags)
+        and (has_image_text or has_video or _FORMAT_CUE.search(description))
+    ):
+        return "only broad tags on a post with image text, video or a format named, unresearched"
+    if len(tags) == 1 and media and (has_image_text or has_video):
+        return "a single tag on a post with image text or video, unresearched"
+    return None

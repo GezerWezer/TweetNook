@@ -9,7 +9,7 @@ Each package belongs to one layer, and a module may only import from its own lay
 | Layer | Packages and modules |
 | --- | --- |
 | Interface | `cli/`, `cli_service.py`, `web/`, `__main__.py`, `system_install.py` |
-| Features | `sync/`, `importer/`, `enrichment/`, `tagging/`, `export/`, `stats/` |
+| Features | `sync/`, `importer/`, `enrichment/`, `tagging/`, `agent_tagging/`, `export/`, `stats/` |
 | Services | `client/`, `auth/`, `query_ids/`, `jobs/` |
 | Storage | `storage/` |
 | Core | `core/`, `config.py` |
@@ -75,6 +75,11 @@ Some modules sit where their dependencies put them rather than where their name 
 | `tagging/prompts.py` | System prompts. |
 | `tagging/sdk.py` | Optional dependency checks and model catalog. |
 | `tagging/accounting.py`, `tagging/pricing.py`, `tagging/rpd.py` | Local spend, Search usage and request allowances. |
+| `agent_tagging/passes.py` | Agent tagging's tag and audit batches, the results that come back, status and the next pass. |
+| `agent_tagging/picker.py` | The order the tag pass hands out posts in, and how parallel workers share weeks. |
+| `agent_tagging/vocabulary.py`, `agent_tagging/results.py` | Loose matching of an agent's tag names to existing tags and hints from a post's words; checking a result and the warnings it gets. |
+| `agent_tagging/posts.py`, `agent_tagging/media.py` | Posts as an agent reads them, and the downscaled photos, contact sheets and video frame grids it looks at. |
+| `agent_tagging/audit.py`, `agent_tagging/backfill.py`, `agent_tagging/cleanup.py` | The follow-up passes: posts to audit, existing tags to backfill, and vocabulary cleanup plans with their aliases. |
 | `jobs/context.py`, `jobs/resource_failure.py` | Locked job context and storage-failure handling. |
 | `jobs/pipeline.py`, `jobs/outcome.py`, `jobs/activity_history.py`, `jobs/worker_logging.py` | Progress stages, the typed job outcome, durable run records and timestamped logs. |
 | `jobs/steps.py` | Pipeline steps more than one job runs (follow-ups, archive auth and enrichment), each declared once. |

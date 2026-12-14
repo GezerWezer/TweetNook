@@ -47,6 +47,8 @@ from tweetnook.web.routes.about import router as about_router
 from tweetnook.web.routes.access import router as access_router
 from tweetnook.web.routes.activity import internal_router as activity_internal_router
 from tweetnook.web.routes.activity import router as activity_router
+from tweetnook.web.routes.agent_tagging import owner_router as agent_tagging_owner_router
+from tweetnook.web.routes.agent_tagging import router as agent_tagging_router
 from tweetnook.web.routes.api_docs import API_DESCRIPTION, DOCS_PATH, OPENAPI_PATH, OPENAPI_TAGS
 from tweetnook.web.routes.api_docs import router as api_docs_router
 from tweetnook.web.routes.automated_tagging import router as automated_tagging_router
@@ -426,6 +428,8 @@ app.include_router(access_router)
 app.include_router(api_docs_router)
 
 app.include_router(automated_tagging_router)
+app.include_router(agent_tagging_router)
+app.include_router(agent_tagging_owner_router)
 app.include_router(ocr_settings_router)
 
 
