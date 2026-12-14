@@ -27,7 +27,7 @@ from tweetnook.cli.maintenance import (
     prune_archive,
     rehydrate_archive,
 )
-from tweetnook.cli.ocr import ocr_archive
+from tweetnook.cli.ocr import ocr_app
 from tweetnook.cli.server import serve_daemon_internal, update_command
 from tweetnook.cli.sync import SYNC_GROUP_HELP, sync_app
 from tweetnook.cli.view import export_app, search_archive, stats_archive, view_app
@@ -41,6 +41,11 @@ app.add_typer(db_app, name="db", help="Inspect the local SQLite archive database
 app.add_typer(export_app, name="export", help="Export the local archive.")
 app.add_typer(import_app, name="import", help="Import and enrich official Twitter/X archives.")
 app.add_typer(media_app, name="media", help="Download archived tweet media.")
+app.add_typer(
+    ocr_app,
+    name="ocr",
+    help="Read the text in saved and quoted posts' images and videos with local OCR.",
+)
 app.add_typer(
     sync_app,
     name="sync",
@@ -126,9 +131,6 @@ app.command("unfurl", help="Fetch canonical URL metadata for saved links.")(unfu
 app.command("tag", help="Use Gemini to generate search tags for archived and quoted tweets.")(
     tag_archive
 )
-app.command(
-    "ocr", help="Read the text in saved and quoted posts' images and videos with local OCR."
-)(ocr_archive)
 app.command("optimize")(optimize_archive)
 app.command("prune")(prune_archive)
 app.command("stats")(stats_archive)

@@ -370,6 +370,36 @@ JOBS: tuple[JobSpec, ...] = (
         ),
     ),
     JobSpec(
+        "ocr",
+        "Text in media",
+        "Read the text in images and videos",
+        ("ocr", "run"),
+        options=(
+            JobOption(
+                "frames",
+                "negflag",
+                "--no-frames",
+                "Read videos",
+                "Frames through each video and GIF, after the images.",
+            ),
+            JobOption(
+                "new_languages",
+                "flag",
+                "--new-languages",
+                "Read again with new languages",
+                "Files read before a script pack now installed was added.",
+            ),
+            JobOption(
+                "retry_failed",
+                "flag",
+                "--retry-failed",
+                "Retry failed files",
+                "Include files that couldn't be read before.",
+            ),
+            _limit("files", "Leave empty to read every file not read yet."),
+        ),
+    ),
+    JobSpec(
         "import",
         "Import X archive",
         "Load posts from a downloaded archive",

@@ -7,6 +7,10 @@ second per image on a low-power x86 server, and the recogniser reads non-Latin s
 Photos, link-card images and video posters are read first, newest post first, so search
 gains the most text soonest. Videos and GIFs are then read frame by frame, so a caption that
 appears only while a clip plays is found, with the time it appears.
+
+Script packs (see ocr_models) read the lines the base recogniser is unsure of again, and a
+line keeps whichever reading scored best. A part records the packs it was read with, so
+adding one leaves what is read alone until a run asks to read it again.
 """
 
 from __future__ import annotations
@@ -14,18 +18,20 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from tweetnook.enrichment.ocr_models import BASE, model_files, model_path
 from tweetnook.storage.ocr import (
     OcrIndex,
     OcrLine,
     OcrPart,
     OcrReading,
     OcrTarget,
+    PartStates,
     line_words,
     merge_lines,
 )
@@ -35,6 +41,10 @@ logger = logging.getLogger(__name__)
 # Names the model and the rules that keep lines. Changing either makes every part pending
 # again, so bump the suffix when a change should reread what is saved.
 READER = "rapidocr-ppocrv6-tiny-small/1"
+# Base lines scored under this are read again with each installed script pack. Lines in a
+# script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
+# most score well under this.
+RETRY_BELOW = 0.85
 # The detector finds no more text above this size, and larger images only cost time.
 MAX_SIDE = 960
 MIN_SCORE = 0.55
@@ -107,6 +117,17 @@ def reading_order(lines: list[OcrLine]) -> list[OcrLine]:
 
 
 Point = tuple[float, float]
+
+
+def reader_name(packs: Collection[str] = ()) -> str:
+    """The reader a part is saved with: READER, then the packs it was read with."""
+    return "+".join((READER, *sorted(packs)))
+
+
+def reader_packs(reader: str) -> tuple[str, frozenset[str]]:
+    """A saved reader's base, and the script packs it was read with."""
+    base, *packs = reader.split("+")
+    return base, frozenset(packs)
 
 
 def word_extents(
@@ -184,52 +205,116 @@ def _flushing_denormals() -> Iterator[None]:
 
 
 class RapidOcrEngine:
-    """RapidOCR with the models READER names. The first use downloads the detector."""
+    """RapidOCR with the models READER names and any installed script packs.
 
-    def __init__(self) -> None:
-        from rapidocr import ModelType, OCRVersion, RapidOCR
+    Models are loaded from models_dir (see ocr_models), so a run never downloads anything.
+    """
 
+    def __init__(self, models_dir: Path, packs: Sequence[str] = ()) -> None:
+        from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
+
+        det, rec = model_files(BASE)
+        quiet = {
+            # It warns for every image without text, burying a run's progress.
+            "Global.log_level": "error",
+            "Global.use_cls": False,
+            "Global.return_word_box": True,
+        }
         self._ocr = RapidOCR(
             params={
+                **quiet,
                 "Det.ocr_version": OCRVersion.PPOCRV6,
                 "Det.model_type": ModelType.TINY,
+                "Det.model_path": str(model_path(models_dir, det)),
                 "Rec.ocr_version": OCRVersion.PPOCRV6,
                 "Rec.model_type": ModelType.SMALL,
-                "Global.use_cls": False,
+                "Rec.model_path": str(model_path(models_dir, rec)),
                 "Global.max_side_len": MAX_SIDE,
-                "Global.return_word_box": True,
-                # It warns for every image without text, burying a run's progress.
-                "Global.log_level": "error",
+                # keep_line drops weak lines; a line in another script reaches the packs first.
+                "Global.text_score": 0.0,
             }
         )
+        self.reader = reader_name(packs)
+        pack_engines = [
+            RapidOCR(
+                params={
+                    **quiet,
+                    "Global.use_det": False,
+                    "Rec.ocr_version": OCRVersion.PPOCRV5,
+                    "Rec.model_type": ModelType.MOBILE,
+                    "Rec.lang_type": LangRec(key),
+                    "Rec.model_path": str(model_path(models_dir, model_files(key)[0])),
+                }
+            )
+            for key in packs
+        ]
         # RapidOCR builds its sessions on first use. Building them here applies the setting,
-        # and a model that can't be downloaded stops the run before it starts.
+        # and a missing model stops the run before it starts.
         with _flushing_denormals():
             self._ocr._load_det_model()
             self._ocr._load_rec_model()
+            self._packs = [engine._load_rec_model() for engine in pack_engines]
 
     def __call__(self, picture: Any) -> list[OcrLine]:
         import numpy as np
 
+        image = np.asarray(picture)
         # With detection and recognition on, the result is a RapidOCROutput; its txts is None
         # when no text was found.
-        result: Any = self._ocr(np.asarray(picture))
+        result: Any = self._ocr(image)
         texts = result.txts or ()
         # One tuple of (text, score, corners) a line. RapidOCR drops a line's entry when it has
         # no words, which shifts the rest; word_extents rejects pieces that don't fit the line.
         word_results: Any = result.word_results or ()
         if len(word_results) != len(texts):
             word_results = [()] * len(texts)
-        lines = []
-        for text, score, box, words in zip(
-            texts, result.scores, result.boxes, word_results, strict=False
-        ):
-            corners = tuple((round(float(x)), round(float(y))) for x, y in box)
-            text = " ".join(str(text).split())
-            pieces = [(str(word), [(float(x), float(y)) for x, y in at]) for word, _, at in words]
-            extents = word_extents(corners, text, pieces) if pieces else None
-            lines.append(OcrLine(text, float(score), corners, extents))
+        boxes = list(result.boxes) if texts else []
+        lines = [
+            _line(text, score, box, words)
+            for text, score, box, words in zip(
+                texts, result.scores, boxes, word_results, strict=False
+            )
+        ]
+        unsure = [i for i, line in enumerate(lines) if line.score < RETRY_BELOW]
+        if self._packs and unsure:
+            best = self._reread(image, [boxes[i] for i in unsure], [lines[i] for i in unsure])
+            for i, line in zip(unsure, best, strict=True):
+                lines[i] = line
         return lines
+
+    def _reread(self, image: Any, boxes: list[Any], lines: list[OcrLine]) -> list[OcrLine]:
+        """The best reading of each line among the base recogniser's and every pack's."""
+        import numpy as np
+        from rapidocr.cal_rec_boxes import CalRecBoxes
+        from rapidocr.ch_ppocr_rec import TextRecInput
+        from rapidocr.utils.process_img import get_rotate_crop_image
+
+        corners = np.array(boxes, dtype=np.float32)
+        crops = [get_rotate_crop_image(image, box.copy()) for box in corners]
+        best = list(lines)
+        for recognise in self._packs:
+            rec: Any = recognise(TextRecInput(img=crops, return_word_box=True))
+            if not rec.txts:
+                continue
+            # Places each word on the line in image pixels, as the full pipeline does.
+            rec = CalRecBoxes()(crops, corners, rec)
+            words: Any = rec.word_results or ()
+            if len(words) != len(rec.txts):
+                words = [()] * len(rec.txts)
+            for i, (text, score, box, placed) in enumerate(
+                zip(rec.txts, rec.scores, boxes, words, strict=False)
+            ):
+                if float(score) > best[i].score and str(text).strip():
+                    best[i] = _line(text, score, box, placed)
+        return best
+
+
+def _line(text: Any, score: Any, box: Any, words: Any) -> OcrLine:
+    corners = tuple((round(float(x)), round(float(y))) for x, y in box)
+    text = " ".join(str(text).split())
+    pieces = [(str(word), [(float(x), float(y)) for x, y in at]) for word, _, at in words]
+    extents = word_extents(corners, text, pieces) if pieces else None
+    return OcrLine(text, float(score), corners, extents)
 
 
 def read_picture(engine: Engine, picture: Any, *, time_ms: int | None = None) -> OcrReading:
@@ -322,28 +407,62 @@ class OcrRunResult:
 
 def pending_targets(
     targets: list[OcrTarget],
-    index: OcrIndex,
+    read: PartStates,
     *,
     frames: bool = True,
     force: bool = False,
     retry_failed: bool = False,
+    languages: Collection[str] = (),
 ) -> list[OcrTarget]:
     """The parts a run reads, stills first and then videos, each newest post first.
 
-    A part is pending when the current reader hasn't read it. One that failed stays done
-    until retry_failed or force asks for it again.
+    read is what is saved (OcrIndex.read_parts). A part is pending when the current reader
+    hasn't read it. One that failed stays done
+    until retry_failed or force asks for it again. languages names script packs: a part read
+    without one of them is read again.
     """
-    read = {} if force else index.read_parts()
+    if force:
+        read = {}
     pending = []
     for target in targets:
         if target.part is OcrPart.FRAMES and not frames:
             continue
         state = read.get((target.tweet_id, target.media_key, str(target.part)))
-        if state is not None and state[0] == READER and (state[1] is None or not retry_failed):
-            continue
+        if state is not None:
+            base, packs = reader_packs(state[0])
+            current = base == READER and packs.issuperset(languages)
+            if current and (state[1] is None or not retry_failed):
+                continue
         pending.append(target)
     pending.sort(key=lambda target: target.part is OcrPart.FRAMES)  # stable: keeps post order
     return pending
+
+
+@dataclass(slots=True)
+class OcrCoverage:
+    files: int  # images, posters and videos OCR reads, among downloaded media
+    read: int  # read by the current model, including those that failed
+    failed: int
+    pending: int
+    new_languages: int  # read before a script pack now installed was added
+
+
+def ocr_coverage(targets: list[OcrTarget], read: PartStates, packs: Collection[str]) -> OcrCoverage:
+    pending = len(pending_targets(targets, read))
+    failed = sum(
+        1
+        for target in targets
+        if (state := read.get((target.tweet_id, target.media_key, str(target.part))))
+        and state[1] is not None
+        and reader_packs(state[0])[0] == READER
+    )
+    return OcrCoverage(
+        files=len(targets),
+        read=len(targets) - pending,
+        failed=failed,
+        pending=pending,
+        new_languages=len(pending_targets(targets, read, languages=packs)) - pending,
+    )
 
 
 def run_ocr(
@@ -352,6 +471,7 @@ def run_ocr(
     index: OcrIndex,
     engine: Engine,
     *,
+    reader: str = READER,
     progress: Callable[[OcrRunResult], None] | None = None,
 ) -> OcrRunResult:
     """Read each target and save it as it finishes, so a stopped run keeps its progress.
@@ -380,7 +500,7 @@ def run_ocr(
                 readings = []
             else:
                 by_file[file_key] = readings
-        index.save(target, readings, reader=READER, error=error)
+        index.save(target, readings, reader=reader, error=error)
         if error is not None:
             result.failed += 1
         elif target.part is OcrPart.FRAMES:

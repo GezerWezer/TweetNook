@@ -112,6 +112,7 @@ def test_the_engine_turns_rapidocr_words_into_extents() -> None:
     )
     engine = object.__new__(RapidOcrEngine)
     engine._ocr = lambda _array: result
+    engine._packs = []
 
     first, second = engine(Image.new("RGB", (200, 60)))
 
@@ -124,3 +125,61 @@ def test_the_engine_turns_rapidocr_words_into_extents() -> None:
     assert [line.words for line in engine(Image.new("RGB", (200, 60)))] == [None, None]
     result.txts = None  # nothing found
     assert engine(Image.new("RGB", (200, 60))) == []
+
+
+def _pack(text: str, score: float, seen: list) -> object:
+    """A script pack's recogniser that reads every crop as text, word by word."""
+    typings = pytest.importorskip("rapidocr.ch_ppocr_rec.typings")
+    word_type = typings.WordType
+
+    def recognise(rec_input):
+        seen.append([crop.shape[:2] for crop in rec_input.img])
+        words = [list(word) for word in text.split()]
+        cols, at = [], 0
+        for word in words:
+            cols.append([at + 2 * index for index in range(len(word))])
+            at = cols[-1][-1] + 4
+        info = typings.WordInfo(
+            words=words,
+            word_cols=cols,
+            word_types=[word_type.EN_NUM] * len(words),
+            line_txt_len=float(at),
+            confs=[score] * sum(map(len, words)),
+            char_confs=[[score] * len(word) for word in words],
+        )
+        count = len(rec_input.img)
+        return typings.TextRecOutput(
+            imgs=rec_input.img,
+            txts=(text,) * count,
+            scores=(score,) * count,
+            word_results=(info,) * count,
+        )
+
+    return recognise
+
+
+def test_unsure_lines_keep_the_best_reading_among_the_script_packs() -> None:
+    result = _RapidResult(
+        ("Pbnbet mnp", "Sure line"),
+        (0.6, 0.95),
+        [_corners(0, 200), _corners(0, 100, 40, 60)],
+        (
+            (("Pbnbet", 0.6, _corners(0, 120)), ("mnp", 0.6, _corners(140, 200))),
+            (("Sure", 0.95, _corners(0, 40, 40, 60)), ("line", 0.95, _corners(50, 100, 40, 60))),
+        ),
+    )
+    seen_a: list = []
+    seen_b: list = []
+    engine = object.__new__(RapidOcrEngine)
+    engine._ocr = lambda _array: result
+    engine._packs = [_pack("Привет мир", 0.9, seen_a), _pack("Plbet nip", 0.7, seen_b)]
+
+    first, second = engine(Image.new("RGB", (200, 60)))
+
+    assert seen_a == seen_b == [[(20, 200)]]  # only the unsure line, cropped to its box
+    assert (first.text, first.score) == ("Привет мир", 0.9)
+    assert first.box == ((0, 0), (200, 0), (200, 20), (0, 20))
+    assert first.words is not None and len(first.words) == 2
+    (a0, a1), (b0, b1) = first.words
+    assert 0 <= a0 < a1 <= b0 < b1 <= 1
+    assert (second.text, second.words) == ("Sure line", ((0.0, 0.4), (0.5, 1.0)))

@@ -2392,7 +2392,7 @@
           "Posts"
         ],
         "summary": "Get text in media",
-        "description": "Return the text `tweetnook ocr` read from a post's photos, link-card images, video\nposters and video frames, with where each line sits in its image. OCR reads saved posts and\nthe posts they quote or link to, once their media is downloaded; `parts` is empty until it\nreaches this one.",
+        "description": "Return the text `tweetnook ocr run` read from a post's photos, link-card images, video\nposters and video frames, with where each line sits in its image. OCR reads saved posts and\nthe posts they quote or link to, once their media is downloaded; `parts` is empty until it\nreaches this one.",
         "operationId": "getTweetOcr",
         "security": [
           {

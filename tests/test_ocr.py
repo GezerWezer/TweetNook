@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -13,6 +14,7 @@ from tests.conftest import patch_cli
 from tweetnook import cli
 from tweetnook.config import XDGPaths
 from tweetnook.enrichment import ocr as reader
+from tweetnook.enrichment import ocr_models
 from tweetnook.enrichment.ocr import (
     READER,
     keep_line,
@@ -386,7 +388,7 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         index.save(targets[4], [], reader=READER, error="OSError: unreadable")
 
         def keys(**options) -> list[str]:
-            return [t.media_key for t in pending_targets(targets, index, **options)]
+            return [t.media_key for t in pending_targets(targets, index.read_parts(), **options)]
 
         assert keys() == ["p", "r", "v"]
         assert keys(retry_failed=True) == ["p", "r", "s", "v"]
@@ -438,39 +440,101 @@ def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
 # The command
 
 
-def test_ocr_help_documents_every_option() -> None:
-    result = runner.invoke(cli.app, ["ocr", "--help"])
-    help_text = " ".join(result.stdout.replace("│", " ").split())
-
-    assert result.exit_code == 0
-    assert "--limit" in help_text and "images, posters and videos" in help_text
-    assert "--no-frames" in help_text and "only while a clip plays" in help_text
-    assert "--force" in help_text and "already read" in help_text
-    assert "--retry-failed" in help_text and "couldn't be read before" in help_text
+def _help(*command: str) -> str:
+    result = runner.invoke(cli.app, [*command, "--help"])
+    assert result.exit_code == 0, result.output
+    return " ".join(result.stdout.replace("│", " ").split())
 
 
-def test_ocr_command_reads_core_media_into_the_sidecar(
+def test_ocr_help_documents_every_command_and_option() -> None:
+    group = _help("ocr")
+    run = _help("ocr", "run")
+    download = _help("ocr", "download")
+    remove = _help("ocr", "remove")
+
+    assert all(name in group for name in ("run", "models", "download", "remove"))
+    assert "--limit" in run and "images, posters and videos" in run
+    assert "--no-frames" in run and "only while a clip plays" in run
+    assert "--force" in run and "already read" in run
+    assert "--retry-failed" in run and "couldn't be read before" in run
+    assert "--new-languages" in run and "script pack now installed" in run
+    assert "PACKS" in download and "tweetnook ocr models" in download
+    assert "PACKS" in remove and "What they read stays saved" in remove
+
+
+def _ready(monkeypatch: pytest.MonkeyPatch, packs: list[str]) -> list[tuple]:
+    """Treat the extra and base models as installed; record how the engine is built."""
+    built: list[tuple] = []
+
+    def engine(models_dir: Path, installed: list[str]) -> object:
+        built.append((models_dir, list(installed)))
+        return SimpleNamespace(reader=reader.reader_name(installed))
+
+    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: True)
+    monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, key: key == ocr_models.BASE)
+    monkeypatch.setattr(ocr_models, "installed_packs", lambda _dir: list(packs))
+    monkeypatch.setattr(reader, "RapidOcrEngine", engine)
+    return built
+
+
+def test_ocr_run_reads_core_media_into_the_sidecar(
     tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with closing(ArchiveStore(paths.database_path, create=True)) as store:
         _seed(store)
     patch_cli(monkeypatch, "load_config", lambda: (config, paths))
-    monkeypatch.setattr(reader, "RapidOcrEngine", lambda: None)
+    built = _ready(monkeypatch, [])
     monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
     monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
 
-    first = runner.invoke(cli.app, ["ocr", "--limit", "2"])
-    second = runner.invoke(cli.app, ["ocr", "--no-frames"])
-    third = runner.invoke(cli.app, ["ocr"])
+    first = runner.invoke(cli.app, ["ocr", "run", "--limit", "2"])
+    second = runner.invoke(cli.app, ["ocr", "run", "--no-frames"])
+    third = runner.invoke(cli.app, ["ocr", "run"])
 
     assert first.exit_code == 0, first.output
-    assert "Reading 2 files" in first.output
     assert "ocr: 2 images, 0 videos" in first.output
-    assert "Reading 2 files" in second.output  # the other stills; the video waits
+    assert "ocr: 2 images, 0 videos" in second.output  # the other stills; the video waits
     assert "ocr: 0 images, 1 videos (3 frames)" in third.output
+    assert built == [(paths.ocr_models_dir, [])] * 3
     assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(paths.database_path, "saved")) == [
         "10",
         "20",
         "5",
     ]
-    assert "nothing to read" in runner.invoke(cli.app, ["ocr"]).output
+    assert "nothing to read" in runner.invoke(cli.app, ["ocr", "run"]).output
+
+
+def test_ocr_run_rereads_for_new_languages_only_when_asked(
+    tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
+    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+    _ready(monkeypatch, [])
+    assert runner.invoke(cli.app, ["ocr", "run"]).exit_code == 0
+
+    _ready(monkeypatch, ["korean"])
+    unchanged = runner.invoke(cli.app, ["ocr", "run"])
+    reread = runner.invoke(cli.app, ["ocr", "run", "--new-languages", "--no-frames"])
+
+    assert "nothing to read" in unchanged.output
+    assert "ocr: 4 images, 0 videos" in reread.output
+    with OcrIndex(paths.ocr_db_file) as index:
+        readers = {key[2]: state[0] for key, state in index.read_parts().items()}
+    assert readers == {"image": f"{READER}+korean", "poster": f"{READER}+korean", "frames": READER}
+
+
+def test_ocr_run_explains_what_is_missing(
+    paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: False)
+    no_extra = runner.invoke(cli.app, ["ocr", "run"])
+    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: True)
+    monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, _key: False)
+    no_model = runner.invoke(cli.app, ["ocr", "run"])
+
+    assert no_extra.exit_code == 1 and "ocr extra" in no_extra.output
+    assert no_model.exit_code == 1 and "tweetnook ocr download" in no_model.output

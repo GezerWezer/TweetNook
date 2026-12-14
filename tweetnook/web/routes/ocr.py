@@ -1,4 +1,4 @@
-"""Text read from a post's images and videos by `tweetnook ocr`."""
+"""Text read from a post's images and videos by `tweetnook ocr run`."""
 
 from fastapi import APIRouter, Depends
 
@@ -25,7 +25,7 @@ def api_tweet_ocr(
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
-    """Return the text `tweetnook ocr` read from a post's photos, link-card images, video
+    """Return the text `tweetnook ocr run` read from a post's photos, link-card images, video
     posters and video frames, with where each line sits in its image. OCR reads saved posts and
     the posts they quote or link to, once their media is downloaded; `parts` is empty until it
     reaches this one."""

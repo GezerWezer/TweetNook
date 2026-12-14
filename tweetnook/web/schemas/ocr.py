@@ -1,4 +1,4 @@
-"""Text read from posts' images and videos by `tweetnook ocr`."""
+"""Text read from posts' images and videos by `tweetnook ocr run`."""
 
 from __future__ import annotations
 

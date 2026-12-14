@@ -28,7 +28,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Storage and search | SQLite storage, search, pagination, like order and database-performance suites |
 | Availability and note history | FxTwitter, check, resurrection and web availability suites |
 | Enrichment and local assets | `tests/threads/`, `tests/test_articles.py`, `tests/test_media.py`, `tests/test_core_avatars.py`, `tests/test_unfurl.py`, `tests/test_resource_failure.py` |
-| OCR | `tests/test_ocr.py` (sidecar, line rules, run and command, with a stand-in model), `tests/test_ocr_media_files.py` (image and video decoding; needs the `ocr` extra), `tests/search/test_media_text.py`, `tests/web/test_ocr_routes.py` |
+| OCR | `tests/test_ocr.py` (sidecar, line rules, run and command, with a stand-in model), `tests/test_ocr_media_files.py` (image and video decoding and script-pack rereading; needs the `ocr` extra), `tests/test_ocr_models.py` (downloads, with a stand-in server), `tests/search/test_media_text.py`, `tests/web/test_ocr_routes.py`, `tests/web/test_ocr_settings_routes.py` |
 | Gemini | Optional tagging, SDK, prompts, media tags, RPD and web tagging suites |
 | Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/web/test_status_routes.py` and `tests/web/test_event_stream.py` (`/status`, `/events`); `tests/test_job_resource_ownership.py` |
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |

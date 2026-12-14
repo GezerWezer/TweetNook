@@ -176,6 +176,9 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/automated-tagging/tweets` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/test` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/models` | `automated_tagging.py` |
+| GET | `/api/ocr` | `ocr_settings.py` |
+| POST | `/api/ocr/models/{key}` | `ocr_settings.py` |
+| DELETE | `/api/ocr/models/{key}` | `ocr_settings.py` |
 
 ## OpenAPI document
 

@@ -219,6 +219,10 @@ def merge_lines(lines: Iterable[str]) -> list[str]:
     return kept
 
 
+# (reader, error) by (tweet_id, media_key, part)
+PartStates = dict[tuple[str, str, str], tuple[str, str | None]]
+
+
 class OcrIndex:
     """The sidecar opened for writing. One OCR run writes at a time, under the OCR lock."""
 
@@ -256,14 +260,9 @@ class OcrIndex:
     def __exit__(self, *_exc: object) -> None:
         self.close()
 
-    def read_parts(self) -> dict[tuple[str, str, str], tuple[str, str | None]]:
+    def read_parts(self) -> PartStates:
         """(reader, error) for each part read so far, by (tweet_id, media_key, part)."""
-        return {
-            (row[0], row[1], row[2]): (row[3], row[4])
-            for row in self.conn.execute(
-                "SELECT tweet_id, media_key, part, reader, error FROM media_part"
-            )
-        }
+        return _part_states(self.conn)
 
     def save(
         self,
@@ -336,6 +335,24 @@ def _open_for_reading(archive_db_path: Path) -> sqlite3.Connection | None:
         pass
     conn.close()
     return None
+
+
+def _part_states(conn: sqlite3.Connection) -> PartStates:
+    return {
+        (row[0], row[1], row[2]): (row[3], row[4])
+        for row in conn.execute("SELECT tweet_id, media_key, part, reader, error FROM media_part")
+    }
+
+
+def ocr_part_states(archive_db_path: Path) -> PartStates:
+    """OcrIndex.read_parts without creating the sidecar; empty when OCR hasn't run."""
+    conn = _open_for_reading(archive_db_path)
+    if conn is None:
+        return {}
+    try:
+        return _part_states(conn)
+    finally:
+        conn.close()
 
 
 def ocr_text_matches(archive_db_path: Path, fts_query: str) -> list[tuple[str, float]]:
