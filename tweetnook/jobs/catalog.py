@@ -371,7 +371,7 @@ JOBS: tuple[JobSpec, ...] = (
     ),
     JobSpec(
         "ocr",
-        "Text in media",
+        "OCR",
         "Read the text in images and videos",
         ("ocr", "run"),
         options=(

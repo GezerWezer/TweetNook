@@ -34,7 +34,7 @@ The media step, in a sync or `tweetnook media download`, also keeps core avatars
 
 A row's main file and poster download independently, so one failing leaves the other saved and the row retries only what is missing. Only remote failures count against the row; local errors reach the job. Storage exhaustion is a job-level failure. Don't report a failed write as a successful download or leave a row claiming a partial file is complete. The [testing guide](testing.md) covers fixtures and file-boundary checks.
 
-## Text in media
+## OCR
 
 `tweetnook ocr run` (`enrichment/ocr.py`) reads the text in saved media with RapidOCR on the CPU: PP-OCRv6's tiny detector and small recogniser, with ONNX Runtime set to treat denormal weights as zero, which x86 CPUs otherwise process tens of times slower. It reads core posts only (saved posts and the posts they quote or link to); conversation context is most of an archive's media and nobody saved it. Photos, link-card images and video posters go first, newest post first, then each video and GIF is decoded in order and sampled every two seconds, skipping a sample that looks like the one before. A frame is kept when it shows a line the previous sample didn't.
 

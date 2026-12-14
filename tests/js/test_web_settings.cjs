@@ -618,7 +618,7 @@ test('settings for later menus are requested after the first feed page', async (
 test('Settings tabs use the requested order and Appearance is the default', () => {
     const html = pageHtml();
     const js = readScripts(pageScripts());
-    const keys = ['appearance', 'schedule', 'tags', 'automated-tagging', 'notifications', 'config', 'logs', 'setup', 'about'];
+    const keys = ['appearance', 'schedule', 'tags', 'addons', 'notifications', 'config', 'access', 'logs', 'setup', 'about'];
     const positions = keys.map(key => html.indexOf(`id="nook-nav-${key}"`));
     assert.ok(positions.every(index => index >= 0));
     assert.deepEqual(positions, [...positions].sort((a, b) => a - b));

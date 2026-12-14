@@ -2,11 +2,12 @@
  * Settings > Add-ons: optional features that stay off until something is set up, each a card
  * that opens its own page nested under the list, as a run opens under Logs.
  *
- * Text in media (OCR) is the first. Its page downloads the model and script packs, shows how
+ * OCR reads the text in images and videos; Automated tagging tags posts with Gemini, and its
+ * page is its own fragment (settings/automated-tagging.html). Its page downloads the model and script packs, shows how
  * much of the archive is read, and starts the OCR job.
  */
 
-const NOOK_ADDON_TITLES = { ocr: 'Text in media' };
+const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging' };
 const NOOK_OCR_JOB_TITLE = 'tweetnook ocr run';
 const NOOK_OCR_POLL_MS = 1500;
 // A run can finish before the activity status ever shows it, so the page keeps polling a while.
@@ -63,6 +64,7 @@ function nookAddonsPage() {
 
         open(key) {
             this.nookAddon = key;
+            if (key === 'automated-tagging') this.fetchAutomatedTagging();
             this.nookDetailScrolled = false;
             this.$nextTick(() => document.querySelector('.nook-detail-header h2')?.focus());
         },
@@ -93,12 +95,39 @@ function nookAddonsPage() {
             return { kind: 'ready', label: 'Ready' };
         },
 
+        taggingState() {
+            if (!this.automatedTaggingInstalled) return { kind: 'off', label: 'Not installed' };
+            // The saved setting, not the page's unsaved edits.
+            return this.automatedTaggingOriginal?.enabled ? { kind: 'ready', label: 'On' } : { kind: 'off', label: 'Off' };
+        },
+
         ocrSummary() {
             const coverage = this.ocr?.coverage;
             if (!this.ocr?.installed) return 'Search the words in memes, screenshots and video captions.';
             if (!this.ocr.base.downloaded) return 'Download the model to start reading.';
             if (!coverage?.files) return 'No downloaded images or videos to read yet.';
             return `${coverage.read.toLocaleString()} of ${coverage.files.toLocaleString()} files read`;
+        },
+
+        ocrDetail() {
+            const coverage = this.ocr?.coverage;
+            if (!coverage) return '';
+            const parts = [];
+            if (coverage.pending) parts.push(`${coverage.pending.toLocaleString()} left, images first`);
+            if (coverage.failed) parts.push(`${coverage.failed.toLocaleString()} couldn't be read`);
+            return parts.join(' · ');
+        },
+
+        // A share of the files OCR reads, as a percentage for the coverage meter.
+        ocrShare(kind) {
+            const coverage = this.ocr?.coverage;
+            if (!coverage?.files) return 0;
+            const count = kind === 'failed' ? coverage.failed : coverage.read - coverage.failed;
+            return (100 * count) / coverage.files;
+        },
+
+        ocrInstalledPacks() {
+            return (this.ocr?.packs || []).filter(pack => pack.downloaded).length;
         },
 
         ocrPercent() {

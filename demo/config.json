@@ -991,7 +991,7 @@
     },
     {
       "key": "ocr",
-      "name": "Text in media",
+      "name": "OCR",
       "description": "Read the text in images and videos",
       "command": "tweetnook ocr run",
       "scheduled": false,

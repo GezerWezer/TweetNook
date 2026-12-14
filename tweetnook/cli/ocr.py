@@ -17,7 +17,7 @@ ocr_app = typer.Typer(
     help="Read the text in saved and quoted posts' images and videos with local OCR.",
 )
 
-OCR = StepSpec("ocr", "Text in media", "files", rate_unit="files/s")
+OCR = StepSpec("ocr", "OCR", "files", rate_unit="files/s")
 OCR_LIMIT_HELP = "Maximum number of files to read in this run: images, posters and videos."
 OCR_FRAMES_HELP = (
     "After the images, read frames through each video and GIF, so search finds captions "

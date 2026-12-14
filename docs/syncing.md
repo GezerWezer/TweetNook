@@ -46,7 +46,7 @@ tweetnook sync --limit 10
 
 Recent-only mode fetches new posts and clears the saved place in older history. Backfill revisits known posts to look for gaps; starting over resets sync progress while keeping archived posts. Article backfill revisits timeline history for Article information. The [sync command options](cli-reference.md#sync-options) cover the flags, combinations, and ways to skip individual follow-up tasks.
 
-Optional automated tagging runs when it's installed and enabled. To leave it out, disable it in Settings > Automated tagging; there is no `--skip-tagging` flag.
+Optional automated tagging runs when it's installed and enabled. To leave it out, disable it in Settings > Add-ons > Automated tagging; there is no `--skip-tagging` flag.
 
 ## Sync status
 
