@@ -330,10 +330,13 @@ class TagsMixin(ConnectionMixin):
     ) -> dict[str, Any] | None:
         """Replace a post's tags, and its description unless it is None, as the owner.
 
-        Returns what is saved, or None when that leaves neither tags nor a description, which
-        clears the post as clear_post_tags does.
+        The owner takes the post over: a tagger's record of it goes, so follow-up passes
+        that revise a tagger's results leave the owner's tags alone. Returns what is saved,
+        or None when that leaves neither tags nor a description, which clears the post as
+        clear_post_tags does.
         """
         with self.transaction():
+            self.conn.execute("DELETE FROM post_tagging WHERE tweet_id = ?", (tweet_id,))
             saved_tags = self._replace_tags(tweet_id, tags)
             if description is not None:
                 self._write_description(tweet_id, description.strip(), OWNER)

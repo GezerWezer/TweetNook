@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from tweetnook.core.exceptions import ArchiveUpgradeError
-from tweetnook.core.unavailability import PLACEHOLDER_TEXT_MARKER, PLACEHOLDER_TEXT_PREFIXES
 
-from .common import SOURCE_RANK, numeric_media_id, parse_created_at
+from .agent_tagging import create_agent_tables
+from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_text_sql
 from .db import ConnectionMixin, connect_read_only
 from .record_types import RecordType
 from .tag_schema import create_description_index, create_tag_tables, move_legacy_tag_rows
@@ -269,25 +269,6 @@ def _tweet_fact_values(raw: str) -> str:
     )
 
 
-def _saved_post_text(value: str) -> str:
-    """SQL for non-empty text that is not X's placeholder, close to is_placeholder_text.
-
-    This runs in triggers, which must work for direct SQL writes, so it can't call Python. It
-    treats tab, newline, carriage return and no-break space as spaces, and curly apostrophes as
-    straight ones; LIKE ignores ASCII case. It doesn't collapse repeated spaces, other Unicode
-    spaces or non-ASCII case, so a placeholder written with those still counts as content.
-    """
-    spaced = f"COALESCE({value}, '')"
-    for code in (9, 10, 13, 160):
-        spaced = f"REPLACE({spaced}, char({code}), ' ')"
-    text = f"TRIM(REPLACE({spaced}, '\u2019', ''''))"
-    patterns = (f"%{PLACEHOLDER_TEXT_MARKER}%", *(f"{p}%" for p in PLACEHOLDER_TEXT_PREFIXES))
-    placeholder = " OR ".join(
-        f"{text} LIKE '{pattern.replace(chr(39), chr(39) * 2)}'" for pattern in patterns
-    )
-    return f"({text} != '' AND NOT ({placeholder}))"
-
-
 def _tweet_content_values(row: str) -> str:
     """Content and note presence, evaluated on writes rather than while browsing."""
     raw = f"(CASE WHEN json_valid({row}.raw_json) THEN {row}.raw_json ELSE '{{}}' END)"
@@ -299,11 +280,11 @@ def _tweet_content_values(row: str) -> str:
     full_text = f"json_extract({raw}, '$.legacy.full_text')"
     captured = (
         f"NOT ({tombstone}) AND ("
-        f"{_saved_post_text(full_text)} OR "
+        f"{saved_post_text_sql(full_text)} OR "
         f"COALESCE(json_extract({raw}, '$.note_tweet.note_tweet_results.result.text'), '') "
         "!= '' OR "
         f"COALESCE(json_array_length({raw}, '$.legacy.extended_entities.media'), 0) > 0 OR "
-        f"{_saved_post_text(f'{row}.text')})"
+        f"{saved_post_text_sql(f'{row}.text')})"
     )
     note = f"COALESCE(json_extract({raw}, '$.birdwatch_pivot.subtitle.text'), '') != ''"
     return f"{row}.tweet_id, ({captured}), ({note})"
@@ -591,6 +572,7 @@ class SchemaMixin(ConnectionMixin):
     def _create_canonical_tables(self) -> None:
         """Saved data beside the archive table, which no rebuild of derived state may touch."""
         create_tag_tables(self.conn)
+        create_agent_tables(self.conn)
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "

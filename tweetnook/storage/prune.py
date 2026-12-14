@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
 
+from .agent_tagging import AGENT_POST_TABLES
 from .db import ConnectionMixin
 from .record_types import RecordType
 
@@ -24,8 +25,8 @@ TWEET_RECORD_TYPES = (
 # Raw captures whose cursor_in is the tweet they fetched.
 TWEET_CAPTURE_OPERATIONS = (*DETAIL_CAPTURE_OPERATIONS, "FxTwitterStatus")
 EMBEDDED_RELATIONS = ("quote_of", "retweet_of")
-# A post's tags, description and tagging record live beside the archive table.
-TAG_TABLES = ("post_tags", "post_descriptions", "post_tagging")
+# A post's tags, description, tagging record and agent passes live beside the archive table.
+TAG_TABLES = ("post_tags", "post_descriptions", "post_tagging", *AGENT_POST_TABLES)
 # The row count a plan gives for pruned posts that carry tags or a description.
 TAGGED_POSTS = "tagged_posts"
 
