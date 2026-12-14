@@ -85,7 +85,6 @@ function nookAddonsPage() {
         ocrState() {
             const ocr = this.ocr;
             if (!ocr) return { kind: 'loading', label: 'Loading…' };
-            if (!ocr.installed) return { kind: 'off', label: 'Not installed' };
             if (this.ocrRunning()) return { kind: 'running', label: 'Reading' };
             if (!ocr.base.downloaded) {
                 return this.ocrDownloading('base')
@@ -103,7 +102,7 @@ function nookAddonsPage() {
 
         ocrSummary() {
             const coverage = this.ocr?.coverage;
-            if (!this.ocr?.installed) return 'Search the words in memes, screenshots and video captions.';
+            if (!this.ocr) return '';
             if (!this.ocr.base.downloaded) return 'Download the model to start reading.';
             if (!coverage?.files) return 'No downloaded images or videos to read yet.';
             return `${coverage.read.toLocaleString()} of ${coverage.files.toLocaleString()} files read`;

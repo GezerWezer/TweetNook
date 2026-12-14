@@ -107,7 +107,6 @@ def test_a_bundled_copy_is_used_when_it_matches(tmp_path: Path, monkeypatch: pyt
 
 
 def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: True)
     monkeypatch.setattr(
         ocr_models, "PACKS", tuple(ocr_models.ScriptPack(k, k, k) for k in ("korean", "th"))
     )
@@ -122,12 +121,9 @@ def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest
     assert installed_packs(tmp_path) == []
     with pytest.raises(ValueError):
         remove_pack(tmp_path, BASE)
-    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: False)
-    assert missing_reason(tmp_path) == "Needs the ocr extra"
 
 
 def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
-    pytest.importorskip("rapidocr")
     monkeypatch.undo()  # the real catalog
 
     base = ocr_models.model_files(BASE)

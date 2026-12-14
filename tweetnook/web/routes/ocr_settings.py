@@ -20,7 +20,6 @@ from tweetnook.enrichment.ocr_models import (
     download_models,
     downloaded,
     installed_packs,
-    ocr_installed,
     remove_pack,
 )
 from tweetnook.web.deps import require_store, server_state, verify_credentials
@@ -94,11 +93,6 @@ def _models_dir() -> Path:
     return paths.ocr_models_dir
 
 
-def _require_extra() -> None:
-    if not ocr_installed():
-        raise HTTPException(status_code=404, detail="OCR is not installed")
-
-
 def _coverage(store: Any, packs: list[str]) -> dict[str, int]:
     from tweetnook.enrichment.ocr import ocr_coverage
     from tweetnook.storage.ocr import ocr_part_states, ocr_targets
@@ -112,15 +106,12 @@ def get_ocr_settings(
     _auth: Annotated[bool, Depends(verify_credentials)],
     store=Depends(require_store),  # noqa: B008
 ):
-    """Whether OCR is installed, its models, and how much of the archive it has read."""
-    if not ocr_installed():
-        return json_response({"installed": False})
+    """OCR's models, and how much of the archive it has read."""
     models_dir = _models_dir()
     packs = installed_packs(models_dir)
     current = downloads.current
     return json_response(
         {
-            "installed": True,
             "base": {"downloaded": downloaded(models_dir, BASE), "languages": BASE_LANGUAGES},
             "packs": [
                 {
@@ -140,7 +131,6 @@ def get_ocr_settings(
 @router.post("/models/{key}", status_code=status.HTTP_202_ACCEPTED)
 def download_ocr_model(key: str, _auth: Annotated[bool, Depends(verify_credentials)]):
     """Start downloading the base models ("base") or a script pack."""
-    _require_extra()
     if key != BASE and key not in PACKS_BY_KEY:
         raise HTTPException(status_code=404, detail="Unknown OCR model.")
     download = downloads.start(_models_dir(), key)
@@ -150,7 +140,6 @@ def download_ocr_model(key: str, _auth: Annotated[bool, Depends(verify_credentia
 @router.delete("/models/{key}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
 def remove_ocr_pack(key: str, _auth: Annotated[bool, Depends(verify_credentials)]) -> Response:
     """Delete a script pack. The base models stay: OCR can't run without them."""
-    _require_extra()
     if key not in PACKS_BY_KEY:
         raise HTTPException(status_code=404, detail="Unknown script pack.")
     current = downloads.current

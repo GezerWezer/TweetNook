@@ -37,103 +37,91 @@
                             <div class="nook-ocr">
                                 <p class="nook-setting-help nook-addons-intro">Reads the words in images and videos so search can find them. It runs on this computer's CPU and reads saved posts and the posts they quote or link to.</p>
 
-                                <template x-if="!ocr.installed">
-                                    <section class="nook-setting-section" aria-labelledby="nook-ocr-install-title">
-                                        <h3 id="nook-ocr-install-title">Install</h3>
-                                        <p class="nook-setting-help">Add the OCR package to TweetNook's environment, then restart TweetNook.</p>
-                                        <div class="nook-ocr-command"><code>python -m pip install 'tweetnook[ocr]'</code></div>
-                                    </section>
-                                </template>
+                                <section class="nook-setting-section" aria-labelledby="nook-ocr-model-title">
+                                    <h3 id="nook-ocr-model-title">Model</h3>
+                                    <div class="nook-ocr-row">
+                                        <div class="nook-config-copy">
+                                            <span class="nook-config-label">Text recognition</span>
+                                            <span class="nook-setting-help" x-text="ocr.base.languages"></span>
+                                        </div>
+                                        <span class="nook-ocr-done" x-show="ocr.base.downloaded"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg>Downloaded</span>
+                                        <button type="button" class="nook-button is-primary" x-show="!ocr.base.downloaded && !ocrDownloading('base')" :disabled="ocrDownloading() || !!ocrBusy" @click="downloadOcr('base')" x-text="ocrBusy === 'base' ? 'Starting…' : 'Download'"></button>
+                                    </div>
+                                    <template x-if="ocrDownloading('base')">
+                                        <div class="nook-ocr-progress">
+                                            <span class="nook-setting-help" x-text="ocrDownloadLabel()"></span>
+                                            <div class="nook-meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                                        </div>
+                                    </template>
+                                    <p class="nook-access-error nook-ocr-error" x-show="ocrFailure('base')" x-text="ocrFailure('base')" role="alert"></p>
+                                </section>
 
-                                <template x-if="ocr.installed">
-                                    <div>
-                                        <section class="nook-setting-section" aria-labelledby="nook-ocr-model-title">
-                                            <h3 id="nook-ocr-model-title">Model</h3>
+                                <section class="nook-setting-section" aria-labelledby="nook-ocr-read-title" x-show="ocr.base.downloaded">
+                                    <h3 id="nook-ocr-read-title">Reading</h3>
+                                    <div class="nook-ocr-row">
+                                        <div class="nook-config-copy">
+                                            <span class="nook-config-label" x-text="ocrSummary()"></span>
+                                            <span class="nook-setting-help" x-show="ocrDetail()" x-text="ocrDetail()"></span>
+                                        </div>
+                                        <button type="button" class="nook-button is-primary" x-show="ocr.coverage.pending || ocrRunning()" :disabled="ocrRunning() || !!ocrBusy" @click="runOcr()" x-text="ocrRunning() ? 'Reading…' : 'Read now'"></button>
+                                    </div>
+                                    <div class="nook-meter nook-ocr-coverage" x-show="ocr.coverage.files" role="img" :aria-label="ocrSummary()">
+                                        <span class="nook-meter-part is-done" x-show="ocrShare('read')" :style="`width:${ocrShare('read')}%`"></span>
+                                        <span class="nook-meter-part is-failed" x-show="ocrShare('failed')" :style="`width:${ocrShare('failed')}%`"></span>
+                                    </div>
+                                    <div class="nook-ocr-row nook-ocr-again" x-show="ocr.coverage.new_languages">
+                                        <div class="nook-config-copy">
+                                            <span class="nook-config-label">Read with new script packs</span>
+                                            <span class="nook-setting-help" x-text="ocr.coverage.new_languages.toLocaleString() + (ocr.coverage.new_languages === 1 ? ' file was' : ' files were') + ' read before your newest packs. Reading again can take as long as the first time.'"></span>
+                                        </div>
+                                        <button type="button" class="nook-button" :disabled="ocrRunning() || !!ocrBusy" @click="runOcr({ new_languages: true })">Read again</button>
+                                    </div>
+                                    <p class="nook-setting-help" x-show="ocrNotice" x-text="ocrNotice" role="status"></p>
+                                    <p class="nook-setting-help">Syncs don't read new media on their own. Read it here, from Jobs, or with <code>tweetnook ocr run</code>.</p>
+                                </section>
+
+                                <section class="nook-setting-section" aria-labelledby="nook-ocr-packs-title">
+                                    <div class="nook-section-title">
+                                        <h3 id="nook-ocr-packs-title">Script packs</h3>
+                                        <span x-show="ocrInstalledPacks()" x-text="ocrInstalledPacks() + ' installed'"></span>
+                                    </div>
+                                    <p class="nook-setting-help nook-ocr-packs-help" x-text="ocr.base.downloaded ? 'Each pack adds a script. It rereads only the lines the model is unsure of, and each line keeps its best reading.' : 'Download the model first. Each pack adds a script to it.'"></p>
+                                    <template x-for="pack in ocr.packs" :key="pack.key">
+                                        <div class="nook-ocr-pack">
                                             <div class="nook-ocr-row">
                                                 <div class="nook-config-copy">
-                                                    <span class="nook-config-label">Text recognition</span>
-                                                    <span class="nook-setting-help" x-text="ocr.base.languages"></span>
+                                                    <span class="nook-config-label" x-text="pack.label"></span>
+                                                    <span class="nook-setting-help" x-show="pack.languages !== pack.label" x-text="pack.languages"></span>
                                                 </div>
-                                                <span class="nook-ocr-done" x-show="ocr.base.downloaded"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg>Downloaded</span>
-                                                <button type="button" class="nook-button is-primary" x-show="!ocr.base.downloaded && !ocrDownloading('base')" :disabled="ocrDownloading() || !!ocrBusy" @click="downloadOcr('base')" x-text="ocrBusy === 'base' ? 'Starting…' : 'Download'"></button>
+                                                <template x-if="pack.downloaded && ocrConfirm !== pack.key">
+                                                    <span class="nook-ocr-pack-actions">
+                                                        <span class="nook-ocr-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg>Installed</span>
+                                                        <button type="button" class="nook-button is-text is-sm" :disabled="!!ocrBusy" :aria-label="'Remove ' + pack.label" @click="ocrConfirm = pack.key" x-text="ocrBusy === pack.key ? 'Removing…' : 'Remove'"></button>
+                                                    </span>
+                                                </template>
+                                                <template x-if="!pack.downloaded && !ocrDownloading(pack.key)">
+                                                    <button type="button" class="nook-button is-sm" :disabled="!ocr.base.downloaded || ocrDownloading() || !!ocrBusy" :aria-label="'Download ' + pack.label" @click="downloadOcr(pack.key)" x-text="ocrBusy === pack.key ? 'Starting…' : 'Download'"></button>
+                                                </template>
                                             </div>
-                                            <template x-if="ocrDownloading('base')">
+                                            <template x-if="ocrConfirm === pack.key">
+                                                <div class="nook-config-confirm" role="group" :aria-label="'Confirm removing ' + pack.label" @keydown.escape.stop="ocrConfirm = ''">
+                                                    <span>Remove the pack? Text it already read stays searchable.</span>
+                                                    <span class="nook-config-confirm-actions">
+                                                        <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="ocrConfirm = ''">Cancel</button>
+                                                        <button type="button" class="nook-button is-danger" @click="removeOcrPack(pack.key)">Remove</button>
+                                                    </span>
+                                                </div>
+                                            </template>
+                                            <template x-if="ocrDownloading(pack.key)">
                                                 <div class="nook-ocr-progress">
                                                     <span class="nook-setting-help" x-text="ocrDownloadLabel()"></span>
-                                                    <div class="nook-meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                                                    <div class="nook-meter" role="progressbar" :aria-label="pack.label + ' download'" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
                                                 </div>
                                             </template>
-                                            <p class="nook-access-error nook-ocr-error" x-show="ocrFailure('base')" x-text="ocrFailure('base')" role="alert"></p>
-                                        </section>
-
-                                        <section class="nook-setting-section" aria-labelledby="nook-ocr-read-title" x-show="ocr.base.downloaded">
-                                            <h3 id="nook-ocr-read-title">Reading</h3>
-                                            <div class="nook-ocr-row">
-                                                <div class="nook-config-copy">
-                                                    <span class="nook-config-label" x-text="ocrSummary()"></span>
-                                                    <span class="nook-setting-help" x-show="ocrDetail()" x-text="ocrDetail()"></span>
-                                                </div>
-                                                <button type="button" class="nook-button is-primary" x-show="ocr.coverage.pending || ocrRunning()" :disabled="ocrRunning() || !!ocrBusy" @click="runOcr()" x-text="ocrRunning() ? 'Reading…' : 'Read now'"></button>
-                                            </div>
-                                            <div class="nook-meter nook-ocr-coverage" x-show="ocr.coverage.files" role="img" :aria-label="ocrSummary()">
-                                                <span class="nook-meter-part is-done" x-show="ocrShare('read')" :style="`width:${ocrShare('read')}%`"></span>
-                                                <span class="nook-meter-part is-failed" x-show="ocrShare('failed')" :style="`width:${ocrShare('failed')}%`"></span>
-                                            </div>
-                                            <div class="nook-ocr-row nook-ocr-again" x-show="ocr.coverage.new_languages">
-                                                <div class="nook-config-copy">
-                                                    <span class="nook-config-label">Read with new script packs</span>
-                                                    <span class="nook-setting-help" x-text="ocr.coverage.new_languages.toLocaleString() + (ocr.coverage.new_languages === 1 ? ' file was' : ' files were') + ' read before your newest packs. Reading again can take as long as the first time.'"></span>
-                                                </div>
-                                                <button type="button" class="nook-button" :disabled="ocrRunning() || !!ocrBusy" @click="runOcr({ new_languages: true })">Read again</button>
-                                            </div>
-                                            <p class="nook-setting-help" x-show="ocrNotice" x-text="ocrNotice" role="status"></p>
-                                            <p class="nook-setting-help">Syncs don't read new media on their own. Read it here, from Jobs, or with <code>tweetnook ocr run</code>.</p>
-                                        </section>
-
-                                        <section class="nook-setting-section" aria-labelledby="nook-ocr-packs-title">
-                                            <div class="nook-section-title">
-                                                <h3 id="nook-ocr-packs-title">Script packs</h3>
-                                                <span x-show="ocrInstalledPacks()" x-text="ocrInstalledPacks() + ' installed'"></span>
-                                            </div>
-                                            <p class="nook-setting-help nook-ocr-packs-help" x-text="ocr.base.downloaded ? 'Each pack adds a script. It rereads only the lines the model is unsure of, and each line keeps its best reading.' : 'Download the model first. Each pack adds a script to it.'"></p>
-                                            <template x-for="pack in ocr.packs" :key="pack.key">
-                                                <div class="nook-ocr-pack">
-                                                    <div class="nook-ocr-row">
-                                                        <div class="nook-config-copy">
-                                                            <span class="nook-config-label" x-text="pack.label"></span>
-                                                            <span class="nook-setting-help" x-show="pack.languages !== pack.label" x-text="pack.languages"></span>
-                                                        </div>
-                                                        <template x-if="pack.downloaded && ocrConfirm !== pack.key">
-                                                            <span class="nook-ocr-pack-actions">
-                                                                <span class="nook-ocr-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg>Installed</span>
-                                                                <button type="button" class="nook-button is-text is-sm" :disabled="!!ocrBusy" :aria-label="'Remove ' + pack.label" @click="ocrConfirm = pack.key" x-text="ocrBusy === pack.key ? 'Removing…' : 'Remove'"></button>
-                                                            </span>
-                                                        </template>
-                                                        <template x-if="!pack.downloaded && !ocrDownloading(pack.key)">
-                                                            <button type="button" class="nook-button is-sm" :disabled="!ocr.base.downloaded || ocrDownloading() || !!ocrBusy" :aria-label="'Download ' + pack.label" @click="downloadOcr(pack.key)" x-text="ocrBusy === pack.key ? 'Starting…' : 'Download'"></button>
-                                                        </template>
-                                                    </div>
-                                                    <template x-if="ocrConfirm === pack.key">
-                                                        <div class="nook-config-confirm" role="group" :aria-label="'Confirm removing ' + pack.label" @keydown.escape.stop="ocrConfirm = ''">
-                                                            <span>Remove the pack? Text it already read stays searchable.</span>
-                                                            <span class="nook-config-confirm-actions">
-                                                                <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="ocrConfirm = ''">Cancel</button>
-                                                                <button type="button" class="nook-button is-danger" @click="removeOcrPack(pack.key)">Remove</button>
-                                                            </span>
-                                                        </div>
-                                                    </template>
-                                                    <template x-if="ocrDownloading(pack.key)">
-                                                        <div class="nook-ocr-progress">
-                                                            <span class="nook-setting-help" x-text="ocrDownloadLabel()"></span>
-                                                            <div class="nook-meter" role="progressbar" :aria-label="pack.label + ' download'" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
-                                                        </div>
-                                                    </template>
-                                                    <p class="nook-access-error nook-ocr-error" x-show="ocrFailure(pack.key)" x-text="ocrFailure(pack.key)" role="alert"></p>
-                                                </div>
-                                            </template>
-                                        </section>
-                                    </div>
-                                </template>
+                                            <p class="nook-access-error nook-ocr-error" x-show="ocrFailure(pack.key)" x-text="ocrFailure(pack.key)" role="alert"></p>
+                                        </div>
+                                    </template>
+                                </section>
                             </div>
                         </template>
                     </div>

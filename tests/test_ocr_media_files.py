@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
+from PIL import Image
+from rapidocr.ch_ppocr_rec.typings import TextRecOutput, WordInfo, WordType
 
 from tweetnook.enrichment.ocr import RapidOcrEngine, read_image, read_video, sample_frames
 from tweetnook.storage.ocr import OcrLine
-
-Image = pytest.importorskip("PIL.Image")
-cv2 = pytest.importorskip("cv2")
-np = pytest.importorskip("numpy")
 
 RED = (220, 30, 30)
 BLUE = (30, 30, 220)
@@ -129,8 +129,6 @@ def test_the_engine_turns_rapidocr_words_into_extents() -> None:
 
 def _pack(text: str, score: float, seen: list) -> object:
     """A script pack's recogniser that reads every crop as text, word by word."""
-    typings = pytest.importorskip("rapidocr.ch_ppocr_rec.typings")
-    word_type = typings.WordType
 
     def recognise(rec_input):
         seen.append([crop.shape[:2] for crop in rec_input.img])
@@ -139,16 +137,16 @@ def _pack(text: str, score: float, seen: list) -> object:
         for word in words:
             cols.append([at + 2 * index for index in range(len(word))])
             at = cols[-1][-1] + 4
-        info = typings.WordInfo(
+        info = WordInfo(
             words=words,
             word_cols=cols,
-            word_types=[word_type.EN_NUM] * len(words),
+            word_types=[WordType.EN_NUM] * len(words),
             line_txt_len=float(at),
             confs=[score] * sum(map(len, words)),
             char_confs=[[score] * len(word) for word in words],
         )
         count = len(rec_input.img)
-        return typings.TextRecOutput(
+        return TextRecOutput(
             imgs=rec_input.img,
             txts=(text,) * count,
             scores=(score,) * count,

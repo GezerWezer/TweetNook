@@ -32,7 +32,6 @@ def models_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     directory = tmp_path / "ocr-models"
     directory.mkdir()
     monkeypatch.setattr(ocr_models, "model_files", lambda key: CATALOG[key])
-    monkeypatch.setattr(ocr_settings, "ocr_installed", lambda: True)
     monkeypatch.setitem(server_state, "paths", SimpleNamespace(ocr_models_dir=directory))
     monkeypatch.setattr(ocr_settings, "downloads", ocr_settings.ModelDownloads())
     return directory
@@ -83,15 +82,6 @@ def _install(models_dir: Path, *keys: str) -> None:
             (models_dir / file.filename).write_bytes(b"weights")
 
 
-def test_settings_report_no_ocr_without_the_extra(make_web_client, store, monkeypatch):
-    monkeypatch.setattr(ocr_settings, "ocr_installed", lambda: False)
-    client = make_web_client(ocr_settings.router, store=store)
-
-    assert client.get("/api/ocr").json() == {"installed": False}
-    assert client.post("/api/ocr/models/base").status_code == 404
-    assert client.delete("/api/ocr/models/korean").status_code == 404
-
-
 def test_settings_list_models_packs_and_coverage(make_web_client, store, models_dir):
     _install(models_dir, ocr_models.BASE, "korean")
     with OcrIndex(store.db_path.parent / "ocr_text.db") as index:
@@ -111,7 +101,6 @@ def test_settings_list_models_packs_and_coverage(make_web_client, store, models_
 
     body = client.get("/api/ocr").json()
 
-    assert body["installed"] is True
     assert body["base"]["downloaded"] is True
     assert "Japanese" in body["base"]["languages"]
     by_key = {pack["key"]: pack for pack in body["packs"]}

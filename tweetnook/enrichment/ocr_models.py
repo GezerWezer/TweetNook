@@ -95,7 +95,7 @@ def _catalog_file(task: Task, version: str, model_type: str, lang: str) -> Model
 def model_files(key: str) -> tuple[ModelFile, ...]:
     """The files the base models (BASE) or a script pack's key need.
 
-    Raises ImportError without the ocr extra, and KeyError for an unknown pack.
+    Raises KeyError for an unknown pack.
     """
     if key == BASE:
         return (
@@ -104,13 +104,6 @@ def model_files(key: str) -> tuple[ModelFile, ...]:
         )
     PACKS_BY_KEY[key]
     return (_catalog_file("rec", "PP-OCRv5", "mobile", key),)
-
-
-def ocr_installed() -> bool:
-    """Whether the ocr extra is installed, so models can be downloaded and read with."""
-    import importlib.util
-
-    return all(importlib.util.find_spec(name) for name in ("rapidocr", "onnxruntime", "PIL"))
 
 
 def model_path(models_dir: Path, file: ModelFile) -> Path:
@@ -128,8 +121,6 @@ def installed_packs(models_dir: Path) -> list[str]:
 
 def missing_reason(models_dir: Path) -> str | None:
     """Why OCR can't run yet, or None when it can."""
-    if not ocr_installed():
-        return "Needs the ocr extra"
     if not downloaded(models_dir, BASE):
         return "Download the OCR model first"
     return None

@@ -470,7 +470,6 @@ def _ready(monkeypatch: pytest.MonkeyPatch, packs: list[str]) -> list[tuple]:
         built.append((models_dir, list(installed)))
         return SimpleNamespace(reader=reader.reader_name(installed))
 
-    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: True)
     monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, key: key == ocr_models.BASE)
     monkeypatch.setattr(ocr_models, "installed_packs", lambda _dir: list(packs))
     monkeypatch.setattr(reader, "RapidOcrEngine", engine)
@@ -530,11 +529,7 @@ def test_ocr_run_explains_what_is_missing(
     paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     patch_cli(monkeypatch, "load_config", lambda: (config, paths))
-    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: False)
-    no_extra = runner.invoke(cli.app, ["ocr", "run"])
-    monkeypatch.setattr(ocr_models, "ocr_installed", lambda: True)
     monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, _key: False)
     no_model = runner.invoke(cli.app, ["ocr", "run"])
 
-    assert no_extra.exit_code == 1 and "ocr extra" in no_extra.output
     assert no_model.exit_code == 1 and "tweetnook ocr download" in no_model.output

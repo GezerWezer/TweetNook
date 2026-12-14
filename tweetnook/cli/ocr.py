@@ -29,9 +29,6 @@ OCR_NEW_LANGUAGES_HELP = (
     "Read files again that were read before a script pack now installed was added."
 )
 OCR_PACKS_HELP = "Script packs, by key: see `tweetnook ocr models`."
-NEEDS_EXTRA = (
-    "OCR needs the ocr extra: install tweetnook[ocr], or run `uv sync --extra ocr` in a checkout."
-)
 NEEDS_MODEL = "The OCR model isn't downloaded: run `tweetnook ocr download`."
 
 
@@ -53,15 +50,13 @@ def ocr_run(
     """Read the text in saved and quoted posts' images and videos."""
     from tweetnook.core.locking import ProcessLock
     from tweetnook.enrichment.ocr import OcrRunResult, RapidOcrEngine, pending_targets, run_ocr
-    from tweetnook.enrichment.ocr_models import BASE, downloaded, installed_packs, ocr_installed
+    from tweetnook.enrichment.ocr_models import BASE, downloaded, installed_packs
     from tweetnook.jobs.context import archive_job
     from tweetnook.storage.ocr import OcrIndex, ocr_targets
 
     console = configure_logging()
     try:
         config, paths = load_config()
-        if not ocr_installed():
-            raise ConfigError(NEEDS_EXTRA)
         if not downloaded(paths.ocr_models_dir, BASE):
             raise ConfigError(NEEDS_MODEL)
         packs = installed_packs(paths.ocr_models_dir)
@@ -144,7 +139,6 @@ def ocr_models() -> None:
     console = configure_logging()
     try:
         _config, paths = load_config()
-        _require_extra()
         models_dir = paths.ocr_models_dir
         mark = {True: "[green]downloaded[/green]", False: "not downloaded"}
         console.print(f"{BASE:<11} {mark[downloaded(models_dir, BASE)]}  {BASE_LANGUAGES}")
@@ -165,7 +159,6 @@ def ocr_download(
     console = configure_logging()
     try:
         _config, paths = load_config()
-        _require_extra()
         keys = [BASE, *_pack_keys(packs or [])]
         for key in keys:
             console.print(f"Downloading {key}…")
@@ -188,20 +181,12 @@ def ocr_remove(
     console = configure_logging()
     try:
         _config, paths = load_config()
-        _require_extra()
         keys = _pack_keys(packs)
         for key in keys:
             remove_pack(paths.ocr_models_dir, key)
         console.print(f"ocr: removed {', '.join(keys)}")
     except TweetNookError as exc:
         raise _fail(console, exc) from exc
-
-
-def _require_extra() -> None:
-    from tweetnook.enrichment.ocr_models import ocr_installed
-
-    if not ocr_installed():
-        raise ConfigError(NEEDS_EXTRA)
 
 
 def _pack_keys(keys: list[str]) -> list[str]:
