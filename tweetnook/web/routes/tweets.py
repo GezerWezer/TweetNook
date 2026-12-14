@@ -16,6 +16,7 @@ from tweetnook.storage.common import position_order
 from tweetnook.storage.search_query import (
     SearchQueryError,
     count_posts,
+    facet_posts,
     parse_search_query,
     search_posts,
 )
@@ -43,6 +44,7 @@ from tweetnook.web.schemas.posts import (
     QuotePage,
     Thread,
     TweetCount,
+    TweetFacets,
     TweetHistory,
     TweetLookup,
     TweetPage,
@@ -251,6 +253,68 @@ def api_tweets_count(
         return json_response({"total": total})
     except SearchQueryError as exc:
         raise search_error(exc) from exc
+
+
+@router.get(
+    "/tweets/facets",
+    response_model=TweetFacets,
+    operation_id="facetTweets",
+    summary="Count a search's posts by author, date, tag and more",
+    tags=POSTS,
+    responses=errors(400, codes={400: "`invalid_query`"}),
+)
+def api_tweets_facets(
+    by: Annotated[
+        Literal[
+            "year",
+            "month",
+            "day",
+            "hour",
+            "author",
+            "tag",
+            "hashtag",
+            "mention",
+            "domain",
+            "lang",
+            "media_type",
+        ],
+        Query(
+            description="What to group by. Dates and hours are when posts were published, "
+            "in UTC. `mention` is accounts the posts mention, `domain` the hosts of their "
+            "links and `lang` the language X detected."
+        ),
+    ],
+    q: SearchText = None,
+    collection: Collection = "all",
+    limit: int = Query(20, ge=1, le=1000, description="Most buckets, except for time facets."),
+    store=Depends(require_store),  # noqa: B008
+    _auth: bool = Depends(verify_api_credentials),
+):
+    """How many of the posts `/tweets` would list fall under each value. Pass a bucket's
+    key back in `q` to list them: `from:` takes the author's handle, `tag:`, `#`,
+    `mentions:`, `url:` and `lang:` take theirs, and `since:`/`until:` a time range."""
+    try:
+        internal_col = normalize_collection_name(collection)
+        counts = facet_posts(
+            store.pooled_reader(),
+            q,
+            by=by,
+            limit=limit,
+            collections={internal_col} if internal_col != "all" else None,
+        )
+    except SearchQueryError as exc:
+        raise search_error(exc) from exc
+    return json_response(
+        {
+            "by": by,
+            "total": counts.total,
+            "buckets": [
+                {"key": bucket.key, "count": bucket.count, "author": bucket.author}
+                for bucket in counts.buckets
+            ],
+            "truncated": counts.truncated,
+        }
+    )
 
 
 LOOKUP_LIMIT = 100
