@@ -19,6 +19,7 @@ from tweetnook.storage.common import (
     Clause,
     tag_key,
 )
+from tweetnook.storage.facets import FacetCounts
 from tweetnook.storage.like_order import LIKE_SORTS
 from tweetnook.storage.ordering import ADDED_SORTS
 
@@ -671,6 +672,30 @@ def count_posts(store, query: str | None, *, collections: set[str] | None = None
         exclude_uncaptured=exclude_uncaptured,
     )
     return total
+
+
+def facet_posts(
+    store: Any,
+    query: str | None,
+    *,
+    by: str,
+    limit: int = 20,
+    collections: set[str] | None = None,
+) -> FacetCounts:
+    """Count the posts search_posts would list for the query, grouped by ``by``."""
+    if collections:
+        collections = {normalize_collection_name(value) for value in collections} - {"all"}
+    query_groups, exclude_hidden, exclude_uncaptured = _compile_tweet_query(
+        parse_search_query(query)
+    )
+    return store.facet_counts(
+        query_groups,
+        collections=collections or None,
+        by=by,
+        limit=limit,
+        exclude_hidden=exclude_hidden,
+        exclude_uncaptured=exclude_uncaptured,
+    )
 
 
 def search_posts(

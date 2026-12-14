@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from tweetnook.web.schemas.archive import AuthorMatch
 from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
 
 
@@ -227,6 +228,29 @@ class TweetPage(ApiModel):
 
 class TweetCount(ApiModel):
     total: int
+
+
+class FacetBucket(ApiModel):
+    key: str = Field(
+        description="The value, in a form search takes back: a year `2025`, month "
+        "`2025-03`, day `2025-03-14` or UTC hour `09`; an author's user ID; a tag as "
+        "the tag list shows it; a hashtag or handle in lowercase without `#` or `@`; a "
+        "link's host; a language code; or `photo`, `video` or `animated_gif`."
+    )
+    count: int = Field(description="Matching posts with this value.")
+    author: AuthorMatch | None = Field(
+        None, description="With `by=author`: who the user ID belongs to."
+    )
+
+
+class TweetFacets(ApiModel):
+    by: str
+    total: int = Field(description="Posts the search matches, with or without a value.")
+    buckets: list[FacetBucket] = Field(
+        description="Time facets: every bucket, oldest first. Others: most posts first, "
+        "up to `limit`. A post with several values, such as tags, counts in each."
+    )
+    truncated: bool = Field(description="True when `limit` left out buckets.")
 
 
 class TweetLookup(ApiModel):

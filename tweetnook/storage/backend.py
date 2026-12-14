@@ -18,6 +18,7 @@ from .conversations import ConversationsMixin
 from .db import ConnectionMixin, connect_read_only
 from .details import DetailsMixin
 from .enrichment import EnrichmentMixin
+from .facets import FacetsMixin
 from .imports import ImportsMixin
 from .ingestion import IngestionMixin
 from .objects import ObjectsMixin
@@ -29,7 +30,6 @@ from .records import RecordsMixin
 from .relations import RelationsMixin
 from .report_facts import ReportFactsMixin
 from .schema import SCHEMA_VERSION, MigrationReport, SchemaMixin
-from .search import SearchMixin
 from .sql_functions import (
     register_export_functions,
     register_identity_functions,
@@ -53,7 +53,7 @@ class ArchiveStore(
     ReportFactsMixin,
     TweetsMixin,
     StatsMixin,
-    SearchMixin,
+    FacetsMixin,
     PresentationMixin,
     EnrichmentMixin,
     ChecksMixin,

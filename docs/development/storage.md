@@ -32,6 +32,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `prune.py` | Context graph projections, scoped row and media inventories, prune deletion. |
 | `imports.py` | Official-archive import cleanup and rehydration from raw captures. |
 | `search.py` | Full-text and structured search. |
+| `facets.py` | Counts of a search's matches grouped by date, author, tag and other facets. |
 | `search_query.py` | Search query parsing, filter predicates, sorts and cursors, shared by CLI search and web feeds. |
 | `ordering.py` | Logical-post membership keys and shared chronological ordering for feeds and mixed search. |
 | `like_order.py` | Like order rebuilt from captured observations. |

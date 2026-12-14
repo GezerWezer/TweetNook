@@ -51,6 +51,14 @@ Posts include the same saved copy across collection filters. `collections` lists
 
 Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and step times also carry milliseconds.
 
+## Counting
+
+`GET /api/v1/tweets/facets` counts the posts a search matches, grouped by `by`: `year`, `month`, `day` or `hour` (when posted, in UTC), `author`, `tag`, `hashtag`, `mention`, `domain` (the hosts of links), `lang` or `media_type`. It takes the same `q` and `collection` as `/tweets`, so `by=author&q=since:2025-01-01 until:2026-01-01&collection=likes` is the accounts you liked most from 2025. Time buckets come complete and oldest first. The others come most posts first, up to `limit` (1,000 at most), with `truncated` set when some were left out. A post with several tags or hashtags counts once under each. Each bucket's `key` goes back into a search to list its posts. For an author, the bucket's `author.username` goes in `from:`.
+
+```bash
+curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets/facets?by=month&q=tag:recipes"
+```
+
 ## Media
 
 A media item's `download.path`, such as `/api/v1/tweets/1234/media/3_5678`, is its archived file on this server: the post's ID and the item's `media_key`. A video's poster is at `download.thumbnail_path`, the same path followed by `/poster`, and a link card's `image` takes the same form. Each is null until the file is downloaded. Fetch them with the same login; the response's `Content-Type` says what the file is. Videos support byte ranges, so players can seek. `url` is the original address on X, which may no longer work.

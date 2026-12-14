@@ -330,6 +330,169 @@
         }
       }
     },
+    "/api/v1/tweets/facets": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Count a search's posts by author, date, tag and more",
+        "description": "How many of the posts `/tweets` would list fall under each value. Pass a bucket's\nkey back in `q` to list them: `from:` takes the author's handle, `tag:`, `#`,\n`mentions:`, `url:` and `lang:` take theirs, and `since:`/`until:` a time range.",
+        "operationId": "facetTweets",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "year",
+                "month",
+                "day",
+                "hour",
+                "author",
+                "tag",
+                "hashtag",
+                "mention",
+                "domain",
+                "lang",
+                "media_type"
+              ],
+              "type": "string",
+              "description": "What to group by. Dates and hours are when posts were published, in UTC. `mention` is accounts the posts mention, `domain` the hosts of their links and `lang` the language X detected.",
+              "title": "By"
+            },
+            "description": "What to group by. Dates and hours are when posts were published, in UTC. `mention` is accounts the posts mention, `domain` the hosts of their links and `lang` the language X detected."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything.",
+              "title": "Q"
+            },
+            "description": "A search, in the syntax of the app's search box: words, \"phrases\", `from:`, `tag:`, `is:`, `has:`, dates and more. Omit it to list everything."
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "likes",
+                "bookmarks",
+                "tweets"
+              ],
+              "type": "string",
+              "description": "Which saved posts.",
+              "default": "all",
+              "title": "Collection"
+            },
+            "description": "Which saved posts."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "Most buckets, except for time facets.",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Most buckets, except for time facets."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TweetFacets"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search query or cursor is invalid, or the parameters don't go together. Code `invalid_query`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tweets/lookup": {
       "get": {
         "tags": [
@@ -2974,6 +3137,38 @@
         ],
         "title": "ErrorResponse"
       },
+      "FacetBucket": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The value, in a form search takes back: a year `2025`, month `2025-03`, day `2025-03-14` or UTC hour `09`; an author's user ID; a tag as the tag list shows it; a hashtag or handle in lowercase without `#` or `@`; a link's host; a language code; or `photo`, `video` or `animated_gif`."
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Matching posts with this value."
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorMatch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `by=author`: who the user ID belongs to."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "title": "FacetBucket"
+      },
       "HiddenState": {
         "properties": {
           "hidden": {
@@ -5149,6 +5344,41 @@
           "total"
         ],
         "title": "TweetCount"
+      },
+      "TweetFacets": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Posts the search matches, with or without a value."
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/FacetBucket"
+            },
+            "type": "array",
+            "title": "Buckets",
+            "description": "Time facets: every bucket, oldest first. Others: most posts first, up to `limit`. A post with several values, such as tags, counts in each."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "True when `limit` left out buckets."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "by",
+          "total",
+          "buckets",
+          "truncated"
+        ],
+        "title": "TweetFacets"
       },
       "TweetHistory": {
         "properties": {

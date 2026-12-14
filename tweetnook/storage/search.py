@@ -535,6 +535,148 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     exclude_uncaptured=exclude_uncaptured,
                 )
 
+        matches = self._search_matches(
+            query_groups, collections=collections, sort=sort, excluded_expr=excluded_expr
+        )
+        if matches is None:
+            return [], 0 if include_total else None
+        with_sql, params = matches
+
+        page_from = "matches"
+        page_params = list(params)
+        page_where = ""
+        page_extra = ""
+        ordering_columns = "matches.created_at_ts, matches.sort_index"
+        if sort in LIKE_SORTS:
+            position = "earliest_position" if sort == "liked_earliest" else "latest_position"
+            page_from = (
+                f"matches JOIN {LIKE_ORDER_TABLE} AS like_order "
+                "ON like_order.tweet_id = matches.tweet_id"
+            )
+            order_by = f"like_order.{position}, matches.tweet_id"
+            page_extra = f", like_order.{position} AS like_position"
+            if after:
+                page_where = f"WHERE like_order.{position} > ?"
+                page_params.append(after["like_position"])
+        elif sort in {"oldest", "newest"}:
+            representative = representative_membership("matches.tweet_id", collections)
+            # Matching the membership on its index keys reads the ordering columns
+            # from the index, not from each post's row.
+            page_from = (
+                "matches JOIN archive AS ordering INDEXED BY idx_archive_membership "
+                f"ON ordering.record_type = '{RecordType.TWEET}' "
+                "AND ordering.tweet_id = matches.tweet_id "
+                f"AND ordering.row_key = {representative.sql}"
+            )
+            page_params.extend(representative.params)
+            ordering_columns = (
+                "ordering.created_at_ts, CAST(ordering.sort_index AS INTEGER) AS sort_index"
+            )
+            order_by = chronological_order("ordering", sort)
+        elif sort in ADDED_SORTS:
+            direction = "DESC" if sort == "added_latest" else "ASC"
+            order_by = (
+                f"matches.added_at IS NULL, matches.added_at {direction}, "
+                f"matches.tweet_id {direction}"
+            )
+        elif sort == "most_likes":
+            order_by = (
+                "matches.favorite_count DESC, matches.created_at_ts DESC, "
+                "matches.sort_index DESC, matches.tweet_id DESC"
+            )
+        elif sort == "random":
+            seed = int(random_seed or 0)
+
+            # A seeded permutation in SQL arithmetic: calling a Python hash per row costs
+            # more than the rest of the query. A fixed large multiplier scatters the id
+            # first, so small ids don't keep their order under a small seed; every product
+            # stays below 2**63.
+            multiplier = seed % 2147483646 + 1
+            order_by = (
+                "((CAST(matches.tweet_id AS INTEGER) % 2147483647) * 1103515245 % 2147483647 "
+                "* ? + ?) % 2147483647, matches.tweet_id"
+            )
+            page_params.extend([multiplier, seed % 2147483647])
+        else:
+            order_by = "matches.match_score DESC, matches.tweet_id DESC"
+
+        page_sql = (
+            f"{with_sql} SELECT matches.tweet_id, matches.match_score, "
+            f"{ordering_columns}{page_extra} "
+            f"FROM {page_from} {page_where} ORDER BY {order_by} LIMIT ? OFFSET ?"
+        )
+        like_sort = sort in LIKE_SORTS
+        rows = []
+        if not count_only and not like_sort and offset > 0:
+            # Later pages of one search would each re-evaluate and re-sort every match.
+            # The first continuation stores the whole ordered list for a few minutes, and
+            # further pages slice it while the archive is unchanged.
+            ordered_sql = (
+                f"{with_sql} SELECT matches.tweet_id, matches.match_score, "
+                f"{ordering_columns}{page_extra} "
+                f"FROM {page_from} {page_where} ORDER BY {order_by}"
+            )
+            signature = (
+                self.conn.total_changes,
+                self.conn.execute("PRAGMA data_version").fetchone()[0],
+            )
+            key = (ordered_sql, tuple(page_params))
+            cached = self._search_page_cache.get(key)
+            now = time.monotonic()
+            if cached is None or cached[0] != signature or now - cached[1] > 300:
+                ordered = [dict(row) for row in self.conn.execute(ordered_sql, page_params)]
+                for stale in [k for k, v in self._search_page_cache.items() if now - v[1] > 300]:
+                    self._search_page_cache.pop(stale, None)
+                if len(self._search_page_cache) >= 16:
+                    self._search_page_cache.pop(next(iter(self._search_page_cache)), None)
+                if not self.conn.in_transaction:
+                    self._search_page_cache[key] = (signature, now, ordered)
+            else:
+                ordered = cached[2]
+            rows = [dict(row) for row in ordered[offset : offset + limit + 1]]
+        elif not count_only:
+            page_params.extend([limit + 1, offset])
+            with self._transaction_lock if like_sort else nullcontext():
+                if like_sort:
+                    self._ensure_like_order_table()
+                rows = [dict(row) for row in self.conn.execute(page_sql, page_params).fetchall()]
+
+        total = None
+        if include_total:
+            signature = (
+                self.conn.total_changes,
+                self.conn.execute("PRAGMA data_version").fetchone()[0],
+            )
+            cache_key = (with_sql, tuple(params))
+            cached = self._search_count_cache.get(cache_key)
+            if not self.conn.in_transaction and cached is not None and cached[0] == signature:
+                total = cached[1]
+            else:
+                total = int(
+                    self.conn.execute(
+                        f"{with_sql} SELECT COUNT(*) FROM matches", params
+                    ).fetchone()[0]
+                )
+                if len(self._search_count_cache) >= 64 or self.conn.in_transaction:
+                    self._search_count_cache.clear()
+                if not self.conn.in_transaction:
+                    self._search_count_cache[cache_key] = (signature, total)
+        return rows, total
+
+    def _search_matches(
+        self,
+        query_groups: tuple[tuple[dict[str, Any], ...], ...],
+        *,
+        collections: set[str] | None,
+        sort: str,
+        excluded_expr: str,
+    ) -> tuple[str, list[Any]] | None:
+        """The WITH clause defining ``matches``, one row per matching post, and its
+        parameters; None when a narrowed author search can match nothing.
+
+        ``matches`` has tweet_id, match_score, created_at_ts and sort_index, plus the
+        column ``sort`` orders by for most_likes and the added orders.
+        """
         collection_expr = self._search_collection_expr(collections)
         ctes: list[str] = []
         params: list[Any] = []
@@ -567,7 +709,7 @@ class SearchMixin(ReadsMixin, TagsMixin):
             if len(probe) <= 200:
                 narrow_ids = [row[0] for row in probe]
                 if not narrow_ids:
-                    return [], 0 if include_total else None
+                    return None
                 ctes.append(
                     "structured_candidates(tweet_id) AS MATERIALIZED "
                     "(SELECT value FROM json_each(?))"
@@ -740,125 +882,4 @@ class SearchMixin(ReadsMixin, TagsMixin):
             f"WHERE {match_filter.sql} GROUP BY archive.tweet_id)"
         )
         params.extend(match_filter.params)
-        with_sql = "WITH " + ", ".join(ctes)
-
-        page_from = "matches"
-        page_params = list(params)
-        page_where = ""
-        page_extra = ""
-        ordering_columns = "matches.created_at_ts, matches.sort_index"
-        if sort in LIKE_SORTS:
-            position = "earliest_position" if sort == "liked_earliest" else "latest_position"
-            page_from = (
-                f"matches JOIN {LIKE_ORDER_TABLE} AS like_order "
-                "ON like_order.tweet_id = matches.tweet_id"
-            )
-            order_by = f"like_order.{position}, matches.tweet_id"
-            page_extra = f", like_order.{position} AS like_position"
-            if after:
-                page_where = f"WHERE like_order.{position} > ?"
-                page_params.append(after["like_position"])
-        elif sort in {"oldest", "newest"}:
-            representative = representative_membership("matches.tweet_id", collections)
-            # Matching the membership on its index keys reads the ordering columns
-            # from the index, not from each post's row.
-            page_from = (
-                "matches JOIN archive AS ordering INDEXED BY idx_archive_membership "
-                f"ON ordering.record_type = '{RecordType.TWEET}' "
-                "AND ordering.tweet_id = matches.tweet_id "
-                f"AND ordering.row_key = {representative.sql}"
-            )
-            page_params.extend(representative.params)
-            ordering_columns = (
-                "ordering.created_at_ts, CAST(ordering.sort_index AS INTEGER) AS sort_index"
-            )
-            order_by = chronological_order("ordering", sort)
-        elif sort in ADDED_SORTS:
-            direction = "DESC" if sort == "added_latest" else "ASC"
-            order_by = (
-                f"matches.added_at IS NULL, matches.added_at {direction}, "
-                f"matches.tweet_id {direction}"
-            )
-        elif sort == "most_likes":
-            order_by = (
-                "matches.favorite_count DESC, matches.created_at_ts DESC, "
-                "matches.sort_index DESC, matches.tweet_id DESC"
-            )
-        elif sort == "random":
-            seed = int(random_seed or 0)
-
-            # A seeded permutation in SQL arithmetic: calling a Python hash per row costs
-            # more than the rest of the query. A fixed large multiplier scatters the id
-            # first, so small ids don't keep their order under a small seed; every product
-            # stays below 2**63.
-            multiplier = seed % 2147483646 + 1
-            order_by = (
-                "((CAST(matches.tweet_id AS INTEGER) % 2147483647) * 1103515245 % 2147483647 "
-                "* ? + ?) % 2147483647, matches.tweet_id"
-            )
-            page_params.extend([multiplier, seed % 2147483647])
-        else:
-            order_by = "matches.match_score DESC, matches.tweet_id DESC"
-
-        page_sql = (
-            f"{with_sql} SELECT matches.tweet_id, matches.match_score, "
-            f"{ordering_columns}{page_extra} "
-            f"FROM {page_from} {page_where} ORDER BY {order_by} LIMIT ? OFFSET ?"
-        )
-        like_sort = sort in LIKE_SORTS
-        rows = []
-        if not count_only and not like_sort and offset > 0:
-            # Later pages of one search would each re-evaluate and re-sort every match.
-            # The first continuation stores the whole ordered list for a few minutes, and
-            # further pages slice it while the archive is unchanged.
-            ordered_sql = (
-                f"{with_sql} SELECT matches.tweet_id, matches.match_score, "
-                f"{ordering_columns}{page_extra} "
-                f"FROM {page_from} {page_where} ORDER BY {order_by}"
-            )
-            signature = (
-                self.conn.total_changes,
-                self.conn.execute("PRAGMA data_version").fetchone()[0],
-            )
-            key = (ordered_sql, tuple(page_params))
-            cached = self._search_page_cache.get(key)
-            now = time.monotonic()
-            if cached is None or cached[0] != signature or now - cached[1] > 300:
-                ordered = [dict(row) for row in self.conn.execute(ordered_sql, page_params)]
-                for stale in [k for k, v in self._search_page_cache.items() if now - v[1] > 300]:
-                    self._search_page_cache.pop(stale, None)
-                if len(self._search_page_cache) >= 16:
-                    self._search_page_cache.pop(next(iter(self._search_page_cache)), None)
-                if not self.conn.in_transaction:
-                    self._search_page_cache[key] = (signature, now, ordered)
-            else:
-                ordered = cached[2]
-            rows = [dict(row) for row in ordered[offset : offset + limit + 1]]
-        elif not count_only:
-            page_params.extend([limit + 1, offset])
-            with self._transaction_lock if like_sort else nullcontext():
-                if like_sort:
-                    self._ensure_like_order_table()
-                rows = [dict(row) for row in self.conn.execute(page_sql, page_params).fetchall()]
-
-        total = None
-        if include_total:
-            signature = (
-                self.conn.total_changes,
-                self.conn.execute("PRAGMA data_version").fetchone()[0],
-            )
-            cache_key = (with_sql, tuple(params))
-            cached = self._search_count_cache.get(cache_key)
-            if not self.conn.in_transaction and cached is not None and cached[0] == signature:
-                total = cached[1]
-            else:
-                total = int(
-                    self.conn.execute(
-                        f"{with_sql} SELECT COUNT(*) FROM matches", params
-                    ).fetchone()[0]
-                )
-                if len(self._search_count_cache) >= 64 or self.conn.in_transaction:
-                    self._search_count_cache.clear()
-                if not self.conn.in_transaction:
-                    self._search_count_cache[cache_key] = (signature, total)
-        return rows, total
+        return "WITH " + ", ".join(ctes), params
