@@ -90,6 +90,57 @@ def test_post_cursor_continues_after_the_last_item_when_page_size_changes(store,
         assert set(seen) == {str(i) for i in range(85)}
 
 
+def test_random_order_without_a_seed_is_new_per_request_and_kept_by_its_cursor(store, monkeypatch):
+    # Two draws only: a continuation page that drew a third seed would raise StopIteration.
+    seeds = iter([5, 9])
+    monkeypatch.setattr(
+        "tweetnook.storage.search_query.secrets.randbelow", lambda bound: next(seeds)
+    )
+
+    def ids(result):
+        return [row["tweet_id"] for row in result.rows]
+
+    seeded_5 = ids(search_posts(store, None, sort="random", random_seed=5, limit=100))
+    seeded_9 = ids(search_posts(store, None, sort="random", random_seed=9, limit=100))
+    assert seeded_5 != seeded_9
+
+    first = search_posts(store, None, sort="random", limit=7, cursor="")
+    other = search_posts(store, None, sort="random", limit=7, cursor="")
+    assert ids(first) == seeded_5[:7]
+    assert ids(other) == seeded_9[:7]
+    second = search_posts(store, None, sort="random", limit=7, cursor=first.next_cursor)
+    assert ids(second) == seeded_5[7:14]
+
+    payload = json.loads(
+        base64.urlsafe_b64decode(first.next_cursor + "=" * (-len(first.next_cursor) % 4))
+    )
+    for seed in (-1, 2**31, "5"):
+        payload["seed"] = seed
+        token = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+        with pytest.raises(SearchQueryError, match="Invalid pagination"):
+            search_posts(store, None, sort="random", cursor=token, limit=7)
+
+
+def test_api_random_post_without_a_seed_changes_per_request(store, monkeypatch):
+    seeds = iter([1_234_567_891, 2_000_000_011])
+    monkeypatch.setattr(
+        "tweetnook.storage.search_query.secrets.randbelow", lambda bound: next(seeds)
+    )
+    expected = [
+        search_posts(store, None, sort="random", random_seed=seed, limit=1).rows[0]["tweet_id"]
+        for seed in (1_234_567_891, 2_000_000_011)
+    ]
+    assert expected[0] != expected[1]
+    with _api_client(store) as client:
+        picked = [
+            client.get("/api/v1/tweets", params={"sort": "random", "limit": 1}).json()["tweets"][0][
+                "tweet_id"
+            ]
+            for _ in range(2)
+        ]
+    assert picked == expected
+
+
 def test_chronological_cursor_survives_new_head_and_deleted_anchor(store):
     original = search_posts(store, None, limit=100).rows
     first = search_posts(store, None, limit=7, cursor="")
