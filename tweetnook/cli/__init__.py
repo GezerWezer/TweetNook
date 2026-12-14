@@ -15,7 +15,6 @@ from tweetnook.cli.enrichment import (
     article_app,
     check_command,
     media_app,
-    ocr_archive,
     tag_archive,
     thread_app,
     unfurl_archive,
@@ -28,6 +27,7 @@ from tweetnook.cli.maintenance import (
     prune_archive,
     rehydrate_archive,
 )
+from tweetnook.cli.ocr import ocr_archive
 from tweetnook.cli.server import serve_daemon_internal, update_command
 from tweetnook.cli.sync import SYNC_GROUP_HELP, sync_app
 from tweetnook.cli.view import export_app, search_archive, stats_archive, view_app
