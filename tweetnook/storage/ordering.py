@@ -12,6 +12,9 @@ from typing import Any
 
 from .common import Clause, clause_in
 
+# Orders by when the archive first saved each post in the listed collections.
+ADDED_SORTS = frozenset({"added_latest", "added_earliest"})
+
 
 def representative_membership(tweet_id: str, collections: set[str] | None) -> Clause:
     scope = clause_in("member.collection_type", collections) if collections else Clause("")

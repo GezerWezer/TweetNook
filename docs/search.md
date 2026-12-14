@@ -35,7 +35,7 @@ To find a post you have a link to, paste the link (an x.com or twitter.com post 
 | `conversation_id:123456789` | A particular conversation. |
 | `quoted_tweet_id:123456789` | Posts quoting a particular post. |
 
-Dates refer to when the post was published, not when you saved it.
+Dates refer to when the post was published, not when you saved it. To search by when your archive saved a post, use `added_since:` and `added_until:`. They take a date or a UTC time such as `added_since:2026-05-01T12:30:00Z`, and match a post added to any of the collections you're searching in that range.
 
 ## Post types
 
@@ -72,7 +72,7 @@ description:"red bicycle"
 
 ## Advanced filters
 
-`min_faves:100`, `min_retweets:20`, and `min_replies:5` use the engagement counts saved with the post. `since_time:` and `until_time:` accept Unix timestamps. `since_id:` and `max_id:` filter post IDs. `source:` searches saved posting-client information, and `card_name:` matches a saved card type.
+`min_faves:100`, `min_retweets:20`, and `min_replies:5` use the engagement counts saved with the post. `since_time:` and `until_time:` accept Unix timestamps. `since_id:` and `max_id:` filter post IDs. `source:` searches saved posting-client information, `card_name:` matches a saved card type, and `lang:` matches the language X detected, such as `lang:en`.
 
 The older `filter:` forms also work: `articles`, `images`, `links`, `media`, `native_video`, `nativeretweets`, `quote`, `replies`, `self_threads`, `threads`, `verified`, and `videos`.
 

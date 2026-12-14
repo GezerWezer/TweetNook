@@ -32,6 +32,8 @@ curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?coll
 
 Every list pages the same way: posts, quotes, tags and runs. `limit` sets the page size. To read every page, leave `cursor` out of the first request, then pass each response's `next_cursor`, keeping the search and order the same. You can change `limit` between pages. Stop when `next_cursor` is null. Cursors are specific to their list. Keep the same query, collection, order and random seed for posts, target post for quotes, `q` for tags and job filter for runs. Changing lists or filters returns 400. These are live reads. Counts can differ and items can move across pages while the archive changes. For a complete export, page while the archive is idle. On a list in like order, `cursor_expired` (409) means the order changed while you paged, so start again from the first page. The first page of posts or quotes counts the whole list in `total`. On later pages `total` is null, and so is it for a text search, where `GET /api/v1/tweets/count` with the same `q` and `collection` counts the matches.
 
+To keep a copy up to date, remember the newest `added_at` among the posts' `collections` you've stored. Next time, ask for `q=added_since:<that time>` with `sort=added_earliest` and page to the end. The filter includes that second, so expect to see the last post again. `since:` and `until:` filter by when a post was published, so an old post you liked today isn't in them.
+
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/v1/tweets/{id}` | One post, as it appears in a list. |

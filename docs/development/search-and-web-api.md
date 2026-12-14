@@ -16,7 +16,7 @@ Posts without captured content are excluded from list/count results unless any c
 
 ## Results and pagination
 
-Search can return posts and Articles, with collection filtering and relevance/newest/oldest CLI sorts. Web feeds also support random, most-liked and liked-order modes. Post results deduplicate membership observations at the post boundary; collection filters still refer to actual memberships.
+Search can return posts and Articles, with collection filtering and relevance/newest/oldest CLI sorts. Web feeds also support random, most-liked, liked-order and added-order modes. Added order (`added_latest`, `added_earliest`) sorts by the earliest `added_at` among a post's memberships in the searched collections, and `added_since:`/`added_until:` test each membership's `added_at` on its own. Both compare `added_at` as text, which works because every writer stores `datetime.isoformat()` in UTC; neither has an index, and on 100,000 posts each costs about as much as another full-scan filter. Post results deduplicate membership observations at the post boundary; collection filters still refer to actual memberships.
 
 Chronological results use the normalized timestamp and numeric timeline key from the lowest membership row key in the selected collections. Unknown timestamps come last in both directions; timeline keys and text IDs break ties in the requested direction. Hydration preserves this order and uses the same membership. Mixed post/Article search uses these same keys. Export has its own legacy-date ordering contract.
 

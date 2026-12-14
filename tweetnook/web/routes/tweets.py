@@ -74,11 +74,14 @@ Sort = Annotated[
         "most_likes",
         "liked_latest",
         "liked_earliest",
+        "added_latest",
+        "added_earliest",
     ],
     Query(
         description="`default` is relevance for a text search, else newest. `relevance` without "
         "search words is newest. `liked_latest` and `liked_earliest`, the order you liked "
-        "posts, need `collection=likes`."
+        "posts, need `collection=likes`. `added_latest` and `added_earliest` order by when "
+        "the archive first saved each post in the collection, as `added_at` gives it."
     ),
 ]
 
