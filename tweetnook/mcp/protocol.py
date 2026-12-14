@@ -1,23 +1,23 @@
-"""The part of MCP a tools-only server needs: newline-delimited JSON-RPC over stdio.
+"""The part of MCP a tools-only server needs: answering one JSON-RPC message at a time.
 
 Written out rather than taken from the MCP SDK: a tools-only server uses a handful of
-methods, and TweetNook adds no dependency for them. stdout carries protocol messages only;
-anything else goes to stderr.
+methods, and TweetNook adds no dependency for them. The web server carries the messages
+(see `web/routes/mcp.py`).
 """
 
 from __future__ import annotations
 
 import base64
-import json
-import sys
-import traceback
-from collections.abc import Callable
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, TextIO
+from typing import Any
 
 PROTOCOL_VERSION = "2025-06-18"
 
 Content = list[dict[str, Any]]
+
+logger = logging.getLogger(__name__)
 
 
 class ToolError(Exception):
@@ -29,7 +29,7 @@ class Tool:
     name: str
     description: str
     input_schema: dict[str, Any]
-    call: Callable[[dict[str, Any]], Content]
+    call: Callable[[dict[str, Any]], Awaitable[Content]]
 
 
 @dataclass
@@ -38,41 +38,24 @@ class Server:
     version: str
     instructions: str
     tools: list[Tool]
-    # The client's name and version from initialize, such as "claude-code 2.1.0".
-    client: str = ""
 
-    def serve(self, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> None:
-        for line in stdin:
-            if not line.strip():
-                continue
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                _send(
-                    stdout, {"jsonrpc": "2.0", "id": None, "error": _error(-32700, "parse error")}
-                )
-                continue
-            if not isinstance(message, dict) or "id" not in message:
-                continue  # a notification, such as notifications/initialized
-            params = message.get("params")
-            try:
-                result = self.handle(
-                    message.get("method"), params if isinstance(params, dict) else {}
-                )
-            except LookupError as exc:
-                _send(
-                    stdout,
-                    {"jsonrpc": "2.0", "id": message["id"], "error": _error(-32601, str(exc))},
-                )
-                continue
-            _send(stdout, {"jsonrpc": "2.0", "id": message["id"], "result": result})
-
-    def handle(self, method: Any, params: dict[str, Any]) -> dict[str, Any]:
-        if method == "initialize":
-            info = params.get("clientInfo") or {}
-            self.client = " ".join(
-                str(info.get(key) or "") for key in ("name", "version") if info.get(key)
+    async def respond(self, message: Any) -> dict[str, Any] | None:
+        """The response to one message, or None for a notification, which gets none."""
+        if not isinstance(message, dict) or "method" not in message:
+            return _error(None, -32600, "invalid request")
+        if "id" not in message:
+            return None
+        params = message.get("params")
+        try:
+            result = await self.handle(
+                message["method"], params if isinstance(params, dict) else {}
             )
+        except LookupError as exc:
+            return _error(message["id"], -32601, str(exc))
+        return {"jsonrpc": "2.0", "id": message["id"], "result": result}
+
+    async def handle(self, method: Any, params: dict[str, Any]) -> dict[str, Any]:
+        if method == "initialize":
             return {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
@@ -89,21 +72,29 @@ class Server:
                 ]
             }
         if method == "tools/call":
-            return self.call(params.get("name"), params.get("arguments") or {})
+            return await self.call(params.get("name"), params.get("arguments") or {})
         raise LookupError(f"unknown method {method}")
 
-    def call(self, name: Any, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def call(self, name: Any, arguments: dict[str, Any]) -> dict[str, Any]:
         tool = next((tool for tool in self.tools if tool.name == name), None)
         try:
             if tool is None:
                 raise ToolError(f"unknown tool {name}")
-            content = tool.call(arguments)
+            content = await tool.call(arguments)
         except ToolError as exc:
             return {"content": text(str(exc)), "isError": True}
         except Exception as exc:
-            traceback.print_exc(file=sys.stderr)
+            logger.exception("MCP tool %s failed", name)
             return {"content": text(f"server error: {exc}"), "isError": True}
         return {"content": content}
+
+
+def client_name(params: dict[str, Any]) -> str:
+    """The client's name and version from initialize, such as "claude-code 2.1.0"."""
+    info = params.get("clientInfo")
+    if not isinstance(info, dict):
+        return ""
+    return " ".join(str(info[key]) for key in ("name", "version") if info.get(key))
 
 
 def text(value: str) -> Content:
@@ -118,10 +109,5 @@ def image(jpeg: bytes) -> dict[str, Any]:
     }
 
 
-def _error(code: int, message: str) -> dict[str, Any]:
-    return {"code": code, "message": message}
-
-
-def _send(stdout: TextIO, message: dict[str, Any]) -> None:
-    stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
-    stdout.flush()
+def _error(message_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": message}}

@@ -1,4 +1,5 @@
-"""The archive MCP's tools: searching and reading the archive through the public API.
+"""The archive MCP's tools, served at /mcp: searching and reading the archive through the
+public API.
 
 Everything here goes through `/api/v1`, so the archive MCP can do what the app password
 allows and nothing more: a read-only app password reads, and only a read-and-edit one can
@@ -192,12 +193,12 @@ class ArchiveTools:
                 "archive_status",
                 "Whether the archive is syncing, and when it last did.",
                 schema({}),
-                lambda _args: self.archive_status(),
+                self.archive_status,
             ),
         ]
 
-    def search_posts(self, args: dict[str, Any]) -> Content:
-        page = self.archive.get(
+    async def search_posts(self, args: dict[str, Any]) -> Content:
+        page = await self.archive.get(
             f"{API}/tweets",
             q=args.get("query"),
             collection=args.get("collection") or "all",
@@ -215,20 +216,22 @@ class ArchiveTools:
             lines.append(f"More: cursor={page['next_cursor']}")
         return text("\n\n".join(lines))
 
-    def get_posts(self, args: dict[str, Any]) -> Content:
+    async def get_posts(self, args: dict[str, Any]) -> Content:
         ids = args.get("ids")
         if isinstance(ids, str):
             ids = ids.replace(",", " ").split()
         if not isinstance(ids, list) or not ids:
             raise ToolError("ids must be a list of post IDs")
-        found = self.archive.get(f"{API}/tweets/lookup", ids=",".join(str(i) for i in ids[:100]))
+        found = await self.archive.get(
+            f"{API}/tweets/lookup", ids=",".join(str(i) for i in ids[:100])
+        )
         blocks = [post_text(post) for post in found["tweets"]]
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         return text("\n\n".join(blocks))
 
-    def get_thread(self, args: dict[str, Any]) -> Content:
-        thread = self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
+    async def get_thread(self, args: dict[str, Any]) -> Content:
+        thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
         blocks = []
         if thread.get("parents_truncated"):
             blocks.append("(earlier posts in the conversation aren't saved)")
@@ -245,16 +248,18 @@ class ArchiveTools:
             blocks.append("(more replies are saved than shown)")
         return text("\n\n".join(blocks))
 
-    def get_quotes(self, args: dict[str, Any]) -> Content:
-        page = self.archive.get(f"{API}/tweets/{_post_id(args)}/quotes", cursor=args.get("cursor"))
+    async def get_quotes(self, args: dict[str, Any]) -> Content:
+        page = await self.archive.get(
+            f"{API}/tweets/{_post_id(args)}/quotes", cursor=args.get("cursor")
+        )
         lines = [f"{page['total']} saved posts quote it."] if page.get("total") is not None else []
         lines += [post_text(post, brief=True) for post in page["tweets"]]
         if page.get("next_cursor"):
             lines.append(f"More: cursor={page['next_cursor']}")
         return text("\n\n".join(lines) or "No saved posts quote it.")
 
-    def facets(self, args: dict[str, Any]) -> Content:
-        result = self.archive.get(
+    async def facets(self, args: dict[str, Any]) -> Content:
+        result = await self.archive.get(
             f"{API}/tweets/facets",
             by=args.get("by"),
             q=args.get("query"),
@@ -270,19 +275,19 @@ class ArchiveTools:
             lines.append("(more buckets left out; raise limit)")
         return text("\n".join(lines))
 
-    def find_authors(self, args: dict[str, Any]) -> Content:
+    async def find_authors(self, args: dict[str, Any]) -> Content:
         query = str(args.get("query") or "").strip()
         if not query:
             raise ToolError("query must name a handle or display name")
-        found = self.archive.get(f"{API}/authors", q=query, limit=20)["authors"]
+        found = (await self.archive.get(f"{API}/authors", q=query, limit=20))["authors"]
         lines = [
             f"@{author['username']} ({author['display_name']}), id {author['id']}"
             for author in found
         ]
         return text("\n".join(lines) or "No authors match.")
 
-    def list_tags(self, args: dict[str, Any]) -> Content:
-        page = self.archive.get(
+    async def list_tags(self, args: dict[str, Any]) -> Content:
+        page = await self.archive.get(
             f"{API}/tags", q=args.get("query"), limit=200, cursor=args.get("cursor")
         )
         lines = [", ".join(f"{tag['tag']} ({tag['count']})" for tag in page["tags"]) or "No tags."]
@@ -290,10 +295,10 @@ class ArchiveTools:
             lines.append(f"More: cursor={page['next_cursor']}")
         return text("\n".join(lines))
 
-    def view_media(self, args: dict[str, Any]) -> Content:
+    async def view_media(self, args: dict[str, Any]) -> Content:
         tweet_id = _post_id(args)
         key = str(args.get("media_key") or "").strip()
-        found = self.archive.get(f"{API}/tweets/lookup", ids=tweet_id)["tweets"]
+        found = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
         media = (
             next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
             if found
@@ -305,26 +310,26 @@ class ArchiveTools:
         path = download.get("path") if media["type"] == "photo" else download.get("thumbnail_path")
         if not path:
             raise ToolError("that media isn't saved in the archive")
-        response = self.archive.request("GET", path)
+        response = await self.archive.request("GET", path)
         return [image(_downscaled(response.content))]
 
-    def media_text(self, args: dict[str, Any]) -> Content:
-        reading = self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
+    async def media_text(self, args: dict[str, Any]) -> Content:
+        reading = await self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
         return text(reading.get("text") or "No text read from this post's media.")
 
-    def set_tags(self, args: dict[str, Any]) -> Content:
+    async def set_tags(self, args: dict[str, Any]) -> Content:
         tags = args.get("tags")
         if not isinstance(tags, list):
             raise ToolError("tags must be a list of strings")
         body: dict[str, Any] = {"tags": [str(tag) for tag in tags]}
         if args.get("description") is not None:
             body["description"] = str(args["description"])
-        saved = self.archive.put(f"{API}/tweets/{_post_id(args)}/tags", body)
+        saved = await self.archive.put(f"{API}/tweets/{_post_id(args)}/tags", body)
         tags = (saved.get("tags") or {}).get("tags") or []
         return text("Saved tags: " + (", ".join(tags) or "(none)"))
 
-    def archive_status(self) -> Content:
-        status = self.archive.get(f"{API}/status")
+    async def archive_status(self, _args: dict[str, Any]) -> Content:
+        status = await self.archive.get(f"{API}/status")
         archive = status.get("archive") or {}
         lines = [f"Archive: {archive.get('state')}"]
         if archive.get("last_synced_at"):

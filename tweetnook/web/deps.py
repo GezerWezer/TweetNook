@@ -256,7 +256,9 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip() if scheme.lower() == "bearer" else None
 
 
-def _check_app_password(request: Request, token: str, *, api: bool) -> bool:
+def _check_app_password(
+    request: Request, token: str, *, api: bool, any_method: bool = False
+) -> bool:
     # A bearer token is only ever the app password, so a wrong one fails even beside a valid
     # session cookie. It never issues a cookie: programs send it on every request.
     read_only = verify_app_password(token, server_state.get("read_only_app_password_hash"))
@@ -270,7 +272,7 @@ def _check_app_password(request: Request, token: str, *, api: bool) -> bool:
         raise HTTPException(
             403, detail={"code": "login_required", "message": "Sign in with the web password."}
         )
-    if read_only and request.method not in {"GET", "HEAD"}:
+    if read_only and not any_method and request.method not in {"GET", "HEAD"}:
         raise HTTPException(
             403, detail={"code": "read_only", "message": "This app password only permits reading."}
         )
@@ -286,7 +288,11 @@ _API_LOGIN_REQUIRED = HTTPException(
 
 
 def check_credentials(
-    request: Request, credentials: HTTPBasicCredentials | None, *, api: bool = False
+    request: Request,
+    credentials: HTTPBasicCredentials | None,
+    *,
+    api: bool = False,
+    any_method: bool = False,
 ) -> bool:
     """The whole login check, which may wait on ``config_lock`` and the password hash.
 
@@ -299,7 +305,7 @@ def check_credentials(
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token, api=api)
+        return _check_app_password(request, token, api=api, any_method=any_method)
 
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     if age is not None:
@@ -336,7 +342,7 @@ def check_credentials(
     return True
 
 
-def _decided_on_the_loop(request: Request, *, api: bool) -> bool:
+def _decided_on_the_loop(request: Request, *, api: bool, any_method: bool = False) -> bool:
     """True for a request that needs neither the threadpool nor the lock to accept.
 
     The common request, with a session cookie that needs no renewal or the app password,
@@ -350,7 +356,7 @@ def _decided_on_the_loop(request: Request, *, api: bool) -> bool:
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token, api=api)
+        return _check_app_password(request, token, api=api, any_method=any_method)
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     return age is not None and age < SESSION_RENEW_AGE
 
@@ -377,6 +383,23 @@ async def verify_api_credentials(
     if _decided_on_the_loop(request, api=True):
         return True
     return await run_in_threadpool(functools.partial(check_credentials, request, None, api=True))
+
+
+async def verify_mcp_credentials(
+    request: Request,
+    _app_password: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(app_password_scheme)
+    ] = None,
+) -> bool:
+    """The MCP endpoints' login check. It accepts what the API accepts, the read-only app
+    password included, though every MCP message is a POST: each tool call is made through
+    the server's own routes with the caller's credentials, and those refuse a read-only
+    password the writes it can't make."""
+    if _decided_on_the_loop(request, api=True, any_method=True):
+        return True
+    return await run_in_threadpool(
+        functools.partial(check_credentials, request, None, api=True, any_method=True)
+    )
 
 
 def remember_web_session(request: Request) -> None:

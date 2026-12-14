@@ -1,5 +1,5 @@
 """The tagging MCP's tools: each calls TweetNook's agent tagging routes and turns the answer
-into what an agent reads, text and JPEGs.
+into what an agent reads, text and JPEGs. They are served at /mcp/tagging.
 
 Posts, results and passes are TweetNook's to decide; this module only words them. Images are
 fetched as the small JPEGs the server makes, so an agent never receives a full-size photo.
@@ -49,20 +49,22 @@ _RESULT = {
 _COUNT = {"type": "integer", "minimum": 0, "maximum": MAX_BATCH}
 
 
+IMAGE_SIZE = 768
+
+
 class TaggingTools:
-    def __init__(self, archive: ArchiveClient, *, image_size: int = 768):
+    """The tools for one MCP request. ``client`` names the agent's MCP client, which results
+    are saved under."""
+
+    def __init__(self, archive: ArchiveClient, *, client: str = ""):
         self.archive = archive
-        self.image_size = image_size
+        self.client = client
         self.server = Server(
             name="tweetnook-tagging",
             version=__version__,
             instructions=RULES,
             tools=self._tools(),
         )
-
-    @property
-    def client(self) -> str:
-        return self.server.client
 
     def _tools(self) -> list[Tool]:
         def schema(properties: dict[str, Any], *required: str) -> dict[str, Any]:
@@ -79,7 +81,7 @@ class TaggingTools:
                 "rules",
                 "The tagging rules. Read them once before tagging.",
                 schema({}),
-                lambda _args: text(RULES),
+                self.rules,
             ),
             Tool(
                 "next_posts",
@@ -218,10 +220,13 @@ class TaggingTools:
             ),
         ]
 
+    async def rules(self, _args: dict[str, Any]) -> Content:
+        return text(RULES)
+
     # Where a run stands ----------------------------------------------------------------------
 
-    def status(self) -> Content:
-        status = self.archive.get(f"{API}/status")
+    async def status(self) -> Content:
+        status = await self.archive.get(f"{API}/status")
         line = f"Tagged by agents: {status['tagged']}. Left: {status['left']}."
         if status.get("claimed"):
             line += f" Claimed by workers now: {status['claimed']}."
@@ -236,16 +241,16 @@ class TaggingTools:
 
     # Tagging ---------------------------------------------------------------------------------
 
-    def next_posts(self, args: dict[str, Any]) -> Content:
+    async def next_posts(self, args: dict[str, Any]) -> Content:
         count = _count(args.get("count"), DEFAULT_BATCH) or DEFAULT_BATCH
-        batch = self.archive.post(f"{API}/batches", {"pass": "tag", "count": count})
+        batch = await self.archive.post(f"{API}/batches", {"pass": "tag", "count": count})
         if not batch["posts"]:
             return text(_empty(batch, "tag"))
-        return [*self._context(batch), *self._posts(batch["posts"])]
+        return [*self._context(batch), *(await self._posts(batch["posts"]))]
 
-    def submit(self, args: dict[str, Any]) -> Content:
+    async def submit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags, description}")
-        outcome = self.archive.post(
+        outcome = await self.archive.post(
             f"{API}/results", {"pass": "tag", "client": self.client, "posts": posts}
         )
         lines = [_saved(outcome["saved"]), *outcome["problems"], *_warnings(outcome)]
@@ -257,21 +262,21 @@ class TaggingTools:
         if not count:
             note = next_pass_note(outcome.get("next_pass"))
             return text("\n".join([*lines, *([note] if note else [])]))
-        return [*text("\n".join(lines)), *self.next_posts({"count": count})]
+        return [*text("\n".join(lines)), *(await self.next_posts({"count": count}))]
 
-    def vocab(self, args: dict[str, Any]) -> Content:
+    async def vocab(self, args: dict[str, Any]) -> Content:
         terms = args.get("terms")
         if isinstance(terms, str):
             terms = [terms]
         terms = _list(terms, "terms must be a list of strings")
         lines = []
         for term in terms[:VOCAB_TERMS]:
-            found = self.archive.get("/api/v1/tags", q=str(term), limit=VOCAB_HITS)["tags"]
+            found = (await self.archive.get("/api/v1/tags", q=str(term), limit=VOCAB_HITS))["tags"]
             names = ", ".join(f"{tag['tag']} ({tag['count']})" for tag in found)
             lines.append(f"{term}: {names or 'none'}")
         return text("\n".join(lines))
 
-    def image(self, args: dict[str, Any]) -> Content:
+    async def image(self, args: dict[str, Any]) -> Content:
         tweet_id = _post_id(args)
         numbers = args.get("numbers", args.get("number"))
         if isinstance(numbers, int):
@@ -279,16 +284,16 @@ class TaggingTools:
         numbers = _list(numbers, "numbers must be a list of image numbers")
         parts: Content = []
         for number in list(dict.fromkeys(numbers))[:SHEET_TILES]:
-            jpeg = self._jpeg(f"{API}/posts/{tweet_id}/media/{_number(number)}/image")
+            jpeg = await self._jpeg(f"{API}/posts/{tweet_id}/media/{_number(number)}/image")
             parts += [*text(f"image {number}:"), image(jpeg)]
         return parts
 
-    def video(self, args: dict[str, Any]) -> Content:
+    async def video(self, args: dict[str, Any]) -> Content:
         tweet_id = _post_id(args)
         number = _number(args.get("number", 1))
         base = f"{API}/posts/{tweet_id}/media/{number}"
         if args.get("as") == "file":
-            response = self.archive.request("GET", f"{base}/file")
+            response = await self.archive.request("GET", f"{base}/file")
             size = len(response.content)
             if size > MAX_VIDEO_BYTES:
                 raise ToolError(f"the file is {size // 1_000_000} MB; ask for frames instead")
@@ -301,25 +306,25 @@ class TaggingTools:
                 *text(f"Video file, {size // 1000} KB:"),
                 {"type": "resource", "resource": resource},
             ]
-        return self._frames(base, f"video {number}")
+        return await self._frames(base, f"video {number}")
 
     # Follow-up passes ------------------------------------------------------------------------
 
-    def audit_posts(self, args: dict[str, Any]) -> Content:
+    async def audit_posts(self, args: dict[str, Any]) -> Content:
         count = _count(args.get("count"), DEFAULT_BATCH) or DEFAULT_BATCH
-        batch = self.archive.post(f"{API}/batches", {"pass": "audit", "count": count})
+        batch = await self.archive.post(f"{API}/batches", {"pass": "audit", "count": count})
         if not batch["posts"]:
             return text(_empty(batch, "audit"))
         progress = f"Audit progress: {batch['audited']} done, {batch['left']} left."
         return [
             *text(f"{AUDIT_RULES}{progress}"),
             *self._context(batch),
-            *self._posts(batch["posts"]),
+            *(await self._posts(batch["posts"])),
         ]
 
-    def submit_audit(self, args: dict[str, Any]) -> Content:
+    async def submit_audit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, keep} or results")
-        outcome = self.archive.post(
+        outcome = await self.archive.post(
             f"{API}/results", {"pass": "audit", "client": self.client, "posts": posts}
         )
         lines = [
@@ -330,12 +335,12 @@ class TaggingTools:
         count = _count(args.get("next"), DEFAULT_BATCH)
         if not (outcome["kept"] or outcome["saved"]) or not count:
             return text("\n".join(lines))
-        return [*text("\n".join(lines)), *self.audit_posts({"count": count})]
+        return [*text("\n".join(lines)), *(await self.audit_posts({"count": count}))]
 
-    def backfill(self, args: dict[str, Any]) -> Content:
-        page = self.archive.get(f"{API}/backfill", after=_count(args.get("after"), 0, None))
+    async def backfill(self, args: dict[str, Any]) -> Content:
+        page = await self.archive.get(f"{API}/backfill", after=_count(args.get("after"), 0, None))
         if not page["posts"]:
-            status = self.archive.get(f"{API}/status")
+            status = await self.archive.get(f"{API}/status")
             note = next_pass_note(status.get("next_pass"))
             return text("No posts to look at." + (f" {note}" if note else ""))
         lines = [BACKFILL_RULES]
@@ -355,15 +360,15 @@ class TaggingTools:
             lines.append(f"Then call backfill(after={page['next_cursor']}) for the next page.")
         return text("\n".join(lines))
 
-    def add_tags(self, args: dict[str, Any]) -> Content:
+    async def add_tags(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags}")
-        outcome = self.archive.post(f"{API}/backfill", {"posts": posts})
+        outcome = await self.archive.post(f"{API}/backfill", {"posts": posts})
         lines = [f"Answered {outcome['posts']} posts; added {outcome['added']} tags."]
         return text("\n".join([*lines, *outcome["problems"]]))
 
-    def tag_table(self, args: dict[str, Any]) -> Content:
+    async def tag_table(self, args: dict[str, Any]) -> Content:
         page = _count(args.get("page"), 1, None) or 1
-        table = self.archive.get(f"{API}/vocabulary", page=page)
+        table = await self.archive.get(f"{API}/vocabulary", page=page)
         lines: list[str] = []
         if page == 1:
             lines += [CLEANUP_RULES, f"{table['total']} tags on {table['pages']} pages."]
@@ -384,11 +389,11 @@ class TaggingTools:
             lines.append(line)
         return text("\n".join(lines))
 
-    def propose_cleanup(self, args: dict[str, Any]) -> Content:
+    async def propose_cleanup(self, args: dict[str, Any]) -> Content:
         changes = args.get("changes")
         if not isinstance(changes, list):
             raise ToolError("changes must be a list of {action, tag, into, why}")
-        plan = self.archive.post(
+        plan = await self.archive.post(
             f"{API}/cleanup-plans", {"client": self.client, "changes": changes}
         )
         if not changes:
@@ -414,20 +419,20 @@ class TaggingTools:
             )
         return parts
 
-    def _posts(self, posts: list[dict[str, Any]]) -> Content:
+    async def _posts(self, posts: list[dict[str, Any]]) -> Content:
         parts: Content = []
         for post in posts:
-            parts += self._post(post)
+            parts += await self._post(post)
         return parts
 
-    def _post(self, post: dict[str, Any]) -> Content:
+    async def _post(self, post: dict[str, Any]) -> Content:
         if post.get("missing"):
             return text(f"Post {post['id']} is missing.")
         heading = (
             f"Post {post['id']} · {post['date'] or 'undated'} · {post['kind']} by {post['author']}"
         )
         parts = text(f"{heading}\n{post['text']}")
-        parts += self._media(post["id"], post["media"], "")
+        parts += await self._media(post["id"], post["media"], "")
         tail: list[str] = []
         if post["image_text"]:
             tail.append(f"Image text: {post['image_text']}")
@@ -448,7 +453,7 @@ class TaggingTools:
                 parts += text("\n".join(summary))
             else:
                 parts += text(f"{about}:\n{quoted['text']}")
-                parts += self._media(quoted["id"], quoted["media"], "Quoted ")
+                parts += await self._media(quoted["id"], quoted["media"], "Quoted ")
                 if quoted["image_text"]:
                     tail.append(f"Quoted image text: {quoted['image_text']}")
         if post.get("flagged_because"):
@@ -473,22 +478,22 @@ class TaggingTools:
             parts += text("\n".join(tail))
         return parts
 
-    def _media(self, tweet_id: str, items: list[dict[str, Any]], label: str) -> Content:
+    async def _media(self, tweet_id: str, items: list[dict[str, Any]], label: str) -> Content:
         photos = [item for item in items if item["type"] == "photo"]
         total = len(items)
         parts: Content = []
         pending: list[int] = []
 
-        def flush() -> None:
+        async def flush() -> None:
             # Many photos go out as numbered sheets, so a 20-image post doesn't flood the
             # context or spend turns on separate images.
             for start in range(0, len(pending), SHEET_TILES):
                 chunk = pending[start : start + SHEET_TILES]
                 if len(chunk) == 1:
-                    parts.extend(self._photo(tweet_id, chunk[0], label))
+                    parts.extend(await self._photo(tweet_id, chunk[0], label))
                     continue
                 numbers = ",".join(str(number) for number in chunk)
-                sheet = self._try_jpeg(f"{API}/posts/{tweet_id}/sheet", numbers=numbers)
+                sheet = await self._try_jpeg(f"{API}/posts/{tweet_id}/sheet", numbers=numbers)
                 if sheet is None:
                     parts.extend(text(f"{label}images {numbers.replace(',', ', ')}: not saved"))
                     continue
@@ -507,21 +512,21 @@ class TaggingTools:
                 if len(photos) >= SHEET_FROM and item["file"]:
                     pending.append(number)
                     continue
-                flush()
-                parts += self._photo(tweet_id, number, label)
+                await flush()
+                parts += await self._photo(tweet_id, number, label)
             else:
-                flush()
-                parts += self._video(tweet_id, item, label)
-        flush()
+                await flush()
+                parts += await self._video(tweet_id, item, label)
+        await flush()
         return parts
 
-    def _photo(self, tweet_id: str, number: int, label: str) -> Content:
-        jpeg = self._try_jpeg(f"{API}/posts/{tweet_id}/media/{number}/image")
+    async def _photo(self, tweet_id: str, number: int, label: str) -> Content:
+        jpeg = await self._try_jpeg(f"{API}/posts/{tweet_id}/media/{number}/image")
         if jpeg is None:
             return text(f"{label}image {number}: not saved")
         return [*text(f"{label}image {number}:"), image(jpeg)]
 
-    def _video(self, tweet_id: str, item: dict[str, Any], label: str) -> Content:
+    async def _video(self, tweet_id: str, item: dict[str, Any], label: str) -> Content:
         number = item["number"]
         kind = "GIF" if item["type"] == "animated_gif" else "video"
         length = f", {item['seconds']}s" if item.get("seconds") else ""
@@ -529,33 +534,33 @@ class TaggingTools:
         base = f"{API}/posts/{tweet_id}/media/{number}"
         if item["file"]:
             try:
-                return self._frames(base, name)
+                return await self._frames(base, name)
             except ToolError:
                 pass  # an unreadable file: its still may still show something
         if item.get("still"):
-            still = self._try_jpeg(f"{base}/image")
+            still = await self._try_jpeg(f"{base}/image")
             if still is not None:
                 return [*text(f"{name} still:"), image(still)]
         return text(f"{name}: not saved")
 
-    def _frames(self, base: str, name: str) -> Content:
-        response = self.archive.request("GET", f"{base}/frames")
+    async def _frames(self, base: str, name: str) -> Content:
+        response = await self.archive.request("GET", f"{base}/frames")
         times = [f"{at}s" for at in response.headers.get("x-frame-seconds", "").split(",") if at]
         heading = (
             f"{name}: {len(times)} frames at {', '.join(times)}, left to right, top to bottom:"
         )
         return [*text(heading), image(response.content)]
 
-    def _jpeg(self, path: str, **params: Any) -> bytes:
+    async def _jpeg(self, path: str, **params: Any) -> bytes:
         if path.endswith("/image"):
-            params.setdefault("size", self.image_size)
-        return self.archive.request("GET", path, params=params).content
+            params.setdefault("size", IMAGE_SIZE)
+        return (await self.archive.request("GET", path, params=params)).content
 
-    def _try_jpeg(self, path: str, **params: Any) -> bytes | None:
+    async def _try_jpeg(self, path: str, **params: Any) -> bytes | None:
         """An image the post shows, or None when it isn't saved or can't be read: one
         missing file shouldn't cost the whole batch."""
         try:
-            return self._jpeg(path, **params)
+            return await self._jpeg(path, **params)
         except ToolError:
             return None
 

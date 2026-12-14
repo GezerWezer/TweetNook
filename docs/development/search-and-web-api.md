@@ -78,12 +78,13 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
 - `routes/agent_tagging.py` serves the tagging MCP: batches of posts and their results, the tag table and cleanup plans, backfill pages, and the JPEGs an agent looks at (downscaled photos, contact sheets, video frame grids), and a video's file for an agent that can watch it. Its shapes follow the MCP's tools, so it stays internal.
+- `routes/mcp.py` serves the MCP servers, the archive's at `/mcp` and tagging's at `/mcp/tagging`, over Streamable HTTP: one JSON-RPC message per POST, answered as JSON, with no event stream. A tool works through the routes above and `/api/v1`, called in-process with the agent's own credentials. `verify_mcp_credentials` lets the read-only app password post to them, since every MCP message is a POST; its tools' writes are still refused. The session ID an initialize returns carries the client's name, which tagging results are saved under, so a session holds no server state.
 - Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
 
-The page and internal routes require `verify_credentials`, and `/api/v1` requires `verify_api_credentials` (no web password). App passwords can only use the public API, apart from the agent tagging routes: the tagging MCP runs as its own program and signs in with the app password. Applying or dismissing a cleanup plan there still takes the browser session, so an agent can't approve its own plan. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
+The page and internal routes require `verify_credentials`, and `/api/v1` requires `verify_api_credentials` (no web password). App passwords can use the public API, the MCP endpoints and the agent tagging routes the tagging MCP's tools call, and nothing else. Applying or dismissing a cleanup plan still takes the browser session, so an agent can't approve its own plan. Read-only passwords cannot edit posts. Archive-dependent reads also require `require_store`. Setup/status/configuration remain usable before a store exists. Keep masked secrets out of serialized responses and validate run IDs and managed paths before returning logs/files.
 
 ## Endpoints
 
@@ -198,6 +199,10 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/agent-tagging/posts/{tweet_id}/sheet` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/frames` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/file` | `agent_tagging.py` |
+| POST | `/mcp` | `mcp.py` |
+| GET | `/mcp` | `mcp.py` |
+| POST | `/mcp/tagging` | `mcp.py` |
+| GET | `/mcp/tagging` | `mcp.py` |
 
 ## OpenAPI document
 

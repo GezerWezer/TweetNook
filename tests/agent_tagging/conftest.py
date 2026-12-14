@@ -17,7 +17,7 @@ from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
 from tweetnook.web.deps import get_store, server_state
 from tweetnook.web.errors import install_error_handlers
-from tweetnook.web.routes import agent_tagging, media, ocr, tags, tweets
+from tweetnook.web.routes import agent_tagging, mcp, media, ocr, tags, tweets
 
 # Monday 2023-11-20 00:00 UTC, so a test's weeks don't depend on the day it runs.
 MONDAY = 1_700_438_400
@@ -160,8 +160,8 @@ def tagging(store, paths) -> AgentTagging:
 
 @pytest.fixture
 def client(store, paths) -> Iterator[TestClient]:
-    """The agent tagging routes and the public API the MCPs call, signed in to by nothing:
-    a test sends AGENT or READER, or sets the session cookie."""
+    """The agent tagging routes, the MCP endpoints and the public API their tools call. No
+    credential is set: a test sends AGENT or READER, or sets the session cookie."""
     saved = dict(server_state)
     server_state.clear()
     server_state.update(paths=paths, password_hash="login")
@@ -179,6 +179,7 @@ def client(store, paths) -> Iterator[TestClient]:
         tags.router,
         media.router,
         ocr.router,
+        mcp.router,
     ):
         app.include_router(router)
     app.dependency_overrides[get_store] = lambda: store

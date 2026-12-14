@@ -57,6 +57,7 @@ from tweetnook.web.routes.config import router as config_router
 from tweetnook.web.routes.dev_replay import router as dev_replay_router
 from tweetnook.web.routes.fonts import router as fonts_router
 from tweetnook.web.routes.jobs import router as jobs_router
+from tweetnook.web.routes.mcp import router as mcp_router
 from tweetnook.web.routes.media import MEDIA_FILE_PATH
 from tweetnook.web.routes.media import router as media_router
 from tweetnook.web.routes.notices import router as notices_router
@@ -430,6 +431,7 @@ app.include_router(api_docs_router)
 app.include_router(automated_tagging_router)
 app.include_router(agent_tagging_router)
 app.include_router(agent_tagging_owner_router)
+app.include_router(mcp_router)
 app.include_router(ocr_settings_router)
 
 

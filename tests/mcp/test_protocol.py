@@ -1,18 +1,20 @@
-"""The stdio JSON-RPC both MCP servers speak."""
+"""MCP over HTTP: the JSON-RPC both servers answer, and the transport around it."""
 
 from __future__ import annotations
 
-import io
-import json
-
+from tests.agent_tagging.conftest import READER
+from tests.mcp.conftest import ARCHIVE, TAGGING, rpc
 from tweetnook.mcp.protocol import Server, Tool, ToolError, text
 
 
 def _server() -> Server:
-    def fail(_args):
+    async def echo(args):
+        return text(args["say"])
+
+    async def fail(_args):
         raise ToolError("post_id must be a post's numeric ID")
 
-    def crash(_args):
+    async def crash(_args):
         raise RuntimeError("boom")
 
     return Server(
@@ -20,66 +22,86 @@ def _server() -> Server:
         version="1",
         instructions="Read me.",
         tools=[
-            Tool("echo", "Echo.", {"type": "object"}, lambda args: text(args["say"])),
+            Tool("echo", "Echo.", {"type": "object"}, echo),
             Tool("fail", "Fail.", {"type": "object"}, fail),
             Tool("crash", "Crash.", {"type": "object"}, crash),
         ],
     )
 
 
-def _exchange(server: Server, *messages: object) -> list[dict]:
-    lines = [m if isinstance(m, str) else json.dumps(m) for m in messages]
-    stdout = io.StringIO()
-    server.serve(io.StringIO("\n".join(lines) + "\n"), stdout)
-    return [json.loads(line) for line in stdout.getvalue().splitlines()]
+def _call(name: str, **arguments) -> dict:
+    return {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    }
 
 
-def test_a_session_initializes_lists_and_calls_tools() -> None:
+async def test_tools_answer_and_fail_as_tool_errors(caplog) -> None:
     server = _server()
-    replies = _exchange(
-        server,
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2025-03-26",
-                "clientInfo": {"name": "agent", "version": "2"},
-            },
-        },
-        {"jsonrpc": "2.0", "method": "notifications/initialized"},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-        {
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {"name": "echo", "arguments": {"say": "hi"}},
-        },
+
+    assert await server.respond(_call("echo", say="hi")) == {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {"content": [{"type": "text", "text": "hi"}]},
+    }
+    failed = (await server.respond(_call("fail")))["result"]
+    assert failed == {"content": text("post_id must be a post's numeric ID"), "isError": True}
+    crashed = (await server.respond(_call("crash")))["result"]
+    assert crashed["content"] == text("server error: boom") and crashed["isError"] is True
+    assert "MCP tool crash failed" in caplog.text
+    assert (await server.respond(_call("nope")))["result"]["content"] == text("unknown tool nope")
+    unknown = await server.respond({"jsonrpc": "2.0", "id": 8, "method": "resources/list"})
+    assert unknown["error"] == {"code": -32601, "message": "unknown method resources/list"}
+    assert await server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+    assert (await server.respond([]))["error"]["code"] == -32600
+
+
+def test_initialize_starts_a_session_named_for_the_client(client) -> None:
+    response = rpc(
+        client,
+        TAGGING,
+        "initialize",
+        {"protocolVersion": "2025-03-26", "clientInfo": {"name": "claude-code", "version": "2.1"}},
     )
 
-    assert [reply["id"] for reply in replies] == [1, 2, 3]
-    assert replies[0]["result"]["protocolVersion"] == "2025-03-26"
-    assert replies[0]["result"]["instructions"] == "Read me."
-    assert server.client == "agent 2"
-    assert [tool["name"] for tool in replies[1]["result"]["tools"]] == ["echo", "fail", "crash"]
-    assert replies[2]["result"] == {"content": [{"type": "text", "text": "hi"}]}
+    result = response.json()["result"]
+    assert result["protocolVersion"] == "2025-03-26"
+    assert result["serverInfo"]["name"] == "tweetnook-tagging"
+    assert result["instructions"].startswith("You tag posts from someone's archive")
+    session = response.headers["mcp-session-id"]
+    assert session.isascii() and "claude" not in session
+    tools = rpc(client, TAGGING, "tools/list", session=session).json()["result"]["tools"]
+    assert "next_posts" in [tool["name"] for tool in tools]
 
 
-def test_failures_reach_the_agent_as_tool_errors(capsys) -> None:
-    replies = _exchange(
-        _server(),
-        "not json",
-        {"jsonrpc": "2.0", "id": 1, "method": "resources/list"},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "fail"}},
-        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "crash"}},
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}},
+def test_the_transport_answers_only_what_it_should(client) -> None:
+    notification = client.post(
+        ARCHIVE, json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=READER
     )
+    assert notification.status_code == 202 and notification.content == b""
 
-    assert replies[0]["error"]["code"] == -32700
-    assert replies[1]["error"] == {"code": -32601, "message": "unknown method resources/list"}
-    assert replies[2]["result"]["isError"] is True
-    assert replies[2]["result"]["content"][0]["text"] == "post_id must be a post's numeric ID"
-    assert replies[3]["result"]["content"][0]["text"] == "server error: boom"
-    assert replies[4]["result"]["content"][0]["text"] == "unknown tool nope"
-    # The traceback goes to stderr; stdout carries only protocol messages.
-    assert "RuntimeError: boom" in capsys.readouterr().err
+    broken = client.post(ARCHIVE, content=b"{not json", headers=READER)
+    assert broken.status_code == 400 and broken.json()["error"]["code"] == -32700
+
+    batch = client.post(
+        ARCHIVE,
+        json=[
+            {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+        ],
+        headers=READER,
+    )
+    assert [answer["id"] for answer in batch.json()] == [1, 2]
+
+    assert client.get(ARCHIVE, headers=READER).status_code == 405
+
+
+def test_both_servers_need_an_app_password(client) -> None:
+    for path in (ARCHIVE, TAGGING):
+        assert rpc(client, path, "ping", headers={}).status_code == 401
+        refused = rpc(client, path, "ping", headers={"Authorization": "Bearer tn_wrong"})
+        assert refused.status_code == 401
+        # Every MCP message is a POST, and the read-only password may still send them.
+        assert rpc(client, path, "ping", headers=READER).json()["result"] == {}

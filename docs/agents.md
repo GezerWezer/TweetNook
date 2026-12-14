@@ -1,49 +1,27 @@
 # AI agents
 
-An AI agent such as Claude Code can use your archive through MCP, the protocol agents use to
-call tools. TweetNook has two MCP servers:
+An AI agent such as Claude Code or Codex can use your archive through MCP, the protocol
+agents use to call tools. The TweetNook server offers two MCP servers:
 
-- **Archive** (`tweetnook mcp archive`) lets an agent search your archive, read posts and
-  their threads, look at their images and count posts by month, author or tag. Ask it things
-  like "find the bookmarks about keyboard layouts I saved last spring".
-- **Tagging** (`tweetnook mcp tagging`) lets an agent tag your archive, as
+- **Archive**, at `/mcp`, lets an agent search your archive, read posts and their threads,
+  look at their images and count posts by month, author or tag. Ask it things like "find the
+  bookmarks about keyboard layouts I saved last spring".
+- **Tagging**, at `/mcp/tagging`, lets an agent tag your archive, as
   [Automated tagging](automated-tagging.md) does with Gemini, but with web research and the
   agent's own judgment.
 
-Both run on the computer where the agent runs, as programs the agent starts, and reach your
-archive through the TweetNook web server. They can do only what their app password allows.
+An agent signs in with an app password and can do only what that password allows.
 
 ## Connecting an agent
 
-1. Install TweetNook on the computer the agent runs on, if it isn't the server.
-2. In Settings > Access, generate an app password. The archive server needs only the
-   **Read only** password unless the agent should set tags. The tagging server needs
-   **Read and edit**.
-3. Add the server to your agent's MCP settings. Most agents take a JSON entry like this one:
+In Settings > Access, generate an app password. The archive server needs only the
+**Read only** password unless the agent should set tags; the tagging server needs
+**Read and edit**. While the new password is shown, Access gives ready-to-paste setup for
+Claude Code, Codex and other MCP clients. For the tagging server, replace `/mcp` with
+`/mcp/tagging` in it.
 
-   ```json
-   {
-     "mcpServers": {
-       "tweetnook": {
-         "command": "tweetnook",
-         "args": ["mcp", "archive"],
-         "env": { "TWEETNOOK_APP_PASSWORD": "your app password" }
-       }
-     }
-   }
-   ```
-
-   Use `"args": ["mcp", "tagging"]` for the tagging server. In Claude Code you can add it
-   from a terminal instead:
-
-   ```bash
-   claude mcp add tweetnook -e TWEETNOOK_APP_PASSWORD=your-app-password -- tweetnook mcp archive
-   ```
-
-The servers look for TweetNook on this computer at the port in your settings. If the web
-server runs elsewhere, add `"--url", "http://address:port"` to the arguments, or set
-`TWEETNOOK_URL`. Without a web password, the server lets any request in, and the app password
-can be left out.
+The agent connects to the server's address, so it must be able to reach it. Anyone holding
+the app password can use it the same way: keep it private, and use a trusted connection.
 
 ## Tagging with an agent
 

@@ -1,5 +1,5 @@
-"""The MCP servers run against the real routes, through a test client standing in for the
-network, over the agent tagging tests' archive."""
+"""The MCP servers, reached over HTTP as an agent reaches them, over the agent tagging tests'
+archive and routes."""
 
 from __future__ import annotations
 
@@ -11,20 +11,32 @@ from tests.agent_tagging.conftest import (  # noqa: F401 - fixtures shared with 
     client,
     store,
 )
-from tweetnook.mcp.client import ArchiveClient
-from tweetnook.mcp.protocol import Server
+
+ARCHIVE = "/mcp"
+TAGGING = "/mcp/tagging"
 
 
-def connect(web, headers: dict[str, str] = AGENT) -> ArchiveClient:
-    """An MCP's connection, sent through the test client ``web`` with ``headers``."""
-    archive_client = ArchiveClient("http://testserver", None)
-    web.headers.update(headers)
-    archive_client.http = web
-    return archive_client
+def rpc(web, path: str, method: str, params: dict | None = None, *, headers=AGENT, session=None):
+    """One JSON-RPC request to an MCP endpoint, as the HTTP response."""
+    sent = dict(headers)
+    if session:
+        sent["Mcp-Session-Id"] = session
+    message = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    return web.post(path, json=message, headers=sent)
 
 
-def call(server: Server, tool: str, **arguments: Any) -> dict[str, Any]:
-    return server.handle("tools/call", {"name": tool, "arguments": arguments})
+def call(web, path: str, tool: str, *, headers=AGENT, session=None, **arguments: Any) -> dict:
+    """A tool call's result."""
+    response = rpc(
+        web,
+        path,
+        "tools/call",
+        {"name": tool, "arguments": arguments},
+        headers=headers,
+        session=session,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["result"]
 
 
 def texts(result: dict[str, Any]) -> str:

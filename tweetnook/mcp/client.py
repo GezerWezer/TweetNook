@@ -1,4 +1,9 @@
-"""The MCP servers' connection to the TweetNook web server."""
+"""How the MCP tools reach the archive: requests to the web server's own routes.
+
+The tools make their requests in-process, straight to the app, carrying the credentials the
+agent signed in to the MCP endpoint with. Every request is checked as the same request from
+the agent would be, so a tool can do exactly what the agent's app password allows.
+"""
 
 from __future__ import annotations
 
@@ -8,20 +13,6 @@ from typing import Any
 import httpx
 
 from .protocol import ToolError
-
-URL_ENV = "TWEETNOOK_URL"
-APP_PASSWORD_ENV = "TWEETNOOK_APP_PASSWORD"
-
-
-def local_server_url(host: str, port: int) -> str:
-    """The address of a server on this machine listening on ``host``."""
-    if host in {"0.0.0.0", ""}:
-        host = "127.0.0.1"
-    elif host == "::":
-        host = "::1"
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
-    return f"http://{host}:{port}"
 
 
 @dataclass
@@ -34,40 +25,25 @@ class Response:
 
 
 class ArchiveClient:
-    def __init__(self, base_url: str, app_password: str | None, *, timeout: float = 120):
-        headers = {"Authorization": f"Bearer {app_password}"} if app_password else {}
-        self.base_url = base_url.rstrip("/")
-        self.http = httpx.Client(base_url=self.base_url, headers=headers, timeout=timeout)
+    def __init__(self, http: httpx.AsyncClient):
+        self.http = http
 
-    def get(self, path: str, **params: Any) -> Any:
-        return self.request("GET", path, params=_params(params)).json()
+    async def get(self, path: str, **params: Any) -> Any:
+        return (await self.request("GET", path, params=_params(params))).json()
 
-    def post(self, path: str, body: dict[str, Any]) -> Any:
-        return self.request("POST", path, json=body).json()
+    async def post(self, path: str, body: dict[str, Any]) -> Any:
+        return (await self.request("POST", path, json=body)).json()
 
-    def put(self, path: str, body: dict[str, Any]) -> Any:
-        return self.request("PUT", path, json=body).json()
+    async def put(self, path: str, body: dict[str, Any]) -> Any:
+        return (await self.request("PUT", path, json=body)).json()
 
-    def request(self, method: str, path: str, **kwargs: Any) -> Response:
-        try:
-            response = self.http.request(method, path, **kwargs)
-        except httpx.HTTPError as exc:
-            raise ToolError(
-                f"can't reach TweetNook at {self.base_url} ({exc}). Is the web server running?"
-            ) from exc
-        if response.status_code == 401:
-            raise ToolError(
-                f"TweetNook refused the request: set {APP_PASSWORD_ENV} in this MCP server's "
-                "environment to an app password from TweetNook's Settings > Access."
-            )
+    async def request(self, method: str, path: str, **kwargs: Any) -> Response:
+        response = await self.http.request(method, path, **kwargs)
         if response.status_code == 403:
             raise ToolError(f"TweetNook doesn't allow this: {_message(response)}")
         if response.status_code >= 400:
             raise ToolError(_message(response))
         return Response(response.content, response.headers)
-
-    def close(self) -> None:
-        self.http.close()
 
 
 def _params(params: dict[str, Any]) -> dict[str, Any]:
