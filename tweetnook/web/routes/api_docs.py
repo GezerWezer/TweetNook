@@ -12,45 +12,131 @@ OPENAPI_PATH = f"{API_V1}/openapi.json"
 DOCS_PATH = "/api/docs"
 
 API_DESCRIPTION = """\
-The archive's own API: the web app uses these same endpoints.
+HTTP API for reading, searching, and annotating your TweetNook archive.
 
-**Authentication.** Use Settings > Access or `tweetnook web app-password --read-only`
-for read access. Omit `--read-only` to also edit individual posts. Send the chosen
-password as `Authorization: Bearer tn_...`. Browser requests use a session cookie.
-A server without a web password is open to anyone who can reach it.
+## Authentication
 
-**Stability.** `/api/v1` changes only by adding endpoints, optional parameters and response
-fields, so ignore fields you don't know. Anything else waits for `/api/v2`. A parameter may
-accept new values. Response enums are fixed. Other strings can gain values, so
-handle unknown values as unspecified unless the field gives a specific fallback.
-Layout hints in `display`, Article `content_state` and Community Note `entities` can change shape.
+Create an app password in **Settings > Access** or from the server CLI:
 
-**JSON errors** carry `{"detail": {"code", "message"}}`. A request that doesn't match this
-reference answers 422 with code `invalid_request` and lists each problem in `errors`. Until
-Setup is complete, archive endpoints answer 409 with code `setup_required`; while the archive
-opens, 503 with code `archive_not_ready`. An unexpected server failure answers 500 with code
-`internal_error`.
+```bash
+tweetnook web app-password --read-only   # Browse posts, media, authors, tags, and jobs
+tweetnook web app-password               # Also hide posts and edit per-post tags
+```
 
-**Media.** A media item's `download.path` and `download.thumbnail_path`, and a link card's
-`image`, are paths on this server that name the post and the media item
-(`/api/v1/tweets/{id}/media/{media_key}`). Fetch them with the same credentials. File range
-errors (400 and 416) are plain text.
+Send the token as a bearer credential on every request:
 
-**Browser access.** Browser writes require the same origin. No cross-origin reads
-are enabled for scripts. Use a server, a script or a native app.
+```bash
+curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?limit=5"
+```
+
+Browser requests, including the **Try** button on this page, authenticate with your session cookie.
+You do not need to enter a token below unless you want to test an app password. If no web password
+is configured, the server allows unauthenticated access to anyone who can reach it.
+
+## Pagination and timestamps
+
+List endpoints (posts, quotes, tags, and job runs) use cursor pagination. Omit `cursor` on the
+first request, then pass each response's `next_cursor` until it is `null`. Keep query, collection,
+sort order, random seed, and filters unchanged between pages; `limit` may vary from page to page.
+
+Reads reflect the live archive, so counts and page boundaries can shift while a job runs. Page
+while the archive is idle for a consistent export. When paging in like order (`liked_latest` or
+`liked_earliest`), a `409` with code `cursor_expired` means the order changed mid-traversal and you
+should restart from the first page.
+
+To sync newly archived posts incrementally, track the newest `added_at` across each post's
+`collections` and request `GET /api/v1/tweets?q=added_since:<time>&sort=added_earliest`. Because
+`added_since:` is inclusive to the second, expect the boundary post to reappear.
+
+All timestamps use ISO 8601 UTC (`2026-05-01T12:30:00Z`). Job run and step timestamps include
+milliseconds.
+
+## Media and avatars
+
+Archived photos, videos, video posters, and link-card images are served from paths returned on each
+post (`media[].download.path`, `media[].download.thumbnail_path`, and `card.image`) in the form
+`/api/v1/tweets/{tweet_id}/media/{media_key}`. Fetch them with the same credentials.
+
+Media endpoints support HTTP `Range` requests (`206 Partial Content`) for video seeking. Malformed
+(`400`) and unsatisfiable (`416`) range errors return `text/plain` instead of JSON.
+
+## Errors
+
+Except for plain-text media range errors (`400` and `416`), every error uses this JSON envelope:
+
+```json
+{"detail": {"code": "not_found", "message": "Tweet not found"}}
+```
+
+Match errors on `detail.code`; `detail.message` is for human display and may change wording.
+Validation failures (`422`, code `invalid_request`) also include `detail.errors` listing each
+invalid parameter or body field.
+
+| Status | Codes | Meaning |
+| --- | --- | --- |
+| `400` | `invalid_query`, `invalid_cursor`, `invalid_sort` | Bad query, cursor, or sort |
+| `401` | `unauthorized` | Missing or invalid app password or browser session cookie |
+| `403` | `read_only`, `cross_origin` | Write on read-only token, or cross-origin browser write |
+| `404` | `not_found` | Unknown post, author, job, run, or undownloaded media file |
+| `409` | `setup_required`, `cursor_expired` | Setup incomplete, or Likes order changed mid-page |
+| `422` | `invalid_request` | Request parameters or body failed validation (`detail.errors`) |
+| `500` | `internal_error` | Unexpected server failure (check the server log) |
+| `503` | `archive_not_ready` | Archive is still opening or initializing; retry shortly |
+
+New error codes may be added in later releases. Handle unrecognized codes using their HTTP status.
+
+## Versioning and compatibility
+
+`/api/v1` changes only by adding endpoints, optional parameters, and response fields, so ignore
+unknown fields in responses. Breaking changes wait for `/api/v2`.
+
+Parameters may accept additional values over time. Response enums are fixed, including card types
+(unsupported cards leave `card` as `null`). Open string fields such as history event types or error
+codes may gain new values; treat unknown values as unspecified unless a field documents a fallback.
+
+Three fields are outside the stability contract and may change shape between releases: `display`
+(web layout hints on posts), `article.content_state`, and `entities` on Community Note versions.
+
+Routes outside `/api/v1` belong to the web app (Setup, settings, job controls, raw payloads, and
+logs) and reject app passwords.
+
+## Browser access
+
+Browser writes must come from the same origin as the TweetNook server, and CORS is not enabled for
+cross-origin browser reads. Call the API from a backend server, script, or native app, and keep app
+passwords out of browser code.
 """
 
 OPENAPI_TAGS = [
-    {"name": "Posts", "description": "Saved posts and the posts around them."},
-    {"name": "Tags", "description": "The archive's tags."},
-    {"name": "Authors", "description": "Authors of saved posts."},
-    {"name": "Media", "description": "Archived images and videos."},
+    {
+        "name": "Posts",
+        "description": "Search, list, count, and look up archived posts, inspect conversations, "
+        "quotes, availability history, and Community Notes, and edit per-post visibility or tags.",
+    },
+    {
+        "name": "Tags",
+        "description": "Browse and filter tags currently assigned across the archive.",
+    },
+    {
+        "name": "Authors",
+        "description": "Search archived authors, inspect captured profile history, and fetch "
+        "cached avatars.",
+    },
+    {
+        "name": "Media",
+        "description": "Download archived photos, videos, video posters, and link-card images "
+        "with HTTP byte-range support.",
+    },
     {
         "name": "Status",
-        "description": "The archive, the running job, the queue and the schedule, polled or "
-        "followed as events.",
+        "description": "Check archive readiness, active or recent jobs, the job queue, and sync "
+        "schedule by polling or over Server-Sent Events.",
     },
-    {"name": "Runs", "description": "Job progress and results."},
+    {
+        "name": "Runs",
+        "description": "Inspect retained job run history, step-by-step progress, and reported "
+        "issues. Start and manage jobs from the web app or CLI.",
+    },
 ]
 
 router = APIRouter(include_in_schema=False)

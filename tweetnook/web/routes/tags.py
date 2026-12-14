@@ -31,12 +31,17 @@ TAGS = ["Tags"]
 
 
 class TagUpdateRequest(BaseModel):
+    """Tags and optional description to save on a post."""
+
     model_config = ConfigDict(extra="forbid")
-    tags: list[str] = Field(description="Every tag the post should have; duplicates fold.")
+    tags: list[str] = Field(
+        description="Complete list of tags to assign to the post. Case-insensitive duplicates "
+        "are folded."
+    )
     description: str | None = Field(
         None,
-        description="The post's description. Omit it to keep the saved one; null or an empty "
-        "string clears it.",
+        description="Local description for the post. Omit to keep the existing description; "
+        "pass `null` or an empty string to clear it.",
     )
 
 
@@ -61,17 +66,23 @@ class TagMergeRequest(BaseModel):
     "/tweets/{tweet_id}/tags",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
+    response_description="Tags and description removed.",
     operation_id="deleteTweetTags",
-    summary="Remove a post's tags",
+    summary="Remove post tags",
     tags=POSTS,
-    responses=errors(403, 404),
+    responses=errors(
+        403,
+        404,
+        descriptions={404: "Post not found in the archive (code `not_found`)."},
+    ),
 )
 def api_delete_tag(
     tweet_id: PostId,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
-    """Remove the post's tags and description."""
+    """Remove all tags and the local description from a post. Requires a Read and edit app
+    password or browser session."""
     require_known_tweet(store, tweet_id)
     store.delete_media_tag(tweet_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -80,10 +91,15 @@ def api_delete_tag(
 @router.put(
     "/tweets/{tweet_id}/tags",
     response_model=SavedTags,
+    response_description="Saved tags and description for the post.",
     operation_id="setTweetTags",
-    summary="Set a post's tags",
+    summary="Set post tags",
     tags=POSTS,
-    responses=errors(403, 404),
+    responses=errors(
+        403,
+        404,
+        descriptions={404: "Post not found in the archive (code `not_found`)."},
+    ),
 )
 def api_update_tag(
     req: TagUpdateRequest,
@@ -91,8 +107,12 @@ def api_update_tag(
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
-    """Replace the post's tags, and its description when the request names one. The response
-    is the post's `tags` as saved."""
+    """Replace all tags on a post and optionally update its description.
+
+    Omit `description` to keep the saved description unchanged; pass `null` or `""` to clear it.
+    Writes are last-write-wins and can overwrite concurrent edits or in-progress automated
+    tagging results. Requires a Read and edit app password or browser session.
+    """
     require_known_tweet(store, tweet_id)
     # The store keeps the description for None, so an explicit null clears it as "" does.
     description = req.description
@@ -105,22 +125,39 @@ def api_update_tag(
 @router.get(
     "/tags",
     response_model=TagList,
+    response_description="Page of tags ordered by usage count.",
     operation_id="listTags",
     summary="List tags",
     tags=TAGS,
-    responses=errors(400, codes={400: "`invalid_cursor`"}),
+    responses=errors(
+        400,
+        descriptions={400: "Cursor is malformed or does not match `q` (code `invalid_cursor`)."},
+    ),
 )
 def api_tags(
-    q: Annotated[str, Query(description="Words every listed tag contains, in any case.")] = "",
-    limit: Annotated[int, Query(ge=1, le=1000, description="Tags per page.")] = 50,
+    q: Annotated[
+        str,
+        Query(
+            description="Case-insensitive filter; returns only tags containing every "
+            "space-separated word in `q`."
+        ),
+    ] = "",
+    limit: Annotated[
+        int,
+        Query(ge=1, le=1000, description="Maximum number of tags to return per page (1 to 1,000)."),
+    ] = 50,
     cursor: Annotated[
         str | None,
-        Query(description="A previous page's `next_cursor`, passed with the same `q`."),
+        Query(
+            description="Opaque `next_cursor` from the previous page, using the same `q`. "
+            "Omit or leave empty for the first page."
+        ),
     ] = None,
     store: ArchiveStore = Depends(require_store),  # noqa: B008 - FastAPI dependency
     _auth: bool = Depends(verify_api_credentials),
 ) -> Response:
-    """Tags in use, most-used first, with how many posts carry each."""
+    """List tags currently assigned across the archive, ordered from most used to least used,
+    with post counts for each."""
     after = None
     if cursor:  # an empty cursor asks for the first page, as on the post list
         try:
