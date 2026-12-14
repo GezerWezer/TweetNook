@@ -3,19 +3,30 @@ to look at media."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from tweetnook.agent_tagging.passes import AgentTagging
 from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
+from tweetnook.web.deps import get_store, server_state
+from tweetnook.web.errors import install_error_handlers
+from tweetnook.web.routes import agent_tagging, media, ocr, tags, tweets
 
 # Monday 2023-11-20 00:00 UTC, so a test's weeks don't depend on the day it runs.
 MONDAY = 1_700_438_400
 DAY = 24 * 3600
 WEEK = 7 * DAY
+APP_PASSWORD = "tn_" + "a" * 40
+READ_ONLY = "tn_" + "b" * 40
+AGENT = {"Authorization": f"Bearer {APP_PASSWORD}"}
+READER = {"Authorization": f"Bearer {READ_ONLY}"}
 
 
 class Archive:
@@ -48,6 +59,12 @@ class Archive:
                 author_username="ann",
                 author_display_name="Ann",
                 created_at_ts=ts,
+                # X's own date text, as captured posts carry it.
+                created_at=(
+                    datetime.fromtimestamp(ts, UTC).strftime("%a %b %d %H:%M:%S +0000 %Y")
+                    if ts
+                    else None
+                ),
                 enrichment_state=state,
                 raw_json=json.dumps({"legacy": {}}),
             )
@@ -139,3 +156,33 @@ def archive(store, paths) -> Archive:
 @pytest.fixture
 def tagging(store, paths) -> AgentTagging:
     return AgentTagging(store, paths)
+
+
+@pytest.fixture
+def client(store, paths) -> Iterator[TestClient]:
+    """The agent tagging routes and the public API the MCPs call, signed in to by nothing:
+    a test sends AGENT or READER, or sets the session cookie."""
+    saved = dict(server_state)
+    server_state.clear()
+    server_state.update(paths=paths, password_hash="login")
+    for field, password in (
+        ("app_password_hash", APP_PASSWORD),
+        ("read_only_app_password_hash", READ_ONLY),
+    ):
+        server_state[field] = "sha256$1$" + hashlib.sha256(password.encode()).hexdigest()
+    app = FastAPI()
+    install_error_handlers(app)
+    for router in (
+        agent_tagging.router,
+        agent_tagging.owner_router,
+        tweets.router,
+        tags.router,
+        media.router,
+        ocr.router,
+    ):
+        app.include_router(router)
+    app.dependency_overrides[get_store] = lambda: store
+    with TestClient(app) as test_client:
+        yield test_client
+    server_state.clear()
+    server_state.update(saved)

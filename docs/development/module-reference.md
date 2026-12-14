@@ -8,7 +8,7 @@ Each package belongs to one layer, and a module may only import from its own lay
 
 | Layer | Packages and modules |
 | --- | --- |
-| Interface | `cli/`, `cli_service.py`, `web/`, `__main__.py`, `system_install.py` |
+| Interface | `cli/`, `cli_service.py`, `web/`, `mcp/`, `__main__.py`, `system_install.py` |
 | Features | `sync/`, `importer/`, `enrichment/`, `tagging/`, `agent_tagging/`, `export/`, `stats/` |
 | Services | `client/`, `auth/`, `query_ids/`, `jobs/` |
 | Storage | `storage/` |
@@ -97,6 +97,10 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/availability.py`, `web/cards.py`, `web/articles.py`, `web/history.py` | Read presentation and observed history. |
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
+| `mcp/protocol.py` | The stdio JSON-RPC both MCP servers speak, tools only, without the MCP SDK. |
+| `mcp/client.py` | The MCP servers' connection to the web server, signed in with the app password. |
+| `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read. |
+| `mcp/archive.py` | The archive MCP's tools over the public API, with posts written out as compact text. |
 | `web/chirp_font.py` | Downloads X's Chirp font into the cache on start as the themes' default font, since TweetNook can't ship it; `routes/fonts.py` serves it. |
 | `web/status.py`, `web/event_stream.py`, `web/notices.py` | What `/status` reports, the shared watcher behind `/events`, and durable notifications. |
 | `web/replay_source.py`, `web/replay_placeholders.py` | Source-side replay and placeholder media. |

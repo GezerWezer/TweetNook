@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from tweetnook.agent_tagging import backfill, cleanup
@@ -246,6 +246,16 @@ def agent_sheet(
     except MediaError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return Response(jpeg, media_type="image/jpeg", headers=_JPEG)
+
+
+@router.get("/posts/{tweet_id}/media/{number}/file")
+def agent_video_file(tweet_id: PostId, number: int, store: Store) -> FileResponse:
+    """A saved video or GIF's file, for an agent that can watch video. Addressed by the
+    number the post's view gives it, as the frames are."""
+    item = _media_item(store, tweet_id, number)
+    if (item.get("media_type") or "photo") == "photo":
+        raise HTTPException(status_code=422, detail="That media is a photo.")
+    return FileResponse(_file(item.get("local_path"), "video"), media_type="video/mp4")
 
 
 @router.get("/posts/{tweet_id}/media/{number}/frames")

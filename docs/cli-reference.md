@@ -102,6 +102,7 @@ JSON export accepts `--collection all|bookmarks|likes|tweets` and `--out PATH`. 
 | `service start`, `service stop`, `service restart`, `service status` | Control the managed Linux service. |
 | `service uninstall` | Remove its managed service while retaining data/configuration. |
 | `update` | Update a managed service installation and restart it. |
+| `mcp archive`, `mcp tagging` | Serve the archive to an [AI agent](agents.md) over MCP. The agent starts the command; it reads `TWEETNOOK_APP_PASSWORD`, and `--url` names a web server on another machine. `mcp tagging` takes `--image-size` for the images it sends. |
 
 `service install` accepts `--user USER`, `--data-home PATH`, `--config-home PATH`, and `--cache-home PATH`. Paths are absolute parent directories; TweetNook adds its own directory. The installer normally chooses these for you.
 

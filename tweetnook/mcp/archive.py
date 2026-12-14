@@ -1,0 +1,469 @@
+"""The archive MCP's tools: searching and reading the archive through the public API.
+
+Everything here goes through `/api/v1`, so the archive MCP can do what the app password
+allows and nothing more: a read-only app password reads, and only a read-and-edit one can
+set tags. Posts are written out as compact text rather than the API's JSON, which spends
+most of an agent's reading on fields it rarely needs.
+"""
+
+from __future__ import annotations
+
+import io
+from datetime import datetime
+from typing import Any
+
+from tweetnook import __version__
+
+from .client import ArchiveClient
+from .protocol import Content, Server, Tool, ToolError, image, text
+
+API = "/api/v1"
+LIST_TEXT_CHARS = 500
+DEFAULT_LIMIT = 20
+MAX_LIMIT = 50
+IMAGE_SIZE = 1024
+
+INSTRUCTIONS = """\
+TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
+own posts. Use these tools to find and read posts in it.
+
+search_posts takes TweetNook's search syntax: words, "quoted phrases", from:handle,
+to:handle, mentions:handle, tag:name, description:words, has:media|images|video|links,
+is:reply|quote, since:YYYY-MM-DD, until:YYYY-MM-DD, added_since:/added_until: (when it was
+saved), lang:xx, url:domain, and OR / NOT. Search also matches text read from images.
+Results come a page at a time; pass next_cursor back as cursor for the next page. Use
+facets to count posts by year, month, author, tag, domain and more before paging through
+many results.
+
+Each post lists its media with a media_key; call view_media to look at a photo or a video's
+poster, and media_text for the text read from its images. Posts can have tags and a
+description the owner or a tagger wrote; list_tags shows the tags in use.
+"""
+
+_STRINGS = {"type": "array", "items": {"type": "string"}}
+_COLLECTION = {
+    "type": "string",
+    "enum": ["all", "likes", "bookmarks", "tweets"],
+    "description": "Which saved posts to search: all (default), likes, bookmarks or the "
+    "owner's own tweets.",
+}
+_LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}
+_CURSOR = {"type": "string", "description": "next_cursor from the previous page."}
+
+
+class ArchiveTools:
+    def __init__(self, archive: ArchiveClient):
+        self.archive = archive
+        self.server = Server(
+            name="tweetnook-archive",
+            version=__version__,
+            instructions=INSTRUCTIONS,
+            tools=self._tools(),
+        )
+
+    def _tools(self) -> list[Tool]:
+        def schema(properties: dict[str, Any], *required: str) -> dict[str, Any]:
+            return {"type": "object", "properties": properties, "required": list(required)}
+
+        post_id = {"type": "string", "description": "A post's numeric ID."}
+        return [
+            Tool(
+                "search_posts",
+                "Search or list saved posts, newest first unless sorted otherwise.",
+                schema(
+                    {
+                        "query": {
+                            "type": "string",
+                            "description": "Search syntax; empty lists all.",
+                        },
+                        "collection": _COLLECTION,
+                        "sort": {
+                            "type": "string",
+                            "enum": [
+                                "default",
+                                "newest",
+                                "oldest",
+                                "relevance",
+                                "most_likes",
+                                "added_latest",
+                                "added_earliest",
+                                "liked_latest",
+                                "liked_earliest",
+                                "random",
+                            ],
+                            "description": "default: relevance with search words, else "
+                            "newest. added_*: when it was saved; liked_*: X like order, "
+                            "likes only.",
+                        },
+                        "limit": _LIMIT,
+                        "cursor": _CURSOR,
+                    }
+                ),
+                self.search_posts,
+            ),
+            Tool(
+                "get_posts",
+                "Read posts in full by ID: text, links, media, quoted post, tags and where "
+                "they were saved.",
+                schema({"ids": _STRINGS}, "ids"),
+                self.get_posts,
+            ),
+            Tool(
+                "get_thread",
+                "A post's conversation: the posts it replies to and the replies saved under it.",
+                schema({"post_id": post_id}, "post_id"),
+                self.get_thread,
+            ),
+            Tool(
+                "get_quotes",
+                "Saved posts that quote a post.",
+                schema({"post_id": post_id, "cursor": _CURSOR}, "post_id"),
+                self.get_quotes,
+            ),
+            Tool(
+                "facets",
+                "Count matching posts grouped by year, month, day, hour, author, tag, hashtag, "
+                "mention, domain, lang or media_type.",
+                schema(
+                    {
+                        "by": {
+                            "type": "string",
+                            "enum": [
+                                "year",
+                                "month",
+                                "day",
+                                "hour",
+                                "author",
+                                "tag",
+                                "hashtag",
+                                "mention",
+                                "domain",
+                                "lang",
+                                "media_type",
+                            ],
+                        },
+                        "query": {"type": "string"},
+                        "collection": _COLLECTION,
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                    },
+                    "by",
+                ),
+                self.facets,
+            ),
+            Tool(
+                "find_authors",
+                "Find authors in the archive by handle or display name.",
+                schema({"query": {"type": "string"}}, "query"),
+                self.find_authors,
+            ),
+            Tool(
+                "list_tags",
+                "Tags in use, most used first, optionally only those containing every word "
+                "of query.",
+                schema({"query": {"type": "string"}, "cursor": _CURSOR}),
+                self.list_tags,
+            ),
+            Tool(
+                "view_media",
+                "Look at a post's photo, or a video's poster frame, by its media_key.",
+                schema(
+                    {"post_id": post_id, "media_key": {"type": "string"}}, "post_id", "media_key"
+                ),
+                self.view_media,
+            ),
+            Tool(
+                "media_text",
+                "The text read from a post's images and video frames.",
+                schema({"post_id": post_id}, "post_id"),
+                self.media_text,
+            ),
+            Tool(
+                "set_tags",
+                "Replace a post's tags, and its description when one is given. Needs a "
+                "read-and-edit app password.",
+                schema(
+                    {"post_id": post_id, "tags": _STRINGS, "description": {"type": "string"}},
+                    "post_id",
+                    "tags",
+                ),
+                self.set_tags,
+            ),
+            Tool(
+                "archive_status",
+                "Whether the archive is syncing, and when it last did.",
+                schema({}),
+                lambda _args: self.archive_status(),
+            ),
+        ]
+
+    def search_posts(self, args: dict[str, Any]) -> Content:
+        page = self.archive.get(
+            f"{API}/tweets",
+            q=args.get("query"),
+            collection=args.get("collection") or "all",
+            sort=args.get("sort"),
+            limit=_limit(args.get("limit")),
+            cursor=args.get("cursor"),
+        )
+        lines = []
+        if page.get("total") is not None:
+            lines.append(f"{page['total']} posts match.")
+        if not page["tweets"]:
+            lines.append("No posts.")
+        lines += [post_text(post, brief=True) for post in page["tweets"]]
+        if page.get("next_cursor"):
+            lines.append(f"More: cursor={page['next_cursor']}")
+        return text("\n\n".join(lines))
+
+    def get_posts(self, args: dict[str, Any]) -> Content:
+        ids = args.get("ids")
+        if isinstance(ids, str):
+            ids = ids.replace(",", " ").split()
+        if not isinstance(ids, list) or not ids:
+            raise ToolError("ids must be a list of post IDs")
+        found = self.archive.get(f"{API}/tweets/lookup", ids=",".join(str(i) for i in ids[:100]))
+        blocks = [post_text(post) for post in found["tweets"]]
+        if found.get("missing"):
+            blocks.append("Not in the archive: " + ", ".join(found["missing"]))
+        return text("\n\n".join(blocks))
+
+    def get_thread(self, args: dict[str, Any]) -> Content:
+        thread = self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
+        blocks = []
+        if thread.get("parents_truncated"):
+            blocks.append("(earlier posts in the conversation aren't saved)")
+        blocks += [f"In reply chain:\n{post_text(post, brief=True)}" for post in thread["parents"]]
+        blocks.append(f"Main post:\n{post_text(thread['main'])}")
+        for reply in thread["replies"]:
+            blocks.append(f"Reply:\n{post_text(reply['tweet'], brief=True)}")
+            for nested in reply.get("descendants") or []:
+                indent = "  " * (nested["depth"] - 1)
+                blocks.append(
+                    indent + post_text(nested["tweet"], brief=True).replace("\n", "\n" + indent)
+                )
+        if thread.get("reply_tree_truncated"):
+            blocks.append("(more replies are saved than shown)")
+        return text("\n\n".join(blocks))
+
+    def get_quotes(self, args: dict[str, Any]) -> Content:
+        page = self.archive.get(f"{API}/tweets/{_post_id(args)}/quotes", cursor=args.get("cursor"))
+        lines = [f"{page['total']} saved posts quote it."] if page.get("total") is not None else []
+        lines += [post_text(post, brief=True) for post in page["tweets"]]
+        if page.get("next_cursor"):
+            lines.append(f"More: cursor={page['next_cursor']}")
+        return text("\n\n".join(lines) or "No saved posts quote it.")
+
+    def facets(self, args: dict[str, Any]) -> Content:
+        result = self.archive.get(
+            f"{API}/tweets/facets",
+            by=args.get("by"),
+            q=args.get("query"),
+            collection=args.get("collection") or "all",
+            limit=args.get("limit"),
+        )
+        lines = [f"{result['total']} posts match."]
+        for bucket in result["buckets"]:
+            author = bucket.get("author")
+            key = f"@{author['username']}" if author else bucket["key"]
+            lines.append(f"{key}: {bucket['count']}")
+        if result.get("truncated"):
+            lines.append("(more buckets left out; raise limit)")
+        return text("\n".join(lines))
+
+    def find_authors(self, args: dict[str, Any]) -> Content:
+        query = str(args.get("query") or "").strip()
+        if not query:
+            raise ToolError("query must name a handle or display name")
+        found = self.archive.get(f"{API}/authors", q=query, limit=20)["authors"]
+        lines = [
+            f"@{author['username']} ({author['display_name']}), id {author['id']}"
+            for author in found
+        ]
+        return text("\n".join(lines) or "No authors match.")
+
+    def list_tags(self, args: dict[str, Any]) -> Content:
+        page = self.archive.get(
+            f"{API}/tags", q=args.get("query"), limit=200, cursor=args.get("cursor")
+        )
+        lines = [", ".join(f"{tag['tag']} ({tag['count']})" for tag in page["tags"]) or "No tags."]
+        if page.get("next_cursor"):
+            lines.append(f"More: cursor={page['next_cursor']}")
+        return text("\n".join(lines))
+
+    def view_media(self, args: dict[str, Any]) -> Content:
+        tweet_id = _post_id(args)
+        key = str(args.get("media_key") or "").strip()
+        found = self.archive.get(f"{API}/tweets/lookup", ids=tweet_id)["tweets"]
+        media = (
+            next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
+            if found
+            else None
+        )
+        if media is None:
+            raise ToolError(f"post {tweet_id} has no media {key!r}")
+        download = media.get("download") or {}
+        path = download.get("path") if media["type"] == "photo" else download.get("thumbnail_path")
+        if not path:
+            raise ToolError("that media isn't saved in the archive")
+        response = self.archive.request("GET", path)
+        return [image(_downscaled(response.content))]
+
+    def media_text(self, args: dict[str, Any]) -> Content:
+        reading = self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
+        return text(reading.get("text") or "No text read from this post's media.")
+
+    def set_tags(self, args: dict[str, Any]) -> Content:
+        tags = args.get("tags")
+        if not isinstance(tags, list):
+            raise ToolError("tags must be a list of strings")
+        body: dict[str, Any] = {"tags": [str(tag) for tag in tags]}
+        if args.get("description") is not None:
+            body["description"] = str(args["description"])
+        saved = self.archive.put(f"{API}/tweets/{_post_id(args)}/tags", body)
+        tags = (saved.get("tags") or {}).get("tags") or []
+        return text("Saved tags: " + (", ".join(tags) or "(none)"))
+
+    def archive_status(self) -> Content:
+        status = self.archive.get(f"{API}/status")
+        archive = status.get("archive") or {}
+        lines = [f"Archive: {archive.get('state')}"]
+        if archive.get("last_synced_at"):
+            lines.append(f"Last synced: {archive['last_synced_at']}")
+        run = status.get("run")
+        if run:
+            lines.append(f"Running now: {run.get('job')}")
+        return text("\n".join(lines))
+
+
+def post_text(post: dict[str, Any], *, brief: bool = False) -> str:
+    """A post as compact text; ``brief`` caps long text, for lists of posts."""
+    if post.get("retweeted_tweet"):
+        reposter = _handle(post.get("author") or {})
+        return f"Repost by {reposter} of:\n{post_text(post['retweeted_tweet'], brief=brief)}"
+    author = post.get("author") or {}
+    head = [f"Post {post['tweet_id']}", _date(post.get("created_at")), _handle(author)]
+    if author.get("display_name"):
+        head[-1] += f" ({author['display_name']})"
+    if post.get("in_reply_to"):
+        head.append(f"replying to @{post['in_reply_to'].get('username') or '?'}")
+    collections = [entry["name"] for entry in post.get("collections") or []]
+    if collections:
+        head.append("saved in " + ", ".join(collections))
+    lines = [" · ".join(part for part in head if part)]
+    availability = post.get("availability") or {}
+    if availability.get("state") not in (None, "available"):
+        lines.append(f"({availability['state']}: {availability.get('reason') or 'unknown'})")
+    body = _expanded(post.get("text") or "", post.get("links") or [])
+    if brief and len(body) > LIST_TEXT_CHARS:
+        body = body[:LIST_TEXT_CHARS] + "…"
+    if body:
+        lines.append(body)
+    media = [_media(item) for item in post.get("media") or []]
+    if media:
+        lines.append("Media: " + "; ".join(media))
+    card = post.get("card") or {}
+    if card.get("type") == "poll":
+        choices = ", ".join(
+            f"{c.get('label')} ({c.get('count')})" for c in card.get("choices") or []
+        )
+        lines.append(f"Poll: {choices}")
+    elif card.get("title"):
+        lines.append(f"Link card: {card['title']} ({card.get('domain') or card.get('url')})")
+    article = post.get("article") or {}
+    if article.get("title"):
+        summary = (
+            ""
+            if brief
+            else f": {article.get('summary_text') or article.get('content_preview') or ''}"
+        )
+        lines.append(f"Article: {article['title']}{summary}".rstrip(": "))
+    quoted = post.get("quoted_tweet")
+    if quoted:
+        quote = post_text(quoted, brief=True)
+        lines.append("Quoting: " + quote.replace("\n", "\n  "))
+    tags = post.get("tags") or {}
+    if tags.get("tags"):
+        lines.append("Tags: " + ", ".join(tags["tags"]))
+    if tags.get("description") and not brief:
+        lines.append(f"Description: {tags['description']}")
+    note = post.get("note") or {}
+    if note.get("text") and not brief:
+        lines.append(f"Community Note: {note['text']}")
+    if not brief:
+        metrics = post.get("metrics") or {}
+        counts = [
+            f"{metrics[name]} {name}"
+            for name in ("likes", "reposts", "replies", "quotes", "views")
+            if metrics.get(name)
+        ]
+        if counts:
+            lines.append(", ".join(counts))
+    return "\n".join(lines)
+
+
+def _media(item: dict[str, Any]) -> str:
+    kind = {"animated_gif": "GIF"}.get(item.get("type") or "", item.get("type") or "media")
+    parts = [kind]
+    if item.get("duration_millis"):
+        parts.append(f"{round(item['duration_millis'] / 1000)}s")
+    if not (item.get("download") or {}).get("path"):
+        parts.append("not saved")
+    described = f" ({item['alt_text']})" if item.get("alt_text") else ""
+    return f"{' '.join(parts)} [media_key {item.get('media_key')}]{described}"
+
+
+def _all_media(post: dict[str, Any]) -> list[dict[str, Any]]:
+    """Media of the post, then of the post it reposts or quotes, since a reposted photo is
+    addressed through the repost too."""
+    found = list(post.get("media") or [])
+    for nested in ("retweeted_tweet", "quoted_tweet"):
+        if post.get(nested):
+            found += _all_media(post[nested])
+    return found
+
+
+def _expanded(body: str, links: list[dict[str, Any]]) -> str:
+    for link in links:
+        if link.get("url") and link.get("expanded_url"):
+            body = body.replace(link["url"], link["expanded_url"])
+    return body.strip()
+
+
+def _handle(author: dict[str, Any]) -> str:
+    return f"@{author['username']}" if author.get("username") else "unknown author"
+
+
+def _date(value: str | None) -> str:
+    if not value:
+        return "undated"
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).strftime("%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        return value
+
+
+def _downscaled(content: bytes) -> bytes:
+    from PIL import Image, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(content)) as source:
+            source.thumbnail((IMAGE_SIZE, IMAGE_SIZE))
+            buffer = io.BytesIO()
+            source.convert("RGB").save(buffer, "JPEG", quality=82)
+    except (UnidentifiedImageError, OSError) as exc:
+        raise ToolError("that media file can't be read as an image") from exc
+    return buffer.getvalue()
+
+
+def _limit(value: Any) -> int:
+    try:
+        return max(1, min(MAX_LIMIT, int(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_LIMIT
+
+
+def _post_id(args: dict[str, Any]) -> str:
+    tweet_id = str(args.get("post_id") or "").strip()
+    if not tweet_id.isdigit():
+        raise ToolError("post_id must be a post's numeric ID")
+    return tweet_id

@@ -3,43 +3,12 @@ return."""
 
 from __future__ import annotations
 
-import hashlib
 import io
 
-import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from PIL import Image
 
-from tweetnook.web.deps import SESSION_COOKIE, create_session_token, get_store, server_state
-from tweetnook.web.errors import install_error_handlers
-from tweetnook.web.routes import agent_tagging as routes
-
-APP_PASSWORD = "tn_" + "a" * 40
-READ_ONLY = "tn_" + "b" * 40
-AGENT = {"Authorization": f"Bearer {APP_PASSWORD}"}
-READER = {"Authorization": f"Bearer {READ_ONLY}"}
-
-
-@pytest.fixture
-def client(store, paths):
-    saved = dict(server_state)
-    server_state.clear()
-    server_state.update(paths=paths, password_hash="login")
-    for field, password in (
-        ("app_password_hash", APP_PASSWORD),
-        ("read_only_app_password_hash", READ_ONLY),
-    ):
-        server_state[field] = "sha256$1$" + hashlib.sha256(password.encode()).hexdigest()
-    app = FastAPI()
-    install_error_handlers(app)
-    app.include_router(routes.router)
-    app.include_router(routes.owner_router)
-    app.dependency_overrides[get_store] = lambda: store
-    with TestClient(app) as test_client:
-        yield test_client
-    server_state.clear()
-    server_state.update(saved)
+from tests.agent_tagging.conftest import AGENT, READER
+from tweetnook.web.deps import SESSION_COOKIE, create_session_token
 
 
 def _browser(client):

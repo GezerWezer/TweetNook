@@ -77,7 +77,7 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
-- `routes/agent_tagging.py` serves the tagging MCP: batches of posts and their results, the tag table and cleanup plans, backfill pages, and the JPEGs an agent looks at (downscaled photos, contact sheets, video frame grids). Its shapes follow the MCP's tools, so it stays internal.
+- `routes/agent_tagging.py` serves the tagging MCP: batches of posts and their results, the tag table and cleanup plans, backfill pages, and the JPEGs an agent looks at (downscaled photos, contact sheets, video frame grids), and a video's file for an agent that can watch it. Its shapes follow the MCP's tools, so it stays internal.
 - Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
@@ -197,6 +197,7 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/image` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/sheet` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/frames` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/file` | `agent_tagging.py` |
 
 ## OpenAPI document
 

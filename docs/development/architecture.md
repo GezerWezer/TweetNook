@@ -15,9 +15,9 @@ An official archive enters at a separate import boundary and joins the same stor
 
 ## Boundaries
 
-The [module reference](module-reference.md) maps operations to their owning modules. CLI and web handlers validate inputs and present results; archive operations share the transport, extraction and storage layers.
+The [module reference](module-reference.md) maps operations to their owning modules. CLI and web handlers validate inputs and present results; archive operations share the transport, extraction and storage layers. The MCP servers are clients of the web server rather than of the archive: they call its routes with an app password, so the server stays the archive's only writer.
 
-The packages form four layers: the CLI and web interfaces, the feature packages (sync, import, enrichment, tagging, jobs and the X client), storage, and core. A module imports only from its own layer or a lower one, which CI checks; the [module reference](module-reference.md#layers) lists each package's layer.
+The packages form four layers: the CLI, web and MCP interfaces, the feature packages (sync, import, enrichment, tagging, jobs and the X client), storage, and core. A module imports only from its own layer or a lower one, which CI checks; the [module reference](module-reference.md#layers) lists each package's layer.
 
 ## Browser UI
 
