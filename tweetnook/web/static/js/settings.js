@@ -10,7 +10,7 @@ function nookSettingsRestoreFocus() {
 }
 function nookSettingsTitle(key) {
   return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
-    'automated-tagging':'Automated tagging',notifications:'Notifications',
+    addons:'Add-ons',notifications:'Notifications',
     setup:'Setup',config:'Configuration',access:'Access',logs:'Logs',about:'About'}[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
@@ -20,12 +20,12 @@ function nookSettingsFocus(app) {
 }
 function nookSettingsNavigate(app, key) {
   app.nookLogRun = null;
+  app.nookAddon = null;
   app.nookDetailScrolled = false;
   app.settingsTab = key;
   app.nookSettingsDetail = true;
   if (key === 'setup' && !app.isDemo) app.fetchSetup();
   if (key === 'schedule') app.fetchScheduleSettings();
-  if (key === 'automated-tagging') app.fetchAutomatedTagging();
   if (key === 'notifications') app.fetchNotices();
   if (key === 'config') app.fetchConfig();
   if (key === 'access') app.fetchAccess();
@@ -36,11 +36,23 @@ function nookSettingsNavigate(app, key) {
     if (window.matchMedia('(max-width:799px)').matches) app.$refs.nookSettingsHeading?.focus();
   });
 }
+// Opens an add-on from elsewhere in Settings: its page, or its setup until that's done
+// (features/addons.js).
+function nookOpenAddon(app, key) {
+  nookSettingsNavigate(app, 'addons');
+  app.nookAddonRequested = key;
+}
 function nookSettingsBack(app) {
   if (app.settingsTab === 'logs' && app.nookLogRun) {
     const runId = app.nookLogRun.run_id;
     app.nookLogRun = null;
     app.$nextTick(() => document.querySelector(`.nook-log-row[data-run="${CSS.escape(runId)}"]`)?.focus());
+    return;
+  }
+  if (app.settingsTab === 'addons' && app.nookAddon) {
+    const addon = app.nookAddon;
+    app.nookAddon = null;
+    app.$nextTick(() => document.querySelector(`.nook-addon-row[data-addon="${CSS.escape(addon)}"]`)?.focus());
     return;
   }
   app.nookSettingsDetail = false;
@@ -50,8 +62,10 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','automated-tagging','notifications','config','access','logs','setup','about'].includes(requested))
+  if (['appearance','schedule','tags','addons','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
+  // Automated tagging moved under Add-ons; older links still open it.
+  else if (requested === 'automated-tagging') nookOpenAddon(app, requested);
 }
 function nookSettingsTrap(event, shell) {
   const focusable = [...shell.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex="0"]')]
@@ -225,7 +239,7 @@ async function nookSaveConfig(app) {
 }
 // Restore every explicit value except credentials and keys.
 function nookConfigResettable(app) {
-  const preserved = new Set(['tagging.api_key', 'web.password_hash', 'web.app_password_hash', 'web.read_only_app_password_hash']);
+  const preserved = new Set(['tagging.api_key', 'web.password_hash', 'web.app_password', 'web.read_only_app_password']);
   return (app.configExplicit || []).filter(path => !path.startsWith('auth.') && !preserved.has(path));
 }
 function nookConfigCanRestore(app) { return nookConfigResettable(app).length > 0 || Object.keys(app.changedConfigValues()).length > 0; }
@@ -468,7 +482,7 @@ function nookLogParse(text, { dated = false } = {}) {
 // Runs are titled with their command ("tweetnook sync"); the list shows a plain name instead.
 const NOOK_RUN_TITLES = {
   sync: 'Archive sync', 'sync all': 'Archive sync', 'sync bookmarks': 'Bookmark sync', 'sync likes': 'Like sync', 'sync tweets': 'Tweet sync',
-  tag: 'Automated tagging', rehydrate: 'Archive enrichment', enrich: 'Archive preparation', 'import enrich': 'Archive preparation', 'import x-archive': 'Archive import',
+  tag: 'Automated tagging', 'ocr run': 'OCR', rehydrate: 'Archive enrichment', enrich: 'Archive preparation', 'import enrich': 'Archive preparation', 'import x-archive': 'Archive import',
 };
 function nookRunTitle(title) {
   const command = String(title || '').replace(/^tweetnook\s+/, '').trim();

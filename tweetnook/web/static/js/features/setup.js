@@ -16,6 +16,11 @@ function setupMethods() {
         setupForced: false,
         setupRerun: false,
         setupCompletionVisible: false,
+        // The extras page after step 4, and the extra open on it ('' for the list).
+        setupExtrasVisible: false,
+        setupExtra: '',
+        // The add-on whose setup Settings opened: that extra alone, over Settings.
+        setupAddon: '',
         setupFlowStep: 1,
         setupDirection: 'forward',
         setupFinishing: false,
@@ -30,10 +35,49 @@ function setupMethods() {
         openSetup() {
             if (this.isDemo) return;
             this.setupCompletionVisible = false;
+            this.setupExtrasVisible = false;
+            this.setupExtra = '';
+            this.setupAddon = '';
             if (this.setupData?.completed) this.setupRerun = true;
             this.showSetupModal = true;
             this.showSettingsModal = false;
             this.fetchSetup();
+        },
+
+        // Step 4's Continue leads here, then Finish setup to the completion page.
+        showSetupExtras() {
+            this.setupExtra = '';
+            this.setupExtrasVisible = true;
+            this.showSetupModal = true;
+            this.showSettingsModal = false;
+            this.$nextTick?.(() => {
+                const content = document.querySelector('.setup-modal-content');
+                if (content) content.scrollTop = 0;
+                document.getElementById('setup-extras-title')?.focus({ preventScroll: true });
+            });
+        },
+
+        // Settings > Add-ons opens an add-on that isn't set up on its own page here, and its
+        // Settings page once that's done.
+        openAddonSetup(key) {
+            this.setupAddon = key;
+            this.setupExtra = key;
+            this.setupCompletionVisible = false;
+            this.setupExtrasVisible = true;
+            this.showSetupModal = true;
+            if (!this.setupData) this.fetchSetup();
+        },
+
+        closeAddonSetup(done = false) {
+            const key = this.setupAddon;
+            this.setupAddon = '';
+            this.setupExtra = '';
+            this.setupExtrasVisible = false;
+            this.showSetupModal = false;
+            if (done) this.nookAddon = key;
+            const target = done ? '.nook-detail-header h2'
+                : this.nookAddon ? '[data-addon-setup]' : `.nook-addon-row[data-addon="${key}"]`;
+            this.$nextTick?.(() => document.querySelector(target)?.focus());
         },
 
         showSetupCompletion() {
@@ -128,15 +172,11 @@ function setupMethods() {
                 }
                 this.archiveReady = !!data.archive.ready;
                 this.setupForced = !!data.required;
-                if (data.completed && !data.required) {
-                    // Finish reloads for the new password. Only this tab resumes the
-                    // extra page, once authenticated; no credentials are stored.
-                    try {
-                        if (sessionStorage.getItem('tweetnook.setup-completion') === 'pending') {
-                            sessionStorage.removeItem('tweetnook.setup-completion');
-                            this.showSetupCompletion();
-                        }
-                    } catch (_) { /* Storage can be disabled by browser policy. */ }
+                // The extras page is the walkthrough's last step: a reload, or another tab,
+                // returns to it until someone moves past it. A poll sent before Continue can
+                // still report it pending, so the completion page isn't left for it.
+                if (data.completed && data.extras_pending && !this.setupExtrasVisible && !this.setupCompletionVisible) {
+                    this.showSetupExtras();
                 }
                 if (this.setupForced) {
                     this.showSetupModal = true;

@@ -1070,6 +1070,27 @@
  "syncing-pages-pile|open": {
   "all": "dbd08d1e0440"
  },
+ "syncing-spinner-dizzy|light": {
+  "all": "686507ab66bc"
+ },
+ "syncing-spinner-dizzy|dim": {
+  "all": "94b679f3192d"
+ },
+ "syncing-spinner-dizzy|remaining1": {
+  "all": "6b572cbc6547"
+ },
+ "syncing-spinner-dizzy|remaining5": {
+  "all": "6b572cbc6547"
+ },
+ "syncing-spinner-dizzy|transparent": {
+  "all": "6b572cbc6547"
+ },
+ "syncing-spinner-dizzy|icon": {
+  "all": "6b572cbc6547"
+ },
+ "syncing-spinner-dizzy|open": {
+  "all": "6b572cbc6547"
+ },
  "syncing-spinner|light": {
   "all": "66ce7b7eeb51"
  },
@@ -1537,6 +1558,9 @@
  },
  "player|syncing-pages-pile": {
   "all": "2485e860df9f"
+ },
+ "player|syncing-spinner-dizzy": {
+  "all": "2abf2587f4b7"
  },
  "player|syncing-spinner": {
   "all": "a2c4919a0e4e"

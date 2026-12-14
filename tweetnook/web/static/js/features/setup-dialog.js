@@ -1,6 +1,7 @@
 /**
  * The setup dialog (x-data="setupDialog()"): the welcome page, the steps' forms (archive
  * upload and import, X connection, schedule, password), the replay source and the help panel.
+ * The extras page after step 4 is in setup-extras.js.
  */
 
 // Archive, Connect, Schedule, Password.
@@ -8,7 +9,7 @@ const SETUP_STEP_COUNT = 4;
 
 function setupDialog() {
     return {
-        setupCompletionNeedsReload: false,
+        ...setupExtrasMethods(),
         setupSkipAuth: false,
         setupPassword: '',
         setupPasswordConfirm: '',
@@ -39,6 +40,10 @@ function setupDialog() {
 
         init() {
             nookSetupWatch(this);
+            // Settings opens one extra on its own, naming it before this dialog may be mounted.
+            const show = () => (this.setupAddon ? this.openSetupExtra(this.setupAddon) : this.loadSetupExtras());
+            this.$watch('setupExtrasVisible', visible => { if (visible) show(); });
+            if (this.setupExtrasVisible) show();
         },
 
         // Changes whenever a completion stage changes state, so Nook can follow the jobs.
@@ -52,12 +57,12 @@ function setupDialog() {
         get setupWelcomeVisible() {
             const data = this.setupData;
             return !this.setupWelcomeDismissed && !!data && !data.completed && !this.setupRerun
-                && !this.setupCompletionVisible && this.setupFlowStep === 1
+                && !this.setupCompletionVisible && !this.setupExtrasVisible && this.setupFlowStep === 1
                 && !data.archive?.uploaded && !data.archive?.initialization_mode;
         },
 
         get setupStepsVisible() {
-            return !this.setupWelcomeVisible && !this.setupCompletionVisible
+            return !this.setupWelcomeVisible && !this.setupCompletionVisible && !this.setupExtrasVisible
                 && (this.setupForced || this.setupRerun || !this.setupData?.completed);
         },
 
@@ -82,14 +87,17 @@ function setupDialog() {
                 this.setupConfirm.resolve(false);
                 return;
             }
-            if (this.setupForced) return;
+            // Escape leaves an extra's page for the list, like Back, or for Settings.
+            if (this.setupExtra) {
+                this.closeSetupExtra();
+                return;
+            }
+            if (this.setupForced || this.setupExtrasLocked()) return;
             this.setupRerun = false;
             this.setupCompletionVisible = false;
+            this.setupExtrasVisible = false;
+            this.setupExtra = '';
             this.showSetupModal = false;
-            if (this.setupCompletionNeedsReload) {
-                this.setupCompletionNeedsReload = false;
-                window.location.reload();
-            }
         },
 
         goToSetupStep(step) {
@@ -247,7 +255,7 @@ function setupDialog() {
             };
         },
 
-        // The empty archive is still only created at Finish; this confirms the choice before moving on.
+        // The empty archive is still only created when step 4 is done; this confirms the choice before moving on.
         async continueWithEmptyArchive() {
             if (await this.askSetupConfirm({
                 title: 'Start with an empty archive?',
@@ -489,19 +497,13 @@ function setupDialog() {
                 this.setupPasswordConfirm = '';
                 this.setupForced = false;
                 this.setupRerun = false;
-                this.setupData = { ...this.setupData, completed: true, required: false };
-                if (data.reload) {
-                    try { sessionStorage.setItem('tweetnook.setup-completion', 'pending'); }
-                    catch (_) { this.setupCompletionNeedsReload = true; }
-                    if (!this.setupCompletionNeedsReload) {
-                        window.location.reload();
-                        return;
-                    }
-                }
-                this.showSetupCompletion();
+                // Finishing step 4 the first time leaves the extras page pending, as the server now records.
+                const extrasPending = !!this.setupData?.extras_pending || !this.setupData?.completed;
+                this.setupData = { ...this.setupData, completed: true, required: false, extras_pending: extrasPending };
+                this.showSetupExtras();
             } catch (error) { this.setupError = error.message; }
             finally { this.setupFinishing = false; }
-            if (this.setupCompletionVisible && !this.setupCompletionNeedsReload) {
+            if (this.setupExtrasVisible) {
                 await this.fetchSetup();
                 await this.fetchActivityStatus();
             }

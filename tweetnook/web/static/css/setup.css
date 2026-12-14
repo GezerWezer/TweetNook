@@ -80,6 +80,8 @@
     transition: background 180ms ease;
 }
 .setup-modal-progress span.is-complete { background: var(--accent-color); }
+/* The extras pages keep the bar's room without showing it, so their titles sit where the steps' do. */
+.setup-modal-progress.is-placeholder { visibility: hidden; }
 .setup-modal-content {
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -105,22 +107,28 @@
     font-size: 15px;
     line-height: 1.4;
 }
-/* Sits above the scroll container so an error banner never shifts step titles or
-   welcome/completion content out of alignment with Nook's dock inside .setup-modal-inner. */
+/* Overlaid below the header so a transient poll error (such as Failed to fetch) never shifts
+   the modal body, steals height from fitted pages, or triggers a scrollbar. */
 .setup-flow-error {
-    flex-shrink: 0;
-    width: 100%;
-    max-width: 480px;
-    margin: 16px auto 0;
-    padding: 0 20px;
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 4;
+    width: min(calc(100% - 32px), 440px);
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--destructive-color) 35%, var(--border-color));
+    border-radius: var(--radius-lg);
+    background: var(--dialog-bg);
     color: var(--destructive-color);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 700;
-    line-height: 1.4;
+    line-height: 18px;
+    pointer-events: none;
 }
 .setup-modal-shell.is-complete .setup-flow-error {
-    max-width: 512px;
-    padding: 0 16px;
+    width: min(calc(100% - 32px), 480px);
 }
 .setup-flow-panel { --setup-slide-distance: 28px; }
 .setup-flow-panel.slide-back { --setup-slide-distance: -28px; }
@@ -151,7 +159,7 @@
     .setup-modal-footer,
     .setup-modal-progress,
     .setup-modal-content { display: none !important; }
-    .setup-modal-shell:not(.is-complete) .setup-flow-error { display: none !important; }
+    .setup-modal-shell:not(.is-complete, .is-addon) .setup-flow-error { display: none !important; }
     .setup-desktop-required {
         display: flex;
         flex: 1;
@@ -200,15 +208,19 @@
 /* Crossing the dialog, Nook is drawn without its frame, with room for its speed lines 48 frame
    units behind it and 14 ahead (NOOK_SETUP_TRAIL in setup-nook.js). */
 .setup-nook.is-unframed > svg { left: calc(-100% * 48 / 32); width: calc(100% * 94 / 32); max-width: none; }
-/* The title sits at the bottom of a block as tall as Nook, so one-line titles end level with it. */
-.setup-modal-title { display: flex; align-items: flex-end; min-height: 76px; padding-right: 92px; }
+/* Titles start level with the top of Nook's dock on every page. A float the size of the dock keeps
+   the header's text clear of Nook, so under a one-line title the description rises beside Nook
+   rather than below an empty line, and a header is never shorter than the dock. */
+.setup-step-header > .flex-1::before { content: ''; float: right; width: 92px; height: 76px; }
+.setup-modal-title { display: flex; }
 .setup-modal-shell.is-welcome .setup-nook { top: calc(50% - var(--setup-welcome-half)); left: calc(50% - 72px); width: 144px; height: 144px; }
 .setup-nook.is-offstage { transition: none; }
 /* Coming back from the welcome page, Nook runs along step 1's title, partly above the content's
    top edge, and the title starts on one line until Nook stomps its last word down (setup-nook.js).
    The title's one wrapper span keeps its text a single flex item. */
 .setup-modal-shell.is-arriving .setup-modal-content { overflow: clip; overflow-clip-margin: 56px; }
-.setup-modal-shell.is-title-whole #setup-step-title-1 { padding-right: 0; padding-bottom: 1lh; }
+.setup-modal-shell.is-title-whole .setup-step-header > .flex-1::before { display: none; }
+.setup-modal-shell.is-title-whole #setup-step-title-1 { padding-bottom: 1lh; }
 .setup-title-kicked { display: inline-block; transform-origin: 50% 100%; }
 .setup-title-word { display: inline-block; transform-origin: 50% 100%; }
 .setup-modal-shell.is-complete .setup-nook { top: 8px; left: calc(50% - 56px); width: 112px; height: 112px; }
@@ -216,7 +228,7 @@
 /* Over the cookie help panel, so Nook searches beside the instructions. */
 .setup-modal-shell.is-help .setup-nook { z-index: 3; }
 @media (max-width: 767px) {
-    .setup-modal-title { min-height: 68px; padding-right: 84px; }
+    .setup-step-header > .flex-1::before { width: 84px; height: 68px; }
     .setup-nook { top: 28px; left: calc(100% - 20px - 68px); width: 68px; height: 68px; }
     .setup-modal-shell.is-complete .setup-nook { top: 8px; left: calc(50% - 44px); width: 88px; height: 88px; }
     .setup-modal-shell.is-complete .setup-completion { padding-top: 100px; }
@@ -340,10 +352,47 @@
 .setup-completion-expectations > svg { width: 20px; height: 20px; }
 .setup-completion-expectations p { margin-top: 8px; }
 .setup-completion-footer .nook-button { font-size: 15px; line-height: 20px; }
+/* Agent tagging's explainer pages: calm open typography matching the rest of Setup, with
+   monochrome icon rows on page 1 and plain notes above the animated figure on page 2. */
+.setup-modal-inner.is-compact { padding-bottom: 16px; }
+.setup-tag-panel .setup-step-header { margin-bottom: 16px; }
+.setup-tag-quirks .setup-step-header { margin-bottom: 6px; }
+.setup-tag-list { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.setup-tag-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-items: start; }
+.setup-tag-icon { display: flex; padding-top: 1px; color: var(--text-secondary); }
+.setup-tag-icon svg { width: 20px; height: 20px; fill: currentColor; }
+.setup-tag-list h3,
+.setup-tag-notes h3,
+.setup-tag-next h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
+.setup-tag-notes h3 { margin-top: 10px; }
+.setup-tag-notes h3:first-child { margin-top: 0; }
+.setup-tag-list p,
+.setup-tag-notes p,
+.setup-tag-next p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
+.setup-tag-next { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); }
+/* Agent tagging's animation (features/setup-tagging-figure.js), at its full 440 x 212 aspect
+   ratio. Explicit width + aspect-ratio avoids WebKit collapsing height: 100% SVGs in flex items. */
+.setup-agents { margin: 12px 0 0; }
+.setup-agents svg {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 440 / 212;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-xl);
+    background: var(--bg-secondary);
+    user-select: none;
+}
+.setup-agents-labels text { fill: var(--text-secondary); font-size: 11.5px; font-weight: 700; text-anchor: middle; }
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
     .setup-modal-shell.is-complete .setup-completion-footer { display: flex !important; }
+    /* An add-on's setup, opened from Settings, works on phones too. */
+    .setup-modal-shell.is-addon .setup-desktop-required { display: none; }
+    .setup-modal-shell.is-addon .setup-modal-content { display: block !important; }
+    .setup-modal-shell.is-addon .setup-extras-footer { display: flex !important; }
 }
 .setup-link {
     display: block;
@@ -412,6 +461,18 @@
 .setup-option-check { flex-shrink: 0; width: 20px; height: 20px; fill: var(--accent-color); visibility: hidden; }
 .setup-option-row[aria-pressed="true"] { background: var(--bg-secondary); }
 .setup-option-row[aria-pressed="true"] .setup-option-check { visibility: visible; }
+/* Automated tagging's key, or the command that installs it. */
+.setup-gemini { margin-top: 24px; }
+.setup-command { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-lg); color: var(--text-primary); font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
+/* Extras: a row per optional feature, with its state beside the chevron once it's set up. */
+.setup-extras-list { display: flex; flex-direction: column; }
+.setup-extra-row .setup-option-icon { align-self: flex-start; padding-top: 1px; }
+.setup-extra-state { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.setup-extra-state.is-done { color: var(--accent-color); }
+.setup-extra-state svg { width: 16px; height: 16px; fill: currentColor; }
+.setup-ocr-footer-note { margin-left: auto; color: var(--text-secondary); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.setup-modal-footer .setup-ocr-footer-note + .nook-button.setup-ocr-continue { margin-left: 0; }
+.setup-sync-section .setup-section-help { margin-top: 4px; margin-bottom: 12px; }
 .setup-archive-summary { margin: 0 0 16px; }
 .setup-archive-summary > svg { color: var(--text-secondary); }
 .setup-fields { display: flex; flex-direction: column; gap: 16px; }
@@ -454,6 +515,17 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
 .setup-sync-switch { border-bottom: 1px solid var(--border-color); }
 .setup-sync-section { margin-top: 16px; }
 .setup-sync-section h3 { color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
+/* Extras whose content can outgrow the dialog (OCR's languages, an agent's manual setup) fit it
+   instead: the marked chain fills the height the rest leaves, and only its last box scrolls, so
+   the page itself never does. */
+.setup-modal-inner.is-fitted { display: flex; flex-direction: column; height: 100%; }
+.setup-modal-inner.is-fitted > .setup-fit-panel { flex: 1 1 auto; min-height: 0; }
+.setup-modal-inner.is-fitted .setup-fit { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.setup-modal-inner.is-fitted .setup-fit-scroll { flex: 1 1 auto; min-height: 96px; max-height: none; overflow-y: auto; }
+/* A phone can be too short for that, so the whole page scrolls there. */
+@media (max-width: 767px) {
+    .setup-modal-inner.is-fitted { height: auto; min-height: 100%; }
+}
 .setup-help-error { margin: 0 0 16px; }
 .setup-help-tabs { height: 49px; margin-top: 12px; border-bottom: 1px solid var(--border-color); }
 .setup-help-tabs .nook-tab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }

@@ -18,8 +18,9 @@ Both always ask for their app password, even when the server has no web password
 ## Connecting an agent
 
 Set up the archive server in Settings > Add-ons > Agent search, and the tagging server in
-Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones. Each
-page makes the server's app password the first time you open it.
+Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones.
+Until you finish, each opens its setup, which makes the server's app password. After that it opens
+the add-on's own page, where **Set up again** connects another client.
 
 The quickest way to connect is **Copy setup prompt**: paste it into the agent you want to
 connect, and it configures its own client by following a setup guide your TweetNook server
@@ -100,8 +101,7 @@ the server public:
 
 ## Tagging with an agent
 
-Copy the tagging prompt from Settings > Add-ons > Agent tagging into a connected agent, or ask
-it to tag your archive. The tagging server gives it the tagging rules, then hands
+Ask a connected agent to tag your archive. The tagging server gives it the tagging rules, then hands
 out posts five at a time with their text, images, video frames and the posts they quote. With
 OCR on, videos and images too dense to read at the size sent also come with the text read
 from them. The agent researches what it doesn't recognise, and each result is saved as it
@@ -121,23 +121,24 @@ feedback** then puts everything in the chat as one message from you. The agent c
 and suggests preferences for the rest.
 
 To say how you like posts tagged, such as topics to prefer, things to skip or the names you use,
-write it under Tagging preferences in Settings > Add-ons > Agent tagging, or tell the agent. It
-shows you the text and asks before saving it. Every agent gets your preferences after the
-built-in rules, which you can read there too.
+add it to Preferences in Settings > Add-ons > Agent tagging, or tell the agent. It shows you the
+text and asks before saving it. Every agent gets your preferences after TweetNook's built-in
+rules.
 
 When every post is tagged, the server points the agent to the passes that follow:
 
 - **Audit** takes a second look at posts that may have been tagged without enough research.
+- **Cleanup** reads every tag in the archive and merges, renames or drops new ones, once enough
+  of them have built up.
 - **Backfill** adds existing tags to posts whose own words name them.
-- **Cleanup** reads every tag in the archive and proposes merges, renames and drops, once
-  enough new tags have built up.
 
-With more than 1,000 posts to tag, the agent also runs these passes after about the first 500 and
-waits for you to review the cleanup, so its names carry over to the rest. Ask it to tag the whole
-archive unattended to skip that stop.
+With more than 1,000 posts to tag, the agent also runs these passes after about every 1,000, so the
+cleaned names carry over to the rest.
 
-A cleanup changes nothing by itself. The agent saves its plan for you to review, and you
-apply or dismiss it in TweetNook. Once a plan merges a spelling into a tag, later results
-that use that spelling are saved under the tag.
+A cleanup only changes tags added since the last one, on posts agents tagged, and only fixes the
+spelling of a tag on more than 15 posts. Once it merges a tag into another, later results that use
+the old name are saved under the new one. Settings > Add-ons > Agent tagging lists recent
+cleanups. Undo any change there, or a whole cleanup: the posts get their old tags back, and no
+later cleanup changes those tags again.
 
 Tags you set yourself are yours: an agent's later passes never change them.

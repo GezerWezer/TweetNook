@@ -1,5 +1,5 @@
         <!-- Settings Modal: master list of categories, detail page on the right (one page at a time on phones) -->
-        <div x-show="showSettingsModal" x-cloak class="nook-backdrop nook-settings-backdrop" @click.self="closeSettings()" @keydown.window.escape="showAutomatedTaggingSpendModal ? closeAutomatedTaggingSpendHistory() : closeSettings()">
+        <div x-show="showSettingsModal" x-cloak class="nook-backdrop nook-settings-backdrop" @click.self="closeSettings()" @keydown.window.escape="showSetupModal ? null : showAutomatedTaggingSpendModal ? closeAutomatedTaggingSpendHistory() : settingsTab === 'addons' && nookAddon ? nookSettingsBack($data) : closeSettings()">
             <div class="nook-dialog nook-settings-shell" :class="nookSettingsDetail ? 'is-detail' : 'is-menu'" role="dialog" aria-modal="true" aria-labelledby="nook-settings-title" @keydown.tab="nookSettingsTrap($event, $el)">
                 <aside class="nook-settings-master">
                     <div class="nook-settings-header nook-master-header"><button type="button" class="nook-icon-button is-lg nook-settings-close" @click="closeSettings()" aria-label="Close settings"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -25,11 +25,9 @@
 </svg></span><span class="nook-category-copy"><span>Tags</span></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
 </svg></span></button>
-<button type="button" class="nook-settings-nav" id="nook-nav-automated-tagging" aria-label="Automated tagging" aria-controls="nook-settings-detail" :aria-current="settingsTab === 'automated-tagging' ? 'page' : null" @click="nookSettingsNavigate($data, 'automated-tagging')" x-show="automatedTaggingInstalled"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" />
-  <path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" />
-  <path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" />
-</svg></span><span class="nook-category-copy"><span>Automated tagging</span></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+<button type="button" class="nook-settings-nav" id="nook-nav-addons" aria-label="Add-ons" aria-controls="nook-settings-detail" :aria-current="settingsTab === 'addons' ? 'page' : null" @click="nookSettingsNavigate($data, 'addons')"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+  <path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM16 13h2v3h3v2h-3v3h-2v-3h-3v-2h3z" />
+</svg></span><span class="nook-category-copy"><span>Add-ons</span></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
 </svg></span></button>
 <button type="button" class="nook-settings-nav" id="nook-nav-notifications" :aria-label="noticeCount ? 'Notifications, ' + noticeCount + ' unread' : 'Notifications'" aria-controls="nook-settings-detail" :aria-current="settingsTab === 'notifications' ? 'page' : null" @click="nookSettingsNavigate($data, 'notifications')"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -68,14 +66,14 @@
 </nav>
                 </aside>
                 <section class="nook-settings-detail" id="nook-settings-detail" :aria-label="nookSettingsTitle(settingsTab)" @scroll.capture="$event.target.matches('.nook-setting-body') && (nookDetailScrolled = $event.target.scrollTop > 0)">
-                    <div class="nook-settings-header nook-detail-header" :class="{ 'is-nested': settingsTab === 'logs' && nookLogRun, 'is-scrolled': nookDetailScrolled, 'is-config': settingsTab === 'config' }">
-                        <button type="button" class="nook-icon-button is-lg nook-settings-back" @click="nookSettingsBack($data)" :aria-label="settingsTab === 'logs' && nookLogRun ? 'Back to logs' : 'Back to settings'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                    <div class="nook-settings-header nook-detail-header" :class="{ 'is-nested': (settingsTab === 'logs' && nookLogRun) || (settingsTab === 'addons' && nookAddon), 'is-scrolled': nookDetailScrolled, 'is-config': settingsTab === 'config' }">
+                        <button type="button" class="nook-icon-button is-lg nook-settings-back" @click="nookSettingsBack($data)" :aria-label="settingsTab === 'logs' && nookLogRun ? 'Back to logs' : settingsTab === 'addons' && nookAddon ? 'Back to add-ons' : 'Back to settings'"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="m12.41 6-5 5H20v2H7.41l5 5L11 19.41 3.59 12 11 4.59z" />
 </svg></button>
-                        <h2 x-ref="nookSettingsHeading" tabindex="-1" x-text="settingsTab === 'logs' && nookLogRun ? nookRunTitle(nookLogRun.title) : nookSettingsTitle(settingsTab)"></h2>
+                        <h2 x-ref="nookSettingsHeading" tabindex="-1" x-text="settingsTab === 'logs' && nookLogRun ? nookRunTitle(nookLogRun.title) : settingsTab === 'addons' && nookAddon ? nookAddonTitle(nookAddon) : nookSettingsTitle(settingsTab)"></h2>
                         <div class="nook-detail-actions">
                             <button type="button" id="save-schedule-btn" class="nook-button is-primary" x-show="settingsTab === 'schedule'" @click="saveScheduleSettings()" :disabled="scheduleSaving || !scheduleHasChanges() || !scheduleRandomWindowValid()" x-text="scheduleSaving ? 'Saving…' : scheduleSaved ? 'Saved' : 'Save'"></button>
-                            <button type="button" id="save-automated-tagging-btn" class="nook-button is-primary" x-show="settingsTab === 'automated-tagging'" @click="saveAutomatedTagging()" :disabled="automatedTaggingSaving || !automatedTagging" x-text="automatedTaggingSaving ? 'Saving…' : 'Save'"></button>
+                            <button type="button" id="save-automated-tagging-btn" class="nook-button is-primary" x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'" @click="saveAutomatedTagging()" :disabled="automatedTaggingSaving || !automatedTagging" x-text="automatedTaggingSaving ? 'Saving…' : 'Save'"></button>
                             <button type="button" id="save-config-btn" class="nook-button is-primary" x-show="settingsTab === 'config'" @click="nookSaveConfig($data)" :disabled="configSaving || !configData || !Object.keys(changedConfigValues()).length" x-text="configSaveLabel()"></button>
                         </div>
                     </div>
@@ -84,6 +82,8 @@
                     <!-- include settings/tags.html -->
 
                     <!-- include settings/automated-tagging.html -->
+
+                    <!-- include settings/addons.html -->
 
                     <!-- include settings/config.html -->
 

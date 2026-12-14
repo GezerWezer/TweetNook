@@ -81,7 +81,7 @@ const nookSetup = (() => {
     // fidget: that one-shot is only an idle fidget, which anything may interrupt.
     // sulkUntil: when a sulk that came with its own step change (skipping the connection) ends.
     // unframed: Nook is crossing the dialog, drawn without its frame (trail mask, filled folder).
-    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, icon: null };
+    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, inAddon: false, icon: null };
     let privacyTimer = 0;
     let inSecret = false;
     let sulkTimer = 0;
@@ -93,7 +93,7 @@ const nookSetup = (() => {
     const blinks = nookStillBlinks(() => renderFrame(now()), { clipId: 'nook-setup-blink', now });
 
     function isDesktopRequired() {
-        return Boolean(mobileQuery?.matches && !state.inCompletion && desktopSvgEl);
+        return Boolean(mobileQuery?.matches && !state.inCompletion && !state.inAddon && desktopSvgEl);
     }
 
     function readColors() {
@@ -362,6 +362,10 @@ const nookSetup = (() => {
         'title-kick': () => { state.ambient = null; react('setup-title-kick', { from: 'start', blend: 110 }); },
         finishing: () => ambient('syncing-spinner', { from: 'start' }),
         'finish-failed': () => ambient(null),
+        // OCR's download in the extras: Nook spins while it runs and comes out of it dizzy.
+        'ocr-download': () => ambient('syncing-spinner-dizzy', { from: 'start' }),
+        'ocr-download-done': () => finish(),
+        'ocr-download-failed': () => { state.ambient = null; react('error-bonk', { from: 'start' }); },
         complete: stages => {
             latestStages = stages || [];
             state.inCompletion = true;
@@ -952,6 +956,11 @@ const nookSetup = (() => {
             }
         },
 
+        // An add-on's setup, opened from Settings, also works on phones, with Nook in its corner.
+        setAddon(flag) {
+            state.inAddon = flag;
+        },
+
         async setActive(active) {
             desiredActive = Boolean(active);
             ensureMobileQuery();
@@ -980,7 +989,7 @@ const nookSetup = (() => {
             CUES[name]?.(detail);
         },
 
-        // Plays a cue whose reaction the caller waits for (Finish waits for the padlock). Resolves
+        // Plays a cue whose reaction the caller waits for (step 4's Continue waits for the padlock). Resolves
         // at once when Nook isn't animating, and after `limit` ms whatever happens, so a reaction
         // cut short by another can never hold up Setup.
         wait(name, limit = 3600) {
@@ -1046,7 +1055,9 @@ function nookSetupSecretMood(event, mismatch = false) {
 }
 
 function nookSetupWatch(dialog) {
+    nookSetup.setAddon(!!dialog.setupAddon);
     dialog.$watch('showSetupModal', open => {
+        nookSetup.setAddon(!!dialog.setupAddon);
         nookSetup.setActive(open);
         if (open && !dialog.setupCompletionVisible) nookSetupCue('open');
     });
@@ -1073,6 +1084,13 @@ function nookSetupWatch(dialog) {
     dialog.$watch('setupFinishing', finishing => {
         if (finishing) nookSetupCue('finishing');
         else if (!dialog.setupCompletionVisible) nookSetupCue('finish-failed');
+    });
+    dialog.$watch('setupOcrDownloading', downloading => {
+        // The completion page has its own animations; a download ending under it stays quiet.
+        if (downloading) nookSetupCue('ocr-download');
+        else if (dialog.setupCompletionVisible) return;
+        else if (dialog.ocrSetupFailure()) nookSetupCue('ocr-download-failed');
+        else nookSetupCue('ocr-download-done');
     });
     dialog.$watch('setupCompletionVisible', visible => {
         if (visible) nookSetupCue('complete', dialog.setupCompletion.stages);

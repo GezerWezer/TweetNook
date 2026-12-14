@@ -1,24 +1,11 @@
 /**
- * Settings → Access: the login password, the app password programs send instead of it,
- * signing out other browsers, and the web server's address.
+ * Settings → Access: the login password, signing out other browsers, and the web server's
+ * address. The app passwords are set up with the MCP servers they sign in to, in Add-ons
+ * (features/mcp-setup.js).
  */
-
-// Ready-to-paste setup for an app password. Every client sends it as a bearer header.
-function nookAccessSnippets(origin, mcp, password) {
-    const header = `Authorization: Bearer ${password}`;
-    return [
-        { key: 'claude', name: 'Claude Code', label: 'Claude Code', text: `claude mcp add --transport http tweetnook ${mcp} --header "${header}"` },
-        { key: 'codex', name: 'Codex', label: 'Codex (~/.codex/config.toml)', text: `[mcp_servers.tweetnook]\nurl = "${mcp}"\nhttp_headers = { Authorization = "Bearer ${password}" }` },
-        { key: 'json', name: 'Other MCP', label: 'Other MCP clients', text: JSON.stringify({ mcpServers: { tweetnook: { type: 'http', url: mcp, headers: { Authorization: `Bearer ${password}` } } } }, null, 2) },
-        { key: 'curl', name: 'curl', label: 'curl', text: `curl -H "${header}" ${origin}/api/v1/status` },
-    ];
-}
 
 function accessMethods() {
     return {
-        // Agent tagging refuses the read-only password, and the archive needs no more than it.
-        get accessMcpUrl() { return location.origin + (this.accessReadOnly ? '/mcp/archive' : '/mcp/tagging'); },
-
         accessServerAddress() {
             const { host, port } = this.accessData;
             return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
@@ -27,8 +14,6 @@ function accessMethods() {
         accessData: null,
         accessError: '',
         accessBusy: '',
-        accessShownAppPassword: '',
-        accessReadOnly: true,
         accessCopied: '',
         accessPassword: '',
         accessPasswordConfirm: '',
@@ -41,8 +26,6 @@ function accessMethods() {
         accessSessionsMessage: '',
 
         async fetchAccess() {
-            // Opening the page again hides an app password left on screen.
-            this.accessShownAppPassword = '';
             this.accessCopied = '';
             this.accessError = '';
             try {
@@ -75,52 +58,23 @@ function accessMethods() {
                 && (this.accessHost !== this.accessData.host || Number(this.accessPort) !== this.accessData.port);
         },
 
-        selectedAppPassword() {
-            return this.accessReadOnly ? this.accessData?.read_only_app_password : this.accessData?.app_password;
-        },
-
-        // The API lets everyone in without a web password; the MCP endpoints always check.
-        accessAppPasswordHelp() {
-            return !this.accessData || this.accessData.password_set ? '' : 'The API doesn’t check it until a web password is set';
-        },
-
-        showAppPassword() {
-            this.accessCopied = '';
-            this.accessShownAppPassword = this.selectedAppPassword();
-        },
-
-        accessSnippets() {
-            return this.accessShownAppPassword ? nookAccessSnippets(location.origin, this.accessMcpUrl, this.accessShownAppPassword) : [];
-        },
-
-        async generateAppPassword() {
-            this.accessBusy = 'app-password';
-            this.accessError = '';
-            this.accessCopied = '';
-            try {
-                const url = `/api/access/app-password?read_only=${this.accessReadOnly}&replace=true`;
-                this.accessData = await this.accessRequest(url, { method: 'POST' });
-                this.showAppPassword();
-            } catch (error) {
-                this.accessError = error.message;
-            } finally {
-                this.accessBusy = '';
-            }
-        },
-
+        // Resolves to whether the text was copied.
         async copyAccessText(key, text) {
+            const failed = "Couldn't copy. Select the text and copy it instead.";
             try {
                 if (globalThis.navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
                 else this.copyTextWithLegacyFallback(text);
-                this.accessCopied = key;
             } catch {
                 try {
                     this.copyTextWithLegacyFallback(text);
-                    this.accessCopied = key;
                 } catch {
-                    this.accessError = "Couldn't copy. Select the text and copy it instead.";
+                    this.accessError = failed;
+                    return false;
                 }
             }
+            this.accessCopied = key;
+            if (this.accessError === failed) this.accessError = '';
+            return true;
         },
 
         async changeLoginPassword() {

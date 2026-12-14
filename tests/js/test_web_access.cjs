@@ -19,54 +19,10 @@ function accessApp(responses, requests) {
 
 const ACCESS = { password_set: true, app_password: null, host: '0.0.0.0', port: 8000, read_only_app_password: null };
 
-test('the MCP address goes with the kind of app password and uses the current origin', () => {
+test('the server address brackets an IPv6 host', () => {
     const app = accessApp([], []);
     app.accessData = { ...ACCESS, host: '::1' };
-    assert.equal(app.accessMcpUrl, 'http://localhost/mcp/archive');
-    app.accessReadOnly = false;
-    assert.equal(app.accessMcpUrl, 'http://localhost/mcp/tagging');
     assert.equal(app.accessServerAddress(), '[::1]:8000');
-    assert.equal(app.accessSnippets().length, 0);
-});
-
-test('every setup snippet carries the bearer header and the server origin', () => {
-    const { nookAccessSnippets } = loadScripts(browserContext(), ['features/access.js'], '({nookAccessSnippets})');
-    const snippets = nookAccessSnippets('http://nook.local:8000', 'http://nook.local:8000/mcp/archive', 'tn_secret');
-    assert.deepEqual(Array.from(snippets, snippet => snippet.key), ['claude', 'codex', 'json', 'curl']);
-    for (const { text } of snippets) {
-        assert.match(text, /Bearer tn_secret/);
-        assert.match(text, /http:\/\/nook\.local:8000\/(mcp\/archive|api\/v1\/status)/);
-    }
-    assert.equal(snippets[0].text,
-        'claude mcp add --transport http tweetnook http://nook.local:8000/mcp/archive --header "Authorization: Bearer tn_secret"');
-    assert.equal(JSON.parse(snippets[2].text).mcpServers.tweetnook.headers.Authorization, 'Bearer tn_secret');
-});
-
-test('a generated app password is shown until the page is opened again, then on request', async () => {
-    const requests = [];
-    const app = accessApp([
-        [200, ACCESS],
-        [200, { ...ACCESS, app_password: 'tn_saved' }],
-        [200, { ...ACCESS, app_password: 'tn_saved' }],
-    ], requests);
-
-    await app.fetchAccess();
-    app.accessReadOnly = false;
-    app.accessPort = 8123;
-    await app.generateAppPassword();
-    assert.equal(app.accessPort, 8123, 'generating a password must preserve an unsaved address');
-    assert.equal(app.accessServerChanged(), true);
-    assert.equal(app.accessShownAppPassword, 'tn_saved');
-    assert.equal(app.accessSnippets().length, 4);
-    await app.fetchAccess();
-
-    assert.equal(app.accessShownAppPassword, '');
-    assert.equal(app.accessSnippets().length, 0);
-    app.showAppPassword();
-    assert.equal(app.accessShownAppPassword, 'tn_saved');
-    assert.match(app.accessSnippets()[0].text, /mcp\/tagging .*Bearer tn_saved/);
-    assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`),
-        ['GET /api/access', 'POST /api/access/app-password?read_only=false&replace=true', 'GET /api/access']);
 });
 
 test('the login form checks the confirmation before sending and clears after saving', async () => {
@@ -115,40 +71,20 @@ test('the address saves through configuration and only when changed', async () =
     assert.match(app.accessServerMessage, /Restart/);
 });
 
-test('the app password row says when the API does not check it', () => {
-    const app = accessApp([], []);
-    assert.equal(app.accessAppPasswordHelp(), '');
-    app.accessData = { ...ACCESS };
-    assert.equal(app.accessAppPasswordHelp(), '');
-    app.accessData = { ...ACCESS, password_set: false };
-    assert.match(app.accessAppPasswordHelp(), /until a web password is set$/);
-});
-
 test('Access is a Settings page with its own nav entry, hidden in the demo', () => {
     const html = pageHtml();
     assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
     assert.match(html, /x-show="settingsTab === 'access'"/);
-    assert.match(html, /@click="nookSettingsNavigate\(\$data, 'access'\)">Connect an agent<\/button>/);
+    // Both MCP connections, with their app passwords, live in Add-ons; Access links to each.
+    // Automated tagging's page links to agent tagging too. Each opens the add-on's setup until it's done.
+    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-tagging'\)"/g) || []).length, 2);
+    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-search'\)"/g) || []).length, 1);
     const start = html.indexOf('<!-- Access:');
     const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
     const access = html.slice(start, end);
     assert.doesNotMatch(access, /<select\b/);
-    assert.match(access, /Programs using the current one stop working/);
+    assert.doesNotMatch(access.slice(0, access.indexOf('nook-access-login-title')), /mcpPage/);
 });
 
-test('regenerating replaces only the chosen app password', async () => {
-    const requests = [];
-    const app = accessApp([
-        [200, {...ACCESS, app_password: 'tn_writer', read_only_app_password: 'tn_reader_2'}],
-    ], requests);
-    app.accessData = {...ACCESS, app_password: 'tn_writer', read_only_app_password: 'tn_reader_1'};
-    await app.generateAppPassword();
-    assert.equal(app.accessShownAppPassword, 'tn_reader_2');
-    app.accessReadOnly = false;
-    assert.equal(app.selectedAppPassword(), 'tn_writer');
-    assert.deepEqual(requests.map(({url, method}) => [url, method]), [
-        ['/api/access/app-password?read_only=true&replace=true', 'POST'],
-    ]);
-});
 
 run();

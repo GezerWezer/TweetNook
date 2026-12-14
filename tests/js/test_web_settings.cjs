@@ -618,7 +618,7 @@ test('settings for later menus are requested after the first feed page', async (
 test('Settings tabs use the requested order and Appearance is the default', () => {
     const html = pageHtml();
     const js = readScripts(pageScripts());
-    const keys = ['appearance', 'schedule', 'tags', 'automated-tagging', 'notifications', 'config', 'logs', 'setup', 'about'];
+    const keys = ['appearance', 'schedule', 'tags', 'addons', 'notifications', 'config', 'access', 'logs', 'setup', 'about'];
     const positions = keys.map(key => html.indexOf(`id="nook-nav-${key}"`));
     assert.ok(positions.every(index => index >= 0));
     assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
@@ -783,7 +783,7 @@ test('Configuration page groups and formats fields from the server schema', () =
     const merged = nookConfigSections(app);
     assert.deepEqual(merged.slice(0, 2).map(group => group.title), ['Avatars', 'Analytics']);
     // Settings > Access edits the address beside the passwords.
-    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password_hash'].includes(item.path)));
+    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password'].includes(item.path)));
     const check = merged.find(group => group.title === 'Check');
     assert.equal(check.advanced, false);
     assert.deepEqual(check.fields.map(item => [item.path, item.advanced]), [

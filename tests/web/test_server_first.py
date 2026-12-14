@@ -171,6 +171,26 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
         assert client.get("/api/v1/tweets").status_code == 200
 
 
+def test_the_first_finish_leaves_the_extras_page_pending_until_continue(first_run):
+    with TestClient(server.app) as client:
+        assert client.get("/api/setup").json()["extras_pending"] is False
+        assert client.post("/api/setup/archive/empty").status_code == 200
+        finish = {"skip_auth": True, "no_password": True}
+        assert client.post("/api/setup/complete", json=finish).status_code == 200
+        assert client.get("/api/setup").json()["extras_pending"] is True
+        # Saved, so a reload or a restart returns to the extras page.
+        assert json.loads(first_run.setup_state_file.read_text())["extras_pending"] is True
+
+        response = client.post("/api/setup/extras/done")
+
+        assert response.status_code == 200
+        assert client.get("/api/setup").json()["extras_pending"] is False
+        assert json.loads(first_run.setup_state_file.read_text())["extras_pending"] is False
+        # Rerunning Setup later shows the extras page as an ordinary, closable one.
+        assert client.post("/api/setup/complete", json={"no_password": True}).status_code == 200
+        assert client.get("/api/setup").json()["extras_pending"] is False
+
+
 def test_setup_can_finish_without_a_password_and_later_remove_one(first_run):
     with TestClient(server.app) as client:
         assert client.get("/api/setup").json()["web"] == {"password_configured": False}

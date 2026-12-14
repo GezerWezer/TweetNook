@@ -594,37 +594,6 @@ class RemainingTime:
         return (self._stills[-1] - stills) * per_still + (self._samples[-1] - samples) * per_sample
 
 
-@dataclass(slots=True)
-class OcrCoverage:
-    files: int  # images, posters and videos OCR reads, among downloaded media
-    read: int  # read by any model under the current rules, including those that failed
-    failed: int
-    pending: int
-    new_languages: int  # read before a script pack now installed was added
-    new_model: int  # read by a model other than the one in use
-
-
-def ocr_coverage(
-    targets: list[OcrTarget], read: PartStates, packs: Collection[str], reader: str = READER
-) -> OcrCoverage:
-    pending = len(pending_targets(targets, read, reader=reader))
-    failed = sum(
-        1
-        for target in targets
-        if (state := read.get((target.tweet_id, target.media_key, str(target.part))))
-        and state[1] is not None
-        and _current_rules(reader_packs(state[0])[0])
-    )
-    return OcrCoverage(
-        files=len(targets),
-        read=len(targets) - pending,
-        failed=failed,
-        pending=pending,
-        new_languages=len(pending_targets(targets, read, languages=packs, reader=reader)) - pending,
-        new_model=len(pending_targets(targets, read, reader=reader, new_model=True)) - pending,
-    )
-
-
 def run_ocr(
     targets: list[OcrTarget],
     data_dir: Path,

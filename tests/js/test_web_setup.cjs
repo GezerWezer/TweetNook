@@ -602,97 +602,6 @@ test('Settings and Setup stay above an expanded activity drawer', () => {
     assert.ok(zIndex(headerCss, '.nook-sync-panel') < 100);
 });
 
-test('legacy setup reload queues completion without flashing it before navigation', async () => {
-    const context = browserContext();
-    let reloaded = false;
-    context.window.location = {reload() { reloaded = true; }};
-    context.fetch = async (url, options) => {
-        assert.equal(url, '/api/setup/complete');
-        assert.deepEqual(JSON.parse(options.body), {password: 'test-secret', confirm_password: 'test-secret', skip_auth: true});
-        return {ok: true, async json() {return {completed: true, reload: true};}};
-    };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = withSetupDialog(context, immediateComponent(tweetApp()));
-    app.setupForced = true;
-    app.setupSkipAuth = true;
-    app.setupPassword = app.setupPasswordConfirm = 'test-secret';
-    app.setupData = {web: {password_configured: false}};
-    await app.finishSetup();
-    assert.equal(reloaded, true);
-    assert.equal(app.setupForced, false);
-    assert.equal(app.setupPassword, '');
-    assert.equal(context.sessionStorage.getItem('tweetnook.setup-completion'), 'pending');
-    assert.equal(app.setupCompletionVisible, false);
-    assert.equal(app.setupFlowStep, 1, 'the explanation is separate from the counted steps');
-});
-
-test('setup finishes in place and refreshes archive resources and progress without reloading', async () => {
-    const context = browserContext();
-    const requests = [];
-    const data = { completed: true, required: false, auth: { verified: true, values: {} },
-        web: { password_configured: true }, archive: { ready: true, initialization_mode: 'empty' } };
-    context.sessionStorage.setItem = () => { throw new Error('Storage disabled'); };
-    context.window.location.reload = () => assert.fail('Setup must not reload');
-    context.fetch = async (url) => {
-        requests.push(url);
-        if (url === '/api/setup/complete') return { ok: true, json: async () => ({ completed: true, reload: false }) };
-        assert.equal(url, '/api/setup');
-        return { ok: true, json: async () => data };
-    };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = withSetupDialog(context, immediateComponent(tweetApp()));
-    app.setupForced = true;
-    app.setupPassword = app.setupPasswordConfirm = 'test-secret';
-    app.setupData = { web: { password_configured: false } };
-    let resources = 0, progress = 0;
-    app.loadArchiveResources = async () => { resources++; };
-    app.fetchActivityStatus = async () => { progress++; };
-    await app.finishSetup();
-    assert.deepEqual(requests, ['/api/setup/complete', '/api/setup']);
-    assert.equal(resources, 1);
-    assert.equal(progress, 1);
-    assert.equal(app.setupFinishing, false);
-    assert.equal(app.setupCompletionVisible, true);
-    assert.equal(app.showSetupModal, true);
-    assert.equal(app.setupForced, false);
-    assert.equal(app.archiveReady, true);
-    assert.equal(app.setupData.web.password_configured, true);
-    assert.equal(app.setupPassword, '');
-    assert.equal(app.setupPasswordConfirm, '');
-    app.closeSetup();
-    assert.equal(app.showSetupModal, false);
-    await app.fetchSetup();
-    assert.equal(app.setupCompletionVisible, false, 'polling must not reopen completion');
-});
-
-test('setup completion survives the password reload once and supports both real handoffs', async () => {
-    const context = browserContext();
-    const data = { completed: true, required: false, auth: { verified: false, values: {} }, archive: { ready: true, initialization_mode: 'empty' } };
-    context.fetch = async () => ({ ok: true, json: async () => data });
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = withSetupDialog(context, immediateComponent(tweetApp()));
-    app.archiveResourcesLoaded = true;
-    context.sessionStorage.setItem('tweetnook.setup-completion', 'pending');
-    await app.fetchSetup();
-    assert.equal(app.setupCompletionVisible, true);
-    assert.equal(app.showSetupModal, true);
-    assert.equal(app.setupForced, false);
-    assert.equal(context.sessionStorage.getItem('tweetnook.setup-completion'), null);
-    app.setupCompletionAction();
-    assert.equal(app.setupCompletionVisible, false);
-    assert.equal(app.setupFlowStep, 2);
-    assert.equal(app.setupRerun, true);
-    app.closeSetup();
-    await app.fetchSetup();
-    assert.equal(app.showSetupModal, false, 'polling must not reopen a dismissed completion page');
-    data.auth.verified = true;
-    app.showSetupCompletion();
-    app.setupCompletionAction();
-    assert.equal(app.activityDrawerOpen, true);
-    assert.equal(app.showSetupModal, false);
-    assert.equal(app.setupCompletionVisible, false);
-});
-
 test('failed setup completion neither reloads nor queues the explanation', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: false, json: async () => ({ detail: { code: 'conflict', message: 'Cannot finish' } }) });
@@ -707,7 +616,6 @@ test('failed setup completion neither reloads nor queues the explanation', async
     assert.equal(app.setupCompletionVisible, false);
     assert.equal(app.setupForced, true);
     assert.equal(reloads, 0);
-    assert.equal(context.sessionStorage.getItem('tweetnook.setup-completion'), null);
 });
 
 test('transient setup poll errors clear on recovery without wiping finish errors or misaligning Nook', async () => {
@@ -744,22 +652,6 @@ test('transient setup poll errors clear on recovery without wiping finish errors
     const html = pageHtml();
     assert.ok(html.indexOf('class="setup-flow-error"') < html.indexOf('class="setup-modal-content'),
         'setup-flow-error must sit outside .setup-modal-inner so it cannot shift titles away from .setup-nook');
-});
-
-test('setup still shows completion before reloading when browser storage is disabled', async () => {
-    const context = browserContext();
-    context.sessionStorage.setItem = () => { throw new Error('Storage disabled'); };
-    context.fetch = async () => ({ ok: true, json: async () => ({ completed: true, reload: true }) });
-    let reloads = 0;
-    context.window.location.reload = () => reloads++;
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = withSetupDialog(context, immediateComponent(tweetApp()));
-    app.setupData = { web: { password_configured: true } };
-    await app.finishSetup();
-    assert.equal(app.setupCompletionVisible, true);
-    assert.equal(reloads, 0);
-    app.closeSetup();
-    assert.equal(reloads, 1);
 });
 
 test('setup completion explains import with enrichment, media, sync and skipped steps', () => {

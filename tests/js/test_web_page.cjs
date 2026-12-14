@@ -109,7 +109,8 @@ test('typed values sit in a shared field box', () => {
     // text input can be checked against its ancestors.
     const html = pageHtml().replace(/<!--[\s\S]*?-->/g, '');
     const VOID = new Set(['input', 'img', 'br', 'hr', 'meta', 'link', 'source', 'track', 'wbr', 'col', 'area', 'base', 'embed', 'param']);
-    const BOXES = /\bnook-(?:field|input|search)\b/;
+    // Agent tagging's preferences are a note, edited where it stands, and its lines have no box.
+    const BOXES = /\bnook-(?:field|input|search|prefs)\b/;
     const NOT_TYPED = /\btype="(?:checkbox|radio|range|file|hidden|color)"/;
     const stack = [];
     const loose = [];
@@ -132,8 +133,9 @@ test('typed values sit in a shared field box', () => {
 test('tab strips use the shared tab with its label span', () => {
     const html = pageHtml();
     const tabs = html.match(/<button[^>]*role="tab"[\s\S]*?<\/button>/g) || [];
-    // Feed collections, Setup's browser help, the jobs panel's steps, and Logs' Activity and Server.
-    assert.equal(tabs.length, 5);
+    // Feed collections, Setup's browser help, the jobs panel's steps, Logs' Activity and Server,
+    // and Agent tagging's Preferences and Built-in rules.
+    assert.equal(tabs.length, 7);
     for (const tab of tabs) {
         assert.match(tab, /class="nook-tab[ "]/);
         assert.match(tab, /<span class="nook-tab-label"/);

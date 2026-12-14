@@ -1,7 +1,8 @@
-/* Settings > Access: the app password, the web password and the server address. */
+/* Settings > Access: the web password and the server address, and the MCP connection block
+   the Add-ons agent pages and Setup share. */
 .nook-access .nook-setting-section h3 { margin-bottom:0; }
 .nook-access-actions,.nook-access-address { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.nook-access-actions,.nook-access-form,.nook-access-reveal,.nook-access-address { margin-top:16px; }
+.nook-access-actions,.nook-access-form,.nook-access-address { margin-top:16px; }
 .nook-access-form > .nook-setting-help { margin:0 0 12px; }
 .nook-access-actions + .nook-access-status { margin-top:8px; }
 .nook-access-actions .nook-button { margin-left:auto; }
@@ -16,14 +17,41 @@
 .nook-access-server { grid-template-columns:minmax(0,1fr) 112px; }
 .nook-access-clients { display:flex; margin-top:10px; }
 .nook-access-clients button { flex:auto; padding:0 6px; }
-.nook-access-note { margin:0 0 8px; color:var(--text-primary); font-size:15px; line-height:20px; }
-.nook-access-secret { display:flex; align-items:center; gap:8px; padding:8px 8px 8px 16px; border:1px solid var(--accent-color); border-radius:var(--radius-lg); }
-.nook-access-secret code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; line-height:20px; user-select:all; }
-.nook-access-reveal h4 { margin:20px 0 0; color:var(--heading-color); font-size:15px; line-height:20px; font-weight:700; }
 .nook-access-snippet { margin-top:12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow:hidden; }
 .nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
 .nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* An MCP server's connection (settings/mcp-connect.html), shown in Setup. */
+/* Its own width decides the client picker's shape: Setup's column is narrow even on a desktop. */
+.nook-mcp { container-type:inline-size; }
+@container (max-width:540px) {
+  .nook-mcp-clients { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-radius:var(--radius-lg); }
+}
+.nook-mcp .nook-config-copy > .nook-setting-help { margin-top:2px; }
+/* Buttons sit level with their row's label, not centred on its help. */
+.nook-mcp > .nook-access-actions { align-items:flex-start; }
+.nook-mcp-connected { display:flex; gap:10px; margin-top:16px; overflow-wrap:anywhere; }
+.nook-mcp-connected svg { flex-shrink:0; width:20px; height:20px; fill:var(--accent-color); }
+.nook-mcp-prompt { margin-top:16px; padding-bottom:20px; border-bottom:1px solid var(--border-color); }
+.nook-mcp-prompt .nook-button svg { width:18px; height:18px; fill:currentColor; }
+.nook-mcp-prompt > .nook-setting-help { margin:8px 0 0; font-size:13px; line-height:18px; text-align:center; }
+.nook-mcp-note { display:flex; gap:6px; margin:16px 0 0; color:var(--text-secondary); font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+.nook-mcp-note svg { flex-shrink:0; width:15px; height:15px; margin-top:1.5px; fill:currentColor; }
+.nook-mcp-note code { color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; user-select:all; }
+.nook-mcp-url { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; line-height:18px; }
+.nook-mcp-url-label { flex-shrink:0; color:var(--text-secondary); }
+.nook-mcp-url code { min-width:0; overflow-wrap:anywhere; color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; user-select:all; }
+.nook-mcp-url .nook-button { min-height:28px; margin-left:auto; }
+/* A copy button is as wide as its longer label, so "Copied" never reflows the row beside it. */
+.nook-copy-button { display:inline-grid; place-items:center; }
+.nook-copy-button > span { grid-area:1 / 1; }
+.nook-copy-button > .is-hidden { visibility:hidden; }
+.nook-mcp-password-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+.nook-mcp-row { margin-top:16px; }
+.nook-mcp-row.is-first { margin-top:0; }
+.nook-mcp-manual { margin-top:4px; }
+.nook-text-link { padding:0; border:0; background:none; color:var(--accent-color); font:inherit; font-weight:700; cursor:pointer; }
+.nook-text-link:hover { text-decoration:underline; }
 @media (max-width:480px) {
   .nook-access-passwords { grid-template-columns:minmax(0,1fr); }
   .nook-access-server { grid-template-columns:minmax(0,1fr) 92px; }

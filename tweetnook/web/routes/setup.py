@@ -12,7 +12,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -709,3 +709,34 @@ def complete_setup(
 ):
     """Set a password as the final first-run action, or change it after authentication."""
     return _finish_setup(request, http_request)
+
+
+@router.post("/extras/done")
+def leave_setup_extras(_auth: Annotated[bool, Depends(verify_credentials)]):
+    """Move past the extras page, after which Setup can be closed."""
+    coordinator = _coordinator()
+    try:
+        coordinator.leave_extras()
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Setup could not be saved. Check available storage and retry.",
+        ) from exc
+    return {"extras_pending": False}
+
+
+@router.post("/addons/{addon}/done")
+def finish_addon_setup(
+    addon: Literal["agent-search", "agent-tagging"],
+    _auth: Annotated[bool, Depends(verify_credentials)],
+):
+    """Record that an agent connection was set up, so Settings opens its page from then on."""
+    coordinator = _coordinator()
+    try:
+        coordinator.finish_addon(addon)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Setup could not be saved. Check available storage and retry.",
+        ) from exc
+    return {"addons": coordinator.state.addons}

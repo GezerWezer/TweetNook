@@ -12,9 +12,9 @@ Choose Automated tagging when running the installer, or rerun the installer to a
 python -m pip install 'tweetnook[automated-tagging]'
 ```
 
-Restart TweetNook after adding the package. Open Settings > Automated tagging, enter your Gemini API key, and choose Free or Paid usage. Refresh models to see the choices available to that key, then select a model and thinking level. A model appearing in the list doesn't promise that every media type or processing option will work with it; check Google's model documentation for the combination you want.
+Restart TweetNook after adding the package. Open Settings > Add-ons > Automated tagging, enter your Gemini API key and select **Turn on**. Tagging starts on Free usage with the default model, and the add-on's page then has the rest of its settings. Choose Free or Paid usage there. Refresh models to see the choices available to that key, then select a model and thinking level. A model appearing in the list doesn't promise that every media type or processing option will work with it; check Google's model documentation for the combination you want.
 
-Save the settings and enable tagging. Normal syncs then tag eligible posts. You can also start Automated tags from Jobs or run `tweetnook tag`.
+Save any changes. While tagging is on, normal syncs tag eligible posts. You can also start Automated tags from Jobs or run `tweetnook tag`.
 
 ## Usage modes
 

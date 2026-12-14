@@ -1,5 +1,5 @@
                     <!-- Optional direct-Gemini automated tagging -->
-                    <div class="nook-setting-body nook-original-body" x-show="settingsTab === 'automated-tagging' && automatedTaggingInstalled">
+                    <div class="nook-setting-body nook-original-body" x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'">
                         <template x-if="!automatedTagging">
                             <div class="text-center p-8 text-[var(--text-secondary)]">Loading…</div>
                         </template>
@@ -9,7 +9,7 @@
 
                                 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
                                     <p class="text-sm text-[var(--text-secondary)]">Please read the <a href="https://github.com/gezerwezer/tweetnook/blob/main/docs/automated-tagging.md" target="_blank" rel="noopener noreferrer" class="font-bold text-[var(--accent-color)] hover:underline">automated tagging documentation</a> first.</p>
-                                    <p class="text-sm text-[var(--text-secondary)]">Tagging with your own AI agent instead? <button type="button" class="font-bold text-[var(--accent-color)] hover:underline" @click="nookSettingsNavigate($data, 'access')">Connect an agent</button></p>
+                                    <p class="text-sm text-[var(--text-secondary)]">Tagging with your own AI agent instead? <button type="button" class="font-bold text-[var(--accent-color)] hover:underline" @click="nookOpenAddon($data, 'agent-tagging')">Connect an agent</button></p>
                                     
                                 </div>
 
