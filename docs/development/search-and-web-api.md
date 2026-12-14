@@ -28,7 +28,7 @@ Cursors bind query context, ordering mode and position. Like-order cursors also 
 
 ## Feed and post routes
 
-`GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It pages only by cursor: no cursor, or an empty one, is the first page. It returns `tweets`, `next_cursor`, `total` (counted on the first page of a list without text terms, else null) and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately.
+`GET /api/v1/tweets` accepts `q`, `collection`, `sort`, `limit`, `random_seed`, and `cursor`. Limit is 1 through 100. It pages only by cursor: no cursor, or an empty one, is the first page. It returns `tweets`, `next_cursor`, `total` (counted on the first page of a list without text terms, else null) and highlight terms. `GET /api/v1/tweets/count` provides the matching count separately. `GET /api/v1/tweets/lookup` takes up to 100 comma-separated IDs and returns each post's stored card, building the rest as `/tweets/{tweet_id}` does, with unknown IDs listed in `missing`. It's declared before `/tweets/{tweet_id}`, which would otherwise take `lookup` as an ID.
 
 `GET /api/v1/tweets/{tweet_id}` returns one post as the feed shows it: a saved post's stored card, or for a post outside every collection a card built from its stored object; an Article in it is the list excerpt. The conversation route below carries the full post.
 
@@ -91,6 +91,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | --- | --- | --- |
 | GET | `/api/v1/tweets` | `tweets.py` |
 | GET | `/api/v1/tweets/count` | `tweets.py` |
+| GET | `/api/v1/tweets/lookup` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/thread` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
