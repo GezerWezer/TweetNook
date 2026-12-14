@@ -14,6 +14,7 @@ from tweetnook.core import fastjson
 from tweetnook.core.collection_names import normalize_collection_name
 from tweetnook.core.media_metadata import aspect_ratio_for_media
 from tweetnook.storage.common import position_order
+from tweetnook.storage.ocr import ocr_matching_lines
 from tweetnook.storage.search_query import (
     SearchQueryError,
     count_posts,
@@ -236,13 +237,16 @@ def api_tweets(
             cursor=cursor or "",
             hydrate=False,
         )
+        tweet_ids = [row["tweet_id"] for row in result.rows]
         # Stored cards are joined into the response as bytes, never parsed.
-        cards = [card for _, card in feed_cards(store, [row["tweet_id"] for row in result.rows])]
+        cards = [card for _, card in feed_cards(store, tweet_ids)]
+        highlight_terms = parse_search_query(q).highlight_terms()
         rest = fastjson.dumps(
             {
                 "next_cursor": result.next_cursor,
                 "total": result.total,
-                "highlight_terms": parse_search_query(q).highlight_terms(),
+                "highlight_terms": highlight_terms,
+                "ocr_matches": ocr_matching_lines(store.db_path, tweet_ids, highlight_terms),
             }
         )
         body = b'{"tweets":[' + b",".join(cards) + b"]," + rest[1:]

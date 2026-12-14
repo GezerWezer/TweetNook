@@ -60,7 +60,8 @@
       "replay.password",
       "replay.placeholder_media",
       "replay.skip_quote_expansion",
-      "replay.skip_link_previews"
+      "replay.skip_link_previews",
+      "ocr.detector"
     ],
     "types": {
       "check.cadence": "select",
@@ -494,6 +495,9 @@
       "additional_instructions": null,
       "max_media_size_mb": 100
     },
+    "ocr": {
+      "detector": "tiny"
+    },
     "replay": {
       "url": null,
       "password": null,
@@ -691,6 +695,21 @@
           "disabled_when": [],
           "choices": [],
           "unavailable": null
+        },
+        {
+          "key": "ocr",
+          "kind": "negflag",
+          "flag": "--skip-ocr",
+          "label": "Read text in images",
+          "help": "New images and videos, once OCR is set up.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -702,7 +721,8 @@
         "resurrection": true,
         "articles": true,
         "media": true,
-        "unfurl": true
+        "unfurl": true,
+        "ocr": true
       }
     },
     {
@@ -985,6 +1005,98 @@
         }
       ],
       "defaults": {
+        "retry_failed": false,
+        "limit": null
+      }
+    },
+    {
+      "key": "ocr",
+      "name": "Text in media",
+      "description": "Read the text in images and videos",
+      "command": "tweetnook ocr run",
+      "scheduled": false,
+      "sync_step": "ocr",
+      "options": [
+        {
+          "key": "frames",
+          "kind": "negflag",
+          "flag": "--no-frames",
+          "label": "Read videos",
+          "help": "Frames through each video and GIF, after the images.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "new_languages",
+          "kind": "flag",
+          "flag": "--new-languages",
+          "label": "Read again with new languages",
+          "help": "Files read before a language you added since.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "new_model",
+          "kind": "flag",
+          "flag": "--new-model",
+          "label": "Read again with the model in use",
+          "help": "Files a different model read before.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "retry_failed",
+          "kind": "flag",
+          "flag": "--retry-failed",
+          "label": "Retry failed files",
+          "help": "Include files that couldn't be read before.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
+          "key": "limit",
+          "kind": "int",
+          "flag": "--limit",
+          "label": "Limit",
+          "help": "Leave empty to read every file not read yet.",
+          "unit": "files",
+          "minimum": 1,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        }
+      ],
+      "defaults": {
+        "frames": true,
+        "new_languages": false,
+        "new_model": false,
         "retry_failed": false,
         "limit": null
       }

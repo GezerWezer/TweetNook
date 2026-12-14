@@ -48,9 +48,11 @@ Recent-only mode fetches new posts and clears the saved place in older history. 
 
 Optional automated tagging runs when it's installed and enabled. To leave it out, disable it in Settings > Automated tagging; there is no `--skip-tagging` flag.
 
+Once OCR is set up, in Setup or Settings > Add-ons > OCR, each sync ends by reading the text in the images and videos not yet read. `--skip-ocr` leaves it for later.
+
 ## Sync status
 
-A completed collection sync can still have a media, Article, conversation, link-preview, or tagging issue listed in Settings > Logs. Those tasks can be continued separately.
+A completed collection sync can still have a media, Article, conversation, link-preview, tagging, or OCR issue listed in Settings > Logs. Those tasks can be continued separately.
 
 Sync failed means a connection, collection, archive-write, storage, or worker failure prevented completion. Sync stopped records a requested stop, while Sync interrupted means the run has no confirmed final result. Check the log before deciding what to rerun.
 

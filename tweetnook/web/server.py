@@ -58,6 +58,8 @@ from tweetnook.web.routes.jobs import router as jobs_router
 from tweetnook.web.routes.media import MEDIA_FILE_PATH
 from tweetnook.web.routes.media import router as media_router
 from tweetnook.web.routes.notices import router as notices_router
+from tweetnook.web.routes.ocr import router as ocr_router
+from tweetnook.web.routes.ocr_settings import router as ocr_settings_router
 from tweetnook.web.routes.setup import router as setup_router
 from tweetnook.web.routes.stats import router as stats_router
 from tweetnook.web.routes.status import router as status_router
@@ -407,6 +409,7 @@ app.include_router(config_router)
 app.include_router(stats_router)
 app.include_router(avatars_router)
 app.include_router(media_router)
+app.include_router(ocr_router)
 app.include_router(status_router)
 app.include_router(activity_router)
 app.include_router(activity_internal_router)
@@ -420,6 +423,7 @@ app.include_router(access_router)
 app.include_router(api_docs_router)
 
 app.include_router(automated_tagging_router)
+app.include_router(ocr_settings_router)
 
 
 class TextGZipMiddleware:

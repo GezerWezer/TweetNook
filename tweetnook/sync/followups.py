@@ -1,5 +1,5 @@
 """Work a sync starts after its collections: thread expansion, Articles, media, link previews,
-tagging and resurrection, and the pipeline steps that announce them."""
+tagging, OCR and resurrection, and the pipeline steps that announce them."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from tweetnook.jobs.resource_failure import raise_if_storage_exhausted
 from tweetnook.jobs.steps import (
     ARTICLES,
     MEDIA,
+    OCR,
     RESURRECTION,
     TAGGING,
     THREADS,
@@ -32,13 +33,15 @@ from tweetnook.sync.steps import (
 
 @dataclass(slots=True)
 class SyncFollowupPlan:
-    """Which follow-ups a sync runs. Tagging also needs it enabled in config."""
+    """Which follow-ups a sync runs. Tagging also needs it enabled in config, and OCR its
+    model downloaded."""
 
     resurrection: bool = True
     articles: bool = True
     media: bool = True
     unfurl: bool = True
     threads: bool = True
+    ocr: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +134,20 @@ async def _tag(ctx: _FollowupContext) -> Any:
         )
 
 
+async def _read_text(ctx: _FollowupContext) -> Any:
+    from tweetnook.core.locking import ProcessLockError
+    from tweetnook.enrichment.ocr import OcrRunResult
+    from tweetnook.enrichment.ocr_archive import read_archive
+
+    # CPU work with nothing to await, so it holds the loop like any step of a sync run.
+    try:
+        return read_archive(config=ctx.config, paths=ctx.paths, console=ctx.console)
+    except ProcessLockError:
+        # A run from Settings or the CLI is already reading; it reads this sync's files too.
+        current_pipeline().skip_step(OCR.key, "OCR is already running")
+        return OcrRunResult()
+
+
 @dataclass(frozen=True, slots=True)
 class _Followup:
     step: StepSpec
@@ -193,9 +210,20 @@ _TAGGING = _Followup(
     _tag,
     lambda r: f"tagging: {r.tagged} tagged",
 )
+_OCR = _Followup(
+    OCR,
+    "OCR",
+    "OCR",
+    "tweetnook ocr run",
+    _read_text,
+    lambda r: f"ocr: {r.images} images, {r.videos} videos, {r.with_text} with text, "
+    f"{r.failed} failed",
+)
 
 
-def _selected_followups(plan: SyncFollowupPlan, config: AppConfig) -> list[_Followup]:
+def _selected_followups(
+    plan: SyncFollowupPlan, config: AppConfig, paths: XDGPaths | None
+) -> list[_Followup]:
     """The follow-ups this sync runs, in order; the plan and the run both use this list."""
     return [
         followup
@@ -207,9 +235,17 @@ def _selected_followups(plan: SyncFollowupPlan, config: AppConfig) -> list[_Foll
             (_MEDIA, plan.media),
             (_UNFURL, plan.unfurl),
             (_TAGGING, config.tagging.enabled),
+            # Last: it reads what the media download saved, and takes the longest.
+            (_OCR, plan.ocr and paths is not None and _ocr_ready(paths, config)),
         )
         if wanted
     ]
+
+
+def _ocr_ready(paths: XDGPaths, config: AppConfig) -> bool:
+    from tweetnook.enrichment.ocr_archive import ocr_ready
+
+    return ocr_ready(config, paths)
 
 
 def plan_sync_pipeline(
@@ -218,13 +254,17 @@ def plan_sync_pipeline(
     config: AppConfig,
     collections: Sequence[str],
     followups: SyncFollowupPlan | None,
+    paths: XDGPaths | None = None,
 ) -> None:
-    """Declare the complete flag-relevant sync lifecycle before any work begins."""
+    """Declare the complete flag-relevant sync lifecycle before any work begins.
+
+    Without paths the plan leaves out OCR, which needs them to know if its model is in.
+    """
     add_preflight_step(pipeline, collections)
     for collection in collections:
         add_head_step(pipeline, collection)
     if followups is not None:
-        for followup in _selected_followups(followups, config):
+        for followup in _selected_followups(followups, config, paths):
             detail = config.tagging.model if followup is _TAGGING else None
             followup.step.declare(pipeline, detail=detail)
 
@@ -259,7 +299,7 @@ async def run_auto_followups(
     """Run each selected follow-up in turn. One failing doesn't stop the rest or fail the
     sync, except running out of storage, which stops everything."""
     ctx = _FollowupContext(config, paths, auth_bundle, transport, console, sleep)
-    for followup in _selected_followups(plan, config):
+    for followup in _selected_followups(plan, config, paths):
         if followup is _UNFURL and config.replay.url and config.replay.skip_link_previews:
             pipeline = current_pipeline()
             if pipeline.has_step(URLS.key):

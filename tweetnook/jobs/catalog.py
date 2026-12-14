@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from tweetnook.config import AppConfig
-from tweetnook.jobs.steps import ARTICLES, MEDIA, TAGGING, THREADS, URLS
+from tweetnook.jobs.steps import ARTICLES, MEDIA, OCR, TAGGING, THREADS, URLS
 
 
 def command_title(cli: Sequence[str]) -> str:
@@ -196,6 +196,13 @@ JOBS: tuple[JobSpec, ...] = (
                 "Link previews",
                 "Titles and cards for saved links.",
             ),
+            JobOption(
+                "ocr",
+                "negflag",
+                "--skip-ocr",
+                "Read text in images",
+                "New images and videos, once OCR is set up.",
+            ),
         ),
     ),
     JobSpec(
@@ -367,6 +374,44 @@ JOBS: tuple[JobSpec, ...] = (
                 "Model",
                 "Leave empty to use the model from Settings.",
             ),
+        ),
+    ),
+    JobSpec(
+        "ocr",
+        "Text in media",
+        "Read the text in images and videos",
+        ("ocr", "run"),
+        sync_step=OCR.key,
+        options=(
+            JobOption(
+                "frames",
+                "negflag",
+                "--no-frames",
+                "Read videos",
+                "Frames through each video and GIF, after the images.",
+            ),
+            JobOption(
+                "new_languages",
+                "flag",
+                "--new-languages",
+                "Read again with new languages",
+                "Files read before a language you added since.",
+            ),
+            JobOption(
+                "new_model",
+                "flag",
+                "--new-model",
+                "Read again with the model in use",
+                "Files a different model read before.",
+            ),
+            JobOption(
+                "retry_failed",
+                "flag",
+                "--retry-failed",
+                "Retry failed files",
+                "Include files that couldn't be read before.",
+            ),
+            _limit("files", "Leave empty to read every file not read yet."),
         ),
     ),
     JobSpec(

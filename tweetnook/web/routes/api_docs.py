@@ -111,7 +111,8 @@ OPENAPI_TAGS = [
     {
         "name": "Posts",
         "description": "Search, list, count, and look up archived posts, inspect conversations, "
-        "quotes, availability history, and Community Notes, and edit per-post visibility or tags.",
+        "quotes, availability history, Community Notes, and text read from media, and edit "
+        "per-post visibility or tags.",
     },
     {
         "name": "Tags",

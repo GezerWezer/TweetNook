@@ -21,6 +21,7 @@ tweetnook import x-archive --help
 | Download media | `tweetnook media download` |
 | Fill link previews | `tweetnook unfurl` |
 | Generate optional Gemini tags | `tweetnook tag` |
+| Read the text in images and videos | `tweetnook ocr run` |
 | Check current availability | `tweetnook check` |
 | Search locally | `tweetnook search QUERY` |
 | Show archive totals | `tweetnook stats` |
@@ -45,6 +46,7 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 | `--skip-articles` | Leave Article completion for later. |
 | `--skip-media` | Leave media downloads for later. |
 | `--skip-unfurl` | Leave link previews for later. |
+| `--skip-ocr` | Leave reading the text in images and videos for later, once OCR is set up. |
 
 `--max-linked-depth N` and `--reply-linked-depth 0|1` are available on `sync`, `sync all`, and `threads expand`. They aren't options on the named collection sync subcommands. See [syncing](syncing.md) for schedules and [post details](syncing.md#post-details) for the follow-up jobs.
 
@@ -64,6 +66,14 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 | `unfurl` | `--limit N`, `--retry-failed`. |
 | `check` | `--skip-saves`, `--skip-context`, `--skip-unavailable`, `--detail-budget N`. |
 | `tag [TARGET]` | An archived ID/URL; `--test` previews; `--limit N` counts requests; `--batch N` changes Free batch size; `--model MODEL` overrides the model. |
+
+| `ocr run` | `--limit N` counts files (images, posters and videos); `--no-frames` skips reading through videos; `--retry-failed` rereads files that failed; `--new-languages` rereads files read before a script pack now installed was added; `--new-model` rereads files a different model read; `--force` rereads everything. |
+| `ocr models` | Lists the model in use, its detector sizes and the script packs, and which are downloaded. |
+| `ocr model [DETECTOR]` | Chooses the size of the model's text detector: `tiny`, `small` or `medium`. It downloads it first, then puts it in use. |
+| `ocr download [PACKS...]` | Downloads the model in use if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
+| `ocr remove [PACKS...]` | Deletes script packs, and with `--unused-models` the model sizes not in use; what they read stays saved. |
+
+`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs a model, which `ocr download`, `ocr model`, Setup or Settings > Text in media downloads into the data folder; once it's in, each sync also reads what's left. The model is PP-OCRv6, and the tiny detector is the default: it reads most images as well as the bigger ones. The small and medium detectors read more Chinese, Japanese, Korean and dense text, in about 1.5 and 5 times the time. Media read by an earlier model stays searchable after a switch, until `ocr run --new-model` reads it again. Every model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Devanagari, Thai or Greek. Settings > Add-ons > OCR sets it up by language instead, suggesting the languages of the saved posts. A run can be stopped and continued: the next one reads only what is left.
 
 Tag previews use real provider requests and allowances. See [automated tagging](automated-tagging.md) before enabling it.
 

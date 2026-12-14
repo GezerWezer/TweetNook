@@ -12,6 +12,8 @@ The [user search guide](../search.md) lists supported operators. Hidden posts ar
 
 Posts without captured content are excluded from list/count results unless any clause names `is:uncaptured`. The write-maintained `archive_tweet_content` flags cover memberships and context objects. Separate saved media and Article records also count, even when post text and raw media metadata are absent. An ID is uncaptured only when none of these records has content. Tombstones, system text and metadata-only post rows do not count on their own. Feed totals subtract the union of hidden and uncaptured members once; detail/raw/quote routes retain access to placeholders.
 
+A text clause also matches the text OCR read from a post's media. `storage/ocr.py` runs the clause's prepared FTS query against the sidecar, whose index uses the archive's tokenizer, and search folds those posts into the clause's matches with their BM25 ranks, so each word can match the post's text or its media. Without a sidecar, search matches post text only. `GET /api/v1/tweets` returns, in `ocr_matches`, the lines on that page's posts that contain a highlight term, matched word by word as the index tokenizes, with the indexes of the matching words in `matched`.
+
 `has:note` matches captured Community Note text or any `community_notes` version, including removed notes. It also includes direct `quote_of` sources using indexed relations, including quoted targets outside collections. It does not follow deeper quotes.
 
 ## Results and pagination
@@ -70,6 +72,7 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 
 - Tweet, thread, quote, author and search routes are in `routes/tweets.py`.
 - Tags, both a post's and the archive's tag list, are in `routes/tags.py`.
+- Text read from a post's media by OCR is in `routes/ocr.py`.
 - Setup, credentials, import staging and replay connection are in `routes/setup.py`.
 - Worker/job options and run/start/queue controls are in `routes/jobs.py`; runs, their logs and stopping one are in `routes/activity.py`.
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
@@ -98,6 +101,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/history` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/notes` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/ocr` | `ocr.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
 | DELETE | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
 | GET | `/api/v1/authors` | `tweets.py` |
@@ -172,6 +176,13 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/automated-tagging/tweets` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/test` | `automated_tagging.py` |
 | POST | `/api/automated-tagging/models` | `automated_tagging.py` |
+| GET | `/api/ocr` | `ocr_settings.py` |
+| POST | `/api/ocr/model` | `ocr_settings.py` |
+| POST | `/api/ocr/setup` | `ocr_settings.py` |
+| GET | `/api/ocr/languages` | `ocr_settings.py` |
+| POST | `/api/ocr/models/{key}` | `ocr_settings.py` |
+| DELETE | `/api/ocr/models/{key}` | `ocr_settings.py` |
+| DELETE | `/api/ocr/unused` | `ocr_settings.py` |
 
 ## OpenAPI document
 
