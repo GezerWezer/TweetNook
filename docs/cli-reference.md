@@ -66,12 +66,13 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 | `check` | `--skip-saves`, `--skip-context`, `--skip-unavailable`, `--detail-budget N`. |
 | `tag [TARGET]` | An archived ID/URL; `--test` previews; `--limit N` counts requests; `--batch N` changes Free batch size; `--model MODEL` overrides the model. |
 
-| `ocr run` | `--limit N` counts files (images, posters and videos); `--no-frames` skips reading through videos; `--retry-failed` rereads files that failed; `--new-languages` rereads files read before a script pack now installed was added; `--force` rereads everything. |
-| `ocr models` | Lists the model and the script packs, and which are downloaded. |
-| `ocr download [PACKS...]` | Downloads the model if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
-| `ocr remove PACKS...` | Deletes script packs; what they read stays saved. |
+| `ocr run` | `--limit N` counts files (images, posters and videos); `--no-frames` skips reading through videos; `--retry-failed` rereads files that failed; `--new-languages` rereads files read before a script pack now installed was added; `--new-model` rereads files a different model read; `--force` rereads everything. |
+| `ocr models` | Lists the model in use, the tiers and the script packs, and which are downloaded. |
+| `ocr model [TIER]` | Chooses the model: a tier (`fast`, `balanced`, `accurate` or `best`), or each part's size with `--detector` and `--recognizer` (`tiny`, `small` or `medium`). It downloads the model first, then puts it in use. |
+| `ocr download [PACKS...]` | Downloads the model in use if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
+| `ocr remove [PACKS...]` | Deletes script packs, and with `--unused-models` the model sizes not in use; what they read stays saved. |
 
-`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs the model, which `ocr download` or Settings > Add-ons > OCR downloads into the data folder. The model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Arabic, Devanagari, Thai or Greek. A run can be stopped and continued: the next one reads only what is left.
+`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs a model, which `ocr download`, `ocr model` or Settings > Add-ons > OCR downloads into the data folder. Balanced is the default; Fast is quicker, and Accurate and Best read small, slanted and stylised text better but take longer. Media read by an earlier model stays searchable after a switch, until `ocr run --new-model` reads it again. Every model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Arabic, Devanagari, Thai or Greek. A run can be stopped and continued: the next one reads only what is left.
 
 Tag previews use real provider requests and allowances. See [automated tagging](automated-tagging.md) before enabling it.
 

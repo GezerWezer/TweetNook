@@ -1,9 +1,10 @@
 """The models OCR reads with, and downloading them into the data folder.
 
-Every run needs the base pair: PP-OCRv6's tiny text detector and its small recogniser, which
-reads Chinese, English, Japanese and Latin-script languages. Other scripts have their own
-PP-OCRv5 recognisers, offered as script packs; an installed pack rereads the lines the base
-recogniser is unsure of.
+Every run needs a model: PP-OCRv6's text detector and recogniser, which reads Chinese,
+English, Japanese and Latin-script languages. Each comes in three sizes; bigger ones read
+small, slanted and stylised text better, and take longer. The tiers pair them, and config's
+[ocr] section holds the pair in use. Other scripts have their own PP-OCRv5 recognisers,
+offered as script packs; an installed pack rereads the lines the model is unsure of.
 
 Models are kept in the data folder rather than RapidOCR's package folder, so a run never
 downloads anything, an upgrade that replaces the package keeps them, and they can be
@@ -23,6 +24,7 @@ from typing import Literal
 import httpx
 
 from tweetnook.client.base import DEFAULT_USER_AGENT
+from tweetnook.config import OcrConfig, OcrSize
 from tweetnook.core.dev_replay import client_transport
 from tweetnook.core.fileio import owned_temp, publish_file
 
@@ -64,7 +66,75 @@ PACKS = (
     ScriptPack("te", "Telugu", "Telugu"),
 )
 PACKS_BY_KEY = {pack.key: pack for pack in PACKS}
-BASE = "base"
+
+SIZES: tuple[OcrSize, ...] = ("tiny", "small", "medium")
+# Download sizes in MB, to show before downloading; the catalog doesn't record them.
+DETECTOR_MB: dict[OcrSize, float] = {"tiny": 1.7, "small": 9.5, "medium": 59.2}
+RECOGNIZER_MB: dict[OcrSize, float] = {"tiny": 4.3, "small": 20.3, "medium": 73.1}
+_MODEL_PREFIX = "model:"
+
+
+@dataclass(frozen=True, slots=True)
+class OcrModel:
+    detector: OcrSize = "tiny"
+    recognizer: OcrSize = "small"
+
+    @property
+    def key(self) -> str:
+        """The model's download key, beside the script packs' keys."""
+        return f"{_MODEL_PREFIX}{self.detector}-{self.recognizer}"
+
+    @property
+    def megabytes(self) -> float:
+        return DETECTOR_MB[self.detector] + RECOGNIZER_MB[self.recognizer]
+
+    @classmethod
+    def from_config(cls, config: OcrConfig) -> OcrModel:
+        return cls(config.detector, config.recognizer)
+
+
+def model_from_key(key: str) -> OcrModel | None:
+    """The model a download key names, or None for a pack's key or an unknown one."""
+    if not key.startswith(_MODEL_PREFIX):
+        return None
+    detector, _, recognizer = key.removeprefix(_MODEL_PREFIX).partition("-")
+    if detector not in SIZES or recognizer not in SIZES:
+        return None
+    return OcrModel(detector, recognizer)  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True, slots=True)
+class Tier:
+    key: str
+    label: str
+    description: str
+    model: OcrModel
+
+
+TIERS = (
+    Tier(
+        "fast",
+        "Fast",
+        "The quickest. Misses more small or stylised text.",
+        OcrModel("tiny", "tiny"),
+    ),
+    Tier(
+        "balanced", "Balanced", "Reads most memes and screenshots well.", OcrModel("tiny", "small")
+    ),
+    Tier(
+        "accurate",
+        "Accurate",
+        "Finds and reads small, slanted or stylised text better. Slower.",
+        OcrModel("small", "medium"),
+    ),
+    Tier("best", "Best", "The largest models. The slowest.", OcrModel("medium", "medium")),
+)
+TIERS_BY_KEY = {tier.key: tier for tier in TIERS}
+DEFAULT_MODEL = OcrModel()
+
+
+def tier_of(model: OcrModel) -> Tier | None:
+    return next((tier for tier in TIERS if tier.model == model), None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,14 +163,15 @@ def _catalog_file(task: Task, version: str, model_type: str, lang: str) -> Model
 
 
 def model_files(key: str) -> tuple[ModelFile, ...]:
-    """The files the base models (BASE) or a script pack's key need.
+    """The files a model's key (OcrModel.key) or a script pack's key needs.
 
-    Raises KeyError for an unknown pack.
+    A model's are its detector, then its recogniser. Raises KeyError for an unknown key.
     """
-    if key == BASE:
+    model = model_from_key(key)
+    if model is not None:
         return (
-            _catalog_file("det", "PP-OCRv6", "tiny", "ch"),
-            _catalog_file("rec", "PP-OCRv6", "small", "ch"),
+            _catalog_file("det", "PP-OCRv6", model.detector, "ch"),
+            _catalog_file("rec", "PP-OCRv6", model.recognizer, "ch"),
         )
     PACKS_BY_KEY[key]
     return (_catalog_file("rec", "PP-OCRv5", "mobile", key),)
@@ -119,11 +190,19 @@ def installed_packs(models_dir: Path) -> list[str]:
     return [pack.key for pack in PACKS if downloaded(models_dir, pack.key)]
 
 
-def missing_reason(models_dir: Path) -> str | None:
+def missing_reason(models_dir: Path, model: OcrModel) -> str | None:
     """Why OCR can't run yet, or None when it can."""
-    if not downloaded(models_dir, BASE):
+    if not downloaded(models_dir, model.key):
         return "Download the OCR model first"
     return None
+
+
+def unused_model_files(models_dir: Path, model: OcrModel) -> list[Path]:
+    """Downloaded detector and recogniser files the model in use doesn't need."""
+    every = {OcrModel(size, size).key for size in SIZES}
+    used = {model_path(models_dir, file) for file in model_files(model.key)}
+    paths = {model_path(models_dir, file) for key in every for file in model_files(key)}
+    return sorted(path for path in paths - used if path.is_file())
 
 
 class ModelDownloadError(RuntimeError):
@@ -197,7 +276,7 @@ def download_models(
     progress: Progress | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> None:
-    """Download the base models or a pack's files that aren't saved yet.
+    """Download a model's or a pack's files that aren't saved yet.
 
     Each file is checked against the catalog's checksum and published only once complete, so
     an interrupted download leaves nothing that looks installed. progress sees the bytes of
@@ -219,8 +298,8 @@ def download_models(
 
 
 def remove_pack(models_dir: Path, key: str) -> None:
-    """Delete a script pack's files. The base models can't be removed this way."""
-    if key == BASE:
-        raise ValueError("The base models can't be removed")
+    """Delete a script pack's files. A model's can't be removed this way."""
+    if key not in PACKS_BY_KEY:
+        raise ValueError(f"{key} isn't a script pack")
     for file in model_files(key):
         model_path(models_dir, file).unlink(missing_ok=True)

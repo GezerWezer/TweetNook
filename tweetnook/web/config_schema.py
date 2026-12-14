@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from tweetnook.config import ReplayConfig, TaggingConfig
+from tweetnook.config import OcrConfig, ReplayConfig, TaggingConfig
 
 
 def get_config_ui_schema() -> dict[str, Any]:
@@ -52,6 +52,8 @@ def get_config_ui_schema() -> dict[str, Any]:
             "activity.retention_days",
             *[f"tagging.{field}" for field in TaggingConfig.model_fields],
             *[f"replay.{field}" for field in ReplayConfig.model_fields],
+            # Settings > Add-ons > OCR chooses the model, and downloads it first.
+            *[f"ocr.{field}" for field in OcrConfig.model_fields],
         ],
         "types": {"check.cadence": "select", "check.weekday": "select"},
         "full_width": [],

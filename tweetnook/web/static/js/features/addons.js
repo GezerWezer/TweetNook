@@ -2,9 +2,9 @@
  * Settings > Add-ons: optional features that stay off until something is set up, each a card
  * that opens its own page nested under the list, as a run opens under Logs.
  *
- * OCR reads the text in images and videos; Automated tagging tags posts with Gemini, and its
- * page is its own fragment (settings/automated-tagging.html). Its page downloads the model and script packs, shows how
- * much of the archive is read, and starts the OCR job.
+ * OCR reads the text in images and videos. Its page chooses and downloads the model and script
+ * packs, shows how much of the archive is read, and starts the OCR job. Automated tagging tags
+ * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
  */
 
 const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging' };
@@ -26,6 +26,14 @@ function nookAddonsPage() {
         ocrNotice: '',
         ocrTimer: null,
         ocrRunStartedAt: 0,
+        // Custom sizes being chosen, before they are downloaded and put in use.
+        ocrCustomOpen: false,
+        ocrDraft: { detector: 'small', recognizer: 'small' },
+        ocrSwitching: false,  // a chosen model is downloading, and goes in use once complete
+        ocrParts: [
+            { key: 'detector', label: 'Finds text' },
+            { key: 'recognizer', label: 'Reads text' },
+        ],
 
         init() {
             const refresh = () => this.refreshOcr();
@@ -34,6 +42,7 @@ function nookAddonsPage() {
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = '';
                 this.ocrNotice = '';
+                this.ocrCustomOpen = !!this.ocr && !this.ocr.model.tier;
             });
             refresh();  // Settings can open straight onto this page.
         },
@@ -51,6 +60,12 @@ function nookAddonsPage() {
                 if (!response.ok) throw new Error('Could not load OCR settings');
                 this.ocr = await response.json();
                 this.ocrError = '';
+                // Once a chosen model is in use, the radio follows it: a tier, or Custom's sizes.
+                if (this.ocrSwitching && !this.ocr.download?.running) {
+                    this.ocrSwitching = false;
+                    this.ocrCustomOpen = false;
+                }
+                if (!this.ocr.model.tier && !this.ocrCustomOpen) this.openOcrCustom();
             } catch (error) {
                 this.ocrError = error.message;
             }
@@ -86,8 +101,8 @@ function nookAddonsPage() {
             const ocr = this.ocr;
             if (!ocr) return { kind: 'loading', label: 'Loading…' };
             if (this.ocrRunning()) return { kind: 'running', label: 'Reading' };
-            if (!ocr.base.downloaded) {
-                return this.ocrDownloading('base')
+            if (!ocr.model.downloaded) {
+                return this.ocrModelDownload()
                     ? { kind: 'running', label: 'Downloading' }
                     : { kind: 'setup', label: 'Needs setup' };
             }
@@ -103,7 +118,7 @@ function nookAddonsPage() {
         ocrSummary() {
             const coverage = this.ocr?.coverage;
             if (!this.ocr) return '';
-            if (!this.ocr.base.downloaded) return 'Download the model to start reading.';
+            if (!this.ocr.model.downloaded) return 'Download the model to start reading.';
             if (!coverage?.files) return 'No downloaded images or videos to read yet.';
             return `${coverage.read.toLocaleString()} of ${coverage.files.toLocaleString()} files read`;
         },
@@ -127,6 +142,106 @@ function nookAddonsPage() {
 
         ocrInstalledPacks() {
             return (this.ocr?.packs || []).filter(pack => pack.downloaded).length;
+        },
+
+        // The model download running now, whichever sizes it is for.
+        ocrModelDownload() {
+            const download = this.ocr?.download;
+            return download?.running && download.key.startsWith('model:') ? download : null;
+        },
+
+        ocrModelFailure() {
+            const download = this.ocr?.download;
+            return download && !download.running && download.key.startsWith('model:') ? download.error || '' : '';
+        },
+
+        ocrModelBusy() {
+            return this.ocrBusy === 'model' || !!this.ocr?.download?.running;
+        },
+
+        ocrTierState(tier) {
+            const key = `model:${tier.detector}-${tier.recognizer}`;
+            if (this.ocrDownloading(key)) return 'Downloading';
+            if (this.ocr.model.key === key) return tier.downloaded ? 'In use' : 'Not downloaded';
+            return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
+        },
+
+        openOcrCustom() {
+            if (this.ocrCustomOpen) return;
+            this.ocrDraft = { detector: this.ocr.model.detector, recognizer: this.ocr.model.recognizer };
+            this.ocrCustomOpen = true;
+        },
+
+        ocrPartSize(part, size) {
+            return this.ocr.sizes.find(entry => entry.size === size)?.[`${part}_megabytes`] ?? 0;
+        },
+
+        ocrPartHelp(part) {
+            const size = this.ocrDraft[part];
+            const entry = this.ocr.sizes.find(item => item.size === size);
+            const state = entry?.[`${part}_downloaded`] ? 'downloaded' : `${this.ocrPartSize(part, size)} MB`;
+            return `${part === 'detector' ? 'Detector' : 'Recognizer'} · ${state}`;
+        },
+
+        ocrDraftInUse() {
+            return this.ocrDraft.detector === this.ocr.model.detector
+                && this.ocrDraft.recognizer === this.ocr.model.recognizer
+                && this.ocr.model.downloaded;
+        },
+
+        ocrDraftAction() {
+            if (this.ocrBusy === 'model') return 'Starting…';
+            if (this.ocrDraftInUse()) return 'In use';
+            const missing = this.ocrParts
+                .filter(part => !this.ocr.sizes.find(entry => entry.size === this.ocrDraft[part.key])?.[`${part.key}_downloaded`])
+                .reduce((total, part) => total + this.ocrPartSize(part.key, this.ocrDraft[part.key]), 0);
+            return missing ? `Download and use · ${Math.round(missing)} MB` : 'Use';
+        },
+
+        chooseOcrTier(tier) {
+            this.ocrCustomOpen = false;
+            if (this.ocr.model.key === `model:${tier.detector}-${tier.recognizer}` && tier.downloaded) return;
+            this.chooseOcrModel(tier.detector, tier.recognizer);
+        },
+
+        // Puts a model in use, downloading it first; the server switches once it is complete.
+        async chooseOcrModel(detector, recognizer) {
+            this.ocrBusy = 'model';
+            this.ocrError = '';
+            try {
+                const response = await fetch('/api/ocr/model', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ detector, recognizer }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not change the model'));
+                if (data.download) this.ocrSwitching = true;
+                else this.ocrCustomOpen = false;
+            } catch (error) {
+                this.ocrError = error.message;
+            } finally {
+                this.ocrBusy = '';
+            }
+            await this.refreshOcr();
+        },
+
+        async removeUnusedOcr() {
+            this.ocrConfirm = '';
+            this.ocrBusy = 'model';
+            this.ocrError = '';
+            try {
+                const response = await fetch('/api/ocr/unused', { method: 'DELETE' });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw new Error(apiErrorMessage(data, 'Could not remove the model sizes'));
+                }
+            } catch (error) {
+                this.ocrError = error.message;
+            } finally {
+                this.ocrBusy = '';
+            }
+            await this.refreshOcr();
         },
 
         ocrPercent() {

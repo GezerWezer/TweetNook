@@ -60,7 +60,9 @@
       "replay.password",
       "replay.placeholder_media",
       "replay.skip_quote_expansion",
-      "replay.skip_link_previews"
+      "replay.skip_link_previews",
+      "ocr.detector",
+      "ocr.recognizer"
     ],
     "types": {
       "check.cadence": "select",
@@ -493,6 +495,10 @@
       "tagging_context": [],
       "additional_instructions": null,
       "max_media_size_mb": 100
+    },
+    "ocr": {
+      "detector": "tiny",
+      "recognizer": "small"
     },
     "replay": {
       "url": null,
@@ -1028,6 +1034,21 @@
           "unavailable": null
         },
         {
+          "key": "new_model",
+          "kind": "flag",
+          "flag": "--new-model",
+          "label": "Read again with the model in use",
+          "help": "Files a different model read before.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
+        },
+        {
           "key": "retry_failed",
           "kind": "flag",
           "flag": "--retry-failed",
@@ -1061,6 +1082,7 @@
       "defaults": {
         "frames": true,
         "new_languages": false,
+        "new_model": false,
         "retry_failed": false,
         "limit": null
       }

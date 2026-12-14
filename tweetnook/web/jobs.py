@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from tweetnook.config import OCR_MODELS_DIRNAME, AppConfig
-from tweetnook.enrichment.ocr_models import missing_reason
+from tweetnook.enrichment.ocr_models import OcrModel, missing_reason
 from tweetnook.jobs.activity_history import list_runs, read_run
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
 from tweetnook.web.runs import iso_time, run_state, saved_run_model
@@ -100,7 +100,8 @@ def jobs_payload(
         if job.key == "check" and not config.fx_enabled:
             available, reason = False, "Needs FxTwitter"
         elif job.key == "ocr" and data_dir is not None:
-            reason = missing_reason(Path(data_dir) / OCR_MODELS_DIRNAME)
+            models_dir = Path(data_dir) / OCR_MODELS_DIRNAME
+            reason = missing_reason(models_dir, OcrModel.from_config(config.ocr))
             available = reason is None
         last_run = None
         if record:

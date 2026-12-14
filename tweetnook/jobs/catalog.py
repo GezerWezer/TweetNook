@@ -390,6 +390,13 @@ JOBS: tuple[JobSpec, ...] = (
                 "Files read before a script pack now installed was added.",
             ),
             JobOption(
+                "new_model",
+                "flag",
+                "--new-model",
+                "Read again with the model in use",
+                "Files a different model read before.",
+            ),
+            JobOption(
                 "retry_failed",
                 "flag",
                 "--retry-failed",

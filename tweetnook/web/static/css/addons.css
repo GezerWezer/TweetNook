@@ -27,3 +27,20 @@
 .nook-ocr-command code { user-select:all; white-space:nowrap; }
 .nook-ocr .nook-section-title { margin-bottom:16px; }
 .nook-ocr .nook-section-title h3 { margin:0; }
+
+/* Model tiers: radio rows with the tier's state at the right. */
+.nook-ocr-model-help { margin:0 0 8px; }
+.nook-ocr-tiers { display:flex; flex-direction:column; margin:0 -16px; }
+.nook-ocr-tier { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:10px 16px; border:0; background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }
+.nook-ocr-tier:hover:not(:disabled) { background:var(--hover-bg); }
+.nook-ocr-tier:disabled { cursor:default; opacity:.6; }
+.nook-ocr-tier[aria-checked="true"] { opacity:1; }
+.nook-ocr-radio { flex-shrink:0; width:20px; height:20px; border:2px solid var(--text-secondary); border-radius:50%; }
+.nook-ocr-tier[aria-checked="true"] .nook-ocr-radio { border-color:var(--accent-color); border-width:6px; }
+.nook-ocr-tier .nook-config-copy { flex:1; min-width:0; }
+.nook-ocr-tier-state { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
+.nook-ocr-tier-state svg { width:16px; height:16px; }
+.nook-ocr-tier-state.is-used { color:var(--accent-color); font-weight:700; }
+.nook-ocr-custom { display:flex; flex-direction:column; gap:12px; margin:4px 0 0 32px; }
+.nook-ocr-custom-actions { display:flex; justify-content:flex-end; gap:8px; }
+.nook-ocr-model-download, .nook-ocr-unused { margin-top:12px; }

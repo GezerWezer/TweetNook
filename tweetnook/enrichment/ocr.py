@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from tweetnook.enrichment.ocr_models import BASE, model_files, model_path
+from tweetnook.enrichment.ocr_models import DEFAULT_MODEL, OcrModel, model_files, model_path
 from tweetnook.storage.ocr import (
     OcrIndex,
     OcrLine,
@@ -38,9 +38,12 @@ from tweetnook.storage.ocr import (
 
 logger = logging.getLogger(__name__)
 
-# Names the model and the rules that keep lines. Changing either makes every part pending
-# again, so bump the suffix when a change should reread what is saved.
-READER = "rapidocr-ppocrv6-tiny-small/1"
+# A saved part's reader names the model's sizes and the rules that keep lines. Bumping the
+# rules makes every part pending again, so bump it when a change should reread what is
+# saved. A part read by another model stays done, and the next run reads it again only when
+# asked (new_model), since choosing a model shouldn't reread a whole archive by itself.
+_FAMILY = "rapidocr-ppocrv6"
+_RULES = "1"
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -119,9 +122,22 @@ def reading_order(lines: list[OcrLine]) -> list[OcrLine]:
 Point = tuple[float, float]
 
 
-def reader_name(packs: Collection[str] = ()) -> str:
-    """The reader a part is saved with: READER, then the packs it was read with."""
-    return "+".join((READER, *sorted(packs)))
+def model_reader(model: OcrModel = DEFAULT_MODEL) -> str:
+    """The reader name of a model on its own, without script packs."""
+    return f"{_FAMILY}-{model.detector}-{model.recognizer}/{_RULES}"
+
+
+READER = model_reader()
+
+
+def reader_name(packs: Collection[str] = (), model: OcrModel = DEFAULT_MODEL) -> str:
+    """The reader a part is saved with: its model's, then the packs it was read with."""
+    return "+".join((model_reader(model), *sorted(packs)))
+
+
+def _current_rules(base: str) -> bool:
+    """Whether a saved reader's model kept lines by the rules in use now."""
+    return base.startswith(f"{_FAMILY}-") and base.endswith(f"/{_RULES}")
 
 
 def reader_packs(reader: str) -> tuple[str, frozenset[str]]:
@@ -205,15 +221,17 @@ def _flushing_denormals() -> Iterator[None]:
 
 
 class RapidOcrEngine:
-    """RapidOCR with the models READER names and any installed script packs.
+    """RapidOCR with a model and any installed script packs.
 
     Models are loaded from models_dir (see ocr_models), so a run never downloads anything.
     """
 
-    def __init__(self, models_dir: Path, packs: Sequence[str] = ()) -> None:
+    def __init__(
+        self, models_dir: Path, packs: Sequence[str] = (), model: OcrModel = DEFAULT_MODEL
+    ) -> None:
         from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
-        det, rec = model_files(BASE)
+        det, rec = model_files(model.key)
         quiet = {
             # It warns for every image without text, burying a run's progress.
             "Global.log_level": "error",
@@ -224,17 +242,17 @@ class RapidOcrEngine:
             params={
                 **quiet,
                 "Det.ocr_version": OCRVersion.PPOCRV6,
-                "Det.model_type": ModelType.TINY,
+                "Det.model_type": ModelType(model.detector),
                 "Det.model_path": str(model_path(models_dir, det)),
                 "Rec.ocr_version": OCRVersion.PPOCRV6,
-                "Rec.model_type": ModelType.SMALL,
+                "Rec.model_type": ModelType(model.recognizer),
                 "Rec.model_path": str(model_path(models_dir, rec)),
                 "Global.max_side_len": MAX_SIDE,
                 # keep_line drops weak lines; a line in another script reaches the packs first.
                 "Global.text_score": 0.0,
             }
         )
-        self.reader = reader_name(packs)
+        self.reader = reader_name(packs, model)
         pack_engines = [
             RapidOCR(
                 params={
@@ -413,13 +431,16 @@ def pending_targets(
     force: bool = False,
     retry_failed: bool = False,
     languages: Collection[str] = (),
+    reader: str = READER,
+    new_model: bool = False,
 ) -> list[OcrTarget]:
     """The parts a run reads, stills first and then videos, each newest post first.
 
-    read is what is saved (OcrIndex.read_parts). A part is pending when the current reader
-    hasn't read it. One that failed stays done
-    until retry_failed or force asks for it again. languages names script packs: a part read
-    without one of them is read again.
+    read is what is saved (OcrIndex.read_parts), and reader the model in use
+    (model_reader). A part is pending until a model has read it by the current rules. One
+    that failed stays done until retry_failed or force asks for it again. languages names
+    script packs: a part read without one of them is read again. new_model reads again the
+    parts another model read.
     """
     if force:
         read = {}
@@ -430,7 +451,11 @@ def pending_targets(
         state = read.get((target.tweet_id, target.media_key, str(target.part)))
         if state is not None:
             base, packs = reader_packs(state[0])
-            current = base == READER and packs.issuperset(languages)
+            current = (
+                _current_rules(base)
+                and (base == reader or not new_model)
+                and packs.issuperset(languages)
+            )
             if current and (state[1] is None or not retry_failed):
                 continue
         pending.append(target)
@@ -441,27 +466,31 @@ def pending_targets(
 @dataclass(slots=True)
 class OcrCoverage:
     files: int  # images, posters and videos OCR reads, among downloaded media
-    read: int  # read by the current model, including those that failed
+    read: int  # read by any model under the current rules, including those that failed
     failed: int
     pending: int
     new_languages: int  # read before a script pack now installed was added
+    new_model: int  # read by a model other than the one in use
 
 
-def ocr_coverage(targets: list[OcrTarget], read: PartStates, packs: Collection[str]) -> OcrCoverage:
-    pending = len(pending_targets(targets, read))
+def ocr_coverage(
+    targets: list[OcrTarget], read: PartStates, packs: Collection[str], reader: str = READER
+) -> OcrCoverage:
+    pending = len(pending_targets(targets, read, reader=reader))
     failed = sum(
         1
         for target in targets
         if (state := read.get((target.tweet_id, target.media_key, str(target.part))))
         and state[1] is not None
-        and reader_packs(state[0])[0] == READER
+        and _current_rules(reader_packs(state[0])[0])
     )
     return OcrCoverage(
         files=len(targets),
         read=len(targets) - pending,
         failed=failed,
         pending=pending,
-        new_languages=len(pending_targets(targets, read, languages=packs)) - pending,
+        new_languages=len(pending_targets(targets, read, languages=packs, reader=reader)) - pending,
+        new_model=len(pending_targets(targets, read, reader=reader, new_model=True)) - pending,
     )
 
 

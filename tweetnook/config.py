@@ -62,6 +62,7 @@ CONFIG_SECTION_ORDER = (
     "activity",
     "database",
     "tagging",
+    "ocr",
     "replay",
 )
 
@@ -269,6 +270,21 @@ class TaggingConfig(BaseModel):
         return self
 
 
+OcrSize = Literal["tiny", "small", "medium"]
+
+
+class OcrConfig(BaseModel):
+    """The OCR model: sizes of PP-OCRv6's text detector and recogniser.
+
+    Settings > Add-ons > OCR sets them, once the chosen files are downloaded.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    detector: OcrSize = "tiny"
+    recognizer: OcrSize = "small"
+
+
 class ReplayConfig(BaseModel):
     """Developer replay source for a test install (see ``tweetnook.core.dev_replay``).
 
@@ -301,6 +317,7 @@ class AppConfig(BaseModel):
     activity: ActivityConfig = Field(default_factory=ActivityConfig)
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     tagging: TaggingConfig = Field(default_factory=TaggingConfig)
+    ocr: OcrConfig = Field(default_factory=OcrConfig)
     replay: ReplayConfig = Field(default_factory=ReplayConfig)
 
     @property

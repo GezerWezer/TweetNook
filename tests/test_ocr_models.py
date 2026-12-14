@@ -10,14 +10,18 @@ import pytest
 
 from tweetnook.enrichment import ocr_models
 from tweetnook.enrichment.ocr_models import (
-    BASE,
+    DEFAULT_MODEL,
+    TIERS,
     ModelDownloadError,
     ModelFile,
+    OcrModel,
     download_models,
     downloaded,
     installed_packs,
     missing_reason,
+    model_from_key,
     remove_pack,
+    unused_model_files,
 )
 
 DET = b"detector weights" * 1000
@@ -29,17 +33,28 @@ def _file(task, name: str, body: bytes) -> ModelFile:
     return ModelFile(task, name, f"https://models.test/{name}", hashlib.sha256(body).hexdigest())
 
 
-CATALOG = {
-    BASE: (_file("det", "det.onnx", DET), _file("rec", "rec.onnx", REC)),
-    "korean": (_file("rec", "korean.onnx", KOREAN),),
-    "th": (_file("rec", "th.onnx", b"thai weights"),),
+BASE = DEFAULT_MODEL.key  # the tiny detector and small recogniser
+SIZE_BODIES = {
+    f"{task}_{size}": f"{task} {size}".encode()
+    for task in ("det", "rec")
+    for size in ("tiny", "small", "medium")
 }
-BODIES = {"/det.onnx": DET, "/rec.onnx": REC, "/korean.onnx": KOREAN, "/th.onnx": b"thai weights"}
+SIZE_BODIES |= {"det_tiny": DET, "rec_small": REC}
+PACKS = {"korean": KOREAN, "th": b"thai weights"}
+BODIES = {f"/{name}.onnx": body for name, body in (SIZE_BODIES | PACKS).items()}
+
+
+def _catalog(key: str) -> tuple[ModelFile, ...]:
+    model = model_from_key(key)
+    if model is None:
+        return (_file("rec", f"{key}.onnx", PACKS[key]),)
+    names = (f"det_{model.detector}", f"rec_{model.recognizer}")
+    return tuple(_file(name[:3], f"{name}.onnx", SIZE_BODIES[name]) for name in names)
 
 
 @pytest.fixture(autouse=True)
 def catalog(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ocr_models, "model_files", lambda key: CATALOG[key])
+    monkeypatch.setattr(ocr_models, "model_files", _catalog)
     monkeypatch.setattr(ocr_models, "_bundled", lambda _file: None)
 
 
@@ -63,22 +78,25 @@ def test_download_saves_each_missing_file_once_with_progress_across_files(tmp_pa
     )
     download_models(tmp_path, BASE, transport=_server(BODIES, requested))
 
-    assert (tmp_path / "det.onnx").read_bytes() == DET
-    assert (tmp_path / "rec.onnx").read_bytes() == REC
-    assert requested == ["/det.onnx", "/rec.onnx"]  # the second call had nothing to fetch
+    assert (tmp_path / "det_tiny.onnx").read_bytes() == DET
+    assert (tmp_path / "rec_small.onnx").read_bytes() == REC
+    assert requested == [
+        "/det_tiny.onnx",
+        "/rec_small.onnx",
+    ]  # the second call had nothing to fetch
     assert seen[-1] == (len(DET) + len(REC), len(DET) + len(REC))
     assert [done for done, _ in seen] == sorted(done for done, _ in seen)
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["det.onnx", "rec.onnx"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["det_tiny.onnx", "rec_small.onnx"]
 
 
 def test_a_file_that_fails_its_checksum_is_not_kept(tmp_path: Path):
-    tampered = {**BODIES, "/rec.onnx": b"something else"}
+    tampered = {**BODIES, "/rec_small.onnx": b"something else"}
 
     with pytest.raises(ModelDownloadError, match="checksum"):
         download_models(tmp_path, BASE, transport=_server(tampered, []))
 
     # The detector finished first and stays; nothing half-written is left beside it.
-    assert sorted(path.name for path in tmp_path.iterdir()) == ["det.onnx"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["det_tiny.onnx"]
     assert not downloaded(tmp_path, BASE)
 
 
@@ -94,28 +112,29 @@ def test_a_server_error_is_a_download_error(tmp_path: Path):
 def test_a_bundled_copy_is_used_when_it_matches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     bundled = tmp_path / "package"
     bundled.mkdir()
-    (bundled / "rec.onnx").write_bytes(REC)
-    (bundled / "det.onnx").write_bytes(b"an older detector")
+    (bundled / "rec_small.onnx").write_bytes(REC)
+    (bundled / "det_tiny.onnx").write_bytes(b"an older detector")
     monkeypatch.setattr(ocr_models, "_bundled", lambda file: bundled / file.filename)
     requested: list[str] = []
 
     download_models(tmp_path / "models", BASE, transport=_server(BODIES, requested))
 
-    assert requested == ["/det.onnx"]  # the bundled detector didn't match, so it was fetched
-    assert (tmp_path / "models" / "rec.onnx").read_bytes() == REC
-    assert (tmp_path / "models" / "det.onnx").read_bytes() == DET
+    assert requested == ["/det_tiny.onnx"]  # the bundled detector didn't match, so it was fetched
+    assert (tmp_path / "models" / "rec_small.onnx").read_bytes() == REC
+    assert (tmp_path / "models" / "det_tiny.onnx").read_bytes() == DET
 
 
 def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         ocr_models, "PACKS", tuple(ocr_models.ScriptPack(k, k, k) for k in ("korean", "th"))
     )
-    assert missing_reason(tmp_path) == "Download the OCR model first"
+    assert missing_reason(tmp_path, DEFAULT_MODEL) == "Download the OCR model first"
 
     download_models(tmp_path, BASE, transport=_server(BODIES, []))
     download_models(tmp_path, "th", transport=_server(BODIES, []))
 
-    assert missing_reason(tmp_path) is None
+    assert missing_reason(tmp_path, DEFAULT_MODEL) is None
+    assert missing_reason(tmp_path, OcrModel("tiny", "medium")) is not None
     assert installed_packs(tmp_path) == ["th"]
     remove_pack(tmp_path, "th")
     assert installed_packs(tmp_path) == []
@@ -123,13 +142,30 @@ def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest
         remove_pack(tmp_path, BASE)
 
 
+def test_model_keys_and_the_sizes_a_model_leaves_unused(tmp_path: Path):
+    assert model_from_key("model:small-medium") == OcrModel("small", "medium")
+    assert model_from_key("model:huge-small") is None
+    assert model_from_key("korean") is None
+    for key in ("model:tiny-small", "model:medium-medium", "korean"):
+        download_models(tmp_path, key, transport=_server(BODIES, []))
+
+    unused = unused_model_files(tmp_path, OcrModel("medium", "small"))
+
+    # Packs are never "unused"; the sizes the model in use needs stay.
+    assert [path.name for path in unused] == ["det_tiny.onnx", "rec_medium.onnx"]
+
+
 def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.undo()  # the real catalog
 
-    base = ocr_models.model_files(BASE)
     packs = {pack.key: ocr_models.model_files(pack.key) for pack in ocr_models.PACKS}
 
-    assert [file.filename for file in base] == ["PP-OCRv6_det_tiny.onnx", "PP-OCRv6_rec_small.onnx"]
+    for tier in TIERS:
+        model = tier.model
+        assert [file.filename for file in ocr_models.model_files(model.key)] == [
+            f"PP-OCRv6_det_{model.detector}.onnx",
+            f"PP-OCRv6_rec_{model.recognizer}.onnx",
+        ]
     for key, (file,) in packs.items():
         assert file.task == "rec"
         assert file.filename == f"{key}_PP-OCRv5_rec_mobile.onnx"

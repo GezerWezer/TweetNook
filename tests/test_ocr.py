@@ -18,12 +18,14 @@ from tweetnook.enrichment import ocr_models
 from tweetnook.enrichment.ocr import (
     READER,
     keep_line,
+    model_reader,
     pending_targets,
     read_picture,
     reading_order,
     run_ocr,
     word_extents,
 )
+from tweetnook.enrichment.ocr_models import OcrModel
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.ocr import (
     SCHEMA_VERSION,
@@ -386,14 +388,21 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         index.save(targets[2], [], reader=READER)  # done
         index.save(targets[3], [], reader="older-reader/0")  # read by an older reader
         index.save(targets[4], [], reader=READER, error="OSError: unreadable")
+        # Read by the fast model: done, until a run asks for the model in use.
+        index.save(targets[1], [], reader=model_reader(OcrModel("tiny", "tiny")))
 
         def keys(**options) -> list[str]:
             return [t.media_key for t in pending_targets(targets, index.read_parts(), **options)]
 
-        assert keys() == ["p", "r", "v"]
-        assert keys(retry_failed=True) == ["p", "r", "s", "v"]
-        assert keys(frames=False) == ["p", "r"]
+        assert keys() == ["r", "v"]
+        assert keys(retry_failed=True) == ["r", "s", "v"]
+        assert keys(frames=False) == ["r"]
         assert keys(force=True) == ["p", "q", "r", "s", "v"]
+        assert keys(new_model=True) == ["p", "r", "v"]
+        # From the fast model's side, the balanced model's reads are the other ones, the
+        # poster it failed on included.
+        fast = model_reader(OcrModel("tiny", "tiny"))
+        assert keys(new_model=True, reader=fast) == ["q", "r", "s", "v"]
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
@@ -451,26 +460,33 @@ def test_ocr_help_documents_every_command_and_option() -> None:
     run = _help("ocr", "run")
     download = _help("ocr", "download")
     remove = _help("ocr", "remove")
+    model = _help("ocr", "model")
 
-    assert all(name in group for name in ("run", "models", "download", "remove"))
+    assert all(name in group for name in ("run", "models", "model", "download", "remove"))
     assert "--limit" in run and "images, posters and videos" in run
     assert "--no-frames" in run and "only while a clip plays" in run
     assert "--force" in run and "already read" in run
     assert "--retry-failed" in run and "couldn't be read before" in run
     assert "--new-languages" in run and "script pack now installed" in run
+    assert "--new-model" in run and "different model read before" in run
     assert "PACKS" in download and "tweetnook ocr models" in download
     assert "PACKS" in remove and "What they read stays saved" in remove
+    assert "--unused-models" in remove and "doesn't need" in remove
+    assert "TIER" in model and "fast, balanced, accurate or best" in model
+    assert "--detector" in model and "finds text" in model
+    assert "--recognizer" in model and "reads text" in model
+    assert "ocr run --new-model" in model
 
 
 def _ready(monkeypatch: pytest.MonkeyPatch, packs: list[str]) -> list[tuple]:
-    """Treat the extra and base models as installed; record how the engine is built."""
+    """Treat every model as downloaded; record how the engine is built."""
     built: list[tuple] = []
 
-    def engine(models_dir: Path, installed: list[str]) -> object:
-        built.append((models_dir, list(installed)))
-        return SimpleNamespace(reader=reader.reader_name(installed))
+    def engine(models_dir: Path, installed: list[str], model: OcrModel) -> object:
+        built.append((models_dir, list(installed), model))
+        return SimpleNamespace(reader=reader.reader_name(installed, model))
 
-    monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, key: key == ocr_models.BASE)
+    monkeypatch.setattr(ocr_models, "downloaded", lambda _dir, key: key.startswith("model:"))
     monkeypatch.setattr(ocr_models, "installed_packs", lambda _dir: list(packs))
     monkeypatch.setattr(reader, "RapidOcrEngine", engine)
     return built
@@ -494,7 +510,7 @@ def test_ocr_run_reads_core_media_into_the_sidecar(
     assert "ocr: 2 images, 0 videos" in first.output
     assert "ocr: 2 images, 0 videos" in second.output  # the other stills; the video waits
     assert "ocr: 0 images, 1 videos (3 frames)" in third.output
-    assert built == [(paths.ocr_models_dir, [])] * 3
+    assert built == [(paths.ocr_models_dir, [], OcrModel("tiny", "small"))] * 3
     assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(paths.database_path, "saved")) == [
         "10",
         "20",
@@ -523,6 +539,52 @@ def test_ocr_run_rereads_for_new_languages_only_when_asked(
     with OcrIndex(paths.ocr_db_file) as index:
         readers = {key[2]: state[0] for key, state in index.read_parts().items()}
     assert readers == {"image": f"{READER}+korean", "poster": f"{READER}+korean", "frames": READER}
+
+
+def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
+    tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
+    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+    built = _ready(monkeypatch, [])
+    assert runner.invoke(cli.app, ["ocr", "run", "--no-frames"]).exit_code == 0
+
+    config.ocr.detector, config.ocr.recognizer = "small", "medium"
+    unchanged = runner.invoke(cli.app, ["ocr", "run", "--no-frames"])
+    reread = runner.invoke(cli.app, ["ocr", "run", "--new-model", "--no-frames"])
+
+    assert "nothing to read" in unchanged.output
+    assert "ocr: 4 images, 0 videos" in reread.output
+    assert built[-1][2] == OcrModel("small", "medium")
+    with OcrIndex(paths.ocr_db_file) as index:
+        readers = {state[0] for state in index.read_parts().values()}
+    assert readers == {model_reader(OcrModel("small", "medium"))}
+
+
+def test_ocr_model_downloads_a_tier_or_sizes_before_saving_it(
+    paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tweetnook.config import load_config_at
+
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    fetched: list[str] = []
+    monkeypatch.setattr(ocr_models, "download_models", lambda _dir, key: fetched.append(key))
+
+    tier = runner.invoke(cli.app, ["ocr", "model", "accurate"])
+    saved_tier = load_config_at(paths)[0].ocr
+    sizes = runner.invoke(cli.app, ["ocr", "model", "--detector", "medium", "--recognizer", "tiny"])
+    saved_sizes = load_config_at(paths)[0].ocr
+    unknown = runner.invoke(cli.app, ["ocr", "model", "huge"])
+
+    assert tier.exit_code == 0, tier.output
+    assert (saved_tier.detector, saved_tier.recognizer) == ("small", "medium")
+    assert sizes.exit_code == 0, sizes.output
+    assert (saved_sizes.detector, saved_sizes.recognizer) == ("medium", "tiny")
+    assert fetched == ["model:small-medium", "model:medium-tiny"]
+    assert unknown.exit_code == 1 and "fast, balanced, accurate, best" in unknown.output
 
 
 def test_ocr_run_explains_what_is_missing(
