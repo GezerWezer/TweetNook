@@ -17,7 +17,12 @@ from .common import (
     listed_tweet_sql,
 )
 from .like_order import LIKE_ORDER_TABLE, LIKE_SORTS
-from .ordering import chronological_order, representative_membership, sort_chronologically
+from .ordering import (
+    ADDED_SORTS,
+    chronological_order,
+    representative_membership,
+    sort_chronologically,
+)
 from .record_types import RecordType
 
 if TYPE_CHECKING:
@@ -481,7 +486,7 @@ class SearchMixin(ReadsMixin, TagsMixin):
         # there is no query to evaluate.
         if (
             not query_groups
-            and sort not in {"random", "most_likes"}
+            and sort not in {"random", "most_likes", *ADDED_SORTS}
             and (not collections or len(collections) == 1)
         ):
             collection = next(iter(collections)) if collections else "all"
@@ -721,6 +726,10 @@ class SearchMixin(ReadsMixin, TagsMixin):
             if sort == "most_likes"
             else ""
         )
+        if sort in ADDED_SORTS:
+            # The first time any matching membership was saved: a post liked long ago and
+            # bookmarked today keeps its place in "all", and moves up in Bookmarks.
+            likes_column, likes_value = ", added_at", ", MIN(archive.added_at)"
         ctes.append(
             f"matches(tweet_id, match_score, created_at_ts, sort_index{likes_column}) "
             "AS NOT MATERIALIZED ("
@@ -764,6 +773,12 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 "ordering.created_at_ts, CAST(ordering.sort_index AS INTEGER) AS sort_index"
             )
             order_by = chronological_order("ordering", sort)
+        elif sort in ADDED_SORTS:
+            direction = "DESC" if sort == "added_latest" else "ASC"
+            order_by = (
+                f"matches.added_at IS NULL, matches.added_at {direction}, "
+                f"matches.tweet_id {direction}"
+            )
         elif sort == "most_likes":
             order_by = (
                 "matches.favorite_count DESC, matches.created_at_ts DESC, "

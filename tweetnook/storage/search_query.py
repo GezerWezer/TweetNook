@@ -20,6 +20,7 @@ from tweetnook.storage.common import (
     tag_key,
 )
 from tweetnook.storage.like_order import LIKE_SORTS
+from tweetnook.storage.ordering import ADDED_SORTS
 
 from .record_types import RecordType
 
@@ -28,6 +29,8 @@ _FILTER_KEYS = frozenset(
         "from",
         "to",
         "mentions",
+        "added_since",
+        "added_until",
         "since",
         "until",
         "since_time",
@@ -48,6 +51,7 @@ _FILTER_KEYS = frozenset(
         "tag",
         "description",
         "hashtag",
+        "lang",
     }
 )
 _FILTER_VALUES = {
@@ -241,6 +245,14 @@ def _validate_filter(key: str, value: str) -> int | float | None:
         raise SearchQueryError("Search filter description: requires a word to match.")
     if key in {"since", "until"} and _parse_twitter_date(value) is None:
         raise SearchQueryError(f"Search filter {key}: expects YYYY-MM-DD.")
+    if key in {"added_since", "added_until"}:
+        added = _parse_added_time(value)
+        if added is None:
+            raise SearchQueryError(
+                f"Search filter {key}: expects YYYY-MM-DD or a UTC time such as "
+                "2026-05-01T12:30:00Z."
+            )
+        return added
     if key in _NUMERIC_FILTERS:
         try:
             number = float(value) if key.endswith("_time") else int(value)
@@ -334,6 +346,30 @@ def _parse_twitter_date(date_str: str) -> float | None:
         return datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
     except (ValueError, IndexError):
         return None
+
+
+def _parse_added_time(value: str) -> float | None:
+    """A date, or an ISO 8601 time as the API sends it, as a UTC timestamp."""
+    date = _parse_twitter_date(value)
+    if date is not None:
+        return date
+    try:
+        # The parser lowercases filter values; fromisoformat wants an uppercase T and Z.
+        parsed = datetime.fromisoformat(value.upper())
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.timestamp()
+
+
+def _added_boundary(timestamp: float) -> str:
+    """The stored form of a membership's added_at, for comparing as text.
+
+    added_at is datetime.isoformat() in UTC, which omits a zero fraction. A boundary
+    without one sorts before every time in its second ('+' < '.'), so it stays inclusive.
+    """
+    return datetime.fromtimestamp(math.floor(timestamp), UTC).isoformat()
 
 
 def _fact(column: str) -> str:
@@ -464,6 +500,14 @@ def _normalized_filter_expr(
         boundary = _parse_twitter_date(value) if key in {"since", "until"} else numeric_value
         comparison = ">=" if key in {"since", "since_time"} else "<"
         expression = Clause(f"created_at_ts {comparison} ?", (boundary,))
+    elif key in {"added_since", "added_until"}:
+        # Each membership row is tested on its own, so with several collections a post
+        # matches when it was added to any of them in the range.
+        comparison = ">=" if key == "added_since" else "<"
+        assert numeric_value is not None
+        expression = Clause(
+            f"archive.added_at {comparison} ?", (_added_boundary(float(numeric_value)),)
+        )
     elif key == "since_id":
         expression = Clause("CAST(archive.tweet_id AS INTEGER) > ?", (numeric_value,))
     elif key == "max_id":
@@ -532,6 +576,8 @@ def _normalized_filter_expr(
         )
     elif key == "hashtag":
         expression = _hashtag_match(value)
+    elif key == "lang":
+        expression = Clause("archive.lang = ?", (value,))
 
     if expression is None:
         return None
@@ -543,7 +589,7 @@ def _effective_sort(sort: str, *, has_positive_text: bool) -> str:
         return sort
     if sort == "oldest":
         return "oldest"
-    if sort in {"random", "most_likes"}:
+    if sort in {"random", "most_likes", *ADDED_SORTS}:
         return sort
     if sort == "relevance" and has_positive_text:
         return "relevance"
