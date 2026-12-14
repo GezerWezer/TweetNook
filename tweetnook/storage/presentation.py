@@ -10,6 +10,7 @@ from tweetnook.core.extractor import canonicalize_url, url_hash
 
 from .checks import ChecksMixin
 from .record_types import RecordType
+from .tags import TagsMixin
 
 OBJECT_COLUMNS = [
     "tweet_id",
@@ -66,7 +67,7 @@ class PostObservations:
 class AttachmentObservations:
     objects: list[dict[str, Any]]
     media: list[dict[str, Any]]
-    tags: list[dict[str, Any]]
+    tags: dict[str, dict[str, Any]]
 
 
 @dataclass(slots=True)
@@ -91,7 +92,7 @@ class ArchiveSaveObservation:
     related: bool = False
 
 
-class PresentationMixin(ChecksMixin):
+class PresentationMixin(ChecksMixin, TagsMixin):
     def post_observations(self, tweet_ids: list[str]) -> PostObservations:
         objects = self._rows_for_values(
             RecordType.TWEET_OBJECT, "tweet_id", tweet_ids, columns=OBJECT_COLUMNS
@@ -144,10 +145,7 @@ class PresentationMixin(ChecksMixin):
                 "thumbnail_local_path",
             ],
         )
-        tags = self._rows_for_values(
-            RecordType.MEDIA_TAG, "tweet_id", tweet_ids, columns=["tweet_id", "raw_json"]
-        )
-        return AttachmentObservations(objects, media, tags)
+        return AttachmentObservations(objects, media, self.saved_tags(tweet_ids))
 
     def article_observations(self, tweet_ids: list[str]) -> ArticleObservations:
         articles = self._rows_for_values(

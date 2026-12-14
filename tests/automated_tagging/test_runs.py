@@ -113,7 +113,7 @@ async def test_free_refreshes_existing_tags_between_batches(monkeypatch, paths) 
 
     def top_tags(current_store) -> list[str]:
         values = ["Deadlock"]
-        if current_store.media_tag("1") is not None:
+        if current_store.saved("1") is not None:
             values.append("Shiv (Deadlock)")
         snapshots.append(tuple(values))
         return values
@@ -173,7 +173,7 @@ async def test_paid_refreshes_existing_tags_once_per_concurrency_wave(monkeypatc
 
     def top_tags(current_store) -> list[str]:
         values = ["Deadlock"]
-        if current_store.media_tag("A") is not None:
+        if current_store.saved("A") is not None:
             values.append("Shiv (Deadlock)")
         return values
 
@@ -207,14 +207,9 @@ async def test_failed_automated_tag_remains_retryable_until_success(monkeypatch,
     def select_candidates(*, limit: int, exclude_tweet_ids: set[str]):
         if "1" in exclude_tweet_ids:
             return []
-        row = store.media_tag("1")
-        if row is not None:
-            state = store.conn.execute(
-                "SELECT enrichment_state FROM archive "
-                "WHERE record_type = 'media_tag' AND tweet_id = '1'"
-            ).fetchone()[0]
-            if state == "done" and json.loads(row["raw_json"]).get("tags"):
-                return []
+        saved = store.saved("1")
+        if saved is not None and saved["tags"]:
+            return []
         return [{"tweet_id": "1", "content_type": "text", "quoted_tweet_id": None, "sort_ts": 0}]
 
     store.get_eligible_tagging_candidates = select_candidates  # type: ignore[method-assign]
@@ -231,23 +226,14 @@ async def test_failed_automated_tag_remains_retryable_until_success(monkeypatch,
         store, config(), paths, console()[0], batch_limit=1
     )
     assert first == tagging.TaggingRunResult(processed=1, tagged=0, batches=1)
-    failed_state = store.conn.execute(
-        "SELECT enrichment_state FROM archive WHERE record_type = 'media_tag' AND tweet_id = '1'"
-    ).fetchone()[0]
-    assert failed_state == "failed"
+    assert store.tagging("1")["state"] == "failed"
 
     second = await tagging.tag_pending_media_tweets(
         store, config(), paths, console()[0], batch_limit=1
     )
     assert second == tagging.TaggingRunResult(processed=1, tagged=1, batches=1)
-    assert store.media_tag("1") is not None
-    assert (
-        store.conn.execute(
-            "SELECT enrichment_state FROM archive "
-            "WHERE record_type = 'media_tag' AND tweet_id = '1'"
-        ).fetchone()[0]
-        == "done"
-    )
+    assert store.saved("1") is not None
+    assert store.tagging("1")["state"] == "done"
 
 
 @pytest.mark.asyncio
@@ -321,7 +307,7 @@ async def test_paid_uses_one_independent_interaction_per_tweet_sequentially(
     assert result == tagging.TaggingRunResult(processed=4, tagged=4, batches=4)
     assert interactions.peak == 1
     assert all(len(call["input"]) == 1 for call in interactions.calls)
-    assert all(store.media_tag(str(index)) is not None for index in range(1, 5))
+    assert all(store.saved(str(index)) is not None for index in range(1, 5))
 
 
 @pytest.mark.asyncio

@@ -25,6 +25,10 @@ class ListingStore(PresentationMixin):
     def note_observations(self, tweet_ids):
         return {}
 
+    def saved_tags(self, tweet_ids):
+        # Listed rows carry their own tags; nested posts here have none saved.
+        return {}
+
     def __init__(
         self,
         rows: list[dict[str, Any]],

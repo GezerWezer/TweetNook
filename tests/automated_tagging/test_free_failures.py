@@ -66,14 +66,15 @@ async def test_status_outranks_a_message_that_reads_as_a_rejection(monkeypatch, 
     )
     assert tagged == 1
     assert len(models.generate_calls) == 2
-    assert store.media_tag("1") is not None
+    assert store.saved("1") is not None
 
 
 async def test_numeric_rejection_with_ordinary_text_is_not_retried(monkeypatch, paths):
     tagged, models, store = await run_one(monkeypatch, paths, [failure("Bad request", 400), GOOD])
     assert tagged == 0
     assert len(models.generate_calls) == 1
-    assert store.media_tag("1")["raw_json"] == "{}"
+    assert store.saved("1") is None
+    assert store.tagging("1")["state"] == "failed"
 
 
 @pytest.mark.parametrize("message", ["429 RESOURCE_EXHAUSTED", "503 overloaded"])

@@ -119,9 +119,9 @@ def test_tag_average_uses_the_same_archive_wide_population_as_tag_instances(tmp_
             },
         ]
     )
-    store.update_media_tags("1", ["A", "B"])
-    store.update_media_tags("2", ["C", "D", "E", "F"])
-    store.update_media_tags("3", ["G", "H", "I"])
+    store.set_post_tags("1", ["A", "B"])
+    store.set_post_tags("2", ["C", "D", "E", "F"])
+    store.set_post_tags("3", ["G", "H", "I"])
     try:
         data = build_stats_section(store, "tagging").data
         assert (data["eligible_tweets"], data["tagged_tweets"]) == (1, 1)

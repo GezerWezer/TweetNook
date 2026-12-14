@@ -21,7 +21,8 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `details.py` | Tweet detail, thread, unavailable-tweet and FxTwitter writes. |
 | `enrichment.py` | Media download, URL unfurl, link card and resurrection queues. |
 | `checks.py` | Availability check results, context checks and Community Notes. |
-| `tags.py` | Media tags, global tag edits, hidden tweets, tagging candidates and retry metadata. |
+| `tag_schema.py` | The tag tables and description index, and the upgrade that moves tags out of archive rows. |
+| `tags.py` | Post tags and descriptions, global tag edits, hidden tweets, tagging candidates and the tagger's record. |
 | `presentation.py` | Batched saved post/attachment/article/link-card observations, note observation state and archive-save history facts. |
 | `conversations.py` | Directional ancestor/reply traversal, bounded thread observations, quote counts/pages and stored tweet JSON. |
 | `relations.py` | Known-ID, thread-target, URL-reference and quote lookups. |
@@ -55,11 +56,11 @@ Random-search and legacy-export SQL callbacks register once at connection creati
 
 The schema maintains content and Community Note flags used by search, including uncaptured placeholders and note history. Migrations backfill derived data transactionally while preserving saved content. The content flag's placeholder check can't call Python, so `_saved_post_text` approximates `is_placeholder_text`: it handles tab, newline, carriage return, no-break space and curly apostrophes, but not repeated spaces, other Unicode spaces or non-ASCII case. A placeholder written with those counts as content in the flag.
 
-Schema migrations run when a writable store opens. `SCHEMA_VERSION` in `storage/schema.py` is the authoritative version. New databases receive the latest schema; migrations must preserve existing archive content and update derived structures as needed. The upgrade to schema 13 drops two manifest columns nothing read, which rewrites the table once, so the first open of a large archive afterward takes longer and needs room for the rewrite. The upgrade to schema 14 rebuilds the membership and attachment indexes with every column search reads, so search pages come from those small indexes instead of the large archive rows. The upgrade to schema 15 adds the tables the store derives for its own reads: one row per saved tag, each handle's latest saved row, the persisted like sequence and the stored feed cards. Each is built from the archive rows and kept current by triggers. Every writable open compares the feed card triggers with the ones the code defines and rebuilds them if they differ, so a change to them reaches archives already at schema 15 without a migration.
+Schema migrations run when a writable store opens. `SCHEMA_VERSION` in `storage/schema.py` is the authoritative version. New databases receive the latest schema; migrations must preserve existing archive content and update derived structures as needed. The upgrade to schema 13 drops two manifest columns nothing read, which rewrites the table once, so the first open of a large archive afterward takes longer and needs room for the rewrite. The upgrade to schema 14 rebuilds the membership and attachment indexes with every column search reads, so search pages come from those small indexes instead of the large archive rows. The upgrade to schema 15 adds the tables the store derives for its own reads: one row per saved tag, each handle's latest saved row, the persisted like sequence and the stored feed cards. Each is built from the archive rows and kept current by triggers. Every writable open compares the feed card triggers with the ones the code defines and rebuilds them if they differ, so a change to them reaches archives already at schema 15 without a migration. The upgrade to schema 16 moves each post's tags, description and tagging record out of its `media_tag` archive row, and its `tagging_retry:` metadata row, into the tag tables below, checks the counts, deletes the old rows and drops the derived tag tables built from them.
 
 An upgrade first checks for free disk space of `MIGRATION_SPACE_FACTOR` times the database size (`DERIVED_MIGRATION_SPACE_FACTOR` from schema 13, whose upgrade rewrites only derived tables and indexes), then runs in one transaction. Any failure other than a locked database becomes `ArchiveUpgradeError`, and the archive stays on its old schema. The Web server then records the `ARCHIVE_UPGRADE_NOTICE` notice, reports the error through `/api/setup`, and doesn't try again until it restarts, because status polls reconcile and each attempt rewrites the archive. The notice stays until an archive opens, so the installer and `tweetnook update` read it to tell whether the upgrade worked, even behind a password.
 
-Creation and every upgrade path run the same two steps. `_create_canonical_tables` owns saved data beside the `archive` table: `community_notes`, `tweet_checks` and `tweet_check_history`, so readers can rely on them. `_create_derived_structures` owns what can be rebuilt. It drops every trigger on `archive` and recreates each from its current definition, so a changed definition reaches existing archives; each table keeps its own backfill decision. `CREATE INDEX IF NOT EXISTS` keeps an old index definition, so an index whose columns change goes in `REDEFINED_INDEXES`, which upgrades drop first.
+Creation and every upgrade path run the same two steps. `_create_canonical_tables` owns saved data beside the `archive` table: `community_notes`, `tweet_checks`, `tweet_check_history` and the tag tables, so readers can rely on them. `_create_derived_structures` owns what can be rebuilt. It drops every trigger on `archive` and recreates each from its current definition, so a changed definition reaches existing archives; each table keeps its own backfill decision. `CREATE INDEX IF NOT EXISTS` keeps an old index definition, so an index whose columns change goes in `REDEFINED_INDEXES`, which upgrades drop first.
 
 ## Record types
 
@@ -74,7 +75,6 @@ Creation and every upgrade path run the same two steps. `_create_canonical_table
 | `url`, `url_ref` | Shared URL metadata and each post's link references. |
 | `article` | Article metadata, text, content payload and status. |
 | `import_manifest` | Archive digest, owner/import counts, warnings and follow-up state. |
-| `media_tag` | Tags, description and tagging status attached to a tweet. |
 | `tweet_hidden` | A local visibility choice. |
 | `metadata` | Durable application metadata and accounting values. |
 
@@ -119,9 +119,21 @@ Two tags are the same tag when their stripped, casefolded text matches (`tag_key
 
 Tagging coverage counts eligible saved posts and their direct quotes. Tag usage and the average tags per tagged post use the same archive-wide population, including manually tagged context and unavailable posts.
 
-Removing labels preserves an existing description, including removal of the final label. Passing an empty description explicitly clears it; `delete_media_tag` deletes both tags and description.
+### Tags and descriptions
 
-Tagging uses storage-owned quote/type classification and `tagging_context(ids)` for bounded media and text inputs. `save_tagging_result` and `mark_tagging_failed` own tag-row and retry-metadata writes; the feature validates provider output and retains its batch transaction. A failed attempt never replaces saved tags or a description, and generated tags join a description that outlived its tags instead of replacing it.
+Three tables in `storage/tag_schema.py` hold what tagging saves, keyed by tweet ID:
+
+| Table | Holds |
+| --- | --- |
+| `post_tags` | One row per tag, with its `position` in the post's list and its `tag_key`. A post has a tag key once. |
+| `post_descriptions` | The post's description and who wrote it: `owner` for an edit in TweetNook, the tagger's name, or NULL for a description saved before authors were recorded. |
+| `post_tagging` | The automated tagger's record: who tagged the post and when, `done` or `failed`, retry attempts and the next retry time, and the tagger's unsure notes and sources. |
+
+They are separate because they change separately: an owner edits tags without touching the description, a global tag edit rewrites `post_tags` rows alone, and the retry state of a post with no tags needs a home that isn't a tag. `saved_tags(ids)` reads tags and description together for cards, threads and exports. `post_description_fts` indexes descriptions through triggers on `post_descriptions`, and the feed card cache watches both content tables.
+
+`set_post_tags` is the owner's edit. Removing labels preserves an existing description, including removal of the final label; passing an empty description explicitly clears it. `clear_post_tags` deletes a post's rows from all three tables, so automated tagging sees it as new. A global tag delete or merge changes `post_tags` only, so a tagger that already looked at a post doesn't get it back.
+
+Tagging uses storage-owned quote/type classification and `tagging_context(ids)` for bounded media and text inputs. A post is a candidate when it has no tags and no retry time in the future. `save_tagging_result` and `mark_tagging_failed` own the tagger's writes; the feature validates provider output and retains its batch transaction. A failed attempt never replaces saved tags or a description. A tagger replaces a description it or another tagger wrote, but never the owner's, and generated tags join a legacy description that outlived its tags instead of replacing it.
 
 ## Availability and history
 
@@ -163,7 +175,7 @@ The shared connection is a `SerializedConnection` (`connection.py`), which runs 
 
 `archive_tweet_content` holds `has_content` and `has_note` for membership and context-object row keys. Insert/update/delete triggers maintain these indexed flags. When no membership or context object has captured content, the uncaptured filter also checks separate media and Article records by indexed tweet ID and scalar fields. Feeds and Community Note searches do not need to parse JSON on each read.
 
-`archive_description_fts` stores nonempty string descriptions from `media_tag` rows. Its update/delete path removes old entries by rowid. Keep description matching separate from ordinary post-text clauses.
+`post_description_fts` is contentless FTS5 over `post_descriptions`, keyed by its rowid. Keep description matching separate from ordinary post-text clauses.
 
 Creation and migration establish the scalar and full-text indexes. `rebuild_search_index` is the explicit rebuild path. Opening a current-schema archive does not repair missing indexes or run an integrity check.
 

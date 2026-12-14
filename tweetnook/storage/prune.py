@@ -19,12 +19,15 @@ TWEET_RECORD_TYPES = (
     RecordType.MEDIA,
     RecordType.URL_REF,
     RecordType.ARTICLE,
-    RecordType.MEDIA_TAG,
     RecordType.TWEET_HIDDEN,
 )
 # Raw captures whose cursor_in is the tweet they fetched.
 TWEET_CAPTURE_OPERATIONS = (*DETAIL_CAPTURE_OPERATIONS, "FxTwitterStatus")
 EMBEDDED_RELATIONS = ("quote_of", "retweet_of")
+# A post's tags, description and tagging record live beside the archive table.
+TAG_TABLES = ("post_tags", "post_descriptions", "post_tagging")
+# The row count a plan gives for pruned posts that carry tags or a description.
+TAGGED_POSTS = "tagged_posts"
 
 
 @dataclass(slots=True)
@@ -157,6 +160,13 @@ class PruneMixin(ConnectionMixin):
                     ).fetchall()
                 )
             )
+            tagged = self.conn.execute(
+                "SELECT COUNT(*) FROM temp.prune_ids AS pruned WHERE EXISTS "
+                "(SELECT 1 FROM post_tags WHERE tweet_id = pruned.tweet_id) OR EXISTS "
+                "(SELECT 1 FROM post_descriptions WHERE tweet_id = pruned.tweet_id)"
+            ).fetchone()[0]
+            if tagged:
+                row_counts[TAGGED_POSTS] = tagged
             thread_fetch_count = self.conn.execute(
                 "SELECT COUNT(DISTINCT tweet_id) FROM temp.prune_rows "
                 f"WHERE record_type = '{RecordType.RAW_CAPTURE}' "
@@ -175,6 +185,10 @@ class PruneMixin(ConnectionMixin):
                 "DELETE FROM archive WHERE rowid IN (SELECT rid FROM temp.prune_rows)"
             )
             rows_deleted = cursor.rowcount
+            for table in TAG_TABLES:
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE tweet_id IN (SELECT tweet_id FROM temp.prune_ids)"
+                )
 
         return rows_deleted
 

@@ -13,7 +13,13 @@ from .record_types import RecordType
 # Every table a feed card reads from. Their triggers advance the archive generation and
 # record, for each row they write, the source it belongs to: its post, or for a URL row
 # the URL, which the Community Note links of a card read.
-_CARD_TABLES = ("archive", "community_notes", "tweet_checks")
+_CARD_TABLES = (
+    "archive",
+    "community_notes",
+    "tweet_checks",
+    "post_tags",
+    "post_descriptions",
+)
 _EVENT_ROWS = {"INSERT": ("NEW",), "UPDATE": ("OLD", "NEW"), "DELETE": ("OLD",)}
 
 

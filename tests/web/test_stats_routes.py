@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from contextlib import nullcontext
 from pathlib import Path
 from threading import Event
@@ -446,14 +445,13 @@ def test_tag_stats_reports_case_insensitive_usage_and_coverage(tmp_path, make_we
     _seed_tag_stats_tweet(store, "thread-only", membership=False)
     _seed_tag_stats_tweet(store, "pending", enrichment_state="pending")
     _seed_tag_stats_tweet(store, "text-only", media=False)
-    store.conn.executemany(
-        "INSERT INTO archive (row_key, record_type, tweet_id, raw_json) VALUES (?, ?, ?, ?)",
-        [
-            ("media:t1:second", "media", "t1", None),
-            ("media_tag:t1", "media_tag", "t1", json.dumps({"tags": ["Nature", "Bird"]})),
-            ("media_tag:t2", "media_tag", "t2", json.dumps({"tags": ["nature", "Sky"]})),
-        ],
+    store.conn.execute(
+        "INSERT INTO archive (row_key, record_type, tweet_id) VALUES ('media:t1:second', "
+        "'media', 't1')"
     )
+    store.conn.commit()
+    store.set_post_tags("t1", ["Nature", "Bird"])
+    store.set_post_tags("t2", ["nature", "Sky"])
     client = make_web_client(stats_routes.router, store=store)
 
     data = _snapshot_section(client, "tags")
@@ -487,18 +485,13 @@ def test_tag_stats_handles_empty_archive(tmp_path, make_web_client) -> None:
     assert data["top_tags"] == []
 
 
-def test_tag_stats_require_a_nonempty_tags_array(tmp_path, make_web_client) -> None:
+def test_tag_stats_count_only_posts_with_tags(tmp_path, make_web_client) -> None:
     store = _stats_store(tmp_path)
     for tweet_id in ("t1", "t2", "t3"):
         _seed_tag_stats_tweet(store, tweet_id)
-    store.conn.executemany(
-        "INSERT INTO archive (row_key, record_type, tweet_id, raw_json) VALUES (?, ?, ?, ?)",
-        [
-            ("media_tag:t1", "media_tag", "t1", "{}"),
-            ("media_tag:t2", "media_tag", "t2", '{"tags":[]}'),
-            ("media_tag:t3", "media_tag", "t3", '{"tags":["Bird"]}'),
-        ],
-    )
+    store.mark_tagging_failed(["t1"])
+    store.set_post_tags("t2", [], description="Described without tags")
+    store.set_post_tags("t3", ["Bird"])
     client = make_web_client(stats_routes.router, store=store)
 
     data = _snapshot_section(client, "tags")

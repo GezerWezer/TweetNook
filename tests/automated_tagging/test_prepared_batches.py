@@ -106,7 +106,7 @@ async def test_split_children_read_the_vocabulary_their_sibling_saved(monkeypatc
     snapshots: list[bool] = []
 
     def top_tags(current_store) -> list[str]:
-        saved = current_store.media_tag("1") is not None
+        saved = current_store.saved("1") is not None
         snapshots.append(saved)
         return ["Saved Earlier"] if saved else []
 
@@ -191,8 +191,8 @@ async def test_unreadable_photo_only_costs_its_own_tweet(monkeypatch, paths, err
     tagged = await tagging.tag_media_tweets(store, config(), paths, sink, ["1", "2"])
 
     assert tagged == 1
-    assert store.media_tag("2") is not None
-    assert store.media_tag("1") is None
+    assert store.saved("2") is not None
+    assert store.saved("1") is None
     contents = models.generate_calls[0]["contents"]
     assert not any("[ID: 1]" in str(part) for part in contents)
     assert sum(isinstance(part, FakeImage) for part in contents) == 1
@@ -266,8 +266,8 @@ async def test_unreadable_upload_only_costs_its_own_free_tweet(monkeypatch, path
     tagged = await tagging.tag_media_tweets(store, config(), paths, sink, ["1", "2"])
 
     assert tagged == 1
-    assert store.media_tag("1") is None
-    assert store.media_tag("2") is not None
+    assert store.saved("1") is None
+    assert store.saved("2") is not None
     assert [Path(file).name for file in files.uploaded] == ["2.mp4"]
     assert "Skipping media 1.mp4" in output.getvalue()
 

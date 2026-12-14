@@ -34,24 +34,29 @@ def test_schema_creates_fts_triggers_and_page_indexes(paths) -> None:
         ("trigger", "archive_ai"),
         ("trigger", "archive_au"),
         ("trigger", "archive_ad"),
-        ("table", "archive_description_fts"),
-        ("trigger", "archive_description_ai"),
-        ("trigger", "archive_description_au"),
-        ("trigger", "archive_description_ad"),
     } <= objects
     assert {
         ("index", "idx_archive_record_page"),
         ("index", "idx_archive_record_collection_page"),
         ("index", "idx_archive_tweet_id"),
-        ("index", "idx_archive_media_tag_lookup"),
         ("index", "idx_archive_search_attachment"),
     } <= objects
-    tag_index_sql = store.conn.execute(
-        "SELECT sql FROM sqlite_master WHERE type = 'index' "
-        "AND name = 'idx_archive_media_tag_lookup'"
-    ).fetchone()[0]
-    assert "ON archive(tweet_id, raw_json)" in tag_index_sql
-    assert "WHERE record_type = 'media_tag'" in tag_index_sql
+    tag_objects = {
+        (row["type"], row["name"])
+        for row in store.conn.execute(
+            "SELECT type, name FROM sqlite_master WHERE name LIKE 'post_%'"
+        )
+    }
+    assert {
+        ("table", "post_tags"),
+        ("index", "post_tags_key"),
+        ("table", "post_descriptions"),
+        ("table", "post_tagging"),
+        ("table", "post_description_fts"),
+        ("trigger", "post_description_ai"),
+        ("trigger", "post_description_au"),
+        ("trigger", "post_description_ad"),
+    } <= tag_objects
     store.close()
 
 
@@ -380,28 +385,3 @@ def test_explicit_integrity_checks_select_quick_or_full_pragma(paths) -> None:
     assert "PRAGMA quick_check" in statements
     assert "PRAGMA integrity_check" in statements
     store.close()
-
-
-def test_tag_table_follows_writes_from_connections_without_tweetnook_functions(paths) -> None:
-    store = open_archive_store(paths, create=True)
-    store.update_media_tags("1", ["Cats"])
-    store.close()
-
-    # The sqlite3 shell and the legacy importer register none of TweetNook's functions.
-    raw = sqlite3.connect(paths.database_path)
-    with raw:
-        raw.execute(
-            "INSERT INTO archive (row_key, record_type, tweet_id, raw_json) VALUES (?, ?, ?, ?)",
-            ("media_tag:2", "media_tag", "2", '{"tags": ["cats", "Dogs"]}'),
-        )
-        raw.execute("DELETE FROM archive WHERE row_key = ?", ("media_tag:1",))
-    raw.close()
-
-    reopened = open_archive_store(paths, create=False)
-    try:
-        assert reopened.get_tag_counts() == [
-            {"tag": "Dogs", "count": 1},
-            {"tag": "cats", "count": 1},
-        ]
-    finally:
-        reopened.close()

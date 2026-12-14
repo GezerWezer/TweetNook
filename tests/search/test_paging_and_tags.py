@@ -49,16 +49,9 @@ def test_unified_search_paginates_complete_large_result_sets(tmp_path) -> None:
                     media_type="video",
                 )
             )
-        if tweet_id <= 1300 and tweet_id % 6 == 0:
-            records.append(
-                store._record(
-                    row_key=f"media_tag:{tweet_id}",
-                    record_type="media_tag",
-                    tweet_id=str(tweet_id),
-                    raw_json=json.dumps({"tags": ["example"]}),
-                )
-            )
     store._merge_records(records)
+    for tweet_id in range(6, 1301, 6):
+        store.set_post_tags(str(tweet_id), ["example"])
 
     page_50 = search_posts(store, "foo", page=50, limit=20)
     page_51 = search_posts(store, "foo", page=51, limit=20)
@@ -87,7 +80,7 @@ def test_unified_search_paginates_complete_large_result_sets(tmp_path) -> None:
     assert len(videos.rows) == len(replies.rows) == len(tags.rows) == 20
     assert all(row["media"] for row in videos.rows)
     assert all(row["raw_json"]["legacy"].get("in_reply_to_status_id_str") for row in replies.rows)
-    assert all(row["media_tags"] == {"tags": ["example"]} for row in tags.rows)
+    assert all(row["tags"] == {"tags": ["example"], "description": None} for row in tags.rows)
 
     newest = search_posts(store, "foo", sort="newest", limit=3)
     oldest = search_posts(store, "foo", sort="oldest", limit=3)
@@ -221,12 +214,6 @@ def test_tag_search_matches_tags_on_a_quoted_original(tmp_path) -> None:
                 target_tweet_id="original",
             ),
             store._record(
-                row_key="media_tag:original",
-                record_type="media_tag",
-                tweet_id="original",
-                raw_json=json.dumps({"tags": ["Quoted Topic", "Specific Subject"]}),
-            ),
-            store._record(
                 row_key="tweet:like::near-match",
                 record_type="tweet",
                 tweet_id="near-match",
@@ -239,14 +226,10 @@ def test_tag_search_matches_tags_on_a_quoted_original(tmp_path) -> None:
                 sort_index="1",
                 raw_json=json.dumps({"legacy": {}}),
             ),
-            store._record(
-                row_key="media_tag:near-match",
-                record_type="media_tag",
-                tweet_id="near-match",
-                raw_json=json.dumps({"tags": ["Quoted Topic Extended"]}),
-            ),
         ]
     )
+    store.set_post_tags("original", ["Quoted Topic", "Specific Subject"])
+    store.set_post_tags("near-match", ["Quoted Topic Extended"])
 
     statements: list[str] = []
     store.conn.set_trace_callback(statements.append)
@@ -255,7 +238,10 @@ def test_tag_search_matches_tags_on_a_quoted_original(tmp_path) -> None:
     grouped = search_posts(store, 'tag:"Quoted Topic" OR from:nobody')
 
     assert [row["tweet_id"] for row in direct.rows] == ["quote"]
-    assert direct.rows[0]["qt_media_tags"] == {"tags": ["Quoted Topic", "Specific Subject"]}
+    assert direct.rows[0]["quoted_tags"] == {
+        "tags": ["Quoted Topic", "Specific Subject"],
+        "description": None,
+    }
     assert [row["tweet_id"] for row in grouped.rows] == ["quote"]
     count_sql = next(
         statement
@@ -263,7 +249,7 @@ def test_tag_search_matches_tags_on_a_quoted_original(tmp_path) -> None:
         if "SELECT COUNT(*) FROM matches" in statement and "matching_tags" in statement
     )
     plan = " ".join(row["detail"] for row in store.conn.execute(f"EXPLAIN QUERY PLAN {count_sql}"))
-    assert "tweetnook_tags" in count_sql, count_sql
+    assert "post_tags" in count_sql, count_sql
     assert "CROSS JOIN archive relation INDEXED BY idx_archive_target_tweet_id" in count_sql
     assert "SEARCH relation USING INDEX idx_archive_target_tweet_id (target_tweet_id=?)" in plan
     assert "SCAN relation USING INDEX idx_archive_tweet_id" not in plan

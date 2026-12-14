@@ -84,7 +84,7 @@ def api_delete_tag(
     """Remove all tags and the local description from a post. Requires a Read and edit app
     password or browser session."""
     require_known_tweet(store, tweet_id)
-    store.delete_media_tag(tweet_id)
+    store.clear_post_tags(tweet_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -118,7 +118,7 @@ def api_update_tag(
     description = req.description
     if description is None and "description" in req.model_fields_set:
         description = ""
-    saved = store.update_media_tags(tweet_id, req.tags, description=description)
+    saved = store.set_post_tags(tweet_id, req.tags, description=description)
     return json_response({"tags": saved})
 
 

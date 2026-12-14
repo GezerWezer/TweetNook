@@ -386,7 +386,7 @@ def test_uncaptured_default_preserves_feed_cursor_paging_and_updates(tmp_path):
     store.close()
 
 
-def test_description_filter_matches_media_tag_descriptions_only(tmp_path) -> None:
+def test_description_filter_matches_saved_descriptions_only(tmp_path) -> None:
     store = _real_store(
         tmp_path,
         [
@@ -407,8 +407,8 @@ def test_description_filter_matches_media_tag_descriptions_only(tmp_path) -> Non
             )
         ]
     )
-    store.update_media_tags("1", ["cars"], description="A red car parked by the sea")
-    store.update_media_tags("2", ["pets"], description="Cat asleep on a sofa")
+    store.set_post_tags("1", ["cars"], description="A red car parked by the sea")
+    store.set_post_tags("2", ["pets"], description="Cat asleep on a sofa")
 
     def ids(query: str) -> list[str]:
         return sorted(row["tweet_id"] for row in search_posts(store, query).rows)
@@ -422,11 +422,11 @@ def test_description_filter_matches_media_tag_descriptions_only(tmp_path) -> Non
     assert ids("description:sofa OR from:nobody") == ["2"]
     assert ids("red") == ["3"]
 
-    store.update_media_tags("2", ["pets"], description="Dog on a rug")
+    store.set_post_tags("2", ["pets"], description="Dog on a rug")
     assert ids("description:sofa") == []
     assert ids("description:dog") == ["2"]
-    store.update_media_tags("2", ["pets"])
+    store.set_post_tags("2", ["pets"])
     assert ids("description:dog") == ["2"]
-    store.delete_media_tag("2")
+    store.clear_post_tags("2")
     assert ids("description:dog") == []
-    assert store.conn.execute("SELECT COUNT(*) FROM archive_description_fts").fetchone()[0] == 1
+    assert store.conn.execute("SELECT COUNT(*) FROM post_description_fts").fetchone()[0] == 1

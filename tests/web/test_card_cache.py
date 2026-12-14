@@ -15,7 +15,13 @@ from tweetnook.web.routes.tweets import router as tweets_router
 
 NOTE_LINK = "https://t.co/note1"
 DESTINATION = "https://example.org/fact-sheets/2026/a-long-path"
-CARD_TABLES = ("archive", "community_notes", "tweet_checks")
+CARD_TABLES = (
+    "archive",
+    "community_notes",
+    "tweet_checks",
+    "post_tags",
+    "post_descriptions",
+)
 
 
 def _member(store: ArchiveStore, tweet_id: str, text: str, ts: int) -> None:

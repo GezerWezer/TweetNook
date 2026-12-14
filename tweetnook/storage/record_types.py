@@ -13,7 +13,6 @@ class RecordType(StrEnum):
     TWEET_RELATION = "tweet_relation"
     TWEET_HIDDEN = "tweet_hidden"
     MEDIA = "media"
-    MEDIA_TAG = "media_tag"
     URL = "url"
     URL_REF = "url_ref"
     ARTICLE = "article"

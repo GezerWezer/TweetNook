@@ -26,7 +26,7 @@ def test_flush_rejects_an_enclosing_transaction_and_keeps_the_batch(tmp_path, wr
     store.persist_tweet_detail(tweet=tweet, raw_json={"synthetic": True}, cursor=batch)
     try:
         with store.transaction(write=write):
-            store.update_media_tags("unrelated", ["Keep"])
+            store.set_post_tags("unrelated", ["Keep"])
             with pytest.raises(RuntimeError, match="outermost transaction"):
                 store.flush(batch)
             assert store.current_objects(["42"]) == {}

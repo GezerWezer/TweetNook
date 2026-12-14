@@ -504,7 +504,7 @@ def api_tweet_thread(
 
     observations = store.thread_observations(related_ids)
     objs, media = observations.objects, observations.media
-    col_rows, tag_rows = observations.memberships, observations.tags
+    col_rows, tags_dict = observations.memberships, observations.tags
 
     memberships_by_id: dict[str, list[dict]] = {}
     membership_by_id = {}
@@ -518,15 +518,6 @@ def api_tweet_thread(
             }
         )
         membership_by_id.setdefault(c["tweet_id"], c)
-
-    tags_dict = {}
-    for row in tag_rows:
-        if not row.get("tweet_id") or not row.get("raw_json"):
-            continue
-        try:
-            tags_dict[row["tweet_id"]] = fastjson.loads(row["raw_json"])
-        except (TypeError, json.JSONDecodeError):
-            continue
 
     media_by_tweet_id = {}
     for row in sorted(media, key=position_order):
@@ -556,7 +547,7 @@ def api_tweet_thread(
             "synced_at": row.get("synced_at"),
             "media": tweet_media,
             "raw_json": row.get("raw_json") or None,
-            "media_tags": tags_dict.get(tid),
+            "tags": tags_dict.get(tid),
         }
 
     formatted = {}

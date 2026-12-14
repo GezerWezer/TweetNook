@@ -75,6 +75,14 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
     def note_observations(self, tweet_ids):
         return {}
 
+    def saved_tags(self, tweet_ids):
+        self.tag_lookups.append(set(tweet_ids))
+        saved = {
+            "main": {"tags": ["Night"], "description": None},
+            "quoted": {"tags": ["Quoted Topic"], "description": None},
+        }
+        return {tweet_id: saved[tweet_id] for tweet_id in tweet_ids if tweet_id in saved}
+
     def __init__(self) -> None:
         self.relation_call = 0
         self.expressions: list[str] = []
@@ -83,6 +91,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         self.quote_count_call: tuple[str, tuple[object, ...]] | None = None
         self.reply_frontier_calls: list[tuple[str, tuple[object, ...]]] = []
         self.result_rows: list[tuple[object, ...]] = []
+        self.tag_lookups: list[set[str]] = []
         self.conn = self
 
     def _query(
@@ -151,11 +160,6 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
             ]
         if expr.startswith("row_key"):
             return [{"row_key": key, "raw_json": None} for key in params]
-        if "record_type = 'media_tag'" in expr:
-            return [
-                {"tweet_id": "main", "raw_json": '{"tags":["Night"]}'},
-                {"tweet_id": "child", "raw_json": "not-json"},
-            ]
         return []
 
     def ancestor_chain(self, tweet_id: str, *, limit: int = 50) -> list[str]:
@@ -205,14 +209,6 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
             return []
         if "quoted" not in values:
             return []
-        if record_type == "media_tag":
-            assert columns == ["tweet_id", "raw_json"]
-            return [
-                {
-                    "tweet_id": "quoted",
-                    "raw_json": '{"tags":["Quoted Topic"]}',
-                }
-            ]
         assert record_type == "media"
         if columns == [
             "tweet_id",
@@ -258,9 +254,9 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
 
     assert [entry["name"] for entry in result["main"]["collections"]] == ["bookmarks", "likes"]
     assert result["saved_quote_count"] == 2
-    assert result["main"]["tags"] == {"tags": ["Night"]}
+    assert result["main"]["tags"] == {"tags": ["Night"], "description": None}
     quoted = result["main"]["quoted_tweet"]
-    assert quoted["tags"] == {"tags": ["Quoted Topic"]}
+    assert quoted["tags"] == {"tags": ["Quoted Topic"], "description": None}
     assert quoted["media"][0]["download"]["path"] == "/api/v1/tweets/quoted/media/7_9"
     assert quoted["media"][0]["aspect_ratio"] == [3, 4]
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]
@@ -316,7 +312,6 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
             "local_path",
             "thumbnail_local_path",
         },
-        "media_tag": {"tweet_id", "raw_json"},
     }
     for record_type, columns in expected_columns.items():
         actual = next(
@@ -472,8 +467,8 @@ def test_api_tweet_thread_parses_each_tweet_json_once_and_tolerates_malformed(mo
     monkeypatch.setattr(fastjson, "loads", track_loads)
     response = api_tweet_thread("main", store=MalformedThreadStore(), _auth=True)
 
-    # Seven tweet objects and two direct media-tag rows; the malformed main has no quote.
-    assert len(parsed_values) == 9
+    # Seven tweet objects, each parsed once; the malformed main has no quote.
+    assert len(parsed_values) == 7
     main = original_loads(response.body)["main"]
     assert main["quoted_tweet"] is None
     assert set(main["metrics"].values()) == {None}
@@ -679,6 +674,9 @@ def test_api_tweet_thread_binds_untrusted_path_id_instead_of_writing_it_into_sql
     payload = "main' OR 1=1 --"
 
     class MissingStore(ConversationsMixin):
+        def saved_tags(self, tweet_ids):
+            return {}
+
         def __init__(self) -> None:
             self.queries: list[tuple[str, tuple[object, ...]]] = []
             self.conn = self

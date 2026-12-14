@@ -239,7 +239,7 @@ class ConnectionMixin:
         with self.transaction():
             self.conn.execute("INSERT INTO archive_fts(archive_fts) VALUES ('optimize')")
             self.conn.execute(
-                "INSERT INTO archive_description_fts(archive_description_fts) VALUES ('optimize')"
+                "INSERT INTO post_description_fts(post_description_fts) VALUES ('optimize')"
             )
 
     def checkpoint(self) -> None:

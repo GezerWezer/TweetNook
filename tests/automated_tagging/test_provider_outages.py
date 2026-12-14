@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -65,7 +64,7 @@ async def test_paid_intermittent_overload_keeps_tags_and_reserves_without_daily_
         result = await tagging.tag_pending_media_tweets(store, settings, paths, sink)
     assert result == tagging.TaggingRunResult(processed=4, tagged=4, batches=8)
     assert reporter._step_by_key["tagging"].state == "complete"
-    assert all(store.media_tag(str(i)) is not None for i in range(1, 5))
+    assert all(store.saved(str(i)) is not None for i in range(1, 5))
     assert len(delays) == 4 and all(12 <= delay <= 18 for delay in delays)
     ledger = AIUsageLedger(paths.ai_usage_dir)
     failures = [row for row in ledger_records(ledger) if row["status"] == "billing_unknown"]
@@ -121,8 +120,8 @@ async def test_paid_five_overloads_pause_with_jitter_and_leave_candidate_pending
     assert await tagging.tag_pending_media_tweets(
         store, settings, paths, console()[0], batch_limit=1
     ) == tagging.TaggingRunResult(processed=1, tagged=1, batches=1)
-    assert store.media_tag("1") is not None
-    assert store.media_tag("2") is None
+    assert store.saved("1") is not None
+    assert store.saved("2") is None
     assert len(interactions.calls) == 6
 
 
@@ -196,7 +195,7 @@ async def test_paid_ambiguous_failures_still_stop_after_recovered_overload(
     budget = AIUsageLedger(paths.ai_usage_dir).daily_budget_usage()
     assert budget["unknown"] == 2 and budget["capacity_unknown"] == 1
     assert budget["reserved"] == Decimal("0.04")
-    assert store.media_tag("1") is not None and store.media_tag("2") is None
+    assert store.saved("1") is not None and store.saved("2") is None
 
 
 @pytest.mark.parametrize(
@@ -265,8 +264,8 @@ async def test_paid_provider_outage_stops_entire_queue_and_allows_a_new_run(
     assert await tagging.tag_pending_media_tweets(
         store, settings, paths, console()[0], batch_limit=1
     ) == tagging.TaggingRunResult(processed=1, tagged=1, batches=1)
-    assert json.loads(store.media_tag("1")[0])["tags"] == ["One", "Two"]
-    assert store.media_tag("2") is None
+    assert store.saved("1")["tags"] == ["One", "Two"]
+    assert store.saved("2") is None
     assert len(interactions.calls) == 6
 
 
@@ -324,11 +323,9 @@ async def test_paid_provider_failures_are_shared_across_candidates(monkeypatch, 
     assert "five consecutive request failures" in reporter._step_by_key["tagging"].summary
     # Only the actual validation rejection defers an item, once.
     deferred = store.conn.execute(
-        "SELECT row_key, value FROM archive WHERE row_key LIKE 'tagging_retry:%'"
+        "SELECT tweet_id, attempts FROM post_tagging WHERE next_retry_at IS NOT NULL"
     ).fetchall()
-    assert len(deferred) == 1
-    assert deferred[0]["row_key"] == "tagging_retry:1"
-    assert json.loads(deferred[0]["value"])["attempts"] == 1
+    assert [tuple(row) for row in deferred] == [("1", 1)]
 
 
 @pytest.mark.asyncio

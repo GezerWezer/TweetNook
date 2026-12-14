@@ -18,6 +18,7 @@ from tweetnook.core.unavailability import PLACEHOLDER_TEXT_MARKER, PLACEHOLDER_T
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at
 from .db import ConnectionMixin, connect_read_only
 from .record_types import RecordType
+from .tag_schema import create_description_index, create_tag_tables, move_legacy_tag_rows
 
 
 @dataclass(slots=True)
@@ -152,12 +153,12 @@ def _fill_media_payload(winner: Any, donor: Any) -> Any:
     return donor if winner in (None, "", [], {}) else winner
 
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 # An upgrade rewrites every archive row in one transaction. The write-ahead log and SQLite's
 # temporary files together peak near twice the database size.
 MIGRATION_SPACE_FACTOR = 2
 # From schema 13 an upgrade rewrites only derived tables and indexes, a few percent of
-# the archive, and none of its rows.
+# the archive, and of its rows only the saved tags.
 DERIVED_MIGRATION_SPACE_FACTOR = 0.1
 # Indexes whose definition changed after a release. CREATE INDEX IF NOT EXISTS keeps an old
 # definition, so upgrades drop these before recreating the derived structures.
@@ -219,15 +220,6 @@ ENRICHMENT_INDEXES = {
     ),
     "idx_archive_capture_target": "record_type, cursor_in, captured_at DESC",
 }
-
-
-def _media_tag_description(raw: str) -> str:
-    """The text description stored in a media_tag payload, or ''."""
-    return (
-        f"COALESCE(CASE WHEN json_valid({raw}) THEN CASE "
-        f"WHEN json_type({raw}, '$.description') = 'text' "
-        f"THEN json_extract({raw}, '$.description') END END, '')"
-    )
 
 
 def _json_each_texts(raw: str, path: str, field: str) -> str:
@@ -346,9 +338,9 @@ class SchemaMixin(ConnectionMixin):
 
         # Releases shipped schema 5 (0.0.9 and 0.1.0), schema 8 (0.1.1 to 0.1.6),
         # schema 9 (0.1.7 and 0.1.8), schema 10 (0.2.0 to 1.1.0), schema 12 (1.2.0) and
-        # schema 13 (1.3.0 and 1.3.1) and schema 14 (1.4.0). Schema 11 was only on development
-        # builds before 1.2.0.
-        if current_version in {13, 14}:
+        # schema 13 (1.3.0 and 1.3.1), schema 14 (1.4.0) and schema 15 (1.5.0 and 1.6.0).
+        # Schema 11 was only on development builds before 1.2.0.
+        if current_version in {13, 14, 15}:
             self._run_migration(
                 self._migrate_search_facts,
                 current_version,
@@ -424,6 +416,7 @@ class SchemaMixin(ConnectionMixin):
             self._drop_unread_followup_columns()
             self._merge_duplicate_media()
             self._create_canonical_tables()
+            move_legacy_tag_rows(self.conn)
             self._rebuild_fts_schema()
             self._drop_redefined_indexes()
             self._create_derived_structures()
@@ -449,13 +442,15 @@ class SchemaMixin(ConnectionMixin):
         v10 lacks the content/note flags used to filter uncaptured tweets and notes;
         v11 computed those flags from an incomplete list of placeholder texts. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
-        store's tag, author, like-order and feed-card tables.
+        store's author, like-order and feed-card tables. v15 and older keep tags in archive
+        rows.
         """
         with self.transaction():
             if current_version < 13:
                 self._drop_unread_followup_columns()
             self._merge_duplicate_media()
             self._create_canonical_tables()
+            move_legacy_tag_rows(self.conn)
             self._drop_redefined_indexes()
             self._create_derived_structures()
             expected = self.conn.execute(
@@ -466,17 +461,6 @@ class SchemaMixin(ConnectionMixin):
             if actual != expected:
                 raise RuntimeError(
                     "Search-filter migration produced an unexpected row count: "
-                    f"expected={expected}, actual={actual}"
-                )
-            description = _media_tag_description("raw_json")
-            expected = self.conn.execute(
-                f"SELECT COUNT(*) FROM archive WHERE record_type = '{RecordType.MEDIA_TAG}' "
-                f"AND {description} != ''"
-            ).fetchone()[0]
-            actual = self.conn.execute("SELECT COUNT(*) FROM archive_description_fts").fetchone()[0]
-            if actual != expected:
-                raise RuntimeError(
-                    "Description-index migration produced an unexpected row count: "
                     f"expected={expected}, actual={actual}"
                 )
             self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -607,6 +591,7 @@ class SchemaMixin(ConnectionMixin):
 
     def _create_canonical_tables(self) -> None:
         """Saved data beside the archive table, which no rebuild of derived state may touch."""
+        create_tag_tables(self.conn)
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "
@@ -734,11 +719,6 @@ class SchemaMixin(ConnectionMixin):
             self.conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON archive({columns})")
         self._create_search_indexes()
         self.conn.execute(f"""
-            CREATE INDEX IF NOT EXISTS idx_archive_media_tag_lookup
-            ON archive(tweet_id, raw_json)
-            WHERE record_type = '{RecordType.MEDIA_TAG}'
-        """)
-        self.conn.execute(f"""
             CREATE INDEX IF NOT EXISTS idx_archive_search_author
             ON archive(LOWER(COALESCE(author_username, '')), created_at_ts DESC, tweet_id)
             WHERE record_type = '{RecordType.TWEET}'
@@ -752,7 +732,7 @@ class SchemaMixin(ConnectionMixin):
         self._create_fts_triggers()
         self._create_tweet_facts()
         self._create_tweet_content()
-        self._create_description_fts()
+        create_description_index(self.conn)
         self._create_cache_revisions()
 
     def _create_search_indexes(self) -> None:
@@ -862,52 +842,6 @@ class SchemaMixin(ConnectionMixin):
             f"SELECT row_key, {_tweet_fact_values('raw_json')} "
             f"FROM archive WHERE record_type = '{RecordType.TWEET}' AND row_key IS NOT NULL"
         )
-
-    def _create_description_fts(self) -> None:
-        """Create, backfill, and maintain the full-text index of media-tag descriptions.
-
-        Rows share the media_tag archive row's rowid. The index stores its own copy
-        of each description, so triggers delete by rowid without the old text.
-        """
-        exists = self.conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'archive_description_fts'"
-        ).fetchone()
-        self.conn.execute(
-            "CREATE VIRTUAL TABLE IF NOT EXISTS archive_description_fts USING fts5(description)"
-        )
-
-        def insert(row: str) -> str:
-            description = _media_tag_description(f"{row}.raw_json")
-            return (
-                "INSERT INTO archive_description_fts (rowid, description) "
-                f"SELECT {row}.rowid, {description} "
-                f"WHERE {row}.record_type = '{RecordType.MEDIA_TAG}' AND {description} != ''"
-            )
-
-        self.conn.execute(
-            "CREATE TRIGGER archive_description_ai AFTER INSERT ON archive "
-            f"WHEN new.record_type = '{RecordType.MEDIA_TAG}' BEGIN {insert('new')}; END"
-        )
-        self.conn.execute(
-            "CREATE TRIGGER archive_description_au "
-            "AFTER UPDATE OF record_type, raw_json ON archive "
-            f"WHEN old.record_type = '{RecordType.MEDIA_TAG}' OR new.record_type = "
-            f"'{RecordType.MEDIA_TAG}' BEGIN "
-            "DELETE FROM archive_description_fts WHERE rowid = old.rowid; "
-            f"{insert('new')}; END"
-        )
-        self.conn.execute(
-            "CREATE TRIGGER archive_description_ad AFTER DELETE ON archive "
-            f"WHEN old.record_type = '{RecordType.MEDIA_TAG}' BEGIN "
-            "DELETE FROM archive_description_fts WHERE rowid = old.rowid; END"
-        )
-        if not exists:
-            description = _media_tag_description("raw_json")
-            self.conn.execute(
-                "INSERT INTO archive_description_fts (rowid, description) "
-                f"SELECT rowid, {description} FROM archive "
-                f"WHERE record_type = '{RecordType.MEDIA_TAG}' AND {description} != ''"
-            )
 
     def _create_cache_revisions(self) -> None:
         """Track derived-data inputs across processes, including direct SQL writes."""

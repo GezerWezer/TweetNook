@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import json
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
-from threading import Event
 
 import pytest
 
@@ -15,11 +12,13 @@ def test_failed_global_tag_edit_cannot_be_committed_by_another_edit(tmp_path, op
     path = tmp_path / "archive.db"
     store = ArchiveStore(path, create=True)
     for tweet_id in ("1", "2"):
-        store.update_media_tags(tweet_id, ["Old", "Keep"])
-    store.conn.execute(
-        "CREATE TEMP TRIGGER reject_second_tag BEFORE UPDATE ON archive "
-        "WHEN old.row_key = 'media_tag:2' BEGIN SELECT RAISE(ABORT, 'second write'); END"
-    )
+        store.set_post_tags(tweet_id, ["Old", "Keep"])
+    # Fails the edit at the second post, after the first post's rows have changed.
+    for event, row in (("INSERT", "new"), ("DELETE", "old")):
+        store.conn.execute(
+            f"CREATE TEMP TRIGGER reject_second_tag_{event} BEFORE {event} ON post_tags "
+            f"WHEN {row}.tweet_id = '2' BEGIN SELECT RAISE(ABORT, 'second write'); END"
+        )
     with pytest.raises(sqlite3.IntegrityError, match="second write"):
         if operation == "merge":
             store.merge_global_tags("New", ["Old"])
@@ -29,10 +28,8 @@ def test_failed_global_tag_edit_cannot_be_committed_by_another_edit(tmp_path, op
     store.close()
     reopened = ArchiveStore(path, create=False)
     try:
-        rows = reopened.conn.execute(
-            "SELECT raw_json FROM archive WHERE record_type = 'media_tag' ORDER BY tweet_id"
-        ).fetchall()
-        assert [json.loads(row[0])["tags"] for row in rows] == [["Old", "Keep"]] * 2
+        saved = reopened.saved_tags(["1", "2"])
+        assert [saved[tweet_id]["tags"] for tweet_id in ("1", "2")] == [["Old", "Keep"]] * 2
     finally:
         reopened.close()
 
@@ -103,16 +100,16 @@ def test_nested_helpers_rollback_only_their_savepoint(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:
         with store.transaction():
-            store.update_media_tags("kept", ["Keep"])
+            store.set_post_tags("kept", ["Keep"])
             with pytest.raises(ValueError):
                 with store.transaction():
-                    store.update_media_tags("rolled-back", ["Lose"])
+                    store.set_post_tags("rolled-back", ["Lose"])
                     raise ValueError("nested failure")
             assert store.conn.in_transaction
         assert store.get_tag_counts() == [{"tag": "Keep", "count": 1}]
         with pytest.raises(ValueError):
             with store.transaction():
-                store.update_media_tags("outer-rollback", ["Lose"])
+                store.set_post_tags("outer-rollback", ["Lose"])
                 raise ValueError("outer failure")
         assert store.get_tag_counts() == [{"tag": "Keep", "count": 1}]
     finally:
@@ -126,20 +123,20 @@ def test_sqlite_rollback_aborts_the_outer_scope_until_it_exits(tmp_path, retry_w
     store.conn.execute(
         "CREATE TEMP TRIGGER abort_transaction BEFORE INSERT ON archive "
         "WHEN new.row_key = 'tweet_hidden:abort' AND EXISTS "
-        "(SELECT 1 FROM archive WHERE row_key = 'media_tag:before') "
+        "(SELECT 1 FROM post_tags WHERE tweet_id = 'before') "
         "BEGIN SELECT RAISE(ROLLBACK, 'whole transaction'); END"
     )
     try:
         with pytest.raises(RuntimeError, match="transaction.*aborted"):
             with store.transaction():
-                store.update_media_tags("before", ["Lose"])
+                store.set_post_tags("before", ["Lose"])
                 with pytest.raises(sqlite3.IntegrityError, match="whole transaction"):
                     store.set_tweet_hidden("abort", True)
                 if retry_write:
                     with pytest.raises(RuntimeError, match="transaction.*aborted"):
-                        store.update_media_tags("after", ["Lose"])
+                        store.set_post_tags("after", ["Lose"])
         assert store.get_tag_counts() == []
-        store.update_media_tags("fresh", ["Keep"])
+        store.set_post_tags("fresh", ["Keep"])
     finally:
         store.close()
     reopened = ArchiveStore(path, create=False)
@@ -161,67 +158,15 @@ def test_failed_savepoint_rollback_cannot_commit_the_failed_helper(tmp_path):
     try:
         with pytest.raises(RuntimeError, match="transaction.*aborted"):
             with store.transaction():
-                store.update_media_tags("before", ["Lose"])
+                store.set_post_tags("before", ["Lose"])
                 with pytest.raises(ValueError, match="original failure"):
                     with store.transaction():
-                        store.update_media_tags("failed", ["Lose"])
+                        store.set_post_tags("failed", ["Lose"])
                         raise ValueError("original failure")
                 with pytest.raises(RuntimeError, match="transaction.*aborted"):
-                    store.update_media_tags("after", ["Lose"])
+                    store.set_post_tags("after", ["Lose"])
         assert store.get_tag_counts() == []
-        store.update_media_tags("fresh", ["Keep"])
+        store.set_post_tags("fresh", ["Keep"])
         assert store.get_tag_counts() == [{"tag": "Keep", "count": 1}]
     finally:
-        store.close()
-
-
-def test_global_tag_selection_and_write_share_the_transaction_lock(tmp_path):
-    store = ArchiveStore(tmp_path / "archive.db", create=True)
-    selected, release, edited, started = Event(), Event(), Event(), Event()
-    store.update_media_tags("1", ["Old"], description="before")
-
-    connection = store.conn
-
-    class SelectedCursor:
-        def __init__(self, cursor):
-            self.cursor = cursor
-
-        def fetchall(self):
-            rows = self.cursor.fetchall()
-            selected.set()
-            assert release.wait(5)
-            return rows
-
-    class Connection:
-        def __getattr__(self, name):
-            return getattr(connection, name)
-
-        def execute(self, statement, *args):
-            cursor = connection.execute(statement, *args)
-            if "SELECT DISTINCT a.tweet_id, a.raw_json" in statement:
-                return SelectedCursor(cursor)
-            return cursor
-
-    def edit():
-        started.set()
-        store.update_media_tags("1", ["Manual"], description="after")
-        edited.set()
-
-    store.conn = Connection()
-    try:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            merge = pool.submit(store.merge_global_tags, "New", ["Old"])
-            assert selected.wait(5)
-            manual = pool.submit(edit)
-            assert started.wait(5)
-            assert not edited.wait(0.05)
-            release.set()
-            merge.result(timeout=5)
-            manual.result(timeout=5)
-        row = store.conn.execute(
-            "SELECT raw_json FROM archive WHERE row_key = 'media_tag:1'"
-        ).fetchone()
-        assert json.loads(row[0]) == {"tags": ["Manual"], "description": "after"}
-    finally:
-        release.set()
         store.close()

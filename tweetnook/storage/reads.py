@@ -16,12 +16,13 @@ from .ordering import chronological_columns, chronological_order
 from .record_types import RecordType
 from .records import RecordsMixin
 from .relations import RelationsMixin
+from .tags import TagsMixin
 
 if TYPE_CHECKING:
     from .like_order import LikeOrder
 
 
-class ReadsMixin(RecordsMixin, RelationsMixin):
+class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
     def _serialize_media_row(
         self, row: dict[str, Any], raw_tweet: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -503,20 +504,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
             if row.get("tweet_id") and row.get("target_tweet_id")
         }
         tag_tweet_ids = list(dict.fromkeys([*tweet_ids, *quoted_tweet_by_source.values()]))
-        media_tag_rows = self._rows_for_values(
-            RecordType.MEDIA_TAG, "tweet_id", tag_tweet_ids, columns=["tweet_id", "raw_json"]
-        )
-        tags_by_tweet: dict[str, dict[str, Any]] = {}
-        for row in media_tag_rows:
-            raw_tag_json = row.get("raw_json")
-            if not isinstance(raw_tag_json, str) or not raw_tag_json:
-                continue
-            try:
-                tag_payload = fastjson.loads(raw_tag_json)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(tag_payload, dict):
-                tags_by_tweet[row["tweet_id"]] = tag_payload
+        tags_by_tweet = self.saved_tags(tag_tweet_ids)
 
         exported = []
         for index, row in enumerate(sorted_rows):
@@ -557,8 +545,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin):
                     "media": tweet_media,
                     "urls": url_refs_by_tweet.get(row["tweet_id"], []),
                     "article": article,
-                    "media_tags": tags_by_tweet.get(row["tweet_id"]),
-                    "qt_media_tags": tags_by_tweet.get(
+                    "tags": tags_by_tweet.get(row["tweet_id"]),
+                    "quoted_tags": tags_by_tweet.get(
                         quoted_tweet_by_source.get(row["tweet_id"], "")
                     ),
                     "raw_json": raw_json,

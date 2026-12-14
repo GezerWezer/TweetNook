@@ -432,7 +432,7 @@ def api(tmp_path, monkeypatch):
             ]
         )
     _save(store, "bookmark", make_tweet_result("13", "short", note_text="long " * 100))
-    store.update_media_tags("10", ["Photos", "Quotes"], description="A quote with a photo")
+    store.set_post_tags("10", ["Photos", "Quotes"], description="A quote with a photo")
 
     run_id = new_run_id()
     run_dir = reserve_run(
@@ -618,12 +618,16 @@ def test_tag_replacement_order_with_an_in_flight_automated_result(api):
     url = "/api/v1/tweets/13/tags"
     # Another writer finishes after the client has submitted the replacement.
     assert _json(client, "PUT", url, json=edit)["tags"] == edit
-    store.save_tagging_result("13", generated)
-    assert _json(client, "GET", "/api/v1/tweets/13")["tags"] == generated
-    # Reversing the order with an omitted description keeps the latest description.
+    store.save_tagging_result("13", **generated, tagger="model")
+    # The generated tags replace the edit's, but never the description the owner wrote.
+    assert _json(client, "GET", "/api/v1/tweets/13")["tags"] == {
+        "tags": ["generated"],
+        "description": "mine",
+    }
+    # An edit that omits the description keeps it.
     assert _json(client, "PUT", url, json={"tags": ["second"]})["tags"] == {
         "tags": ["second"],
-        "description": "auto",
+        "description": "mine",
     }
 
 

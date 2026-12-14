@@ -1,4 +1,4 @@
-"""Media tags, global tag edits, hidden tweets and automated-tagging candidates."""
+"""Post tags and descriptions, global tag edits, hidden tweets and tagging candidates."""
 
 from __future__ import annotations
 
@@ -14,21 +14,30 @@ from .db import ConnectionMixin
 from .record_types import RecordType
 
 AVAILABLE_ENRICHMENT_STATES = ("done", "resurrected")
-
-
-TAGGING_RETRY_KEY_PREFIX = "tagging_retry:"
-
-
-def _media_tag_key(tweet_id: str) -> str:
-    return f"{RecordType.MEDIA_TAG}:{tweet_id}"
+# A description written in the app. A tagger never replaces it.
+OWNER = "owner"
 
 
 def _tweet_hidden_key(tweet_id: str) -> str:
     return f"{RecordType.TWEET_HIDDEN}:{tweet_id}"
 
 
-def _tagging_retry_key(tweet_id: str) -> str:
-    return f"{TAGGING_RETRY_KEY_PREFIX}{tweet_id}"
+def normalized_tags(tags: list[str]) -> list[str]:
+    """Tags with surrounding space removed, empty ones dropped and case-insensitive repeats
+    kept once, at their first position."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for tag in tags:
+        cleaned = tag.strip()
+        key = tag_key(cleaned)
+        if cleaned and key not in seen:
+            seen.add(key)
+            kept.append(cleaned)
+    return kept
+
+
+def _json_list(values: list[str] | tuple[str, ...]) -> str | None:
+    return json.dumps(list(values)) if values else None
 
 
 class TaggingCandidate(TypedDict):
@@ -39,13 +48,44 @@ class TaggingCandidate(TypedDict):
 
 
 class TagsMixin(ConnectionMixin):
-    def _write_media_tag(self, tweet_id: str, raw_json: str, state: str, updated_at: str) -> None:
-        self.conn.execute(
-            "INSERT OR REPLACE INTO archive "
-            "(row_key, record_type, tweet_id, raw_json, enrichment_state, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (_media_tag_key(tweet_id), RecordType.MEDIA_TAG, tweet_id, raw_json, state, updated_at),
+    def _replace_tags(self, tweet_id: str, tags: list[str]) -> list[str]:
+        kept = normalized_tags(tags)
+        self.conn.execute("DELETE FROM post_tags WHERE tweet_id = ?", (tweet_id,))
+        self.conn.executemany(
+            "INSERT INTO post_tags (tweet_id, position, tag, tag_key) VALUES (?, ?, ?, ?)",
+            [(tweet_id, position, tag, tag_key(tag)) for position, tag in enumerate(kept)],
         )
+        return kept
+
+    def _write_description(self, tweet_id: str, description: str, written_by: str) -> None:
+        if not description:
+            self.conn.execute("DELETE FROM post_descriptions WHERE tweet_id = ?", (tweet_id,))
+            return
+        self.conn.execute(
+            "INSERT INTO post_descriptions (tweet_id, description, written_by, updated_at) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT (tweet_id) DO UPDATE SET "
+            "description = excluded.description, written_by = excluded.written_by, "
+            "updated_at = excluded.updated_at",
+            (tweet_id, description, written_by, time.time()),
+        )
+
+    def saved_tags(self, tweet_ids: list[str] | set[str]) -> dict[str, dict[str, Any]]:
+        """Each post's tags and description, for posts that have either."""
+        unique = [tweet_id for tweet_id in dict.fromkeys(tweet_ids) if tweet_id]
+        saved: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(unique), 500):
+            ids = clause_in("tweet_id", unique[start : start + 500])
+            for row in self.conn.execute(
+                f"SELECT tweet_id, tag FROM post_tags WHERE {ids.sql} ORDER BY tweet_id, position",
+                ids.params,
+            ):
+                entry = saved.setdefault(row[0], {"tags": [], "description": None})
+                entry["tags"].append(row[1])
+            for row in self.conn.execute(
+                f"SELECT tweet_id, description FROM post_descriptions WHERE {ids.sql}", ids.params
+            ):
+                saved.setdefault(row[0], {"tags": [], "description": None})["description"] = row[1]
+        return saved
 
     def get_eligible_tagging_candidates(
         self,
@@ -74,24 +114,14 @@ class TagsMixin(ConnectionMixin):
             return []
 
         state_placeholders = ", ".join("?" for _state in AVAILABLE_ENRICHMENT_STATES)
-        valid_tag_sql = f"""
+        # Untagged, and not waiting out the backoff after a failed attempt.
+        valid_tag_sql = """
             NOT EXISTS (
-                SELECT 1 FROM archive retry
-                WHERE retry.row_key = '{TAGGING_RETRY_KEY_PREFIX}' || {{tweet_id}}
-                  AND CASE WHEN json_valid(retry.value)
-                      THEN CAST(json_extract(retry.value, '$.next_retry_at') AS REAL)
-                      ELSE 0 END > CAST(strftime('%s', 'now') AS REAL)
+                SELECT 1 FROM post_tagging retry
+                WHERE retry.tweet_id = {tweet_id}
+                  AND retry.next_retry_at > CAST(strftime('%s', 'now') AS REAL)
             ) AND
-            NOT EXISTS (
-                SELECT 1
-                FROM archive tag INDEXED BY idx_archive_tweet_id
-                WHERE tag.tweet_id = {{tweet_id}}
-                  AND tag.record_type = '{RecordType.MEDIA_TAG}'
-                  AND (tag.enrichment_state = 'done' OR tag.enrichment_state IS NULL)
-                  AND json_valid(tag.raw_json)
-                  AND json_type(tag.raw_json, '$.tags') = 'array'
-                  AND json_array_length(tag.raw_json, '$.tags') > 0
-            )
+            NOT EXISTS (SELECT 1 FROM post_tags tagged WHERE tagged.tweet_id = {tweet_id})
         """
         saved_query = f"""
             SELECT t.tweet_id, t.created_at_ts AS sort_ts
@@ -253,14 +283,8 @@ class TagsMixin(ConnectionMixin):
             SELECT
                 COUNT(*) AS eligible_tweets,
                 COALESCE(SUM(EXISTS (
-                    SELECT 1
-                    FROM archive tg INDEXED BY idx_archive_tweet_id
-                    WHERE tg.tweet_id = eligible_tweets.tweet_id
-                      AND tg.record_type = '{RecordType.MEDIA_TAG}'
-                      AND (tg.enrichment_state = 'done' OR tg.enrichment_state IS NULL)
-                      AND json_valid(tg.raw_json)
-                      AND json_type(tg.raw_json, '$.tags') = 'array'
-                      AND json_array_length(tg.raw_json, '$.tags') > 0
+                    SELECT 1 FROM post_tags tagged
+                    WHERE tagged.tweet_id = eligible_tweets.tweet_id
                 )), 0) AS tagged_tweets
             FROM eligible_tweets
         """
@@ -273,89 +297,51 @@ class TagsMixin(ConnectionMixin):
         return int(row["eligible_tweets"]), int(row["tagged_tweets"])
 
     def defer_tagging_failure(self, tweet_ids: list[str]) -> None:
-        """Persist backoff separately so explicit retries preserve existing tags."""
+        """Back off a post after a failed attempt: an hour, doubling up to a week. A retry
+        asked for explicitly still preserves the post's existing tags."""
         with self.transaction():
             now = time.time()
             for tweet_id in tweet_ids:
-                key = _tagging_retry_key(tweet_id)
                 row = self.conn.execute(
-                    "SELECT value FROM archive WHERE row_key = ?", (key,)
+                    "SELECT attempts FROM post_tagging WHERE tweet_id = ?", (tweet_id,)
                 ).fetchone()
-                try:
-                    previous = json.loads(row[0]) if row else {}
-                    attempts = max(int(previous.get("attempts", 0)), 0) + 1
-                except (TypeError, ValueError, AttributeError):
-                    attempts = 1
+                attempts = max(int(row[0] or 0), 0) + 1 if row else 1
                 delay = min(3600 * 2 ** min(attempts - 1, 8), 7 * 86400)
                 self.conn.execute(
-                    "INSERT OR REPLACE INTO archive "
-                    "(row_key, record_type, key, value, updated_at) VALUES (?, ?, ?, ?, ?)",
-                    (
-                        key,
-                        RecordType.METADATA,
-                        key,
-                        json.dumps({"attempts": attempts, "next_retry_at": now + delay}),
-                        str(now),
-                    ),
+                    "INSERT INTO post_tagging (tweet_id, state, attempts, next_retry_at) "
+                    "VALUES (?, 'failed', ?, ?) ON CONFLICT (tweet_id) DO UPDATE SET "
+                    "attempts = excluded.attempts, next_retry_at = excluded.next_retry_at",
+                    (tweet_id, attempts, now + delay),
                 )
 
-    def delete_media_tag(self, tweet_id: str) -> None:
+    def clear_post_tags(self, tweet_id: str) -> None:
+        """Remove a post's tags, its description and any tagger's record of it, so automated
+        tagging treats it as never looked at."""
         with self.transaction():
-            self.conn.execute(
-                f"DELETE FROM archive WHERE record_type = '{RecordType.MEDIA_TAG}' "
-                "AND tweet_id = ?",
-                (tweet_id,),
-            )
+            for table in ("post_tags", "post_descriptions", "post_tagging"):
+                self.conn.execute(f"DELETE FROM {table} WHERE tweet_id = ?", (tweet_id,))
 
-    def update_media_tags(
+    def set_post_tags(
         self,
         tweet_id: str,
         tags: list[str],
         *,
         description: str | None = None,
     ) -> dict[str, Any] | None:
-        """Overwrite tags and optionally the description, returning the saved payload."""
+        """Replace a post's tags, and its description unless it is None, as the owner.
+
+        Returns what is saved, or None when that leaves neither tags nor a description, which
+        clears the post as clear_post_tags does.
+        """
         with self.transaction():
-            normalized_tags: list[str] = []
-            seen: set[str] = set()
-            for tag in tags:
-                cleaned = tag.strip()
-                folded = tag_key(tag)
-                if not cleaned or folded in seen:
-                    continue
-                seen.add(folded)
-                normalized_tags.append(cleaned)
-
-            row = self.conn.execute(
-                f"SELECT raw_json FROM archive WHERE record_type = '{RecordType.MEDIA_TAG}' AND "
-                "tweet_id = ?",
-                (tweet_id,),
-            ).fetchone()
-
-            cleaned_description = description.strip() if description is not None else None
-            now_ts = str(time.time())
-            if row and row["raw_json"]:
-                try:
-                    data = json.loads(row["raw_json"])
-                except json.JSONDecodeError:
-                    data = {}
-                if not isinstance(data, dict):
-                    data = {}
-                data["tags"] = normalized_tags
-            else:
-                data = {"description": "", "tags": normalized_tags}
-
-            if cleaned_description is not None:
-                data["description"] = cleaned_description
-
-            if not normalized_tags and not data.get("description"):
-                self.delete_media_tag(tweet_id)
+            saved_tags = self._replace_tags(tweet_id, tags)
+            if description is not None:
+                self._write_description(tweet_id, description.strip(), OWNER)
+            saved = self.saved_tags([tweet_id]).get(tweet_id)
+            if saved is None:
+                self.clear_post_tags(tweet_id)
                 return None
-
-            payload = json.dumps(data)
-
-            self._write_media_tag(tweet_id, payload, "done", now_ts)
-            return data
+            return {"tags": saved_tags, "description": saved["description"]}
 
     def set_tweet_hidden(self, tweet_id: str, hidden: bool) -> None:
         """Hide a tweet from lists and searches, or show it again."""
@@ -431,123 +417,43 @@ class TagsMixin(ConnectionMixin):
         return count
 
     def delete_global_tag(self, tag: str) -> None:
-        """Delete a tag globally across all tweets."""
+        """Remove a tag, in any case, from every post. Descriptions and the taggers' records
+        stay, so a post a tagger looked at isn't handed to it again for a dropped tag."""
         with self.transaction():
-            sql = f"""
-            SELECT a.tweet_id, a.raw_json
-            FROM archive a,
-                 json_each(
-                   CASE WHEN json_valid(a.raw_json) THEN a.raw_json ELSE '{{"tags":[]}}' END,
-                   '$.tags'
-                 ) as t
-            WHERE a.record_type = '{RecordType.MEDIA_TAG}' AND tweetnook_tag_key(t.value) = ?
-            """
-            deleted_key = tag_key(tag)
-            rows = self.conn.execute(sql, (deleted_key,)).fetchall()
-
-            now_ts = str(time.time())
-            for row in rows:
-                tid = row["tweet_id"]
-                if not row["raw_json"]:
-                    continue
-                try:
-                    data = json.loads(row["raw_json"])
-                    if "tags" in data:
-                        data["tags"] = [
-                            t
-                            for t in data["tags"]
-                            if not isinstance(t, str) or tag_key(t) != deleted_key
-                        ]
-                        if not data["tags"] and not data.get("description"):
-                            self.conn.execute(
-                                f"DELETE FROM archive WHERE record_type = '{RecordType.MEDIA_TAG}' "
-                                "AND tweet_id = ?",
-                                (tid,),
-                            )
-                        else:
-                            self.conn.execute(
-                                "UPDATE archive SET raw_json = ?, updated_at = ? "
-                                f"WHERE record_type = '{RecordType.MEDIA_TAG}' AND tweet_id = ?",
-                                (json.dumps(data), now_ts, tid),
-                            )
-                except json.JSONDecodeError:
-                    pass
+            self.conn.execute("DELETE FROM post_tags WHERE tag_key = ?", (tag_key(tag),))
 
     def merge_global_tags(self, primary_tag: str, merge_tags: list[str]) -> None:
-        """Merge a list of tags into a primary tag globally."""
-        with self.transaction():
-            primary_tag = primary_tag.strip()
-            primary_key = tag_key(primary_tag)
-            normalized_merge_tags = list(
-                dict.fromkeys(
-                    tag_key(tag)
-                    for tag in merge_tags
-                    if tag.strip() and tag_key(tag) != primary_key
-                )
+        """Replace the merged tags with the primary tag on every post that carries one.
+
+        A post without the primary tag gets it after its other tags.
+        """
+        primary_tag = primary_tag.strip()
+        primary_key = tag_key(primary_tag)
+        keys = list(
+            dict.fromkeys(
+                tag_key(tag) for tag in merge_tags if tag.strip() and tag_key(tag) != primary_key
             )
-            if not primary_tag or not normalized_merge_tags:
-                return
-
-            merge_tags_lower = set(normalized_merge_tags)
-            placeholders = ",".join("?" for _ in normalized_merge_tags)
-
-            sql = f"""
-            SELECT DISTINCT a.tweet_id, a.raw_json
-            FROM archive a,
-                 json_each(
-                   CASE WHEN json_valid(a.raw_json) THEN a.raw_json ELSE '{{"tags":[]}}' END,
-                   '$.tags'
-                 ) as t
-            WHERE a.record_type = '{RecordType.MEDIA_TAG}'
-              AND tweetnook_tag_key(t.value) IN ({placeholders})
-            """
-
-            rows = self.conn.execute(sql, tuple(normalized_merge_tags)).fetchall()
-            now_ts = str(time.time())
-
-            for row in rows:
-                tid = row["tweet_id"]
-                if not row["raw_json"]:
-                    continue
-                try:
-                    data = json.loads(row["raw_json"])
-                    if "tags" in data:
-                        existing_tags = data["tags"]
-                        new_tags: list[str] = []
-                        seen_tags: set[str] = set()
-                        has_primary = False
-
-                        for t in existing_tags:
-                            if not isinstance(t, str):
-                                continue
-                            t_low = tag_key(t)
-                            if t_low == primary_key:
-                                has_primary = True
-                                if t_low not in seen_tags:
-                                    new_tags.append(t)
-                                    seen_tags.add(t_low)
-                            elif t_low not in merge_tags_lower and t_low not in seen_tags:
-                                new_tags.append(t)
-                                seen_tags.add(t_low)
-
-                        if not has_primary:
-                            new_tags.append(primary_tag)
-
-                        data["tags"] = new_tags
-
-                        self.conn.execute(
-                            "UPDATE archive SET raw_json = ?, updated_at = ? "
-                            f"WHERE record_type = '{RecordType.MEDIA_TAG}' AND tweet_id = ?",
-                            (json.dumps(data), now_ts, tid),
-                        )
-                except json.JSONDecodeError:
-                    pass
+        )
+        if not primary_tag or not keys:
+            return
+        merged = clause_in("tag_key", keys)
+        with self.transaction():
+            self.conn.execute(
+                "INSERT INTO post_tags (tweet_id, position, tag, tag_key) "
+                "SELECT carrying.tweet_id, (SELECT MAX(position) + 1 FROM post_tags AS last "
+                "WHERE last.tweet_id = carrying.tweet_id), ?, ? "
+                f"FROM (SELECT DISTINCT tweet_id FROM post_tags WHERE {merged.sql}) AS carrying "
+                "WHERE NOT EXISTS (SELECT 1 FROM post_tags AS has WHERE "
+                "has.tweet_id = carrying.tweet_id AND has.tag_key = ?)",
+                (primary_tag, primary_key, *merged.params, primary_key),
+            )
+            self.conn.execute(f"DELETE FROM post_tags WHERE {merged.sql}", merged.params)
 
     def get_tag_counts(
         self, query: str = "", limit: int = 50, *, after: tuple[int, str] | None = None
     ) -> list[dict[str, Any]]:
         """Tags by use, most-used first; `after` continues past a (count, tag key) pair."""
-        sql = "SELECT MIN(tag) AS tag, count(*) AS count FROM tweetnook_tags WHERE counted = 1"
+        sql = "SELECT MIN(tag) AS tag, count(*) AS count FROM post_tags WHERE 1"
         params: list[Any] = []
         # Each fragment must occur in the same tag; punctuation between them
         # does not prevent a match. instr keeps %, _ and other input literal.
@@ -569,30 +475,25 @@ class TagsMixin(ConnectionMixin):
     def tag_count(self, tag: str) -> dict[str, Any]:
         """One tag's use, spelled as `get_tag_counts` lists it; zero when no post carries it."""
         row = self.conn.execute(
-            "SELECT MIN(tag) AS tag, count(*) AS count FROM tweetnook_tags "
-            "WHERE counted = 1 AND tag_key = ?",
+            "SELECT MIN(tag) AS tag, count(*) AS count FROM post_tags WHERE tag_key = ?",
             (tag_key(tag),),
         ).fetchone()
         return {"tag": row["tag"] or tag.strip(), "count": row["count"]}
 
-    def _saved_tag_payload(self, tweet_id: str) -> dict[str, Any]:
-        row = self.conn.execute(
-            "SELECT raw_json FROM archive WHERE row_key = ?", (_media_tag_key(tweet_id),)
-        ).fetchone()
-        try:
-            payload = json.loads(row[0]) if row and row[0] else {}
-        except json.JSONDecodeError:
-            return {}
-        return payload if isinstance(payload, dict) else {}
-
     def mark_tagging_failed(self, tweet_ids: list[str]) -> None:
+        """Record a failed attempt. It never replaces a finished one or saved tags."""
         with self.transaction():
             for tweet_id in tweet_ids:
-                # A failed attempt is only a retry marker; it never replaces saved content.
-                saved = self._saved_tag_payload(tweet_id)
-                if saved.get("tags") or saved.get("description"):
+                if self.conn.execute(
+                    "SELECT 1 FROM post_tags WHERE tweet_id = ? LIMIT 1", (tweet_id,)
+                ).fetchone():
                     continue
-                self._write_media_tag(tweet_id, "{}", "failed", str(time.time()))
+                self.conn.execute(
+                    "INSERT INTO post_tagging (tweet_id, state) VALUES (?, 'failed') "
+                    "ON CONFLICT (tweet_id) DO UPDATE SET state = 'failed' "
+                    "WHERE post_tagging.state != 'done'",
+                    (tweet_id,),
+                )
 
     def tagging_quote_targets(self, tweet_ids: list[str]) -> dict[str, str]:
         if not tweet_ids:
@@ -675,16 +576,36 @@ class TagsMixin(ConnectionMixin):
 
         return dict(all_media), tweet_objs
 
-    def save_tagging_result(self, tweet_id: str, payload: dict[str, Any]) -> None:
+    def save_tagging_result(
+        self,
+        tweet_id: str,
+        *,
+        tags: list[str],
+        description: str,
+        tagger: str,
+        unsure: list[str] | tuple[str, ...] = (),
+        sources: list[str] | tuple[str, ...] = (),
+    ) -> None:
+        """Save what a tagger made of a post, replacing its tags and its last result.
+
+        A description the owner wrote stays, and so does one saved before descriptions
+        recorded their author on a post without tags: that one was written by hand.
+        """
         with self.transaction():
-            # A description that outlived its tags stays a tagging candidate, so generated
-            # tags join it. Replacing existing tags still replaces their description.
-            saved = self._saved_tag_payload(tweet_id)
-            if saved.get("description") and not saved.get("tags"):
-                payload = {**payload, "description": saved["description"]}
-            self._write_media_tag(tweet_id, json.dumps(payload), "done", str(time.time()))
+            row = self.conn.execute(
+                "SELECT written_by, EXISTS (SELECT 1 FROM post_tags WHERE tweet_id = ?) "
+                "FROM post_descriptions WHERE tweet_id = ?",
+                (tweet_id, tweet_id),
+            ).fetchone()
+            keep = row is not None and (row[0] == OWNER or (row[0] is None and not row[1]))
+            self._replace_tags(tweet_id, tags)
+            if not keep:
+                self._write_description(tweet_id, description.strip(), tagger)
             self.conn.execute(
-                "DELETE FROM archive WHERE row_key = ?", (_tagging_retry_key(tweet_id),)
+                "INSERT OR REPLACE INTO post_tagging "
+                "(tweet_id, tagger, tagged_at, state, attempts, next_retry_at, unsure, sources) "
+                "VALUES (?, ?, ?, 'done', 0, NULL, ?, ?)",
+                (tweet_id, tagger, time.time(), _json_list(unsure), _json_list(sources)),
             )
 
     def tagging_choice(self, tweet_id: str) -> dict[str, Any] | None:
