@@ -40,6 +40,7 @@ To keep a copy up to date, remember the newest `added_at` among the posts' `coll
 | `GET /api/v1/tweets/lookup?ids=` | Up to 100 posts by ID, comma-separated, in the order asked, with the IDs the archive doesn't have in `missing`. |
 | `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
+| `GET /api/v1/tweets/{id}/ocr` | Text read from the post's images and videos by `tweetnook ocr`, with each line's box in its image and, for a video frame, its time. |
 | `GET /api/v1/tweets/{id}/history` | Recorded checks and events. Status is `unknown` without a conclusive check or recorded loss. Read each event's `type` and `via`; `event` and `source` are the same in words. |
 | `GET /api/v1/tags` | Tags in use, most-used first; `q` narrows them. |
 | `GET /api/v1/authors?q=` | Authors of saved posts whose handle or name contains `q`. With `username=` instead, the author with exactly that handle. |

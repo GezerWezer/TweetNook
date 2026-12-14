@@ -63,6 +63,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `enrichment/articles.py` | Article body refresh. |
 | `enrichment/avatars.py` | Profile-picture format checks, size variants and cache publication, shared by the avatar route. |
 | `enrichment/resurrection.py`, `enrichment/check.py` | Authenticated retry policy and public availability checks. |
+| `enrichment/ocr.py` | Reading text in images and video frames with the local OCR model, the rules for which lines to keep, and the OCR run. |
 | `enrichment/prune.py`, `enrichment/prune_files.py` | Reachability policy and recoverable context/media cleanup; storage owns the row inventory and deletion. |
 | `export/` | JSON output and export file names. |
 | `stats/` | Ordered data sections shared by CLI and web consumers; each surface owns its presentation. |

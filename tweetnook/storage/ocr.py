@@ -1,0 +1,463 @@
+"""Text read from archived images and video frames, kept in a sidecar database.
+
+The text is derived from saved media and can be rebuilt from it at any time, so it lives in its
+own file beside the archive rather than in the archive schema. It needs no migration: a file
+written with another layout is discarded and read again. The run that fills it never writes to
+the archive, so it needn't take the archive's lock for the hours a full run lasts.
+
+Each media item is read in parts: a photo or link-card image, a video's poster, and a video's
+sampled frames. A part keeps each line it read with the line's box in the image's own pixels,
+so a client can mark where a match is. A post's lines are also merged into one text, indexed
+with FTS5's default tokenizer as the archive's own index is, so a search query matches both
+the same way.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from tweetnook.config import OCR_DB_FILENAME
+from tweetnook.core.utils import utc_now
+
+from .db import connect_read_only
+from .record_types import RecordType
+
+# Bump when the tables change. A file with another version is discarded, not migrated.
+SCHEMA_VERSION = 1
+
+_SCHEMA = """
+CREATE TABLE media_part (
+    tweet_id TEXT NOT NULL,
+    media_key TEXT NOT NULL,
+    part TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    reader TEXT NOT NULL,
+    read_at TEXT NOT NULL,
+    error TEXT,
+    PRIMARY KEY (tweet_id, media_key, part)
+);
+CREATE TABLE reading (
+    tweet_id TEXT NOT NULL,
+    media_key TEXT NOT NULL,
+    part TEXT NOT NULL,
+    time_ms INTEGER,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    lines TEXT NOT NULL
+);
+CREATE INDEX reading_post ON reading (tweet_id, media_key, part);
+CREATE TABLE post (
+    id INTEGER PRIMARY KEY,
+    tweet_id TEXT NOT NULL UNIQUE,
+    text TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE post_fts USING fts5(text);
+"""
+
+
+def ocr_db_beside(archive_db_path: Path) -> Path:
+    return archive_db_path.with_name(OCR_DB_FILENAME)
+
+
+class OcrPart(StrEnum):
+    IMAGE = "image"  # a photo or link-card image
+    POSTER = "poster"  # a video's or GIF's poster
+    FRAMES = "frames"  # frames sampled through a video or GIF
+
+
+# A post's text lists its stills before what its videos show while playing.
+_PART_ORDER = {OcrPart.IMAGE: 0, OcrPart.POSTER: 0, OcrPart.FRAMES: 1}
+
+
+@dataclass(frozen=True, slots=True)
+class OcrTarget:
+    """One file to read, and the media item it belongs to."""
+
+    tweet_id: str
+    media_key: str
+    position: int
+    part: OcrPart
+    rel_path: str  # relative to the data folder
+
+
+def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
+    """The saved media files of the archive's core posts, newest post first.
+
+    Core posts are those the Stats page counts as core: saved posts and the posts they quote or
+    link to. Media seen only in thread and conversation context, most of a typical archive's
+    media, is left out: nobody saved those posts, and reading them multiplies a run's length.
+    The rows are fetched at once, so the caller can close the archive before reading files.
+    """
+    rows = conn.execute(
+        f"""
+        WITH saved(tweet_id) AS (
+            SELECT DISTINCT tweet_id FROM archive
+            WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
+        ),
+        core(tweet_id) AS (
+            SELECT tweet_id FROM saved
+            UNION
+            SELECT relation.target_tweet_id FROM archive AS relation
+            WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
+              AND relation.relation_type IN ('quote_of', 'quoted', 'links_to_status')
+              AND relation.target_tweet_id IS NOT NULL
+              AND relation.tweet_id IN (SELECT tweet_id FROM saved)
+        )
+        SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path
+        FROM archive
+        WHERE record_type = '{RecordType.MEDIA}'
+          AND tweet_id IN (SELECT tweet_id FROM core)
+          AND media_key IS NOT NULL AND media_key != ''
+        ORDER BY CAST(tweet_id AS INTEGER) DESC, CAST(position AS INTEGER), media_key
+        """
+    ).fetchall()
+    targets: list[OcrTarget] = []
+    for tweet_id, media_key, position, media_type, local_path, poster_path in rows:
+        key = (str(tweet_id), str(media_key), int(position or 0))
+        if media_type == "photo":
+            if local_path:
+                targets.append(OcrTarget(*key, OcrPart.IMAGE, str(local_path)))
+            continue
+        if poster_path:
+            targets.append(OcrTarget(*key, OcrPart.POSTER, str(poster_path)))
+        if local_path:
+            targets.append(OcrTarget(*key, OcrPart.FRAMES, str(local_path)))
+    return targets
+
+
+@dataclass(frozen=True, slots=True)
+class OcrLine:
+    """One line of text, the recogniser's confidence in it, and its box.
+
+    The box is the line's four corners in the original image's pixels, clockwise from the top
+    left, whatever size the image was read at.
+    """
+
+    text: str
+    score: float
+    box: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class OcrReading:
+    """The lines kept from one image or frame, in reading order.
+
+    time_ms is the frame's time in its video, and None for a still image.
+    """
+
+    width: int
+    height: int
+    lines: tuple[OcrLine, ...]
+    time_ms: int | None = None
+
+
+def _lines_json(lines: Iterable[OcrLine]) -> str:
+    return json.dumps(
+        [{"text": ln.text, "score": round(ln.score, 3), "box": ln.box} for ln in lines],
+        ensure_ascii=False,
+    )
+
+
+def _alike(word: str, other: str) -> bool:
+    # A misread changes a letter or two of a word; a different word shares few. Short words
+    # must match exactly, since one letter is most of them.
+    if word == other:
+        return True
+    if min(len(word), len(other)) < 4:
+        return False
+    return SequenceMatcher(None, word, other, autojunk=False).ratio() >= 0.8
+
+
+def merge_lines(lines: Iterable[str]) -> list[str]:
+    """Lines in order, each kept once.
+
+    The same caption read off several images or frames comes back with small misreads, so a
+    line repeats an earlier one when it has as many words, each the same or a near-identical
+    spelling, ignoring case and punctuation. Lines that differ by a word are both kept, so that
+    word stays searchable.
+    """
+    kept: list[str] = []
+    seen: list[list[str]] = []
+    for line in lines:
+        line = line.strip()
+        words = re.findall(r"[^\W_]+", line.casefold())
+        if not words:
+            continue
+        if any(len(words) == len(other) and all(map(_alike, words, other)) for other in seen):
+            continue
+        kept.append(line)
+        seen.append(words)
+    return kept
+
+
+class OcrIndex:
+    """The sidecar opened for writing. One OCR run writes at a time, under the OCR lock."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.conn = self._open()
+
+    def _open(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=30)
+        try:
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            if version == SCHEMA_VERSION:
+                return conn
+            tables = conn.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]
+            if tables:
+                conn.close()
+                for suffix in ("", "-wal", "-shm"):
+                    Path(f"{self.path}{suffix}").unlink(missing_ok=True)
+                conn = sqlite3.connect(self.path, timeout=30)
+            conn.execute("PRAGMA journal_mode=WAL")
+            with conn:
+                conn.executescript(_SCHEMA)
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            return conn
+        except BaseException:
+            conn.close()
+            raise
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self) -> OcrIndex:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def read_parts(self) -> dict[tuple[str, str, str], tuple[str, str | None]]:
+        """(reader, error) for each part read so far, by (tweet_id, media_key, part)."""
+        return {
+            (row[0], row[1], row[2]): (row[3], row[4])
+            for row in self.conn.execute(
+                "SELECT tweet_id, media_key, part, reader, error FROM media_part"
+            )
+        }
+
+    def save(
+        self,
+        target: OcrTarget,
+        readings: Sequence[OcrReading],
+        *,
+        reader: str,
+        error: str | None = None,
+    ) -> None:
+        """Replace one part's readings and refresh its post's text, in one transaction.
+
+        A part that couldn't be read is recorded with its error and no readings, so later runs
+        don't try it again unless asked to.
+        """
+        key = (target.tweet_id, target.media_key, str(target.part))
+        with self.conn:
+            self.conn.execute(
+                "DELETE FROM reading WHERE tweet_id = ? AND media_key = ? AND part = ?", key
+            )
+            self.conn.executemany(
+                "INSERT INTO reading (tweet_id, media_key, part, time_ms, width, height, lines) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (*key, r.time_ms, r.width, r.height, _lines_json(r.lines))
+                    for r in readings
+                    if r.lines
+                ],
+            )
+            self.conn.execute(
+                "INSERT OR REPLACE INTO media_part "
+                "(tweet_id, media_key, part, position, reader, read_at, error) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (*key, target.position, reader, utc_now(), error),
+            )
+            self._refresh_post(target.tweet_id)
+
+    def _refresh_post(self, tweet_id: str) -> None:
+        rows = self.conn.execute(
+            "SELECT reading.part, reading.lines FROM reading "
+            "JOIN media_part USING (tweet_id, media_key, part) "
+            "WHERE reading.tweet_id = ? "
+            "ORDER BY media_part.position, reading.media_key, reading.time_ms",
+            (tweet_id,),
+        ).fetchall()
+        rows.sort(key=lambda row: _PART_ORDER[OcrPart(row[0])])  # stable: keeps the rest
+        text = "\n".join(
+            merge_lines(line["text"] for _part, lines in rows for line in json.loads(lines))
+        )
+        row = self.conn.execute("SELECT id FROM post WHERE tweet_id = ?", (tweet_id,)).fetchone()
+        if row is not None:
+            self.conn.execute("DELETE FROM post_fts WHERE rowid = ?", (row[0],))
+            self.conn.execute("DELETE FROM post WHERE id = ?", (row[0],))
+        if text:
+            post_id = self.conn.execute(
+                "INSERT INTO post (tweet_id, text) VALUES (?, ?)", (tweet_id, text)
+            ).lastrowid
+            self.conn.execute("INSERT INTO post_fts (rowid, text) VALUES (?, ?)", (post_id, text))
+
+
+def _open_for_reading(archive_db_path: Path) -> sqlite3.Connection | None:
+    """The sidecar beside an archive, or None when OCR hasn't written one this layout reads."""
+    path = ocr_db_beside(archive_db_path)
+    if not path.exists():
+        return None
+    conn = connect_read_only(path)
+    try:
+        if conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION:
+            return conn
+    except sqlite3.DatabaseError:
+        pass
+    conn.close()
+    return None
+
+
+def ocr_text_matches(archive_db_path: Path, fts_query: str) -> list[tuple[str, float]]:
+    """(tweet_id, BM25 rank) for each post whose media text matches an FTS5 query.
+
+    The query is the one prepared for the archive's index, and the sidecar uses the same
+    tokenizer, so both match alike.
+    """
+    if not fts_query:
+        return []
+    conn = _open_for_reading(archive_db_path)
+    if conn is None:
+        return []
+    try:
+        return [
+            (str(tweet_id), float(rank))
+            for tweet_id, rank in conn.execute(
+                "SELECT post.tweet_id, post_fts.rank FROM post_fts "
+                "JOIN post ON post.id = post_fts.rowid WHERE post_fts MATCH ?",
+                (fts_query,),
+            )
+        ]
+    finally:
+        conn.close()
+
+
+def _reading_payload(row: Sequence[Any], lines: list[dict[str, Any]]) -> dict[str, Any]:
+    media_key, part, time_ms, width, height = row
+    return {
+        "media_key": media_key,
+        "part": part,
+        "time_ms": time_ms,
+        "width": width,
+        "height": height,
+        "lines": lines,
+    }
+
+
+_READINGS_SQL = (
+    "SELECT reading.tweet_id, reading.media_key, reading.part, reading.time_ms, "
+    "reading.width, reading.height, reading.lines FROM reading "
+    "JOIN media_part USING (tweet_id, media_key, part) "
+    "WHERE reading.tweet_id IN ({marks}) "
+    "ORDER BY reading.tweet_id, media_part.position, reading.media_key, "
+    "reading.part = 'frames', reading.time_ms"
+)
+
+
+def ocr_post_text(archive_db_path: Path, tweet_id: str) -> dict[str, Any] | None:
+    """A post's media text: its merged text, the parts read, and each reading's lines.
+
+    None when no part of the post's media has been read.
+    """
+    conn = _open_for_reading(archive_db_path)
+    if conn is None:
+        return None
+    try:
+        parts = conn.execute(
+            "SELECT media_key, part, reader, read_at, error FROM media_part "
+            "WHERE tweet_id = ? ORDER BY position, media_key, part = 'frames'",
+            (tweet_id,),
+        ).fetchall()
+        if not parts:
+            return None
+        text = conn.execute("SELECT text FROM post WHERE tweet_id = ?", (tweet_id,)).fetchone()
+        readings = [
+            _reading_payload(row[1:6], json.loads(row[6]))
+            for row in conn.execute(_READINGS_SQL.format(marks="?"), (tweet_id,))
+        ]
+    finally:
+        conn.close()
+    return {
+        "tweet_id": tweet_id,
+        "text": text[0] if text else "",
+        "parts": [
+            {"media_key": key, "part": part, "reader": reader, "read_at": read_at, "error": error}
+            for key, part, reader, read_at, error in parts
+        ],
+        "readings": readings,
+    }
+
+
+def _words(text: str) -> list[str]:
+    # FTS5's default tokenizer folds case and Latin diacritics and splits on anything that
+    # isn't a letter or digit; matching lines the same way marks what the index matched.
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    folded = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.findall(r"[^\W_]+", folded)
+
+
+def _term_patterns(highlight_terms: Iterable[str]) -> list[tuple[list[str], bool]]:
+    """Each text term as its words and whether its last word is a prefix."""
+    patterns = []
+    for term in highlight_terms:
+        if term.startswith("#"):  # a hashtag filter, matched against entities, not text
+            continue
+        words = _words(term)
+        if words:
+            patterns.append((words, term.endswith("*") and not term.startswith('"')))
+    return patterns
+
+
+def _line_matches(words: list[str], patterns: list[tuple[list[str], bool]]) -> bool:
+    for pattern, prefix in patterns:
+        n = len(pattern)
+        for start in range(len(words) - n + 1):
+            window = words[start : start + n]
+            if window[:-1] != pattern[:-1]:
+                continue
+            last = window[-1]
+            if last == pattern[-1] or (prefix and last.startswith(pattern[-1])):
+                return True
+    return False
+
+
+def ocr_matching_lines(
+    archive_db_path: Path, tweet_ids: Sequence[str], highlight_terms: Iterable[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """For each post, the readings with lines that contain a search's terms, and those lines.
+
+    Lines are matched word by word as the archive's index tokenizes them. A video can match in
+    several frames; each is listed with its time, earliest first.
+    """
+    patterns = _term_patterns(highlight_terms)
+    if not patterns or not tweet_ids:
+        return {}
+    conn = _open_for_reading(archive_db_path)
+    if conn is None:
+        return {}
+    matches: dict[str, list[dict[str, Any]]] = {}
+    try:
+        for start in range(0, len(tweet_ids), 500):
+            chunk = list(tweet_ids[start : start + 500])
+            sql = _READINGS_SQL.format(marks=", ".join("?" * len(chunk)))
+            for row in conn.execute(sql, chunk):
+                lines = [
+                    line
+                    for line in json.loads(row[6])
+                    if _line_matches(_words(line["text"]), patterns)
+                ]
+                if lines:
+                    matches.setdefault(row[0], []).append(_reading_payload(row[1:6], lines))
+    finally:
+        conn.close()
+    return matches

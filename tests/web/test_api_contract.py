@@ -278,7 +278,7 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
 
 def test_public_contract_excludes_controls_and_keeps_closed_lifecycle_states():
     document = server.app.openapi()
-    assert sum(len(methods) for methods in document["paths"].values()) == 23
+    assert sum(len(methods) for methods in document["paths"].values()) == 24
     assert {path for path, methods in document["paths"].items() if methods.keys() - {"get"}} == {
         "/api/v1/tweets/{tweet_id}/hidden",
         "/api/v1/tweets/{tweet_id}/tags",

@@ -13,7 +13,7 @@ uv run ruff format --check .
 
 `.github/workflows/ci.yml` runs these on every branch push and pull request, on Python 3.12 and 3.14, along with every `tests/js/` harness. It fails on imports that point from a lower layer to a higher one and on files over the 1,200-line limit (`uv run python scripts/check_structure.py --strict`; the layers are listed in the [module reference](module-reference.md#layers)), lists files over the 800-line budget, and fails on pyright errors (`uv run --with pyright==1.1.403 pyright tweetnook`, with the `automated-tagging` extra installed so the tagging modules' SDK imports resolve). A file that can't be brought under the limit by moving code goes in the script's `SIZE_EXEMPT` with a ceiling at its current size, so it can't grow. The script also lists, without failing, underscore names that one module imports from another, which often mark a split that cut through a single concern.
 
-Optional tagging tests need `uv sync --group dev --extra automated-tagging`; migration tests may need `--extra legacy-migration`. Keep a minimal-install test path too, so ordinary imports, browsing and manual tags continue working without optional SDKs.
+Optional tagging tests need `uv sync --group dev --extra automated-tagging`, and OCR's file-decoding tests `--extra ocr`; migration tests may need `--extra legacy-migration`. Keep a minimal-install test path too, so ordinary imports, browsing and manual tags continue working without optional SDKs.
 
 Existing failures should be recorded with their command and scope. Targeted tests are useful while iterating; broaden validation when the change crosses a boundary or leaves a concern unresolved.
 
@@ -28,6 +28,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Storage and search | SQLite storage, search, pagination, like order and database-performance suites |
 | Availability and note history | FxTwitter, check, resurrection and web availability suites |
 | Enrichment and local assets | `tests/threads/`, `tests/test_articles.py`, `tests/test_media.py`, `tests/test_core_avatars.py`, `tests/test_unfurl.py`, `tests/test_resource_failure.py` |
+| OCR | `tests/test_ocr.py` (sidecar, line rules, run and command, with a stand-in model), `tests/test_ocr_media_files.py` (image and video decoding; needs the `ocr` extra), `tests/search/test_media_text.py`, `tests/web/test_ocr_routes.py` |
 | Gemini | Optional tagging, SDK, prompts, media tags, RPD and web tagging suites |
 | Jobs and schedules | Supervisor, pipeline, activity-history, scheduler and jobs-route suites; `tests/web/test_status_routes.py` and `tests/web/test_event_stream.py` (`/status`, `/events`); `tests/test_job_resource_ownership.py` |
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |

@@ -1,0 +1,429 @@
+"""OCR's sidecar, line rules and run, with a stand-in for the model and the file readers."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from tests.conftest import patch_cli
+from tweetnook import cli
+from tweetnook.config import XDGPaths
+from tweetnook.enrichment import ocr as reader
+from tweetnook.enrichment.ocr import (
+    READER,
+    keep_line,
+    pending_targets,
+    read_picture,
+    reading_order,
+    run_ocr,
+)
+from tweetnook.storage.backend import ArchiveStore
+from tweetnook.storage.ocr import (
+    SCHEMA_VERSION,
+    OcrIndex,
+    OcrLine,
+    OcrPart,
+    OcrReading,
+    OcrTarget,
+    merge_lines,
+    ocr_matching_lines,
+    ocr_post_text,
+    ocr_targets,
+    ocr_text_matches,
+)
+
+runner = CliRunner()
+
+
+def _box(x: int, y: int, w: int = 100, h: int = 20) -> tuple[tuple[int, int], ...]:
+    return ((x, y), (x + w, y), (x + w, y + h), (x, y + h))
+
+
+def _line(text: str, x: int = 0, y: int = 0, score: float = 0.9) -> OcrLine:
+    return OcrLine(text, score, _box(x, y))
+
+
+def _reading(*texts: str, time_ms: int | None = None) -> OcrReading:
+    return OcrReading(640, 360, tuple(_line(t, 0, 30 * i) for i, t in enumerate(texts)), time_ms)
+
+
+def _target(tweet_id: str, key: str, part: OcrPart, position: int = 0) -> OcrTarget:
+    return OcrTarget(tweet_id, key, position, part, f"media/{tweet_id}/{key}-{part}")
+
+
+# Line rules
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "When the code works on the first try",
+        "POV: you said yes",
+        "Meeting at 10:30 on Monday",  # numbers beside real words still make a phrase
+        "日本語のテキスト",
+    ],
+)
+def test_content_lines_are_kept(text: str) -> None:
+    assert keep_line(text, 0.9)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12:45",  # a clock
+        "1.2K",  # a counter
+        "x2",  # too few letters
+        "FPS 144",  # a frame-rate overlay
+        "16.6 ms",
+        "Ping: 32",
+        "GPU 98%",
+        "Share",  # platform buttons
+        "Reply Repost",
+        "Subscribe",
+    ],
+)
+def test_noise_lines_are_dropped(text: str) -> None:
+    assert not keep_line(text, 0.95)
+
+
+def test_confidence_decides_short_lines_only() -> None:
+    assert not keep_line("Hello world", 0.5)  # below the floor for any line
+    assert not keep_line("Hello", 0.6)  # short and unsure
+    assert keep_line("Hello", 0.75)
+    assert keep_line("Hello world again", 0.6)
+
+
+def test_lines_read_top_to_bottom_then_left_to_right() -> None:
+    lines = [
+        OcrLine("second row right", 0.9, _box(300, 52)),
+        OcrLine("first row", 0.9, _box(10, 10)),
+        OcrLine("second row left", 0.9, _box(10, 48)),
+        OcrLine("third row", 0.9, _box(10, 100)),
+    ]
+    assert [line.text for line in reading_order(lines)] == [
+        "first row",
+        "second row left",
+        "second row right",
+        "third row",
+    ]
+
+
+class _Picture:
+    size = (1280, 720)
+
+
+def test_a_picture_reading_keeps_content_lines_in_order() -> None:
+    def engine(_picture: object) -> list[OcrLine]:
+        return [
+            OcrLine("bottom caption here", 0.9, _box(0, 600)),
+            OcrLine("12:45", 0.99, _box(0, 0)),
+            OcrLine("Top caption text", 0.9, _box(0, 40)),
+        ]
+
+    reading = read_picture(engine, _Picture(), time_ms=4000)
+
+    assert (reading.width, reading.height, reading.time_ms) == (1280, 720, 4000)
+    assert [line.text for line in reading.lines] == ["Top caption text", "bottom caption here"]
+
+
+def test_merging_keeps_each_line_once_despite_misreads() -> None:
+    lines = [
+        "Nobody: absolutely nobody",
+        "Me at 3am:",
+        "Nobody: absolutely nobady",  # the same caption misread in a later frame
+        "ME AT 3AM",  # the same line in other case and punctuation
+        "A different line entirely",
+        "",
+        "Day one of learning piano",
+        "Day two of learning piano",  # a different word is a different line
+    ]
+    assert merge_lines(lines) == [
+        "Nobody: absolutely nobody",
+        "Me at 3am:",
+        "A different line entirely",
+        "Day one of learning piano",
+        "Day two of learning piano",
+    ]
+
+
+# The archive's media
+
+
+def _seed(store: ArchiveStore) -> None:
+    def tweet(tweet_id: str) -> dict:
+        return store._record(
+            row_key=f"tweet:bookmark::{tweet_id}",
+            record_type="tweet",
+            tweet_id=tweet_id,
+            collection_type="bookmark",
+            text="post",
+            created_at_ts=int(tweet_id),
+            sort_index=tweet_id,
+        )
+
+    def media(tweet_id: str, key: str, position: int, kind: str, path, poster=None) -> dict:
+        return store._record(
+            row_key=f"media:{tweet_id}:{key}",
+            record_type="media",
+            tweet_id=tweet_id,
+            media_key=key,
+            position=position,
+            media_type=kind,
+            local_path=path,
+            thumbnail_local_path=poster,
+        )
+
+    store._merge_records(
+        [
+            tweet("10"),
+            tweet("20"),
+            # 10 quotes 5, which is core though nobody saved it; 7 is only context.
+            store._record(
+                row_key="relation:10:quote_of:5",
+                record_type="tweet_relation",
+                tweet_id="10",
+                relation_type="quote_of",
+                target_tweet_id="5",
+            ),
+            media("10", "3_b", 1, "video", "media/10/b.mp4", "media/10/b_thumb.jpg"),
+            media("10", "3_a", 0, "photo", "media/10/a.jpg"),
+            media("20", "3_c", 0, "animated_gif", None, "media/20/c_thumb.jpg"),
+            media("20", "3_d", 1, "photo", None),  # not downloaded
+            media("5", "3_e", 0, "photo", "media/5/e.jpg"),
+            media("7", "3_f", 0, "photo", "media/7/f.jpg"),
+        ]
+    )
+
+
+def test_targets_are_core_posts_saved_files_newest_post_first(tmp_path: Path) -> None:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        _seed(store)
+        targets = ocr_targets(store.conn)
+
+    assert [(t.tweet_id, t.media_key, t.part, t.rel_path) for t in targets] == [
+        ("20", "3_c", OcrPart.POSTER, "media/20/c_thumb.jpg"),
+        ("10", "3_a", OcrPart.IMAGE, "media/10/a.jpg"),
+        ("10", "3_b", OcrPart.POSTER, "media/10/b_thumb.jpg"),
+        ("10", "3_b", OcrPart.FRAMES, "media/10/b.mp4"),
+        ("5", "3_e", OcrPart.IMAGE, "media/5/e.jpg"),
+    ]
+
+
+# The sidecar
+
+
+def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_path: Path) -> None:
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        frames = _target("1", "3_v", OcrPart.FRAMES, position=0)
+        photo = _target("1", "3_p", OcrPart.IMAGE, position=1)
+        index.save(
+            frames,
+            [_reading("Caption one", time_ms=0), _reading("Caption two", time_ms=2000)],
+            reader="old",
+        )
+        index.save(photo, [_reading("Photo words here", "Caption one")], reader=READER)
+        # Stills come first whatever their position, and a repeated line is kept once.
+        assert ocr_post_text(tmp_path / "archive.db", "1")["text"] == (
+            "Photo words here\nCaption one\nCaption two"
+        )
+
+        index.save(frames, [_reading("Replaced caption", time_ms=500)], reader=READER)
+        post = ocr_post_text(tmp_path / "archive.db", "1")
+        assert post["text"] == "Photo words here\nCaption one\nReplaced caption"
+        assert [(r["media_key"], r["part"], r["time_ms"]) for r in post["readings"]] == [
+            ("3_v", "frames", 500),
+            ("3_p", "image", None),
+        ]
+        assert post["readings"][0]["lines"] == [
+            {
+                "text": "Replaced caption",
+                "score": 0.9,
+                "box": [[0, 0], [100, 0], [100, 20], [0, 20]],
+            }
+        ]
+        assert index.read_parts() == {
+            ("1", "3_v", "frames"): (READER, None),
+            ("1", "3_p", "image"): (READER, None),
+        }
+
+
+def test_a_failed_part_is_recorded_and_its_old_text_removed(tmp_path: Path) -> None:
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        photo = _target("1", "3_p", OcrPart.IMAGE)
+        index.save(photo, [_reading("Some caption text")], reader=READER)
+        assert ocr_text_matches(tmp_path / "archive.db", "caption") != []
+
+        index.save(photo, [], reader=READER, error="OSError: gone")
+
+        assert index.read_parts()[("1", "3_p", "image")] == (READER, "OSError: gone")
+        assert ocr_text_matches(tmp_path / "archive.db", "caption") == []
+        post = ocr_post_text(tmp_path / "archive.db", "1")
+        assert post["text"] == "" and post["readings"] == []
+        assert post["parts"][0]["error"] == "OSError: gone"
+
+
+def test_a_sidecar_with_another_layout_is_discarded(tmp_path: Path) -> None:
+    path = tmp_path / "ocr_text.db"
+    with closing(sqlite3.connect(path)) as conn:
+        conn.execute("CREATE TABLE post_ocr (tweet_id TEXT, text TEXT)")
+        conn.execute("INSERT INTO post_ocr VALUES ('1', 'old')")
+        conn.execute("PRAGMA user_version = 0")
+        conn.commit()
+    # Reads ignore it rather than fail.
+    assert ocr_post_text(tmp_path / "archive.db", "1") is None
+
+    with OcrIndex(path) as index:
+        assert index.read_parts() == {}
+        tables = {row[0] for row in index.conn.execute("SELECT name FROM sqlite_master")}
+        assert "post_ocr" not in tables
+        assert index.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+
+
+def test_reads_without_a_sidecar_find_nothing(tmp_path: Path) -> None:
+    archive = tmp_path / "archive.db"
+    assert ocr_text_matches(archive, "anything") == []
+    assert ocr_post_text(archive, "1") is None
+    assert ocr_matching_lines(archive, ["1"], ["anything"]) == {}
+    assert not (tmp_path / "ocr_text.db").exists()
+
+
+def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(
+            _target("1", "3_p", OcrPart.IMAGE),
+            [_reading("Le CAFÉ est fermé", "Gardening tips", "Unrelated line")],
+            reader=READER,
+        )
+        index.save(
+            _target("1", "3_v", OcrPart.FRAMES),
+            [_reading("garden party", time_ms=0), _reading("the end", time_ms=4000)],
+            reader=READER,
+        )
+        index.save(_target("2", "3_q", OcrPart.IMAGE), [_reading("cafe menu")], reader=READER)
+
+    archive = tmp_path / "archive.db"
+    matches = ocr_matching_lines(archive, ["1"], ["cafe", "garden*", "#cafe", '"the end"'])
+    assert [(m["media_key"], m["time_ms"]) for m in matches["1"]] == [
+        ("3_p", None),
+        ("3_v", 0),
+        ("3_v", 4000),
+    ]
+    assert [line["text"] for line in matches["1"][0]["lines"]] == [
+        "Le CAFÉ est fermé",
+        "Gardening tips",
+    ]
+    assert set(matches) == {"1"}  # only the posts asked about
+    assert ocr_matching_lines(archive, ["1"], ["#cafe"]) == {}  # hashtags aren't text
+    assert ocr_matching_lines(archive, ["1"], ["gard"]) == {}  # whole words without `*`
+    assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(archive, "cafe")) == ["1", "2"]
+
+
+# Choosing what to read
+
+
+def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_path: Path) -> None:
+    targets = [
+        _target("3", "v", OcrPart.FRAMES),
+        _target("3", "p", OcrPart.IMAGE),
+        _target("2", "q", OcrPart.IMAGE),
+        _target("1", "r", OcrPart.IMAGE),
+        _target("1", "s", OcrPart.POSTER),
+    ]
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(targets[2], [], reader=READER)  # done
+        index.save(targets[3], [], reader="older-reader/0")  # read by an older reader
+        index.save(targets[4], [], reader=READER, error="OSError: unreadable")
+
+        def keys(**options) -> list[str]:
+            return [t.media_key for t in pending_targets(targets, index, **options)]
+
+        assert keys() == ["p", "r", "v"]
+        assert keys(retry_failed=True) == ["p", "r", "s", "v"]
+        assert keys(frames=False) == ["p", "r"]
+        assert keys(force=True) == ["p", "q", "r", "s", "v"]
+
+
+def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def read_image(_engine: object, path: Path) -> OcrReading:
+        opened.append(path.name)
+        if path.name == "broken.jpg":
+            raise OSError("cannot identify image file")
+        return _reading(f"Caption in {path.stem}")
+
+    def read_video(_engine: object, path: Path) -> tuple[list[OcrReading], int]:
+        opened.append(path.name)
+        return [_reading("Clip caption", time_ms=2000)], 12
+
+    monkeypatch.setattr(reader, "read_image", read_image)
+    monkeypatch.setattr(reader, "read_video", read_video)
+    card = OcrTarget("1", "card_a", 0, OcrPart.IMAGE, "media/1/card.jpg")
+    targets = [
+        card,
+        # The same link-card image recorded under a second key is read once.
+        OcrTarget("1", "card_b", 1, OcrPart.IMAGE, "media/1/card.jpg"),
+        OcrTarget("1", "broken", 2, OcrPart.IMAGE, "media/1/broken.jpg"),
+        OcrTarget("1", "clip", 3, OcrPart.FRAMES, "media/1/clip.mp4"),
+    ]
+    reports: list[int] = []
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        result = run_ocr(
+            targets, tmp_path, index, engine=None, progress=lambda r: reports.append(r.done)
+        )
+        parts = index.read_parts()
+
+    assert opened == ["card.jpg", "broken.jpg", "clip.mp4"]
+    assert (result.images, result.videos, result.frames, result.failed) == (2, 1, 12, 1)
+    assert result.with_text == 3
+    assert reports == [1, 2, 3, 4]
+    assert parts[("1", "card_b", "image")] == (READER, None)
+    assert parts[("1", "broken", "image")][1] == "OSError: cannot identify image file"
+    assert ocr_post_text(tmp_path / "archive.db", "1")["text"] == "Caption in card\nClip caption"
+
+
+# The command
+
+
+def test_ocr_help_documents_every_option() -> None:
+    result = runner.invoke(cli.app, ["ocr", "--help"])
+    help_text = " ".join(result.stdout.replace("│", " ").split())
+
+    assert result.exit_code == 0
+    assert "--limit" in help_text and "images, posters and videos" in help_text
+    assert "--no-frames" in help_text and "only while a clip plays" in help_text
+    assert "--force" in help_text and "already read" in help_text
+    assert "--retry-failed" in help_text and "couldn't be read before" in help_text
+
+
+def test_ocr_command_reads_core_media_into_the_sidecar(
+    tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    monkeypatch.setattr(reader, "RapidOcrEngine", lambda: None)
+    monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
+    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+
+    first = runner.invoke(cli.app, ["ocr", "--limit", "2"])
+    second = runner.invoke(cli.app, ["ocr", "--no-frames"])
+    third = runner.invoke(cli.app, ["ocr"])
+
+    assert first.exit_code == 0, first.output
+    assert "Reading 2 files" in first.output
+    assert "ocr: 2 images, 0 videos" in first.output
+    assert "Reading 2 files" in second.output  # the other stills; the video waits
+    assert "ocr: 0 images, 1 videos (3 frames)" in third.output
+    assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(paths.database_path, "saved")) == [
+        "10",
+        "20",
+        "5",
+    ]
+    assert "nothing to read" in runner.invoke(cli.app, ["ocr"]).output

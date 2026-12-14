@@ -15,6 +15,7 @@ from tweetnook.cli.enrichment import (
     article_app,
     check_command,
     media_app,
+    ocr_archive,
     tag_archive,
     thread_app,
     unfurl_archive,
@@ -125,6 +126,9 @@ app.command("unfurl", help="Fetch canonical URL metadata for saved links.")(unfu
 app.command("tag", help="Use Gemini to generate search tags for archived and quoted tweets.")(
     tag_archive
 )
+app.command(
+    "ocr", help="Read the text in saved and quoted posts' images and videos with local OCR."
+)(ocr_archive)
 app.command("optimize")(optimize_archive)
 app.command("prune")(prune_archive)
 app.command("stats")(stats_archive)

@@ -12,6 +12,8 @@ tag:recipes since:2025-01-01
 
 Separate words mean that each word must match. Put a phrase in double quotes to keep its words together. A trailing `*` matches the beginning of a word, as in `garden*`. Use a leading minus or `NOT` to exclude a clause.
 
+Words also match text in a post's images and videos, such as a meme's caption or a screenshot's text, once [`tweetnook ocr`](cli-reference.md#post-details-and-checks) has read them.
+
 ```text
 "home office" -has:video
 cats OR dogs from:alice

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -36,6 +37,8 @@ class ListingStore(PresentationMixin):
         self.object_rows = object_rows or []
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.media_rows: list[dict[str, Any]] = []
+        # Where a real store's archive file is; no OCR sidecar is ever beside it.
+        self.db_path = Path("/nonexistent/tweetnook-test/archive.db")
 
     def _count(self, expr: str) -> int:
         self.calls.append(("count", {"expr": expr}))

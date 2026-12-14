@@ -1,0 +1,337 @@
+"""Read the text in archived images and videos with a local OCR model.
+
+Captions in memes, screenshots and clips are often the only place a post says what it is
+about. RapidOCR runs PP-OCRv6's tiny text detector and small recogniser on the CPU: about a
+second per image on a low-power x86 server, and the recogniser reads non-Latin scripts too.
+
+Photos, link-card images and video posters are read first, newest post first, so search
+gains the most text soonest. Videos and GIFs are then read frame by frame, so a caption that
+appears only while a clip plays is found, with the time it appears.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from tweetnook.storage.ocr import (
+    OcrIndex,
+    OcrLine,
+    OcrPart,
+    OcrReading,
+    OcrTarget,
+    merge_lines,
+)
+
+logger = logging.getLogger(__name__)
+
+# Names the model and the rules that keep lines. Changing either makes every part pending
+# again, so bump the suffix when a change should reread what is saved.
+READER = "rapidocr-ppocrv6-tiny-small/1"
+# The detector finds no more text above this size, and larger images only cost time.
+MAX_SIDE = 960
+MIN_SCORE = 0.55
+# A caption on screen for two seconds can be read, and sampling more often read the same
+# text several times over. A sample that looks like the one before is skipped: most clips
+# hold a caption over a picture that hardly changes.
+FRAME_STEP_MS = 2000
+FRAME_CHANGE = 6.0  # mean absolute difference, 0-255, between 64x36 greyscale thumbnails
+MAX_FRAMES = 150  # samples read per video, so a long recording can't take an hour
+
+# Lines made only of these words are platform buttons and watermarks in screenshots.
+_CHROME_WORDS = frozenset(
+    "comments dislike follow following remix replies reply repost reposts share shorts "
+    "subscribe subscribed subscriptions tiktok views".split()
+)
+# Frame-time, FPS, ping and load overlays, which game clips often carry.
+_OVERLAY = re.compile(
+    r"\d\s*(?:fps|ms)\b|\bfps\s*[:=]?\s*\d|\bping\s*[:=]?\s*\d|\b(?:cpu|gpu)\s*[:=]?\s*\d",
+    re.IGNORECASE,
+)
+
+
+def keep_line(text: str, score: float) -> bool:
+    """Whether a read line is content rather than noise.
+
+    Clocks, counters, overlays, stray glyphs and app buttons are dropped. Text size isn't a
+    signal: in a chat screenshot or a game HUD the messages and the noise are the same size.
+    """
+    letters = sum(c.isalpha() for c in text)
+    if letters < 3 or score < MIN_SCORE:
+        return False
+    if score < 0.7 and letters < 6:
+        return False
+    # A few real words make a phrase even beside a date or a number.
+    words = re.findall(r"[^\W\d_]+", text)
+    phrase = sum(len(w) >= 3 for w in words) >= 2 or sum(len(w) >= 2 for w in words) >= 3
+    visible = sum(not c.isspace() for c in text)
+    if not phrase and letters < 0.5 * visible:
+        return False
+    if _OVERLAY.search(text):
+        return False
+    lowered = [w.lower() for w in words]
+    return not (lowered and all(w in _CHROME_WORDS for w in lowered))
+
+
+def _centre_y(line: OcrLine) -> float:
+    return sum(y for _, y in line.box) / len(line.box)
+
+
+def _height(line: OcrLine) -> float:
+    ys = [y for _, y in line.box]
+    return max(ys) - min(ys)
+
+
+def reading_order(lines: list[OcrLine]) -> list[OcrLine]:
+    """Lines top to bottom, and left to right within a row.
+
+    The detector returns boxes in no particular order. A line shares the row of the line above
+    it when their centres are closer than half the taller one's height.
+    """
+    rows: list[list[OcrLine]] = []
+    for line in sorted(lines, key=_centre_y):
+        if rows:
+            anchor = rows[-1][0]
+            if abs(_centre_y(line) - _centre_y(anchor)) < 0.5 * max(_height(line), _height(anchor)):
+                rows[-1].append(line)
+                continue
+        rows.append([line])
+    return [ln for row in rows for ln in sorted(row, key=lambda ln: min(x for x, _ in ln.box))]
+
+
+class Engine(Protocol):
+    def __call__(self, picture: Any) -> list[OcrLine]:
+        """Every line found in an RGB picture, with boxes in its pixels."""
+        ...
+
+
+@contextmanager
+def _flushing_denormals() -> Iterator[None]:
+    """Build ONNX sessions that treat denormal floats as zero.
+
+    PP-OCRv6's models store many weights as denormal floats, which x86 CPUs process tens of
+    times slower than normal ones. RapidOCR has no option for ONNX Runtime's setting, so its
+    session options are wrapped while the engine builds its sessions. They are restored
+    afterwards, so other RapidOCR users in the process are unaffected.
+    """
+    from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
+
+    original = OrtInferSession.__dict__["_init_sess_opts"]
+
+    def options(cfg: Any) -> Any:
+        built = original.__func__(cfg)
+        built.add_session_config_entry("session.set_denormal_as_zero", "1")
+        return built
+
+    OrtInferSession._init_sess_opts = staticmethod(options)  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        OrtInferSession._init_sess_opts = original  # type: ignore[method-assign]
+
+
+class RapidOcrEngine:
+    """RapidOCR with the models READER names. The first use downloads the detector."""
+
+    def __init__(self) -> None:
+        from rapidocr import ModelType, OCRVersion, RapidOCR
+
+        self._ocr = RapidOCR(
+            params={
+                "Det.ocr_version": OCRVersion.PPOCRV6,
+                "Det.model_type": ModelType.TINY,
+                "Rec.ocr_version": OCRVersion.PPOCRV6,
+                "Rec.model_type": ModelType.SMALL,
+                "Global.use_cls": False,
+                "Global.max_side_len": MAX_SIDE,
+                # It warns for every image without text, burying a run's progress.
+                "Global.log_level": "error",
+            }
+        )
+        # RapidOCR builds its sessions on first use. Building them here applies the setting,
+        # and a model that can't be downloaded stops the run before it starts.
+        with _flushing_denormals():
+            self._ocr._load_det_model()
+            self._ocr._load_rec_model()
+
+    def __call__(self, picture: Any) -> list[OcrLine]:
+        import numpy as np
+
+        # With detection and recognition on, the result is a RapidOCROutput; its txts is None
+        # when no text was found.
+        result: Any = self._ocr(np.asarray(picture))
+        texts = result.txts or ()
+        lines = []
+        for text, score, box in zip(texts, result.scores, result.boxes, strict=False):
+            corners = tuple((round(float(x)), round(float(y))) for x, y in box)
+            lines.append(OcrLine(" ".join(str(text).split()), float(score), corners))
+        return lines
+
+
+def read_picture(engine: Engine, picture: Any, *, time_ms: int | None = None) -> OcrReading:
+    """The content lines of an RGB picture, in reading order."""
+    width, height = picture.size
+    kept = [line for line in engine(picture) if line.text and keep_line(line.text, line.score)]
+    return OcrReading(width, height, tuple(reading_order(kept)), time_ms)
+
+
+def read_image(engine: Engine, path: Path) -> OcrReading:
+    from PIL import Image
+
+    with Image.open(path) as image:
+        picture = image.convert("RGB")
+    return read_picture(engine, picture)
+
+
+def sample_frames(path: Path) -> Iterator[tuple[int, Any]]:
+    """(time in ms, RGB picture) every FRAME_STEP_MS, leaving out samples like the last.
+
+    Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
+    and decodes forward from there anyway, and some files seek inaccurately.
+    """
+    import cv2
+    import numpy as np
+    from PIL import Image
+
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        raise OSError(f"Can't open video {path}")
+    try:
+        fps = capture.get(cv2.CAP_PROP_FPS) or 0.0
+        due_ms = 0.0
+        last = None
+        index = 0
+        while capture.grab():
+            time_ms = index * 1000.0 / fps if fps > 0 else capture.get(cv2.CAP_PROP_POS_MSEC)
+            index += 1
+            if time_ms + 0.5 < due_ms:
+                continue
+            due_ms = time_ms + FRAME_STEP_MS
+            ok, frame = capture.retrieve()
+            if not ok:
+                break
+            thumb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 36))
+            thumb = thumb.astype(np.int16)
+            if last is not None and float(np.abs(thumb - last).mean()) < FRAME_CHANGE:
+                continue
+            last = thumb
+            yield round(time_ms), Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    finally:
+        capture.release()
+
+
+def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
+    """The sampled frames that show new text, and how many frames were read.
+
+    A caption that stays on screen across samples is kept once, at the first frame that shows
+    it, and again if it returns after other text.
+    """
+    readings: list[OcrReading] = []
+    previous: list[str] = []
+    read = 0
+    for time_ms, picture in sample_frames(path):
+        if read >= MAX_FRAMES:
+            break
+        read += 1
+        reading = read_picture(engine, picture, time_ms=time_ms)
+        texts = [line.text for line in reading.lines]
+        if texts and len(merge_lines([*previous, *texts])) > len(merge_lines(previous)):
+            readings.append(reading)
+        previous = texts
+    return readings, read
+
+
+@dataclass(slots=True)
+class OcrRunResult:
+    pending: int = 0  # parts this run set out to read
+    images: int = 0
+    videos: int = 0
+    frames: int = 0  # video frames read
+    with_text: int = 0  # parts in which text was kept
+    failed: int = 0
+    seconds: float = 0.0
+
+    @property
+    def done(self) -> int:
+        return self.images + self.videos + self.failed
+
+
+def pending_targets(
+    targets: list[OcrTarget],
+    index: OcrIndex,
+    *,
+    frames: bool = True,
+    force: bool = False,
+    retry_failed: bool = False,
+) -> list[OcrTarget]:
+    """The parts a run reads, stills first and then videos, each newest post first.
+
+    A part is pending when the current reader hasn't read it. One that failed stays done
+    until retry_failed or force asks for it again.
+    """
+    read = {} if force else index.read_parts()
+    pending = []
+    for target in targets:
+        if target.part is OcrPart.FRAMES and not frames:
+            continue
+        state = read.get((target.tweet_id, target.media_key, str(target.part)))
+        if state is not None and state[0] == READER and (state[1] is None or not retry_failed):
+            continue
+        pending.append(target)
+    pending.sort(key=lambda target: target.part is OcrPart.FRAMES)  # stable: keeps post order
+    return pending
+
+
+def run_ocr(
+    targets: list[OcrTarget],
+    data_dir: Path,
+    index: OcrIndex,
+    engine: Engine,
+    *,
+    progress: Callable[[OcrRunResult], None] | None = None,
+) -> OcrRunResult:
+    """Read each target and save it as it finishes, so a stopped run keeps its progress.
+
+    A file that can't be read is saved with its error rather than stopping the run.
+    """
+    result = OcrRunResult(pending=len(targets))
+    started = time.monotonic()
+    # A link card's image can be recorded under more than one media key; read its file once.
+    by_file: dict[tuple[str, OcrPart, str], list[OcrReading]] = {}
+    for target in targets:
+        file_key = (target.tweet_id, target.part, target.rel_path)
+        readings = by_file.get(file_key)
+        error = None
+        if readings is None:
+            try:
+                if target.part is OcrPart.FRAMES:
+                    readings, frames_read = read_video(engine, data_dir / target.rel_path)
+                    result.frames += frames_read
+                else:
+                    readings = [read_image(engine, data_dir / target.rel_path)]
+            except Exception as exc:
+                # Decoders raise many kinds of error for a damaged or missing file.
+                logger.warning("Couldn't read %s", target.rel_path, exc_info=True)
+                error = f"{type(exc).__name__}: {exc}"[:500]
+                readings = []
+            else:
+                by_file[file_key] = readings
+        index.save(target, readings, reader=READER, error=error)
+        if error is not None:
+            result.failed += 1
+        elif target.part is OcrPart.FRAMES:
+            result.videos += 1
+        else:
+            result.images += 1
+        result.with_text += any(reading.lines for reading in readings)
+        result.seconds = time.monotonic() - started
+        if progress is not None:
+            progress(result)
+    result.seconds = time.monotonic() - started
+    return result
