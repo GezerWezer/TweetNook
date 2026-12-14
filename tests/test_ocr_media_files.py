@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from tweetnook.enrichment.ocr import read_image, read_video, sample_frames
+from tweetnook.enrichment.ocr import RapidOcrEngine, read_image, read_video, sample_frames
 from tweetnook.storage.ocr import OcrLine
 
 Image = pytest.importorskip("PIL.Image")
@@ -88,3 +88,39 @@ def test_an_unreadable_video_raises(tmp_path: Path) -> None:
     path.write_bytes(b"not a video")
     with pytest.raises(OSError):
         read_video(_colour_engine([]), path)
+
+
+def _corners(x0: float, x1: float, y0: float = 0, y1: float = 20) -> list[tuple[float, float]]:
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+class _RapidResult:
+    def __init__(self, txts, scores, boxes, word_results) -> None:
+        self.txts, self.scores, self.boxes, self.word_results = txts, scores, boxes, word_results
+
+
+def test_the_engine_turns_rapidocr_words_into_extents() -> None:
+    boxes = [_corners(0, 200), _corners(0, 100, 40, 60)]
+    result = _RapidResult(
+        ("Hello  world", "Second line"),
+        (0.91, 0.8),
+        boxes,
+        (
+            (("Hello", 0.9, _corners(0, 100)), ("world", 0.9, _corners(120, 200))),
+            (("Second", 0.8, _corners(0, 60, 40, 60)), ("line", 0.8, _corners(70, 100, 40, 60))),
+        ),
+    )
+    engine = object.__new__(RapidOcrEngine)
+    engine._ocr = lambda _array: result
+
+    first, second = engine(Image.new("RGB", (200, 60)))
+
+    assert (first.text, first.box) == ("Hello world", ((0, 0), (200, 0), (200, 20), (0, 20)))
+    assert first.words == ((0.0, 0.5), (0.6, 1.0))
+    assert second.words == ((0.0, 0.6), (0.7, 1.0))
+    # RapidOCR leaves out a line without words, which would pair the rest with the wrong
+    # lines, so no line gets words.
+    result.word_results = result.word_results[:1]
+    assert [line.words for line in engine(Image.new("RGB", (200, 60)))] == [None, None]
+    result.txts = None  # nothing found
+    assert engine(Image.new("RGB", (200, 60))) == []

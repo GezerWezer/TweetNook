@@ -4173,6 +4173,24 @@
             "type": "array",
             "title": "Box",
             "description": "The line's four corners as `[x, y]` pairs, clockwise from the top left, in the pixels of the image or frame (`width` by `height`) it was read from."
+          },
+          "words": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words",
+            "description": "Where each word of `text` lies along `box`, as `[start, end]` fractions of its length from the left edge (0) to the right edge (1); cut `box` at them for a word's box. Words are runs of letters and digits, as search splits text, so CJK text without spaces is one word. Omitted when the reader couldn't place the words."
           }
         },
         "additionalProperties": true,
@@ -4184,6 +4202,123 @@
         ],
         "title": "OcrLine",
         "description": "One line of text read from an image or video frame."
+      },
+      "OcrMatch": {
+        "properties": {
+          "media_key": {
+            "type": "string",
+            "title": "Media Key",
+            "description": "`media_key` of the post's media item read."
+          },
+          "part": {
+            "type": "string",
+            "title": "Part",
+            "description": "What was read: `image` (a photo or link-card image), `poster` (a video's or GIF's poster) or `frames` (frames sampled through a video or GIF). New values may appear."
+          },
+          "time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Ms",
+            "description": "For `frames`, the frame's time in the video in milliseconds; `null` otherwise."
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width",
+            "description": "Width in pixels of the image or frame read."
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height",
+            "description": "Height in pixels of the image or frame read."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OcrMatchLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Matching lines, in reading order."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "media_key",
+          "part",
+          "time_ms",
+          "width",
+          "height",
+          "lines"
+        ],
+        "title": "OcrMatch",
+        "description": "An image or video frame with lines that contain a search term, and only those lines."
+      },
+      "OcrMatchLine": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The line's text."
+          },
+          "score": {
+            "type": "number",
+            "title": "Score",
+            "description": "The recogniser's confidence, from 0 to 1."
+          },
+          "box": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Box",
+            "description": "The line's four corners as `[x, y]` pairs, clockwise from the top left, in the pixels of the image or frame (`width` by `height`) it was read from."
+          },
+          "words": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words",
+            "description": "Where each word of `text` lies along `box`, as `[start, end]` fractions of its length from the left edge (0) to the right edge (1); cut `box` at them for a word's box. Words are runs of letters and digits, as search splits text, so CJK text without spaces is one word. Omitted when the reader couldn't place the words."
+          },
+          "matched": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Matched",
+            "description": "Indexes of the words of `text` that matched, counting as `words` does."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "text",
+          "score",
+          "box",
+          "matched"
+        ],
+        "title": "OcrMatchLine",
+        "description": "A line containing a search term."
       },
       "OcrPartState": {
         "properties": {
@@ -5908,13 +6043,13 @@
           "ocr_matches": {
             "additionalProperties": {
               "items": {
-                "$ref": "#/components/schemas/OcrReading"
+                "$ref": "#/components/schemas/OcrMatch"
               },
               "type": "array"
             },
             "type": "object",
             "title": "Ocr Matches",
-            "description": "For each post on this page whose media text contains a highlight term, keyed by post ID: the images and video frames with matching lines, and only those lines. See `GET /api/v1/tweets/{id}/ocr`. Empty without search text."
+            "description": "For each post on this page whose media text contains a highlight term, keyed by post ID: the images and video frames with matching lines, only those lines, and which of their words matched. See `GET /api/v1/tweets/{id}/ocr`. Empty without search text."
           }
         },
         "additionalProperties": true,

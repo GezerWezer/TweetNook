@@ -7,6 +7,7 @@ from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTar
 from tweetnook.web.routes import ocr, tweets
 
 BOX = ((4, 8), (90, 8), (90, 30), (4, 30))
+WORDS = ((0.0, 0.2), (0.25, 0.4), (0.45, 0.7), (0.75, 1.0))
 
 
 def _seed(tmp_path):
@@ -14,7 +15,13 @@ def _seed(tmp_path):
     with OcrIndex(tmp_path / "ocr_text.db") as index:
         index.save(
             OcrTarget("1", "3_1", 0, OcrPart.IMAGE, "media/1/1.jpg"),
-            [OcrReading(640, 480, (OcrLine("When the build passes", 0.92, BOX),))],
+            [
+                OcrReading(
+                    640,
+                    480,
+                    (OcrLine("When the build passes", 0.92, BOX, WORDS),),
+                )
+            ],
             reader="test-reader",
         )
         clip = OcrTarget("2", "7_2", 0, OcrPart.FRAMES, "media/2/2.mp4")
@@ -59,6 +66,7 @@ def test_a_posts_media_text_lists_its_parts_and_lines(tmp_path, make_web_client)
                     "text": "When the build passes",
                     "score": 0.92,
                     "box": [[4, 8], [90, 8], [90, 30], [4, 30]],
+                    "words": [[0.0, 0.2], [0.25, 0.4], [0.45, 0.7], [0.75, 1.0]],
                 }
             ],
         }
@@ -82,4 +90,8 @@ def test_search_pages_say_where_media_text_matched(tmp_path, make_web_client):
     (clip,) = matches["2"]  # only the frame with the word, and only its matching line
     assert (clip["media_key"], clip["part"], clip["time_ms"]) == ("7_2", "frames", 6000)
     assert [line["text"] for line in clip["lines"]] == ["the build is green"]
+    assert "words" not in clip["lines"][0]  # this reading placed no words
+    (meme,) = matches["1"]
+    assert meme["lines"][0]["matched"] == [2]
+    assert meme["lines"][0]["words"][2] == [0.45, 0.7]
     assert browse["ocr_matches"] == {}

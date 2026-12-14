@@ -26,6 +26,7 @@ from tweetnook.storage.ocr import (
     OcrPart,
     OcrReading,
     OcrTarget,
+    line_words,
     merge_lines,
 )
 
@@ -105,6 +106,52 @@ def reading_order(lines: list[OcrLine]) -> list[OcrLine]:
     return [ln for row in rows for ln in sorted(row, key=lambda ln: min(x for x, _ in ln.box))]
 
 
+Point = tuple[float, float]
+
+
+def word_extents(
+    box: tuple[tuple[int, int], ...], text: str, words: list[tuple[str, list[Point]]]
+) -> tuple[tuple[float, float], ...] | None:
+    """Where each of a line's words lies along its box, as (start, end) fractions.
+
+    words is what the recogniser placed: each piece's text and corners. Each corner is
+    projected onto the line from the middle of its left edge to the middle of its right, so a
+    slanted line works too. The recogniser's pieces aren't always the line's words (it splits
+    CJK text by character), so each piece is found in the text and a word spans the pieces it
+    overlaps. None when a piece isn't where the text says or a word has no piece.
+    """
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = box
+    origin = ((x0 + x3) / 2, (y0 + y3) / 2)
+    axis = ((x1 + x2) / 2 - origin[0], (y1 + y2) / 2 - origin[1])
+    length2 = axis[0] ** 2 + axis[1] ** 2
+    if not length2:
+        return None
+
+    def along(point: Point) -> float:
+        offset = (point[0] - origin[0]) * axis[0] + (point[1] - origin[1]) * axis[1]
+        return min(max(offset / length2, 0.0), 1.0)
+
+    pieces: list[tuple[int, int, float, float]] = []
+    position = 0
+    for piece, corners in words:
+        piece = piece.strip()
+        start = text.find(piece, position) if piece else -1
+        if start < 0 or not corners:
+            return None
+        position = start + len(piece)
+        spans = [along(corner) for corner in corners]
+        pieces.append((start, position, min(spans), max(spans)))
+    extents = []
+    for word in line_words(text):
+        covering = [p for p in pieces if p[0] < word.end() and word.start() < p[1]]
+        if not covering:
+            return None
+        start = min(p[2] for p in covering)
+        end = max(p[3] for p in covering)
+        extents.append((round(start, 3), round(end, 3)))
+    return tuple(extents)
+
+
 class Engine(Protocol):
     def __call__(self, picture: Any) -> list[OcrLine]:
         """Every line found in an RGB picture, with boxes in its pixels."""
@@ -150,6 +197,7 @@ class RapidOcrEngine:
                 "Rec.model_type": ModelType.SMALL,
                 "Global.use_cls": False,
                 "Global.max_side_len": MAX_SIDE,
+                "Global.return_word_box": True,
                 # It warns for every image without text, burying a run's progress.
                 "Global.log_level": "error",
             }
@@ -167,10 +215,20 @@ class RapidOcrEngine:
         # when no text was found.
         result: Any = self._ocr(np.asarray(picture))
         texts = result.txts or ()
+        # One tuple of (text, score, corners) a line. RapidOCR drops a line's entry when it has
+        # no words, which shifts the rest; word_extents rejects pieces that don't fit the line.
+        word_results: Any = result.word_results or ()
+        if len(word_results) != len(texts):
+            word_results = [()] * len(texts)
         lines = []
-        for text, score, box in zip(texts, result.scores, result.boxes, strict=False):
+        for text, score, box, words in zip(
+            texts, result.scores, result.boxes, word_results, strict=False
+        ):
             corners = tuple((round(float(x)), round(float(y))) for x, y in box)
-            lines.append(OcrLine(" ".join(str(text).split()), float(score), corners))
+            text = " ".join(str(text).split())
+            pieces = [(str(word), [(float(x), float(y)) for x, y in at]) for word, _, at in words]
+            extents = word_extents(corners, text, pieces) if pieces else None
+            lines.append(OcrLine(text, float(score), corners, extents))
         return lines
 
 

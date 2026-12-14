@@ -8,7 +8,7 @@ from pydantic import Field
 
 from tweetnook.web.schemas.archive import AuthorMatch
 from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
-from tweetnook.web.schemas.ocr import OcrReading
+from tweetnook.web.schemas.ocr import OcrMatch
 
 
 class Author(ApiModel):
@@ -306,10 +306,11 @@ class TweetPage(ApiModel):
     highlight_terms: list[str] = Field(
         description="Search terms clients may highlight in matching post text."
     )
-    ocr_matches: dict[str, list[OcrReading]] = Field(
+    ocr_matches: dict[str, list[OcrMatch]] = Field(
         description="For each post on this page whose media text contains a highlight term, "
-        "keyed by post ID: the images and video frames with matching lines, and only those "
-        "lines. See `GET /api/v1/tweets/{id}/ocr`. Empty without search text."
+        "keyed by post ID: the images and video frames with matching lines, only those lines, "
+        "and which of their words matched. See `GET /api/v1/tweets/{id}/ocr`. Empty without "
+        "search text."
     )
 
 

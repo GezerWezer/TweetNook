@@ -16,6 +16,13 @@ class OcrLine(ApiModel):
         description="The line's four corners as `[x, y]` pairs, clockwise from the top left, in "
         "the pixels of the image or frame (`width` by `height`) it was read from."
     )
+    words: list[list[float]] | None = Field(
+        None,
+        description="Where each word of `text` lies along `box`, as `[start, end]` fractions of "
+        "its length from the left edge (0) to the right edge (1); cut `box` at them for a word's "
+        "box. Words are runs of letters and digits, as search splits text, so CJK text without "
+        "spaces is one word. Omitted when the reader couldn't place the words.",
+    )
 
 
 class OcrReading(ApiModel):
@@ -33,6 +40,20 @@ class OcrReading(ApiModel):
     width: int = Field(description="Width in pixels of the image or frame read.")
     height: int = Field(description="Height in pixels of the image or frame read.")
     lines: list[OcrLine] = Field(description="Lines read, top to bottom and left to right.")
+
+
+class OcrMatchLine(OcrLine):
+    """A line containing a search term."""
+
+    matched: list[int] = Field(
+        description="Indexes of the words of `text` that matched, counting as `words` does."
+    )
+
+
+class OcrMatch(OcrReading):
+    """An image or video frame with lines that contain a search term, and only those lines."""
+
+    lines: list[OcrMatchLine] = Field(description="Matching lines, in reading order.")  # type: ignore[assignment]
 
 
 class OcrPartState(ApiModel):

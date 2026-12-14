@@ -139,12 +139,28 @@ class OcrLine:
     """One line of text, the recogniser's confidence in it, and its box.
 
     The box is the line's four corners in the original image's pixels, clockwise from the top
-    left, whatever size the image was read at.
+    left, whatever size the image was read at. words gives each of line_words(text) as the
+    (start, end) fractions of the box's length it spans, from the left edge (0) to the right
+    (1): a word's box is the line's box cut there. Two numbers a word, rather than four
+    corners, since words share their line's slant and height. None when the reader couldn't
+    place them.
     """
 
     text: str
     score: float
     box: tuple[tuple[int, int], ...]
+    words: tuple[tuple[float, float], ...] | None = None
+
+
+_WORD = re.compile(r"[^\W_]+")
+
+
+def line_words(text: str) -> list[re.Match[str]]:
+    """A line's words as search sees them: runs of letters and digits.
+
+    FTS5's default tokenizer splits text the same way, so a matched word is one of these.
+    """
+    return list(_WORD.finditer(text))
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,11 +176,15 @@ class OcrReading:
     time_ms: int | None = None
 
 
+def _line_json(line: OcrLine) -> dict[str, Any]:
+    payload: dict[str, Any] = {"text": line.text, "score": round(line.score, 3), "box": line.box}
+    if line.words is not None:
+        payload["words"] = line.words
+    return payload
+
+
 def _lines_json(lines: Iterable[OcrLine]) -> str:
-    return json.dumps(
-        [{"text": ln.text, "score": round(ln.score, 3), "box": ln.box} for ln in lines],
-        ensure_ascii=False,
-    )
+    return json.dumps([_line_json(line) for line in lines], ensure_ascii=False)
 
 
 def _alike(word: str, other: str) -> bool:
@@ -398,12 +418,16 @@ def ocr_post_text(archive_db_path: Path, tweet_id: str) -> dict[str, Any] | None
     }
 
 
+def _fold(word: str) -> str:
+    # FTS5's default tokenizer folds case and Latin diacritics; matching words the same way
+    # marks what the index matched.
+    decomposed = unicodedata.normalize("NFKD", word.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def _words(text: str) -> list[str]:
-    # FTS5's default tokenizer folds case and Latin diacritics and splits on anything that
-    # isn't a letter or digit; matching lines the same way marks what the index matched.
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    folded = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return re.findall(r"[^\W_]+", folded)
+    """Folded line_words(text), one for each, so an index names a word of the line."""
+    return [_fold(word.group()) for word in line_words(text)]
 
 
 def _term_patterns(highlight_terms: Iterable[str]) -> list[tuple[list[str], bool]]:
@@ -418,7 +442,9 @@ def _term_patterns(highlight_terms: Iterable[str]) -> list[tuple[list[str], bool
     return patterns
 
 
-def _line_matches(words: list[str], patterns: list[tuple[list[str], bool]]) -> bool:
+def _matched_words(words: list[str], patterns: list[tuple[list[str], bool]]) -> list[int]:
+    """The indexes of the words that a term matches, in order."""
+    matched: set[int] = set()
     for pattern, prefix in patterns:
         n = len(pattern)
         for start in range(len(words) - n + 1):
@@ -427,8 +453,8 @@ def _line_matches(words: list[str], patterns: list[tuple[list[str], bool]]) -> b
                 continue
             last = window[-1]
             if last == pattern[-1] or (prefix and last.startswith(pattern[-1])):
-                return True
-    return False
+                matched.update(range(start, start + n))
+    return sorted(matched)
 
 
 def ocr_matching_lines(
@@ -436,8 +462,9 @@ def ocr_matching_lines(
 ) -> dict[str, list[dict[str, Any]]]:
     """For each post, the readings with lines that contain a search's terms, and those lines.
 
-    Lines are matched word by word as the archive's index tokenizes them. A video can match in
-    several frames; each is listed with its time, earliest first.
+    Lines are matched word by word as the archive's index tokenizes them, and each line lists
+    the indexes of its matching words in `matched`. A video can match in several frames; each
+    is listed with its time, earliest first.
     """
     patterns = _term_patterns(highlight_terms)
     if not patterns or not tweet_ids:
@@ -451,11 +478,11 @@ def ocr_matching_lines(
             chunk = list(tweet_ids[start : start + 500])
             sql = _READINGS_SQL.format(marks=", ".join("?" * len(chunk)))
             for row in conn.execute(sql, chunk):
-                lines = [
-                    line
-                    for line in json.loads(row[6])
-                    if _line_matches(_words(line["text"]), patterns)
-                ]
+                lines = []
+                for line in json.loads(row[6]):
+                    matched = _matched_words(_words(line["text"]), patterns)
+                    if matched:
+                        lines.append({**line, "matched": matched})
                 if lines:
                     matches.setdefault(row[0], []).append(_reading_payload(row[1:6], lines))
     finally:

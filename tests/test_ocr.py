@@ -20,6 +20,7 @@ from tweetnook.enrichment.ocr import (
     read_picture,
     reading_order,
     run_ocr,
+    word_extents,
 )
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.ocr import (
@@ -128,6 +129,51 @@ def test_a_picture_reading_keeps_content_lines_in_order() -> None:
 
     assert (reading.width, reading.height, reading.time_ms) == (1280, 720, 4000)
     assert [line.text for line in reading.lines] == ["Top caption text", "bottom caption here"]
+
+
+def _corners(x0: float, x1: float, y0: float = 0, y1: float = 20) -> list[tuple[float, float]]:
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+LINE_BOX = ((0, 0), (200, 0), (200, 20), (0, 20))
+
+
+def test_word_extents_are_fractions_along_the_line_box() -> None:
+    pieces = [("Hello", _corners(0, 60)), ("big", _corners(80, 110)), ("world", _corners(130, 200))]
+    assert word_extents(LINE_BOX, "Hello big world", pieces) == (
+        (0.0, 0.3),
+        (0.4, 0.55),
+        (0.65, 1.0),
+    )
+
+
+def test_word_extents_follow_a_slanted_line() -> None:
+    # A line running down at 45 degrees, from the middle of its left edge at (-5, 5) to the
+    # middle of its right at (95, 105).
+    box = ((0, 0), (100, 100), (90, 110), (-10, 10))
+    word = [(40.0, 40.0), (60.0, 60.0), (55.0, 65.0), (35.0, 45.0)]
+    assert word_extents(box, "word", [("word", word)]) == ((0.4, 0.6),)
+
+
+def test_word_extents_count_words_as_search_does() -> None:
+    # Punctuation isn't part of a word, and words outside the box are clamped to it.
+    pieces = [("Me,", _corners(-10, 40)), ("at", _corners(50, 70)), ("3am!", _corners(90, 150))]
+    assert word_extents(LINE_BOX, "Me, at 3am!", pieces) == ((0.0, 0.2), (0.25, 0.35), (0.45, 0.75))
+    # The recogniser places CJK text a character at a time; without spaces it is one word.
+    pieces = [
+        ("日", _corners(0, 20)),
+        ("本", _corners(20, 40)),
+        ("語", _corners(40, 60)),
+        ("test", _corners(100, 180)),
+    ]
+    assert word_extents(LINE_BOX, "日本語 test", pieces) == ((0.0, 0.3), (0.5, 0.9))
+
+
+def test_word_extents_give_up_on_pieces_that_do_not_fit_the_text() -> None:
+    assert word_extents(LINE_BOX, "Hello world", [("Other", _corners(0, 50))]) is None
+    assert word_extents(LINE_BOX, "Hello world", [("Hello", _corners(0, 50))]) is None
+    flat = ((5, 5), (5, 5), (5, 5), (5, 5))
+    assert word_extents(flat, "Hello", [("Hello", _corners(0, 5))]) is None
 
 
 def test_merging_keeps_each_line_once_despite_misreads() -> None:
@@ -312,10 +358,11 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
         ("3_v", 0),
         ("3_v", 4000),
     ]
-    assert [line["text"] for line in matches["1"][0]["lines"]] == [
-        "Le CAFÉ est fermé",
-        "Gardening tips",
+    assert [(line["text"], line["matched"]) for line in matches["1"][0]["lines"]] == [
+        ("Le CAFÉ est fermé", [1]),
+        ("Gardening tips", [0]),
     ]
+    assert [line["matched"] for line in matches["1"][2]["lines"]] == [[0, 1]]  # the phrase
     assert set(matches) == {"1"}  # only the posts asked about
     assert ocr_matching_lines(archive, ["1"], ["#cafe"]) == {}  # hashtags aren't text
     assert ocr_matching_lines(archive, ["1"], ["gard"]) == {}  # whole words without `*`
