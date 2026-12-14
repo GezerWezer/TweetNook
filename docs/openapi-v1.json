@@ -330,6 +330,96 @@
         }
       }
     },
+    "/api/v1/tweets/lookup": {
+      "get": {
+        "tags": [
+          "Posts"
+        ],
+        "summary": "Get several posts by ID",
+        "description": "Each post as `/tweets/{id}` gives it, in the order asked, and the IDs the archive\ndoesn't have. A repeated ID appears once.",
+        "operationId": "lookupTweets",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Up to 100 post IDs, separated by commas.",
+              "title": "Ids"
+            },
+            "description": "Up to 100 post IDs, separated by commas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TweetLookup"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The app password (a bearer token) or the browser's session cookie is missing or wrong (code `unauthorized`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The archive or job service is still starting (code `archive_not_ready` or `unavailable`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter or the request body is invalid (code `invalid_request`, with `errors`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed unexpectedly (code `internal_error`); the traceback is in its log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Setup isn't complete (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tweets/{tweet_id}": {
       "get": {
         "tags": [
@@ -5086,6 +5176,33 @@
           "events"
         ],
         "title": "TweetHistory"
+      },
+      "TweetLookup": {
+        "properties": {
+          "tweets": {
+            "items": {
+              "$ref": "#/components/schemas/Post"
+            },
+            "type": "array",
+            "title": "Tweets",
+            "description": "The posts found, in the order asked."
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "Listed IDs the archive has no post for."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweets",
+          "missing"
+        ],
+        "title": "TweetLookup"
       },
       "TweetPage": {
         "properties": {

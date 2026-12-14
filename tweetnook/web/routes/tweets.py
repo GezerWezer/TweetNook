@@ -45,6 +45,7 @@ from tweetnook.web.schemas.posts import (
     Thread,
     TweetCount,
     TweetHistory,
+    TweetLookup,
     TweetPage,
 )
 
@@ -251,6 +252,70 @@ def api_tweets_count(
         return json_response({"total": total})
     except SearchQueryError as exc:
         raise search_error(exc) from exc
+
+
+LOOKUP_LIMIT = 100
+
+
+def _lookup_ids(ids: str) -> list[str]:
+    """The listed post IDs, once each in the order given, or a 422 naming the problem."""
+    values = list(dict.fromkeys(value.strip() for value in ids.split(",") if value.strip()))
+    problem = None
+    if not values:
+        problem = "List at least one post ID."
+    elif len(values) > LOOKUP_LIMIT:
+        problem = f"List at most {LOOKUP_LIMIT} post IDs."
+    elif not all(value.isascii() and value.isdigit() and len(value) <= 20 for value in values):
+        problem = "Post IDs are numbers, separated by commas."
+    if problem:
+        raise HTTPException(
+            422,
+            {
+                "code": "invalid_request",
+                "message": problem,
+                "errors": [{"loc": ["query", "ids"], "msg": problem, "type": "value_error"}],
+            },
+        )
+    return values
+
+
+@router.get(
+    "/tweets/lookup",
+    response_model=TweetLookup,
+    operation_id="lookupTweets",
+    summary="Get several posts by ID",
+    tags=POSTS,
+    responses=errors(422),
+)
+def api_tweets_lookup(
+    ids: Annotated[
+        str,
+        Query(description=f"Up to {LOOKUP_LIMIT} post IDs, separated by commas."),
+    ],
+    store=Depends(require_store),  # noqa: B008
+    _auth: bool = Depends(verify_api_credentials),
+):
+    """Each post as `/tweets/{id}` gives it, in the order asked, and the IDs the archive
+    doesn't have. A repeated ID appears once."""
+    tweet_ids = _lookup_ids(ids)
+    cards = dict(feed_cards(store, tweet_ids))
+    # As for one post: those outside every collection have no stored card.
+    others = [tweet_id for tweet_id in tweet_ids if tweet_id not in cards]
+    if others:
+        rows = store.fetch_tweets_by_ids(
+            others,
+            include_objects=True,
+            include_urls=False,
+            parse_raw_json=False,
+            include_memberships=True,
+        )
+        annotate_web_tweets(store, rows)
+        for row in rows:
+            cards[row["tweet_id"]] = fastjson.dumps(post_model(row, list_card=True))
+    found = [cards[tweet_id] for tweet_id in tweet_ids if tweet_id in cards]
+    missing = fastjson.dumps([tweet_id for tweet_id in tweet_ids if tweet_id not in cards])
+    body = b'{"tweets":[' + b",".join(found) + b'],"missing":' + missing + b"}"
+    return Response(body, media_type="application/json")
 
 
 @router.get(

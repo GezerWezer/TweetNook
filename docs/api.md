@@ -37,6 +37,7 @@ To keep a copy up to date, remember the newest `added_at` among the posts' `coll
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/v1/tweets/{id}` | One post, as it appears in a list. |
+| `GET /api/v1/tweets/lookup?ids=` | Up to 100 posts by ID, comma-separated, in the order asked, with the IDs the archive doesn't have in `missing`. |
 | `GET /api/v1/tweets/{id}/thread` | The post with the posts above it and the replies below it. |
 | `GET /api/v1/tweets/{id}/quotes` | Saved posts that quote it. |
 | `GET /api/v1/tweets/{id}/history` | Recorded checks and events. Status is `unknown` without a conclusive check or recorded loss. Read each event's `type` and `via`; `event` and `source` are the same in words. |

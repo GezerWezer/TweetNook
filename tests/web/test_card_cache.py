@@ -328,3 +328,27 @@ def test_one_post_outside_every_collection_comes_from_its_object(store, client) 
     assert (post["tweet_id"], post["text"]) == ("2", "x")
     assert post["collections"] == []
     assert client.get("/api/v1/tweets/3").status_code == 404
+
+
+def test_lookup_returns_posts_in_the_order_asked_and_names_the_missing(store, client) -> None:
+    _like(store, "1", make_tweet_result("1", "quoting", quoted_tweet=make_tweet_result("2", "x")))
+    one = client.get("/api/v1/tweets/1").json()
+    two = client.get("/api/v1/tweets/2").json()
+
+    response = client.get("/api/v1/tweets/lookup?ids=2, 3,1,2")
+
+    assert response.status_code == 200
+    assert response.json() == {"tweets": [two, one], "missing": ["3"]}
+    assert client.get("/api/v1/tweets/lookup?ids=3").json() == {"tweets": [], "missing": ["3"]}
+
+
+@pytest.mark.parametrize(
+    "ids",
+    ["", ",", "1,abc", "12345678901234567890123", ",".join(str(n) for n in range(1, 102))],
+)
+def test_lookup_rejects_lists_that_are_not_up_to_100_post_ids(client, ids) -> None:
+    response = client.get("/api/v1/tweets/lookup", params={"ids": ids})
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_request"
+    assert response.json()["detail"]["errors"][0]["loc"] == ["query", "ids"]

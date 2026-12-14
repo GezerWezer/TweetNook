@@ -229,6 +229,11 @@ class TweetCount(ApiModel):
     total: int
 
 
+class TweetLookup(ApiModel):
+    tweets: list[Post] = Field(description="The posts found, in the order asked.")
+    missing: list[str] = Field(description="Listed IDs the archive has no post for.")
+
+
 class ThreadDescendant(ApiModel):
     tweet: Post
     depth: int = Field(description="2 for a reply to a direct reply, and so on.")
