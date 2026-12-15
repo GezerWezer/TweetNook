@@ -123,7 +123,8 @@ def test_the_engine_turns_rapidocr_words_into_extents() -> None:
     # lines, so no line gets words.
     result.word_results = result.word_results[:1]
     assert [line.words for line in engine(Image.new("RGB", (200, 60)))] == [None, None]
-    result.txts = None  # nothing found
+    # Finding nothing, RapidOCR leaves every field None, not only txts.
+    result.txts = result.scores = result.boxes = result.word_results = None
     assert engine(Image.new("RGB", (200, 60))) == []
 
 

@@ -277,16 +277,18 @@ class RapidOcrEngine:
         import numpy as np
 
         image = np.asarray(picture)
-        # With detection and recognition on, the result is a RapidOCROutput; its txts is None
-        # when no text was found.
+        # With detection and recognition on, the result is a RapidOCROutput. When no text was
+        # found, its txts, scores, boxes and word_results are all None.
         result: Any = self._ocr(image)
-        texts = result.txts or ()
+        texts = result.txts
+        if not texts:
+            return []
         # One tuple of (text, score, corners) a line. RapidOCR drops a line's entry when it has
         # no words, which shifts the rest; word_extents rejects pieces that don't fit the line.
         word_results: Any = result.word_results or ()
         if len(word_results) != len(texts):
             word_results = [()] * len(texts)
-        boxes = list(result.boxes) if texts else []
+        boxes = list(result.boxes)
         lines = [
             _line(text, score, box, words)
             for text, score, box, words in zip(
