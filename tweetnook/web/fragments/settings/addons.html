@@ -42,7 +42,7 @@
                                     <p class="nook-setting-help nook-ocr-model-help" x-text="'Reads ' + ocr.model.languages + '. Bigger models find more small and dense text, and take longer.'"></p>
                                     <div class="nook-ocr-tiers" role="radiogroup" aria-labelledby="nook-ocr-model-title">
                                         <template x-for="tier in ocr.tiers" :key="tier.key">
-                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(!ocrCustomOpen && ocr.model.tier === tier.key)" :disabled="ocrModelBusy()" @click="chooseOcrTier(tier)">
+                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocr.model.tier === tier.key)" :disabled="ocrModelBusy()" @click="chooseOcrTier(tier)">
                                                 <span class="nook-ocr-radio" aria-hidden="true"></span>
                                                 <span class="nook-config-copy">
                                                     <span class="nook-config-label" x-text="tier.label"></span>
@@ -51,39 +51,10 @@
                                                 <span class="nook-ocr-tier-state" :class="{ 'is-used': ocrTierState(tier) === 'In use' }"><span x-show="ocrTierState(tier) === 'In use'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span><span x-text="ocrTierState(tier)"></span></span>
                                             </button>
                                         </template>
-                                        <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocrCustomOpen)" :disabled="ocrModelBusy()" @click="openOcrCustom()">
-                                            <span class="nook-ocr-radio" aria-hidden="true"></span>
-                                            <span class="nook-config-copy">
-                                                <span class="nook-config-label">Custom</span>
-                                                <span class="nook-setting-help">Choose the size of each part.</span>
-                                            </span>
-                                            <span class="nook-ocr-tier-state" :class="{ 'is-used': !ocr.model.tier }" x-show="!ocr.model.tier"><span x-show="ocr.model.downloaded"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span><span x-text="ocrDownloading(ocr.model.key) ? 'Downloading' : ocr.model.downloaded ? 'In use' : 'Not downloaded'"></span></span>
-                                        </button>
                                     </div>
-                                    <template x-if="ocrCustomOpen">
-                                        <div class="nook-ocr-custom">
-                                            <template x-for="part in ocrParts" :key="part.key">
-                                                <div class="nook-ocr-row">
-                                                    <div class="nook-config-copy">
-                                                        <span class="nook-config-label" x-text="part.label"></span>
-                                                        <span class="nook-setting-help" x-text="ocrPartHelp(part.key)"></span>
-                                                    </div>
-                                                    <div class="nook-segmented" role="radiogroup" :aria-label="part.label">
-                                                        <template x-for="size in ocr.sizes" :key="size.size">
-                                                            <button type="button" role="radio" :aria-checked="String(ocrDraft[part.key] === size.size)" @click="ocrDraft[part.key] = size.size" x-text="size.size[0].toUpperCase() + size.size.slice(1)"></button>
-                                                        </template>
-                                                    </div>
-                                                </div>
-                                            </template>
-                                            <div class="nook-ocr-custom-actions">
-                                                <button type="button" class="nook-button is-text" x-show="ocr.model.tier" @click="ocrCustomOpen = false">Cancel</button>
-                                                <button type="button" class="nook-button is-primary" :disabled="ocrModelBusy() || ocrDraftInUse()" @click="chooseOcrModel(ocrDraft.detector, ocrDraft.recognizer)" x-text="ocrDraftAction()"></button>
-                                            </div>
-                                        </div>
-                                    </template>
-                                    <div class="nook-ocr-row nook-ocr-model-download" x-show="!ocr.model.downloaded && !ocrDownloading(ocr.model.key) && !ocrCustomOpen">
+                                    <div class="nook-ocr-row nook-ocr-model-download" x-show="!ocr.model.downloaded && !ocrDownloading(ocr.model.key)">
                                         <span class="nook-setting-help">Download the model to start reading.</span>
-                                        <button type="button" class="nook-button is-primary" :disabled="ocrModelBusy()" @click="chooseOcrModel(ocr.model.detector, ocr.model.recognizer)" x-text="ocrBusy === 'model' ? 'Starting…' : 'Download'"></button>
+                                        <button type="button" class="nook-button is-primary" :disabled="ocrModelBusy()" @click="chooseOcrModel(ocr.model.tier)" x-text="ocrBusy === 'model' ? 'Starting…' : 'Download'"></button>
                                     </div>
                                     <template x-if="ocrModelDownload()">
                                         <div class="nook-ocr-progress">

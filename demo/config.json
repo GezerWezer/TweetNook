@@ -61,8 +61,7 @@
       "replay.placeholder_media",
       "replay.skip_quote_expansion",
       "replay.skip_link_previews",
-      "ocr.detector",
-      "ocr.recognizer"
+      "ocr.detector"
     ],
     "types": {
       "check.cadence": "select",
@@ -497,8 +496,7 @@
       "max_media_size_mb": 100
     },
     "ocr": {
-      "detector": "tiny",
-      "recognizer": "small"
+      "detector": "tiny"
     },
     "replay": {
       "url": null,

@@ -41,6 +41,4 @@
 .nook-ocr-tier-state { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
 .nook-ocr-tier-state svg { width:16px; height:16px; }
 .nook-ocr-tier-state.is-used { color:var(--accent-color); font-weight:700; }
-.nook-ocr-custom { display:flex; flex-direction:column; gap:12px; margin:4px 0 0 32px; }
-.nook-ocr-custom-actions { display:flex; justify-content:flex-end; gap:8px; }
 .nook-ocr-model-download, .nook-ocr-unused { margin-top:12px; }

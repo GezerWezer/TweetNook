@@ -445,8 +445,8 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         index.save(targets[2], [], reader=READER)  # done
         index.save(targets[3], [], reader="older-reader/0")  # read by an older reader
         index.save(targets[4], [], reader=READER, error="OSError: unreadable")
-        # Read by the tiny/tiny model: done, until a run asks for the model in use.
-        index.save(targets[1], [], reader=model_reader(OcrModel("tiny", "tiny")))
+        # Read by the Accurate model: done, until a run asks for the model in use.
+        index.save(targets[1], [], reader=model_reader(OcrModel("small")))
 
         def keys(**options) -> list[str]:
             return [t.media_key for t in pending_targets(targets, index.read_parts(), **options)]
@@ -456,10 +456,10 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         assert keys(frames=False) == ["r"]
         assert keys(force=True) == ["p", "q", "r", "s", "v"]
         assert keys(new_model=True) == ["p", "r", "v"]
-        # From the tiny/tiny model's side, the balanced model's reads are the other ones, the
+        # From the Accurate model's side, the Balanced model's reads are the other ones, the
         # poster it failed on included.
-        fast = model_reader(OcrModel("tiny", "tiny"))
-        assert keys(new_model=True, reader=fast) == ["q", "r", "s", "v"]
+        accurate = model_reader(OcrModel("small"))
+        assert keys(new_model=True, reader=accurate) == ["q", "r", "s", "v"]
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
@@ -530,8 +530,6 @@ def test_ocr_help_documents_every_command_and_option() -> None:
     assert "PACKS" in remove and "What they read stays saved" in remove
     assert "--unused-models" in remove and "doesn't need" in remove
     assert "TIER" in model and "balanced, accurate or best" in model
-    assert "--detector" in model and "finds text" in model
-    assert "--recognizer" in model and "reads text" in model
     assert "ocr run --new-model" in model
 
 
@@ -567,7 +565,7 @@ def test_ocr_run_reads_core_media_into_the_sidecar(
     assert "ocr: 2 images, 0 videos" in first.output
     assert "ocr: 2 images, 0 videos" in second.output  # the other stills; the video waits
     assert "ocr: 0 images, 1 videos (3 frames)" in third.output
-    assert built == [(paths.ocr_models_dir, [], OcrModel("tiny", "small"))] * 3
+    assert built == [(paths.ocr_models_dir, [], OcrModel("tiny"))] * 3
     assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(paths.database_path, "saved")) == [
         "10",
         "20",
@@ -609,19 +607,19 @@ def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
     built = _ready(monkeypatch, [])
     assert runner.invoke(cli.app, ["ocr", "run", "--no-frames"]).exit_code == 0
 
-    config.ocr.detector, config.ocr.recognizer = "small", "medium"
+    config.ocr.detector = "small"
     unchanged = runner.invoke(cli.app, ["ocr", "run", "--no-frames"])
     reread = runner.invoke(cli.app, ["ocr", "run", "--new-model", "--no-frames"])
 
     assert "nothing to read" in unchanged.output
     assert "ocr: 4 images, 0 videos" in reread.output
-    assert built[-1][2] == OcrModel("small", "medium")
+    assert built[-1][2] == OcrModel("small")
     with OcrIndex(paths.ocr_db_file) as index:
         readers = {state[0] for state in index.read_parts().values()}
-    assert readers == {model_reader(OcrModel("small", "medium"))}
+    assert readers == {model_reader(OcrModel("small"))}
 
 
-def test_ocr_model_downloads_a_tier_or_sizes_before_saving_it(
+def test_ocr_model_downloads_a_tier_before_saving_it(
     paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tweetnook.config import load_config_at
@@ -630,17 +628,16 @@ def test_ocr_model_downloads_a_tier_or_sizes_before_saving_it(
     fetched: list[str] = []
     monkeypatch.setattr(ocr_models, "download_models", lambda _dir, key: fetched.append(key))
 
-    tier = runner.invoke(cli.app, ["ocr", "model", "accurate"])
-    saved_tier = load_config_at(paths)[0].ocr
-    sizes = runner.invoke(cli.app, ["ocr", "model", "--detector", "medium", "--recognizer", "tiny"])
-    saved_sizes = load_config_at(paths)[0].ocr
+    shown = runner.invoke(cli.app, ["ocr", "model"])
+    tier = runner.invoke(cli.app, ["ocr", "model", "best"])
+    saved = load_config_at(paths)[0].ocr
     unknown = runner.invoke(cli.app, ["ocr", "model", "huge"])
 
+    assert "In use: Balanced (tiny detector)" in shown.output
     assert tier.exit_code == 0, tier.output
-    assert (saved_tier.detector, saved_tier.recognizer) == ("small", "small")
-    assert sizes.exit_code == 0, sizes.output
-    assert (saved_sizes.detector, saved_sizes.recognizer) == ("medium", "tiny")
-    assert fetched == ["model:small-small", "model:medium-tiny"]
+    assert "now using Best (medium detector)" in tier.output
+    assert saved.detector == "medium"
+    assert fetched == ["model:medium-small"]
     assert unknown.exit_code == 1 and "balanced, accurate, best" in unknown.output
 
 

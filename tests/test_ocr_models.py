@@ -134,7 +134,7 @@ def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest
     download_models(tmp_path, "th", transport=_server(BODIES, []))
 
     assert missing_reason(tmp_path, DEFAULT_MODEL) is None
-    assert missing_reason(tmp_path, OcrModel("tiny", "medium")) is not None
+    assert missing_reason(tmp_path, OcrModel("small")) is not None
     assert installed_packs(tmp_path) == ["th"]
     remove_pack(tmp_path, "th")
     assert installed_packs(tmp_path) == []
@@ -142,17 +142,18 @@ def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest
         remove_pack(tmp_path, BASE)
 
 
-def test_model_keys_and_the_sizes_a_model_leaves_unused(tmp_path: Path):
-    assert model_from_key("model:small-medium") == OcrModel("small", "medium")
+def test_model_keys_and_the_detectors_a_model_leaves_unused(tmp_path: Path):
+    assert model_from_key("model:small-small") == OcrModel("small")
+    assert model_from_key("model:small-medium") is None  # every model reads with the small one
     assert model_from_key("model:huge-small") is None
     assert model_from_key("korean") is None
-    for key in ("model:tiny-small", "model:medium-medium", "korean"):
+    for key in ("model:tiny-small", "model:small-small", "korean"):
         download_models(tmp_path, key, transport=_server(BODIES, []))
 
-    unused = unused_model_files(tmp_path, OcrModel("medium", "small"))
+    unused = unused_model_files(tmp_path, OcrModel("medium"))
 
-    # Packs are never "unused"; the sizes the model in use needs stay.
-    assert [path.name for path in unused] == ["det_tiny.onnx", "rec_medium.onnx"]
+    # Packs are never "unused", and the recogniser every model shares stays.
+    assert [path.name for path in unused] == ["det_small.onnx", "det_tiny.onnx"]
 
 
 def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):

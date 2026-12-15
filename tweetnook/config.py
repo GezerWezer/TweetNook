@@ -274,15 +274,14 @@ OcrSize = Literal["tiny", "small", "medium"]
 
 
 class OcrConfig(BaseModel):
-    """The OCR model: sizes of PP-OCRv6's text detector and recogniser.
+    """The OCR model: the size of PP-OCRv6's text detector, one size for each tier.
 
-    Settings > Add-ons > OCR sets them, once the chosen files are downloaded.
+    Settings > Add-ons > OCR sets it, once the chosen files are downloaded.
     """
 
     model_config = ConfigDict(extra="ignore")
 
     detector: OcrSize = "tiny"
-    recognizer: OcrSize = "small"
 
 
 class ReplayConfig(BaseModel):

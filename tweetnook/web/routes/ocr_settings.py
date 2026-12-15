@@ -13,22 +13,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from tweetnook.config import OcrSize
 from tweetnook.enrichment.ocr_models import (
     BASE_LANGUAGES,
-    DETECTOR_MB,
     PACKS,
     PACKS_BY_KEY,
-    RECOGNIZER_MB,
-    SIZES,
     TIERS,
+    TIERS_BY_KEY,
     ModelDownloadError,
     OcrModel,
     download_models,
     downloaded,
     installed_packs,
-    model_files,
-    model_path,
     remove_pack,
     tier_of,
     unused_model_files,
@@ -119,7 +114,7 @@ def save_model(model: OcrModel) -> None:
     paths = server_state.get("paths")
     if paths is None:
         raise RuntimeError("The server is not initialized.")
-    save_server_config(paths, {"ocr.detector": model.detector, "ocr.recognizer": model.recognizer})
+    save_server_config(paths, {"ocr.detector": model.detector})
 
 
 def _coverage(store: Any, packs: list[str], model: OcrModel) -> dict[str, int]:
@@ -129,11 +124,6 @@ def _coverage(store: Any, packs: list[str], model: OcrModel) -> dict[str, int]:
     targets = ocr_targets(store.conn)
     read = ocr_part_states(store.db_path)
     return asdict(ocr_coverage(targets, read, packs, model_reader(model)))
-
-
-def _file_downloaded(models_dir: Path, task: int, size: OcrSize) -> bool:
-    file = model_files(OcrModel(size, size).key)[task]
-    return model_path(models_dir, file).is_file()
 
 
 @router.get("")
@@ -146,14 +136,11 @@ def get_ocr_settings(
     model = current_model()
     packs = installed_packs(models_dir)
     current = downloads.current
-    tier = tier_of(model)
     unused = unused_model_files(models_dir, model)
     return json_response(
         {
             "model": {
-                "detector": model.detector,
-                "recognizer": model.recognizer,
-                "tier": tier.key if tier else None,
+                "tier": tier_of(model).key,
                 "key": model.key,
                 "downloaded": downloaded(models_dir, model.key),
                 "languages": BASE_LANGUAGES,
@@ -163,22 +150,11 @@ def get_ocr_settings(
                     "key": tier.key,
                     "label": tier.label,
                     "description": tier.description,
-                    "detector": tier.model.detector,
-                    "recognizer": tier.model.recognizer,
+                    "model_key": tier.model.key,
                     "megabytes": round(tier.model.megabytes),
                     "downloaded": downloaded(models_dir, tier.model.key),
                 }
                 for tier in TIERS
-            ],
-            "sizes": [
-                {
-                    "size": size,
-                    "detector_megabytes": DETECTOR_MB[size],
-                    "recognizer_megabytes": RECOGNIZER_MB[size],
-                    "detector_downloaded": _file_downloaded(models_dir, 0, size),
-                    "recognizer_downloaded": _file_downloaded(models_dir, 1, size),
-                }
-                for size in SIZES
             ],
             "unused_megabytes": round(sum(path.stat().st_size for path in unused) / 1048576, 1),
             "packs": [
@@ -197,8 +173,7 @@ def get_ocr_settings(
 
 
 class ModelChoice(BaseModel):
-    detector: OcrSize
-    recognizer: OcrSize
+    tier: str
 
 
 @router.post("/model")
@@ -207,7 +182,9 @@ def choose_ocr_model(choice: ModelChoice, _auth: Annotated[bool, Depends(verify_
 
     The choice is saved only once the model is complete, so OCR always has one it can run.
     """
-    model = OcrModel(choice.detector, choice.recognizer)
+    if choice.tier not in TIERS_BY_KEY:
+        raise HTTPException(status_code=422, detail="Unknown OCR tier.")
+    model = TIERS_BY_KEY[choice.tier].model
     models_dir = _models_dir()
     if downloaded(models_dir, model.key):
         save_model(model)

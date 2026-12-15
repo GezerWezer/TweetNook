@@ -68,7 +68,7 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 
 | `ocr run` | `--limit N` counts files (images, posters and videos); `--no-frames` skips reading through videos; `--retry-failed` rereads files that failed; `--new-languages` rereads files read before a script pack now installed was added; `--new-model` rereads files a different model read; `--force` rereads everything. |
 | `ocr models` | Lists the model in use, the tiers and the script packs, and which are downloaded. |
-| `ocr model [TIER]` | Chooses the model: a tier (`balanced`, `accurate` or `best`), or each part's size with `--detector` and `--recognizer` (`tiny`, `small` or `medium`). It downloads the model first, then puts it in use. |
+| `ocr model [TIER]` | Chooses the model's tier: `balanced`, `accurate` or `best`. It downloads the model first, then puts it in use. |
 | `ocr download [PACKS...]` | Downloads the model in use if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
 | `ocr remove [PACKS...]` | Deletes script packs, and with `--unused-models` the model sizes not in use; what they read stays saved. |
 

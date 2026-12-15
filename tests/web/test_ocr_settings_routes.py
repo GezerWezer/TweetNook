@@ -16,7 +16,7 @@ from tweetnook.storage.ocr import OcrIndex, OcrPart, OcrTarget
 from tweetnook.web.deps import server_state
 from tweetnook.web.routes import ocr_settings
 
-BALANCED = OcrModel("tiny", "small")
+BALANCED = OcrModel("tiny")
 
 
 def _catalog(key: str) -> tuple[ocr_models.ModelFile, ...]:
@@ -45,7 +45,6 @@ def models_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen) -> Path:
     directory = tmp_path / "ocr-models"
     directory.mkdir()
     monkeypatch.setattr(ocr_models, "model_files", _catalog)
-    monkeypatch.setattr(ocr_settings, "model_files", _catalog)
     monkeypatch.setitem(server_state, "paths", SimpleNamespace(ocr_models_dir=directory))
     monkeypatch.setattr(ocr_settings, "downloads", ocr_settings.ModelDownloads())
     return directory
@@ -98,13 +97,13 @@ def _install(models_dir: Path, *keys: str) -> None:
 
 def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, models_dir):
     _install(models_dir, BALANCED.key, "korean")
-    (models_dir / "rec_medium.onnx").write_bytes(b"x" * 1048576)
+    (models_dir / "det_medium.onnx").write_bytes(b"x" * 1048576)
     with OcrIndex(store.db_path.parent / "ocr_text.db") as index:
         index.save(OcrTarget("1", "3_a", 0, OcrPart.IMAGE, "media/1/a.jpg"), [], reader=READER)
         index.save(
             OcrTarget("2", "3_b", 0, OcrPart.IMAGE, "media/2/b.jpg"),
             [],
-            reader=reader_name(["korean"], OcrModel("tiny", "tiny")),
+            reader=reader_name(["korean"], OcrModel("small")),
         )
         index.save(
             OcrTarget("3", "7_c", 0, OcrPart.POSTER, "media/3/c.jpg"),
@@ -117,8 +116,6 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     body = client.get("/api/ocr").json()
 
     assert body["model"] == {
-        "detector": "tiny",
-        "recognizer": "small",
         "tier": "balanced",
         "key": "model:tiny-small",
         "downloaded": True,
@@ -128,16 +125,15 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     assert list(tiers) == ["balanced", "accurate", "best"]
     assert tiers["balanced"]["downloaded"] and not tiers["accurate"]["downloaded"]
     assert tiers["best"]["megabytes"] == 80  # 59.2 + 20.3
-    sizes = {entry["size"]: entry for entry in body["sizes"]}
-    assert sizes["medium"]["recognizer_downloaded"] and not sizes["medium"]["detector_downloaded"]
-    assert body["unused_megabytes"] == 1.0  # the medium recogniser
+    assert tiers["best"]["model_key"] == "model:medium-small"
+    assert body["unused_megabytes"] == 1.0  # the medium detector
     by_key = {pack["key"]: pack for pack in body["packs"]}
     assert list(by_key) == [pack.key for pack in ocr_models.PACKS]
     assert by_key["korean"]["downloaded"] and not by_key["th"]["downloaded"]
     assert body["download"] is None
     # Four files: two photos, the video's poster and its frames. The frames are unread. Of
     # the three read, the poster failed, the first photo was read before Korean was added,
-    # and the second photo was read by the tiny/tiny model, with Korean.
+    # and the second photo was read by the Accurate model, with Korean.
     assert body["coverage"] == {
         "files": 4,
         "read": 3,
@@ -165,7 +161,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     monkeypatch.setattr(ocr_settings, "download_models", fake_download)
     client = make_web_client(ocr_settings.router, store=store)
 
-    started = client.post("/api/ocr/model", json={"detector": "small", "recognizer": "small"})
+    started = client.post("/api/ocr/model", json={"tier": "accurate"})
     busy = client.post("/api/ocr/models/korean")
     in_use_while_downloading = list(chosen)
     release.set()
@@ -181,7 +177,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     assert started.json()["download"]["key"] == "model:small-small"
     assert busy.status_code == 409
     assert in_use_while_downloading == [BALANCED]
-    assert chosen[-1] == OcrModel("small", "small")
+    assert chosen[-1] == OcrModel("small")
     assert after["model"]["tier"] == "accurate" and after["model"]["downloaded"]
     assert after["download"] == {
         "key": "model:small-small",
@@ -197,21 +193,21 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
 
 
 def test_a_downloaded_model_is_put_in_use_at_once(make_web_client, store, models_dir, chosen):
-    _install(models_dir, BALANCED.key, "model:medium-tiny")
+    _install(models_dir, BALANCED.key, "model:medium-small")
     client = make_web_client(ocr_settings.router, store=store)
 
-    switched = client.post("/api/ocr/model", json={"detector": "medium", "recognizer": "tiny"})
-    refused = client.post("/api/ocr/model", json={"detector": "huge", "recognizer": "tiny"})
+    switched = client.post("/api/ocr/model", json={"tier": "best"})
+    refused = client.post("/api/ocr/model", json={"tier": "fast"})
     body = client.get("/api/ocr").json()
 
     assert switched.status_code == 200 and switched.json() == {"download": None}
     assert refused.status_code == 422
-    assert chosen == [BALANCED, OcrModel("medium", "tiny")]
-    assert body["model"]["tier"] is None  # a custom pair
+    assert chosen == [BALANCED, OcrModel("medium")]
+    assert body["model"]["tier"] == "best"
 
 
 def test_unused_sizes_and_packs_can_be_removed(make_web_client, store, models_dir):
-    _install(models_dir, BALANCED.key, "model:medium-medium", "korean")
+    _install(models_dir, BALANCED.key, "model:medium-small", "korean")
     client = make_web_client(ocr_settings.router, store=store)
 
     assert client.post("/api/ocr/models/klingon").status_code == 404

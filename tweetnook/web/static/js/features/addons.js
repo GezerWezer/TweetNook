@@ -26,14 +26,6 @@ function nookAddonsPage() {
         ocrNotice: '',
         ocrTimer: null,
         ocrRunStartedAt: 0,
-        // Custom sizes being chosen, before they are downloaded and put in use.
-        ocrCustomOpen: false,
-        ocrDraft: { detector: 'small', recognizer: 'small' },
-        ocrSwitching: false,  // a chosen model is downloading, and goes in use once complete
-        ocrParts: [
-            { key: 'detector', label: 'Finds text' },
-            { key: 'recognizer', label: 'Reads text' },
-        ],
 
         init() {
             const refresh = () => this.refreshOcr();
@@ -42,7 +34,6 @@ function nookAddonsPage() {
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = '';
                 this.ocrNotice = '';
-                this.ocrCustomOpen = !!this.ocr && !this.ocr.model.tier;
             });
             refresh();  // Settings can open straight onto this page.
         },
@@ -60,12 +51,6 @@ function nookAddonsPage() {
                 if (!response.ok) throw new Error('Could not load OCR settings');
                 this.ocr = await response.json();
                 this.ocrError = '';
-                // Once a chosen model is in use, the radio follows it: a tier, or Custom's sizes.
-                if (this.ocrSwitching && !this.ocr.download?.running) {
-                    this.ocrSwitching = false;
-                    this.ocrCustomOpen = false;
-                }
-                if (!this.ocr.model.tier && !this.ocrCustomOpen) this.openOcrCustom();
             } catch (error) {
                 this.ocrError = error.message;
             }
@@ -160,64 +145,28 @@ function nookAddonsPage() {
         },
 
         ocrTierState(tier) {
-            const key = `model:${tier.detector}-${tier.recognizer}`;
-            if (this.ocrDownloading(key)) return 'Downloading';
-            if (this.ocr.model.key === key) return tier.downloaded ? 'In use' : 'Not downloaded';
+            if (this.ocrDownloading(tier.model_key)) return 'Downloading';
+            if (this.ocr.model.tier === tier.key) return tier.downloaded ? 'In use' : 'Not downloaded';
             return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
         },
 
-        openOcrCustom() {
-            if (this.ocrCustomOpen) return;
-            this.ocrDraft = { detector: this.ocr.model.detector, recognizer: this.ocr.model.recognizer };
-            this.ocrCustomOpen = true;
-        },
-
-        ocrPartSize(part, size) {
-            return this.ocr.sizes.find(entry => entry.size === size)?.[`${part}_megabytes`] ?? 0;
-        },
-
-        ocrPartHelp(part) {
-            const size = this.ocrDraft[part];
-            const entry = this.ocr.sizes.find(item => item.size === size);
-            const state = entry?.[`${part}_downloaded`] ? 'downloaded' : `${this.ocrPartSize(part, size)} MB`;
-            return `${part === 'detector' ? 'Detector' : 'Recognizer'} · ${state}`;
-        },
-
-        ocrDraftInUse() {
-            return this.ocrDraft.detector === this.ocr.model.detector
-                && this.ocrDraft.recognizer === this.ocr.model.recognizer
-                && this.ocr.model.downloaded;
-        },
-
-        ocrDraftAction() {
-            if (this.ocrBusy === 'model') return 'Starting…';
-            if (this.ocrDraftInUse()) return 'In use';
-            const missing = this.ocrParts
-                .filter(part => !this.ocr.sizes.find(entry => entry.size === this.ocrDraft[part.key])?.[`${part.key}_downloaded`])
-                .reduce((total, part) => total + this.ocrPartSize(part.key, this.ocrDraft[part.key]), 0);
-            return missing ? `Download and use · ${Math.round(missing)} MB` : 'Use';
-        },
-
         chooseOcrTier(tier) {
-            this.ocrCustomOpen = false;
-            if (this.ocr.model.key === `model:${tier.detector}-${tier.recognizer}` && tier.downloaded) return;
-            this.chooseOcrModel(tier.detector, tier.recognizer);
+            if (this.ocr.model.tier === tier.key && tier.downloaded) return;
+            this.chooseOcrModel(tier.key);
         },
 
-        // Puts a model in use, downloading it first; the server switches once it is complete.
-        async chooseOcrModel(detector, recognizer) {
+        // Puts a tier's model in use, downloading it first; the server switches once it is complete.
+        async chooseOcrModel(tier) {
             this.ocrBusy = 'model';
             this.ocrError = '';
             try {
                 const response = await fetch('/api/ocr/model', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ detector, recognizer }),
+                    body: JSON.stringify({ tier }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not change the model'));
-                if (data.download) this.ocrSwitching = true;
-                else this.ocrCustomOpen = false;
             } catch (error) {
                 this.ocrError = error.message;
             } finally {

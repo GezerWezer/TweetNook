@@ -34,8 +34,6 @@ OCR_NEW_LANGUAGES_HELP = (
 OCR_NEW_MODEL_HELP = "Read files again that a different model read before."
 OCR_PACKS_HELP = "Script packs, by key: see `tweetnook ocr models`."
 OCR_TIER_HELP = "balanced, accurate or best: see `tweetnook ocr models`."
-OCR_DETECTOR_HELP = "Size of the model that finds text: tiny, small or medium."
-OCR_RECOGNIZER_HELP = "Size of the model that reads text: tiny, small or medium."
 OCR_UNUSED_HELP = "Also delete downloaded model sizes that the model in use doesn't need."
 NEEDS_MODEL = "The OCR model isn't downloaded: run `tweetnook ocr download`."
 
@@ -104,8 +102,7 @@ def ocr_run(
                         pipeline.final_note("ocr: nothing to read")
                         return
                     engine = RapidOcrEngine(paths.ocr_models_dir, packs, model)
-                    tier = tier_of(model)
-                    name = f"{tier.label} model" if tier else _model_label(model)
+                    name = f"{tier_of(model).label} model"
                     OCR.declare(
                         pipeline, total=len(pending), detail="with " + ", ".join([name, *packs])
                     )
@@ -158,7 +155,6 @@ def ocr_models() -> None:
         TIERS,
         OcrModel,
         downloaded,
-        tier_of,
     )
 
     console = configure_logging()
@@ -168,14 +164,12 @@ def ocr_models() -> None:
         model = OcrModel.from_config(config.ocr)
         mark = {True: "[green]downloaded[/green]", False: "not downloaded"}
         console.print(f"In use: {_model_label(model)}; it reads {BASE_LANGUAGES}.")
-        if tier_of(model) is None:
-            console.print(f"  {mark[downloaded(models_dir, model.key)]}")
         console.print("\nTiers:")
         for tier in TIERS:
             state = mark[downloaded(models_dir, tier.model.key)]
             used = " (in use)" if tier.model == model else ""
             console.print(
-                f"  {tier.key:<9} {state}{used}  {_model_label(tier.model)}, "
+                f"  {tier.key:<9} {state}{used}  {tier.model.detector} detector, "
                 f"{tier.model.megabytes:.0f} MB. {tier.description}"
             )
         console.print("\nScript packs:")
@@ -189,18 +183,13 @@ def ocr_models() -> None:
 @ocr_app.command("model")
 def ocr_model(
     tier: Annotated[str | None, typer.Argument(help=OCR_TIER_HELP)] = None,
-    detector: Annotated[str | None, typer.Option("--detector", help=OCR_DETECTOR_HELP)] = None,
-    recognizer: Annotated[
-        str | None, typer.Option("--recognizer", help=OCR_RECOGNIZER_HELP)
-    ] = None,
 ) -> None:
-    """Choose the OCR model by tier or by size, downloading it first if needed.
+    """Choose the OCR model's tier, downloading it first if needed.
 
     What other models read stays searchable: `tweetnook ocr run --new-model` reads it again.
     """
     from tweetnook.config import update_config_values
     from tweetnook.enrichment.ocr_models import (
-        SIZES,
         TIERS_BY_KEY,
         ModelDownloadError,
         OcrModel,
@@ -210,25 +199,17 @@ def ocr_model(
     console = configure_logging()
     try:
         config, paths = load_config()
-        model = OcrModel.from_config(config.ocr)
-        if tier is not None:
-            if tier not in TIERS_BY_KEY:
-                raise ConfigError(f"Unknown tier {tier}; choose from {', '.join(TIERS_BY_KEY)}.")
-            model = TIERS_BY_KEY[tier].model
-        for size in (detector, recognizer):
-            if size is not None and size not in SIZES:
-                raise ConfigError(f"Unknown size {size}; choose from {', '.join(SIZES)}.")
-        model = OcrModel(detector or model.detector, recognizer or model.recognizer)  # type: ignore[arg-type]
-        if tier is None and detector is None and recognizer is None:
-            console.print(f"In use: {_model_label(model)}")
+        if tier is None:
+            console.print(f"In use: {_model_label(OcrModel.from_config(config.ocr))}")
             return
+        if tier not in TIERS_BY_KEY:
+            raise ConfigError(f"Unknown tier {tier}; choose from {', '.join(TIERS_BY_KEY)}.")
+        model = TIERS_BY_KEY[tier].model
         try:
             download_models(paths.ocr_models_dir, model.key)
         except ModelDownloadError as exc:
             raise TweetNookError(str(exc)) from exc
-        update_config_values(
-            paths, {"ocr.detector": model.detector, "ocr.recognizer": model.recognizer}
-        )
+        update_config_values(paths, {"ocr.detector": model.detector})
         console.print(f"ocr: now using {_model_label(model)}")
     except TweetNookError as exc:
         raise _fail(console, exc) from exc
@@ -294,4 +275,6 @@ def _pack_keys(keys: list[str]) -> list[str]:
 
 
 def _model_label(model: OcrModel) -> str:
-    return f"{model.detector} detector and {model.recognizer} recognizer"
+    from tweetnook.enrichment.ocr_models import tier_of
+
+    return f"{tier_of(model).label} ({model.detector} detector)"

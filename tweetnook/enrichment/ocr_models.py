@@ -1,10 +1,10 @@
 """The models OCR reads with, and downloading them into the data folder.
 
 Every run needs a model: PP-OCRv6's text detector and recogniser, which reads Chinese,
-English, Japanese and Latin-script languages. Each comes in three sizes, and bigger ones take
-longer; a bigger detector finds more small and dense text. The tiers pair them, and config's
-[ocr] section holds the pair in use. Other scripts have their own PP-OCRv5 recognisers,
-offered as script packs; an installed pack rereads the lines the model is unsure of.
+English, Japanese and Latin-script languages. The tiers differ in the detector's size, and
+config's [ocr] section holds the one in use; the recogniser is always the small one. Other
+scripts have their own PP-OCRv5 recognisers, offered as script packs; an installed pack
+rereads the lines the model is unsure of.
 
 Models are kept in the data folder rather than RapidOCR's package folder, so a run never
 downloads anything, an upgrade that replaces the package keeps them, and they can be
@@ -68,16 +68,23 @@ PACKS = (
 PACKS_BY_KEY = {pack.key: pack for pack in PACKS}
 
 SIZES: tuple[OcrSize, ...] = ("tiny", "small", "medium")
+# On images where the sizes read differently, mostly dense small text and Chinese, Japanese or
+# Korean, a bigger detector found and read more, while the medium recogniser read no better
+# than the small one at several times the cost, and the tiny one read clearly worse.
+RECOGNIZER: OcrSize = "small"
 # Download sizes in MB, to show before downloading; the catalog doesn't record them.
 DETECTOR_MB: dict[OcrSize, float] = {"tiny": 1.7, "small": 9.5, "medium": 59.2}
-RECOGNIZER_MB: dict[OcrSize, float] = {"tiny": 4.3, "small": 20.3, "medium": 73.1}
+RECOGNIZER_MB = 20.3
 _MODEL_PREFIX = "model:"
 
 
 @dataclass(frozen=True, slots=True)
 class OcrModel:
     detector: OcrSize = "tiny"
-    recognizer: OcrSize = "small"
+
+    @property
+    def recognizer(self) -> OcrSize:
+        return RECOGNIZER
 
     @property
     def key(self) -> str:
@@ -86,11 +93,11 @@ class OcrModel:
 
     @property
     def megabytes(self) -> float:
-        return DETECTOR_MB[self.detector] + RECOGNIZER_MB[self.recognizer]
+        return DETECTOR_MB[self.detector] + RECOGNIZER_MB
 
     @classmethod
     def from_config(cls, config: OcrConfig) -> OcrModel:
-        return cls(config.detector, config.recognizer)
+        return cls(config.detector)
 
 
 def model_from_key(key: str) -> OcrModel | None:
@@ -98,9 +105,9 @@ def model_from_key(key: str) -> OcrModel | None:
     if not key.startswith(_MODEL_PREFIX):
         return None
     detector, _, recognizer = key.removeprefix(_MODEL_PREFIX).partition("-")
-    if detector not in SIZES or recognizer not in SIZES:
+    if detector not in SIZES or recognizer != RECOGNIZER:
         return None
-    return OcrModel(detector, recognizer)  # type: ignore[arg-type]
+    return OcrModel(detector)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,34 +118,30 @@ class Tier:
     model: OcrModel
 
 
-# The tiers differ in the detector alone. On images where the sizes disagree, mostly dense
-# small text and Chinese, Japanese or Korean, a bigger detector found and read more; the medium
-# recogniser read no better than the small one, and the tiny one read clearly worse.
+# One tier for each detector size.
 TIERS = (
-    Tier(
-        "balanced", "Balanced", "Reads most memes and screenshots well.", OcrModel("tiny", "small")
-    ),
+    Tier("balanced", "Balanced", "Reads most memes and screenshots well.", OcrModel("tiny")),
     Tier(
         "accurate",
         "Accurate",
         "Finds more small text, dense pages and Chinese, Japanese or Korean. "
         "Takes about half again as long.",
-        OcrModel("small", "small"),
+        OcrModel("small"),
     ),
     Tier(
         "best",
         "Best",
         "The largest detector finds the most text in dense pages and photos, along with more "
         "misreads. About six times slower.",
-        OcrModel("medium", "small"),
+        OcrModel("medium"),
     ),
 )
 TIERS_BY_KEY = {tier.key: tier for tier in TIERS}
 DEFAULT_MODEL = OcrModel()
 
 
-def tier_of(model: OcrModel) -> Tier | None:
-    return next((tier for tier in TIERS if tier.model == model), None)
+def tier_of(model: OcrModel) -> Tier:
+    return next(tier for tier in TIERS if tier.model == model)
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,8 +205,8 @@ def missing_reason(models_dir: Path, model: OcrModel) -> str | None:
 
 
 def unused_model_files(models_dir: Path, model: OcrModel) -> list[Path]:
-    """Downloaded detector and recogniser files the model in use doesn't need."""
-    every = {OcrModel(size, size).key for size in SIZES}
+    """Downloaded detectors the model in use doesn't need."""
+    every = {OcrModel(size).key for size in SIZES}
     used = {model_path(models_dir, file) for file in model_files(model.key)}
     paths = {model_path(models_dir, file) for key in every for file in model_files(key)}
     return sorted(path for path in paths - used if path.is_file())
