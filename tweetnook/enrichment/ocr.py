@@ -54,6 +54,10 @@ RETRY_BELOW = 0.85
 # words in 100 archive images for 6% more time, mostly small text in screenshots; larger sizes
 # gained little outside dense photos like a bookshelf, and read more misreads.
 MAX_SIDE = 1280
+# RapidOCR's detector scales an image's short side up to 736 px with no limit on the long side,
+# so an 11 x 500 divider became a 736 x 31648 input and took 2.4 GB, and a thinner one would
+# exhaust any machine's memory. Thinner pictures are padded to this ratio first.
+MAX_ASPECT = 8
 MIN_SCORE = 0.55
 # A caption on screen for two seconds can be read, and sampling more often read the same
 # text several times over. A sample that looks like the one before is skipped: most clips
@@ -333,7 +337,7 @@ class RapidOcrEngine:
     def __call__(self, picture: Any) -> list[OcrLine]:
         import numpy as np
 
-        image = np.asarray(picture)
+        image = _pad_thin(np.asarray(picture))
         # With detection and recognition on, the result is a RapidOCROutput. When no text was
         # found, its txts, scores, boxes and word_results are all None.
         result: Any = self._ocr(image)
@@ -384,6 +388,25 @@ class RapidOcrEngine:
                 if float(score) > best[i].score and str(text).strip():
                     best[i] = _line(text, score, box, placed)
         return best
+
+
+def _pad_thin(image: Any) -> Any:
+    """The image padded at the right or bottom, in its mean colour, to at most MAX_ASPECT.
+
+    Padding there leaves every box where it was in the original picture.
+    """
+    import numpy as np
+
+    height, width = image.shape[:2]
+    pad_x = max(0, -(-height // MAX_ASPECT) - width)
+    pad_y = max(0, -(-width // MAX_ASPECT) - height)
+    if not pad_x and not pad_y:
+        return image
+    fill = image.reshape(-1, image.shape[2]).mean(axis=0).astype(image.dtype)
+    padded = np.empty((height + pad_y, width + pad_x, image.shape[2]), image.dtype)
+    padded[...] = fill
+    padded[:height, :width] = image
+    return padded
 
 
 def _line(text: Any, score: Any, box: Any, words: Any) -> OcrLine:

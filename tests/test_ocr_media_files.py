@@ -128,6 +128,26 @@ def test_the_engine_turns_rapidocr_words_into_extents() -> None:
     assert engine(Image.new("RGB", (200, 60))) == []
 
 
+def test_the_engine_pads_thin_pictures_before_detection() -> None:
+    seen = []
+    engine = object.__new__(RapidOcrEngine)
+    engine._ocr = lambda array: seen.append(array) or _RapidResult(None, None, None, None)
+    engine._packs = []
+    divider = np.zeros((500, 11, 3), np.uint8)
+    divider[:, :, 0] = 200
+
+    for picture in (divider, divider.transpose(1, 0, 2), np.zeros((60, 200, 3), np.uint8)):
+        engine(Image.fromarray(picture))
+
+    tall, wide, ordinary = seen
+    # 500 / 8 rounds up to 63 px across, filled with the divider's own colour.
+    assert tall.shape == (500, 63, 3)
+    assert wide.shape == (63, 500, 3)
+    assert (tall[:, :11] == divider).all()
+    assert (tall[:, 11:] == (200, 0, 0)).all()
+    assert ordinary.shape == (60, 200, 3)
+
+
 def _pack(text: str, score: float, seen: list) -> object:
     """A script pack's recogniser that reads every crop as text, word by word."""
 
