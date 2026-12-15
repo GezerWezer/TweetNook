@@ -5,6 +5,7 @@ const { browserContext, loadScripts, nookIdleAnims, nookScripts, preloadNook, te
 
 const THREADS = ['threads-pull', 'threads-pull-twirl', 'threads-pull-untangle', 'threads-pull-wait', 'threads-pull-snap'];
 const CONVEYOR = ['syncing-conveyor-loop', 'syncing-conveyor-loop-snag', 'syncing-conveyor-loop-nolook', 'syncing-conveyor-reject-swat', 'syncing-conveyor-reject-spit', 'syncing-conveyor'];
+const OCR = ['ocr-scan', 'ocr-scan-tilt', 'ocr-scan-zoom', 'ocr-scan-blank'];
 
 function threadsPlayers() {
     const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
@@ -151,7 +152,7 @@ async function pacedNook({ starting = false, opening = null } = {}) {
     preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],
+        [...nookScripts([...THREADS.flatMap(id => [id, `${id}-top`]), ...nookIdleAnims(), 'setup-connect-test', 'syncing-pages-pile', 'syncing-spinner', 'celebrating-groove', ...CONVEYOR, ...OCR, 'grumpy-taptap']), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js', 'features/sync-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSync })',
     );
     Object.assign(ctx.window, { NookRig: loaded.NookRig, NookPlayer: loaded.NookPlayer, NookSvg: loaded.NookSvg, NOOK_ANIMS: loaded.NOOK_ANIMS });
@@ -461,8 +462,24 @@ test('the Jobs panel mood reads the active step, its cooldown and its live failu
     assert.equal(nookSyncLoopFor('threads'), 'threads-pull');
     assert.equal(nookSyncLoopFor('articles'), 'articles-unroll');
     assert.equal(nookSyncLoopFor('urls'), 'unfurls-bloom');
+    assert.equal(nookSyncLoopFor('ocr'), 'ocr-scan');
     assert.equal(nookSyncLoopFor('sync:likes:head'), 'syncing-pages-pile');
     assert.equal(nookSyncLoopFor('something-new'), 'syncing-spinner');
+});
+
+test('the ocr step loops freely through its scan variants without pacing to progress', async () => {
+    const ocrMood = (done, extra = {}) => ({
+        phase: 'running', run: 'r1', step: 'ocr', waiting: false, failed: 0,
+        done, rate: null, left: 20 - done, outcome: '', endedAt: null, ...extra,
+    });
+    const { runTo, loops } = await pacedNook({ opening: ocrMood(0) });
+    // Even with zero progress updates and rising failures, OCR keeps shuffling its four variants
+    // at 1x speed rather than waiting on or pacing to individual item completions.
+    runTo(20000, [[5000, ocrMood(0, { failed: 3 })], [12000, ocrMood(10, { rate: 4 })]]);
+    const seen = new Set(loops.map(([, id]) => id));
+    assert.equal(loops[0][1], 'ocr-scan');
+    assert.deepEqual([...seen].sort(), [...OCR].sort());
+    assert.ok(loops.every(([, , speed]) => speed === 1), JSON.stringify(loops));
 });
 
 test('the idle loop starts on a random idle, pauses at random and rests each idle after it plays', () => {
