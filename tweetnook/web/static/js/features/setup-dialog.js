@@ -119,6 +119,16 @@ function setupDialog() {
             }
         },
 
+        openSetupExtras() {
+            if (this.setupCompletionNeedsReload) {
+                // Finishing needs a reload this browser couldn't schedule; loading Add-ons is one.
+                window.location.assign('/?settings=addons&offer=1');
+                return;
+            }
+            this.closeSetup();
+            nookOpenExtras(this);
+        },
+
         // Setup's Schedule step shows only how often and when; Settings → Schedule has the rest.
         get setupScheduleSummary() {
             if (!this.scheduleForm) return '';

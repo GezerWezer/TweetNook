@@ -53,6 +53,10 @@ function noticeMethods() {
         },
 
         openNotice(notice) {
+            if (notice.action === 'addons') {
+                nookOpenExtras(this);
+                return;
+            }
             if (notice.action === 'activity') {
                 if (notice.run_id) this.openNoticeLog(notice);
                 else this.openActivityDrawer();

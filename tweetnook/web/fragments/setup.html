@@ -386,6 +386,14 @@
                                             <p x-text="setupCompletion.usability"></p>
                                         </div>
                                     </section>
+                                    <section class="setup-completion-expectations setup-completion-extras" aria-labelledby="setup-completion-extras-title">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM16 13h2v3h3v2h-3v3h-2v-3h-3v-2h3z" /></svg>
+                                        <div>
+                                            <h3 id="setup-completion-extras-title">Extras</h3>
+                                            <p x-text="setupCompletion.extras"></p>
+                                            <button type="button" class="nook-button" @click="openSetupExtras()">Set up extras</button>
+                                        </div>
+                                    </section>
                                     <p class="setup-completion-note" x-text="setupCompletion.keep"></p>
                                     <p class="setup-completion-note" x-text="setupCompletion.schedule"></p>
                                 </section>

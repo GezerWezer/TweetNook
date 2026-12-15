@@ -96,6 +96,7 @@ function tweetApp() {
         nookLogOpenRunId: null,
         nookLogRun: null,
         nookAddon: null,
+        nookAddonsOffer: false,  // Add-ons opened as the offer to set up extras (nookOpenExtras)
         nookLogLines: null,
         nookDetailScrolled: false,
         videoPlayback: 'autoplay', // 'autoplay' | 'paused'

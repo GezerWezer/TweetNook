@@ -40,7 +40,12 @@ class SetupState(BaseModel):
     auto_enrich_run_id: str | None = None
     auth_verified: bool = False
     auth_skipped: bool = False
+    # Whether the notice offering extras (OCR, tagging) was raised, so it comes once per install
+    # even when notices are cleared.
+    extras_offered: bool = False
 
+
+EXTRAS_NOTICE = "extras-offer"
 
 # Steps after the local import; stopping in one of them still leaves a usable archive.
 _FOLLOWUP_STEPS = {ARCHIVE_AUTH.key, ARCHIVE_ENRICH.key, MEDIA.key}
@@ -446,7 +451,28 @@ class SetupCoordinator:
                 # Keep the successful identity so readiness survives browser reloads.
             if enrich_run and enrich_run.get("success") is True:
                 self.notices.dismiss(f"import-followup-{self.state.archive_init_run_id}")
+            # Extras work on the posts, so they're offered once the first sync or an import
+            # (which downloads media last) has brought them in.
+            posts_in = bool(enrich_run and enrich_run.get("success") is True) or (
+                import_ready and not init_running and bool(run and run.get("success") is True)
+            )
+            if posts_in and not self.state.extras_offered:
+                self._offer_extras()
             self.start_scheduler()
+
+    def _offer_extras(self):
+        try:
+            self._commit(extras_offered=True)
+        except OSError:
+            return  # offered on a later status read, once the decision can be saved
+        self.notices.add(
+            EXTRAS_NOTICE,
+            "Your archive is ready for extras",
+            "Your posts are in. Read the text in their images, or tag them automatically, "
+            "from Settings → Add-ons.",
+            severity="info",
+            action="addons",
+        )
 
     def archive_chosen(self):
         """Whether Setup has an archive: one it initialized, or one already attached.

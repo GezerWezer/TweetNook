@@ -339,6 +339,7 @@
 .setup-completion-expectations { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border-color); }
 .setup-completion-expectations > svg { width: 20px; height: 20px; }
 .setup-completion-expectations p { margin-top: 8px; }
+.setup-completion-extras .nook-button { margin-top: 12px; }
 .setup-completion-footer .nook-button { font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }

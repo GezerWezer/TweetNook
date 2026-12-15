@@ -21,6 +21,7 @@ function nookSettingsFocus(app) {
 function nookSettingsNavigate(app, key) {
   app.nookLogRun = null;
   app.nookAddon = null;
+  app.nookAddonsOffer = false;
   app.nookDetailScrolled = false;
   app.settingsTab = key;
   app.nookSettingsDetail = true;
@@ -35,6 +36,13 @@ function nookSettingsNavigate(app, key) {
     document.querySelectorAll('.nook-setting-body').forEach(body => { body.scrollTop = 0; });
     if (window.matchMedia('(max-width:799px)').matches) app.$refs.nookSettingsHeading?.focus();
   });
+}
+// Add-ons, offered as the place to set up extras once the archive has posts: Setup's
+// completion page and the archive-ready notice open it.
+function nookOpenExtras(app) {
+  app.openSettings();
+  nookSettingsNavigate(app, 'addons');
+  app.nookAddonsOffer = true;
 }
 function nookSettingsBack(app) {
   if (app.settingsTab === 'logs' && app.nookLogRun) {
@@ -56,7 +64,8 @@ function nookSettingsInit(app) {
   const requested = nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','addons','notifications','config','access','logs','setup','about'].includes(requested))
+  if (requested === 'addons' && new URLSearchParams(location.search).get('offer')) nookOpenExtras(app);
+  else if (['appearance','schedule','tags','addons','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
   // Automated tagging moved under Add-ons; older links still open it.
   else if (requested === 'automated-tagging') {

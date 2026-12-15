@@ -10,11 +10,11 @@ Database creation and schema migration establish the indexes. After attaching a 
 
 ## Setup state
 
-`SetupCoordinator` persists `setup/state.json` with initialization mode, run identities, completion state, verified/skipped auth, and deferred-enrichment intent. A file's mere existence doesn't prove initialization or Setup finished successfully.
+`SetupCoordinator` persists `setup/state.json` with initialization mode, run identities, completion state, verified/skipped auth, deferred-enrichment intent, and whether extras were offered. A file's mere existence doesn't prove initialization or Setup finished successfully.
 
 Initialization can import a staged ZIP, migrate a legacy archive, or create an empty archive. Import/migration work runs as a supervised worker. A Setup import saves local data, enriches through FxTwitter (with optional account fallback), then downloads media within the same job. It does not reconcile live collections yet.
 
-After a successful import, completed Setup, verified auth and confirmed collections allow `import enrich` to run once as the first sync, including normal media follow-up. Failed/stopped import follow-up retains committed local data and the failed result, and cancels automatic first-sync intent until the user resumes sync or enrichment.
+After a successful import, completed Setup, verified auth and confirmed collections allow `import enrich` to run once as the first sync, including normal media follow-up. Failed/stopped import follow-up retains committed local data and the failed result, and cancels automatic first-sync intent until the user resumes sync or enrichment. Once a successful import or first sync has brought the posts in, the coordinator raises a notice offering the extras that work on them (Settings → Add-ons: OCR, automated tagging), once per install; Setup's completion page offers them too.
 
 Completion requires an initialization choice, a verified or explicitly skipped connection, and either an existing/new password or an explicit no-password choice. Reopening Setup should keep prior archive work and credentials unless the user asks to change them.
 

@@ -627,6 +627,32 @@ test('Settings tabs use the requested order and Appearance is the default', () =
     assert.match(js, /rerunSetup\(\)[\s\S]*?this\.settingsTab = 'setup'/);
 });
 
+test('the extras offer opens Add-ons with its ready line, from Setup and from its notice', () => {
+    const context = browserContext();
+    context.fetch = async () => ({ ok: true, json: async () => ({}) });
+    const { tweetApp, nookOpenExtras, nookSettingsNavigate } = loadScripts(
+        context, appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookOpenExtras, nookSettingsNavigate})',
+    );
+    const app = immediateComponent(tweetApp());
+    app.showSetupModal = true;
+
+    nookOpenExtras(app);
+    assert.equal(app.showSettingsModal, true);
+    assert.equal(app.showSetupModal, false);
+    assert.equal(app.settingsTab, 'addons');
+    assert.equal(app.nookAddonsOffer, true);
+    // Any other Settings page drops the line; the notice brings it back.
+    nookSettingsNavigate(app, 'schedule');
+    assert.equal(app.nookAddonsOffer, false);
+    app.openNotice({ id: 'extras-offer', action: 'addons' });
+    assert.equal(app.settingsTab, 'addons');
+    assert.equal(app.nookAddonsOffer, true);
+
+    const html = pageHtml();
+    assert.match(html, /@click="openSetupExtras\(\)"/);
+    assert.match(html, /nookAddonsOffer \? 'Your archive is ready/);
+});
+
 test('restored Settings logs catch up, resume a single poll and show results finished while closed', async () => {
     for (const state of ['failed', 'succeeded']) {
         const context = browserContext();
