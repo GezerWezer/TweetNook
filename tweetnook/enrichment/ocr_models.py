@@ -1,8 +1,8 @@
 """The models OCR reads with, and downloading them into the data folder.
 
 Every run needs a model: PP-OCRv6's text detector and recogniser, which reads Chinese,
-English, Japanese and Latin-script languages. Each comes in three sizes; bigger ones read
-small, slanted and stylised text better, and take longer. The tiers pair them, and config's
+English, Japanese and Latin-script languages. Each comes in three sizes, and bigger ones take
+longer; a bigger detector finds more small and dense text. The tiers pair them, and config's
 [ocr] section holds the pair in use. Other scripts have their own PP-OCRv5 recognisers,
 offered as script packs; an installed pack rereads the lines the model is unsure of.
 
@@ -111,23 +111,27 @@ class Tier:
     model: OcrModel
 
 
+# The tiers differ in the detector alone. On images where the sizes disagree, mostly dense
+# small text and Chinese, Japanese or Korean, a bigger detector found and read more; the medium
+# recogniser read no better than the small one, and the tiny one read clearly worse.
 TIERS = (
-    Tier(
-        "fast",
-        "Fast",
-        "The quickest. Misses more small or stylised text.",
-        OcrModel("tiny", "tiny"),
-    ),
     Tier(
         "balanced", "Balanced", "Reads most memes and screenshots well.", OcrModel("tiny", "small")
     ),
     Tier(
         "accurate",
         "Accurate",
-        "Finds and reads small, slanted or stylised text better. Slower.",
-        OcrModel("small", "medium"),
+        "Finds more small text, dense pages and Chinese, Japanese or Korean. "
+        "Takes about half again as long.",
+        OcrModel("small", "small"),
     ),
-    Tier("best", "Best", "The largest models. The slowest.", OcrModel("medium", "medium")),
+    Tier(
+        "best",
+        "Best",
+        "The largest detector finds the most text in dense pages and photos, along with more "
+        "misreads. About six times slower.",
+        OcrModel("medium", "small"),
+    ),
 )
 TIERS_BY_KEY = {tier.key: tier for tier in TIERS}
 DEFAULT_MODEL = OcrModel()

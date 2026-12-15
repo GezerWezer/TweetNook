@@ -445,7 +445,7 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         index.save(targets[2], [], reader=READER)  # done
         index.save(targets[3], [], reader="older-reader/0")  # read by an older reader
         index.save(targets[4], [], reader=READER, error="OSError: unreadable")
-        # Read by the fast model: done, until a run asks for the model in use.
+        # Read by the tiny/tiny model: done, until a run asks for the model in use.
         index.save(targets[1], [], reader=model_reader(OcrModel("tiny", "tiny")))
 
         def keys(**options) -> list[str]:
@@ -456,7 +456,7 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         assert keys(frames=False) == ["r"]
         assert keys(force=True) == ["p", "q", "r", "s", "v"]
         assert keys(new_model=True) == ["p", "r", "v"]
-        # From the fast model's side, the balanced model's reads are the other ones, the
+        # From the tiny/tiny model's side, the balanced model's reads are the other ones, the
         # poster it failed on included.
         fast = model_reader(OcrModel("tiny", "tiny"))
         assert keys(new_model=True, reader=fast) == ["q", "r", "s", "v"]
@@ -529,7 +529,7 @@ def test_ocr_help_documents_every_command_and_option() -> None:
     assert "PACKS" in download and "tweetnook ocr models" in download
     assert "PACKS" in remove and "What they read stays saved" in remove
     assert "--unused-models" in remove and "doesn't need" in remove
-    assert "TIER" in model and "fast, balanced, accurate or best" in model
+    assert "TIER" in model and "balanced, accurate or best" in model
     assert "--detector" in model and "finds text" in model
     assert "--recognizer" in model and "reads text" in model
     assert "ocr run --new-model" in model
@@ -637,11 +637,11 @@ def test_ocr_model_downloads_a_tier_or_sizes_before_saving_it(
     unknown = runner.invoke(cli.app, ["ocr", "model", "huge"])
 
     assert tier.exit_code == 0, tier.output
-    assert (saved_tier.detector, saved_tier.recognizer) == ("small", "medium")
+    assert (saved_tier.detector, saved_tier.recognizer) == ("small", "small")
     assert sizes.exit_code == 0, sizes.output
     assert (saved_sizes.detector, saved_sizes.recognizer) == ("medium", "tiny")
-    assert fetched == ["model:small-medium", "model:medium-tiny"]
-    assert unknown.exit_code == 1 and "fast, balanced, accurate, best" in unknown.output
+    assert fetched == ["model:small-small", "model:medium-tiny"]
+    assert unknown.exit_code == 1 and "balanced, accurate, best" in unknown.output
 
 
 def test_ocr_run_explains_what_is_missing(

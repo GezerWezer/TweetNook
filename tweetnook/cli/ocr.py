@@ -33,7 +33,7 @@ OCR_NEW_LANGUAGES_HELP = (
 )
 OCR_NEW_MODEL_HELP = "Read files again that a different model read before."
 OCR_PACKS_HELP = "Script packs, by key: see `tweetnook ocr models`."
-OCR_TIER_HELP = "fast, balanced, accurate or best: see `tweetnook ocr models`."
+OCR_TIER_HELP = "balanced, accurate or best: see `tweetnook ocr models`."
 OCR_DETECTOR_HELP = "Size of the model that finds text: tiny, small or medium."
 OCR_RECOGNIZER_HELP = "Size of the model that reads text: tiny, small or medium."
 OCR_UNUSED_HELP = "Also delete downloaded model sizes that the model in use doesn't need."

@@ -125,9 +125,9 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
         "languages": ocr_models.BASE_LANGUAGES,
     }
     tiers = {tier["key"]: tier for tier in body["tiers"]}
-    assert list(tiers) == ["fast", "balanced", "accurate", "best"]
+    assert list(tiers) == ["balanced", "accurate", "best"]
     assert tiers["balanced"]["downloaded"] and not tiers["accurate"]["downloaded"]
-    assert tiers["best"]["megabytes"] == 132  # 59.2 + 73.1
+    assert tiers["best"]["megabytes"] == 80  # 59.2 + 20.3
     sizes = {entry["size"]: entry for entry in body["sizes"]}
     assert sizes["medium"]["recognizer_downloaded"] and not sizes["medium"]["detector_downloaded"]
     assert body["unused_megabytes"] == 1.0  # the medium recogniser
@@ -137,7 +137,7 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     assert body["download"] is None
     # Four files: two photos, the video's poster and its frames. The frames are unread. Of
     # the three read, the poster failed, the first photo was read before Korean was added,
-    # and the second photo was read by the fast model, with Korean.
+    # and the second photo was read by the tiny/tiny model, with Korean.
     assert body["coverage"] == {
         "files": 4,
         "read": 3,
@@ -165,7 +165,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     monkeypatch.setattr(ocr_settings, "download_models", fake_download)
     client = make_web_client(ocr_settings.router, store=store)
 
-    started = client.post("/api/ocr/model", json={"detector": "small", "recognizer": "medium"})
+    started = client.post("/api/ocr/model", json={"detector": "small", "recognizer": "small"})
     busy = client.post("/api/ocr/models/korean")
     in_use_while_downloading = list(chosen)
     release.set()
@@ -178,13 +178,13 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     failed = client.get("/api/ocr").json()["download"]
 
     assert started.status_code == 202
-    assert started.json()["download"]["key"] == "model:small-medium"
+    assert started.json()["download"]["key"] == "model:small-small"
     assert busy.status_code == 409
     assert in_use_while_downloading == [BALANCED]
-    assert chosen[-1] == OcrModel("small", "medium")
+    assert chosen[-1] == OcrModel("small", "small")
     assert after["model"]["tier"] == "accurate" and after["model"]["downloaded"]
     assert after["download"] == {
-        "key": "model:small-medium",
+        "key": "model:small-small",
         "done": 5,
         "total": 10,
         "error": None,
@@ -193,7 +193,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     assert failing.status_code == 202
     assert failed["key"] == "th" and failed["running"] is False
     assert failed["error"] == "th.onnx didn't match its checksum"
-    assert calls == ["model:small-medium", "th"]
+    assert calls == ["model:small-small", "th"]
 
 
 def test_a_downloaded_model_is_put_in_use_at_once(make_web_client, store, models_dir, chosen):

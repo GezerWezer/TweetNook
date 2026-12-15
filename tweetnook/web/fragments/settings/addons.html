@@ -39,7 +39,7 @@
 
                                 <section class="nook-setting-section" aria-labelledby="nook-ocr-model-title">
                                     <h3 id="nook-ocr-model-title">Model</h3>
-                                    <p class="nook-setting-help nook-ocr-model-help" x-text="'Reads ' + ocr.model.languages + '. Bigger models read small, slanted and stylised text better, and take longer.'"></p>
+                                    <p class="nook-setting-help nook-ocr-model-help" x-text="'Reads ' + ocr.model.languages + '. Bigger models find more small and dense text, and take longer.'"></p>
                                     <div class="nook-ocr-tiers" role="radiogroup" aria-labelledby="nook-ocr-model-title">
                                         <template x-for="tier in ocr.tiers" :key="tier.key">
                                             <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(!ocrCustomOpen && ocr.model.tier === tier.key)" :disabled="ocrModelBusy()" @click="chooseOcrTier(tier)">
