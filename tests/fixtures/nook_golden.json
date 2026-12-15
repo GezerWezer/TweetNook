@@ -587,6 +587,90 @@
  "importing-upload|open": {
   "all": "644c4cec0f4b"
  },
+ "ocr-scan-blank|light": {
+  "all": "75ecc7e87fb8"
+ },
+ "ocr-scan-blank|dim": {
+  "all": "fed886209394"
+ },
+ "ocr-scan-blank|remaining1": {
+  "all": "3996cfc1c6bd"
+ },
+ "ocr-scan-blank|remaining5": {
+  "all": "3996cfc1c6bd"
+ },
+ "ocr-scan-blank|transparent": {
+  "all": "3996cfc1c6bd"
+ },
+ "ocr-scan-blank|icon": {
+  "all": "3996cfc1c6bd"
+ },
+ "ocr-scan-blank|open": {
+  "all": "3996cfc1c6bd"
+ },
+ "ocr-scan-tilt|light": {
+  "all": "a2d62a851aaf"
+ },
+ "ocr-scan-tilt|dim": {
+  "all": "ac9d033b8b2a"
+ },
+ "ocr-scan-tilt|remaining1": {
+  "all": "3234d2b7fd37"
+ },
+ "ocr-scan-tilt|remaining5": {
+  "all": "3234d2b7fd37"
+ },
+ "ocr-scan-tilt|transparent": {
+  "all": "3234d2b7fd37"
+ },
+ "ocr-scan-tilt|icon": {
+  "all": "3234d2b7fd37"
+ },
+ "ocr-scan-tilt|open": {
+  "all": "3234d2b7fd37"
+ },
+ "ocr-scan-zoom|light": {
+  "all": "8999c497f127"
+ },
+ "ocr-scan-zoom|dim": {
+  "all": "bb8cb6566bdc"
+ },
+ "ocr-scan-zoom|remaining1": {
+  "all": "6bf8598b6ff8"
+ },
+ "ocr-scan-zoom|remaining5": {
+  "all": "6bf8598b6ff8"
+ },
+ "ocr-scan-zoom|transparent": {
+  "all": "6bf8598b6ff8"
+ },
+ "ocr-scan-zoom|icon": {
+  "all": "6bf8598b6ff8"
+ },
+ "ocr-scan-zoom|open": {
+  "all": "6bf8598b6ff8"
+ },
+ "ocr-scan|light": {
+  "all": "93a6c8f00f97"
+ },
+ "ocr-scan|dim": {
+  "all": "eee2a1a520f9"
+ },
+ "ocr-scan|remaining1": {
+  "all": "b2e8f3e81014"
+ },
+ "ocr-scan|remaining5": {
+  "all": "b2e8f3e81014"
+ },
+ "ocr-scan|transparent": {
+  "all": "b2e8f3e81014"
+ },
+ "ocr-scan|icon": {
+  "all": "b2e8f3e81014"
+ },
+ "ocr-scan|open": {
+  "all": "b2e8f3e81014"
+ },
  "sad-lonely|light": {
   "all": "576cc2d03172"
  },
@@ -1513,6 +1597,18 @@
  },
  "player|importing-upload": {
   "all": "c41d940abe65"
+ },
+ "player|ocr-scan-blank": {
+  "all": "64ec17ba70a9"
+ },
+ "player|ocr-scan-tilt": {
+  "all": "b4702e602ba5"
+ },
+ "player|ocr-scan-zoom": {
+  "all": "9bb97f3765ad"
+ },
+ "player|ocr-scan": {
+  "all": "898f5924f28a"
  },
  "player|searching-detective-closeup": {
   "all": "c6f5019cfd0f"

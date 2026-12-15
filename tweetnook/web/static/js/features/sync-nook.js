@@ -21,6 +21,7 @@ const NOOK_SYNC_STEP_LOOP = {
     urls: 'unfurls-bloom',
     media: 'syncing-conveyor-loop',
     tagging: 'thinking-puzzle',
+    ocr: 'ocr-scan',
     'archive-enrich': 'syncing-conveyor-loop',
     import: 'importing-sort',
 };
