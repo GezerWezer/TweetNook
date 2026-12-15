@@ -39,18 +39,21 @@ from tweetnook.storage.ocr import (
 
 logger = logging.getLogger(__name__)
 
-# A saved part's reader names the model's sizes and the rules that keep lines. Bumping the
-# rules makes every part pending again, so bump it when a change should reread what is
-# saved. A part read by another model stays done, and the next run reads it again only when
-# asked (new_model), since choosing a model shouldn't reread a whole archive by itself.
+# A saved part's reader names the model's sizes and the reading rules: the image size and
+# which lines are kept. Bumping the rules makes every part pending again, so bump it when a
+# change should reread what is saved. A part read by another model stays done, and the next
+# run reads it again only when asked (new_model), since choosing a model shouldn't reread a
+# whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
-_RULES = "1"
+_RULES = "2"
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
 RETRY_BELOW = 0.85
-# The detector finds no more text above this size, and larger images only cost time.
-MAX_SIDE = 960
+# Images are read at this longest side at most. Against 960 it found 6 points more of the
+# words in 100 archive images for 6% more time, mostly small text in screenshots; larger sizes
+# gained little outside dense photos like a bookshelf, and read more misreads.
+MAX_SIDE = 1280
 MIN_SCORE = 0.55
 # A caption on screen for two seconds can be read, and sampling more often read the same
 # text several times over. A sample that looks like the one before is skipped: most clips
