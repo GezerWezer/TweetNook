@@ -20,7 +20,7 @@
                  @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
                     <div class="setup-modal-header" x-show="showSetupModal">
-                        <button x-show="!setupForced" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
+                        <button x-show="!setupForced && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
                             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
                         </button>
                         <h1 id="setup-modal-title" class="setup-modal-heading">Setup</h1>
@@ -358,6 +358,172 @@
                                     </div>
                                 </div>
 
+                                <!-- ── Extras: after Finish, optional features before the completion page ── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && !setupExtra"
+                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
+                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
+                                    <div class="setup-step-body">
+                                        <div class="setup-step-header">
+                                            <div class="flex-1 min-w-0">
+                                                <h2 id="setup-extras-title" class="setup-modal-title" tabindex="-1">Add extras</h2>
+                                                <p class="setup-modal-description">Optional. Set any of these up now, or later in Settings.</p>
+                                            </div>
+                                        </div>
+                                        <div class="setup-extras-list">
+                                            <template x-for="extra in [
+                                                {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos. Runs on this computer.'},
+                                                {key: 'agent', title: 'Connect an AI agent', detail: 'Let Claude Code, Codex or another MCP client search and tag your archive.'},
+                                            ]" :key="extra.key">
+                                                <button type="button" class="setup-option-row setup-extra-row" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
+                                                    <span class="setup-option-icon" aria-hidden="true">
+                                                        <svg x-show="extra.key === 'ocr'" viewBox="0 0 24 24"><path d="M3 4h18v16H3zm2 2v12h14V6z" /><path d="M7 8h10v2h-4v6h-2v-6H7z" /></svg>
+                                                        <svg x-show="extra.key === 'agent'" viewBox="0 0 24 24"><path d="M3 4h18v16H3zm2 2v12h14V6z" /><path d="M6.3 9.7 7.7 8.3l3.7 3.7-3.7 3.7-1.4-1.4 2.3-2.3z" /><path d="M12 14h6v2h-6z" /></svg>
+                                                    </span>
+                                                    <span class="setup-option-copy"><strong x-text="extra.title"></strong><span x-text="extra.detail"></span></span>
+                                                    <span class="setup-extra-state" x-show="setupExtraState(extra.key)" :class="{ 'is-done': setupExtraDone(extra.key) }">
+                                                        <svg x-show="setupExtraDone(extra.key)" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg>
+                                                        <span x-text="setupExtraState(extra.key)"></span>
+                                                    </span>
+                                                    <svg class="setup-option-chevron" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" /></svg>
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ── Extra · OCR: a model size and the languages to read ── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'ocr'"
+                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
+                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
+                                    <div class="setup-step-body">
+                                        <div class="setup-step-header">
+                                            <div class="flex-1 min-w-0">
+                                                <h2 id="setup-extra-title-ocr" class="setup-modal-title" tabindex="-1">Read text in images</h2>
+                                                <p class="setup-modal-description">TweetNook reads the words in your images and videos so search can find them. It runs on this computer's CPU.</p>
+                                            </div>
+                                        </div>
+                                        <p class="setup-field-error setup-step-error" x-show="ocrError" x-text="ocrError" role="alert"></p>
+                                        <div x-show="!ocr && !ocrError" class="setup-help">Loading…</div>
+                                        <template x-if="ocr && !setupOcrChoosing()">
+                                            <div>
+                                                <div class="setup-status" role="status" x-show="!ocrSetupDownload()">
+                                                    <svg class="is-accent" viewBox="0 0 24 24" aria-hidden="true"><path d="m16.28 9.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>
+                                                    <span>OCR is set up. Change its model and languages in Settings → Add-ons.</span>
+                                                </div>
+                                                <div class="setup-file-row" x-show="ocrSetupDownload()">
+                                                    <div class="setup-file-copy">
+                                                        <strong x-text="ocrSetupLabel()"></strong>
+                                                        <span>Reading starts once it's downloaded. You can keep going.</span>
+                                                        <div class="nook-meter setup-progress" role="progressbar" aria-label="OCR download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="setupOcrChoosing()">
+                                            <div>
+                                                <p class="setup-field-error setup-step-error" x-show="ocrSetupFailure()" x-text="ocrSetupFailure()" role="alert"></p>
+                                                <section class="setup-sync-section">
+                                                    <h3 id="setup-ocr-model-title">Model size</h3>
+                                                    <p class="setup-help setup-section-help">Bigger models find more small and dense text, and take longer.</p>
+                                                    <div class="nook-ocr-tiers" role="radiogroup" aria-labelledby="setup-ocr-model-title">
+                                                        <template x-for="tier in ocr.tiers" :key="tier.key">
+                                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocrSetupTier === tier.key)" :disabled="ocrModelBusy()" @click="ocrSetupTier = tier.key">
+                                                                <span class="nook-ocr-radio" aria-hidden="true"></span>
+                                                                <span class="nook-config-copy">
+                                                                    <span class="nook-config-label" x-text="tier.label"></span>
+                                                                    <span class="nook-setting-help" x-text="tier.description"></span>
+                                                                </span>
+                                                                <span class="nook-ocr-tier-state" x-text="ocrTierState(tier)"></span>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </section>
+                                                <section class="setup-sync-section">
+                                                    <h3 id="setup-ocr-languages-title">Languages</h3>
+                                                    <p class="setup-help setup-section-help" x-text="setupOcrImporting() ? 'Ticked from the posts imported so far. Each language you add rereads the lines the model is unsure of, so it adds time to every image.' : 'Ticked from the languages of your saved posts. Each language you add rereads the lines the model is unsure of, so it adds time to every image.'"></p>
+                                                    <div class="nook-search is-sm nook-ocr-language-search">
+                                                        <span class="nook-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2m0 2a6 6 0 1 1 0 12 6 6 0 1 1 0-12"/></svg></span>
+                                                        <input type="text" inputmode="search" aria-label="Search languages" placeholder="Search languages" autocomplete="off" x-model="ocrLanguageSearch" x-ref="setupOcrLanguageSearch"
+                                                               @keydown.escape="if (ocrLanguageSearch) { $event.stopPropagation(); ocrLanguageSearch = '' }">
+                                                        <button type="button" class="nook-search-clear" aria-label="Clear search" x-show="ocrLanguageSearch" @click="ocrLanguageSearch = ''; $refs.setupOcrLanguageSearch.focus()">
+                                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z"/></svg>
+                                                        </button>
+                                                    </div>
+                                                    <div class="nook-ocr-languages" role="group" aria-labelledby="setup-ocr-languages-title">
+                                                        <template x-for="language in ocrLanguageRows()" :key="language.name">
+                                                            <button type="button" role="checkbox" class="nook-ocr-tier nook-ocr-language" :class="{ 'is-included': !language.pack }" :aria-checked="String(ocrLanguageChecked(language))" :disabled="ocrLanguageLocked(language)" @click="toggleOcrLanguage(language)">
+                                                                <span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span>
+                                                                <span class="nook-config-copy">
+                                                                    <span class="nook-config-label" x-text="language.name"></span>
+                                                                    <span class="nook-setting-help" x-show="ocrLanguageNote(language)" x-text="ocrLanguageNote(language)"></span>
+                                                                </span>
+                                                                <span class="nook-ocr-tier-state" x-show="ocrLanguageState(language)" x-text="ocrLanguageState(language)"></span>
+                                                            </button>
+                                                        </template>
+                                                        <p class="nook-setting-help nook-ocr-languages-empty" x-show="ocrLanguages && !ocrLanguageRows().length">No language matches.</p>
+                                                        <p class="nook-setting-help nook-ocr-languages-empty" x-show="!ocrLanguages">Loading languages…</p>
+                                                    </div>
+                                                </section>
+                                                <p class="setup-help">Everything is saved on this computer, and reading starts once it's downloaded.</p>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <!-- ── Extra · AI agent: an app password and how to connect with it ── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'agent'"
+                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
+                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
+                                    <div class="setup-step-body">
+                                        <div class="setup-step-header">
+                                            <div class="flex-1 min-w-0">
+                                                <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Connect an AI agent</h2>
+                                                <p class="setup-modal-description">An agent such as Claude Code or Codex can search your archive over MCP. It signs in with an app password, not your web password.</p>
+                                            </div>
+                                        </div>
+                                        <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
+                                        <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
+                                        <template x-if="accessData && !accessNewAppPassword">
+                                            <div>
+                                                <section class="setup-sync-section">
+                                                    <h3>What it can do</h3>
+                                                    <div class="nook-segmented nook-segmented-full setup-agent-permissions" role="group" aria-label="App password permissions">
+                                                        <button type="button" :aria-pressed="accessReadOnly" :disabled="!!accessBusy" @click="accessReadOnly = true">Read only</button>
+                                                        <button type="button" :aria-pressed="!accessReadOnly" :disabled="!!accessBusy" @click="accessReadOnly = false">Read and edit</button>
+                                                    </div>
+                                                    <p class="setup-help" x-text="accessReadOnly ? 'Search the archive and follow jobs.' : 'Also tag posts and change their descriptions and visibility.'"></p>
+                                                </section>
+                                                <div class="setup-status" role="status" x-show="setupAgentHasPassword()">
+                                                    <svg class="is-accent" viewBox="0 0 24 24" aria-hidden="true"><path d="m16.28 9.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>
+                                                    <span>This app password is already set. Make a new one in Settings → Access; programs using the current one stop working.</span>
+                                                </div>
+                                            </div>
+                                        </template>
+                                        <template x-if="accessNewAppPassword">
+                                            <div class="nook-access-reveal setup-agent-reveal" x-data="{ client: 'claude' }">
+                                                <p class="nook-access-note" role="status">Copy your <span x-text="accessReadOnly ? 'read-only' : 'read and edit'"></span> app password now. You won't see it again.</p>
+                                                <div class="nook-access-secret">
+                                                    <code x-text="accessNewAppPassword"></code>
+                                                    <button type="button" class="nook-button is-sm" @click="copyAccessText('password', accessNewAppPassword)" x-text="accessCopied === 'password' ? 'Copied' : 'Copy'"></button>
+                                                </div>
+                                                <h4>Connect your agent</h4>
+                                                <div class="nook-segmented nook-access-clients" role="group" aria-label="Connection example">
+                                                    <template x-for="snippet in accessSnippets().filter(item => item.key !== 'curl')" :key="snippet.key">
+                                                        <button type="button" :aria-pressed="client === snippet.key" @click="client = snippet.key" x-text="snippet.name"></button>
+                                                    </template>
+                                                </div>
+                                                <template x-for="snippet in accessSnippets().filter(item => item.key === client)" :key="snippet.key">
+                                                    <div class="nook-access-snippet">
+                                                        <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm" @click="copyAccessText(snippet.key, snippet.text)" x-text="accessCopied === snippet.key ? 'Copied' : 'Copy'"></button></div>
+                                                        <pre x-text="snippet.text"></pre>
+                                                    </div>
+                                                </template>
+                                                <p class="setup-help">For the tagging agent, replace <code>/mcp</code> with <code>/mcp/tagging</code>.</p>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+
                                 <section class="setup-completion" x-show="setupCompletionVisible" aria-labelledby="setup-completion-title">
                                     <h2 id="setup-completion-title" tabindex="-1">Setup complete</h2>
                                     <p class="setup-completion-intro" x-text="setupCompletion.intro"></p>
@@ -384,14 +550,6 @@
                                             <h3 id="setup-completion-expectations-title" x-text="setupCompletion.title"></h3>
                                             <p x-text="setupCompletion.time"></p>
                                             <p x-text="setupCompletion.usability"></p>
-                                        </div>
-                                    </section>
-                                    <section class="setup-completion-expectations setup-completion-extras" aria-labelledby="setup-completion-extras-title">
-                                        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM16 13h2v3h3v2h-3v3h-2v-3h-3v-2h3z" /></svg>
-                                        <div>
-                                            <h3 id="setup-completion-extras-title">Extras</h3>
-                                            <p x-text="setupCompletion.extras"></p>
-                                            <button type="button" class="nook-button" @click="openSetupExtras()">Set up extras</button>
                                         </div>
                                     </section>
                                     <p class="setup-completion-note" x-text="setupCompletion.keep"></p>
@@ -425,6 +583,19 @@
                         </button>
                         <button type="submit" form="setup-password-form" class="nook-button is-primary" x-show="setupFlowStep === 4"
                                 :disabled="!setupCanFinish || setupSealing" x-text="setupFinishing || setupSealing ? 'Finishing…' : 'Finish setup'"></button>
+                    </div>
+
+                    <!-- Extras: the list continues to the completion page; each extra goes back to the list -->
+                    <div class="setup-modal-footer" x-show="setupExtrasVisible">
+                        <button type="button" class="nook-button" x-show="setupExtra" @click="closeSetupExtra()">Back</button>
+                        <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Continue</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && setupOcrChoosing()"
+                                :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
+                                x-text="ocrBusy === 'setup' ? 'Starting…' : (ocr ? 'Download and start · ' + ocrSetupMegabytes() + ' MB' : 'Download and start')"></button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && !accessNewAppPassword && !setupAgentHasPassword()"
+                                :disabled="!accessData || !!accessBusy" @click="generateAppPassword()" x-text="accessBusy ? 'Generating…' : 'Generate app password'"></button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && (accessNewAppPassword || setupAgentHasPassword())" @click="closeSetupExtra()">Done</button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

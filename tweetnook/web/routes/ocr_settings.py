@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from tweetnook.config import AppConfig
 from tweetnook.enrichment.ocr_models import (
     LANGUAGES,
     PACKS,
@@ -28,6 +29,8 @@ from tweetnook.enrichment.ocr_models import (
     tier_of,
     unused_model_files,
 )
+from tweetnook.jobs.catalog import JOBS_BY_KEY, job_cli_args
+from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import require_store, server_state, verify_credentials
 from tweetnook.web.responses import json_response
 
@@ -214,7 +217,7 @@ class SetupChoice(BaseModel):
 
 @router.post("/setup")
 def set_up_ocr(choice: SetupChoice, _auth: Annotated[bool, Depends(verify_credentials)]):
-    """Download the tier's model and the chosen languages' packs in one go, then use the model.
+    """Download the tier's model and the chosen languages' packs in one go, then read with them.
 
     Files already saved aren't fetched again, so a setup that failed partway resumes.
     """
@@ -226,10 +229,30 @@ def set_up_ocr(choice: SetupChoice, _auth: Annotated[bool, Depends(verify_creden
     keys = [model.key, *dict.fromkeys(choice.packs)]
     missing = [key for key in keys if not downloaded(models_dir, key)]
     if not missing:
-        save_model(model)
+        _use_and_read(model)
         return json_response({"download": None})
-    download = downloads.start(models_dir, missing, then=lambda: save_model(model), setup=True)
+    download = downloads.start(models_dir, missing, then=lambda: _use_and_read(model), setup=True)
     return json_response({"download": asdict(download)}, status_code=status.HTTP_202_ACCEPTED)
+
+
+def _use_and_read(model: OcrModel) -> None:
+    """Put Setup's model in use, then start reading the archive.
+
+    The server starts the read rather than the page, so it starts even if nobody is
+    watching when the download ends: Setup moves on while it runs.
+    """
+    save_model(model)
+    supervisor = server_state.get("job_supervisor")
+    if supervisor is None:
+        return
+    job = JOBS_BY_KEY["ocr"]
+    config = server_state.get("config") or AppConfig()
+    try:
+        supervisor.enqueue(
+            kind=job.key, cli_args=job_cli_args(job, {}, config), origin="web", title=job.title
+        )
+    except (JobConflictError, OSError) as exc:
+        logger.warning("OCR is set up, but its first read could not start: %s", exc)
 
 
 # Setup ticks a language when at least this many posts with media are in it, and at least

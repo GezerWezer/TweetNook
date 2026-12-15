@@ -10,17 +10,19 @@ Database creation and schema migration establish the indexes. After attaching a 
 
 ## Setup state
 
-`SetupCoordinator` persists `setup/state.json` with initialization mode, run identities, completion state, verified/skipped auth, deferred-enrichment intent, and whether extras were offered. A file's mere existence doesn't prove initialization or Setup finished successfully.
+`SetupCoordinator` persists `setup/state.json` with initialization mode, run identities, completion state, verified/skipped auth, and deferred-enrichment intent. A file's mere existence doesn't prove initialization or Setup finished successfully.
 
 Initialization can import a staged ZIP, migrate a legacy archive, or create an empty archive. Import/migration work runs as a supervised worker. A Setup import saves local data, enriches through FxTwitter (with optional account fallback), then downloads media within the same job. It does not reconcile live collections yet.
 
-After a successful import, completed Setup, verified auth and confirmed collections allow `import enrich` to run once as the first sync, including normal media follow-up. Failed/stopped import follow-up retains committed local data and the failed result, and cancels automatic first-sync intent until the user resumes sync or enrichment. Once a successful import or first sync has brought the posts in, the coordinator raises a notice offering the extras that work on them (Settings → Add-ons: OCR, automated tagging), once per install; Setup's completion page offers them too.
+After a successful import, completed Setup, verified auth and confirmed collections allow `import enrich` to run once as the first sync, including normal media follow-up. Failed/stopped import follow-up retains committed local data and the failed result, and cancels automatic first-sync intent until the user resumes sync or enrichment.
 
 Completion requires an initialization choice, a verified or explicitly skipped connection, and either an existing/new password or an explicit no-password choice. Reopening Setup should keep prior archive work and credentials unless the user asks to change them.
 
+Finish leads to an uncounted extras page (`static/js/features/setup-extras.js`) before the completion page. It offers OCR and an app password for an AI agent, each as a short page of its own that returns to the list when done, and uses the same routes as Settings' Add-ons and Access pages. A Finish that reloads for the new password resumes on the extras page.
+
 ## Authentication
 
-`web/deps.py` checks the password through HTTP Basic, ignores the username, and issues a signed session cookie for subsequent browser requests. The signing key lives beside the archive; sessions bind to the current password hash, so changing the password invalidates old sessions. HTTPS responses add the Secure cookie attribute. Completing Setup issues the signed session in the completion response and refreshes status/resources in place, so the completion panel does not require navigation. Password changes renew the current browser session and invalidate previous sessions.
+`web/deps.py` checks the password through HTTP Basic, ignores the username, and issues a signed session cookie for subsequent browser requests. The signing key lives beside the archive; sessions bind to the current password hash, so changing the password invalidates old sessions. HTTPS responses add the Secure cookie attribute. Completing Setup issues the signed session in the completion response and refreshes status/resources in place, so the extras and completion pages do not require navigation. Password changes renew the current browser session and invalidate previous sessions.
 
 Programs send `Authorization: Bearer tn_...`. The independently rotated editing and read-only app passwords are random. Only their SHA-256 digests and creation times are saved. App passwords work only on public API and media routes and never issue a browser session. An explicit bearer takes precedence over a cookie. The server rechecks stream credentials before each event or heartbeat.
 

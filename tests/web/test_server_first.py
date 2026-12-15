@@ -528,9 +528,9 @@ def test_enrichment_exit_waits_for_monitor_before_raising_notice(coordinator):
     assert coord.notices.list() == []
     finished_id = jobs.finish()
     assert coord.state.auto_enrich_run_id == finished_id
-    assert [notice["id"] for notice in coord.notices.list()] == ["extras-offer"]
+    assert coord.notices.list() == []
     coord.reconcile()
-    assert [notice["id"] for notice in coord.notices.list()] == ["extras-offer"]
+    assert coord.notices.list() == []
 
 
 def test_successful_enrichment_dismisses_prior_spurious_notice(coordinator):
@@ -540,9 +540,7 @@ def test_successful_enrichment_dismisses_prior_spurious_notice(coordinator):
     coord.notices.add(f"enrich-{jobs.active_run_id}", "Enrichment needs attention", "Stale warning")
     finished_id = jobs.finish()
     assert coord.state.auto_enrich_run_id == finished_id
-    # The stale warning is dismissed; the finished first sync brings the offer of extras.
-    dismissed = {notice["id"]: notice["dismissed"] for notice in coord.notices.list()}
-    assert dismissed == {f"enrich-{finished_id}": True, "extras-offer": False}
+    assert all(notice["dismissed"] for notice in coord.notices.list())
 
 
 def test_failed_followups_remain_visible_when_imported_details_are_complete(coordinator):
@@ -757,27 +755,6 @@ def test_first_sync_uses_final_collection_choice(coordinator):
     assert not server_state["config"].schedule.enabled
 
 
-def test_extras_are_offered_once_an_import_brings_the_posts_in(coordinator):
-    coord, jobs, _ = coordinator
-    coord.begin("import")
-    jobs.finish(1)  # a failed import brings no posts to offer them for
-    coord.reconcile()
-    assert not coord.state.extras_offered
-    coord.begin("import")
-    coord.paths.database_path.touch()
-    jobs.finish()
-    coord.reconcile()
-    (offer,) = [item for item in coord.notices.list() if item["id"] == "extras-offer"]
-    # Clearing the notice history doesn't bring it back: the offer is recorded with Setup.
-    coord.notices.dismiss("extras-offer")
-    coord.notices.clear_dismissed()
-    coord.reconcile()
-
-    assert offer["action"] == "addons" and offer["severity"] == "info"
-    assert json.loads(coord.paths.setup_state_file.read_text())["extras_offered"] is True
-    assert all(item["id"] != "extras-offer" for item in coord.notices.list())
-
-
 def test_real_import_media_disk_full_keeps_archive_ready_without_retry(
     first_run, tmp_path, monkeypatch
 ):
@@ -977,8 +954,7 @@ def test_manual_sync_recovers_after_failed_import_media(coordinator):
     assert status["followup_state"] == "complete"
     assert status["media_state"] == "complete"
     assert status["warnings"] == []
-    unread = [notice["id"] for notice in coord.notices.list() if not notice["dismissed"]]
-    assert unread == ["extras-offer"]
+    assert all(notice["dismissed"] for notice in coord.notices.list())
     assert len(jobs.calls) == 2
 
 
@@ -1047,7 +1023,7 @@ def test_failed_setup_state_write_keeps_the_finished_archive(coordinator, monkey
     assert coord.state.archive_init_run_id == finished
     coord.reconcile()
     assert coord.state.initialization_result == "complete"
-    assert [item["id"] for item in coord.notices.list()] == ["extras-offer"]
+    assert coord.notices.list() == []
 
 
 def test_failed_rollback_does_not_replace_the_start_conflict(coordinator, monkeypatch):

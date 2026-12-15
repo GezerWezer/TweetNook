@@ -4,7 +4,7 @@
 
                         <!-- Rows match the Settings categories: icon, name, then the add-on's state -->
                         <div x-show="!nookAddon" class="nook-addon-list">
-                            <p class="nook-setting-help nook-addons-intro" x-text="nookAddonsOffer ? 'Your archive is ready. Set up any of these now, or come back to them later.' : 'Optional features. Each stays off until it\'s set up.'"></p>
+                            <p class="nook-setting-help nook-addons-intro">Optional features. Each stays off until it's set up.</p>
                             <button type="button" class="nook-settings-nav nook-addon-row" data-addon="ocr" @click="open('ocr')" :aria-label="'OCR, ' + ocrState().label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M3 4h18v16H3zm2 2v12h14V6z" />
   <path d="M7 8h10v2h-4v6h-2v-6H7z" />

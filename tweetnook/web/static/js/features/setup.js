@@ -16,6 +16,9 @@ function setupMethods() {
         setupForced: false,
         setupRerun: false,
         setupCompletionVisible: false,
+        // The extras page after Finish, and the extra open on it ('' for the list).
+        setupExtrasVisible: false,
+        setupExtra: '',
         setupFlowStep: 1,
         setupDirection: 'forward',
         setupFinishing: false,
@@ -30,10 +33,25 @@ function setupMethods() {
         openSetup() {
             if (this.isDemo) return;
             this.setupCompletionVisible = false;
+            this.setupExtrasVisible = false;
+            this.setupExtra = '';
             if (this.setupData?.completed) this.setupRerun = true;
             this.showSetupModal = true;
             this.showSettingsModal = false;
             this.fetchSetup();
+        },
+
+        // Finish leads here, then Continue to the completion page.
+        showSetupExtras() {
+            this.setupExtra = '';
+            this.setupExtrasVisible = true;
+            this.showSetupModal = true;
+            this.showSettingsModal = false;
+            this.$nextTick?.(() => {
+                const content = document.querySelector('.setup-modal-content');
+                if (content) content.scrollTop = 0;
+                document.getElementById('setup-extras-title')?.focus({ preventScroll: true });
+            });
         },
 
         showSetupCompletion() {
@@ -129,12 +147,12 @@ function setupMethods() {
                 this.archiveReady = !!data.archive.ready;
                 this.setupForced = !!data.required;
                 if (data.completed && !data.required) {
-                    // Finish reloads for the new password. Only this tab resumes the
-                    // extra page, once authenticated; no credentials are stored.
+                    // Finish reloads for the new password. Only this tab resumes on the
+                    // extras page, once authenticated; no credentials are stored.
                     try {
                         if (sessionStorage.getItem('tweetnook.setup-completion') === 'pending') {
                             sessionStorage.removeItem('tweetnook.setup-completion');
-                            this.showSetupCompletion();
+                            this.showSetupExtras();
                         }
                     } catch (_) { /* Storage can be disabled by browser policy. */ }
                 }

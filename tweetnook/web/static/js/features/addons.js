@@ -22,21 +22,7 @@ function nookAddonTitle(key) {
 
 function nookAddonsPage() {
     return {
-        ocr: null,
-        ocrError: '',
-        ocrBusy: '',
-        ocrConfirm: '',
-        ocrNotice: '',
-        ocrTimer: null,
-        ocrRunStartedAt: 0,
-        // The languages OCR can read, with the archive's posts in each; fetched once a visit.
-        ocrLanguages: null,
-        ocrLanguageSearch: '',
-        // Setup's choices, kept here until its download starts.
-        ocrSetupTier: 'balanced',
-        ocrSetupPacks: [],
-        ocrSetupDrafted: false,
-        ocrStartAfterSetup: false,  // read once Setup's download finishes
+        ...nookOcrMethods(),
 
         init() {
             const refresh = () => this.refreshOcr();
@@ -55,34 +41,8 @@ function nookAddonsPage() {
             refresh();  // Settings can open straight onto this page.
         },
 
-        visible() {
+        ocrVisible() {
             return this.showSettingsModal && this.settingsTab === 'addons';
-        },
-
-        async refreshOcr() {
-            clearTimeout(this.ocrTimer);
-            this.ocrTimer = null;
-            if (!this.visible()) return;
-            try {
-                const response = await fetch('/api/ocr');
-                if (!response.ok) throw new Error('Could not load OCR settings');
-                this.ocr = await response.json();
-                this.ocrError = '';
-                if (!this.ocrLanguages) this.fetchOcrLanguages();
-                if (this.ocrStartAfterSetup && !this.ocr.download?.running) {
-                    this.ocrStartAfterSetup = false;
-                    const failed = this.ocr.download?.setup && this.ocr.download.error;
-                    if (this.ocr.model.downloaded && !failed) this.runOcr();
-                }
-            } catch (error) {
-                this.ocrError = error.message;
-            }
-            // Downloads and runs report progress only while someone is looking.
-            const reading = this.ocrRunning() || Date.now() - this.ocrRunStartedAt < NOOK_OCR_RUN_GRACE_MS;
-            if (this.ocrRunning()) this.ocrNotice = '';
-            if (this.visible() && (this.ocr?.download?.running || reading)) {
-                this.ocrTimer = setTimeout(() => this.refreshOcr(), NOOK_OCR_POLL_MS);
-            }
         },
 
         open(key) {
@@ -94,6 +54,54 @@ function nookAddonsPage() {
 
         back() {
             nookSettingsBack(this);
+        },
+
+        taggingState() {
+            if (!this.automatedTaggingInstalled) return { kind: 'off', label: 'Not installed' };
+            // The saved setting, not the page's unsaved edits.
+            return this.automatedTaggingOriginal?.enabled ? { kind: 'ready', label: 'On' } : { kind: 'off', label: 'Off' };
+        },
+    };
+}
+
+// OCR's state and actions, shared by its Add-ons page and Setup's extras. The host defines
+// ocrVisible(): OCR fetches and polls only while it is true.
+function nookOcrMethods() {
+    return {
+        ocr: null,
+        ocrError: '',
+        ocrBusy: '',
+        ocrConfirm: '',
+        ocrNotice: '',
+        ocrTimer: null,
+        ocrRunStartedAt: 0,
+        // The languages OCR can read, with the archive's posts in each; fetched once a visit.
+        ocrLanguages: null,
+        ocrLanguageSearch: '',
+        // Setup's choices, kept here until its download starts.
+        ocrSetupTier: 'balanced',
+        ocrSetupPacks: [],
+        ocrSetupDrafted: false,
+
+        async refreshOcr() {
+            clearTimeout(this.ocrTimer);
+            this.ocrTimer = null;
+            if (!this.ocrVisible()) return;
+            try {
+                const response = await fetch('/api/ocr');
+                if (!response.ok) throw new Error('Could not load OCR settings');
+                this.ocr = await response.json();
+                this.ocrError = '';
+                if (!this.ocrLanguages) this.fetchOcrLanguages();
+            } catch (error) {
+                this.ocrError = error.message;
+            }
+            // Downloads and runs report progress only while someone is looking.
+            const reading = this.ocrRunning() || Date.now() - this.ocrRunStartedAt < NOOK_OCR_RUN_GRACE_MS;
+            if (this.ocrRunning()) this.ocrNotice = '';
+            if (this.ocrVisible() && (this.ocr?.download?.running || reading)) {
+                this.ocrTimer = setTimeout(() => this.refreshOcr(), NOOK_OCR_POLL_MS);
+            }
         },
 
         ocrRunning() {
@@ -116,12 +124,6 @@ function nookAddonsPage() {
                     : { kind: 'setup', label: 'Needs setup' };
             }
             return { kind: 'ready', label: 'Ready' };
-        },
-
-        taggingState() {
-            if (!this.automatedTaggingInstalled) return { kind: 'off', label: 'Not installed' };
-            // The saved setting, not the page's unsaved edits.
-            return this.automatedTaggingOriginal?.enabled ? { kind: 'ready', label: 'On' } : { kind: 'off', label: 'Off' };
         },
 
         ocrSummary() {
@@ -294,7 +296,7 @@ function nookAddonsPage() {
             }
             // Setup starts from the archive's own languages and the tier in use.
             if (!this.ocrSetupDrafted && this.ocr) {
-                const packs = this.ocrLanguages.filter(language => language.suggested).map(language => language.pack);
+                const packs = this.ocrLanguages.filter(language => language.suggested && language.pack).map(language => language.pack);
                 packs.push(...this.ocr.packs.filter(pack => pack.downloaded).map(pack => pack.key));
                 this.ocrSetupPacks = [...new Set(packs)];
                 this.ocrSetupTier = this.ocr.model.tier;
@@ -364,7 +366,7 @@ function nookAddonsPage() {
             return Math.round(total);
         },
 
-        // Downloads the tier's model and the ticked languages, then reads once they're in.
+        // Downloads the tier's model and the ticked languages; the server starts reading once they're in.
         async startOcrSetup() {
             this.ocrBusy = 'setup';
             this.ocrError = '';
@@ -376,7 +378,6 @@ function nookAddonsPage() {
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the download'));
-                this.ocrStartAfterSetup = true;
             } catch (error) {
                 this.ocrError = error.message;
             } finally {

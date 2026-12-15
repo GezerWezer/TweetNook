@@ -652,17 +652,22 @@ test('setup finishes in place and refreshes archive resources and progress witho
     assert.equal(resources, 1);
     assert.equal(progress, 1);
     assert.equal(app.setupFinishing, false);
-    assert.equal(app.setupCompletionVisible, true);
+    assert.equal(app.setupExtrasVisible, true, 'Finish leads to the extras first');
+    assert.equal(app.setupCompletionVisible, false);
     assert.equal(app.showSetupModal, true);
     assert.equal(app.setupForced, false);
     assert.equal(app.archiveReady, true);
     assert.equal(app.setupData.web.password_configured, true);
     assert.equal(app.setupPassword, '');
     assert.equal(app.setupPasswordConfirm, '');
+    app.continueFromExtras();
+    assert.equal(app.setupExtrasVisible, false);
+    assert.equal(app.setupCompletionVisible, true);
     app.closeSetup();
     assert.equal(app.showSetupModal, false);
     await app.fetchSetup();
     assert.equal(app.setupCompletionVisible, false, 'polling must not reopen completion');
+    assert.equal(app.setupExtrasVisible, false, 'polling must not reopen the extras');
 });
 
 test('setup completion survives the password reload once and supports both real handoffs', async () => {
@@ -674,10 +679,12 @@ test('setup completion survives the password reload once and supports both real 
     app.archiveResourcesLoaded = true;
     context.sessionStorage.setItem('tweetnook.setup-completion', 'pending');
     await app.fetchSetup();
-    assert.equal(app.setupCompletionVisible, true);
+    assert.equal(app.setupExtrasVisible, true, 'the reload resumes on the extras page');
     assert.equal(app.showSetupModal, true);
     assert.equal(app.setupForced, false);
     assert.equal(context.sessionStorage.getItem('tweetnook.setup-completion'), null);
+    app.continueFromExtras();
+    assert.equal(app.setupCompletionVisible, true);
     app.setupCompletionAction();
     assert.equal(app.setupCompletionVisible, false);
     assert.equal(app.setupFlowStep, 2);
@@ -746,7 +753,7 @@ test('transient setup poll errors clear on recovery without wiping finish errors
         'setup-flow-error must sit outside .setup-modal-inner so it cannot shift titles away from .setup-nook');
 });
 
-test('setup still shows completion before reloading when browser storage is disabled', async () => {
+test('setup still shows its extras before reloading when browser storage is disabled', async () => {
     const context = browserContext();
     context.sessionStorage.setItem = () => { throw new Error('Storage disabled'); };
     context.fetch = async () => ({ ok: true, json: async () => ({ completed: true, reload: true }) });
@@ -756,10 +763,91 @@ test('setup still shows completion before reloading when browser storage is disa
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
     app.setupData = { web: { password_configured: true } };
     await app.finishSetup();
-    assert.equal(app.setupCompletionVisible, true);
+    assert.equal(app.setupExtrasVisible, true);
     assert.equal(reloads, 0);
     app.closeSetup();
     assert.equal(reloads, 1);
+});
+
+test('each extra opens from the list and returns to it showing its state, then Continue completes', async () => {
+    const context = browserContext();
+    const requests = [];
+    let ocr = {
+        model: { downloaded: false, tier: 'balanced' },
+        tiers: [{ key: 'balanced', label: 'Balanced', megabytes: 18, downloaded: false }],
+        packs: [{ key: 'korean', label: 'Korean', megabytes: 13.5, downloaded: false }],
+        download: null,
+        coverage: {},
+    };
+    let access = { password_set: true, app_password: null, read_only_app_password: null };
+    context.fetch = async (url, options = {}) => {
+        requests.push(`${options.method || 'GET'} ${url}`);
+        const reply = body => ({ ok: true, json: async () => body });
+        if (url === '/api/ocr') return reply(ocr);
+        if (url === '/api/ocr/languages') {
+            return reply({ posts: 55, languages: [
+                { name: 'English', pack: null, posts: 40, suggested: true },
+                { name: 'Korean', pack: 'korean', posts: 15, suggested: true },
+            ] });
+        }
+        if (url === '/api/ocr/setup') {
+            assert.deepEqual(JSON.parse(options.body), { tier: 'balanced', packs: ['korean'] });
+            ocr = { ...ocr, download: { key: 'model:tiny-small', keys: ['model:tiny-small', 'korean'], done: 9, total: 36, running: true, setup: true, error: null } };
+            return reply({ download: ocr.download });
+        }
+        if (url === '/api/access') return reply(access);
+        if (url === '/api/access/app-password?read_only=true') {
+            access = { ...access, read_only_app_password: { created_at: '2026-12-15T10:00:00Z' } };
+            return reply({ ...access, new_app_password: 'tn_app_secret' });
+        }
+        throw new Error(`unexpected ${url}`);
+    };
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    app.showSetupExtras();
+    await app.loadSetupExtras();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.showSetupModal, true);
+    assert.equal(app.setupStepsVisible, false);
+    assert.equal(app.setupWelcomeVisible, false);
+    assert.deepEqual(['ocr', 'agent'].map(key => app.setupExtraState(key)), ['', '']);
+
+    // OCR: ticked from the archive's languages, then downloading on the list.
+    app.openSetupExtra('ocr');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.setupExtra, 'ocr');
+    assert.equal(app.setupOcrChoosing(), true);
+    assert.deepEqual([...app.ocrSetupPacks], ['korean']);
+    assert.equal(app.ocrSetupMegabytes(), 32);
+    await app.startSetupOcr();
+    assert.equal(app.setupExtra, '', 'starting the download returns to the list');
+    assert.equal(app.setupExtraState('ocr'), 'Downloading · 25%');
+    assert.equal(app.setupExtraDone('ocr'), false);
+    clearTimeout(app.ocrTimer);
+
+    // Agent: a read-only app password, shown once.
+    app.openSetupExtra('agent');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.setupAgentHasPassword(), false);
+    await app.generateAppPassword();
+    assert.equal(app.accessNewAppPassword, 'tn_app_secret');
+    assert.match(app.accessSnippets().find(snippet => snippet.key === 'claude').text, /Bearer tn_app_secret/);
+    app.closeSetupExtra();
+    assert.equal(app.accessNewAppPassword, '', 'coming back forgets the app password');
+    assert.equal(app.setupExtraState('agent'), 'Set up');
+
+    // Escape inside an extra goes back to the list rather than closing Setup.
+    app.openSetupExtra('agent');
+    app.closeSetup();
+    assert.equal(app.setupExtra, '');
+    assert.equal(app.showSetupModal, true);
+    assert.equal(app.setupExtrasVisible, true);
+
+    app.continueFromExtras();
+    assert.equal(app.setupExtrasVisible, false);
+    assert.equal(app.setupCompletionVisible, true);
+    assert.equal(app.ocrVisible(), false, 'OCR stops polling once Setup moves on');
+    assert.ok(requests.includes('POST /api/ocr/setup'));
 });
 
 test('setup completion explains import with enrichment, media, sync and skipped steps', () => {

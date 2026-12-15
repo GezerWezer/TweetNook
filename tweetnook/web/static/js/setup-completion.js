@@ -82,12 +82,8 @@ function nookSetupCompletion(app) {
         ? 'Import is skipped. Sync starts at the next scheduled run.'
         : `Nothing is running yet. Open Activity to start a sync for your ${savedItems}.`;
     const timeSubject = 'The first sync';
-    // Optional add-ons; each works on the posts, so it does most once they're in.
-    const extras = syncDone
-        ? 'Your posts are in. Read the text in their images, or tag them automatically, in Settings → Add-ons.'
-        : 'Read the text in images, or tag posts automatically. They do most once your posts are in, and stay in Settings → Add-ons.';
     return {
-        stages, needsConnection, intro, note, extras,
+        stages, needsConnection, intro, note,
         title: 'The first sync can take days',
         time: `${needsConnection ? 'Once you connect, ' + timeSubject.toLowerCase() : timeSubject} can take hours or potentially days. X limits how many requests TweetNook can make, so TweetNook may spend long periods waiting before continuing.`,
         usability: syncDone ? 'Future syncs keep your archive up to date as new posts are saved.'

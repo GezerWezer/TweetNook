@@ -1,6 +1,7 @@
 /**
  * The setup dialog (x-data="setupDialog()"): the welcome page, the steps' forms (archive
  * upload and import, X connection, schedule, password), the replay source and the help panel.
+ * The extras page after Finish is in setup-extras.js.
  */
 
 // Archive, Connect, Schedule, Password.
@@ -8,6 +9,7 @@ const SETUP_STEP_COUNT = 4;
 
 function setupDialog() {
     return {
+        ...setupExtrasMethods(),
         setupCompletionNeedsReload: false,
         setupSkipAuth: false,
         setupPassword: '',
@@ -39,6 +41,8 @@ function setupDialog() {
 
         init() {
             nookSetupWatch(this);
+            this.$watch('setupExtrasVisible', visible => { if (visible) this.loadSetupExtras(); });
+            if (this.setupExtrasVisible) this.loadSetupExtras();
         },
 
         // Changes whenever a completion stage changes state, so Nook can follow the jobs.
@@ -52,12 +56,12 @@ function setupDialog() {
         get setupWelcomeVisible() {
             const data = this.setupData;
             return !this.setupWelcomeDismissed && !!data && !data.completed && !this.setupRerun
-                && !this.setupCompletionVisible && this.setupFlowStep === 1
+                && !this.setupCompletionVisible && !this.setupExtrasVisible && this.setupFlowStep === 1
                 && !data.archive?.uploaded && !data.archive?.initialization_mode;
         },
 
         get setupStepsVisible() {
-            return !this.setupWelcomeVisible && !this.setupCompletionVisible
+            return !this.setupWelcomeVisible && !this.setupCompletionVisible && !this.setupExtrasVisible
                 && (this.setupForced || this.setupRerun || !this.setupData?.completed);
         },
 
@@ -82,9 +86,16 @@ function setupDialog() {
                 this.setupConfirm.resolve(false);
                 return;
             }
+            // An extra's page has no close button; Escape returns to the list like Back.
+            if (this.setupExtra) {
+                this.closeSetupExtra();
+                return;
+            }
             if (this.setupForced) return;
             this.setupRerun = false;
             this.setupCompletionVisible = false;
+            this.setupExtrasVisible = false;
+            this.setupExtra = '';
             this.showSetupModal = false;
             if (this.setupCompletionNeedsReload) {
                 this.setupCompletionNeedsReload = false;
@@ -117,16 +128,6 @@ function setupDialog() {
                 this.closeSetup();
                 this.openActivityDrawer();
             }
-        },
-
-        openSetupExtras() {
-            if (this.setupCompletionNeedsReload) {
-                // Finishing needs a reload this browser couldn't schedule; loading Add-ons is one.
-                window.location.assign('/?settings=addons&offer=1');
-                return;
-            }
-            this.closeSetup();
-            nookOpenExtras(this);
         },
 
         // Setup's Schedule step shows only how often and when; Settings → Schedule has the rest.
@@ -508,10 +509,10 @@ function setupDialog() {
                         return;
                     }
                 }
-                this.showSetupCompletion();
+                this.showSetupExtras();
             } catch (error) { this.setupError = error.message; }
             finally { this.setupFinishing = false; }
-            if (this.setupCompletionVisible && !this.setupCompletionNeedsReload) {
+            if (this.setupExtrasVisible && !this.setupCompletionNeedsReload) {
                 await this.fetchSetup();
                 await this.fetchActivityStatus();
             }

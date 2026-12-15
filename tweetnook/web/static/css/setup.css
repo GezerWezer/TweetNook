@@ -339,7 +339,6 @@
 .setup-completion-expectations { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border-color); }
 .setup-completion-expectations > svg { width: 20px; height: 20px; }
 .setup-completion-expectations p { margin-top: 8px; }
-.setup-completion-extras .nook-button { margin-top: 12px; }
 .setup-completion-footer .nook-button { font-size: 15px; line-height: 20px; }
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
@@ -413,6 +412,14 @@
 .setup-option-check { flex-shrink: 0; width: 20px; height: 20px; fill: var(--accent-color); visibility: hidden; }
 .setup-option-row[aria-pressed="true"] { background: var(--bg-secondary); }
 .setup-option-row[aria-pressed="true"] .setup-option-check { visibility: visible; }
+/* Extras: a row per optional feature, with its state beside the chevron once it's set up. */
+.setup-extras-list { display: flex; flex-direction: column; }
+.setup-extra-row .setup-option-icon { align-self: flex-start; padding-top: 1px; }
+.setup-extra-state { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.setup-extra-state.is-done { color: var(--accent-color); }
+.setup-extra-state svg { width: 16px; height: 16px; fill: currentColor; }
+.setup-sync-section .setup-section-help { margin-top: 4px; margin-bottom: 12px; }
+.setup-sync-section .nook-segmented { margin-top: 8px; }
 .setup-archive-summary { margin: 0 0 16px; }
 .setup-archive-summary > svg { color: var(--text-secondary); }
 .setup-fields { display: flex; flex-direction: column; gap: 16px; }

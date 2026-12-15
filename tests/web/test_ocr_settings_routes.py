@@ -222,7 +222,19 @@ def test_unused_sizes_and_packs_can_be_removed(make_web_client, store, models_di
     assert sorted(path.name for path in models_dir.iterdir()) == ["det_tiny.onnx", "rec_small.onnx"]
 
 
-def test_setup_downloads_the_model_and_languages_then_puts_the_model_in_use(
+def _record_reads(monkeypatch: pytest.MonkeyPatch, chosen: list[OcrModel]) -> list[tuple]:
+    """Each job queued, as its kind, its command and the model in use when it was queued."""
+    reads: list[tuple] = []
+
+    def enqueue(*, kind, cli_args, origin, title):
+        reads.append((kind, cli_args, chosen[-1]))
+        return {"started": True, "run_id": "run"}
+
+    monkeypatch.setitem(server_state, "job_supervisor", SimpleNamespace(enqueue=enqueue))
+    return reads
+
+
+def test_setup_downloads_the_model_and_languages_then_reads_with_them(
     make_web_client, store, models_dir, chosen, monkeypatch
 ):
     calls: list[str] = []
@@ -235,6 +247,7 @@ def test_setup_downloads_the_model_and_languages_then_puts_the_model_in_use(
         _install(directory, key)
 
     monkeypatch.setattr(ocr_settings, "download_models", fake_download)
+    reads = _record_reads(monkeypatch, chosen)
     _install(models_dir, "korean")
     client = make_web_client(ocr_settings.router, store=store)
 
@@ -257,6 +270,8 @@ def test_setup_downloads_the_model_and_languages_then_puts_the_model_in_use(
     assert chosen[-1] == OcrModel("small")
     assert after["download"]["key"] == "th" and after["download"]["running"] is False
     assert after["download"]["error"] is None
+    # Reading starts once the model is in use; a setup with nothing to fetch starts it at once.
+    assert reads == [("ocr", ["ocr", "run"], OcrModel("small"))] * 2
     assert again.status_code == 200 and again.json() == {"download": None}
     assert unknown_pack.status_code == 422 and unknown_tier.status_code == 422
 
@@ -270,13 +285,14 @@ def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
         _install(directory, key)
 
     monkeypatch.setattr(ocr_settings, "download_models", fake_download)
+    reads = _record_reads(monkeypatch, chosen)
     client = make_web_client(ocr_settings.router, store=store)
 
     client.post("/api/ocr/setup", json={"tier": "best", "packs": ["th"]})
     ocr_settings.downloads.thread.join(5)
     download = client.get("/api/ocr").json()["download"]
 
-    assert chosen == [BALANCED]
+    assert chosen == [BALANCED] and reads == []
     assert download["setup"] is True and download["key"] == "th"
     assert download["error"] == "th.onnx didn't match its checksum"
 
