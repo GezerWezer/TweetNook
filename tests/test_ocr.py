@@ -102,6 +102,63 @@ def test_confidence_decides_short_lines_only() -> None:
     assert keep_line("Hello world again", 0.6)
 
 
+def test_ocr_threads_use_the_cpus_the_process_may_run_on(monkeypatch) -> None:
+    import os
+
+    monkeypatch.setattr(reader, "cgroup_cpu_limit", lambda: None)
+    # A container given CPUs 1-3 of a 4-core host.
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {1, 2, 3}, raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    assert reader.ocr_threads() == 3
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0}, raising=False)
+    assert reader.ocr_threads() == 1
+    # Without an affinity mask the core count is all there is to go on.
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: 8)
+    assert reader.ocr_threads() == 8
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert reader.ocr_threads() == 1
+    # A Docker --cpus quota caps a host whose every core is visible.
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(reader, "cgroup_cpu_limit", lambda: 2)
+    assert reader.ocr_threads() == 2
+
+
+def test_cgroup_cpu_limit_reads_v2_and_v1_quotas(tmp_path: Path) -> None:
+    def cgroup(name: str, files: dict[str, str]) -> Path:
+        root = tmp_path / name
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        return root
+
+    assert reader.cgroup_cpu_limit(cgroup("v2", {"cpu.max": "200000 100000\n"})) == 2
+    assert reader.cgroup_cpu_limit(cgroup("v2-part", {"cpu.max": "150000 100000\n"})) == 2
+    assert reader.cgroup_cpu_limit(cgroup("v2-open", {"cpu.max": "max 100000\n"})) is None
+    v1 = {"cpu/cpu.cfs_quota_us": "50000\n", "cpu/cpu.cfs_period_us": "100000\n"}
+    assert reader.cgroup_cpu_limit(cgroup("v1", v1)) == 1
+    v1_open = {"cpu/cpu.cfs_quota_us": "-1\n", "cpu/cpu.cfs_period_us": "100000\n"}
+    assert reader.cgroup_cpu_limit(cgroup("v1-open", v1_open)) is None
+    assert reader.cgroup_cpu_limit(tmp_path / "none") is None
+
+
+def test_sessions_built_for_ocr_flush_denormals_and_do_not_spin() -> None:
+    pytest.importorskip("rapidocr", reason="OCR needs its packages")
+    from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
+
+    class Config(dict):
+        enable_cpu_mem_arena = False
+
+    with reader._session_options():
+        options = OrtInferSession._init_sess_opts(Config(intra_op_num_threads=3))
+    assert options.get_session_config_entry("session.set_denormal_as_zero") == "1"
+    assert options.get_session_config_entry("session.intra_op.allow_spinning") == "0"
+    # Other RapidOCR users in the process get its own settings back.
+    plain = OrtInferSession._init_sess_opts(Config(intra_op_num_threads=3))
+    with pytest.raises(RuntimeError):
+        plain.get_session_config_entry("session.intra_op.allow_spinning")
+
+
 def test_lines_read_top_to_bottom_then_left_to_right() -> None:
     lines = [
         OcrLine("second row right", 0.9, _box(300, 52)),

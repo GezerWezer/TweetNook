@@ -1,8 +1,8 @@
 """Read the text in archived images and videos with a local OCR model.
 
 Captions in memes, screenshots and clips are often the only place a post says what it is
-about. RapidOCR runs PP-OCRv6's tiny text detector and small recogniser on the CPU: about a
-second per image on a low-power x86 server, and the recogniser reads non-Latin scripts too.
+about. RapidOCR runs PP-OCRv6's tiny text detector and small recogniser on the CPU: about
+half a second per image on a low-power x86 server, and the recogniser reads non-Latin scripts too.
 
 Photos, link-card images and video posters are read first, newest post first, so search
 gains the most text soonest. Videos and GIFs are then read frame by frame, so a caption that
@@ -16,6 +16,7 @@ adding one leaves what is read alone until a run asks to read it again.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
@@ -195,14 +196,63 @@ class Engine(Protocol):
         ...
 
 
-@contextmanager
-def _flushing_denormals() -> Iterator[None]:
-    """Build ONNX sessions that treat denormal floats as zero.
+def cgroup_cpu_limit(root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The CPUs a cgroup's time quota allows, rounded up, or None when there is no quota.
 
-    PP-OCRv6's models store many weights as denormal floats, which x86 CPUs process tens of
-    times slower than normal ones. RapidOCR has no option for ONNX Runtime's setting, so its
-    session options are wrapped while the engine builds its sessions. They are restored
-    afterwards, so other RapidOCR users in the process are unaffected.
+    Docker's --cpus sets a quota rather than an affinity mask, so the process still sees every
+    core of the host. cgroup v2 keeps it in cpu.max ("max 100000" when unlimited); v1 in
+    cpu.cfs_quota_us (-1 when unlimited) and cpu.cfs_period_us.
+    """
+    try:
+        quota, period = (root / "cpu.max").read_text().split()
+    except (OSError, ValueError):
+        try:
+            quota = (root / "cpu" / "cpu.cfs_quota_us").read_text().strip()
+            period = (root / "cpu" / "cpu.cfs_period_us").read_text().strip()
+        except OSError:
+            return None
+    try:
+        q, p = int(quota), int(period)
+    except ValueError:  # "max"
+        return None
+    if q <= 0 or p <= 0:
+        return None
+    return max(1, -(-q // p))
+
+
+def ocr_threads() -> int:
+    """ONNX Runtime threads for each OCR session: the CPUs this process may run on.
+
+    Left to itself, ONNX Runtime starts a thread per core of the host, not per CPU a container
+    or affinity mask allows, nor per CPU of a container's time quota, and pins each thread to a
+    core. In a container given 3 of an Intel N95's 4 cores, that made OCR 2.8 times slower than
+    3 threads without spinning (see _session_options).
+    """
+    try:
+        available = len(os.sched_getaffinity(0))
+    except AttributeError:  # macOS and Windows have no affinity mask
+        available = os.cpu_count() or 1
+    limit = cgroup_cpu_limit()
+    if limit is not None:
+        available = min(available, limit)
+    return max(1, available)
+
+
+@contextmanager
+def _session_options() -> Iterator[None]:
+    """Build ONNX sessions that flush denormal floats to zero and don't spin.
+
+    - PP-OCRv6's models store many weights as denormal floats, which x86 CPUs process tens of
+      times slower than normal ones.
+    - The detector, the recogniser and each script pack keep their own thread pool, and by
+      default a pool's threads busy-wait after each run. The detector's were still spinning
+      while the recogniser's worked, so a thread per CPU ran up to twice as many busy threads
+      as CPUs; on a 3-CPU container that made 3 threads slower than 1. Without spinning they
+      were the fastest setting.
+
+    RapidOCR has no option for either, so its session options are wrapped while the engine
+    builds its sessions. They are restored afterwards, so other RapidOCR users in the process
+    are unaffected.
     """
     from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
 
@@ -211,6 +261,7 @@ def _flushing_denormals() -> Iterator[None]:
     def options(cfg: Any) -> Any:
         built = original.__func__(cfg)
         built.add_session_config_entry("session.set_denormal_as_zero", "1")
+        built.add_session_config_entry("session.intra_op.allow_spinning", "0")
         return built
 
     OrtInferSession._init_sess_opts = staticmethod(options)  # type: ignore[method-assign]
@@ -232,15 +283,18 @@ class RapidOcrEngine:
         from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
         det, rec = model_files(model.key)
-        quiet = {
+        # Settings the model and the script packs share.
+        shared = {
             # It warns for every image without text, burying a run's progress.
             "Global.log_level": "error",
             "Global.use_cls": False,
             "Global.return_word_box": True,
+            "EngineConfig.onnxruntime.intra_op_num_threads": ocr_threads(),
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
         }
         self._ocr = RapidOCR(
             params={
-                **quiet,
+                **shared,
                 "Det.ocr_version": OCRVersion.PPOCRV6,
                 "Det.model_type": ModelType(model.detector),
                 "Det.model_path": str(model_path(models_dir, det)),
@@ -256,7 +310,7 @@ class RapidOcrEngine:
         pack_engines = [
             RapidOCR(
                 params={
-                    **quiet,
+                    **shared,
                     "Global.use_det": False,
                     "Rec.ocr_version": OCRVersion.PPOCRV5,
                     "Rec.model_type": ModelType.MOBILE,
@@ -266,9 +320,9 @@ class RapidOcrEngine:
             )
             for key in packs
         ]
-        # RapidOCR builds its sessions on first use. Building them here applies the setting,
+        # RapidOCR builds its sessions on first use. Building them here applies the settings,
         # and a missing model stops the run before it starts.
-        with _flushing_denormals():
+        with _session_options():
             self._ocr._load_det_model()
             self._ocr._load_rec_model()
             self._packs = [engine._load_rec_model() for engine in pack_engines]
