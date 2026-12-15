@@ -36,6 +36,7 @@ class ScriptPack:
     key: str  # RapidOCR's language name for the recogniser
     label: str
     languages: str
+    megabytes: float  # to show before downloading; the catalog doesn't record it
 
 
 BASE_LANGUAGES = (
@@ -44,28 +45,75 @@ BASE_LANGUAGES = (
     "and Indonesian"
 )
 # RapidOCR's PP-OCRv5 recognisers for scripts PP-OCRv6 doesn't read. Its Latin and English
-# ones are left out: the base recogniser reads those.
+# ones are left out: the base recogniser reads those. Its Arabic one needs python-bidi to put
+# right-to-left text in order, a dependency for one script, and its East Slavic one reads
+# languages the Cyrillic one already does, so a language would have two readers.
 PACKS = (
-    ScriptPack("korean", "Korean", "Korean"),
+    ScriptPack("korean", "Korean", "Korean", 13.5),
     ScriptPack(
         "cyrillic",
         "Cyrillic",
         "Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian, Kazakh, Kyrgyz, "
         "Mongolian and other Cyrillic-script languages",
+        8.1,
     ),
-    ScriptPack(
-        "eslav",
-        "East Slavic",
-        "Russian, Ukrainian and Belarusian, with a model trained on those alone",
-    ),
-    ScriptPack("arabic", "Arabic script", "Arabic, Persian, Urdu, Pashto, Kurdish and Uyghur"),
-    ScriptPack("devanagari", "Devanagari", "Hindi, Marathi, Nepali, Sanskrit and Bhojpuri"),
-    ScriptPack("th", "Thai", "Thai"),
-    ScriptPack("el", "Greek", "Greek"),
-    ScriptPack("ta", "Tamil", "Tamil"),
-    ScriptPack("te", "Telugu", "Telugu"),
+    ScriptPack("devanagari", "Devanagari", "Hindi, Marathi, Nepali, Sanskrit and Bhojpuri", 7.9),
+    ScriptPack("th", "Thai", "Thai", 7.9),
+    ScriptPack("el", "Greek", "Greek", 7.8),
+    ScriptPack("ta", "Tamil", "Tamil", 7.9),
+    ScriptPack("te", "Telugu", "Telugu", 7.9),
 )
 PACKS_BY_KEY = {pack.key: pack for pack in PACKS}
+
+
+@dataclass(frozen=True, slots=True)
+class Language:
+    """A language people choose in Settings; the pack that reads it, or None for the model."""
+
+    name: str
+    codes: tuple[str, ...]  # X's language codes for posts in it
+    pack: str | None = None
+
+
+def _pack_languages(pack: str, *languages: tuple[str, str]) -> tuple[Language, ...]:
+    return tuple(Language(name, (code,), pack) for name, code in languages)
+
+
+# Every language the model or a pack reads, so Settings can offer languages rather than packs.
+# Languages in one script share its pack: adding one adds the others.
+LANGUAGES = (
+    Language("English", ("en",)),
+    Language("Chinese", ("zh", "zh-cn", "zh-tw")),
+    Language("Japanese", ("ja",)),
+    Language("French", ("fr",)),
+    Language("German", ("de",)),
+    Language("Spanish", ("es",)),
+    Language("Portuguese", ("pt",)),
+    Language("Italian", ("it",)),
+    Language("Dutch", ("nl",)),
+    Language("Polish", ("pl",)),
+    Language("Turkish", ("tr",)),
+    Language("Vietnamese", ("vi",)),
+    Language("Indonesian", ("in", "id")),  # X has long tagged Indonesian "in"
+    Language("Korean", ("ko",), "korean"),
+    *_pack_languages(
+        "cyrillic",
+        ("Russian", "ru"),
+        ("Ukrainian", "uk"),
+        ("Belarusian", "be"),
+        ("Bulgarian", "bg"),
+        ("Serbian", "sr"),
+        ("Macedonian", "mk"),
+        ("Kazakh", "kk"),
+        ("Kyrgyz", "ky"),
+        ("Mongolian", "mn"),
+    ),
+    *_pack_languages("devanagari", ("Hindi", "hi"), ("Marathi", "mr"), ("Nepali", "ne")),
+    Language("Thai", ("th",), "th"),
+    Language("Greek", ("el",), "el"),
+    Language("Tamil", ("ta",), "ta"),
+    Language("Telugu", ("te",), "te"),
+)
 
 SIZES: tuple[OcrSize, ...] = ("tiny", "small", "medium")
 # On images where the sizes read differently, mostly dense small text and Chinese, Japanese or

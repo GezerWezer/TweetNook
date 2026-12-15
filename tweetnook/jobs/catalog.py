@@ -387,7 +387,7 @@ JOBS: tuple[JobSpec, ...] = (
                 "flag",
                 "--new-languages",
                 "Read again with new languages",
-                "Files read before a script pack now installed was added.",
+                "Files read before a language you added since.",
             ),
             JobOption(
                 "new_model",

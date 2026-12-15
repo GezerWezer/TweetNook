@@ -126,7 +126,7 @@ def test_a_bundled_copy_is_used_when_it_matches(tmp_path: Path, monkeypatch: pyt
 
 def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        ocr_models, "PACKS", tuple(ocr_models.ScriptPack(k, k, k) for k in ("korean", "th"))
+        ocr_models, "PACKS", tuple(ocr_models.ScriptPack(k, k, k, 1.0) for k in ("korean", "th"))
     )
     assert missing_reason(tmp_path, DEFAULT_MODEL) == "Download the OCR model first"
 
@@ -154,6 +154,19 @@ def test_model_keys_and_the_detectors_a_model_leaves_unused(tmp_path: Path):
 
     # Packs are never "unused", and the recogniser every model shares stays.
     assert [path.name for path in unused] == ["det_small.onnx", "det_tiny.onnx"]
+
+
+def test_every_language_is_read_by_the_model_or_one_pack_and_every_pack_has_one():
+    by_pack: dict[str, list[str]] = {}
+    for language in ocr_models.LANGUAGES:
+        by_pack.setdefault(language.pack or "", []).append(language.name)
+
+    assert set(by_pack) - {""} == set(ocr_models.PACKS_BY_KEY)
+    assert "English" in by_pack[""] and "Japanese" in by_pack[""]
+    assert by_pack["korean"] == ["Korean"]
+    assert "Russian" in by_pack["cyrillic"] and "Hindi" in by_pack["devanagari"]
+    codes = [code for language in ocr_models.LANGUAGES for code in language.codes]
+    assert len(codes) == len(set(codes))
 
 
 def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):

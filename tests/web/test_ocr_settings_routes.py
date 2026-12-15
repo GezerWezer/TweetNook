@@ -1,4 +1,4 @@
-"""The Settings page's OCR API: models, script packs and how much is read."""
+"""The Settings page's OCR API: setup, models, languages and how much is read."""
 
 from __future__ import annotations
 
@@ -119,7 +119,6 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
         "tier": "balanced",
         "key": "model:tiny-small",
         "downloaded": True,
-        "languages": ocr_models.BASE_LANGUAGES,
     }
     tiers = {tier["key"]: tier for tier in body["tiers"]}
     assert list(tiers) == ["balanced", "accurate", "best"]
@@ -130,6 +129,7 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     by_key = {pack["key"]: pack for pack in body["packs"]}
     assert list(by_key) == [pack.key for pack in ocr_models.PACKS]
     assert by_key["korean"]["downloaded"] and not by_key["th"]["downloaded"]
+    assert by_key["korean"]["megabytes"] == 13.5
     assert body["download"] is None
     # Four files: two photos, the video's poster and its frames. The frames are unread. Of
     # the three read, the poster failed, the first photo was read before Korean was added,
@@ -185,6 +185,8 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
         "total": 10,
         "error": None,
         "running": False,
+        "keys": ["model:small-small"],
+        "setup": False,
     }
     assert failing.status_code == 202
     assert failed["key"] == "th" and failed["running"] is False
@@ -218,3 +220,120 @@ def test_unused_sizes_and_packs_can_be_removed(make_web_client, store, models_di
 
     assert removed_pack.status_code == 204 and removed_unused.status_code == 204
     assert sorted(path.name for path in models_dir.iterdir()) == ["det_tiny.onnx", "rec_small.onnx"]
+
+
+def test_setup_downloads_the_model_and_languages_then_puts_the_model_in_use(
+    make_web_client, store, models_dir, chosen, monkeypatch
+):
+    calls: list[str] = []
+    seen_in_use: list[OcrModel] = []
+
+    def fake_download(directory: Path, key: str, *, progress) -> None:
+        calls.append(key)
+        seen_in_use.append(chosen[-1])
+        progress(3, 6)
+        _install(directory, key)
+
+    monkeypatch.setattr(ocr_settings, "download_models", fake_download)
+    _install(models_dir, "korean")
+    client = make_web_client(ocr_settings.router, store=store)
+
+    started = client.post(
+        "/api/ocr/setup", json={"tier": "accurate", "packs": ["korean", "th", "th"]}
+    )
+    ocr_settings.downloads.thread.join(5)
+    after = client.get("/api/ocr").json()
+    again = client.post("/api/ocr/setup", json={"tier": "accurate", "packs": ["th"]})
+    unknown_pack = client.post("/api/ocr/setup", json={"tier": "accurate", "packs": ["arabic"]})
+    unknown_tier = client.post("/api/ocr/setup", json={"tier": "fast"})
+
+    # Korean was already saved, so only the model and Thai are fetched.
+    assert started.status_code == 202
+    assert started.json()["download"]["keys"] == ["model:small-small", "th"]
+    assert started.json()["download"]["setup"] is True
+    assert calls == ["model:small-small", "th"]
+    # The model goes in use only once every file is in.
+    assert seen_in_use == [BALANCED, BALANCED]
+    assert chosen[-1] == OcrModel("small")
+    assert after["download"]["key"] == "th" and after["download"]["running"] is False
+    assert after["download"]["error"] is None
+    assert again.status_code == 200 and again.json() == {"download": None}
+    assert unknown_pack.status_code == 422 and unknown_tier.status_code == 422
+
+
+def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
+    make_web_client, store, models_dir, chosen, monkeypatch
+):
+    def fake_download(directory: Path, key: str, *, progress) -> None:
+        if key == "th":
+            raise ocr_models.ModelDownloadError("th.onnx didn't match its checksum")
+        _install(directory, key)
+
+    monkeypatch.setattr(ocr_settings, "download_models", fake_download)
+    client = make_web_client(ocr_settings.router, store=store)
+
+    client.post("/api/ocr/setup", json={"tier": "best", "packs": ["th"]})
+    ocr_settings.downloads.thread.join(5)
+    download = client.get("/api/ocr").json()["download"]
+
+    assert chosen == [BALANCED]
+    assert download["setup"] is True and download["key"] == "th"
+    assert download["error"] == "th.onnx didn't match its checksum"
+
+
+def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
+    make_web_client, tmp_path: Path, models_dir
+):
+    # 60 English posts with photos, 12 Korean, 5 Russian and 2 Indonesian tagged "in".
+    langs = ["en"] * 60 + ["ko"] * 12 + ["ru"] * 5 + ["in"] * 2
+    store = ArchiveStore(tmp_path / "languages.db", create=True)
+    records = []
+    for number, lang in enumerate(langs, start=1):
+        tweet_id = str(number)
+        records += [
+            store._record(
+                row_key=f"tweet:bookmark::{tweet_id}",
+                record_type="tweet",
+                tweet_id=tweet_id,
+                collection_type="bookmark",
+                text="post",
+                created_at_ts=number,
+                sort_index=tweet_id,
+            ),
+            store._record(
+                row_key=f"tweet_object:{tweet_id}",
+                record_type="tweet_object",
+                tweet_id=tweet_id,
+                lang=lang,
+            ),
+            store._record(
+                row_key=f"media:{tweet_id}:m",
+                record_type="media",
+                tweet_id=tweet_id,
+                media_key=f"3_{tweet_id}",
+                position=0,
+                media_type="photo",
+                local_path=f"media/{tweet_id}.jpg",
+            ),
+        ]
+    store._merge_records(records)
+    client = make_web_client(ocr_settings.router, store=store)
+
+    body = client.get("/api/ocr/languages").json()
+    store.close()
+
+    rows = {row["name"]: row for row in body["languages"]}
+    assert body["posts"] == 79
+    assert [row["name"] for row in body["languages"][:4]] == [
+        "English",
+        "Korean",
+        "Russian",
+        "Indonesian",
+    ]
+    # Ten posts and 1% of them: Korean is ticked, Russian's five aren't enough, and the
+    # model's own languages need no pack.
+    assert rows["Korean"] == {"name": "Korean", "pack": "korean", "posts": 12, "suggested": True}
+    assert rows["Russian"]["pack"] == "cyrillic" and not rows["Russian"]["suggested"]
+    assert rows["English"]["pack"] is None and not rows["English"]["suggested"]
+    assert rows["Indonesian"]["posts"] == 2
+    assert rows["Thai"] == {"name": "Thai", "pack": "th", "posts": 0, "suggested": False}

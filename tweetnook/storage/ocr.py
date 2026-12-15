@@ -89,6 +89,24 @@ class OcrTarget:
     rel_path: str  # relative to the data folder
 
 
+# The archive's core posts, as a WITH clause naming them core(tweet_id).
+_CORE_POSTS = f"""
+    WITH saved(tweet_id) AS (
+        SELECT DISTINCT tweet_id FROM archive
+        WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
+    ),
+    core(tweet_id) AS (
+        SELECT tweet_id FROM saved
+        UNION
+        SELECT relation.target_tweet_id FROM archive AS relation
+        WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
+          AND relation.relation_type IN ('quote_of', 'quoted', 'links_to_status')
+          AND relation.target_tweet_id IS NOT NULL
+          AND relation.tweet_id IN (SELECT tweet_id FROM saved)
+    )
+"""
+
+
 def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
     """The saved media files of the archive's core posts, newest post first.
 
@@ -99,19 +117,7 @@ def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
     """
     rows = conn.execute(
         f"""
-        WITH saved(tweet_id) AS (
-            SELECT DISTINCT tweet_id FROM archive
-            WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
-        ),
-        core(tweet_id) AS (
-            SELECT tweet_id FROM saved
-            UNION
-            SELECT relation.target_tweet_id FROM archive AS relation
-            WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
-              AND relation.relation_type IN ('quote_of', 'quoted', 'links_to_status')
-              AND relation.target_tweet_id IS NOT NULL
-              AND relation.tweet_id IN (SELECT tweet_id FROM saved)
-        )
+        {_CORE_POSTS}
         SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path
         FROM archive
         WHERE record_type = '{RecordType.MEDIA}'
@@ -505,3 +511,28 @@ def ocr_matching_lines(
     finally:
         conn.close()
     return matches
+
+
+def ocr_post_languages(conn: sqlite3.Connection) -> dict[str, int]:
+    """How many of the core posts with a saved image or video each language has.
+
+    The language is X's code for the post's text ("" when it has none), which suggests what
+    the images carry: Settings uses it to pick which languages to read.
+    """
+    rows = conn.execute(
+        f"""
+        {_CORE_POSTS},
+        with_media(tweet_id) AS (
+            SELECT DISTINCT tweet_id FROM archive
+            WHERE record_type = '{RecordType.MEDIA}'
+              AND tweet_id IN (SELECT tweet_id FROM core)
+              AND (COALESCE(local_path, '') != ''
+                   OR (media_type != 'photo' AND COALESCE(thumbnail_local_path, '') != ''))
+        )
+        SELECT LOWER(COALESCE(post.lang, '')), COUNT(*) FROM archive AS post
+        WHERE post.record_type = '{RecordType.TWEET_OBJECT}'
+          AND post.tweet_id IN (SELECT tweet_id FROM with_media)
+        GROUP BY 1
+        """
+    ).fetchall()
+    return {str(lang): int(count) for lang, count in rows}

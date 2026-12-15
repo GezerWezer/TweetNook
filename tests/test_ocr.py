@@ -36,6 +36,7 @@ from tweetnook.storage.ocr import (
     OcrTarget,
     merge_lines,
     ocr_matching_lines,
+    ocr_post_languages,
     ocr_post_text,
     ocr_targets,
     ocr_text_matches,
@@ -318,6 +319,41 @@ def test_targets_are_core_posts_saved_files_newest_post_first(tmp_path: Path) ->
         ("10", "3_b", OcrPart.FRAMES, "media/10/b.mp4"),
         ("5", "3_e", OcrPart.IMAGE, "media/5/e.jpg"),
     ]
+
+
+def test_post_languages_count_core_posts_with_a_saved_file(tmp_path: Path) -> None:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        _seed(store)
+
+        def post(tweet_id: str, lang: str | None) -> dict:
+            return store._record(
+                row_key=f"tweet_object:{tweet_id}",
+                record_type="tweet_object",
+                tweet_id=tweet_id,
+                lang=lang,
+            )
+
+        store._merge_records(
+            [
+                post("10", "ja"),
+                post("20", "KO"),  # its GIF's poster is saved, its photo isn't
+                post("5", "ko"),  # quoted by 10, so core
+                post("7", "en"),  # context only
+                store._record(
+                    row_key="tweet:bookmark::30",
+                    record_type="tweet",
+                    tweet_id="30",
+                    collection_type="bookmark",
+                    text="post",
+                    created_at_ts=30,
+                    sort_index="30",
+                ),
+                post("30", None),  # saved, but has no media
+            ]
+        )
+        counts = ocr_post_languages(store.conn)
+
+    assert counts == {"ja": 1, "ko": 2}
 
 
 # The sidecar

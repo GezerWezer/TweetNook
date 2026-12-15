@@ -2,8 +2,11 @@
  * Settings > Add-ons: optional features that stay off until something is set up, each a card
  * that opens its own page nested under the list, as a run opens under Logs.
  *
- * OCR reads the text in images and videos. Its page chooses and downloads the model and script
- * packs, shows how much of the archive is read, and starts the OCR job. Automated tagging tags
+ * OCR reads the text in images and videos. Until its model is downloaded its page is a setup:
+ * a speed tier and the languages to read, ticked from the archive's own posts, downloaded
+ * together before the first read starts. Afterwards the same choices change the model and add or
+ * remove languages, which the server keeps as script packs. The page also shows how much of the
+ * archive is read and starts the OCR job. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
  */
 
@@ -26,6 +29,14 @@ function nookAddonsPage() {
         ocrNotice: '',
         ocrTimer: null,
         ocrRunStartedAt: 0,
+        // The languages OCR can read, with the archive's posts in each; fetched once a visit.
+        ocrLanguages: null,
+        ocrLanguageSearch: '',
+        // Setup's choices, kept here until its download starts.
+        ocrSetupTier: 'balanced',
+        ocrSetupPacks: [],
+        ocrSetupDrafted: false,
+        ocrStartAfterSetup: false,  // read once Setup's download finishes
 
         init() {
             const refresh = () => this.refreshOcr();
@@ -34,6 +45,12 @@ function nookAddonsPage() {
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = '';
                 this.ocrNotice = '';
+                this.ocrLanguageSearch = '';
+                // The archive may have new posts since the counts were fetched.
+                if (this.nookAddon === 'ocr' && this.ocr) {
+                    this.ocrLanguages = null;
+                    this.fetchOcrLanguages();
+                }
             });
             refresh();  // Settings can open straight onto this page.
         },
@@ -51,6 +68,12 @@ function nookAddonsPage() {
                 if (!response.ok) throw new Error('Could not load OCR settings');
                 this.ocr = await response.json();
                 this.ocrError = '';
+                if (!this.ocrLanguages) this.fetchOcrLanguages();
+                if (this.ocrStartAfterSetup && !this.ocr.download?.running) {
+                    this.ocrStartAfterSetup = false;
+                    const failed = this.ocr.download?.setup && this.ocr.download.error;
+                    if (this.ocr.model.downloaded && !failed) this.runOcr();
+                }
             } catch (error) {
                 this.ocrError = error.message;
             }
@@ -86,6 +109,7 @@ function nookAddonsPage() {
             const ocr = this.ocr;
             if (!ocr) return { kind: 'loading', label: 'Loading…' };
             if (this.ocrRunning()) return { kind: 'running', label: 'Reading' };
+            if (this.ocrSetupDownload()) return { kind: 'running', label: 'Setting up' };
             if (!ocr.model.downloaded) {
                 return this.ocrModelDownload()
                     ? { kind: 'running', label: 'Downloading' }
@@ -125,26 +149,66 @@ function nookAddonsPage() {
             return (100 * count) / coverage.files;
         },
 
-        ocrInstalledPacks() {
-            return (this.ocr?.packs || []).filter(pack => pack.downloaded).length;
+        // Setup until the model is downloaded, and while Setup's download runs.
+        ocrSettingUp() {
+            return !this.ocr?.model.downloaded || !!this.ocrSetupDownload();
         },
 
-        // The model download running now, whichever sizes it is for.
+        ocrSetupDownload() {
+            const download = this.ocr?.download;
+            return download?.running && download.setup ? download : null;
+        },
+
+        ocrSetupFailure() {
+            const download = this.ocr?.download;
+            return download && !download.running && download.setup ? download.error || '' : '';
+        },
+
+        // A model download started from the Model section, after setup.
         ocrModelDownload() {
             const download = this.ocr?.download;
-            return download?.running && download.key.startsWith('model:') ? download : null;
+            return download?.running && !download.setup && download.key.startsWith('model:') ? download : null;
         },
 
         ocrModelFailure() {
             const download = this.ocr?.download;
-            return download && !download.running && download.key.startsWith('model:') ? download.error || '' : '';
+            return download && !download.running && !download.setup && download.key.startsWith('model:') ? download.error || '' : '';
+        },
+
+        // A language's pack downloading after setup.
+        ocrPackDownload() {
+            const download = this.ocr?.download;
+            return download?.running && !download.setup && !download.key.startsWith('model:') ? download : null;
+        },
+
+        ocrPackFailure() {
+            const download = this.ocr?.download;
+            return download && !download.running && !download.setup && !download.key.startsWith('model:') ? download.error || '' : '';
+        },
+
+        ocrPackLabel(key) {
+            return this.ocr?.packs.find(pack => pack.key === key)?.label || key;
+        },
+
+        ocrPackInstalled(key) {
+            return !!this.ocr?.packs.find(pack => pack.key === key)?.downloaded;
         },
 
         ocrModelBusy() {
             return this.ocrBusy === 'model' || !!this.ocr?.download?.running;
         },
 
+        ocrTierChecked(tier) {
+            return this.ocrSettingUp() ? this.ocrSetupTier === tier.key : this.ocr.model.tier === tier.key;
+        },
+
+        pickOcrTier(tier) {
+            if (this.ocrSettingUp()) this.ocrSetupTier = tier.key;
+            else this.chooseOcrTier(tier);
+        },
+
         ocrTierState(tier) {
+            if (this.ocrSettingUp()) return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
             if (this.ocrDownloading(tier.model_key)) return 'Downloading';
             if (this.ocr.model.tier === tier.key) return tier.downloaded ? 'In use' : 'Not downloaded';
             return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
@@ -199,18 +263,126 @@ function nookAddonsPage() {
             return Math.min(100, Math.round((100 * download.done) / download.total));
         },
 
-        ocrDownloadLabel() {
+        ocrDownloadLabel(what = '') {
             const download = this.ocr?.download;
             if (!download) return '';
             const megabytes = bytes => (bytes / 1e6).toFixed(1);
+            const name = what ? `Downloading ${what}` : 'Downloading';
             return download.total
-                ? `Downloading · ${megabytes(download.done)} of ${megabytes(download.total)} MB`
-                : `Downloading · ${megabytes(download.done)} MB`;
+                ? `${name} · ${megabytes(download.done)} of ${megabytes(download.total)} MB`
+                : `${name} · ${megabytes(download.done)} MB`;
         },
 
-        ocrFailure(key) {
-            const download = this.ocr?.download;
-            return download && !download.running && download.key === key ? download.error || '' : '';
+        ocrSetupLabel() {
+            const download = this.ocrSetupDownload();
+            if (!download) return '';
+            const what = download.key.startsWith('model:') ? 'the model' : this.ocrPackLabel(download.key);
+            const step = download.keys.length > 1
+                ? ` (${download.keys.indexOf(download.key) + 1} of ${download.keys.length})`
+                : '';
+            return this.ocrDownloadLabel(what + step);
+        },
+
+        async fetchOcrLanguages() {
+            try {
+                const response = await fetch('/api/ocr/languages');
+                if (!response.ok) throw new Error('Could not load the languages');
+                this.ocrLanguages = (await response.json()).languages;
+            } catch (error) {
+                this.ocrError = error.message;
+                return;
+            }
+            // Setup starts from the archive's own languages and the tier in use.
+            if (!this.ocrSetupDrafted && this.ocr) {
+                const packs = this.ocrLanguages.filter(language => language.suggested).map(language => language.pack);
+                packs.push(...this.ocr.packs.filter(pack => pack.downloaded).map(pack => pack.key));
+                this.ocrSetupPacks = [...new Set(packs)];
+                this.ocrSetupTier = this.ocr.model.tier;
+                this.ocrSetupDrafted = true;
+            }
+        },
+
+        // The languages the search matches, by name or by their script's name.
+        ocrLanguageRows() {
+            const query = this.ocrLanguageSearch.trim().toLowerCase();
+            return (this.ocrLanguages || []).filter(language => !query
+                || language.name.toLowerCase().includes(query)
+                || (language.pack && this.ocrPackLabel(language.pack).toLowerCase().includes(query)));
+        },
+
+        ocrLanguageChecked(language) {
+            if (!language.pack) return true;
+            if (this.ocrSettingUp()) return this.ocrSetupPacks.includes(language.pack);
+            return this.ocrPackInstalled(language.pack) || this.ocrDownloading(language.pack);
+        },
+
+        // The model's own languages can't be turned off; the rest wait for a download or change.
+        ocrLanguageLocked(language) {
+            if (!language.pack) return true;
+            if (this.ocrSettingUp()) return this.ocrModelBusy();
+            return this.ocrDownloading() || !!this.ocrBusy;
+        },
+
+        toggleOcrLanguage(language) {
+            if (this.ocrLanguageLocked(language)) return;
+            const pack = language.pack;
+            if (this.ocrSettingUp()) {
+                this.ocrSetupPacks = this.ocrSetupPacks.includes(pack)
+                    ? this.ocrSetupPacks.filter(key => key !== pack)
+                    : [...this.ocrSetupPacks, pack];
+            } else if (this.ocrPackInstalled(pack)) {
+                this.removeOcrPack(pack);
+            } else {
+                this.downloadOcr(pack);
+            }
+        },
+
+        ocrLanguageNote(language) {
+            const parts = [];
+            if (language.posts) parts.push(`${language.posts.toLocaleString()} saved ${language.posts === 1 ? 'post' : 'posts'}`);
+            const sharing = language.pack && (this.ocrLanguages || []).filter(other => other.pack === language.pack).length > 1;
+            if (sharing) parts.push(`${this.ocrPackLabel(language.pack)} script`);
+            return parts.join(' · ');
+        },
+
+        ocrLanguageState(language) {
+            if (!language.pack) return 'Included';
+            if (this.ocrPackDownload()?.key === language.pack) return 'Downloading';
+            return '';
+        },
+
+        ocrAddedLanguages() {
+            return (this.ocrLanguages || []).filter(language => language.pack && this.ocrLanguageChecked(language)).length;
+        },
+
+        ocrSetupMegabytes() {
+            const tier = this.ocr.tiers.find(entry => entry.key === this.ocrSetupTier);
+            let total = tier && !tier.downloaded ? tier.megabytes : 0;
+            for (const pack of this.ocr.packs) {
+                if (this.ocrSetupPacks.includes(pack.key) && !pack.downloaded) total += pack.megabytes;
+            }
+            return Math.round(total);
+        },
+
+        // Downloads the tier's model and the ticked languages, then reads once they're in.
+        async startOcrSetup() {
+            this.ocrBusy = 'setup';
+            this.ocrError = '';
+            try {
+                const response = await fetch('/api/ocr/setup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tier: this.ocrSetupTier, packs: this.ocrSetupPacks }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the download'));
+                this.ocrStartAfterSetup = true;
+            } catch (error) {
+                this.ocrError = error.message;
+            } finally {
+                this.ocrBusy = '';
+            }
+            await this.refreshOcr();
         },
 
         async downloadOcr(key) {
@@ -236,7 +408,7 @@ function nookAddonsPage() {
                 const response = await fetch(`/api/ocr/models/${encodeURIComponent(key)}`, { method: 'DELETE' });
                 if (!response.ok) {
                     const data = await response.json().catch(() => ({}));
-                    throw new Error(apiErrorMessage(data, 'Could not remove the pack'));
+                    throw new Error(apiErrorMessage(data, 'Could not remove the language'));
                 }
             } catch (error) {
                 this.ocrError = error.message;

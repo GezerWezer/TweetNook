@@ -12,12 +12,6 @@
 /* An add-on's page: compact rows, label and help on the left, a small control on the right. */
 .nook-ocr-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .nook-ocr-row .nook-button { flex-shrink:0; }
-.nook-ocr-done { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:var(--accent-color); font-size:14px; line-height:18px; font-weight:700; }
-.nook-ocr-done svg { width:16px; height:16px; }
-.nook-ocr-pack-actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
-.nook-ocr-pack { padding:12px 0; }
-.nook-ocr-pack + .nook-ocr-pack { border-top:1px solid var(--border-color); }
-.nook-ocr-packs-help { margin:0 0 4px; }
 .nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
 .nook-ocr-coverage { margin-top:12px; }
 .nook-ocr-again { margin-top:20px; }
@@ -41,4 +35,14 @@
 .nook-ocr-tier-state { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
 .nook-ocr-tier-state svg { width:16px; height:16px; }
 .nook-ocr-tier-state.is-used { color:var(--accent-color); font-weight:700; }
-.nook-ocr-model-download, .nook-ocr-unused { margin-top:12px; }
+.nook-ocr-unused { margin-top:12px; }
+
+/* Languages: a searchable list of checkbox rows, scrolling within the page past a few. */
+.nook-ocr-languages-help { margin:0 0 12px; }
+.nook-ocr-language-search { margin-bottom:8px; }
+.nook-ocr-languages { display:flex; flex-direction:column; max-height:360px; overflow-y:auto; margin:0 -16px; }
+.nook-ocr-language { min-height:48px; padding:8px 16px; }
+/* The model's own languages: ticked, but greyed, since they can't be turned off. */
+.nook-ocr-language.is-included .nook-checkbox { opacity:.45; }
+.nook-ocr-languages-empty { margin:0; padding:12px 16px; }
+.nook-ocr-setup .nook-ocr-row { align-items:center; }

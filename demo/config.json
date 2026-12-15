@@ -1021,7 +1021,7 @@
           "kind": "flag",
           "flag": "--new-languages",
           "label": "Read again with new languages",
-          "help": "Files read before a script pack now installed was added.",
+          "help": "Files read before a language you added since.",
           "unit": "",
           "minimum": null,
           "maximum": null,
