@@ -7,11 +7,11 @@
  * downloaded together; syncs read once they're in. Afterwards the same choices change the detector
  * and add or remove languages, which the server keeps as script packs. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
- * Agent search is only a connection to the archive's MCP server (features/mcp-setup.js); Agent
+ * Agent search via MCP is only a connection to the archive's MCP server (features/mcp-setup.js); Agent
  * tagging's state and methods are in features/agent-tagging.js.
  */
 
-const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-search': 'Agent search', 'agent-tagging': 'Agent tagging' };
+const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-search': 'Agent search via MCP', 'agent-tagging': 'Agent tagging' };
 const NOOK_OCR_JOB_TITLE = 'tweetnook ocr run';
 const NOOK_OCR_POLL_MS = 1500;
 

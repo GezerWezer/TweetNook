@@ -17,15 +17,15 @@ Both always ask for their app password, even when the server has no web password
 
 ## Connecting an agent
 
-Set up the archive server in Settings > Add-ons > Agent search, and the tagging server in
+Set up the archive server in Settings > Add-ons > Agent search via MCP, and the tagging server in
 Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones. Each
 page shows the server's address and lets you generate its app password, which it shows once.
 
-Under **Connect a client**, the quickest way is **AI agent**: copy the setup prompt into the
-agent you want to connect, and it configures its own client by following a setup guide your
-TweetNook server provides. The prompt leaves out the app password unless you tick **Include
-the app password** while a new one is on screen; if you leave it out, the agent tells you where
-to put it. The other tabs have ready-to-paste setup for Claude Code, Codex, Claude Desktop and
+The quickest way to connect is **Copy setup prompt**: paste it into the agent you want to
+connect, and it configures its own client by following a setup guide your TweetNook server
+provides. The prompt leaves out the app password unless you tick **Include the app password**
+while a new one is on screen; if you leave it out, the agent tells you where to put it.
+**Manual setup** has ready-to-paste configuration for Claude Code, Codex, Claude Desktop and
 other MCP clients.
 
 Claude Desktop connects through [`mcp-proxy`](https://github.com/sparfenyuk/mcp-proxy), a small

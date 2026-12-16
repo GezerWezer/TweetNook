@@ -10,7 +10,7 @@ The same description is machine-readable at `/api/v1/openapi.json`, in the OpenA
 
 ## Logging in
 
-There are two app passwords: **read only** to browse and monitor jobs, and **read and edit** to also change tags, descriptions and visibility on individual posts. Each is set up with the AI agent connection that uses it, under Settings > Add-ons: the read-only one in **Agent search** and the read-and-edit one in **Agent tagging**. Generate one and copy it while it's shown. On the server, run `tweetnook web app-password --read-only` for a reader or `tweetnook web app-password` for an editor.
+There are two app passwords: **read only** to browse and monitor jobs, and **read and edit** to also change tags, descriptions and visibility on individual posts. Each is set up with the AI agent connection that uses it, under Settings > Add-ons: the read-only one in **Agent search via MCP** and the read-and-edit one in **Agent tagging**. Generate one and copy it while it's shown. On the server, run `tweetnook web app-password --read-only` for a reader or `tweetnook web app-password` for an editor.
 
 Send that password as a bearer token.
 

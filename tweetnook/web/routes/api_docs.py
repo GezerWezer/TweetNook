@@ -16,7 +16,7 @@ HTTP API for reading, searching, and annotating your TweetNook archive.
 
 ## Authentication
 
-Create an app password in **Settings > Add-ons**: the read-only one in Agent search, the
+Create an app password in **Settings > Add-ons**: the read-only one in Agent search via MCP, the
 read-and-edit one in Agent tagging. Or create one from the server CLI:
 
 ```bash

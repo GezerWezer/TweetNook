@@ -1,6 +1,6 @@
 /**
  * Connecting an AI client to one of TweetNook's two MCP servers, each with its own app password:
- * the archive's, read only, set up in Settings > Add-ons > Agent search and Setup's agent page,
+ * the archive's, read only, set up in Settings > Add-ons > Agent search via MCP and Setup's agent page,
  * and agent tagging's, read and edit, in Settings > Add-ons > Agent tagging. Each page includes
  * settings/mcp-connect.html with `mcpPage` naming itself.
  *
@@ -179,13 +179,10 @@ function mcpSetupMethods() {
             return connection ? nookMcpTaggingPrompt(connection) : '';
         },
 
-        // The setup prompt first, then configuration for each client to paste by hand.
+        // Manual setup: configuration for each client to paste by hand.
         mcpSnippets(page) {
             if (!this.accessData?.mcp) return [];
-            return [
-                { key: 'prompt', name: 'AI agent', label: 'Paste into the agent you want to connect', text: this.mcpSetupPrompt(page) },
-                ...nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], this.mcpNewPassword[page]),
-            ];
+            return nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], this.mcpNewPassword[page]);
         },
     };
 }

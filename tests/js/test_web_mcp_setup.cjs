@@ -94,10 +94,8 @@ test('the setup prompt points to the guide and carries the password only when as
     assert.doesNotMatch(app.mcpSetupPrompt('tagging'), /tn_editor/);
     assert.equal(app.mcpIncludePassword.tagging, false, 'forgetting also unticks it');
 
-    // The prompt is the first of the page's snippets, as it would be copied.
-    const [first] = app.mcpSnippets('tagging');
-    assert.equal(first.key, 'prompt');
-    assert.equal(first.text, app.mcpSetupPrompt('tagging'));
+    // Manual setup is each client's configuration; the prompt has its own button.
+    assert.deepEqual(Array.from(app.mcpSnippets('tagging'), snippet => snippet.key), ['claude', 'codex', 'desktop', 'json']);
 
     assert.equal(app.mcpTaggingPrompt(),
         'Tag my TweetNook archive with the tweetnook-tagging MCP server. Call its status tool first, then follow the instructions it gives.');
@@ -159,7 +157,7 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpPlainHttp(), false);
 });
 
-test('Agent search is an add-on beside Agent tagging, listed as set up once it has a password', () => {
+test('Agent search via MCP is an add-on beside Agent tagging, listed as set up once it has a password', () => {
     const html = pageHtml();
     const search = html.indexOf('data-addon="agent-search"');
     assert.ok(search > 0 && search < html.indexOf('data-addon="agent-tagging"'));
@@ -167,7 +165,7 @@ test('Agent search is an add-on beside Agent tagging, listed as set up once it h
 
     const context = browserContext();
     const { nookAddonsPage, nookAddonTitle } = loadScripts(context, ['features/addons.js'], '({nookAddonsPage, nookAddonTitle})');
-    assert.equal(nookAddonTitle('agent-search'), 'Agent search');
+    assert.equal(nookAddonTitle('agent-search'), 'Agent search via MCP');
     context.nookOcrMethods = context.nookAgentTagging = () => ({});
     const page = nookAddonsPage();
     assert.deepEqual({ ...page.searchState.call({ accessData: null }) }, { kind: 'loading', label: 'Loading…' });
