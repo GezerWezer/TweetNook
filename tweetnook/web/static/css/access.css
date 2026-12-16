@@ -32,7 +32,10 @@
 .nook-mcp .nook-config-copy > .nook-setting-help { margin-top:2px; }
 /* Buttons sit level with their row's label, not centred on its help. */
 .nook-mcp > .nook-access-actions { align-items:flex-start; }
-.nook-mcp-note { display:flex; gap:6px; margin:8px 0 0; color:var(--text-secondary); font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+.nook-mcp-prompt { margin-top:16px; padding-bottom:20px; border-bottom:1px solid var(--border-color); }
+.nook-mcp-prompt .nook-button svg { width:18px; height:18px; fill:currentColor; }
+.nook-mcp-prompt > .nook-setting-help { margin:8px 0 0; font-size:13px; line-height:18px; text-align:center; }
+.nook-mcp-note { display:flex; gap:6px; margin:16px 0 0; color:var(--text-secondary); font-size:13px; line-height:18px; overflow-wrap:anywhere; }
 .nook-mcp-note svg { flex-shrink:0; width:15px; height:15px; margin-top:1.5px; fill:currentColor; }
 .nook-mcp-note code { color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; user-select:all; }
 .nook-mcp-url { display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; line-height:18px; }

@@ -146,7 +146,7 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(local.mcpNetworkEndpoint('search'), '');
     assert.match(local.mcpSetupPrompt('search'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
-    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To change that, see Settings → Access → Network.');
+    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. Change it in Settings → Access.');
     local.accessData = { ...ACCESS };
     assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. From another device, use:');
 
@@ -196,17 +196,18 @@ test('each page includes the connection once, and Setup\'s pages fit their dialo
     assert.match(html, /<pre class="setup-fit-scroll" x-text="snippet\.text">/);
 });
 
-test('the block leads with the setup prompt and keeps the bare address in manual setup', () => {
+test('the block leads with the setup prompt and ends with where it works', () => {
     const html = pageHtml();
     const start = html.indexOf('<div class="nook-mcp setup-fit"');
-    const block = html.slice(start, html.indexOf('<div class="nook-segmented nook-access-clients nook-mcp-clients"', start));
-    const order = ['Copy setup prompt', 'class="nook-mcp-note"', 'mcpPasswordLabel(mcpPage)', 'Manual setup', 'Server URL'];
+    const block = html.slice(start, html.indexOf('<p class="nook-mcp-note"', start) + 200);
+    const order = ['Copy setup prompt', 'mcpPasswordLabel(mcpPage)', 'Manual setup', 'Server URL', 'nook-mcp-clients', 'class="nook-mcp-note"'];
     const positions = order.map(text => block.indexOf(text));
     assert.ok(positions.every(position => position > 0), String(positions));
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'in this order');
-    assert.match(block, /class="nook-button is-sm is-primary nook-copy-button"[^>]*copyMcpText\(mcpPage, 'prompt'/);
-    // Each copy button holds both labels, so switching to "Copied" keeps its width.
-    assert.equal((block.match(/<button[^>]*nook-copy-button[^>]*>\s*<span[^>]*>(Copy setup prompt|Copy)<\/span><span[^>]*>Copied<\/span>/g) || []).length, 3);
+    // The prompt is the block's one full-width action.
+    assert.match(block, /<div class="nook-mcp-prompt" x-show="!mcpManualOnly\(mcpPage\)">\s*<button type="button" class="nook-button is-lg is-primary is-block"[^>]*copyMcpText\(mcpPage, 'prompt'/);
+    // The smaller copy buttons hold both labels, so switching to "Copied" keeps their width.
+    assert.equal((block.match(/<button[^>]*nook-copy-button[^>]*>\s*<span[^>]*>Copy<\/span><span[^>]*>Copied<\/span>/g) || []).length, 3);
     // The address is copied only from inside manual setup.
     const manual = block.slice(block.indexOf('<div class="nook-mcp-manual'));
     assert.equal((block.match(/mcpEndpoint\(mcpPage\)\)"/g) || []).length, 1);
