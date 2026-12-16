@@ -146,7 +146,7 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(local.mcpNetworkEndpoint('search'), '');
     assert.match(local.mcpSetupPrompt('search'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
-    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To allow other devices, change the address under Access → Network.');
+    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To allow other devices, change the address in Settings → Access → Network.');
     local.accessData = { ...ACCESS };
     assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. From another device, use:');
 
@@ -188,12 +188,27 @@ test('each page includes the connection once, and Setup\'s pages fit their dialo
     // takes the page there, its configuration scrolling on its own.
     const { app } = mcpApp();
     assert.deepEqual(['search', 'tagging', 'setup', 'setupTagging'].map(page => app.mcpInSetup(page)), [false, false, true, true]);
-    assert.match(html, /<div class="nook-access-actions" x-show="!mcpInSetup\(mcpPage\)">\s*<div class="nook-config-copy">\s*<span class="nook-config-label" x-text="mcpPasswordLabel\(mcpPage\)">/);
+    assert.match(html, /<div class="nook-access-actions nook-mcp-row" x-show="!mcpInSetup\(mcpPage\)">\s*<div class="nook-config-copy">\s*<span class="nook-config-label" x-text="mcpPasswordLabel\(mcpPage\)">/);
     app.mcpManual = { search: true, setup: true };
     assert.equal(app.mcpManualOnly('search'), false, 'Settings shows manual setup below the rows');
     assert.equal(app.mcpManualOnly('setup'), true);
     assert.equal(app.mcpManualOnly('setupTagging'), false);
     assert.match(html, /<pre class="setup-fit-scroll" x-text="snippet\.text">/);
+});
+
+test('the block leads with the setup prompt and keeps the bare address in manual setup', () => {
+    const html = pageHtml();
+    const start = html.indexOf('<div class="nook-mcp setup-fit"');
+    const block = html.slice(start, html.indexOf('<div class="nook-segmented nook-access-clients nook-mcp-clients"', start));
+    const order = ['Copy setup prompt', 'class="nook-mcp-note"', 'mcpPasswordLabel(mcpPage)', 'Manual setup', 'Server URL'];
+    const positions = order.map(text => block.indexOf(text));
+    assert.ok(positions.every(position => position > 0), String(positions));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'in this order');
+    assert.match(block, /class="nook-button is-sm is-primary"[^>]*copyMcpText\(mcpPage, 'prompt'/);
+    // The address is copied only from inside manual setup.
+    const manual = block.slice(block.indexOf('<div class="nook-mcp-manual'));
+    assert.equal((block.match(/mcpEndpoint\(mcpPage\)\)"/g) || []).length, 1);
+    assert.match(manual, /copyMcpText\(mcpPage, 'url', mcpEndpoint\(mcpPage\)\)/);
 });
 
 test('copying the prompt or a configuration marks the page as set up', () => {

@@ -2,14 +2,18 @@
                                     <div class="nook-mcp setup-fit" x-data="{ confirming: '', client: 'claude' }">
                                         <div class="nook-access-actions" x-show="!mcpManualOnly(mcpPage)">
                                             <div class="nook-config-copy">
-                                                <span class="nook-config-label">MCP server</span>
-                                                <code x-text="mcpEndpoint(mcpPage)"></code>
-                                                <span class="nook-setting-help" x-show="mcpAddressNote(mcpPage)"><span x-text="mcpAddressNote(mcpPage)"></span> <code x-show="mcpLocalAddress() && mcpNetworkEndpoint(mcpPage)" x-text="mcpNetworkEndpoint(mcpPage)"></code></span>
+                                                <span class="nook-config-label">Set up with an AI agent</span>
+                                                <span class="nook-setting-help">Paste the prompt into the agent you want to connect. It includes the app password and follows this server’s <a :href="mcpConnection(mcpPage)?.guide" target="_blank" rel="noopener">setup guide</a>.</span>
                                             </div>
-                                            <button type="button" class="nook-button is-sm" @click="copyAccessText(mcpPage + ':url', mcpEndpoint(mcpPage))" x-text="accessCopied === mcpPage + ':url' ? 'Copied' : 'Copy URL'"></button>
+                                            <button type="button" class="nook-button is-sm is-primary" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))" x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'"></button>
                                         </div>
+                                        <!-- Where the addresses work holds for the prompt and every configuration alike. -->
+                                        <p class="nook-mcp-note" x-show="!mcpManualOnly(mcpPage) && mcpAddressNote(mcpPage)">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16m1 7v6h-2v-6zm0-4v2h-2V7z"/></svg>
+                                            <span><span x-text="mcpAddressNote(mcpPage)"></span> <code x-show="mcpLocalAddress() && mcpNetworkEndpoint(mcpPage)" x-text="mcpNetworkEndpoint(mcpPage)"></code></span>
+                                        </p>
 
-                                        <div class="nook-access-actions" x-show="!mcpInSetup(mcpPage)">
+                                        <div class="nook-access-actions nook-mcp-row" x-show="!mcpInSetup(mcpPage)">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label" x-text="mcpPasswordLabel(mcpPage)"></span>
                                                 <span class="nook-setting-help">Included in the setup prompt and manual setup.</span>
@@ -29,22 +33,20 @@
                                             </span>
                                         </div>
 
-                                        <div class="nook-access-actions nook-mcp-row" x-show="!mcpManualOnly(mcpPage)">
-                                            <div class="nook-config-copy">
-                                                <span class="nook-config-label">Set up with an AI agent</span>
-                                                <span class="nook-setting-help">Paste the prompt into the agent you want to connect. It follows this server’s <a :href="mcpConnection(mcpPage)?.guide" target="_blank" rel="noopener">setup guide</a>.</span>
-                                            </div>
-                                            <button type="button" class="nook-button is-sm" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))" x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'"></button>
-                                        </div>
-
                                         <div class="nook-access-actions nook-mcp-row" :class="{ 'is-first': mcpManualOnly(mcpPage) }">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">Manual setup</span>
-                                                <span class="nook-setting-help">Configuration to paste into Claude Code, Codex, Claude Desktop or another client.</span>
+                                                <span class="nook-setting-help">Configuration for Claude Code, Codex, Claude Desktop and others.</span>
                                             </div>
                                             <button type="button" class="nook-button is-sm" :aria-expanded="!!mcpManual[mcpPage]" :aria-controls="'nook-mcp-manual-' + mcpPage" @click="mcpManual = { ...mcpManual, [mcpPage]: !mcpManual[mcpPage] }" x-text="mcpManual[mcpPage] ? 'Hide' : 'Show'"></button>
                                         </div>
                                         <div class="nook-mcp-manual setup-fit" :id="'nook-mcp-manual-' + mcpPage" x-show="mcpManual[mcpPage]" x-cloak>
+                                            <!-- For apps that take the address and the password in a form rather than a configuration. -->
+                                            <div class="nook-mcp-url">
+                                                <span class="nook-mcp-url-label">Server URL</span>
+                                                <code x-text="mcpEndpoint(mcpPage)"></code>
+                                                <button type="button" class="nook-button is-text" @click="copyMcpText(mcpPage, 'url', mcpEndpoint(mcpPage))" x-text="accessCopied === mcpPage + ':url' ? 'Copied' : 'Copy'"></button>
+                                            </div>
                                             <div class="nook-segmented nook-access-clients nook-mcp-clients" role="group" aria-label="Client">
                                                 <template x-for="snippet in mcpSnippets(mcpPage)" :key="snippet.key">
                                                     <button type="button" :aria-pressed="client === snippet.key" @click="client = snippet.key" x-text="snippet.name"></button>

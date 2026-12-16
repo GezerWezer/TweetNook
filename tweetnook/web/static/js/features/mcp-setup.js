@@ -143,12 +143,13 @@ function mcpSetupMethods() {
             return NOOK_MCP_KIND[page] === 'archive' ? 'Read-only app password' : 'Read-and-edit app password';
         },
 
-        // One line under the address: where it works, or that plain HTTP is unencrypted.
+        // One line under the setup prompt, for it and every configuration alike: where the
+        // addresses work, or that plain HTTP is unencrypted.
         mcpAddressNote(page) {
             if (this.mcpLocalAddress()) {
                 return this.mcpNetworkEndpoint(page)
                     ? 'Works on this computer only. From another device, use:'
-                    : 'Works on this computer only. To allow other devices, change the address under Access → Network.';
+                    : 'Works on this computer only. To allow other devices, change the address in Settings → Access → Network.';
             }
             return this.mcpPlainHttp() ? 'Plain HTTP: the app password crosses your network unencrypted.' : '';
         },
