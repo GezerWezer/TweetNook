@@ -3,9 +3,9 @@
                                         <div class="nook-access-actions" x-show="!mcpManualOnly(mcpPage)">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">Set up with an AI agent</span>
-                                                <span class="nook-setting-help">Paste the prompt into the agent you want to connect. It includes the app password and follows this server’s <a :href="mcpConnection(mcpPage)?.guide" target="_blank" rel="noopener">setup guide</a>.</span>
+                                                <span class="nook-setting-help">Paste it into the agent you want to connect. It includes the app password.</span>
                                             </div>
-                                            <button type="button" class="nook-button is-sm is-primary" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))" x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'"></button>
+                                            <button type="button" class="nook-button is-sm is-primary nook-copy-button" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))"><span :class="{ 'is-hidden': accessCopied === mcpPage + ':prompt' }">Copy setup prompt</span><span :class="{ 'is-hidden': accessCopied !== mcpPage + ':prompt' }">Copied</span></button>
                                         </div>
                                         <!-- Where the addresses work holds for the prompt and every configuration alike. -->
                                         <p class="nook-mcp-note" x-show="!mcpManualOnly(mcpPage) && mcpAddressNote(mcpPage)">
@@ -22,7 +22,7 @@
                                                 <button type="button" class="nook-button is-text" x-ref="generate" :disabled="!!accessBusy"
                                                         @click="confirming = 'Regenerate'; $nextTick(() => $refs.generateCancel.focus())"
                                                         x-text="accessBusy === 'mcp:' + mcpPage ? 'Saving…' : 'Regenerate'"></button>
-                                                <button type="button" class="nook-button is-sm" @click="copyMcpText(mcpPage, 'password', mcpPassword(mcpPage))" x-text="accessCopied === mcpPage + ':password' ? 'Copied' : 'Copy'"></button>
+                                                <button type="button" class="nook-button is-sm nook-copy-button" @click="copyMcpText(mcpPage, 'password', mcpPassword(mcpPage))"><span :class="{ 'is-hidden': accessCopied === mcpPage + ':password' }">Copy</span><span :class="{ 'is-hidden': accessCopied !== mcpPage + ':password' }">Copied</span></button>
                                             </span>
                                         </div>
                                         <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm app password change" @keydown.escape.stop="confirming = ''; $nextTick(() => $refs.generate?.focus())">
@@ -45,7 +45,7 @@
                                             <div class="nook-mcp-url">
                                                 <span class="nook-mcp-url-label">Server URL</span>
                                                 <code x-text="mcpEndpoint(mcpPage)"></code>
-                                                <button type="button" class="nook-button is-text" @click="copyMcpText(mcpPage, 'url', mcpEndpoint(mcpPage))" x-text="accessCopied === mcpPage + ':url' ? 'Copied' : 'Copy'"></button>
+                                                <button type="button" class="nook-button is-text nook-copy-button" @click="copyMcpText(mcpPage, 'url', mcpEndpoint(mcpPage))"><span :class="{ 'is-hidden': accessCopied === mcpPage + ':url' }">Copy</span><span :class="{ 'is-hidden': accessCopied !== mcpPage + ':url' }">Copied</span></button>
                                             </div>
                                             <div class="nook-segmented nook-access-clients nook-mcp-clients" role="group" aria-label="Client">
                                                 <template x-for="snippet in mcpSnippets(mcpPage)" :key="snippet.key">
@@ -54,7 +54,7 @@
                                             </div>
                                             <template x-for="snippet in mcpSnippets(mcpPage).filter(item => item.key === client)" :key="snippet.key">
                                                 <div class="nook-access-snippet setup-fit">
-                                                    <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm" @click="copyMcpText(mcpPage, snippet.key, snippet.text)" x-text="accessCopied === mcpPage + ':' + snippet.key ? 'Copied' : 'Copy'"></button></div>
+                                                    <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm nook-copy-button" @click="copyMcpText(mcpPage, snippet.key, snippet.text)"><span :class="{ 'is-hidden': accessCopied === mcpPage + ':' + snippet.key }">Copy</span><span :class="{ 'is-hidden': accessCopied !== mcpPage + ':' + snippet.key }">Copied</span></button></div>
                                                     <pre class="setup-fit-scroll" x-text="snippet.text"></pre>
                                                 </div>
                                             </template>

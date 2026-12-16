@@ -200,7 +200,7 @@
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-step-title-2" class="setup-modal-title" tabindex="-1">Connect your Twitter/X account</h2>
                                                 <p class="setup-modal-description">
-                                                    Paste two session cookies from a browser where you're signed in to Twitter/X.
+                                                    Paste two cookies from a browser signed in to Twitter/X.
                                                     <button type="button" id="setup-help-trigger" class="setup-link" aria-haspopup="dialog" @click="openSetupHelp()">Where do I find these?</button>
                                                 </p>
                                                 <p class="setup-help" x-show="setupReplayConnected">Replay mode: fill both cookies to connect; leave either empty to continue without an account. Enter <code>fail</code>, <code>ratelimit</code> or <code>offline</code> as auth_token to test job errors.</p>
@@ -257,7 +257,7 @@
                                         <section class="setup-options" x-show="!setupData.auth.verified" aria-labelledby="setup-options-title-2">
                                             <h3 id="setup-options-title-2">Not ready to connect?</h3>
                                             <button type="button" class="setup-option-row" :disabled="setupSavingAuth || setupAuthSuccessPending" @click="skipSetupAuth()">
-                                                <span class="setup-option-copy"><strong>Continue without connecting</strong><span>Browse your imported archive now and connect later in Settings. Import, enrichment and media downloads keep running; syncing needs a connection.</span></span>
+                                                <span class="setup-option-copy"><strong>Continue without connecting</strong><span>Browse your archive now and connect later in Settings. Imports keep running; syncing needs a connection.</span></span>
                                                 <svg class="setup-option-chevron" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" /></svg>
                                             </button>
                                         </section>

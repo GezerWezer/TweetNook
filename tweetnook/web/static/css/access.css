@@ -39,6 +39,10 @@
 .nook-mcp-url-label { flex-shrink:0; color:var(--text-secondary); }
 .nook-mcp-url code { min-width:0; overflow-wrap:anywhere; color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; user-select:all; }
 .nook-mcp-url .nook-button { min-height:28px; margin-left:auto; }
+/* A copy button is as wide as its longer label, so "Copied" never reflows the row beside it. */
+.nook-copy-button { display:inline-grid; place-items:center; }
+.nook-copy-button > span { grid-area:1 / 1; }
+.nook-copy-button > .is-hidden { visibility:hidden; }
 .nook-mcp .nook-config-copy .nook-setting-help code { color:var(--text-primary); font-size:13px; user-select:all; }
 .nook-mcp-password-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
 .nook-mcp-row { margin-top:16px; }

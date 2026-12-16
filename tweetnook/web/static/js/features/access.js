@@ -58,19 +58,23 @@ function accessMethods() {
                 && (this.accessHost !== this.accessData.host || Number(this.accessPort) !== this.accessData.port);
         },
 
+        // Resolves to whether the text was copied.
         async copyAccessText(key, text) {
+            const failed = "Couldn't copy. Select the text and copy it instead.";
             try {
                 if (globalThis.navigator?.clipboard?.writeText) await navigator.clipboard.writeText(text);
                 else this.copyTextWithLegacyFallback(text);
-                this.accessCopied = key;
             } catch {
                 try {
                     this.copyTextWithLegacyFallback(text);
-                    this.accessCopied = key;
                 } catch {
-                    this.accessError = "Couldn't copy. Select the text and copy it instead.";
+                    this.accessError = failed;
+                    return false;
                 }
             }
+            this.accessCopied = key;
+            if (this.accessError === failed) this.accessError = '';
+            return true;
         },
 
         async changeLoginPassword() {

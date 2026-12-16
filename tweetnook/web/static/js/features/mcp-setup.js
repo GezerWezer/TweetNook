@@ -149,7 +149,7 @@ function mcpSetupMethods() {
             if (this.mcpLocalAddress()) {
                 return this.mcpNetworkEndpoint(page)
                     ? 'Works on this computer only. From another device, use:'
-                    : 'Works on this computer only. To allow other devices, change the address in Settings → Access → Network.';
+                    : 'Works on this computer only. To change that, see Settings → Access → Network.';
             }
             return this.mcpPlainHttp() ? 'Plain HTTP: the app password crosses your network unencrypted.' : '';
         },
@@ -168,9 +168,8 @@ function mcpSetupMethods() {
             }
         },
 
-        copyMcpText(page, key, text) {
-            this.copyAccessText(`${page}:${key}`, text);
-            this.mcpCopied = { ...this.mcpCopied, [page]: true };
+        async copyMcpText(page, key, text) {
+            if (await this.copyAccessText(`${page}:${key}`, text)) this.mcpCopied = { ...this.mcpCopied, [page]: true };
         },
 
         mcpSetupPrompt(page) {

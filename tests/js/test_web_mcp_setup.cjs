@@ -146,7 +146,7 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(local.mcpNetworkEndpoint('search'), '');
     assert.match(local.mcpSetupPrompt('search'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
-    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To allow other devices, change the address in Settings → Access → Network.');
+    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To change that, see Settings → Access → Network.');
     local.accessData = { ...ACCESS };
     assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. From another device, use:');
 
@@ -204,19 +204,37 @@ test('the block leads with the setup prompt and keeps the bare address in manual
     const positions = order.map(text => block.indexOf(text));
     assert.ok(positions.every(position => position > 0), String(positions));
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'in this order');
-    assert.match(block, /class="nook-button is-sm is-primary"[^>]*copyMcpText\(mcpPage, 'prompt'/);
+    assert.match(block, /class="nook-button is-sm is-primary nook-copy-button"[^>]*copyMcpText\(mcpPage, 'prompt'/);
+    // Each copy button holds both labels, so switching to "Copied" keeps its width.
+    assert.equal((block.match(/<button[^>]*nook-copy-button[^>]*>\s*<span[^>]*>(Copy setup prompt|Copy)<\/span><span[^>]*>Copied<\/span>/g) || []).length, 3);
     // The address is copied only from inside manual setup.
     const manual = block.slice(block.indexOf('<div class="nook-mcp-manual'));
     assert.equal((block.match(/mcpEndpoint\(mcpPage\)\)"/g) || []).length, 1);
     assert.match(manual, /copyMcpText\(mcpPage, 'url', mcpEndpoint\(mcpPage\)\)/);
 });
 
-test('copying the prompt or a configuration marks the page as set up', () => {
+test('a copy that works clears the error a failed one left', async () => {
+    const { app } = mcpApp();
+    let works = false;
+    app.copyTextWithLegacyFallback = () => { if (!works) throw new Error('blocked'); };
+    assert.equal(await app.copyAccessText('search:prompt', 'the prompt'), false);
+    assert.equal(app.accessError, "Couldn't copy. Select the text and copy it instead.");
+    works = true;
+    assert.equal(await app.copyAccessText('search:prompt', 'the prompt'), true);
+    assert.equal(app.accessError, '');
+    assert.equal(app.accessCopied, 'search:prompt');
+});
+
+test('copying the prompt or a configuration marks the page as set up', async () => {
     const { app } = mcpApp();
     const copied = [];
-    app.copyAccessText = (key, text) => copied.push([key, text]);
-    app.copyMcpText('setupTagging', 'prompt', 'the prompt');
-    assert.deepEqual(copied, [['setupTagging:prompt', 'the prompt']]);
+    let works = false;
+    app.copyAccessText = async (key, text) => { copied.push([key, text]); return works; };
+    await app.copyMcpText('setupTagging', 'prompt', 'the prompt');
+    assert.deepEqual({ ...app.mcpCopied }, {}, 'a failed copy sets nothing up');
+    works = true;
+    await app.copyMcpText('setupTagging', 'prompt', 'the prompt');
+    assert.deepEqual(copied, [['setupTagging:prompt', 'the prompt'], ['setupTagging:prompt', 'the prompt']]);
     assert.deepEqual({ ...app.mcpCopied }, { setupTagging: true });
 });
 

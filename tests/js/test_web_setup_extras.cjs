@@ -128,6 +128,7 @@ test('a failed Continue keeps the extras page open with the error', async () => 
 
 test('each extra opens from the list and returns to it showing its state, then Continue completes', async () => {
     const context = browserContext();
+    context.navigator = { ...context.navigator, clipboard: { writeText: async () => {} } };
     const requests = [];
     let ocr = {
         model: { name: 'PP-OCRv6', downloaded: false, detector: 'tiny' },
@@ -217,7 +218,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtraState('agent'), '', 'opening it is not setting it up');
     app.openSetupExtra('agent');
     await new Promise(resolve => setTimeout(resolve, 0));
-    app.copyMcpText('setup', 'prompt', app.mcpSetupPrompt('setup'));
+    await app.copyMcpText('setup', 'prompt', app.mcpSetupPrompt('setup'));
     app.closeSetupExtra();
     assert.equal(app.setupExtraState('agent'), 'Set up', 'copying the prompt sets it up');
     assert.equal(app.setupExtraState('tagging'), '', 'the read-only password sets up search only');
@@ -230,7 +231,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.mcpPassword('setup'), 'tn_app_secret', 'opening it again keeps the first one');
     assert.match(app.mcpSnippets('setupTagging').find(snippet => snippet.key === 'claude').text,
         / tweetnook-tagging http:\/\/localhost\/mcp\/tagging .*Bearer tn_editor_secret/);
-    app.copyMcpText('setupTagging', 'claude', app.mcpSnippets('setupTagging')[0].text);
+    await app.copyMcpText('setupTagging', 'claude', app.mcpSnippets('setupTagging')[0].text);
     app.closeSetupExtra();
     assert.equal(app.setupExtraState('tagging'), 'Set up', 'copying a configuration sets it up');
     assert.deepEqual(requests.filter(request => request.includes('/api/access')), [
