@@ -1,7 +1,7 @@
 /**
- * Settings > Add-ons > Agent tagging: how far an AI agent has tagged the archive, how to
- * connect one, and the cleanup plans agents propose, which change nothing until the owner
- * applies them here.
+ * Settings > Add-ons > Agent tagging: how far an AI agent has tagged the archive, the prompt
+ * that starts a run, and the cleanup plans agents propose, which change nothing until the owner
+ * applies them here. Connecting an agent is features/mcp-setup.js's.
  *
  * Its state and methods join the Add-ons page's component (features/addons.js), whose list
  * row shows the same status.
@@ -17,9 +17,9 @@ function nookAgentTagging() {
         // Change numbers to leave out of each plan: { [planId]: [number, ...] }.
         agentSkipped: {},
         agentOutcome: null,
-        agentCopied: false,
 
         async refreshAgent() {
+            this.loadMcpAccess();
             try {
                 const [status, plans] = await Promise.all([
                     fetch('/api/agent-tagging/status'),
@@ -68,19 +68,6 @@ function nookAgentTagging() {
         agentPercent() {
             const total = this.agentTotal();
             return total ? (100 * this.agent.tagged) / total : 0;
-        },
-
-        agentMcpUrl() {
-            return `${location.origin}/mcp/tagging`;
-        },
-
-        async copyAgentUrl() {
-            try {
-                await navigator.clipboard.writeText(this.agentMcpUrl());
-                this.agentCopied = true;
-            } catch {
-                this.agentError = "Couldn't copy. Select the address and copy it instead.";
-            }
         },
 
         agentPlanHeading(plan) {

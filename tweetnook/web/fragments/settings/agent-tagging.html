@@ -1,4 +1,4 @@
-                        <!-- Agent tagging: an AI agent tags through the MCP server at /mcp/tagging; its state lives in features/agent-tagging.js -->
+                        <!-- Agent tagging: an AI agent tags through the MCP server at /mcp/tagging; its state lives in features/agent-tagging.js, its connection's in features/mcp-setup.js -->
                         <template x-if="nookAddon === 'agent-tagging'">
                             <div class="nook-ocr nook-agent">
                                 <p class="nook-setting-help nook-addons-intro">Tags posts with your own AI agent, such as Claude Code or Codex. The agent researches what it doesn't recognise; TweetNook hands out the posts and saves each result.</p>
@@ -15,15 +15,26 @@
                                     </div>
                                 </section>
 
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-connect-title">
+                                <section class="nook-setting-section nook-access" aria-labelledby="nook-agent-connect-title" x-data="{ mcpPage: 'tagging' }">
                                     <h3 id="nook-agent-connect-title">Connect an agent</h3>
-                                    <p class="nook-setting-help">Generate a Read and edit app password in Access, which shows the setup for your agent. Use this address for the tagging server:</p>
-                                    <div class="nook-access-address">
-                                        <div class="nook-config-copy"><code x-text="agentMcpUrl()"></code></div>
-                                        <button type="button" class="nook-button is-sm" @click="copyAgentUrl()" x-text="agentCopied ? 'Copied' : 'Copy URL'"></button>
-                                    </div>
-                                    <div class="nook-agent-actions">
-                                        <button type="button" class="nook-button" @click="nookSettingsNavigate($data, 'access')">Open Access</button>
+                                    <p class="nook-setting-help">Set this up once for each AI client that tags, on a machine of yours. It signs in with the read-and-edit app password, which also lets scripts change posts through the API.</p>
+                                    <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
+                                    <div x-show="!accessData && !accessError" class="nook-setting-help">Loading…</div>
+                                    <template x-if="accessData">
+                                        <div>
+                                            <!-- include settings/mcp-connect.html -->
+                                        </div>
+                                    </template>
+                                </section>
+
+                                <section class="nook-setting-section nook-access" aria-labelledby="nook-agent-run-title">
+                                    <h3 id="nook-agent-run-title">Tag</h3>
+                                    <div class="nook-access-actions">
+                                        <div class="nook-config-copy">
+                                            <span class="nook-config-label">Start a tagging run</span>
+                                            <span class="nook-setting-help">Paste it into a connected agent. TweetNook hands out the posts, checks each result, and gives the agent the rules.</span>
+                                        </div>
+                                        <button type="button" class="nook-button" :disabled="!mcpConnection('tagging')" @click="copyAccessText('tagging:run', mcpTaggingPrompt())" x-text="accessCopied === 'tagging:run' ? 'Copied' : 'Copy tagging prompt'"></button>
                                     </div>
                                 </section>
 

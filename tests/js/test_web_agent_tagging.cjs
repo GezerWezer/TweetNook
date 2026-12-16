@@ -12,7 +12,8 @@ function agentPage(responses, requests) {
     };
     const { nookAgentTagging } = loadScripts(
         context, ['core/http.js', 'features/agent-tagging.js'], '({nookAgentTagging})');
-    return nookAgentTagging();
+    // The page's connection is mcp-setup.js's (test_web_mcp_setup.cjs).
+    return { ...nookAgentTagging(), loadMcpAccess: async () => {} };
 }
 
 // The scripts run in their own context, so compare their objects by value.

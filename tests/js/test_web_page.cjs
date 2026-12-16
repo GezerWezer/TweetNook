@@ -72,10 +72,11 @@ test('header tabs ignore overscroll and a page shrinking under a reader at the e
 
 test('checkboxes use the shared drawn box over a native input', () => {
     const html = pageHtml();
-    // Automated tagging's Google Search, Setup's three replay options and agent tagging's
-    // cleanup changes.
+    // Automated tagging's Google Search, Setup's three replay options, agent tagging's cleanup
+    // changes, and the MCP connection's "Include the app password" on Access, Agent tagging and
+    // Setup.
     const boxes = html.match(/<span class="nook-checkbox"><input type="checkbox"[^>]*><svg viewBox="0 0 24 24" aria-hidden="true">/g) || [];
-    assert.equal(boxes.length, 5);
+    assert.equal(boxes.length, 8);
     assert.doesNotMatch(html, /<input type="checkbox"(?![^>]*\bsr-only\b)(?![^>]*role="switch")[^>]*>(?!<svg)/);
     const controls = fs.readFileSync(path.join(ROOT, 'tweetnook/web/static/css/controls.css'), 'utf8');
     assert.match(controls, /\.nook-checkbox:has\(input:checked\),\n\[aria-checked="true"\] > \.nook-checkbox \{[^}]*background: var\(--accent-color\);/);

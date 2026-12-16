@@ -26,6 +26,18 @@
 .nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
 .nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* An MCP server's connection (settings/mcp-connect.html), on Access, Agent tagging and Setup. */
+.nook-mcp-note { margin:8px 0 0; color:var(--text-secondary); font-size:13px; line-height:18px; overflow-wrap:anywhere; }
+.nook-mcp-note code { color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; user-select:all; }
+.nook-mcp-prompt { margin-top:16px; padding-top:16px; border-top:1px solid var(--border-color); }
+.nook-mcp-prompt > .nook-access-actions { margin-top:0; }
+.nook-mcp-include { display:flex; align-items:flex-start; gap:12px; margin-top:12px; cursor:pointer; }
+.nook-mcp-include .nook-checkbox { flex-shrink:0; margin-top:1px; }
+.nook-mcp-manual { margin-top:16px; padding-top:12px; border-top:1px solid var(--border-color); }
+.nook-mcp-manual .nook-setting-help { margin-top:10px; }
+.nook-mcp-manual a,.nook-text-link { color:var(--accent-color); font-weight:700; }
+.nook-text-link { padding:0; border:0; background:none; font:inherit; font-weight:700; cursor:pointer; }
+.nook-mcp-manual a:hover,.nook-text-link:hover { text-decoration:underline; }
 @media (max-width:480px) {
   .nook-access-passwords { grid-template-columns:minmax(0,1fr); }
   .nook-access-server { grid-template-columns:minmax(0,1fr) 92px; }

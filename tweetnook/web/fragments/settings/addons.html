@@ -1,5 +1,6 @@
                     <!-- Add-ons: a card for each optional feature, opening its page nested under the list -->
-                    <div class="nook-setting-body nook-addons" x-show="settingsTab === 'addons' && !(nookAddon === 'automated-tagging' && automatedTaggingInstalled)" x-data="nookAddonsPage()">
+                    <div class="nook-setting-body nook-addons" x-show="settingsTab === 'addons' && !(nookAddon === 'automated-tagging' && automatedTaggingInstalled)" x-data="nookAddonsPage()"
+                         x-effect="if (mcpNewPassword.tagging && (!showSettingsModal || settingsTab !== 'addons' || nookAddon !== 'agent-tagging' || (!nookSettingsDetail && window.matchMedia('(max-width:799px)').matches))) mcpForget('tagging')">
                         <p class="nook-access-error nook-addons-error" x-show="ocrError" x-text="ocrError" role="alert"></p>
 
                         <!-- Rows match the Settings categories: icon, name, then the add-on's state -->

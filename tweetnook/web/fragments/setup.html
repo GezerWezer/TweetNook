@@ -372,7 +372,7 @@
                                         <div class="setup-extras-list">
                                             <template x-for="extra in [
                                                 {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos.'},
-                                                {key: 'agent', title: 'Connect an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search and tag your archive.'},
+                                                {key: 'agent', title: 'Connect an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search your archive.'},
                                             ]" :key="extra.key">
                                                 <button type="button" class="setup-option-row setup-extra-row" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
                                                     <span class="setup-option-icon" aria-hidden="true">
@@ -452,47 +452,14 @@
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Connect an AI agent via MCP</h2>
-                                                <p class="setup-modal-description">An agent such as Claude Code or Codex can search your archive over MCP. It signs in with an app password, not your web password.</p>
+                                                <p class="setup-modal-description">An AI client such as Claude Code, Codex or Claude Desktop can search and read your archive over MCP. It signs in with the read-only app password, not your web password. Agent tagging is set up in Settings → Add-ons.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                         <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
-                                        <template x-if="accessData && !accessNewAppPassword">
-                                            <div>
-                                                <section class="setup-sync-section">
-                                                    <h3>What it can do</h3>
-                                                    <div class="nook-segmented nook-segmented-full setup-agent-permissions" role="group" aria-label="App password permissions">
-                                                        <button type="button" :aria-pressed="accessReadOnly" :disabled="!!accessBusy" @click="accessReadOnly = true">Read only</button>
-                                                        <button type="button" :aria-pressed="!accessReadOnly" :disabled="!!accessBusy" @click="accessReadOnly = false">Read and edit</button>
-                                                    </div>
-                                                    <p class="setup-help" x-text="accessReadOnly ? 'Search the archive and follow jobs.' : 'Also tag posts and change their descriptions and visibility.'"></p>
-                                                </section>
-                                                <div class="setup-status" role="status" x-show="setupAgentHasPassword()">
-                                                    <svg class="is-accent" viewBox="0 0 24 24" aria-hidden="true"><path d="m16.28 9.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>
-                                                    <span>This app password is already set. Make a new one in Settings → Access; programs using the current one stop working.</span>
-                                                </div>
-                                            </div>
-                                        </template>
-                                        <template x-if="accessNewAppPassword">
-                                            <div class="nook-access-reveal setup-agent-reveal" x-data="{ client: 'claude' }">
-                                                <p class="nook-access-note" role="status">Copy your <span x-text="accessReadOnly ? 'read-only' : 'read and edit'"></span> app password now. You won't see it again.</p>
-                                                <div class="nook-access-secret">
-                                                    <code x-text="accessNewAppPassword"></code>
-                                                    <button type="button" class="nook-button is-sm" @click="copyAccessText('password', accessNewAppPassword)" x-text="accessCopied === 'password' ? 'Copied' : 'Copy'"></button>
-                                                </div>
-                                                <h4>Connect your agent</h4>
-                                                <div class="nook-segmented nook-access-clients" role="group" aria-label="Connection example">
-                                                    <template x-for="snippet in accessSnippets().filter(item => item.key !== 'curl')" :key="snippet.key">
-                                                        <button type="button" :aria-pressed="client === snippet.key" @click="client = snippet.key" x-text="snippet.name"></button>
-                                                    </template>
-                                                </div>
-                                                <template x-for="snippet in accessSnippets().filter(item => item.key === client)" :key="snippet.key">
-                                                    <div class="nook-access-snippet">
-                                                        <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm" @click="copyAccessText(snippet.key, snippet.text)" x-text="accessCopied === snippet.key ? 'Copied' : 'Copy'"></button></div>
-                                                        <pre x-text="snippet.text"></pre>
-                                                    </div>
-                                                </template>
-                                                <p class="setup-help">For the tagging agent, replace <code>/mcp</code> with <code>/mcp/tagging</code>.</p>
+                                        <template x-if="accessData">
+                                            <div class="nook-access" x-data="{ mcpPage: 'setup' }">
+                                                <!-- include settings/mcp-connect.html -->
                                             </div>
                                         </template>
                                     </div>
@@ -570,9 +537,7 @@
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && !accessNewAppPassword && !setupAgentHasPassword()"
-                                :disabled="!accessData || !!accessBusy" @click="generateAppPassword()" x-text="accessBusy ? 'Generating…' : 'Generate app password'"></button>
-                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && (accessNewAppPassword || setupAgentHasPassword())" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent'" @click="closeSetupExtra()">Done</button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

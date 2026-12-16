@@ -14,6 +14,12 @@ const {
     run,
 } = require('./web_harness.cjs');
 
+const MCP = {
+    proxy_version: '0.15.2',
+    archive: { name: 'tweetnook-archive', path: '/mcp/archive', guide: '/setup/mcp-archive.md', token_variable: 'TWEETNOOK_ARCHIVE_TOKEN', read_only: true },
+    tagging: { name: 'tweetnook-tagging', path: '/mcp/tagging', guide: '/setup/mcp-tagging.md', token_variable: 'TWEETNOOK_TAGGING_TOKEN', read_only: false },
+};
+
 test('setup finishes in place and refreshes archive resources and progress without reloading', async () => {
     const context = browserContext();
     const requests = [];
@@ -130,7 +136,8 @@ test('each extra opens from the list and returns to it showing its state, then C
         download: null,
         coverage: {},
     };
-    let access = { password_set: true, app_password: null, read_only_app_password: null };
+    let access = { password_set: true, app_password: null, read_only_app_password: null,
+        network_url: null, mcp: MCP };
     context.fetch = async (url, options = {}) => {
         requests.push(`${options.method || 'GET'} ${url}`);
         const reply = body => ({ ok: true, json: async () => body });
@@ -195,15 +202,17 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtra, '', 'a finished download returns to the list');
     assert.equal(app.setupExtraDone('ocr'), true);
 
-    // Agent: a read-only app password, shown once.
+    // Agent: the archive's connection, with the read-only app password, shown once.
     app.openSetupExtra('agent');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(app.setupAgentHasPassword(), false);
-    await app.generateAppPassword();
-    assert.equal(app.accessNewAppPassword, 'tn_app_secret');
-    assert.match(app.accessSnippets().find(snippet => snippet.key === 'claude').text, /Bearer tn_app_secret/);
+    assert.equal(app.mcpPassword('setup'), null);
+    await app.generateMcpPassword('setup');
+    assert.equal(app.mcpNewPassword.setup, 'tn_app_secret');
+    assert.equal(app.mcpNewPassword.access, '', 'Access shows no password Setup made');
+    assert.match(app.mcpSnippets('setup').find(snippet => snippet.key === 'claude').text,
+        / tweetnook-archive http:\/\/localhost\/mcp\/archive .*Bearer tn_app_secret/);
     app.closeSetupExtra();
-    assert.equal(app.accessNewAppPassword, '', 'coming back forgets the app password');
+    assert.equal(app.mcpNewPassword.setup, '', 'coming back forgets the app password');
     assert.equal(app.setupExtraState('agent'), 'Set up');
 
     // Escape inside an extra goes back to the list rather than closing Setup.

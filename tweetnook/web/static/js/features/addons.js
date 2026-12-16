@@ -40,7 +40,8 @@ function nookAddonsPage() {
                 }
                 this.agentConfirm = null;
                 this.agentOutcome = null;
-                this.agentCopied = false;
+                // Its page can be opened from elsewhere in Settings, without the list.
+                if (this.nookAddon === 'agent-tagging') this.refreshAgent();
             });
             refresh();  // Settings can open straight onto this page.
         },
