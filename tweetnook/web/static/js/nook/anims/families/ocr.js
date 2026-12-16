@@ -53,87 +53,87 @@
         + 'M8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z';
     const OCR_T_D = 'M7 7h10v2h-4v8h-2V9H7z';
 
-    // Shared seam pose: a deep, calm crouch opening generous headroom above Nook's brow.
+    // Shared seam pose: an eager, springy crouch opening generous headroom above Nook's brow.
     // body: [hop, stretch] + [shiftX, lean, tilt]
     const SEAM_Y = [-2.22, -0.125];
     const SEAM_X = [-0.45, -0.10, -0.6];
     // face: [ear, earShift, brow, cheek, smile, footLift, frown]
-    const SEAM_FACE = [0.60, 0.10, 0.14, 0.34, 4, 0, 0];
+    const SEAM_FACE = [0.64, 0.10, 0.16, 0.40, 4.5, 0, 0];
     // eye: [rise, gazeX, lift, slant, widthScale]
-    const SEAM_EYE = [4.24, 0.88, 0.80, -0.05, 0.97];
+    const SEAM_EYE = [4.28, 0.90, 0.82, -0.05, 0.97];
 
-    // Intro: crisp perk on cue, cushioned drop into the crouch, settle onto the exact seam.
+    // Intro: snappy alert perk on cue, springy drop into the crouch, settle onto the exact seam.
     const INTRO = splines({
         bodyY: [
             [0, 'hold', 0, 0],
-            [115, null, 0.34, 0.044],
-            [325, null, -2.44, -0.154],
-            [445, null, -2.14, -0.116],
+            [115, 'snap', 0.44, 0.055],
+            [315, 'snap', -2.52, -0.164],
+            [435, 'out', -2.10, -0.112],
             [LOOP_START, 'hold', ...SEAM_Y],
         ],
         bodyX: [
             [0, 'hold', 0, 0, 0],
-            [125, null, 0.08, 0.20, 0.9],
-            [330, null, -0.38, -0.22, -1.2],
+            [120, 'snap', 0.10, 0.28, 1.4],
+            [325, 'snap', -0.40, -0.26, -1.5],
             [LOOP_START, 'hold', ...SEAM_X],
         ],
         face: [
             [0, 'hold', 0, 0, 0, 0, 0, 0, 0],
-            [140, null, 0.94, 0.16, 0.40, 0.24, 3, 0, 0],
-            [355, null, 0.32, 0.16, 0.02, 0.38, 4, 0, 0],
-            [470, null, 0.70, 0.08, 0.18, 0.34, 4, 0, 0],
+            [135, 'snap', 1.12, 0.20, 0.46, 0.34, 4, 0.24, 0],
+            [340, 'snap', 0.26, 0.16, -0.02, 0.46, 5, 0, 0],
+            [455, 'out', 0.78, 0.08, 0.22, 0.42, 4.5, 0, 0],
             [LOOP_START, 'hold', ...SEAM_FACE],
         ],
         eye: [
             [0, 'hold', 4, 0, 0, 0, 1],
-            [100, null, 4.44, 0.50, 0.44, -0.03, 0.98],
-            [300, null, 3.88, 0.80, 0.62, -0.05, 0.99],
+            [105, 'snap', 4.56, 0.62, 0.56, -0.05, 0.96],
+            [305, null, 3.80, 0.84, 0.64, -0.05, 0.99],
             [LOOP_START, 'hold', ...SEAM_EYE],
         ],
     });
 
-    // Outro: push cleanly out of the crouch into a warm rise and settle back to exact neutral.
+    // Outro: buoyant pop out of the crouch with a generous warm grin, then calm settle to neutral.
     function ending(loopEnd, duration, { calm = false } = {}) {
         const e = dt => loopEnd + dt;
-        const k = calm ? 0.82 : 1;
+        const k = calm ? 0.84 : 1;
         return splines({
             bodyY: [
                 [e(0), 'hold', ...SEAM_Y],
-                [e(85), 'launch', -2.36, -0.140],
-                [e(320), null, 0.34 * k, 0.044 * k],
-                [e(520), null, 0.08 * k, 0.010],
-                [e(700), null, -0.05, -0.014],
+                [e(90), 'in', -2.44, -0.150],
+                [e(285), 'snap', 0.46 * k, 0.056 * k],
+                [e(520), 'out', 0.10 * k, 0.012],
+                [e(690), null, -0.05, -0.014],
                 [duration - 35, 'hold', 0, 0],
                 [duration, 'hold', 0, 0],
             ],
             bodyX: [
                 [e(0), 'hold', ...SEAM_X],
-                [e(330), null, 0, -0.10 * k, -0.6 * k],
-                [e(620), null, 0, -0.03, -0.20],
+                [e(295), 'snap', 0, -0.14 * k, -1.0 * k],
+                [e(600), 'out', 0, 0.04, 0.25],
                 [duration - 35, 'hold', 0, 0, 0],
                 [duration, 'hold', 0, 0, 0],
             ],
             face: [
                 [e(0), 'hold', ...SEAM_FACE],
-                [e(110), null, 0.34, 0.10, 0.04, 0.40, 4, 0, 0],
+                [e(105), 'in', 0.26, 0.10, 0.02, 0.44, 5, 0, 0],
                 calm
-                    ? [e(350), null, 0.86, 0.04, 0.28, 1.04, 11, 0, 0]
-                    : [e(350), null, 0.98, 0.06, 0.34, 1.36, 15, 0.20, 0],
+                    ? [e(310), 'snap', 0.96, 0.06, 0.34, 1.10, 12, 0.18, 0]
+                    : [e(310), 'snap', 1.16, 0.08, 0.42, 1.38, 15, 0.34, 0],
                 calm
-                    ? [e(625), null, 0.46, 0.02, 0.14, 0.62, 6.5, 0, 0]
-                    : [e(625), null, 0.56, 0.03, 0.16, 0.96, 10.5, 0, 0],
+                    ? [e(610), 'out', 0.48, 0.02, 0.14, 0.64, 6.5, 0, 0]
+                    : [e(610), 'out', 0.62, 0.04, 0.18, 1.00, 11, 0, 0],
                 [duration - 35, 'hold', 0, 0, 0, 0, 0, 0, 0],
                 [duration, 'hold', 0, 0, 0, 0, 0, 0, 0],
             ],
             eye: [
                 [e(0), 'hold', ...SEAM_EYE],
-                [e(95), null, 3.30, 0.54, 0.88, -0.04, 0.98],
+                [e(95), 'in', 3.10, 0.50, 0.90, -0.04, 0.98],
                 calm
-                    ? [e(330), null, -0.92, 0.04, 2.10, -0.04, 0.96]
-                    : [e(325), null, -1.26, 0.05, 2.28, -0.05, 0.95],
+                    ? [e(295), 'snap', -0.96, 0.04, 2.14, -0.04, 0.96]
+                    : [e(290), 'snap', -1.24, 0.05, 2.28, -0.05, 0.95],
                 calm
-                    ? [e(600), null, 2.34, 0.02, 0.88, -0.02, 0.98]
-                    : [e(600), null, -0.96, 0.02, 2.02, -0.03, 0.96],
+                    ? [e(590), 'out', 2.40, 0.02, 0.84, -0.02, 0.98]
+                    : [e(590), 'out', -0.84, 0.02, 1.98, -0.03, 0.96],
                 [duration - 35, 'hold', 4, 0, 0, 0, 1],
                 [duration, 'hold', 4, 0, 0, 0, 1],
             ],
@@ -145,13 +145,13 @@
         return pose(set, local);
     }
 
-    // Standard photo arrival: glides in cleanly through the flat right wall (clearing the
-    // top-right rx=7.5 corner) and settles calmly at STAGE so the photo registers before scanning.
+    // Readable photo arrival: glides smoothly through the flat right wall (clearing the top-right
+    // rx=7.5 corner) and settles cleanly with a subtle cushion overshoot at STAGE.
     const PHOTO_GLIDE = splineTrack([
-        [ENTER_AT, 'launch', ENTER_X, 9.2, -10],
-        [270, null, 25.0, 7.2, -2.5],
-        [430, null, 19.3, 4.95, 1.8],
-        [540, 'hold', STAGE_X, STAGE_Y, 0],
+        [ENTER_AT, 'launch', ENTER_X, 10.6, -10],
+        [255, 'out', 24.4, 7.2, -2.8],
+        [400, null, 19.15, 4.90, 2.0],
+        [500, 'hold', STAGE_X, STAGE_Y, 0],
     ]);
 
     // Canonical XDS photo icon on bg backing, matching CARD_SIZE.
