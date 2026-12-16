@@ -609,25 +609,25 @@
   "all": "187e2ba1f898"
  },
  "ocr-scan-tilt|light": {
-  "all": "771d8890f988"
+  "all": "21ad348035dc"
  },
  "ocr-scan-tilt|dim": {
-  "all": "d8c244637f22"
+  "all": "fc26d23eca7e"
  },
  "ocr-scan-tilt|remaining1": {
-  "all": "1e2ae4a52a74"
+  "all": "adff9f0e09f6"
  },
  "ocr-scan-tilt|remaining5": {
-  "all": "1e2ae4a52a74"
+  "all": "adff9f0e09f6"
  },
  "ocr-scan-tilt|transparent": {
-  "all": "1e2ae4a52a74"
+  "all": "adff9f0e09f6"
  },
  "ocr-scan-tilt|icon": {
-  "all": "1e2ae4a52a74"
+  "all": "adff9f0e09f6"
  },
  "ocr-scan-tilt|open": {
-  "all": "1e2ae4a52a74"
+  "all": "adff9f0e09f6"
  },
  "ocr-scan-zoom|light": {
   "all": "8b0d6b0de574"
@@ -1602,7 +1602,7 @@
   "all": "6bfa321de9dc"
  },
  "player|ocr-scan-tilt": {
-  "all": "37fa1be369ab"
+  "all": "bb867ab068a4"
  },
  "player|ocr-scan-zoom": {
   "all": "cad3afb2045e"
