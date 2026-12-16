@@ -122,13 +122,23 @@ function mcpSetupMethods() {
         },
 
         mcpPasswordLabel(page) {
-            const which = NOOK_MCP_KIND[page] === 'archive' ? 'read-only' : 'read-and-edit';
-            return this.mcpPassword(page) ? `The ${which} app password is set` : `No ${which} app password`;
+            return NOOK_MCP_KIND[page] === 'archive' ? 'Read-only app password' : 'Read-and-edit app password';
         },
 
         mcpPasswordHelp(page) {
-            const made = nookAccessDate(this.mcpPassword(page)?.created_at);
-            return made ? `Made ${made}` : '';
+            if (!this.mcpPassword(page)) return 'Not set';
+            const made = nookAccessDate(this.mcpPassword(page).created_at);
+            return made ? `Made ${made}` : 'Set';
+        },
+
+        // One line under the address: where it works, or that plain HTTP is unencrypted.
+        mcpAddressNote(page) {
+            if (this.mcpLocalAddress()) {
+                return this.mcpNetworkEndpoint(page)
+                    ? 'Works on this computer only. From another device, use:'
+                    : 'Works on this computer only. To allow other devices, change the address under Access → Network.';
+            }
+            return this.mcpPlainHttp() ? 'Plain HTTP: the app password crosses your network unencrypted.' : '';
         },
 
         async generateMcpPassword(page, revoke = false) {
@@ -169,9 +179,13 @@ function mcpSetupMethods() {
             return connection ? nookMcpTaggingPrompt(connection) : '';
         },
 
+        // The setup prompt first, then configuration for each client to paste by hand.
         mcpSnippets(page) {
             if (!this.accessData?.mcp) return [];
-            return nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], this.mcpNewPassword[page]);
+            return [
+                { key: 'prompt', name: 'AI agent', label: 'Paste into the agent you want to connect', text: this.mcpSetupPrompt(page) },
+                ...nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], this.mcpNewPassword[page]),
+            ];
         },
     };
 }

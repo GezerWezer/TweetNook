@@ -13,29 +13,21 @@
                                     <div class="nook-meter nook-ocr-coverage" x-show="agentTotal()" role="img" :aria-label="agentSummary()">
                                         <span class="nook-meter-part is-done" x-show="agentPercent()" :style="`width:${agentPercent()}%`"></span>
                                     </div>
+                                    <div class="nook-agent-run">
+                                        <span class="nook-setting-help">To tag, paste the tagging prompt into a connected agent.</span>
+                                        <button type="button" class="nook-button is-sm" :disabled="!mcpConnection('tagging')" @click="copyAccessText('tagging:run', mcpTaggingPrompt())" x-text="accessCopied === 'tagging:run' ? 'Copied' : 'Copy tagging prompt'"></button>
+                                    </div>
                                 </section>
 
                                 <section class="nook-setting-section nook-access" aria-labelledby="nook-agent-connect-title" x-data="{ mcpPage: 'tagging' }">
                                     <h3 id="nook-agent-connect-title">Connect an agent</h3>
-                                    <p class="nook-setting-help">Set this up once for each AI client that tags, on a machine of yours. It signs in with the read-and-edit app password, which also lets scripts change posts through the API.</p>
+                                    <p class="nook-setting-help">Agents sign in with the read-and-edit app password, which also lets scripts edit posts through the API.</p>
                                     <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
-                                    <div x-show="!accessData && !accessError" class="nook-setting-help">Loading…</div>
                                     <template x-if="accessData">
                                         <div>
                                             <!-- include settings/mcp-connect.html -->
                                         </div>
                                     </template>
-                                </section>
-
-                                <section class="nook-setting-section nook-access" aria-labelledby="nook-agent-run-title">
-                                    <h3 id="nook-agent-run-title">Tag</h3>
-                                    <div class="nook-access-actions">
-                                        <div class="nook-config-copy">
-                                            <span class="nook-config-label">Start a tagging run</span>
-                                            <span class="nook-setting-help">Paste it into a connected agent. TweetNook hands out the posts, checks each result, and gives the agent the rules.</span>
-                                        </div>
-                                        <button type="button" class="nook-button" :disabled="!mcpConnection('tagging')" @click="copyAccessText('tagging:run', mcpTaggingPrompt())" x-text="accessCopied === 'tagging:run' ? 'Copied' : 'Copy tagging prompt'"></button>
-                                    </div>
                                 </section>
 
                                 <section class="nook-setting-section" aria-labelledby="nook-agent-plans-title">

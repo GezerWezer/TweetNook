@@ -40,10 +40,10 @@ test('each page connects to its own server with its own app password', () => {
     assert.equal(app.mcpEndpoint('access'), 'http://nook.lan:8000/mcp/archive');
     assert.equal(app.mcpEndpoint('setup'), 'http://nook.lan:8000/mcp/archive');
     assert.equal(app.mcpEndpoint('tagging'), 'http://nook.lan:8000/mcp/tagging');
-    assert.equal(app.mcpPasswordLabel('access'), 'The read-only app password is set');
+    assert.equal(app.mcpPasswordLabel('access'), 'Read-only app password');
     assert.match(app.mcpPasswordHelp('access'), /^Made .*2026$/);
-    assert.equal(app.mcpPasswordLabel('tagging'), 'No read-and-edit app password');
-    assert.equal(app.mcpPasswordHelp('tagging'), '');
+    assert.equal(app.mcpPasswordLabel('tagging'), 'Read-and-edit app password');
+    assert.equal(app.mcpPasswordHelp('tagging'), 'Not set');
 });
 
 test('generating asks for the page server\'s password and shows it on that page only', async () => {
@@ -94,6 +94,11 @@ test('the setup prompt points to the guide and carries the password only when as
     assert.doesNotMatch(app.mcpSetupPrompt('tagging'), /tn_editor/);
     assert.equal(app.mcpIncludePassword.tagging, false, 'forgetting also unticks it');
 
+    // The prompt is the first of the page's snippets, as it would be copied.
+    const [first] = app.mcpSnippets('tagging');
+    assert.equal(first.key, 'prompt');
+    assert.equal(first.text, app.mcpSetupPrompt('tagging'));
+
     assert.equal(app.mcpTaggingPrompt(),
         'Tag my TweetNook archive with the tweetnook-tagging MCP server. Call its status tool first, then follow the instructions it gives.');
 });
@@ -142,9 +147,15 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(local.mcpNetworkEndpoint('access'), '');
     assert.match(local.mcpSetupPrompt('access'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
+    assert.equal(local.mcpAddressNote('access'), 'Works on this computer only. To allow other devices, change the address under Access → Network.');
+    local.accessData = { ...ACCESS };
+    assert.equal(local.mcpAddressNote('access'), 'Works on this computer only. From another device, use:');
+
     const lan = mcpApp().app;
     assert.equal(lan.mcpLocalAddress(), false);
     assert.equal(lan.mcpPlainHttp(), true);
+    assert.equal(lan.mcpAddressNote('access'), 'Plain HTTP: the app password crosses your network unencrypted.');
+    assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpAddressNote('access'), '');
     assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpPlainHttp(), false);
 });
 

@@ -7,12 +7,12 @@
                             <div>
                                 <section class="nook-setting-section" aria-labelledby="nook-access-app-title" x-data="{ mcpPage: 'access' }">
                                     <div class="nook-section-title">
-                                        <h3 id="nook-access-app-title">AI clients and scripts</h3>
+                                        <h3 id="nook-access-app-title">Apps and AI agents</h3>
                                         <a href="/api/docs" target="_blank" rel="noopener">API reference
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
                                         </a>
                                     </div>
-                                    <p class="nook-setting-help">Let an AI client such as Claude Code, Codex or Claude Desktop search and read your archive over MCP, or a script read it through the API. They sign in with the read-only app password, never your web password. To have an agent tag your posts, set up <button type="button" class="nook-text-link" @click="nookSettingsNavigate($data, 'addons'); nookAddon = 'agent-tagging'">Agent tagging</button>.</p>
+                                    <p class="nook-setting-help">AI agents and scripts can read your archive with the read-only app password instead of your web password. To let an agent tag posts, set up <button type="button" class="nook-text-link" @click="nookSettingsNavigate($data, 'addons'); nookAddon = 'agent-tagging'">Agent tagging</button>.</p>
                                     <!-- include settings/mcp-connect.html -->
                                 </section>
 

@@ -46,6 +46,7 @@
 
 /* Agent tagging: a cleanup plan's changes, each ticked to apply or unticked to leave out. */
 .nook-agent-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+.nook-agent-run { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
 .nook-agent-plan + .nook-agent-plan { margin-top:20px; padding-top:20px; border-top:1px solid var(--border-color); }
 .nook-agent-change { display:flex; align-items:flex-start; gap:12px; padding:10px 0; cursor:pointer; }
 .nook-agent-change + .nook-agent-change { border-top:1px solid var(--border-color); }

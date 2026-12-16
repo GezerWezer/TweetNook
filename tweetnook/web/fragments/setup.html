@@ -452,7 +452,7 @@
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Connect an AI agent via MCP</h2>
-                                                <p class="setup-modal-description">An AI client such as Claude Code, Codex or Claude Desktop can search and read your archive over MCP. It signs in with the read-only app password, not your web password. Agent tagging is set up in Settings → Add-ons.</p>
+                                                <p class="setup-modal-description">Let Claude Code, Codex, Claude Desktop or another agent search your archive. It signs in with a read-only app password, not your web password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
@@ -537,7 +537,9 @@
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent'" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && !mcpNewPassword.setup && !mcpPassword('setup')"
+                                :disabled="!accessData || !!accessBusy" @click="generateMcpPassword('setup')" x-text="accessBusy ? 'Generating…' : 'Generate app password'"></button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'agent' && (mcpNewPassword.setup || mcpPassword('setup'))" @click="closeSetupExtra()">Done</button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">
