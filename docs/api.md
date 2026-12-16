@@ -10,7 +10,7 @@ The same description is machine-readable at `/api/v1/openapi.json`, in the OpenA
 
 ## Logging in
 
-In Settings > Access choose **Read only** to browse and monitor jobs or **Read and edit** to also change tags, descriptions and visibility on individual posts. Each has its own app password. Generate one and copy it while it's shown. On the server, run `tweetnook web app-password --read-only` for a reader or `tweetnook web app-password` for an editor.
+There are two app passwords: **read only** to browse and monitor jobs, and **read and edit** to also change tags, descriptions and visibility on individual posts. Each is set up with the AI agent connection that uses it, under Settings > Add-ons: the read-only one in **Agent search** and the read-and-edit one in **Agent tagging**. Generate one and copy it while it's shown. On the server, run `tweetnook web app-password --read-only` for a reader or `tweetnook web app-password` for an editor.
 
 Send that password as a bearer token.
 
@@ -18,7 +18,7 @@ Send that password as a bearer token.
 curl -H "Authorization: Bearer tn_..." "http://localhost:8000/api/v1/tweets?limit=5"
 ```
 
-Regenerate or revoke either password in Access. From the command line use `tweetnook web app-password --revoke` and add `--read-only` to revoke the reader instead. All programs using that password lose access. The other app password and browser sessions keep working. Changing the web password leaves both app passwords working.
+Regenerate or revoke either password on the same Add-ons page. From the command line use `tweetnook web app-password --revoke` and add `--read-only` to revoke the reader instead. All programs using that password lose access. The other app password and browser sessions keep working. Changing the web password leaves both app passwords working.
 
 A browser signs in with the web password and calls the API with its session cookie. The interactive reference uses the same session. **Without a web password, the server allows anyone who can reach it to read and change the archive.** App password permissions apply only when the web password is set. Keep credentials private and use a trusted connection.
 

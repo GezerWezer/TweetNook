@@ -37,11 +37,11 @@ test('each page connects to its own server with its own app password', () => {
     const { app } = mcpApp();
     app.accessData = { ...ACCESS, read_only_app_password: { created_at: '2026-12-10T12:00:00Z' } };
 
-    assert.equal(app.mcpEndpoint('access'), 'http://nook.lan:8000/mcp/archive');
+    assert.equal(app.mcpEndpoint('search'), 'http://nook.lan:8000/mcp/archive');
     assert.equal(app.mcpEndpoint('setup'), 'http://nook.lan:8000/mcp/archive');
     assert.equal(app.mcpEndpoint('tagging'), 'http://nook.lan:8000/mcp/tagging');
-    assert.equal(app.mcpPasswordLabel('access'), 'Read-only app password');
-    assert.match(app.mcpPasswordHelp('access'), /^Made .*2026$/);
+    assert.equal(app.mcpPasswordLabel('search'), 'Read-only app password');
+    assert.match(app.mcpPasswordHelp('search'), /^Made .*2026$/);
     assert.equal(app.mcpPasswordLabel('tagging'), 'Read-and-edit app password');
     assert.equal(app.mcpPasswordHelp('tagging'), 'Not set');
 });
@@ -60,15 +60,15 @@ test('generating asks for the page server\'s password and shows it on that page 
 
     await app.generateMcpPassword('tagging');
     assert.equal(app.mcpNewPassword.tagging, 'tn_editor');
-    assert.equal(app.mcpNewPassword.access, '');
+    assert.equal(app.mcpNewPassword.search, '');
     assert.equal('new_app_password' in app.accessData, false, 'the password is kept in one place');
-    await app.generateMcpPassword('access');
-    assert.equal(app.mcpNewPassword.access, 'tn_reader');
+    await app.generateMcpPassword('search');
+    assert.equal(app.mcpNewPassword.search, 'tn_reader');
     assert.equal(app.mcpNewPassword.tagging, 'tn_editor');
     app.mcpForget('tagging');
     assert.equal(app.mcpNewPassword.tagging, '');
-    await app.generateMcpPassword('access', true);
-    assert.equal(app.mcpNewPassword.access, '', 'revoking forgets the shown password');
+    await app.generateMcpPassword('search', true);
+    assert.equal(app.mcpNewPassword.search, '', 'revoking forgets the shown password');
 
     assert.deepEqual(requests, [
         'POST /api/access/app-password?read_only=false',
@@ -139,32 +139,49 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     const local = mcpApp({ origin: 'http://localhost:8000' }).app;
     assert.equal(local.mcpLocalAddress(), true);
     // The agent may be setting up a client on another computer.
-    assert.match(local.mcpSetupPrompt('access'),
+    assert.match(local.mcpSetupPrompt('search'),
         /Endpoint: http:\/\/localhost:8000\/mcp\/archive\n[\s\S]*These addresses work only on the computer TweetNook runs on\. To set up a client on another computer, use http:\/\/192\.0\.2\.7:8000 in place of http:\/\/localhost:8000\./);
-    assert.equal(local.mcpNetworkEndpoint('access'), 'http://192.0.2.7:8000/mcp/archive');
+    assert.equal(local.mcpNetworkEndpoint('search'), 'http://192.0.2.7:8000/mcp/archive');
     assert.equal(local.mcpPlainHttp(), false, 'the password stays on this device');
     local.accessData = { ...ACCESS, network_url: null };
-    assert.equal(local.mcpNetworkEndpoint('access'), '');
-    assert.match(local.mcpSetupPrompt('access'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
+    assert.equal(local.mcpNetworkEndpoint('search'), '');
+    assert.match(local.mcpSetupPrompt('search'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
-    assert.equal(local.mcpAddressNote('access'), 'Works on this computer only. To allow other devices, change the address under Access → Network.');
+    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. To allow other devices, change the address under Access → Network.');
     local.accessData = { ...ACCESS };
-    assert.equal(local.mcpAddressNote('access'), 'Works on this computer only. From another device, use:');
+    assert.equal(local.mcpAddressNote('search'), 'Works on this computer only. From another device, use:');
 
     const lan = mcpApp().app;
     assert.equal(lan.mcpLocalAddress(), false);
     assert.equal(lan.mcpPlainHttp(), true);
-    assert.equal(lan.mcpAddressNote('access'), 'Plain HTTP: the app password crosses your network unencrypted.');
-    assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpAddressNote('access'), '');
+    assert.equal(lan.mcpAddressNote('search'), 'Plain HTTP: the app password crosses your network unencrypted.');
+    assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpAddressNote('search'), '');
     assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpPlainHttp(), false);
+});
+
+test('Agent search is an add-on beside Agent tagging, listed as set up once it has a password', () => {
+    const html = pageHtml();
+    const search = html.indexOf('data-addon="agent-search"');
+    assert.ok(search > 0 && search < html.indexOf('data-addon="agent-tagging"'));
+    assert.match(html, /<template x-if="nookAddon === 'agent-search'">/);
+
+    const context = browserContext();
+    const { nookAddonsPage, nookAddonTitle } = loadScripts(context, ['features/addons.js'], '({nookAddonsPage, nookAddonTitle})');
+    assert.equal(nookAddonTitle('agent-search'), 'Agent search');
+    context.nookOcrMethods = context.nookAgentTagging = () => ({});
+    const page = nookAddonsPage();
+    assert.deepEqual({ ...page.searchState.call({ accessData: null }) }, { kind: 'loading', label: 'Loading…' });
+    assert.deepEqual({ ...page.searchState.call({ accessData: { read_only_app_password: null } }) }, { kind: 'off', label: 'Not set up' });
+    assert.deepEqual({ ...page.searchState.call({ accessData: { read_only_app_password: { created_at: '2026-12-10T12:00:00Z' } } }) },
+        { kind: 'ready', label: 'Set up' });
 });
 
 test('each page forgets its shown password when it is left', () => {
     const html = pageHtml();
-    assert.match(html, /x-effect="if \(mcpNewPassword\.access && \(!showSettingsModal \|\| settingsTab !== 'access'[^"]*\) mcpForget\('access'\)"/);
-    assert.match(html, /x-effect="if \(mcpNewPassword\.tagging && \(!showSettingsModal \|\| settingsTab !== 'addons' \|\| nookAddon !== 'agent-tagging'[^"]*\) mcpForget\('tagging'\)"/);
+    // Add-ons forgets each agent page's password once that page is left.
+    assert.match(html, /x-effect="\['search', 'tagging'\]\.forEach\(page => \{ if \(mcpNewPassword\[page\] && \(!showSettingsModal \|\| settingsTab !== 'addons' \|\| nookAddon !== 'agent-' \+ page[^"]*\) mcpForget\(page\) \}\)"/);
     // Each page includes the connection once, naming itself.
-    for (const page of ['access', 'tagging', 'setup']) {
+    for (const page of ['search', 'tagging', 'setup']) {
         assert.equal((html.match(new RegExp(`x-data="\\{ mcpPage: '${page}' \\}"`, 'g')) || []).length, 1, page);
     }
     assert.equal((html.match(/<div class="nook-mcp" x-data=/g) || []).length, 3);

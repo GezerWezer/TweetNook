@@ -208,7 +208,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.mcpPassword('setup'), null);
     await app.generateMcpPassword('setup');
     assert.equal(app.mcpNewPassword.setup, 'tn_app_secret');
-    assert.equal(app.mcpNewPassword.access, '', 'Access shows no password Setup made');
+    assert.equal(app.mcpNewPassword.search, '', 'Agent search shows no password Setup made');
     assert.match(app.mcpSnippets('setup').find(snippet => snippet.key === 'claude').text,
         / tweetnook-archive http:\/\/localhost\/mcp\/archive .*Bearer tn_app_secret/);
     app.closeSetupExtra();

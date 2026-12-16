@@ -1,8 +1,8 @@
 """Settings > Access: the login password and the app passwords programs use instead of it.
 
-Each app password belongs to one MCP server's setup: the read-only one to the archive's, on
-Access, and the read-and-edit one to agent tagging's, on its Add-ons page. Both pages manage
-theirs through these routes.
+Each app password belongs to one MCP server's setup, on its Add-ons page: the read-only one to
+the archive's (Agent search), and the read-and-edit one to agent tagging's. Both pages, and
+Setup's agent page, manage theirs through these routes.
 """
 
 from __future__ import annotations

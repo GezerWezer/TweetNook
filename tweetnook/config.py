@@ -118,7 +118,7 @@ class WebConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     password_hash: str | None = None
-    # Programs' credential, set by Settings > Access or `tweetnook web app-password`.
+    # Programs' credentials, set in Settings > Add-ons or by `tweetnook web app-password`.
     app_password_hash: str | None = None
     read_only_app_password_hash: str | None = None
     host: str = Field(default="0.0.0.0", min_length=1)

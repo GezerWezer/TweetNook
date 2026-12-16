@@ -17,8 +17,8 @@ Both always ask for their app password, even when the server has no web password
 
 ## Connecting an agent
 
-Set up the archive server in Settings > Access, and the tagging server in Settings > Add-ons >
-Agent tagging. You can set up either or both, in the same AI client or different ones. Each
+Set up the archive server in Settings > Add-ons > Agent search, and the tagging server in
+Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones. Each
 page shows the server's address and lets you generate its app password, which it shows once.
 
 Under **Connect a client**, the quickest way is **AI agent**: copy the setup prompt into the

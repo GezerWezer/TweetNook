@@ -25,7 +25,7 @@ images, text read from images, tags, and the archive's sync status: {{TOOLS}}.
 ## 1. Before you start
 
 - **The app password.** It starts with `tn_`. The user makes it in TweetNook under
-  **Settings > Access**, which shows it once. Either the read-only or the read-and-edit app
+  **Settings > Add-ons > Agent search**, which shows it once. Either the read-only or the read-and-edit app
   password works here; the read-only one is meant for it.
   - If the user's message included it, use it.
   - If not, don't ask for it in chat. Store a reference the user fills in themselves: the
@@ -170,13 +170,13 @@ finish.
 ## 5. Troubleshooting
 
 - **401 Unauthorized**: no app password, or not the current one. Making a new app password
-  in Settings > Access replaces the old one, so a client still using the old one is refused.
+  in Settings > Add-ons > Agent search replaces the old one, so a client still using the old one is refused.
 - **409 with `setup_required`**: TweetNook's first-run Setup isn't finished. The user
   finishes it in the web UI.
 - **Connection refused or a timeout**:
   - A `localhost`, `127.0.0.1` or `[::1]` endpoint works only on the server's own machine.
     From another machine, use the server's network address, which the web UI shows under
-    Settings > Access.
+    the server address in Settings > Add-ons > Agent search.
   - A server listening on `127.0.0.1` refuses other machines. The user can change the
     address under Settings > Access > Network and restart TweetNook.
   - A firewall on the server's machine may block the port.

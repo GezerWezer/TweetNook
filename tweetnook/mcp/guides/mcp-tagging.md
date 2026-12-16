@@ -183,7 +183,7 @@ finish.
 - **Connection refused or a timeout**:
   - A `localhost`, `127.0.0.1` or `[::1]` endpoint works only on the server's own machine.
     From another machine, use the server's network address, which the web UI shows under
-    Settings > Access.
+    the server address in Settings > Add-ons > Agent tagging.
   - A server listening on `127.0.0.1` refuses other machines. The user can change the
     address under Settings > Access > Network and restart TweetNook.
   - A firewall on the server's machine may block the port.

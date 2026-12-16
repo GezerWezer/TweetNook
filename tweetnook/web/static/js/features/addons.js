@@ -7,10 +7,11 @@
  * downloaded together; syncs read once they're in. Afterwards the same choices change the detector
  * and add or remove languages, which the server keeps as script packs. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
- * Agent tagging's state and methods are in features/agent-tagging.js.
+ * Agent search is only a connection to the archive's MCP server (features/mcp-setup.js); Agent
+ * tagging's state and methods are in features/agent-tagging.js.
  */
 
-const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-tagging': 'Agent tagging' };
+const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-search': 'Agent search', 'agent-tagging': 'Agent tagging' };
 const NOOK_OCR_JOB_TITLE = 'tweetnook ocr run';
 const NOOK_OCR_POLL_MS = 1500;
 
@@ -42,6 +43,7 @@ function nookAddonsPage() {
                 this.agentOutcome = null;
                 // Its page can be opened from elsewhere in Settings, without the list.
                 if (this.nookAddon === 'agent-tagging') this.refreshAgent();
+                if (this.nookAddon === 'agent-search') this.loadMcpAccess();
             });
             refresh();  // Settings can open straight onto this page.
         },
@@ -59,6 +61,12 @@ function nookAddonsPage() {
 
         back() {
             nookSettingsBack(this);
+        },
+
+        // Whether an agent could connect: the archive server can't tell whether one has.
+        searchState() {
+            if (!this.accessData) return { kind: 'loading', label: 'Loading…' };
+            return this.accessData.read_only_app_password ? { kind: 'ready', label: 'Set up' } : { kind: 'off', label: 'Not set up' };
         },
 
         taggingState() {

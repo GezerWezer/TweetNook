@@ -1,6 +1,7 @@
 /**
- * Settings → Access: connecting an AI client to the archive (features/mcp-setup.js), the login
- * password, signing out other browsers, and the web server's address.
+ * Settings → Access: the login password, signing out other browsers, and the web server's
+ * address. The app passwords are set up with the MCP servers they sign in to, in Add-ons
+ * (features/mcp-setup.js).
  */
 
 // "10 December 2026", or '' for no date.

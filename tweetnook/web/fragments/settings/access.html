@@ -1,19 +1,17 @@
                     <!-- Access: each action takes effect independently of Configuration's Save. -->
-                    <div class="nook-setting-body nook-access" x-show="settingsTab === 'access'"
-                         x-effect="if (mcpNewPassword.access && (!showSettingsModal || settingsTab !== 'access' || (!nookSettingsDetail && window.matchMedia('(max-width:799px)').matches))) mcpForget('access')">
+                    <div class="nook-setting-body nook-access" x-show="settingsTab === 'access'">
                         <div x-show="!accessData && !accessError" class="nook-empty"><span>Loading…</span></div>
                         <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
                         <template x-if="accessData && showSettingsModal && settingsTab === 'access'">
                             <div>
-                                <section class="nook-setting-section" aria-labelledby="nook-access-app-title" x-data="{ mcpPage: 'access' }">
+                                <section class="nook-setting-section" aria-labelledby="nook-access-app-title">
                                     <div class="nook-section-title">
-                                        <h3 id="nook-access-app-title">Apps and AI agents</h3>
+                                        <h3 id="nook-access-app-title">Apps and scripts</h3>
                                         <a href="/api/docs" target="_blank" rel="noopener">API reference
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
                                         </a>
                                     </div>
-                                    <p class="nook-setting-help">AI agents and scripts can read your archive with the read-only app password instead of your web password. To let an agent tag posts, set up <button type="button" class="nook-text-link" @click="nookSettingsNavigate($data, 'addons'); nookAddon = 'agent-tagging'">Agent tagging</button>.</p>
-                                    <!-- include settings/mcp-connect.html -->
+                                    <p class="nook-setting-help">AI agents and scripts sign in with an app password instead of your web password. The read-only one is in <button type="button" class="nook-text-link" @click="nookSettingsNavigate($data, 'addons'); nookAddon = 'agent-search'">Agent search</button>, and the read-and-edit one in <button type="button" class="nook-text-link" @click="nookSettingsNavigate($data, 'addons'); nookAddon = 'agent-tagging'">Agent tagging</button>.</p>
                                 </section>
 
                                 <section class="nook-setting-section" aria-labelledby="nook-access-login-title">

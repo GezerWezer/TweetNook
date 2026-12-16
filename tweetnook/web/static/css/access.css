@@ -1,4 +1,5 @@
-/* Settings > Access: the app password, the web password and the server address. */
+/* Settings > Access: the web password and the server address, and the MCP connection block
+   the Add-ons agent pages and Setup share. */
 .nook-access .nook-setting-section h3 { margin-bottom:0; }
 .nook-access-actions,.nook-access-address { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .nook-access-actions,.nook-access-form,.nook-access-reveal,.nook-access-address { margin-top:16px; }
@@ -26,7 +27,7 @@
 .nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
 .nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre-wrap; overflow-wrap:anywhere; }
-/* An MCP server's connection (settings/mcp-connect.html), on Access, Agent tagging and Setup. */
+/* An MCP server's connection (settings/mcp-connect.html), on Agent search, Agent tagging and Setup. */
 /* Its own width decides the client picker's shape: Setup's column is narrow even on a desktop. */
 .nook-mcp { container-type:inline-size; }
 @container (max-width:540px) {
