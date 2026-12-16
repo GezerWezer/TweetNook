@@ -81,8 +81,9 @@ test('the setup prompt points to the guide and carries the password only when as
     const { app } = mcpApp();
 
     const prompt = app.mcpSetupPrompt('tagging');
-    assert.match(prompt, /^Set up an MCP connection named "tweetnook-tagging" to my TweetNook server, at http:\/\/nook\.lan:8000\/mcp\/tagging\./);
-    assert.match(prompt, /Follow the setup guide at http:\/\/nook\.lan:8000\/setup\/mcp-tagging\.md\./);
+    assert.match(prompt, /^Set up the "tweetnook-tagging" MCP connection to my TweetNook archive\.\n\n/);
+    assert.match(prompt, /\nEndpoint: http:\/\/nook\.lan:8000\/mcp\/tagging\nSetup guide: http:\/\/nook\.lan:8000\/setup\/mcp-tagging\.md\n/);
+    assert.doesNotMatch(prompt, /only on the computer TweetNook runs on/, 'a network address needs no caveat');
     assert.match(prompt, /Don't ask me for the app password/);
 
     app.mcpNewPassword = { ...app.mcpNewPassword, tagging: 'tn_editor' };
@@ -132,10 +133,14 @@ test('a localhost page offers the network address, and plain HTTP is called out 
 
     const local = mcpApp({ origin: 'http://localhost:8000' }).app;
     assert.equal(local.mcpLocalAddress(), true);
+    // The agent may be setting up a client on another computer.
+    assert.match(local.mcpSetupPrompt('access'),
+        /Endpoint: http:\/\/localhost:8000\/mcp\/archive\n[\s\S]*These addresses work only on the computer TweetNook runs on\. To set up a client on another computer, use http:\/\/192\.0\.2\.7:8000 in place of http:\/\/localhost:8000\./);
     assert.equal(local.mcpNetworkEndpoint('access'), 'http://192.0.2.7:8000/mcp/archive');
     assert.equal(local.mcpPlainHttp(), false, 'the password stays on this device');
     local.accessData = { ...ACCESS, network_url: null };
     assert.equal(local.mcpNetworkEndpoint('access'), '');
+    assert.match(local.mcpSetupPrompt('access'), /TweetNook accepts connections only from that computer, so the client must run there too\./);
 
     const lan = mcpApp().app;
     assert.equal(lan.mcpLocalAddress(), false);

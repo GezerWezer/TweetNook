@@ -20,11 +20,21 @@ function nookMcpLocalHost(hostname) {
 }
 
 // What an AI agent is asked to do. The guide this server serves holds the steps, so the prompt
-// stays short and never goes out of date.
-function nookMcpSetupPrompt(origin, connection, password) {
+// stays short and never goes out of date. A page opened as localhost gives addresses that work
+// only on the server's own computer, while the agent may be setting up a client on another one,
+// so the prompt says so and names the server's network address when it has one.
+function nookMcpSetupPrompt(origin, connection, password, { local = false, networkOrigin = '' } = {}) {
+    let reach = '';
+    if (local && networkOrigin) {
+        reach = `These addresses work only on the computer TweetNook runs on. To set up a client on another computer, use ${networkOrigin} in place of ${origin}.`;
+    } else if (local) {
+        reach = 'These addresses work only on the computer TweetNook runs on, and TweetNook accepts connections only from that computer, so the client must run there too.';
+    }
     return [
-        `Set up an MCP connection named "${connection.name}" to my TweetNook server, at ${origin}${connection.path}.`,
-        `Follow the setup guide at ${origin}${connection.guide}. It covers each client, the STDIO proxy for clients that need one, and what not to change.`,
+        `Set up the "${connection.name}" MCP connection to my TweetNook archive.`,
+        `Endpoint: ${origin}${connection.path}\nSetup guide: ${origin}${connection.guide}`,
+        ...(reach ? [reach] : []),
+        'Follow the setup guide. It covers each client, the STDIO proxy for clients that need one, and what not to change.',
         password
             ? `The app password is ${password}. Store it only where the guide says, and don't repeat it back to me.`
             : "Don't ask me for the app password: store a reference to it as the guide says, and tell me where to put it.",
@@ -149,7 +159,9 @@ function mcpSetupMethods() {
             const connection = this.mcpConnection(page);
             if (!connection) return '';
             const password = this.mcpIncludePassword[page] ? this.mcpNewPassword[page] : '';
-            return nookMcpSetupPrompt(location.origin, connection, password);
+            const local = this.mcpLocalAddress();
+            const networkOrigin = local ? this.accessData?.network_url || '' : '';
+            return nookMcpSetupPrompt(location.origin, connection, password, { local, networkOrigin });
         },
 
         mcpTaggingPrompt() {
