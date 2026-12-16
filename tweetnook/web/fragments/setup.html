@@ -391,15 +391,15 @@
                                     </div>
                                 </div>
 
-                                <!-- ── Extra · OCR: asks to set it up, with what that downloads and the languages to read ── -->
+                                <!-- ── Extra · OCR: asks to set it up and which languages to read; the model and size sit by the button ── -->
                                 <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'ocr'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-ocr" class="setup-modal-title" tabindex="-1">Read text in images</h2>
-                                                <p class="setup-modal-description">Search finds the words in your images and videos.</p>
+                                                <h2 id="setup-extra-title-ocr" class="setup-modal-title" tabindex="-1" x-text="setupOcrChoosing() ? 'Read text in images?' : 'Read text in images'">Read text in images</h2>
+                                                <p class="setup-modal-description" x-show="!ocr || setupOcrChoosing()">Search will also find the words in your images and videos, like a meme's caption or a screenshot. Syncs read them on this computer, starting with what you've saved. Change the model and languages anytime in Settings → Add-ons.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="ocrError" x-text="ocrError" role="alert"></p>
@@ -412,11 +412,6 @@
                                         </template>
                                         <template x-if="setupOcrChoosing()">
                                             <div>
-                                                <dl class="setup-ocr-facts">
-                                                    <dt>Model</dt><dd>PP-OCRv6</dd>
-                                                    <dt>Download</dt><dd x-text="setupOcrDownloadSize()"></dd>
-                                                    <dt>Reading</dt><dd>On this computer, with each sync</dd>
-                                                </dl>
                                                 <p class="setup-field-error setup-step-error" x-show="ocrSetupFailure()" x-text="ocrSetupFailure()" role="alert"></p>
                                                 <section class="setup-sync-section">
                                                     <h3 id="setup-ocr-languages-title">Languages</h3>
@@ -570,6 +565,7 @@
                                 x-text="setupExtra === 'ocr' && setupOcrChoosing() && !setupOcrDownloading ? 'Not now' : 'Back'"></button>
                         <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Continue</button>
                         <!-- Set up downloads; while it runs the button counts the download and Nook spins -->
+                        <span class="setup-ocr-footer-note" x-show="setupExtra === 'ocr' && setupOcrChoosing()" x-text="setupOcrFooterNote()"></span>
                         <button type="button" class="nook-button is-primary setup-ocr-continue" x-show="setupExtra === 'ocr' && setupOcrChoosing()"
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>

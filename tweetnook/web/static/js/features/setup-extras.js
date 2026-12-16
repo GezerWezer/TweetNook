@@ -114,14 +114,13 @@ function setupExtrasMethods() {
         setupOcrButtonLabel() {
             const progress = this.ocrSetupProgress();
             if (progress) return `Downloading ${progress.done.toFixed(1)}/${progress.total.toFixed(1)} MB`;
-            return this.ocrBusy === 'setup' ? 'Starting…' : 'Set up OCR';
+            return this.ocrBusy === 'setup' ? 'Starting…' : 'Set up';
         },
 
-        // The whole download, which stays put while it runs; what's left to fetch would shrink.
-        setupOcrDownloadSize() {
-            const progress = this.ocrSetupProgress();
-            const megabytes = progress ? Math.round(progress.total) : this.ocr ? this.ocrSetupMegabytes() : 0;
-            return megabytes ? `${megabytes} MB` : 'Already downloaded';
+        // What Set up commits to, beside it; while the download runs the button counts it instead.
+        setupOcrFooterNote() {
+            const megabytes = this.ocr && !this.ocrSetupDownload() ? this.ocrSetupMegabytes() : 0;
+            return megabytes ? `PP-OCRv6 · ${megabytes} MB` : 'PP-OCRv6';
         },
 
         // The model downloads with the languages; once it's in, the page returns to the list.
