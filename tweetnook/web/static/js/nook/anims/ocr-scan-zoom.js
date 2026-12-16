@@ -5,136 +5,112 @@
     const ocr = node ? require('./families/ocr.js') : root.NookFamilies['ocr'];
     rig.defineAnim(factory(rig, ocr), root, node && module);
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (rig, ocr) {
-    // OCR 3 — Fine-Print Squint & Focus Lock:
-    // A tiny dense photo glides in. Nook snaps the scan corners on and starts the beam — only for
-    // the scan bar to stall and jitter mid-way on fine print. Nook leans way in with a determined
-    // laser-slit squint as the photo and corners zoom up into crisp focus, pops an open-sky
-    // sparkle when focus locks, finishes the wipe into a bold T, and stows it relieved.
+    // OCR 3 — Fine-Print Zoom:
+    // A noticeably tiny photo glides into the open sky. Before scanning, Nook leans way in with a
+    // deep furrowed fine-print squint, zooms the photo cleanly up to full size with a crisp
+    // open-sky sparkle on lock-in, then runs a smooth scan wipe into [ T ] and pockets it.
     const {
-        LOOP_START, ENTER_AT, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, STAGE_X, STAGE_Y, T_SIZE,
-        PHOTO_GLIDE, photoMarkup, ocrTMarkup, scanCornersMarkup, scanWipeMarkup, stow,
-        clamp, lerp, smoothstep,
+        LOOP_START, ENTER_AT, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, STAGE_X, STAGE_Y, CARD_SIZE,
+        PHOTO_GLIDE, photoMarkup, ocrCardMarkup, scanWipeMarkup, stow,
+        clamp, smoothstep,
     } = ocr;
-    const PERIOD = 4100;
-    const LOOP_END = LOOP_START + PERIOD; // 4640
-    const DURATION = LOOP_END + 880;      // 5520
+    const PERIOD = 4320;
+    const LOOP_END = LOOP_START + PERIOD; // 4860
+    const DURATION = LOOP_END + 880;      // 5740
 
-    // Cycle clock p in [0..4100ms]:
-    //   0..520:     tiny photo (size 6.1) glides in from off-right
-    //   520..800:   Nook coils & flicks scan corners on; scan starts descending
-    //   800..1240:  beam reaches ~40% and stalls/jitters on fine print
-    //   1240..2060: Nook furrows brow deep & squints tight -> photo zooms up (6.1 -> 8.2) -> FOCUS LOCK sparkle!
-    //   2060..2820: beam zips crisply through the remaining 60% into bold T
-    //   2820..3820: proud relieved nod, corners release, T drops into pocket -> crescent catch squash
-    //   3820..4100: smooth settle to exact seam hold
+    // Cycle clock p in [0..4320ms]:
+    //   0..540:     tiny photo (5.4) glides in and holds cleanly in open sky
+    //   540..1540:  deep fine-print squint: Nook furrows brow and leans close ("what's that say?")
+    //   1540..2160: clean zoom-in (5.4 -> 7.4) + wide "aha!" pop + single open-sky sparkle
+    //   2160..3140: smooth optical scan wipe turns full photo cleanly into [ T ]
+    //   3140..4020: [ T ] hold + pleased nod -> drops behind brow -> warm crescent catch squash
+    //   4020..4320: calm return to exact seam hold
     const CYCLE = ocr.splines({
         bodyY: [
             [0, 'hold', ...SEAM_Y],
-            [270, null, -1.84, -0.094],
-            [520, null, -2.06, -0.118],
-            [660, 'launch', -2.48, -0.164],
-            [795, null, -1.64, -0.074],
-            [1020, null, -2.14, -0.126],
-            [1260, null, -2.26, -0.138], // stall jolt
-            [1620, null, -2.46, -0.160], // deep fine-print squint crouch!
-            [1890, null, -2.50, -0.164],
-            [2050, null, -1.56, -0.064], // FOCUS LOCK aha pop!
-            [2260, null, -2.06, -0.118],
-            [2790, null, -2.16, -0.128],
-            [2950, null, -1.72, -0.080], // relieved finish bounce
-            [3180, null, -1.86, -0.094],
-            [3430, 'hit', -2.18, -0.132],
-            [3530, null, -2.58, -0.174],
-            [3800, null, -1.86, -0.092],
+            [270, null, -2.02, -0.105],
+            [540, null, -2.22, -0.125],
+            [920, null, -1.68, -0.072],   // cranes closer toward the tiny photo!
+            [1480, null, -1.58, -0.062],
+            [1760, null, -2.02, -0.106],  // bright pullback as photo zooms clear!
+            [2120, null, -2.24, -0.128],
+            [2640, null, -2.32, -0.136],
+            [3120, null, -2.38, -0.142],
+            [3280, null, -1.92, -0.095],  // satisfied finish pop
+            [3480, null, -2.02, -0.104],
+            [3695, 'hit', -2.36, -0.142], // pocket catch!
+            [3795, null, -2.72, -0.180],
+            [4040, null, -2.04, -0.104],
             [PERIOD, 'hold', ...SEAM_Y],
         ],
         bodyX: [
             [0, 'hold', ...SEAM_X],
-            [290, null, -0.12, 0.36, 1.8],
-            [520, null, -0.46, -0.06, -0.3],
-            [670, null, -0.56, -0.42, -2.2],
-            [810, null, -0.32, 0.48, 2.4],
-            [1260, null, -0.38, 0.42, 2.0],
-            [1580, null, -0.12, 0.96, 4.2],  // leans right up close to read fine print!
-            [1890, null, -0.08, 1.04, 4.6],
-            [2070, null, -0.54, -0.34, -1.9], // snaps back on focus lock!
-            [2480, null, -0.36, 0.38, 1.8],
-            [2960, null, -0.48, -0.14, -0.8],
-            [3200, null, -0.46, 0.06, 0.3],
-            [3535, null, -0.50, -0.10, -0.5],
+            [280, null, -0.10, 0.30, 1.4],
+            [540, null, -0.44, -0.08, -0.5],
+            [940, null, 0.24, 1.32, 5.0],    // cranes forward-right close to tiny photo
+            [1480, null, 0.32, 1.44, 5.4],
+            [1780, null, -0.58, -0.34, -1.8], // bright pullback on zoom lock!
+            [2160, null, -0.36, 0.24, 1.2],
+            [3120, null, -0.32, 0.28, 1.4],
+            [3300, null, -0.48, -0.16, -0.9],
+            [3490, null, -0.44, 0.04, 0.2],
+            [3795, null, -0.48, -0.08, -0.4],
             [PERIOD, 'hold', ...SEAM_X],
         ],
         face: [
             [0, 'hold', ...SEAM_FACE],
-            [305, null, 0.94, 0.26, 0.36, 0.38, 4, 0, 0],
-            [545, null, 0.72, 0.14, 0.22, 0.40, 4.5, 0, 0],
-            [685, null, 0.22, -0.18, -0.24, 0.28, 2.5, 0, 0],
-            [825, null, 1.24, 0.24, 0.54, 0.70, 8, 0.46, 0],
-            [1280, null, 0.56, 0.06, -0.48, 0.14, 1, 0, 0.18],
-            [1600, null, 0.28, 0.26, -0.76, 0.04, 0, 0, 0.24],  // deep furrowed squint!
-            [1900, null, 0.24, 0.28, -0.80, 0.06, 0, 0, 0.22],
-            [2080, null, 1.42, -0.12, 0.68, 1.12, 13, 0.54, 0], // AHA! focus lock!
-            [2360, null, 1.04, 0.14, 0.20, 0.88, 10, 0, 0],
-            [2820, null, 0.98, 0.14, 0.16, 0.96, 11, 0, 0],
-            [2980, null, 1.24, 0.08, 0.50, 1.18, 13.5, 0.26, 0],
-            [3210, null, 1.00, 0.08, 0.84, 0.92, 10, 0.18, 0],
-            [3455, null, 0.70, -0.02, 0.10, 1.06, 12, 0, 0],
-            [3555, null, 0.28, -0.08, -0.18, 1.24, 14.5, 0, 0],
-            [3820, null, 0.88, 0.08, 0.34, 0.84, 9, 0, 0],
+            [300, null, 0.90, 0.22, 0.32, 0.38, 4, 0, 0],
+            [565, null, 0.72, 0.12, 0.20, 0.38, 4, 0, 0],
+            [940, null, 0.18, 0.26, -0.84, 0.04, 0, 0, 0.22], // deep furrowed fine-print squint
+            [1490, null, 0.12, 0.30, -0.92, 0.02, 0, 0, 0.26],
+            [1790, null, 1.38, -0.10, 0.64, 1.04, 12, 0.44, 0], // AHA! zoom clear!
+            [2180, null, 0.96, 0.14, -0.22, 0.76, 8.5, 0, 0],
+            [3140, null, 0.92, 0.14, -0.24, 0.82, 9, 0, 0],
+            [3310, null, 1.20, 0.08, 0.48, 1.04, 12, 0.24, 0],
+            [3500, null, 0.98, 0.08, 0.78, 0.88, 9.5, 0.16, 0],
+            [3720, null, 0.68, -0.02, 0.10, 1.04, 11.5, 0, 0],
+            [3820, null, 0.28, -0.08, -0.16, 1.20, 14, 0, 0],
+            [4060, null, 0.84, 0.08, 0.30, 0.78, 8.5, 0, 0],
             [PERIOD, 'hold', ...SEAM_FACE],
         ],
         eye: [
             [0, 'hold', ...SEAM_EYE],
-            [280, null, 4.40, 1.42, 0.96, -0.09, 0.96],
-            [520, null, 4.28, 0.58, 1.06, -0.04, 0.97],
-            [660, null, 2.40, 0.32, 0.76, 0, 1.02],
-            [795, null, 4.50, 0.32, 1.20, -0.06, 0.95],
-            [1140, null, 2.55, 0.42, 0.96, 0, 1.02],
-            // Tight fine-print slit scanning back and forth
-            [1420, null, 1.38, -0.08, 0.88, -0.10, 1.08],
-            [1680, null, 1.30, 0.78, 0.84, 0.10, 1.09],
-            [1900, null, 1.42, 0.36, 0.84, 0, 1.08],
-            // FOCUS LOCK wide pop!
-            [2055, null, 4.56, 0.42, 1.24, -0.06, 0.94],
-            [2360, null, 3.10, 0.44, 0.92, 0, 0.99],
-            [2800, null, 3.15, 0.46, 0.64, 0.04, 0.99],
-            [2960, null, 4.44, 0.38, 1.16, -0.05, 0.96],
-            [3190, null, 4.42, 0.30, 1.26, -0.04, 0.96],
-            [3440, null, 2.40, 0.20, 1.48, -0.05, 0.97],
-            [3550, null, -1.10, 0.14, 2.28, -0.06, 0.96],
-            [3810, null, 3.66, 0.62, 0.96, -0.05, 0.97],
+            [280, null, 4.36, 1.36, 0.94, -0.08, 0.96],
+            [540, null, 4.26, 0.50, 1.04, -0.04, 0.97],
+            // Unmistakable tight horizontal fine-print squint slit
+            [920, null, 0.48, 0.40, 0.80, -0.05, 1.14],
+            [1480, null, 0.42, 0.48, 0.78, 0.05, 1.15],
+            // Zoom pop! Eye springs wide open
+            [1770, null, 4.48, 0.36, 1.18, -0.05, 0.95],
+            [2160, null, 2.80, 0.36, 1.04, -0.04, 1.00],
+            [3120, null, 2.82, 0.42, 0.58, 0.03, 1.00],
+            [3295, null, 4.32, 0.34, 1.16, -0.05, 0.96],
+            [3490, null, 4.30, 0.28, 1.20, -0.04, 0.96],
+            [3705, null, 2.40, 0.18, 1.44, -0.05, 0.97],
+            [3815, null, -1.06, 0.14, 2.26, -0.06, 0.96],
+            [4050, null, 3.68, 0.58, 0.94, -0.05, 0.97],
             [PERIOD, 'hold', ...SEAM_EYE],
         ],
     });
     const END = ocr.ending(LOOP_END, DURATION);
 
-    // Photo size zooms from fine-print small (6.4) up to crisp full size (8.4) during Nook's squint.
+    // Clear size contrast: arrives noticeably small (5.4), then zooms crisply up to CARD_SIZE (7.4).
     const ZOOM_SIZE = rig.splineTrack([
-        [0, 'hold', 6.4],
-        [1400, 'hold', 6.4],
-        [1910, null, 8.65],
-        [2040, 'hold', 8.4],
-        [PERIOD, 'hold', 8.4],
-    ]);
-
-    // Scan beam fraction: starts smoothly, stalls & jitters at ~40%, then zips cleanly to 1.0.
-    const BEAM_FRAC = rig.splineTrack([
-        [800, 'hold', 0],
-        [1180, null, 0.42],
-        [1360, null, 0.34],
-        [1580, null, 0.41],
-        [1980, 'hold', 0.40],
-        [2820, 'hold', 1.0],
+        [0, 'hold', 5.4],
+        [1520, 'hold', 5.4],
+        [1790, null, 7.85],
+        [1940, 'hold', CARD_SIZE],
+        [PERIOD, 'hold', CARD_SIZE],
     ]);
 
     return ocr.loopAnim({
         id: 'ocr-scan-zoom',
         family: 'OCR',
-        variant: 'Fine-Print Squint & Focus Lock',
+        variant: 'Fine-Print Zoom',
         order: 262,
-        description: 'A tiny photo stalls the scan bar mid-way; Nook squints deep as the frame zooms into crisp focus, pops an open-sky sparkle on lock-in, finishes the wipe into T, and pockets it.',
+        description: 'A tiny photo glides into the sky; Nook leans in with a deep fine-print squint, zooms it cleanly up to full size with an open-sky sparkle, and sweeps the scan bar into [ T ].',
         duration: DURATION,
-        keyTimes: [0, 540, 1680, 2240, 2940, 3440, 4000, 4640, DURATION],
+        keyTimes: [0, 540, 1740, 2340, 3180, 3680, 4260, 4860, DURATION],
         loop: [LOOP_START, LOOP_END],
         marks: { scan: LOOP_START, done: LOOP_END },
         cycle: CYCLE,
@@ -143,63 +119,38 @@
             let behind = '';
             let overlay = '';
             const curSize = ZOOM_SIZE(p)[0];
-            const ratio = curSize / 8.0;
 
-            // 1. Small photo arrives -> stalls mid-wipe -> zooms clear -> finishes into T -> drops in pocket.
-            if (p > ENTER_AT && p < 800) {
-                let px = STAGE_X, py = STAGE_Y, ang = 0;
-                if (p < 520) [px, py, ang] = PHOTO_GLIDE(p);
+            if (p > ENTER_AT && p < 2160) {
+                const [px, py, ang] = p < 540 ? PHOTO_GLIDE(p) : [STAGE_X, STAGE_Y, 0];
                 overlay += photoMarkup(r, colors, { cx: px, cy: py, size: curSize, angle: ang });
-            } else if (p >= 800 && p < 2820) {
-                const frac = clamp(BEAM_FRAC(p)[0], 0, 1);
-                const beamOp = smoothstep(800, 880, p) * (1 - smoothstep(2740, 2820, p));
+            } else if (p >= 2160 && p < 3140) {
+                const u = smoothstep(0, 1, (p - 2160) / (3140 - 2160));
+                const beamOp = smoothstep(0, 0.09, u) * (1 - smoothstep(0.91, 1, u));
                 overlay += scanWipeMarkup({
-                    clipId, cx: STAGE_X, cy: STAGE_Y, photoSize: curSize, tSize: T_SIZE * ratio,
-                    beamFrac: frac, beamOp, colors, rig: r,
+                    clipId, cx: STAGE_X, cy: STAGE_Y, size: CARD_SIZE,
+                    beamFrac: u, beamOp, colors, rig: r,
                 });
-            } else if (p >= 2820 && p < 3620) {
-                if (p < 3220) {
-                    const popU = clamp((p - 2820) / 300, 0, 1);
-                    const bump = 1 + 0.10 * Math.sin(popU * Math.PI);
-                    const liftU = smoothstep(3050, 3220, p);
-                    overlay += ocrTMarkup(STAGE_X, STAGE_Y + 0.1 - 0.72 * liftU, T_SIZE * ratio, {
-                        scaleX: bump, scaleY: bump, color: colors.accent, bgColor: colors.bg,
+            } else if (p >= 3140 && p < 3860) {
+                if (p < 3480) {
+                    const popU = clamp((p - 3140) / 300, 0, 1);
+                    const bump = 1 + 0.08 * Math.sin(popU * Math.PI);
+                    const liftU = smoothstep(3320, 3480, p);
+                    overlay += ocrCardMarkup(colors, {
+                        cx: STAGE_X, cy: STAGE_Y - 0.65 * liftU, size: CARD_SIZE, scaleX: bump, scaleY: bump,
                     });
                 } else {
-                    const dropU = clamp((p - 3220) / (3620 - 3220), 0, 1);
-                    const [tx, ty, ang] = stow(body, face, [STAGE_X, STAGE_Y - 0.62, 0], dropU);
-                    behind += ocrTMarkup(tx, ty, T_SIZE * ratio, { angle: ang, color: colors.accent, bgColor: colors.bg });
+                    const dropU = clamp((p - 3480) / (3860 - 3480), 0, 1);
+                    const [tx, ty, ang] = stow(body, face, [STAGE_X, STAGE_Y - 0.65, 0], dropU);
+                    behind += ocrCardMarkup(colors, { cx: tx, cy: ty, size: CARD_SIZE, angle: ang });
                 }
             }
 
-            // 2. Scan corners track the photo's zoom dynamically and cinch tight when focus locks!
-            if (p > 640 && p < 3260) {
-                let cinch = 1;
-                let cOp = 1;
-                if (p < 820) {
-                    const u = smoothstep(640, 820, p);
-                    cinch = lerp(1.38, 1.0, u);
-                    cOp = smoothstep(0, 0.45, u);
-                } else if (p > 3040) {
-                    const u = smoothstep(3040, 3260, p);
-                    cinch = lerp(1.0, 1.30, u);
-                    cOp = 1 - u;
-                } else if (p > 1920 && p < 2160) {
-                    // Crisp focus-lock squeeze pulse!
-                    cinch = 1 - 0.08 * Math.sin(((p - 1920) / 240) * Math.PI);
-                }
-                const hw = (4.95 * ratio) * cinch;
-                const hh = (4.25 * ratio) * cinch;
-                const arm = Math.max(1.75, 1.95 * ratio);
-                overlay += scanCornersMarkup(STAGE_X, STAGE_Y, hw, hh, arm, { color: colors.text, opacity: cOp });
-            }
-
-            // 3. Clean open-sky "AHA!" focus-lock sparkle to the left of the zoomed frame.
-            if (p > 1940 && p < 2420) {
-                const u = (p - 1940) / 480;
+            // Single crisp open-sky sparkle left of the frame right as the photo snaps clear.
+            if (p > 1760 && p < 2160) {
+                const u = (p - 1760) / 400;
                 const s = Math.sin(u * Math.PI);
                 overlay += r.sparkleMarkup({
-                    cx: 12.6, cy: 2.95 - 0.55 * u, size: 2.05 * s, angle: 18 * u,
+                    cx: 13.2, cy: 2.8 - 0.4 * u, size: 1.9 * s, angle: 16 * u,
                     color: colors.accent, opacity: Math.min(1, s * 1.45), halo: colors.bg,
                 });
             }

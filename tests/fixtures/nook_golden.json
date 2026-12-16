@@ -588,88 +588,88 @@
   "all": "644c4cec0f4b"
  },
  "ocr-scan-blank|light": {
-  "all": "75ecc7e87fb8"
+  "all": "23ec5e09e0d3"
  },
  "ocr-scan-blank|dim": {
-  "all": "fed886209394"
+  "all": "1e5030c7f5ef"
  },
  "ocr-scan-blank|remaining1": {
-  "all": "3996cfc1c6bd"
+  "all": "191bd16847ae"
  },
  "ocr-scan-blank|remaining5": {
-  "all": "3996cfc1c6bd"
+  "all": "191bd16847ae"
  },
  "ocr-scan-blank|transparent": {
-  "all": "3996cfc1c6bd"
+  "all": "191bd16847ae"
  },
  "ocr-scan-blank|icon": {
-  "all": "3996cfc1c6bd"
+  "all": "191bd16847ae"
  },
  "ocr-scan-blank|open": {
-  "all": "3996cfc1c6bd"
+  "all": "191bd16847ae"
  },
  "ocr-scan-tilt|light": {
-  "all": "a2d62a851aaf"
+  "all": "7e717a21c222"
  },
  "ocr-scan-tilt|dim": {
-  "all": "ac9d033b8b2a"
+  "all": "2517d17818f8"
  },
  "ocr-scan-tilt|remaining1": {
-  "all": "3234d2b7fd37"
+  "all": "af702bd4171b"
  },
  "ocr-scan-tilt|remaining5": {
-  "all": "3234d2b7fd37"
+  "all": "af702bd4171b"
  },
  "ocr-scan-tilt|transparent": {
-  "all": "3234d2b7fd37"
+  "all": "af702bd4171b"
  },
  "ocr-scan-tilt|icon": {
-  "all": "3234d2b7fd37"
+  "all": "af702bd4171b"
  },
  "ocr-scan-tilt|open": {
-  "all": "3234d2b7fd37"
+  "all": "af702bd4171b"
  },
  "ocr-scan-zoom|light": {
-  "all": "8999c497f127"
+  "all": "5b06733ecc39"
  },
  "ocr-scan-zoom|dim": {
-  "all": "bb8cb6566bdc"
+  "all": "9c5c4626547a"
  },
  "ocr-scan-zoom|remaining1": {
-  "all": "6bf8598b6ff8"
+  "all": "3c491de5de43"
  },
  "ocr-scan-zoom|remaining5": {
-  "all": "6bf8598b6ff8"
+  "all": "3c491de5de43"
  },
  "ocr-scan-zoom|transparent": {
-  "all": "6bf8598b6ff8"
+  "all": "3c491de5de43"
  },
  "ocr-scan-zoom|icon": {
-  "all": "6bf8598b6ff8"
+  "all": "3c491de5de43"
  },
  "ocr-scan-zoom|open": {
-  "all": "6bf8598b6ff8"
+  "all": "3c491de5de43"
  },
  "ocr-scan|light": {
-  "all": "93a6c8f00f97"
+  "all": "942b466135c3"
  },
  "ocr-scan|dim": {
-  "all": "eee2a1a520f9"
+  "all": "047fe0e9dba0"
  },
  "ocr-scan|remaining1": {
-  "all": "b2e8f3e81014"
+  "all": "badbdeab6b66"
  },
  "ocr-scan|remaining5": {
-  "all": "b2e8f3e81014"
+  "all": "badbdeab6b66"
  },
  "ocr-scan|transparent": {
-  "all": "b2e8f3e81014"
+  "all": "badbdeab6b66"
  },
  "ocr-scan|icon": {
-  "all": "b2e8f3e81014"
+  "all": "badbdeab6b66"
  },
  "ocr-scan|open": {
-  "all": "b2e8f3e81014"
+  "all": "badbdeab6b66"
  },
  "sad-lonely|light": {
   "all": "576cc2d03172"
@@ -1599,16 +1599,16 @@
   "all": "c41d940abe65"
  },
  "player|ocr-scan-blank": {
-  "all": "64ec17ba70a9"
+  "all": "5b68dc287821"
  },
  "player|ocr-scan-tilt": {
-  "all": "b4702e602ba5"
+  "all": "7b3dc7c46fb4"
  },
  "player|ocr-scan-zoom": {
-  "all": "9bb97f3765ad"
+  "all": "0085b4fa992b"
  },
  "player|ocr-scan": {
-  "all": "898f5924f28a"
+  "all": "a5ee0988d05e"
  },
  "player|searching-detective-closeup": {
   "all": "c6f5019cfd0f"
