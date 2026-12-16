@@ -5,8 +5,7 @@
  * OCR reads the text in images and videos with PP-OCRv6. Until its model is downloaded its page
  * is a setup: the detector's size and the languages to read, ticked from the archive's own posts,
  * downloaded together; syncs read once they're in. Afterwards the same choices change the detector
- * and add or remove languages, which the server keeps as script packs. The page also shows how
- * much of the archive is read and starts the OCR job. Automated tagging tags
+ * and add or remove languages, which the server keeps as script packs. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
  * Agent tagging's state and methods are in features/agent-tagging.js.
  */
@@ -14,8 +13,6 @@
 const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-tagging': 'Agent tagging' };
 const NOOK_OCR_JOB_TITLE = 'tweetnook ocr run';
 const NOOK_OCR_POLL_MS = 1500;
-// A run can finish before the activity status ever shows it, so the page keeps polling a while.
-const NOOK_OCR_RUN_GRACE_MS = 5000;
 
 function nookAddonTitle(key) {
     return NOOK_ADDON_TITLES[key] || 'Add-ons';
@@ -35,7 +32,6 @@ function nookAddonsPage() {
             this.$watch('settingsTab', refresh);
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = '';
-                this.ocrNotice = '';
                 this.ocrLanguageSearch = '';
                 // The archive may have new posts since the counts were fetched.
                 if (this.nookAddon === 'ocr' && this.ocr) {
@@ -80,9 +76,7 @@ function nookOcrMethods() {
         ocrError: '',
         ocrBusy: '',
         ocrConfirm: '',
-        ocrNotice: '',
         ocrTimer: null,
-        ocrRunStartedAt: 0,
         // The languages OCR can read, with the archive's posts in each; fetched once a visit.
         ocrLanguages: null,
         ocrLanguageSearch: '',
@@ -104,10 +98,8 @@ function nookOcrMethods() {
             } catch (error) {
                 this.ocrError = error.message;
             }
-            // Downloads and runs report progress only while someone is looking.
-            const reading = this.ocrRunning() || Date.now() - this.ocrRunStartedAt < NOOK_OCR_RUN_GRACE_MS;
-            if (this.ocrRunning()) this.ocrNotice = '';
-            if (this.ocrVisible() && (this.ocr?.download?.running || reading)) {
+            // Downloads report progress only while someone is looking.
+            if (this.ocrVisible() && this.ocr?.download?.running) {
                 this.ocrTimer = setTimeout(() => this.refreshOcr(), NOOK_OCR_POLL_MS);
             }
         },
@@ -132,31 +124,6 @@ function nookOcrMethods() {
                     : { kind: 'setup', label: 'Needs setup' };
             }
             return { kind: 'ready', label: 'Ready' };
-        },
-
-        ocrSummary() {
-            const coverage = this.ocr?.coverage;
-            if (!this.ocr) return '';
-            if (!this.ocr.model.downloaded) return 'Download the model to start reading.';
-            if (!coverage?.files) return 'No downloaded images or videos to read yet.';
-            return `${coverage.read.toLocaleString()} of ${coverage.files.toLocaleString()} files read`;
-        },
-
-        ocrDetail() {
-            const coverage = this.ocr?.coverage;
-            if (!coverage) return '';
-            const parts = [];
-            if (coverage.pending) parts.push(`${coverage.pending.toLocaleString()} left, images first`);
-            if (coverage.failed) parts.push(`${coverage.failed.toLocaleString()} couldn't be read`);
-            return parts.join(' · ');
-        },
-
-        // A share of the files OCR reads, as a percentage for the coverage meter.
-        ocrShare(kind) {
-            const coverage = this.ocr?.coverage;
-            if (!coverage?.files) return 0;
-            const count = kind === 'failed' ? coverage.failed : coverage.read - coverage.failed;
-            return (100 * count) / coverage.files;
         },
 
         // Setup until the model is downloaded, and while Setup's download runs.
@@ -442,28 +409,5 @@ function nookOcrMethods() {
             await this.refreshOcr();
         },
 
-        async runOcr(options = {}) {
-            this.ocrBusy = 'run';
-            this.ocrError = '';
-            this.ocrNotice = '';
-            try {
-                const response = await fetch('/api/jobs/ocr/run', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ options }),
-                });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start reading'));
-                // A started run shows on the button and the card; a queued one wouldn't.
-                this.ocrNotice = data.queue ? 'Queued: it starts after the job that is running.' : '';
-                this.ocrRunStartedAt = Date.now();
-                await this.fetchActivityStatus(true);
-            } catch (error) {
-                this.ocrError = error.message;
-            } finally {
-                this.ocrBusy = '';
-            }
-            await this.refreshOcr();
-        },
     };
 }

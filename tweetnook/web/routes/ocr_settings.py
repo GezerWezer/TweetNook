@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
@@ -133,21 +133,9 @@ def save_model(model: OcrModel) -> None:
     save_server_config(paths, {"ocr.detector": model.detector})
 
 
-def _coverage(store: Any, packs: list[str], model: OcrModel) -> dict[str, int]:
-    from tweetnook.enrichment.ocr import model_reader, ocr_coverage
-    from tweetnook.storage.ocr import ocr_part_states, ocr_targets
-
-    targets = ocr_targets(store.conn)
-    read = ocr_part_states(store.db_path)
-    return asdict(ocr_coverage(targets, read, packs, model_reader(model)))
-
-
 @router.get("")
-def get_ocr_settings(
-    _auth: Annotated[bool, Depends(verify_credentials)],
-    store=Depends(require_store),  # noqa: B008
-):
-    """OCR's models, and how much of the archive it has read."""
+def get_ocr_settings(_auth: Annotated[bool, Depends(verify_credentials)]):
+    """OCR's model, its detector sizes and script packs, and any download under way."""
     models_dir = _models_dir()
     model = current_model()
     packs = installed_packs(models_dir)
@@ -183,7 +171,6 @@ def get_ocr_settings(
                 for pack in PACKS
             ],
             "download": asdict(current) if current is not None else None,
-            "coverage": _coverage(store, packs, model),
         }
     )
 

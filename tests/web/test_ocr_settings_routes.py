@@ -9,10 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from tweetnook.enrichment import ocr_models
-from tweetnook.enrichment.ocr import READER, reader_name
 from tweetnook.enrichment.ocr_models import OcrModel, model_from_key
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.storage.ocr import OcrIndex, OcrPart, OcrTarget
 from tweetnook.web.deps import server_state
 from tweetnook.web.routes import ocr_settings
 
@@ -95,22 +93,9 @@ def _install(models_dir: Path, *keys: str) -> None:
             (models_dir / file.filename).write_bytes(b"weights")
 
 
-def test_settings_list_the_detector_sizes_packs_and_coverage(make_web_client, store, models_dir):
+def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, models_dir):
     _install(models_dir, BALANCED.key, "korean")
     (models_dir / "det_medium.onnx").write_bytes(b"x" * 1048576)
-    with OcrIndex(store.db_path.parent / "ocr_text.db") as index:
-        index.save(OcrTarget("1", "3_a", 0, OcrPart.IMAGE, "media/1/a.jpg"), [], reader=READER)
-        index.save(
-            OcrTarget("2", "3_b", 0, OcrPart.IMAGE, "media/2/b.jpg"),
-            [],
-            reader=reader_name(["korean"], OcrModel("small")),
-        )
-        index.save(
-            OcrTarget("3", "7_c", 0, OcrPart.POSTER, "media/3/c.jpg"),
-            [],
-            reader=READER,
-            error="OSError: gone",
-        )
     client = make_web_client(ocr_settings.router, store=store)
 
     body = client.get("/api/ocr").json()
@@ -132,17 +117,7 @@ def test_settings_list_the_detector_sizes_packs_and_coverage(make_web_client, st
     assert by_key["korean"]["downloaded"] and not by_key["th"]["downloaded"]
     assert by_key["korean"]["megabytes"] == 13.5
     assert body["download"] is None
-    # Four files: two photos, the video's poster and its frames. The frames are unread. Of
-    # the three read, the poster failed, the first photo was read before Korean was added,
-    # and the second photo was read with the small detector, and Korean.
-    assert body["coverage"] == {
-        "files": 4,
-        "read": 3,
-        "failed": 1,
-        "pending": 1,
-        "new_languages": 2,
-        "new_model": 1,
-    }
+    assert "coverage" not in body
 
 
 def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(

@@ -3,7 +3,6 @@
 .nook-addons-error { margin-top:12px; }
 /* Rows are the Settings categories' own buttons, run edge to edge across the page. */
 .nook-addon-list { margin:0 -16px; }
-.nook-addon-list .nook-addons-intro { padding:0 16px; }
 .nook-addon-state { flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
 /* As a run's state in Logs: what needs attention stands out, a ready add-on doesn't. */
 .nook-addon-state.is-running { color:var(--accent-color); font-weight:700; }
@@ -14,7 +13,6 @@
 .nook-ocr-row .nook-button { flex-shrink:0; }
 .nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
 .nook-ocr-coverage { margin-top:12px; }
-.nook-ocr-again { margin-top:20px; }
 .nook-ocr-error { margin:8px 0 0; font-size:13px; line-height:18px; }
 .nook-ocr-command { margin-top:12px; padding:10px 12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow-x:auto; }
 .nook-ocr code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
@@ -23,7 +21,6 @@
 .nook-ocr .nook-section-title h3 { margin:0; }
 
 /* Model tiers: radio rows with the tier's state at the right. */
-.nook-ocr-model-help { margin:0 0 8px; }
 .nook-ocr-tiers { display:flex; flex-direction:column; margin:0 -16px; }
 .nook-ocr-tier { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:10px 16px; border:0; background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }
 .nook-ocr-tier:hover:not(:disabled) { background:var(--hover-bg); }
