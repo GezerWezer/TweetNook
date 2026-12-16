@@ -1,12 +1,12 @@
 /**
  * Setup's extras: after Finish, an uncounted page offers the optional features before the
  * completion page. Each row opens a short setup of its own in the dialog, which returns to the
- * list when it's done. Settings has the same features afterwards: Add-ons for OCR, Access for
- * connecting an AI client to the archive.
+ * list when it's done. Settings has the same features afterwards in Add-ons, except automated
+ * tagging, which needs a package installed and a Gemini key first.
  *
  * OCR uses the Add-ons page's methods (nookOcrMethods): Setup asks only for the languages,
- * downloads the model with them, and leaves the reading to the next sync. The agent page is
- * Access's archive connection (features/mcp-setup.js).
+ * downloads the model with them, and leaves the reading to the next sync. The two agent pages
+ * connect to the archive's and agent tagging's MCP servers (features/mcp-setup.js).
  */
 
 function setupExtrasMethods() {
@@ -47,7 +47,7 @@ function setupExtrasMethods() {
                     this.ocrSetupDrafted = false;
                 }
                 this.refreshOcr();
-            } else if (key === 'agent') {
+            } else if (this.setupMcpPage()) {
                 this.fetchAccess();
             }
             this.$nextTick?.(() => document.getElementById(`setup-extra-title-${key}`)?.focus({ preventScroll: true }));
@@ -57,8 +57,8 @@ function setupExtrasMethods() {
             const key = this.setupExtra;
             this.setupDirection = 'back';
             this.setupExtra = '';
-            // An app password is shown once; coming back forgets it, as leaving Access does.
-            if (key === 'agent') this.mcpForget('setup');
+            // An app password is shown once; coming back forgets it, as leaving an add-on does.
+            if (this.setupMcpPage(key)) this.mcpForget(this.setupMcpPage(key));
             this.$nextTick?.(() => document.querySelector(`[data-setup-extra="${key}"]`)?.focus({ preventScroll: true }));
         },
 
@@ -95,7 +95,13 @@ function setupExtrasMethods() {
                 if (this.ocrSetupFailure()) return 'Download failed';
                 return this.ocr?.model.downloaded ? 'Set up' : '';
             }
-            return this.accessData?.read_only_app_password ? 'Set up' : '';
+            if (this.setupMcpPage(key)) return this.mcpPassword(this.setupMcpPage(key)) ? 'Set up' : '';
+            return '';
+        },
+
+        // The connection page an agent extra shows, by default the open one's; '' for OCR.
+        setupMcpPage(key = this.setupExtra) {
+            return { agent: 'setup', tagging: 'setupTagging' }[key] || '';
         },
 
         setupExtraDone(key) {

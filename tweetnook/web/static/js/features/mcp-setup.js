@@ -1,7 +1,8 @@
 /**
  * Connecting an AI client to one of TweetNook's two MCP servers, each with its own app password:
- * the archive's, read only, set up in Settings > Add-ons > Agent search via MCP and Setup's agent page,
- * and agent tagging's, read and edit, in Settings > Add-ons > Agent tagging. Each page includes
+ * the archive's, read only, set up in Settings > Add-ons > Agent search via MCP, and agent
+ * tagging's, read and edit, in Settings > Add-ons > Agent tagging. Setup's extras have a page for
+ * each. Each page includes
  * settings/mcp-connect.html with `mcpPage` naming itself.
  *
  * The connection details (/api/access's `mcp`) come from the server, so the names, paths and
@@ -9,7 +10,9 @@
  * that made it: each page forgets its own when it is left.
  */
 
-const NOOK_MCP_KIND = { search: 'archive', setup: 'archive', tagging: 'tagging' };
+const NOOK_MCP_KIND = { search: 'archive', tagging: 'tagging', setup: 'archive', setupTagging: 'tagging' };
+// The add-on that manages each server's app password, for Setup's pages to point to.
+const NOOK_MCP_ADDON = { archive: 'Agent search via MCP', tagging: 'Agent tagging' };
 const NOOK_MCP_PLACEHOLDER = 'YOUR_APP_PASSWORD';
 
 // Whether the page was opened by an address only this device can use.
@@ -78,10 +81,10 @@ function nookMcpSnippets(origin, mcp, kind, password) {
 
 function mcpSetupMethods() {
     return {
-        // Per page (search, setup, tagging): the app password it just made, and whether the
+        // Per page (search, tagging, and Setup's setup and setupTagging): the app password it just made, and whether the
         // setup prompt includes it.
-        mcpNewPassword: { search: '', setup: '', tagging: '' },
-        mcpIncludePassword: { search: false, setup: false, tagging: false },
+        mcpNewPassword: { search: '', tagging: '', setup: '', setupTagging: '' },
+        mcpIncludePassword: { search: false, tagging: false, setup: false, setupTagging: false },
 
         // The connection details and password states. Access loads the same answer with its own
         // address drafts.
@@ -100,6 +103,16 @@ function mcpSetupMethods() {
 
         mcpEndpoint(page) {
             return location.origin + (this.mcpConnection(page)?.path || '');
+        },
+
+        // Setup's pages generate a password from the dialog's footer, and leave changing one to
+        // the add-on's page.
+        mcpInSetup(page) {
+            return page === 'setup' || page === 'setupTagging';
+        },
+
+        mcpAddonName(page) {
+            return NOOK_MCP_ADDON[NOOK_MCP_KIND[page]];
         },
 
         mcpLocalAddress() {

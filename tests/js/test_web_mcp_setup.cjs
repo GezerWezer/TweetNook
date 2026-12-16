@@ -179,10 +179,10 @@ test('each page forgets its shown password when it is left', () => {
     // Add-ons forgets each agent page's password once that page is left.
     assert.match(html, /x-effect="\['search', 'tagging'\]\.forEach\(page => \{ if \(mcpNewPassword\[page\] && \(!showSettingsModal \|\| settingsTab !== 'addons' \|\| nookAddon !== 'agent-' \+ page[^"]*\) mcpForget\(page\) \}\)"/);
     // Each page includes the connection once, naming itself.
-    for (const page of ['search', 'tagging', 'setup']) {
+    for (const page of ['search', 'tagging', 'setup', 'setupTagging']) {
         assert.equal((html.match(new RegExp(`x-data="\\{ mcpPage: '${page}' \\}"`, 'g')) || []).length, 1, page);
     }
-    assert.equal((html.match(/<div class="nook-mcp" x-data=/g) || []).length, 3);
+    assert.equal((html.match(/<div class="nook-mcp" x-data=/g) || []).length, 4);
 });
 
 run();

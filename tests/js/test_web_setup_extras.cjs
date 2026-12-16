@@ -158,6 +158,10 @@ test('each extra opens from the list and returns to it showing its state, then C
             access = { ...access, read_only_app_password: { created_at: '2026-12-15T10:00:00Z' } };
             return reply({ ...access, new_app_password: 'tn_app_secret' });
         }
+        if (url === '/api/access/app-password?read_only=false') {
+            access = { ...access, app_password: { created_at: '2026-12-15T10:05:00Z' } };
+            return reply({ ...access, new_app_password: 'tn_editor_secret' });
+        }
         throw new Error(`unexpected ${url}`);
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -168,7 +172,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.showSetupModal, true);
     assert.equal(app.setupStepsVisible, false);
     assert.equal(app.setupWelcomeVisible, false);
-    assert.deepEqual(['ocr', 'agent'].map(key => app.setupExtraState(key)), ['', '']);
+    assert.deepEqual(['ocr', 'agent', 'tagging'].map(key => app.setupExtraState(key)), ['', '', '']);
 
     // OCR: one page of languages, ticked from the archive's; Continue downloads them with the model.
     app.openSetupExtra('ocr');
@@ -214,6 +218,20 @@ test('each extra opens from the list and returns to it showing its state, then C
     app.closeSetupExtra();
     assert.equal(app.mcpNewPassword.setup, '', 'coming back forgets the app password');
     assert.equal(app.setupExtraState('agent'), 'Set up');
+    assert.equal(app.setupExtraState('tagging'), '', 'the read-only password sets up search only');
+
+    // Agent tagging: the tagging server's connection, with the read-and-edit app password.
+    app.openSetupExtra('tagging');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.setupMcpPage(), 'setupTagging');
+    assert.equal(app.mcpPassword('setupTagging'), null);
+    await app.generateMcpPassword(app.setupMcpPage());
+    assert.equal(app.mcpNewPassword.setupTagging, 'tn_editor_secret');
+    assert.match(app.mcpSnippets('setupTagging').find(snippet => snippet.key === 'claude').text,
+        / tweetnook-tagging http:\/\/localhost\/mcp\/tagging .*Bearer tn_editor_secret/);
+    app.closeSetupExtra();
+    assert.equal(app.mcpNewPassword.setupTagging, '', 'coming back forgets the app password');
+    assert.equal(app.setupExtraState('tagging'), 'Set up');
 
     // Escape inside an extra goes back to the list rather than closing Setup.
     app.openSetupExtra('agent');

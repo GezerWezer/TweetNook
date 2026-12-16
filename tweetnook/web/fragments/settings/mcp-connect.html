@@ -12,9 +12,9 @@
                                         <div class="nook-access-actions" x-show="!mcpNewPassword[mcpPage]">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label" x-text="mcpPasswordLabel(mcpPage)"></span>
-                                                <span class="nook-setting-help" x-text="mcpPage === 'setup' && mcpPassword(mcpPage) ? mcpPasswordHelp(mcpPage) + ' · Make a new one in Settings → Add-ons → Agent search via MCP' : mcpPasswordHelp(mcpPage)"></span>
+                                                <span class="nook-setting-help" x-text="mcpInSetup(mcpPage) && mcpPassword(mcpPage) ? mcpPasswordHelp(mcpPage) + ' · Make a new one in Settings → Add-ons → ' + mcpAddonName(mcpPage) : mcpPasswordHelp(mcpPage)"></span>
                                             </div>
-                                            <template x-if="mcpPage !== 'setup'">
+                                            <template x-if="!mcpInSetup(mcpPage)">
                                                 <span class="nook-mcp-password-actions" x-show="!confirming">
                                                     <button type="button" class="nook-button is-text" x-show="mcpPassword(mcpPage)" :disabled="!!accessBusy"
                                                             @click="confirming = 'Revoke'; $nextTick(() => $refs.generateCancel.focus())">Revoke</button>
