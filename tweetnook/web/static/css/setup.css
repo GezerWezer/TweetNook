@@ -418,6 +418,19 @@
 .setup-extra-state { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .setup-extra-state.is-done { color: var(--accent-color); }
 .setup-extra-state svg { width: 16px; height: 16px; fill: currentColor; }
+.setup-ocr-facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 20px;
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 20px;
+}
+.setup-ocr-facts dt { color: var(--text-secondary); }
+.setup-ocr-facts dd { margin: 0; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .setup-sync-section .setup-section-help { margin-top: 4px; margin-bottom: 12px; }
 .setup-sync-section .nook-segmented { margin-top: 8px; }
 .setup-archive-summary { margin: 0 0 16px; }

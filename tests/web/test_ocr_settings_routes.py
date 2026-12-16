@@ -346,12 +346,11 @@ def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
 
     rows = {row["name"]: row for row in body["languages"]}
     assert body["posts"] == 79
-    assert [row["name"] for row in body["languages"][:4]] == [
-        "English",
-        "Korean",
-        "Russian",
-        "Indonesian",
-    ]
+    # The model's own 13 languages first, by posts then name, then the rest the same way.
+    names = [row["name"] for row in body["languages"]]
+    assert names[:3] == ["English", "Indonesian", "Chinese"]
+    assert all(row["pack"] is None for row in body["languages"][:13])
+    assert names[13:16] == ["Korean", "Russian", "Belarusian"]
     # Ten posts and 1% of them: Korean is ticked, Russian's five aren't enough, and the
     # model's own languages need no pack.
     assert rows["Korean"] == {"name": "Korean", "pack": "korean", "posts": 12, "suggested": True}

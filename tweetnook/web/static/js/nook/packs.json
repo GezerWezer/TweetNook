@@ -14,7 +14,7 @@
     },
     "setup": {
         "families": [],
-        "anims": ["confused-spiral", "importing-corrupt", "importing-done", "importing-receive", "importing-unpack", "importing-upload", "setup-desktop", "setup-password-lock", "setup-password-open", "setup-privacy-cover", "setup-title-kick", "setup-title-run", "setup-title-stomp", "working-turbo"]
+        "anims": ["confused-spiral", "importing-corrupt", "importing-done", "importing-receive", "importing-unpack", "importing-upload", "setup-desktop", "setup-password-lock", "setup-password-open", "setup-privacy-cover", "setup-title-kick", "setup-title-run", "setup-title-stomp", "syncing-spinner-dizzy", "working-turbo"]
     },
     "sync": {
         "families": ["articles", "threads", "unfurls"],

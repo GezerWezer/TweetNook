@@ -362,8 +362,8 @@ const nookSetup = (() => {
         'title-kick': () => { state.ambient = null; react('setup-title-kick', { from: 'start', blend: 110 }); },
         finishing: () => ambient('syncing-spinner', { from: 'start' }),
         'finish-failed': () => ambient(null),
-        // OCR's download in the extras: the same spinner, uncurling when it's in.
-        'ocr-download': () => ambient('syncing-spinner', { from: 'start' }),
+        // OCR's download in the extras: Nook spins while it runs and comes out of it dizzy.
+        'ocr-download': () => ambient('syncing-spinner-dizzy', { from: 'start' }),
         'ocr-download-done': () => finish(),
         'ocr-download-failed': () => { state.ambient = null; react('error-bonk', { from: 'start' }); },
         complete: stages => {

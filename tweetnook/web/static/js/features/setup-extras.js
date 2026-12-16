@@ -114,14 +114,14 @@ function setupExtrasMethods() {
         setupOcrButtonLabel() {
             const progress = this.ocrSetupProgress();
             if (progress) return `Downloading ${progress.done.toFixed(1)}/${progress.total.toFixed(1)} MB`;
-            return this.ocrBusy === 'setup' ? 'Starting…' : 'Continue';
+            return this.ocrBusy === 'setup' ? 'Starting…' : 'Set up OCR';
         },
 
-        // The size only before the download: as files land, what's left to fetch shrinks.
-        setupOcrNote() {
-            const megabytes = this.ocr && !this.ocrSetupDownload() ? this.ocrSetupMegabytes() : 0;
-            const size = megabytes ? `${megabytes} MB download. ` : '';
-            return `${size}Reading starts with the next sync. Change the model in Settings → Add-ons.`;
+        // The whole download, which stays put while it runs; what's left to fetch would shrink.
+        setupOcrDownloadSize() {
+            const progress = this.ocrSetupProgress();
+            const megabytes = progress ? Math.round(progress.total) : this.ocr ? this.ocrSetupMegabytes() : 0;
+            return megabytes ? `${megabytes} MB` : 'Already downloaded';
         },
 
         // The model downloads with the languages; once it's in, the page returns to the list.

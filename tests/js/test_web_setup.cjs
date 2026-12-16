@@ -810,8 +810,8 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupOcrChoosing(), true);
     assert.deepEqual([...app.ocrSetupPacks], ['korean']);
     assert.equal(app.ocrSetupMegabytes(), 36);  // 22 + 13.5, rounded
-    assert.match(app.setupOcrNote(), /^36 MB download\. Reading starts with the next sync\./);
-    assert.equal(app.setupOcrButtonLabel(), 'Continue');
+    assert.equal(app.setupOcrDownloadSize(), '36 MB');
+    assert.equal(app.setupOcrButtonLabel(), 'Set up OCR');
     await app.startSetupOcr();
     clearTimeout(app.ocrTimer);
     // The page stays while it downloads, counting the whole download: the model's 9 of 22 MB,
@@ -819,7 +819,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtra, 'ocr');
     assert.equal(app.setupOcrDownloading, true);
     assert.equal(app.setupOcrButtonLabel(), 'Downloading 9.0/35.5 MB');
-    assert.match(app.setupOcrNote(), /^Reading starts with the next sync\./, 'the button counts the download');
+    assert.equal(app.setupOcrDownloadSize(), '36 MB', 'the size stays the whole download while files land');
     assert.equal(app.ocrLanguageLocked({ pack: 'korean' }), true, 'the languages wait for the download');
     // Korean next, its real size known: 22 MB done before it, then 5 of its 12.
     ocr = { ...ocr, download: { ...ocr.download, key: 'korean', finished: 22e6, done: 5e6, total: 12e6 } };

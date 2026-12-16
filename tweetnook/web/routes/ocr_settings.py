@@ -262,7 +262,8 @@ def get_ocr_languages(
         rows.append(
             {"name": language.name, "pack": language.pack, "posts": posts, "suggested": suggested}
         )
-    rows.sort(key=lambda row: (-row["posts"], row["name"]))
+    # What the model reads anyway first, then the rest by how many saved posts are in each.
+    rows.sort(key=lambda row: (row["pack"] is not None, -row["posts"], row["name"]))
     return json_response({"languages": rows, "posts": total})
 
 
