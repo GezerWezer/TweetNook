@@ -146,15 +146,11 @@ function setupMethods() {
                 }
                 this.archiveReady = !!data.archive.ready;
                 this.setupForced = !!data.required;
-                if (data.completed && !data.required) {
-                    // Finish reloads for the new password. Only this tab resumes on the
-                    // extras page, once authenticated; no credentials are stored.
-                    try {
-                        if (sessionStorage.getItem('tweetnook.setup-completion') === 'pending') {
-                            sessionStorage.removeItem('tweetnook.setup-completion');
-                            this.showSetupExtras();
-                        }
-                    } catch (_) { /* Storage can be disabled by browser policy. */ }
+                // The extras page is the walkthrough's last step: a reload, or another tab,
+                // returns to it until someone moves past it. A poll sent before Continue can
+                // still report it pending, so the completion page isn't left for it.
+                if (data.completed && data.extras_pending && !this.setupExtrasVisible && !this.setupCompletionVisible) {
+                    this.showSetupExtras();
                 }
                 if (this.setupForced) {
                     this.showSetupModal = true;

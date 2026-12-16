@@ -168,6 +168,7 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/setup/schedule` | `setup.py` |
 | PUT | `/api/setup/schedule` | `setup.py` |
 | POST | `/api/setup/complete` | `setup.py` |
+| POST | `/api/setup/extras/done` | `setup.py` |
 | GET | `/api/dev/replay/status` | `dev_replay.py` |
 | GET | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |
 | HEAD | `/api/dev/replay/x/{host}/{path:path}` | `dev_replay.py` |

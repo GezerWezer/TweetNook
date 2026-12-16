@@ -20,7 +20,7 @@
                  @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
                     <div class="setup-modal-header" x-show="showSetupModal">
-                        <button x-show="!setupForced && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
+                        <button x-show="!setupForced && !setupExtrasLocked() && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
                             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
                         </button>
                         <h1 id="setup-modal-title" class="setup-modal-heading">Setup</h1>

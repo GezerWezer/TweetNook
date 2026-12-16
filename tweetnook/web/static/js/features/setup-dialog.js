@@ -10,7 +10,6 @@ const SETUP_STEP_COUNT = 4;
 function setupDialog() {
     return {
         ...setupExtrasMethods(),
-        setupCompletionNeedsReload: false,
         setupSkipAuth: false,
         setupPassword: '',
         setupPasswordConfirm: '',
@@ -91,16 +90,12 @@ function setupDialog() {
                 this.closeSetupExtra();
                 return;
             }
-            if (this.setupForced) return;
+            if (this.setupForced || this.setupExtrasLocked()) return;
             this.setupRerun = false;
             this.setupCompletionVisible = false;
             this.setupExtrasVisible = false;
             this.setupExtra = '';
             this.showSetupModal = false;
-            if (this.setupCompletionNeedsReload) {
-                this.setupCompletionNeedsReload = false;
-                window.location.reload();
-            }
         },
 
         goToSetupStep(step) {
@@ -500,19 +495,13 @@ function setupDialog() {
                 this.setupPasswordConfirm = '';
                 this.setupForced = false;
                 this.setupRerun = false;
-                this.setupData = { ...this.setupData, completed: true, required: false };
-                if (data.reload) {
-                    try { sessionStorage.setItem('tweetnook.setup-completion', 'pending'); }
-                    catch (_) { this.setupCompletionNeedsReload = true; }
-                    if (!this.setupCompletionNeedsReload) {
-                        window.location.reload();
-                        return;
-                    }
-                }
+                // The first Finish leaves the extras page pending, as the server now records.
+                const extrasPending = !!this.setupData?.extras_pending || !this.setupData?.completed;
+                this.setupData = { ...this.setupData, completed: true, required: false, extras_pending: extrasPending };
                 this.showSetupExtras();
             } catch (error) { this.setupError = error.message; }
             finally { this.setupFinishing = false; }
-            if (this.setupExtrasVisible && !this.setupCompletionNeedsReload) {
+            if (this.setupExtrasVisible) {
                 await this.fetchSetup();
                 await this.fetchActivityStatus();
             }

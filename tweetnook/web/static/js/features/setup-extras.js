@@ -62,7 +62,27 @@ function setupExtrasMethods() {
             this.$nextTick?.(() => document.querySelector(`[data-setup-extra="${key}"]`)?.focus({ preventScroll: true }));
         },
 
-        continueFromExtras() {
+        // The first time through, the extras page is the walkthrough's last step and can't be
+        // closed; Setup is finished once the user moves past it.
+        setupExtrasLocked() {
+            return this.setupExtrasVisible && !!this.setupData?.extras_pending;
+        },
+
+        async continueFromExtras() {
+            if (this.setupData?.extras_pending) {
+                try {
+                    const response = await fetch('/api/setup/extras/done', { method: 'POST' });
+                    if (!response.ok) {
+                        const failure = await response.json().catch(() => ({}));
+                        throw new Error(apiErrorMessage(failure, 'Could not finish Setup'));
+                    }
+                } catch (error) {
+                    this.setupError = error.message;
+                    return;
+                }
+                this.setupData = { ...this.setupData, extras_pending: false };
+            }
+            this.setupError = '';
             this.setupExtra = '';
             this.setupExtrasVisible = false;
             this.showSetupCompletion();

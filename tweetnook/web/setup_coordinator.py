@@ -40,6 +40,9 @@ class SetupState(BaseModel):
     auto_enrich_run_id: str | None = None
     auth_verified: bool = False
     auth_skipped: bool = False
+    # The first Finish leads to the extras page, the walkthrough's last, uncounted step. Setup
+    # stays open there, across reloads, until the user moves past it.
+    extras_pending: bool = False
 
 
 # Steps after the local import; stopping in one of them still leaves a usable archive.
@@ -467,7 +470,13 @@ class SetupCoordinator:
                 auth_skipped=skip_auth and not self.state.auth_verified,
                 completed=True,
                 completed_at=self.state.completed_at or utc_now(),
+                extras_pending=self.state.extras_pending or not self.state.completed,
             )
+
+    def leave_extras(self):
+        with self.lock:
+            if self.state.extras_pending:
+                self._commit(extras_pending=False)
 
     def pending_jobs(self):
         """Job keys Setup will start on its own, in order, for the Web jobs list."""
@@ -589,6 +598,7 @@ class SetupCoordinator:
             return {
                 "required": not self.state.completed,
                 "completed": self.state.completed,
+                "extras_pending": self.state.extras_pending,
                 "web": {"password_configured": bool(self.server.get("password_hash"))},
                 "archive": {
                     "database_exists": self.paths.database_path.is_file(),
