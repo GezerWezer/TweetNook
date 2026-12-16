@@ -371,8 +371,8 @@
                                         </div>
                                         <div class="setup-extras-list">
                                             <template x-for="extra in [
-                                                {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos. Runs on this computer.'},
-                                                {key: 'agent', title: 'Connect an AI agent', detail: 'Let Claude Code, Codex or another MCP client search and tag your archive.'},
+                                                {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos.'},
+                                                {key: 'agent', title: 'Connect an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search and tag your archive.'},
                                             ]" :key="extra.key">
                                                 <button type="button" class="setup-option-row setup-extra-row" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
                                                     <span class="setup-option-icon" aria-hidden="true">
@@ -451,7 +451,7 @@
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Connect an AI agent</h2>
+                                                <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Connect an AI agent via MCP</h2>
                                                 <p class="setup-modal-description">An agent such as Claude Code or Codex can search your archive over MCP. It signs in with an app password, not your web password.</p>
                                             </div>
                                         </div>

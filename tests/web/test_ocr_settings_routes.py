@@ -346,9 +346,10 @@ def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
 
     rows = {row["name"]: row for row in body["languages"]}
     assert body["posts"] == 79
-    # The model's own 13 languages first, by posts then name, then the rest the same way.
+    # The model's own 13 languages first, English leading and the rest by posts then name,
+    # then the languages that need a pack the same way.
     names = [row["name"] for row in body["languages"]]
-    assert names[:3] == ["English", "Indonesian", "Chinese"]
+    assert names[:4] == ["English", "Indonesian", "Chinese", "Dutch"]
     assert all(row["pack"] is None for row in body["languages"][:13])
     assert names[13:16] == ["Korean", "Russian", "Belarusian"]
     # Ten posts and 1% of them: Korean is ticked, Russian's five aren't enough, and the
@@ -358,3 +359,17 @@ def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
     assert rows["English"]["pack"] is None and not rows["English"]["suggested"]
     assert rows["Indonesian"]["posts"] == 2
     assert rows["Thai"] == {"name": "Thai", "pack": "th", "posts": 0, "suggested": False}
+
+
+def test_languages_lead_with_english_even_without_saved_posts(
+    make_web_client, tmp_path: Path, models_dir
+):
+    store = ArchiveStore(tmp_path / "empty.db", create=True)
+    client = make_web_client(ocr_settings.router, store=store)
+
+    names = [row["name"] for row in client.get("/api/ocr/languages").json()["languages"]]
+    store.close()
+
+    # With no posts to count, the rest of each group falls back to alphabetical order.
+    assert names[:4] == ["English", "Chinese", "Dutch", "French"]
+    assert names[13:15] == ["Belarusian", "Bulgarian"]
