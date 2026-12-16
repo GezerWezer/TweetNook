@@ -4,13 +4,6 @@
  * (features/mcp-setup.js).
  */
 
-// "10 December 2026", or '' for no date.
-function nookAccessDate(timestamp) {
-    const date = new Date(timestamp || '');
-    if (!timestamp || Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
 function accessMethods() {
     return {
         accessServerAddress() {

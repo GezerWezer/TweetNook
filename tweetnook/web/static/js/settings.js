@@ -237,7 +237,7 @@ async function nookSaveConfig(app) {
 }
 // Restore every explicit value except credentials and keys.
 function nookConfigResettable(app) {
-  const preserved = new Set(['tagging.api_key', 'web.password_hash', 'web.app_password_hash', 'web.read_only_app_password_hash']);
+  const preserved = new Set(['tagging.api_key', 'web.password_hash', 'web.app_password', 'web.read_only_app_password']);
   return (app.configExplicit || []).filter(path => !path.startsWith('auth.') && !preserved.has(path));
 }
 function nookConfigCanRestore(app) { return nookConfigResettable(app).length > 0 || Object.keys(app.changedConfigValues()).length > 0; }

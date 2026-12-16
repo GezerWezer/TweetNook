@@ -43,7 +43,8 @@ function nookAddonsPage() {
                 this.agentOutcome = null;
                 // Its page can be opened from elsewhere in Settings, without the list.
                 if (this.nookAddon === 'agent-tagging') this.refreshAgent();
-                if (this.nookAddon === 'agent-search') this.loadMcpAccess();
+                if (this.nookAddon === 'agent-search') this.openMcpAccess('search');
+                if (this.nookAddon === 'agent-tagging') this.openMcpAccess('tagging');
             });
             refresh();  // Settings can open straight onto this page.
         },

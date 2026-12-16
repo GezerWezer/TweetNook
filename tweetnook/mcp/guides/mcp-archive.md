@@ -10,7 +10,7 @@
 - Only add or update the `{{NAME}}` entry; leave all other MCP servers and settings intact.
 - Never change TweetNook's settings, reinstall it, or expose it to the internet. If TweetNook needs a change (such as exposing `/mcp/archive` over HTTPS for a web client like Claude.ai), tell the user what to change and let them do it.
 - If the user gave you the app password, write it only into the client config below and never repeat it in chat.
-- If no password was given, do not ask for it in chat. Configure `{{TOKEN_VARIABLE}}` (Claude Code, Codex, Cursor) or `YOUR_APP_PASSWORD` (other clients), and tell the user where to put their read-only app password (generated in Settings > Add-ons > Agent search via MCP if they do not have one yet).
+- If no password was given, do not ask for it in chat. Configure `{{TOKEN_VARIABLE}}` (Claude Code, Codex, Cursor) or `YOUR_APP_PASSWORD` (other clients), and tell the user where to put their read-only app password (shown in Settings > Add-ons > Agent search via MCP).
 - If you cannot edit the client config yourself, give the user the filled-in config and stop.
 
 ## 1. Check reachability
@@ -117,7 +117,7 @@ If the client cannot send custom HTTP headers, use the `mcp-proxy` setup above.
 
 ## Troubleshooting
 
-- `401`: missing, wrong, or replaced app password. Generating a new one in Settings > Add-ons > Agent search via MCP invalidates the previous one.
+- `401`: missing, wrong, or replaced app password. Regenerating it in Settings > Add-ons > Agent search via MCP invalidates the previous one.
 - `409` (`setup_required`): finish TweetNook's first-run Setup in the web UI first.
 - Connection refused or timeout: `localhost`, `127.0.0.1`, and `[::1]` only work on TweetNook's machine. From another machine, use the network address shown in Settings > Add-ons > Agent search via MCP. If TweetNook listens only on `127.0.0.1`, the user must change Settings > Access > Network and restart TweetNook, or check the firewall.
 - Claude Desktop fails to start the server: check that `uv` is installed, the `uvx` path is absolute, and review Claude Desktop's MCP logs.

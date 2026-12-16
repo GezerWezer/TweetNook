@@ -783,7 +783,7 @@ test('Configuration page groups and formats fields from the server schema', () =
     const merged = nookConfigSections(app);
     assert.deepEqual(merged.slice(0, 2).map(group => group.title), ['Avatars', 'Analytics']);
     // Settings > Access edits the address beside the passwords.
-    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password_hash'].includes(item.path)));
+    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password'].includes(item.path)));
     const check = merged.find(group => group.title === 'Check');
     assert.equal(check.advanced, false);
     assert.deepEqual(check.fields.map(item => [item.path, item.advanced]), [

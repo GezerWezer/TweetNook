@@ -32,7 +32,6 @@ function setupExtrasMethods() {
         // What each row shows, fetched when the page opens.
         loadSetupExtras() {
             this.refreshOcr();
-            this.fetchAccess();
         },
 
         openSetupExtra(key) {
@@ -48,7 +47,7 @@ function setupExtrasMethods() {
                 }
                 this.refreshOcr();
             } else if (this.setupMcpPage()) {
-                this.fetchAccess();
+                this.openMcpAccess(this.setupMcpPage());
             }
             this.$nextTick?.(() => document.getElementById(`setup-extra-title-${key}`)?.focus({ preventScroll: true }));
         },
@@ -57,8 +56,6 @@ function setupExtrasMethods() {
             const key = this.setupExtra;
             this.setupDirection = 'back';
             this.setupExtra = '';
-            // An app password is shown once; coming back forgets it, as leaving an add-on does.
-            if (this.setupMcpPage(key)) this.mcpForget(this.setupMcpPage(key));
             this.$nextTick?.(() => document.querySelector(`[data-setup-extra="${key}"]`)?.focus({ preventScroll: true }));
         },
 
@@ -95,7 +92,7 @@ function setupExtrasMethods() {
                 if (this.ocrSetupFailure()) return 'Download failed';
                 return this.ocr?.model.downloaded ? 'Set up' : '';
             }
-            if (this.setupMcpPage(key)) return this.mcpPassword(this.setupMcpPage(key)) ? 'Set up' : '';
+            if (this.setupMcpPage(key)) return this.mcpCopied[this.setupMcpPage(key)] ? 'Set up' : '';
             return '';
         },
 

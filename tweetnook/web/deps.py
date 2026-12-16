@@ -65,7 +65,7 @@ MASKED_SECRET = "********"
 # Config fields no response returns in clear text, by config section.
 SECRET_FIELDS: dict[str, tuple[str, ...]] = {
     "auth": ("auth_token", "ct0"),
-    "web": ("password_hash", "app_password_hash", "read_only_app_password_hash"),
+    "web": ("password_hash", "app_password", "read_only_app_password"),
     "tagging": ("api_key",),
     "replay": ("password",),
 }
@@ -260,9 +260,9 @@ def _bearer_token(request: Request) -> str | None:
 def _app_password_is_read_only(token: str) -> bool:
     """Whether ``token`` is the read-only app password rather than the read-and-edit one;
     401 for neither."""
-    if verify_app_password(token, server_state.get("read_only_app_password_hash")):
+    if verify_app_password(token, server_state.get("read_only_app_password")):
         return True
-    if verify_app_password(token, server_state.get("app_password_hash")):
+    if verify_app_password(token, server_state.get("app_password")):
         return False
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

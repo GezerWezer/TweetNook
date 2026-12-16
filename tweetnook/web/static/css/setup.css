@@ -464,6 +464,13 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
 .setup-sync-switch { border-bottom: 1px solid var(--border-color); }
 .setup-sync-section { margin-top: 16px; }
 .setup-sync-section h3 { color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
+/* Extras whose content can outgrow the dialog (OCR's languages, an agent's manual setup) fit it
+   instead: the marked chain fills the height the rest leaves, and only its last box scrolls, so
+   the page itself never does. */
+.setup-modal-inner.is-fitted { display: flex; flex-direction: column; height: 100%; }
+.setup-modal-inner.is-fitted > .setup-fit-panel { flex: 1 1 auto; min-height: 0; }
+.setup-modal-inner.is-fitted .setup-fit { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.setup-modal-inner.is-fitted .setup-fit-scroll { flex: 1 1 auto; min-height: 96px; max-height: none; overflow-y: auto; }
 .setup-help-error { margin: 0 0 16px; }
 .setup-help-tabs { height: 49px; margin-top: 12px; border-bottom: 1px solid var(--border-color); }
 .setup-help-tabs .nook-tab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }

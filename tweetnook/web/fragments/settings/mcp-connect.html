@@ -1,6 +1,6 @@
-                                    <!-- Connecting an AI client to one MCP server (features/mcp-setup.js); the includer sets mcpPage: access, setup or tagging. Setup generates from its footer. -->
-                                    <div class="nook-mcp" x-data="{ confirming: '', client: 'claude', manual: false }">
-                                        <div class="nook-access-actions">
+                                    <!-- Connecting an AI client to one MCP server (features/mcp-setup.js); the includer sets mcpPage: search, tagging, setup or setupTagging. -->
+                                    <div class="nook-mcp setup-fit" x-data="{ confirming: '', client: 'claude' }">
+                                        <div class="nook-access-actions" x-show="!mcpManualOnly(mcpPage)">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">MCP server</span>
                                                 <code x-text="mcpEndpoint(mcpPage)"></code>
@@ -9,72 +9,52 @@
                                             <button type="button" class="nook-button is-sm" @click="copyAccessText(mcpPage + ':url', mcpEndpoint(mcpPage))" x-text="accessCopied === mcpPage + ':url' ? 'Copied' : 'Copy URL'"></button>
                                         </div>
 
-                                        <div class="nook-access-actions" x-show="!mcpNewPassword[mcpPage]">
+                                        <div class="nook-access-actions" x-show="!mcpInSetup(mcpPage)">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label" x-text="mcpPasswordLabel(mcpPage)"></span>
-                                                <span class="nook-setting-help" x-text="mcpInSetup(mcpPage) && mcpPassword(mcpPage) ? mcpPasswordHelp(mcpPage) + ' · Make a new one in Settings → Add-ons → ' + mcpAddonName(mcpPage) : mcpPasswordHelp(mcpPage)"></span>
+                                                <span class="nook-setting-help">Included in the setup prompt and manual setup.</span>
                                             </div>
-                                            <template x-if="!mcpInSetup(mcpPage)">
-                                                <span class="nook-mcp-password-actions" x-show="!confirming">
-                                                    <button type="button" class="nook-button is-text" x-show="mcpPassword(mcpPage)" :disabled="!!accessBusy"
-                                                            @click="confirming = 'Revoke'; $nextTick(() => $refs.generateCancel.focus())">Revoke</button>
-                                                    <button type="button" class="nook-button" :class="{ 'is-primary': !mcpPassword(mcpPage) }" x-ref="generate" :disabled="!!accessBusy"
-                                                            @click="mcpPassword(mcpPage) ? (confirming = 'Regenerate', $nextTick(() => $refs.generateCancel.focus())) : generateMcpPassword(mcpPage)"
-                                                            x-text="accessBusy === 'mcp:' + mcpPage ? 'Saving…' : mcpPassword(mcpPage) ? 'Regenerate' : 'Generate'"></button>
-                                                </span>
-                                            </template>
+                                            <span class="nook-mcp-password-actions" x-show="!confirming">
+                                                <button type="button" class="nook-button is-text" x-ref="generate" :disabled="!!accessBusy"
+                                                        @click="confirming = 'Regenerate'; $nextTick(() => $refs.generateCancel.focus())"
+                                                        x-text="accessBusy === 'mcp:' + mcpPage ? 'Saving…' : 'Regenerate'"></button>
+                                                <button type="button" class="nook-button is-sm" @click="copyMcpText(mcpPage, 'password', mcpPassword(mcpPage))" x-text="accessCopied === mcpPage + ':password' ? 'Copied' : 'Copy'"></button>
+                                            </span>
                                         </div>
                                         <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm app password change" @keydown.escape.stop="confirming = ''; $nextTick(() => $refs.generate?.focus())">
                                             <span>Clients and scripts using the current one stop working.</span>
                                             <span class="nook-config-confirm-actions">
                                                 <button type="button" class="nook-button is-text" x-ref="generateCancel" @click="confirming = ''; $nextTick(() => $refs.generate?.focus())">Cancel</button>
-                                                <button type="button" class="nook-button is-danger" @click="generateMcpPassword(mcpPage, confirming === 'Revoke'); confirming = ''" x-text="confirming"></button>
+                                                <button type="button" class="nook-button is-danger" @click="regenerateMcpPassword(mcpPage); confirming = ''">Regenerate</button>
                                             </span>
                                         </div>
-                                        <template x-if="mcpNewPassword[mcpPage]">
-                                            <div class="nook-access-reveal" x-init="$nextTick(() => $refs.copyPassword.focus())">
-                                                <p class="nook-access-note" role="status">Copy your <span x-text="mcpPasswordLabel(mcpPage).toLowerCase()"></span> now. You won’t see it again.</p>
-                                                <div class="nook-access-secret">
-                                                    <code x-text="mcpNewPassword[mcpPage]"></code>
-                                                    <button type="button" class="nook-button is-sm" x-ref="copyPassword" @click="copyAccessText(mcpPage + ':password', mcpNewPassword[mcpPage])" x-text="accessCopied === mcpPage + ':password' ? 'Copied' : 'Copy'"></button>
-                                                </div>
-                                            </div>
-                                        </template>
 
-                                        <div class="nook-access-actions nook-mcp-row">
+                                        <div class="nook-access-actions nook-mcp-row" x-show="!mcpManualOnly(mcpPage)">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">Set up with an AI agent</span>
                                                 <span class="nook-setting-help">Paste the prompt into the agent you want to connect. It follows this server’s <a :href="mcpConnection(mcpPage)?.guide" target="_blank" rel="noopener">setup guide</a>.</span>
                                             </div>
-                                            <button type="button" class="nook-button is-sm" @click="copyAccessText(mcpPage + ':prompt', mcpSetupPrompt(mcpPage))" x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'"></button>
+                                            <button type="button" class="nook-button is-sm" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))" x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'"></button>
                                         </div>
-                                        <label class="nook-mcp-include" x-show="mcpNewPassword[mcpPage]">
-                                            <span class="nook-checkbox"><input type="checkbox" x-model="mcpIncludePassword[mcpPage]" @change="accessCopied = ''"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span>
-                                            <span class="nook-config-copy">
-                                                <span class="nook-config-label">Include the app password</span>
-                                                <span class="nook-setting-help">It goes into your AI provider’s chat history.</span>
-                                            </span>
-                                        </label>
 
-                                        <div class="nook-access-actions nook-mcp-row">
+                                        <div class="nook-access-actions nook-mcp-row" :class="{ 'is-first': mcpManualOnly(mcpPage) }">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">Manual setup</span>
                                                 <span class="nook-setting-help">Configuration to paste into Claude Code, Codex, Claude Desktop or another client.</span>
                                             </div>
-                                            <button type="button" class="nook-button is-sm" :aria-expanded="manual" :aria-controls="'nook-mcp-manual-' + mcpPage" @click="manual = !manual" x-text="manual ? 'Hide' : 'Show'"></button>
+                                            <button type="button" class="nook-button is-sm" :aria-expanded="!!mcpManual[mcpPage]" :aria-controls="'nook-mcp-manual-' + mcpPage" @click="mcpManual = { ...mcpManual, [mcpPage]: !mcpManual[mcpPage] }" x-text="mcpManual[mcpPage] ? 'Hide' : 'Show'"></button>
                                         </div>
-                                        <div class="nook-mcp-manual" :id="'nook-mcp-manual-' + mcpPage" x-show="manual" x-cloak>
+                                        <div class="nook-mcp-manual setup-fit" :id="'nook-mcp-manual-' + mcpPage" x-show="mcpManual[mcpPage]" x-cloak>
                                             <div class="nook-segmented nook-access-clients nook-mcp-clients" role="group" aria-label="Client">
                                                 <template x-for="snippet in mcpSnippets(mcpPage)" :key="snippet.key">
                                                     <button type="button" :aria-pressed="client === snippet.key" @click="client = snippet.key" x-text="snippet.name"></button>
                                                 </template>
                                             </div>
                                             <template x-for="snippet in mcpSnippets(mcpPage).filter(item => item.key === client)" :key="snippet.key">
-                                                <div class="nook-access-snippet">
-                                                    <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm" @click="copyAccessText(mcpPage + ':' + snippet.key, snippet.text)" x-text="accessCopied === mcpPage + ':' + snippet.key ? 'Copied' : 'Copy'"></button></div>
-                                                    <pre x-text="snippet.text"></pre>
+                                                <div class="nook-access-snippet setup-fit">
+                                                    <div class="nook-access-snippet-head"><span x-text="snippet.label"></span><button type="button" class="nook-button is-sm" @click="copyMcpText(mcpPage, snippet.key, snippet.text)" x-text="accessCopied === mcpPage + ':' + snippet.key ? 'Copied' : 'Copy'"></button></div>
+                                                    <pre class="setup-fit-scroll" x-text="snippet.text"></pre>
                                                 </div>
                                             </template>
-                                            <p class="nook-setting-help nook-mcp-footnote" x-show="!mcpNewPassword[mcpPage]">Replace <code>YOUR_APP_PASSWORD</code> with the app password.</p>
                                         </div>
                                     </div>

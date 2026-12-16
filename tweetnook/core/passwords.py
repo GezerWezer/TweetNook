@@ -103,31 +103,17 @@ class RecentPasswordCheck:
 
 
 # The app password is what programs (MCP clients, scripts) send instead of the login password.
-# It is random and long, so a fast digest is safe, and agents send it on every request.
+# It is saved as is, not hashed, so Settings can show it again and put it in a setup prompt. It
+# lives in config.toml, which only its owner can read and which already holds the X session in
+# the clear.
 APP_PASSWORD_PREFIX = "tn_"
-_APP_PASSWORD_HASH = re.compile(r"sha256\$([0-9]{1,20})\$([0-9a-f]{64})")
 
 
-def generate_app_password() -> tuple[str, str]:
-    """A new app password and the value to save for it.
-
-    The saved value carries the time it was made, which Settings shows; the password itself
-    is never saved, so it can be shown only once.
-    """
-    password = APP_PASSWORD_PREFIX + secrets.token_urlsafe(30)
-    digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
-    return password, f"sha256${int(time.time())}${digest}"
-
-
-def app_password_created(stored: str | None) -> int | None:
-    """When a saved app password was made, as a Unix time, or None for none or a damaged value."""
-    match = _APP_PASSWORD_HASH.fullmatch(stored or "")
-    return int(match.group(1)) if match else None
+def generate_app_password() -> str:
+    return APP_PASSWORD_PREFIX + secrets.token_urlsafe(30)
 
 
 def verify_app_password(password: str, stored: str | None) -> bool:
-    match = _APP_PASSWORD_HASH.fullmatch(stored or "")
-    if match is None or not password.startswith(APP_PASSWORD_PREFIX):
+    if not stored or not password.startswith(APP_PASSWORD_PREFIX):
         return False
-    digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
-    return hmac.compare_digest(digest, match.group(2))
+    return hmac.compare_digest(password.encode("utf-8"), stored.encode("utf-8"))

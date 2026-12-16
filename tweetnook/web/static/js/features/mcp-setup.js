@@ -6,14 +6,11 @@
  * settings/mcp-connect.html with `mcpPage` naming itself.
  *
  * The connection details (/api/access's `mcp`) come from the server, so the names, paths and
- * proxy version match the installed release. A generated app password is shown once, on the page
- * that made it: each page forgets its own when it is left.
+ * proxy version match the installed release. Opening a page makes its server's app password if
+ * there is none, so the setup prompt and manual setup always carry it.
  */
 
 const NOOK_MCP_KIND = { search: 'archive', tagging: 'tagging', setup: 'archive', setupTagging: 'tagging' };
-// The add-on that manages each server's app password, for Setup's pages to point to.
-const NOOK_MCP_ADDON = { archive: 'Agent search via MCP', tagging: 'Agent tagging' };
-const NOOK_MCP_PLACEHOLDER = 'YOUR_APP_PASSWORD';
 
 // Whether the page was opened by an address only this device can use.
 function nookMcpLocalHost(hostname) {
@@ -38,9 +35,7 @@ function nookMcpSetupPrompt(origin, connection, password, { local = false, netwo
         `Endpoint: ${origin}${connection.path}\nSetup guide: ${origin}${connection.guide}`,
         ...(reach ? [reach] : []),
         'Follow the setup guide. It covers each client, the STDIO proxy for clients that need one, and what not to change.',
-        password
-            ? `The app password is ${password}. Store it only where the guide says, and don't repeat it back to me.`
-            : "Don't ask me for the app password: store a reference to it as the guide says, and tell me where to put it.",
+        `The app password is ${password}. Store it only where the guide says, and don't repeat it back to me.`,
         "When you're done, list the server's tools to check the connection, and tell me what you set up.",
     ].join('\n\n');
 }
@@ -53,19 +48,18 @@ function nookMcpTaggingPrompt(connection) {
 function nookMcpSnippets(origin, mcp, kind, password) {
     const connection = mcp[kind];
     const url = origin + connection.path;
-    const secret = password || NOOK_MCP_PLACEHOLDER;
     const proxy = {
         command: '/ABSOLUTE/PATH/TO/uvx',
         args: [`mcp-proxy==${mcp.proxy_version}`, '--transport', 'streamablehttp',
             '--headers', 'X-TweetNook-Client', 'Claude Desktop', url],
-        env: { API_ACCESS_TOKEN: secret },
+        env: { API_ACCESS_TOKEN: password },
     };
-    const http = { type: 'http', url, headers: { Authorization: `Bearer ${secret}` } };
+    const http = { type: 'http', url, headers: { Authorization: `Bearer ${password}` } };
     const snippets = [
         { key: 'claude', name: 'Claude Code', label: 'Claude Code',
-            text: `claude mcp add --transport http --scope user ${connection.name} ${url} --header "Authorization: Bearer ${secret}"` },
+            text: `claude mcp add --transport http --scope user ${connection.name} ${url} --header "Authorization: Bearer ${password}"` },
         { key: 'codex', name: 'Codex', label: 'Codex (~/.codex/config.toml)',
-            text: `[mcp_servers.${connection.name}]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${secret}" }\ntool_timeout_sec = 120` },
+            text: `[mcp_servers.${connection.name}]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${password}" }\ntool_timeout_sec = 120` },
         { key: 'desktop', name: 'Claude Desktop', label: 'Claude Desktop (find uvx with `which uvx`)',
             text: JSON.stringify({ mcpServers: { [connection.name]: proxy } }, null, 2) },
         { key: 'json', name: 'Other', label: 'Other MCP clients',
@@ -74,24 +68,34 @@ function nookMcpSnippets(origin, mcp, kind, password) {
     // The read-only app password is also the one for scripts that read through the API.
     if (kind === 'archive') {
         snippets.push({ key: 'curl', name: 'curl', label: 'Scripts (curl)',
-            text: `curl -H "Authorization: Bearer ${secret}" ${origin}/api/v1/status` });
+            text: `curl -H "Authorization: Bearer ${password}" ${origin}/api/v1/status` });
     }
     return snippets;
 }
 
 function mcpSetupMethods() {
     return {
-        // Per page (search, tagging, and Setup's setup and setupTagging): the app password it just made, and whether the
-        // setup prompt includes it.
-        mcpNewPassword: { search: '', tagging: '', setup: '', setupTagging: '' },
-        mcpIncludePassword: { search: false, tagging: false, setup: false, setupTagging: false },
+        // The pages whose setup prompt or client configuration was copied: Setup's list of extras
+        // counts those as set up.
+        mcpCopied: {},
+        // The pages showing manual setup.
+        mcpManual: {},
 
-        // The connection details and password states. Access loads the same answer with its own
-        // address drafts.
-        async loadMcpAccess() {
+        // The connection details and app passwords, for the add-ons list's states.
+        loadMcpAccess() {
+            return this.mcpAccess('/api/access');
+        },
+
+        // Opening a page loads the same, making its app password if there is none.
+        openMcpAccess(page) {
+            const readOnly = NOOK_MCP_KIND[page] === 'archive';
+            return this.mcpAccess('/api/access/app-password?read_only=' + readOnly, { method: 'POST' });
+        },
+
+        async mcpAccess(url, options) {
             this.accessError = '';
             try {
-                this.accessData = await this.accessRequest('/api/access');
+                this.accessData = await this.accessRequest(url, options);
             } catch (error) {
                 this.accessError = error.message;
             }
@@ -105,14 +109,15 @@ function mcpSetupMethods() {
             return location.origin + (this.mcpConnection(page)?.path || '');
         },
 
-        // Setup's pages generate a password from the dialog's footer, and leave changing one to
-        // the add-on's page.
+        // Setup's dialog doesn't scroll, so its pages leave the password to the prompt and the
+        // configuration, which carry it, and to the add-on's page; and manual setup takes the
+        // page, its configuration scrolling on its own.
         mcpInSetup(page) {
             return page === 'setup' || page === 'setupTagging';
         },
 
-        mcpAddonName(page) {
-            return NOOK_MCP_ADDON[NOOK_MCP_KIND[page]];
+        mcpManualOnly(page) {
+            return !!this.mcpManual[page] && this.mcpInSetup(page);
         },
 
         mcpLocalAddress() {
@@ -130,18 +135,12 @@ function mcpSetupMethods() {
         },
 
         mcpPassword(page) {
-            if (!this.accessData) return null;
-            return NOOK_MCP_KIND[page] === 'archive' ? this.accessData.read_only_app_password : this.accessData.app_password;
+            if (!this.accessData) return '';
+            return (NOOK_MCP_KIND[page] === 'archive' ? this.accessData.read_only_app_password : this.accessData.app_password) || '';
         },
 
         mcpPasswordLabel(page) {
             return NOOK_MCP_KIND[page] === 'archive' ? 'Read-only app password' : 'Read-and-edit app password';
-        },
-
-        mcpPasswordHelp(page) {
-            if (!this.mcpPassword(page)) return 'Not set';
-            const made = nookAccessDate(this.mcpPassword(page).created_at);
-            return made ? `Made ${made}` : 'Set';
         },
 
         // One line under the address: where it works, or that plain HTTP is unencrypted.
@@ -154,17 +153,13 @@ function mcpSetupMethods() {
             return this.mcpPlainHttp() ? 'Plain HTTP: the app password crosses your network unencrypted.' : '';
         },
 
-        async generateMcpPassword(page, revoke = false) {
+        async regenerateMcpPassword(page) {
             this.accessBusy = `mcp:${page}`;
             this.accessError = '';
             this.accessCopied = '';
-            this.mcpForget(page);
             try {
                 const readOnly = NOOK_MCP_KIND[page] === 'archive';
-                const url = '/api/access/app-password?read_only=' + readOnly;
-                const { new_app_password: password = '', ...data } = await this.accessRequest(url, { method: revoke ? 'DELETE' : 'POST' });
-                this.mcpNewPassword = { ...this.mcpNewPassword, [page]: password };
-                this.accessData = data;
+                this.accessData = await this.accessRequest(`/api/access/app-password?read_only=${readOnly}&replace=true`, { method: 'POST' });
             } catch (error) {
                 this.accessError = error.message;
             } finally {
@@ -172,16 +167,15 @@ function mcpSetupMethods() {
             }
         },
 
-        mcpForget(page) {
-            this.mcpNewPassword = { ...this.mcpNewPassword, [page]: '' };
-            this.mcpIncludePassword = { ...this.mcpIncludePassword, [page]: false };
+        copyMcpText(page, key, text) {
+            this.copyAccessText(`${page}:${key}`, text);
+            this.mcpCopied = { ...this.mcpCopied, [page]: true };
         },
 
-        // The password goes into the prompt only while it is on screen and the owner chose it.
         mcpSetupPrompt(page) {
             const connection = this.mcpConnection(page);
-            if (!connection) return '';
-            const password = this.mcpIncludePassword[page] ? this.mcpNewPassword[page] : '';
+            const password = this.mcpPassword(page);
+            if (!connection || !password) return '';
             const local = this.mcpLocalAddress();
             const networkOrigin = local ? this.accessData?.network_url || '' : '';
             return nookMcpSetupPrompt(location.origin, connection, password, { local, networkOrigin });
@@ -194,8 +188,9 @@ function mcpSetupMethods() {
 
         // Manual setup: configuration for each client to paste by hand.
         mcpSnippets(page) {
-            if (!this.accessData?.mcp) return [];
-            return nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], this.mcpNewPassword[page]);
+            const password = this.mcpPassword(page);
+            if (!this.accessData?.mcp || !password) return [];
+            return nookMcpSnippets(location.origin, this.accessData.mcp, NOOK_MCP_KIND[page], password);
         },
     };
 }

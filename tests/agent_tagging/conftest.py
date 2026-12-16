@@ -3,7 +3,6 @@ to look at media."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -165,11 +164,7 @@ def client(store, paths) -> Iterator[TestClient]:
     saved = dict(server_state)
     server_state.clear()
     server_state.update(paths=paths, password_hash="login")
-    for field, password in (
-        ("app_password_hash", APP_PASSWORD),
-        ("read_only_app_password_hash", READ_ONLY),
-    ):
-        server_state[field] = "sha256$1$" + hashlib.sha256(password.encode()).hexdigest()
+    server_state.update(app_password=APP_PASSWORD, read_only_app_password=READ_ONLY)
     app = FastAPI()
     install_error_handlers(app)
     for router in (

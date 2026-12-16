@@ -153,14 +153,13 @@ test('each extra opens from the list and returns to it showing its state, then C
             ocr = { ...ocr, download: { key: 'model:tiny-small', keys: ['model:tiny-small', 'korean'], finished: 0, done: 9e6, total: 22e6, running: true, setup: true, error: null } };
             return reply({ download: ocr.download });
         }
-        if (url === '/api/access') return reply(access);
         if (url === '/api/access/app-password?read_only=true') {
-            access = { ...access, read_only_app_password: { created_at: '2026-12-15T10:00:00Z' } };
-            return reply({ ...access, new_app_password: 'tn_app_secret' });
+            access = { ...access, read_only_app_password: access.read_only_app_password || 'tn_app_secret' };
+            return reply(access);
         }
         if (url === '/api/access/app-password?read_only=false') {
-            access = { ...access, app_password: { created_at: '2026-12-15T10:05:00Z' } };
-            return reply({ ...access, new_app_password: 'tn_editor_secret' });
+            access = { ...access, app_password: access.app_password || 'tn_editor_secret' };
+            return reply(access);
         }
         throw new Error(`unexpected ${url}`);
     };
@@ -206,32 +205,39 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtra, '', 'a finished download returns to the list');
     assert.equal(app.setupExtraDone('ocr'), true);
 
-    // Agent: the archive's connection, with the read-only app password, shown once.
+    // Agent: opening it makes the read-only app password, which the prompt and every client's
+    // configuration carry.
     app.openSetupExtra('agent');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(app.mcpPassword('setup'), null);
-    await app.generateMcpPassword('setup');
-    assert.equal(app.mcpNewPassword.setup, 'tn_app_secret');
-    assert.equal(app.mcpNewPassword.search, '', 'Agent search via MCP shows no password Setup made');
+    assert.equal(app.mcpPassword('setup'), 'tn_app_secret');
+    assert.match(app.mcpSetupPrompt('setup'), /The app password is tn_app_secret\./);
     assert.match(app.mcpSnippets('setup').find(snippet => snippet.key === 'claude').text,
         / tweetnook-archive http:\/\/localhost\/mcp\/archive .*Bearer tn_app_secret/);
     app.closeSetupExtra();
-    assert.equal(app.mcpNewPassword.setup, '', 'coming back forgets the app password');
-    assert.equal(app.setupExtraState('agent'), 'Set up');
+    assert.equal(app.setupExtraState('agent'), '', 'opening it is not setting it up');
+    app.openSetupExtra('agent');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    app.copyMcpText('setup', 'prompt', app.mcpSetupPrompt('setup'));
+    app.closeSetupExtra();
+    assert.equal(app.setupExtraState('agent'), 'Set up', 'copying the prompt sets it up');
     assert.equal(app.setupExtraState('tagging'), '', 'the read-only password sets up search only');
 
     // Agent tagging: the tagging server's connection, with the read-and-edit app password.
     app.openSetupExtra('tagging');
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(app.setupMcpPage(), 'setupTagging');
-    assert.equal(app.mcpPassword('setupTagging'), null);
-    await app.generateMcpPassword(app.setupMcpPage());
-    assert.equal(app.mcpNewPassword.setupTagging, 'tn_editor_secret');
+    assert.equal(app.mcpPassword('setupTagging'), 'tn_editor_secret');
+    assert.equal(app.mcpPassword('setup'), 'tn_app_secret', 'opening it again keeps the first one');
     assert.match(app.mcpSnippets('setupTagging').find(snippet => snippet.key === 'claude').text,
         / tweetnook-tagging http:\/\/localhost\/mcp\/tagging .*Bearer tn_editor_secret/);
+    app.copyMcpText('setupTagging', 'claude', app.mcpSnippets('setupTagging')[0].text);
     app.closeSetupExtra();
-    assert.equal(app.mcpNewPassword.setupTagging, '', 'coming back forgets the app password');
-    assert.equal(app.setupExtraState('tagging'), 'Set up');
+    assert.equal(app.setupExtraState('tagging'), 'Set up', 'copying a configuration sets it up');
+    assert.deepEqual(requests.filter(request => request.includes('/api/access')), [
+        'POST /api/access/app-password?read_only=true',
+        'POST /api/access/app-password?read_only=true',
+        'POST /api/access/app-password?read_only=false',
+    ], 'only opening a page touches the passwords');
 
     // Escape inside an extra goes back to the list rather than closing Setup.
     app.openSetupExtra('agent');

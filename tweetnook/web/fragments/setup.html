@@ -48,7 +48,7 @@
                             </div>
                         </template>
                         <template x-if="setupData && setupAuth">
-                            <div class="setup-modal-inner">
+                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : mcpManual[setupMcpPage()]) }">
                                 <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
                                 <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
                                 <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
@@ -394,14 +394,14 @@
                                 </div>
 
                                 <!-- ── Extra · OCR: asks to set it up and which languages to read; the model and size sit by the button ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'ocr'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'ocr'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body">
+                                    <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-ocr" class="setup-modal-title" tabindex="-1" x-text="setupOcrChoosing() ? 'Read text in images?' : 'Read text in images'">Read text in images</h2>
-                                                <p class="setup-modal-description" x-show="!ocr || setupOcrChoosing()">Search will also find the words in your images and videos, like a meme's caption or a screenshot. Syncs read them on this computer, starting with what you've saved. Change the model and languages anytime in Settings → Add-ons.</p>
+                                                <p class="setup-modal-description" x-show="!ocr || setupOcrChoosing()">Search will also find the words in your images and videos. Change languages later in Settings → Add-ons.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="ocrError" x-text="ocrError" role="alert"></p>
@@ -413,9 +413,9 @@
                                             </div>
                                         </template>
                                         <template x-if="setupOcrChoosing()">
-                                            <div>
+                                            <div class="setup-fit">
                                                 <p class="setup-field-error setup-step-error" x-show="ocrSetupFailure()" x-text="ocrSetupFailure()" role="alert"></p>
-                                                <section class="setup-sync-section">
+                                                <section class="setup-sync-section setup-fit">
                                                     <h3 id="setup-ocr-languages-title">Languages</h3>
                                                     <p class="setup-help setup-section-help" x-text="setupOcrImporting() ? 'Ticked from the posts imported so far. Each one you add makes reading slower.' : 'Ticked from your saved posts. Each one you add makes reading slower.'"></p>
                                                     <div class="nook-search is-sm nook-ocr-language-search">
@@ -426,7 +426,7 @@
                                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z"/></svg>
                                                         </button>
                                                     </div>
-                                                    <div class="nook-ocr-languages" role="group" aria-labelledby="setup-ocr-languages-title">
+                                                    <div class="nook-ocr-languages setup-fit-scroll" role="group" aria-labelledby="setup-ocr-languages-title">
                                                         <template x-for="language in ocrLanguageRows()" :key="language.name">
                                                             <button type="button" role="checkbox" class="nook-ocr-tier nook-ocr-language" :class="{ 'is-included': !language.pack }" :aria-checked="String(ocrLanguageChecked(language))" :disabled="ocrLanguageLocked(language)" @click="toggleOcrLanguage(language)">
                                                                 <span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span>
@@ -447,20 +447,20 @@
                                 </div>
 
                                 <!-- ── Extra · AI agent: an app password and how to connect with it ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'agent'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body">
+                                    <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Search with an AI agent via MCP</h2>
-                                                <p class="setup-modal-description">Let Claude Code, Codex, Claude Desktop or another agent search your archive. It signs in with a read-only app password, not your web password.</p>
+                                                <p class="setup-modal-description">Let Claude Code, Codex or another AI agent search your archive, signing in with a read-only app password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                         <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
                                         <template x-if="accessData">
-                                            <div class="nook-access" x-data="{ mcpPage: 'setup' }">
+                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'setup' }">
                                                 <!-- include settings/mcp-connect.html -->
                                             </div>
                                         </template>
@@ -468,20 +468,20 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging: the read-and-edit app password and how to connect with it ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'tagging'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'tagging'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body">
+                                    <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-tagging" class="setup-modal-title" tabindex="-1">Tag with an AI agent via MCP</h2>
-                                                <p class="setup-modal-description">Let Claude Code, Codex or another agent tag your posts, researching what it doesn’t recognise. It signs in with a read-and-edit app password, not your web password.</p>
+                                                <p class="setup-modal-description">Let Claude Code, Codex or another AI agent tag your posts, signing in with a read-and-edit app password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                         <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
                                         <template x-if="accessData">
-                                            <div class="nook-access" x-data="{ mcpPage: 'setupTagging' }">
+                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'setupTagging' }">
                                                 <!-- include settings/mcp-connect.html -->
                                             </div>
                                         </template>
@@ -560,9 +560,7 @@
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !mcpNewPassword[setupMcpPage()] && !mcpPassword(setupMcpPage())"
-                                :disabled="!accessData || !!accessBusy" @click="generateMcpPassword(setupMcpPage())" x-text="accessBusy ? 'Generating…' : 'Generate app password'"></button>
-                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && (mcpNewPassword[setupMcpPage()] || mcpPassword(setupMcpPage()))" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage()" @click="closeSetupExtra()">Done</button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

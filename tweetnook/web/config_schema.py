@@ -32,8 +32,8 @@ def get_config_ui_schema() -> dict[str, Any]:
             "auth.ct0",
             "auth.user_id",
             "web.password_hash",
-            "web.app_password_hash",
-            "web.read_only_app_password_hash",
+            "web.app_password",
+            "web.read_only_app_password",
             # Settings > Access edits the address, beside the passwords.
             "web.host",
             "web.port",
