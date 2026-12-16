@@ -340,6 +340,16 @@
 .setup-completion-expectations > svg { width: 20px; height: 20px; }
 .setup-completion-expectations p { margin-top: 8px; }
 .setup-completion-footer .nook-button { font-size: 15px; line-height: 20px; }
+/* An extra's explainer page: its steps on a line, in the completion page's style. */
+.setup-explainer { display: flex; flex-direction: column; gap: 8px; margin: 24px 0 0; padding: 0; list-style: none; }
+.setup-explainer li { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 16px; min-height: 64px; }
+.setup-explainer li::after { content: ""; position: absolute; left: 19px; top: 46px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--border-color); }
+.setup-explainer li:last-child::after { display: none; }
+.setup-explainer-icon { grid-row: 1 / 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-tertiary); color: var(--text-primary); }
+.setup-explainer-icon svg { width: 20px; height: 20px; fill: currentColor; }
+.setup-explainer h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
+.setup-explainer p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
+.setup-explainer-note { margin-top: 16px; }
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
