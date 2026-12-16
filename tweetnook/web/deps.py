@@ -256,23 +256,29 @@ def _bearer_token(request: Request) -> str | None:
     return token.strip() if scheme.lower() == "bearer" else None
 
 
-def _check_app_password(
-    request: Request, token: str, *, api: bool, any_method: bool = False
-) -> bool:
+def _app_password_is_read_only(token: str) -> bool:
+    """Whether ``token`` is the read-only app password rather than the read-and-edit one;
+    401 for neither."""
+    if verify_app_password(token, server_state.get("read_only_app_password_hash")):
+        return True
+    if verify_app_password(token, server_state.get("app_password_hash")):
+        return False
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Incorrect app password",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _check_app_password(request: Request, token: str, *, api: bool) -> bool:
     # A bearer token is only ever the app password, so a wrong one fails even beside a valid
     # session cookie. It never issues a cookie: programs send it on every request.
-    read_only = verify_app_password(token, server_state.get("read_only_app_password_hash"))
-    if not read_only and not verify_app_password(token, server_state.get("app_password_hash")):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect app password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    read_only = _app_password_is_read_only(token)
     if not api:
         raise HTTPException(
             403, detail={"code": "login_required", "message": "Sign in with the web password."}
         )
-    if read_only and not any_method and request.method not in {"GET", "HEAD"}:
+    if read_only and request.method not in {"GET", "HEAD"}:
         raise HTTPException(
             403, detail={"code": "read_only", "message": "This app password only permits reading."}
         )
@@ -292,7 +298,6 @@ def check_credentials(
     credentials: HTTPBasicCredentials | None,
     *,
     api: bool = False,
-    any_method: bool = False,
 ) -> bool:
     """The whole login check, which may wait on ``config_lock`` and the password hash.
 
@@ -305,7 +310,7 @@ def check_credentials(
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token, api=api, any_method=any_method)
+        return _check_app_password(request, token, api=api)
 
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     if age is not None:
@@ -342,7 +347,7 @@ def check_credentials(
     return True
 
 
-def _decided_on_the_loop(request: Request, *, api: bool, any_method: bool = False) -> bool:
+def _decided_on_the_loop(request: Request, *, api: bool) -> bool:
     """True for a request that needs neither the threadpool nor the lock to accept.
 
     The common request, with a session cookie that needs no renewal or the app password,
@@ -356,7 +361,7 @@ def _decided_on_the_loop(request: Request, *, api: bool, any_method: bool = Fals
     if not expected_hash:
         return True
     if (token := _bearer_token(request)) is not None:
-        return _check_app_password(request, token, api=api, any_method=any_method)
+        return _check_app_password(request, token, api=api)
     age = session_age(request.cookies.get(SESSION_COOKIE), expected_hash)
     return age is not None and age < SESSION_RENEW_AGE
 
@@ -385,21 +390,48 @@ async def verify_api_credentials(
     return await run_in_threadpool(functools.partial(check_credentials, request, None, api=True))
 
 
-async def verify_mcp_credentials(
-    request: Request,
-    _app_password: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(app_password_scheme)
-    ] = None,
-) -> bool:
-    """The MCP endpoints' login check. It accepts what the API accepts, the read-only app
-    password included, though every MCP message is a POST: each tool call is made through
-    the server's own routes with the caller's credentials, and those refuse a read-only
-    password the writes it can't make."""
-    if _decided_on_the_loop(request, api=True, any_method=True):
-        return True
-    return await run_in_threadpool(
-        functools.partial(check_credentials, request, None, api=True, any_method=True)
-    )
+def check_mcp_credentials(request: Request, *, edit: bool) -> bool:
+    """The MCP endpoints' login check: the app password, and nothing else.
+
+    Unlike the API, it never accepts a session cookie, and it asks for the app password even
+    when no web password is set, so a server left open to the browser isn't open to agents.
+    The archive server takes either app password. Tagging, ``edit``, takes only the
+    read-and-edit one: every MCP message is a POST, so the method can't tell its reads from
+    its writes, and a read-only connection has no business there.
+    """
+    _follow_saved_password()
+    token = _bearer_token(request)
+    if not token:
+        raise _API_LOGIN_REQUIRED
+    if _app_password_is_read_only(token) and edit:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "read_only",
+                "message": "Agent tagging needs the read-and-edit app password.",
+            },
+        )
+    return True
+
+
+def _mcp_credentials(edit: bool):
+    async def verify(
+        request: Request,
+        _app_password: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(app_password_scheme)
+        ] = None,
+    ) -> bool:
+        # Checking an app password is a hash, cheap enough for the event loop; only a
+        # changed config.toml needs the lock, and so the threadpool.
+        if _changed_config_stamp() is None:
+            return check_mcp_credentials(request, edit=edit)
+        return await run_in_threadpool(functools.partial(check_mcp_credentials, request, edit=edit))
+
+    return verify
+
+
+verify_archive_mcp_credentials = _mcp_credentials(edit=False)
+verify_tagging_mcp_credentials = _mcp_credentials(edit=True)
 
 
 def remember_web_session(request: Request) -> None:

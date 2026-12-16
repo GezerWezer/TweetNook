@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from tests.agent_tagging.conftest import READER
-from tests.mcp.conftest import ARCHIVE, TAGGING, rpc
+from tests.agent_tagging.conftest import AGENT, READER
+from tests.mcp.conftest import ARCHIVE, TAGGING, call, rpc, texts
 from tweetnook.mcp.protocol import Server, Tool, ToolError, text
+from tweetnook.web.deps import SESSION_COOKIE, create_session_token, server_state
 
 
 def _server() -> Server:
@@ -64,6 +65,7 @@ def test_initialize_starts_a_session_named_for_the_client(client) -> None:
         TAGGING,
         "initialize",
         {"protocolVersion": "2025-03-26", "clientInfo": {"name": "claude-code", "version": "2.1"}},
+        headers=AGENT,
     )
 
     result = response.json()["result"]
@@ -72,7 +74,9 @@ def test_initialize_starts_a_session_named_for_the_client(client) -> None:
     assert result["instructions"].startswith("You tag posts from someone's archive")
     session = response.headers["mcp-session-id"]
     assert session.isascii() and "claude" not in session
-    tools = rpc(client, TAGGING, "tools/list", session=session).json()["result"]["tools"]
+    tools = rpc(client, TAGGING, "tools/list", headers=AGENT, session=session).json()["result"][
+        "tools"
+    ]
     assert "next_posts" in [tool["name"] for tool in tools]
 
 
@@ -98,10 +102,35 @@ def test_the_transport_answers_only_what_it_should(client) -> None:
     assert client.get(ARCHIVE, headers=READER).status_code == 405
 
 
-def test_both_servers_need_an_app_password(client) -> None:
+def test_each_server_takes_its_own_app_password(client) -> None:
     for path in (ARCHIVE, TAGGING):
         assert rpc(client, path, "ping", headers={}).status_code == 401
         refused = rpc(client, path, "ping", headers={"Authorization": "Bearer tn_wrong"})
         assert refused.status_code == 401
-        # Every MCP message is a POST, and the read-only password may still send them.
-        assert rpc(client, path, "ping", headers=READER).json()["result"] == {}
+        assert rpc(client, path, "ping", headers=AGENT).json()["result"] == {}
+
+    assert rpc(client, ARCHIVE, "ping", headers=READER).json()["result"] == {}
+    # Every MCP message is a POST, so tagging can't let a read-only password read and refuse
+    # it the writes: it refuses the connection.
+    refused = rpc(client, TAGGING, "ping", headers=READER)
+    assert refused.status_code == 403
+    assert "read-and-edit" in refused.text
+
+
+def test_a_browser_session_is_not_an_app_password(client) -> None:
+    client.cookies.set(SESSION_COOKIE, create_session_token("login"))
+    assert client.get("/api/agent-tagging/status").status_code == 200
+
+    for path in (ARCHIVE, TAGGING):
+        assert rpc(client, path, "ping", headers={}).status_code == 401
+
+
+def test_without_a_web_password_the_servers_still_need_an_app_password(archive, client) -> None:
+    # A server with no web password lets the browser in without a login; agents still sign in.
+    server_state["password_hash"] = None
+    archive.post("1")
+
+    for path in (ARCHIVE, TAGGING):
+        assert rpc(client, path, "ping", headers={}).status_code == 401
+    assert rpc(client, TAGGING, "ping", headers=READER).status_code == 403
+    assert "Post 1 · " in texts(call(client, TAGGING, "next_posts", headers=AGENT))

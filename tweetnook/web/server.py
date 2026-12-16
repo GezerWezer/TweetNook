@@ -58,6 +58,7 @@ from tweetnook.web.routes.dev_replay import router as dev_replay_router
 from tweetnook.web.routes.fonts import router as fonts_router
 from tweetnook.web.routes.jobs import router as jobs_router
 from tweetnook.web.routes.mcp import router as mcp_router
+from tweetnook.web.routes.mcp_setup import router as mcp_setup_router
 from tweetnook.web.routes.media import MEDIA_FILE_PATH
 from tweetnook.web.routes.media import router as media_router
 from tweetnook.web.routes.notices import router as notices_router
@@ -308,7 +309,7 @@ def _open_before_setup(path: str) -> bool:
     return (
         path == "/"
         or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
-        or path.startswith(("/static/", "/fonts/"))
+        or path.startswith(("/static/", "/fonts/", "/setup/"))
         or path in {"/api/about", DOCS_PATH, OPENAPI_PATH}
         or path == "/api/setup"
         or path.startswith("/api/setup/")
@@ -432,6 +433,7 @@ app.include_router(automated_tagging_router)
 app.include_router(agent_tagging_router)
 app.include_router(agent_tagging_owner_router)
 app.include_router(mcp_router)
+app.include_router(mcp_setup_router)
 app.include_router(ocr_settings_router)
 
 

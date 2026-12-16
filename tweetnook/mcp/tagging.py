@@ -14,7 +14,7 @@ from tweetnook import __version__
 
 from .client import ArchiveClient
 from .protocol import Content, Server, Tool, ToolError, image, text
-from .rules import AUDIT_RULES, BACKFILL_RULES, CLEANUP_RULES, RULES
+from .rules import AUDIT_RULES, BACKFILL_RULES, BATCH_RULES, CLEANUP_RULES, RULES
 
 DEFAULT_BATCH = 5
 MAX_BATCH = 5
@@ -242,11 +242,21 @@ class TaggingTools:
     # Tagging ---------------------------------------------------------------------------------
 
     async def next_posts(self, args: dict[str, Any]) -> Content:
+        # A worker's first batch comes from here and the rest from submit, so only this one
+        # carries the rules. A client holding instructions from before an upgrade, or a
+        # subagent never shown them, still tags by the installed release's rules.
+        return await self._tag_batch(args, rules=True)
+
+    async def _tag_batch(self, args: dict[str, Any], *, rules: bool) -> Content:
         count = _count(args.get("count"), DEFAULT_BATCH) or DEFAULT_BATCH
         batch = await self.archive.post(f"{API}/batches", {"pass": "tag", "count": count})
         if not batch["posts"]:
             return text(_empty(batch, "tag"))
-        return [*self._context(batch), *(await self._posts(batch["posts"]))]
+        return [
+            *(text(BATCH_RULES) if rules else []),
+            *self._context(batch),
+            *(await self._posts(batch["posts"])),
+        ]
 
     async def submit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags, description}")
@@ -262,7 +272,7 @@ class TaggingTools:
         if not count:
             note = next_pass_note(outcome.get("next_pass"))
             return text("\n".join([*lines, *([note] if note else [])]))
-        return [*text("\n".join(lines)), *(await self.next_posts({"count": count}))]
+        return [*text("\n".join(lines)), *(await self._tag_batch({"count": count}, rules=False))]
 
     async def vocab(self, args: dict[str, Any]) -> Content:
         terms = args.get("terms")

@@ -1,10 +1,10 @@
-"""The archive MCP's tools, served at /mcp: searching and reading the archive through the
-public API.
+"""The archive MCP's tools, served at /mcp/archive: searching and reading the archive
+through the public API.
 
-Everything here goes through `/api/v1`, so the archive MCP can do what the app password
-allows and nothing more: a read-only app password reads, and only a read-and-edit one can
-set tags. Posts are written out as compact text rather than the API's JSON, which spends
-most of an agent's reading on fields it rarely needs.
+It only reads. Agents change tags through tagging's server, whose passes TweetNook directs
+and checks; the owner changes them in the web UI. Posts are written out as compact text
+rather than the API's JSON, which spends most of an agent's reading on fields it rarely
+needs.
 """
 
 from __future__ import annotations
@@ -179,17 +179,6 @@ class ArchiveTools:
                 self.media_text,
             ),
             Tool(
-                "set_tags",
-                "Replace a post's tags, and its description when one is given. Needs a "
-                "read-and-edit app password.",
-                schema(
-                    {"post_id": post_id, "tags": _STRINGS, "description": {"type": "string"}},
-                    "post_id",
-                    "tags",
-                ),
-                self.set_tags,
-            ),
-            Tool(
                 "archive_status",
                 "Whether the archive is syncing, and when it last did.",
                 schema({}),
@@ -316,17 +305,6 @@ class ArchiveTools:
     async def media_text(self, args: dict[str, Any]) -> Content:
         reading = await self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
         return text(reading.get("text") or "No text read from this post's media.")
-
-    async def set_tags(self, args: dict[str, Any]) -> Content:
-        tags = args.get("tags")
-        if not isinstance(tags, list):
-            raise ToolError("tags must be a list of strings")
-        body: dict[str, Any] = {"tags": [str(tag) for tag in tags]}
-        if args.get("description") is not None:
-            body["description"] = str(args["description"])
-        saved = await self.archive.put(f"{API}/tweets/{_post_id(args)}/tags", body)
-        tags = (saved.get("tags") or {}).get("tags") or []
-        return text("Saved tags: " + (", ".join(tags) or "(none)"))
 
     async def archive_status(self, _args: dict[str, Any]) -> Content:
         status = await self.archive.get(f"{API}/status")

@@ -12,7 +12,7 @@ from tests.agent_tagging.conftest import (  # noqa: F401 - fixtures shared with 
     store,
 )
 
-ARCHIVE = "/mcp"
+ARCHIVE = "/mcp/archive"
 TAGGING = "/mcp/tagging"
 
 

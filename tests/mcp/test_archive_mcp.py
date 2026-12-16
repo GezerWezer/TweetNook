@@ -9,7 +9,7 @@ from functools import partial
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
-from tests.mcp.conftest import ARCHIVE, call, images, texts
+from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
 
 
 def _agent(client, headers=READER):
@@ -58,14 +58,23 @@ def test_media_comes_downscaled(archive, client, store) -> None:
     assert tool("view_media", post_id="1", media_key="nope")["isError"] is True
 
 
-def test_setting_tags_needs_a_read_and_edit_password(archive, client) -> None:
+def test_the_archive_server_only_reads(archive, client) -> None:
     archive.post("1")
+    archive.store.set_post_tags("1", ["Cats"])
 
-    refused = _agent(client)("set_tags", post_id="1", tags=["Cats"])
-    assert refused["isError"] is True
-
-    saved = _agent(client, AGENT)("set_tags", post_id="1", tags=["Cats"], description="A cat.")
-    assert texts(saved) == "Saved tags: Cats"
-    assert archive.store.saved_tags(["1"])["1"] == {"tags": ["Cats"], "description": "A cat."}
-    tags = texts(_agent(client, AGENT)("list_tags", query="cat"))
-    assert tags == "Cats (1)"
+    # Agents tag through the tagging server, so even the read-and-edit password, which the
+    # archive server also accepts, gets no tool that writes.
+    listed = rpc(client, ARCHIVE, "tools/list", headers=AGENT).json()["result"]["tools"]
+    assert {tool["name"] for tool in listed} == {
+        "search_posts",
+        "get_posts",
+        "get_thread",
+        "get_quotes",
+        "facets",
+        "find_authors",
+        "list_tags",
+        "view_media",
+        "media_text",
+        "archive_status",
+    }
+    assert texts(_agent(client, AGENT)("list_tags", query="cat")) == "Cats (1)"

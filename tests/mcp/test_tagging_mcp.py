@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 from functools import partial
 
-from tests.agent_tagging.conftest import AGENT, READER
+from tests.agent_tagging.conftest import AGENT
 from tests.mcp.conftest import TAGGING, call, images, rpc, texts
 from tweetnook.mcp.rules import AUDIT_RULES, CLEANUP_RULES
 
@@ -79,13 +79,41 @@ def test_a_batch_with_nothing_saved_hands_out_nothing(archive, client) -> None:
     assert "Post 2" not in texts(result)
 
 
-def test_a_read_only_app_password_cannot_tag(archive, client) -> None:
+def test_a_proxied_client_is_saved_under_the_name_it_sends(archive, client) -> None:
     archive.post("1")
+    # mcp-proxy initializes under its SDK's name; the header names the app behind it.
+    headers = {**AGENT, "X-TweetNook-Client": "Claude Desktop"}
+    started = rpc(
+        client,
+        TAGGING,
+        "initialize",
+        {"clientInfo": {"name": "mcp", "version": "0.1"}},
+        headers=headers,
+    )
+    tool = partial(
+        call, client, TAGGING, headers=headers, session=started.headers["mcp-session-id"]
+    )
 
-    result = _agent(client, READER)("next_posts")
+    tool("next_posts", count=1)
+    tool("submit", posts=[_result("1", "Cats")], next=0)
 
-    assert result["isError"] is True
-    assert texts(result).startswith("TweetNook doesn't allow this:")
+    assert archive.store.agent_tagging_records(["1"])["1"]["tagger"] == "Claude Desktop"
+
+
+def test_a_workers_first_batch_carries_the_tagging_rules(archive, client) -> None:
+    archive.post("1")
+    archive.post("2")
+    tool = _agent(client)
+
+    first = texts(tool("next_posts", count=1))
+    # The rules for tagging, without the lead agent's part about starting workers.
+    assert first.startswith("You tag posts from someone's archive")
+    assert "Work in a loop: next_posts gives a batch of posts." in first
+    assert "Start a new run by calling status." not in first
+    assert "Post 1 · " in first
+
+    following = texts(tool("submit", posts=[_result("1", "Cats")], next=1))
+    assert "Post 2 · " in following and "Work in a loop" not in following
 
 
 def test_vocab_and_closer_looks(archive, client) -> None:

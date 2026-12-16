@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tweetnook.config import ensure_paths, load_config, resolve_paths, upgrade_config
 from tweetnook.core.passwords import hash_password, verify_password
+from tweetnook.mcp.setup import MCP_PROXY_VERSION
 from tweetnook.web import deps
 from tweetnook.web.deps import SESSION_COOKIE, WebSessionMiddleware, server_state
 from tweetnook.web.errors import install_error_handlers
@@ -58,9 +59,10 @@ def _login(password: str = "login") -> str:
     return password
 
 
-def test_access_reports_passwords_and_address_without_secrets(paths, client) -> None:
+def test_access_reports_passwords_and_address_without_secrets(paths, client, monkeypatch) -> None:
     _login()
     server_state["app_password_hash"] = "sha256$1800000000$" + "a" * 64
+    monkeypatch.setattr("tweetnook.web.address._discover_device_address", lambda _: "192.0.2.7")
 
     data = client.get("/api/access", auth=("", "login")).json()
 
@@ -69,7 +71,25 @@ def test_access_reports_passwords_and_address_without_secrets(paths, client) -> 
         "app_password": {"created_at": "2027-01-15T08:00:00Z"},
         "host": "0.0.0.0",
         "port": 8000,
+        "network_url": "http://192.0.2.7:8000",
         "read_only_app_password": None,
+        "mcp": {
+            "proxy_version": MCP_PROXY_VERSION,
+            "archive": {
+                "name": "tweetnook-archive",
+                "path": "/mcp/archive",
+                "guide": "/setup/mcp-archive.md",
+                "token_variable": "TWEETNOOK_ARCHIVE_TOKEN",
+                "read_only": True,
+            },
+            "tagging": {
+                "name": "tweetnook-tagging",
+                "path": "/mcp/tagging",
+                "guide": "/setup/mcp-tagging.md",
+                "token_variable": "TWEETNOOK_TAGGING_TOKEN",
+                "read_only": False,
+            },
+        },
     }
 
 

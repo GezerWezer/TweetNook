@@ -78,8 +78,9 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 - `/status` and the `/events` stream are in `routes/status.py`, over `web/status.py` (see [Web and jobs](web-and-jobs.md#logs)).
 - Runtime configuration, schedule and Gemini controls have dedicated route modules.
 - `routes/agent_tagging.py` serves the tagging MCP: batches of posts and their results, the tag table and cleanup plans, backfill pages, and the JPEGs an agent looks at (downscaled photos, contact sheets, video frame grids), and a video's file for an agent that can watch it. Its shapes follow the MCP's tools, so it stays internal.
-- `routes/mcp.py` serves the MCP servers, the archive's at `/mcp` and tagging's at `/mcp/tagging`, over Streamable HTTP: one JSON-RPC message per POST, answered as JSON, with no event stream. A tool works through the routes above and `/api/v1`, called in-process with the agent's own credentials. `verify_mcp_credentials` lets the read-only app password post to them, since every MCP message is a POST; its tools' writes are still refused. The session ID an initialize returns carries the client's name, which tagging results are saved under, so a session holds no server state.
-- Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`.
+- `routes/mcp.py` serves the MCP servers, the archive's at `/mcp/archive` and tagging's at `/mcp/tagging`, over Streamable HTTP: one JSON-RPC message per POST, answered as JSON, with no event stream. They are siblings so a reverse proxy can expose `/mcp/archive` by prefix without tagging. A tool works through the routes above and `/api/v1`, called in-process with the agent's app password. Each endpoint checks the app password itself (`verify_archive_mcp_credentials`, `verify_tagging_mcp_credentials` in `deps.py`): it never accepts the session cookie, and it asks for the password even when no web password is set. The archive takes either app password and has no tools that write; tagging takes only the read-and-edit one, since every MCP message is a POST and the method can't tell its reads from its writes. The session ID an initialize returns carries the client's name, which tagging results are saved under, so a session holds no server state; an `X-TweetNook-Client` header names the client instead, for a proxy such as `mcp-proxy`, which initializes under its SDK's generic name.
+- `routes/mcp_setup.py` serves the setup guides an agent follows to connect a client, `/setup/mcp-archive.md` and `/setup/mcp-tagging.md`, without a login and before Setup is complete. They are Markdown in `mcp/guides/`; `mcp/setup.py` fills in the address the request came to, each server's connection name, its tool names and the pinned `mcp-proxy` release (`MCP_PROXY_VERSION`), so they match the installed release.
+- Settings > Access (the login password, both app passwords, the web server address) is in `routes/access.py`. Its answer also carries each MCP server's connection details and the server's address on the network, which the Access, Agent tagging and Setup pages build their setup from.
 - Analytics, storage totals, notices and avatars are separate read/control resources.
 - `routes/api_docs.py` serves the OpenAPI document and the RapiDoc page.
 - `routes/fonts.py` serves the Chirp font the server downloads as the themes' default font. Like `/static/`, it needs no login and works before Setup.
@@ -200,10 +201,11 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/agent-tagging/posts/{tweet_id}/sheet` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/frames` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/posts/{tweet_id}/media/{number}/file` | `agent_tagging.py` |
-| POST | `/mcp` | `mcp.py` |
-| GET | `/mcp` | `mcp.py` |
+| POST | `/mcp/archive` | `mcp.py` |
+| GET | `/mcp/archive` | `mcp.py` |
 | POST | `/mcp/tagging` | `mcp.py` |
 | GET | `/mcp/tagging` | `mcp.py` |
+| GET | `/setup/{guide}` | `mcp_setup.py` |
 
 ## OpenAPI document
 

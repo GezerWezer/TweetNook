@@ -34,9 +34,6 @@ class ArchiveClient:
     async def post(self, path: str, body: dict[str, Any]) -> Any:
         return (await self.request("POST", path, json=body)).json()
 
-    async def put(self, path: str, body: dict[str, Any]) -> Any:
-        return (await self.request("PUT", path, json=body)).json()
-
     async def request(self, method: str, path: str, **kwargs: Any) -> Response:
         response = await self.http.request(method, path, **kwargs)
         if response.status_code == 403:

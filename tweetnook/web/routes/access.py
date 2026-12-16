@@ -1,4 +1,9 @@
-"""Settings > Access: the login password and the app password programs use instead of it."""
+"""Settings > Access: the login password and the app passwords programs use instead of it.
+
+Each app password belongs to one MCP server's setup: the read-only one to the archive's, on
+Access, and the read-and-edit one to agent tagging's, on its Add-ons page. Both pages manage
+theirs through these routes.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +14,8 @@ from pydantic import BaseModel, ConfigDict
 
 from tweetnook.config import config_error_message, config_lock, load_config
 from tweetnook.core.passwords import app_password_created, generate_app_password, hash_password
+from tweetnook.mcp.setup import CONNECTIONS, MCP_PROXY_VERSION
+from tweetnook.web.address import network_web_url
 from tweetnook.web.deps import (
     remember_web_session,
     rotate_session_key,
@@ -34,6 +41,13 @@ def _access() -> dict[str, object]:
         "read_only_app_password": _credential("read_only_app_password_hash"),
         "host": config.web.host,
         "port": config.web.port,
+        # What a page can't learn from its own address: where other devices reach the
+        # server, for a page opened as localhost.
+        "network_url": network_web_url(config.web.host, config.web.port),
+        "mcp": {
+            "proxy_version": MCP_PROXY_VERSION,
+            **{kind: connection.public() for kind, connection in CONNECTIONS.items()},
+        },
     }
 
 
