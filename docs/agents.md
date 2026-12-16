@@ -43,10 +43,51 @@ reconnect or restart to see changed tools.
 ### Web clients
 
 Web clients such as Claude.ai connect from their provider's servers, so they can reach only a
-server that is public on the internet over HTTPS. If you want one to read your archive, set a
-web password first, then expose only the `/mcp/archive` path, for example with Caddy,
-Tailscale Funnel or Cloudflare Tunnel. The archive setup guide, at `/setup/mcp-archive.md` on
-your server, shows how for each. Agent tagging is for clients on your own computers only.
+server that is public on the internet over HTTPS on port 443. Agent tagging is for clients on
+your own computers only and must not be exposed.
+
+To let a web client read your archive:
+
+1. Set a web password first under Settings > Access > Browser sign-in, so anything a
+   misconfigured route lets through still asks for a login.
+2. Expose only `/mcp/archive` (keeping the web UI, API and `/mcp/tagging` private), replacing
+   `127.0.0.1:8000` with the address and port TweetNook listens on:
+
+   - **Caddy** with a public certificate:
+
+     ```caddyfile
+     nook.example.com {
+         handle /mcp/archive {
+             reverse_proxy 127.0.0.1:8000
+         }
+         handle {
+             respond 404
+         }
+     }
+     ```
+
+   - **Tailscale Funnel**:
+
+     ```sh
+     tailscale funnel --bg --set-path /mcp/archive http://127.0.0.1:8000/mcp/archive
+     ```
+
+   - **Cloudflare Tunnel** (`config.yml`):
+
+     ```yaml
+     ingress:
+       - hostname: nook.example.com
+         path: ^/mcp/archive$
+         service: http://127.0.0.1:8000
+       - service: http_status:404
+     ```
+
+3. From outside your network, check that a POST to `https://<public host>/mcp/archive` without
+   the password returns `401`, and that `/`, `/api/v1/status` and `/mcp/tagging` do not reach
+   TweetNook.
+4. In Claude.ai, add a custom connector for `https://<public host>/mcp/archive`, choose API key
+   authentication, and paste the read-only app password. Other web clients need to support a
+   static bearer token (TweetNook does not implement OAuth).
 
 ## Tagging with an agent
 
