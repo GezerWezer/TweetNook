@@ -241,6 +241,7 @@
 
     return {
         LOOP_START, ENTER_AT, ENTER_X, EXIT_X, STAGE_X, STAGE_Y, CARD_SIZE,
+        OCR_CORNERS_D, OCR_T_D,
         SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, INTRO, PHOTO_GLIDE,
         splines, phase, pose, poseAt, ending, loopAnim,
         photoMarkup, ocrCardMarkup, scanWipeMarkup, stow,

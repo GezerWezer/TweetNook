@@ -588,67 +588,67 @@
   "all": "644c4cec0f4b"
  },
  "ocr-scan-blank|light": {
-  "all": "b55b25a895e4"
+  "all": "10b418cbd6a2"
  },
  "ocr-scan-blank|dim": {
-  "all": "98d7a48a4b8a"
+  "all": "651b509054fc"
  },
  "ocr-scan-blank|remaining1": {
-  "all": "12c8158202f2"
+  "all": "187e2ba1f898"
  },
  "ocr-scan-blank|remaining5": {
-  "all": "12c8158202f2"
+  "all": "187e2ba1f898"
  },
  "ocr-scan-blank|transparent": {
-  "all": "12c8158202f2"
+  "all": "187e2ba1f898"
  },
  "ocr-scan-blank|icon": {
-  "all": "12c8158202f2"
+  "all": "187e2ba1f898"
  },
  "ocr-scan-blank|open": {
-  "all": "12c8158202f2"
+  "all": "187e2ba1f898"
  },
  "ocr-scan-tilt|light": {
-  "all": "92e97b2968c5"
+  "all": "771d8890f988"
  },
  "ocr-scan-tilt|dim": {
-  "all": "d6004549bbb4"
+  "all": "d8c244637f22"
  },
  "ocr-scan-tilt|remaining1": {
-  "all": "da4656fa9b6b"
+  "all": "1e2ae4a52a74"
  },
  "ocr-scan-tilt|remaining5": {
-  "all": "da4656fa9b6b"
+  "all": "1e2ae4a52a74"
  },
  "ocr-scan-tilt|transparent": {
-  "all": "da4656fa9b6b"
+  "all": "1e2ae4a52a74"
  },
  "ocr-scan-tilt|icon": {
-  "all": "da4656fa9b6b"
+  "all": "1e2ae4a52a74"
  },
  "ocr-scan-tilt|open": {
-  "all": "da4656fa9b6b"
+  "all": "1e2ae4a52a74"
  },
  "ocr-scan-zoom|light": {
-  "all": "895cf95d4909"
+  "all": "8b0d6b0de574"
  },
  "ocr-scan-zoom|dim": {
-  "all": "d6b8cc5ec3af"
+  "all": "db96a22cecaf"
  },
  "ocr-scan-zoom|remaining1": {
-  "all": "164588591b73"
+  "all": "ececd72e9e77"
  },
  "ocr-scan-zoom|remaining5": {
-  "all": "164588591b73"
+  "all": "ececd72e9e77"
  },
  "ocr-scan-zoom|transparent": {
-  "all": "164588591b73"
+  "all": "ececd72e9e77"
  },
  "ocr-scan-zoom|icon": {
-  "all": "164588591b73"
+  "all": "ececd72e9e77"
  },
  "ocr-scan-zoom|open": {
-  "all": "164588591b73"
+  "all": "ececd72e9e77"
  },
  "ocr-scan|light": {
   "all": "6b1acc68b655"
@@ -1599,16 +1599,16 @@
   "all": "c41d940abe65"
  },
  "player|ocr-scan-blank": {
-  "all": "43d8deb5ccff"
+  "all": "6bfa321de9dc"
  },
  "player|ocr-scan-tilt": {
-  "all": "49c3d52516f2"
+  "all": "37fa1be369ab"
  },
  "player|ocr-scan-zoom": {
-  "all": "37606b1bb6b4"
+  "all": "cad3afb2045e"
  },
  "player|ocr-scan": {
-  "all": "54bba0072eed"
+  "all": "aad45d4a2ca5"
  },
  "player|searching-detective-closeup": {
   "all": "c6f5019cfd0f"
