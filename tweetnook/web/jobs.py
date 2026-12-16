@@ -103,6 +103,9 @@ def jobs_payload(
             models_dir = Path(data_dir) / OCR_MODELS_DIRNAME
             reason = missing_reason(models_dir, OcrModel.from_config(config.ocr))
             available = reason is None
+        if job.key == "ocr":
+            # Syncs read with OCR only once its model is in.
+            with_sync = with_sync and available
         last_run = None
         if record:
             try:

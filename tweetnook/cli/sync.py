@@ -28,14 +28,14 @@ from tweetnook.sync.followups import SyncFollowupPlan, plan_sync_pipeline
 SYNC_GROUP_HELP = (
     "Run the normal sync pass. Without a subcommand, this syncs the collections chosen in "
     "sync.collections (bookmarks and likes unless changed), then runs thread expansion, "
-    "resurrection checks, article refresh, media download, URL unfurl, and configured AI "
-    "tagging unless skipped or inapplicable. When using a subcommand, put its options "
+    "resurrection checks, article refresh, media download, URL unfurl, configured AI "
+    "tagging and OCR unless skipped or inapplicable. When using a subcommand, put its options "
     "after its name."
 )
 SYNC_ALL_HELP = (
     "Sync the collections chosen in sync.collections (bookmarks and likes unless changed), "
     "then run thread expansion, resurrection checks, article "
-    "refresh, media download, URL unfurl, and configured AI tagging unless skipped "
+    "refresh, media download, URL unfurl, configured AI tagging and OCR unless skipped "
     "or inapplicable."
 )
 sync_app = typer.Typer(
@@ -89,6 +89,10 @@ SYNC_SKIP_UNFURL_OPTION = Annotated[
 SYNC_SKIP_THREADS_OPTION = Annotated[
     bool, typer.Option("--skip-threads", help="Skip thread expansion pass.")
 ]
+SYNC_SKIP_OCR_HELP = (
+    "Skip reading the text in new images and videos after sync, once OCR is set up."
+)
+SYNC_SKIP_OCR_OPTION = Annotated[bool, typer.Option("--skip-ocr", help=SYNC_SKIP_OCR_HELP)]
 
 
 def _requested_mode(
@@ -122,6 +126,7 @@ def _run_sync_command(
                 # None means the collections chosen in Settings (sync.collections).
                 collections=collections if collections is not None else config.sync.collections,
                 followups=followups,
+                paths=paths,
             )
             auth_bundle = resolve_auth_bundle(config)
             result = asyncio.run(runner(config, auth_bundle, console))
@@ -152,6 +157,7 @@ def _sync_followup_plan(
     skip_media: bool,
     skip_unfurl: bool,
     skip_threads: bool,
+    skip_ocr: bool,
 ) -> SyncFollowupPlan:
     return SyncFollowupPlan(
         resurrection=not skip_resurrection,
@@ -159,6 +165,7 @@ def _sync_followup_plan(
         media=not skip_media,
         unfurl=not skip_unfurl,
         threads=not skip_threads,
+        ocr=not skip_ocr,
     )
 
 
@@ -171,6 +178,7 @@ def _run_sync_all_command(
     skip_media: bool,
     skip_unfurl: bool,
     skip_threads: bool,
+    skip_ocr: bool,
     max_linked_depth: int | None = None,
     reply_linked_depth: int | None = None,
 ) -> None:
@@ -180,6 +188,7 @@ def _run_sync_all_command(
         skip_media=skip_media,
         skip_unfurl=skip_unfurl,
         skip_threads=skip_threads,
+        skip_ocr=skip_ocr,
     )
     console, outcome = _run_sync_command(
         collections=None,
@@ -240,6 +249,7 @@ def sync_default(
     skip_media: SYNC_SKIP_MEDIA_OPTION = False,
     skip_unfurl: SYNC_SKIP_UNFURL_OPTION = False,
     skip_threads: SYNC_SKIP_THREADS_OPTION = False,
+    skip_ocr: SYNC_SKIP_OCR_OPTION = False,
     max_linked_depth: SYNC_MAX_LINKED_DEPTH_OPTION = None,
     reply_linked_depth: SYNC_REPLY_LINKED_DEPTH_OPTION = None,
 ) -> None:
@@ -271,6 +281,7 @@ def sync_default(
         skip_media=skip_media,
         skip_unfurl=skip_unfurl,
         skip_threads=skip_threads,
+        skip_ocr=skip_ocr,
         max_linked_depth=max_linked_depth,
         reply_linked_depth=reply_linked_depth,
     )
@@ -298,6 +309,7 @@ def _register_sync_collection_command(collection: str):
         skip_media: SYNC_SKIP_MEDIA_OPTION = False,
         skip_unfurl: SYNC_SKIP_UNFURL_OPTION = False,
         skip_threads: SYNC_SKIP_THREADS_OPTION = False,
+        skip_ocr: SYNC_SKIP_OCR_OPTION = False,
     ) -> None:
         _requested_mode(
             full=full,
@@ -312,6 +324,7 @@ def _register_sync_collection_command(collection: str):
             skip_media=skip_media,
             skip_unfurl=skip_unfurl,
             skip_threads=skip_threads,
+            skip_ocr=skip_ocr,
         )
         console, result = _run_sync_command(
             collections=(collection,),
@@ -359,6 +372,7 @@ def sync_everything(
     skip_media: SYNC_SKIP_MEDIA_OPTION = False,
     skip_unfurl: SYNC_SKIP_UNFURL_OPTION = False,
     skip_threads: SYNC_SKIP_THREADS_OPTION = False,
+    skip_ocr: SYNC_SKIP_OCR_OPTION = False,
     max_linked_depth: SYNC_MAX_LINKED_DEPTH_OPTION = None,
     reply_linked_depth: SYNC_REPLY_LINKED_DEPTH_OPTION = None,
 ) -> None:
@@ -376,6 +390,7 @@ def sync_everything(
         skip_media=skip_media,
         skip_unfurl=skip_unfurl,
         skip_threads=skip_threads,
+        skip_ocr=skip_ocr,
         max_linked_depth=max_linked_depth,
         reply_linked_depth=reply_linked_depth,
     )

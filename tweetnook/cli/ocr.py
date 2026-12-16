@@ -10,7 +10,6 @@ from tweetnook.cli.common import configure_logging, web_pipeline
 from tweetnook.config import initialize_config as load_config
 from tweetnook.core.exceptions import ConfigError, TweetNookError
 from tweetnook.jobs.catalog import JOBS_BY_KEY
-from tweetnook.jobs.steps import StepSpec
 
 if TYPE_CHECKING:
     from tweetnook.enrichment.ocr_models import OcrModel
@@ -20,7 +19,6 @@ ocr_app = typer.Typer(
     help="Read the text in saved and quoted posts' images and videos with local OCR.",
 )
 
-OCR = StepSpec("ocr", "OCR", "files", rate_unit="files/s")
 OCR_LIMIT_HELP = "Maximum number of files to read in this run: images, posters and videos."
 OCR_FRAMES_HELP = (
     "After the images, read frames through each video and GIF, so search finds captions "
@@ -33,9 +31,8 @@ OCR_NEW_LANGUAGES_HELP = (
 )
 OCR_NEW_MODEL_HELP = "Read files again that a different model read before."
 OCR_PACKS_HELP = "Script packs, by key: see `tweetnook ocr models`."
-OCR_TIER_HELP = "balanced, accurate or best: see `tweetnook ocr models`."
+OCR_DETECTOR_HELP = "The text detector's size: tiny, small or medium. See `tweetnook ocr models`."
 OCR_UNUSED_HELP = "Also delete downloaded model sizes that the model in use doesn't need."
-NEEDS_MODEL = "The OCR model isn't downloaded: run `tweetnook ocr download`."
 
 
 def _fail(console, exc: TweetNookError) -> typer.Exit:
@@ -55,104 +52,38 @@ def ocr_run(
     new_model: Annotated[bool, typer.Option("--new-model", help=OCR_NEW_MODEL_HELP)] = False,
 ) -> None:
     """Read the text in saved and quoted posts' images and videos."""
-    from tweetnook.core.locking import ProcessLock
-    from tweetnook.enrichment.ocr import (
-        OcrRunResult,
-        RapidOcrEngine,
-        model_reader,
-        pending_targets,
-        run_ocr,
-    )
-    from tweetnook.enrichment.ocr_models import OcrModel, downloaded, installed_packs, tier_of
-    from tweetnook.jobs.context import archive_job
-    from tweetnook.storage.ocr import OcrIndex, ocr_targets
+    from tweetnook.enrichment.ocr_archive import read_archive, run_summary
 
     console = configure_logging()
     try:
         config, paths = load_config()
-        model = OcrModel.from_config(config.ocr)
-        if not downloaded(paths.ocr_models_dir, model.key):
-            raise ConfigError(NEEDS_MODEL)
-        packs = installed_packs(paths.ocr_models_dir)
-        # The run writes only the OCR file, so it leaves the archive lock to other jobs.
-        lock = ProcessLock(paths.ocr_lock_file, conflict_message="OCR is already running.")
-        lock.acquire()
-        try:
-            with web_pipeline(console, JOBS_BY_KEY["ocr"].title, paths) as pipeline:
-                OCR.declare(pipeline)
-                with archive_job(
-                    config=config, paths=paths, console=console, hold_lock=False
-                ) as job:
-                    targets = ocr_targets(job.store.conn)
-                with OcrIndex(paths.ocr_db_file) as index:
-                    pending = pending_targets(
-                        targets,
-                        index.read_parts(),
-                        frames=frames,
-                        force=force,
-                        retry_failed=retry_failed,
-                        languages=packs if new_languages else (),
-                        reader=model_reader(model),
-                        new_model=new_model,
-                    )
-                    if limit is not None:
-                        pending = pending[:limit]
-                    if not pending:
-                        pipeline.skip_step(OCR.key, "nothing to read")
-                        pipeline.final_note("ocr: nothing to read")
-                        return
-                    engine = RapidOcrEngine(paths.ocr_models_dir, packs, model)
-                    name = f"{tier_of(model).label} model"
-                    OCR.declare(
-                        pipeline, total=len(pending), detail="with " + ", ".join([name, *packs])
-                    )
-                    pipeline.start_step(OCR.key, activity="Reading images and videos")
-
-                    def counters(result: OcrRunResult) -> str:
-                        return f"{result.with_text} with text, {result.failed} failed"
-
-                    def report(result: OcrRunResult) -> None:
-                        pipeline.update_step(
-                            OCR.key, completed=result.done, counters=counters(result)
-                        )
-
-                    result = run_ocr(
-                        pending,
-                        paths.data_dir,
-                        index,
-                        engine,
-                        reader=engine.reader,
-                        progress=report,
-                    )
-                    summary = (
-                        f"{result.images} images, {result.videos} videos "
-                        f"({result.frames} frames), {counters(result)}"
-                    )
-                    pipeline.complete_step(
-                        OCR.key,
-                        summary,
-                        metrics={
-                            "images": result.images,
-                            "videos": result.videos,
-                            "frames": result.frames,
-                            "with_text": result.with_text,
-                            "failed": result.failed,
-                        },
-                    )
-                    pipeline.final_note(f"ocr: {summary}, {result.seconds:.0f}s")
-        finally:
-            lock.release()
+        with web_pipeline(console, JOBS_BY_KEY["ocr"].title, paths) as pipeline:
+            result = read_archive(
+                config=config,
+                paths=paths,
+                console=console,
+                limit=limit,
+                frames=frames,
+                force=force,
+                retry_failed=retry_failed,
+                new_languages=new_languages,
+                new_model=new_model,
+            )
+            if not result.pending:
+                pipeline.final_note("ocr: nothing to read")
+            else:
+                pipeline.final_note(f"ocr: {run_summary(result)}, {result.seconds:.0f}s")
     except TweetNookError as exc:
         raise _fail(console, exc) from exc
 
 
 @ocr_app.command("models")
 def ocr_models() -> None:
-    """List the OCR models, script packs, and which are downloaded and in use."""
+    """List the OCR model's detector sizes, the script packs, and which are downloaded."""
     from tweetnook.enrichment.ocr_models import (
         BASE_LANGUAGES,
+        DETECTORS,
         PACKS,
-        TIERS,
         OcrModel,
         downloaded,
     )
@@ -164,13 +95,13 @@ def ocr_models() -> None:
         model = OcrModel.from_config(config.ocr)
         mark = {True: "[green]downloaded[/green]", False: "not downloaded"}
         console.print(f"In use: {_model_label(model)}; it reads {BASE_LANGUAGES}.")
-        console.print("\nTiers:")
-        for tier in TIERS:
-            state = mark[downloaded(models_dir, tier.model.key)]
-            used = " (in use)" if tier.model == model else ""
+        console.print("\nDetector sizes:")
+        for detector in DETECTORS:
+            state = mark[downloaded(models_dir, detector.model.key)]
+            used = " (in use)" if detector.model == model else ""
             console.print(
-                f"  {tier.key:<9} {state}{used}  {tier.model.detector} detector, "
-                f"{tier.model.megabytes:.0f} MB. {tier.description}"
+                f"  {detector.size:<7} {state}{used}  {detector.model.megabytes:.0f} MB. "
+                f"{detector.note}"
             )
         console.print("\nScript packs:")
         for pack in PACKS:
@@ -182,15 +113,15 @@ def ocr_models() -> None:
 
 @ocr_app.command("model")
 def ocr_model(
-    tier: Annotated[str | None, typer.Argument(help=OCR_TIER_HELP)] = None,
+    detector: Annotated[str | None, typer.Argument(help=OCR_DETECTOR_HELP)] = None,
 ) -> None:
-    """Choose the OCR model's tier, downloading it first if needed.
+    """Choose the size of the OCR model's text detector, downloading it first if needed.
 
-    What other models read stays searchable: `tweetnook ocr run --new-model` reads it again.
+    What other sizes read stays searchable: `tweetnook ocr run --new-model` reads it again.
     """
     from tweetnook.config import update_config_values
     from tweetnook.enrichment.ocr_models import (
-        TIERS_BY_KEY,
+        DETECTORS_BY_SIZE,
         ModelDownloadError,
         OcrModel,
         download_models,
@@ -199,12 +130,14 @@ def ocr_model(
     console = configure_logging()
     try:
         config, paths = load_config()
-        if tier is None:
+        if detector is None:
             console.print(f"In use: {_model_label(OcrModel.from_config(config.ocr))}")
             return
-        if tier not in TIERS_BY_KEY:
-            raise ConfigError(f"Unknown tier {tier}; choose from {', '.join(TIERS_BY_KEY)}.")
-        model = TIERS_BY_KEY[tier].model
+        if detector not in DETECTORS_BY_SIZE:
+            raise ConfigError(
+                f"Unknown detector size {detector}; choose from {', '.join(DETECTORS_BY_SIZE)}."
+            )
+        model = DETECTORS_BY_SIZE[detector].model
         try:
             download_models(paths.ocr_models_dir, model.key)
         except ModelDownloadError as exc:
@@ -275,6 +208,4 @@ def _pack_keys(keys: list[str]) -> list[str]:
 
 
 def _model_label(model: OcrModel) -> str:
-    from tweetnook.enrichment.ocr_models import tier_of
-
-    return f"{tier_of(model).label} ({model.detector} detector)"
+    return f"PP-OCRv6 with the {model.detector} detector"

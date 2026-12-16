@@ -362,6 +362,10 @@ const nookSetup = (() => {
         'title-kick': () => { state.ambient = null; react('setup-title-kick', { from: 'start', blend: 110 }); },
         finishing: () => ambient('syncing-spinner', { from: 'start' }),
         'finish-failed': () => ambient(null),
+        // OCR's download in the extras: the same spinner, uncurling when it's in.
+        'ocr-download': () => ambient('syncing-spinner', { from: 'start' }),
+        'ocr-download-done': () => finish(),
+        'ocr-download-failed': () => { state.ambient = null; react('error-bonk', { from: 'start' }); },
         complete: stages => {
             latestStages = stages || [];
             state.inCompletion = true;
@@ -1073,6 +1077,13 @@ function nookSetupWatch(dialog) {
     dialog.$watch('setupFinishing', finishing => {
         if (finishing) nookSetupCue('finishing');
         else if (!dialog.setupCompletionVisible) nookSetupCue('finish-failed');
+    });
+    dialog.$watch('setupOcrDownloading', downloading => {
+        // The completion page has its own animations; a download ending under it stays quiet.
+        if (downloading) nookSetupCue('ocr-download');
+        else if (dialog.setupCompletionVisible) return;
+        else if (dialog.ocrSetupFailure()) nookSetupCue('ocr-download-failed');
+        else nookSetupCue('ocr-download-done');
     });
     dialog.$watch('setupCompletionVisible', visible => {
         if (visible) nookSetupCue('complete', dialog.setupCompletion.stages);

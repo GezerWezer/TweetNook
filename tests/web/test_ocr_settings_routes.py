@@ -95,7 +95,7 @@ def _install(models_dir: Path, *keys: str) -> None:
             (models_dir / file.filename).write_bytes(b"weights")
 
 
-def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, models_dir):
+def test_settings_list_the_detector_sizes_packs_and_coverage(make_web_client, store, models_dir):
     _install(models_dir, BALANCED.key, "korean")
     (models_dir / "det_medium.onnx").write_bytes(b"x" * 1048576)
     with OcrIndex(store.db_path.parent / "ocr_text.db") as index:
@@ -116,15 +116,16 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     body = client.get("/api/ocr").json()
 
     assert body["model"] == {
-        "tier": "balanced",
+        "name": "PP-OCRv6",
+        "detector": "tiny",
         "key": "model:tiny-small",
         "downloaded": True,
     }
-    tiers = {tier["key"]: tier for tier in body["tiers"]}
-    assert list(tiers) == ["balanced", "accurate", "best"]
-    assert tiers["balanced"]["downloaded"] and not tiers["accurate"]["downloaded"]
-    assert tiers["best"]["megabytes"] == 80  # 59.2 + 20.3
-    assert tiers["best"]["model_key"] == "model:medium-small"
+    sizes = {detector["size"]: detector for detector in body["detectors"]}
+    assert list(sizes) == ["tiny", "small", "medium"]
+    assert sizes["tiny"]["downloaded"] and not sizes["small"]["downloaded"]
+    assert sizes["medium"]["megabytes"] == 80  # 59.2 + 20.3
+    assert sizes["medium"]["model_key"] == "model:medium-small"
     assert body["unused_megabytes"] == 1.0  # the medium detector
     by_key = {pack["key"]: pack for pack in body["packs"]}
     assert list(by_key) == [pack.key for pack in ocr_models.PACKS]
@@ -133,7 +134,7 @@ def test_settings_list_models_tiers_packs_and_coverage(make_web_client, store, m
     assert body["download"] is None
     # Four files: two photos, the video's poster and its frames. The frames are unread. Of
     # the three read, the poster failed, the first photo was read before Korean was added,
-    # and the second photo was read by the Accurate model, with Korean.
+    # and the second photo was read with the small detector, and Korean.
     assert body["coverage"] == {
         "files": 4,
         "read": 3,
@@ -161,7 +162,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     monkeypatch.setattr(ocr_settings, "download_models", fake_download)
     client = make_web_client(ocr_settings.router, store=store)
 
-    started = client.post("/api/ocr/model", json={"tier": "accurate"})
+    started = client.post("/api/ocr/model", json={"detector": "small"})
     busy = client.post("/api/ocr/models/korean")
     in_use_while_downloading = list(chosen)
     release.set()
@@ -178,7 +179,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     assert busy.status_code == 409
     assert in_use_while_downloading == [BALANCED]
     assert chosen[-1] == OcrModel("small")
-    assert after["model"]["tier"] == "accurate" and after["model"]["downloaded"]
+    assert after["model"]["detector"] == "small" and after["model"]["downloaded"]
     assert after["download"] == {
         "key": "model:small-small",
         "done": 5,
@@ -186,6 +187,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
         "error": None,
         "running": False,
         "keys": ["model:small-small"],
+        "finished": 5,
         "setup": False,
     }
     assert failing.status_code == 202
@@ -198,14 +200,14 @@ def test_a_downloaded_model_is_put_in_use_at_once(make_web_client, store, models
     _install(models_dir, BALANCED.key, "model:medium-small")
     client = make_web_client(ocr_settings.router, store=store)
 
-    switched = client.post("/api/ocr/model", json={"tier": "best"})
-    refused = client.post("/api/ocr/model", json={"tier": "fast"})
+    switched = client.post("/api/ocr/model", json={"detector": "medium"})
+    refused = client.post("/api/ocr/model", json={"detector": "huge"})
     body = client.get("/api/ocr").json()
 
     assert switched.status_code == 200 and switched.json() == {"download": None}
     assert refused.status_code == 422
     assert chosen == [BALANCED, OcrModel("medium")]
-    assert body["model"]["tier"] == "best"
+    assert body["model"]["detector"] == "medium"
 
 
 def test_unused_sizes_and_packs_can_be_removed(make_web_client, store, models_dir):
@@ -234,7 +236,7 @@ def _record_reads(monkeypatch: pytest.MonkeyPatch, chosen: list[OcrModel]) -> li
     return reads
 
 
-def test_setup_downloads_the_model_and_languages_then_reads_with_them(
+def test_setup_downloads_the_model_and_languages_and_leaves_reading_to_syncs(
     make_web_client, store, models_dir, chosen, monkeypatch
 ):
     calls: list[str] = []
@@ -252,13 +254,14 @@ def test_setup_downloads_the_model_and_languages_then_reads_with_them(
     client = make_web_client(ocr_settings.router, store=store)
 
     started = client.post(
-        "/api/ocr/setup", json={"tier": "accurate", "packs": ["korean", "th", "th"]}
+        "/api/ocr/setup", json={"detector": "small", "packs": ["korean", "th", "th"]}
     )
     ocr_settings.downloads.thread.join(5)
     after = client.get("/api/ocr").json()
-    again = client.post("/api/ocr/setup", json={"tier": "accurate", "packs": ["th"]})
-    unknown_pack = client.post("/api/ocr/setup", json={"tier": "accurate", "packs": ["arabic"]})
-    unknown_tier = client.post("/api/ocr/setup", json={"tier": "fast"})
+    # Without a size, Setup keeps the one in use.
+    again = client.post("/api/ocr/setup", json={"packs": ["th"]})
+    unknown_pack = client.post("/api/ocr/setup", json={"packs": ["arabic"]})
+    unknown_size = client.post("/api/ocr/setup", json={"detector": "huge"})
 
     # Korean was already saved, so only the model and Thai are fetched.
     assert started.status_code == 202
@@ -270,10 +273,13 @@ def test_setup_downloads_the_model_and_languages_then_reads_with_them(
     assert chosen[-1] == OcrModel("small")
     assert after["download"]["key"] == "th" and after["download"]["running"] is False
     assert after["download"]["error"] is None
-    # Reading starts once the model is in use; a setup with nothing to fetch starts it at once.
-    assert reads == [("ocr", ["ocr", "run"], OcrModel("small"))] * 2
+    # Both files' bytes, for the page's overall progress.
+    assert after["download"]["finished"] == 6
     assert again.status_code == 200 and again.json() == {"download": None}
-    assert unknown_pack.status_code == 422 and unknown_tier.status_code == 422
+    assert chosen[-1] == OcrModel("small")
+    # The next sync reads; Setup queues nothing.
+    assert reads == []
+    assert unknown_pack.status_code == 422 and unknown_size.status_code == 422
 
 
 def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
@@ -288,7 +294,7 @@ def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
     reads = _record_reads(monkeypatch, chosen)
     client = make_web_client(ocr_settings.router, store=store)
 
-    client.post("/api/ocr/setup", json={"tier": "best", "packs": ["th"]})
+    client.post("/api/ocr/setup", json={"detector": "medium", "packs": ["th"]})
     ocr_settings.downloads.thread.join(5)
     download = client.get("/api/ocr").json()["download"]
 

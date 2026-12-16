@@ -11,7 +11,7 @@ import pytest
 from tweetnook.enrichment import ocr_models
 from tweetnook.enrichment.ocr_models import (
     DEFAULT_MODEL,
-    TIERS,
+    DETECTORS,
     ModelDownloadError,
     ModelFile,
     OcrModel,
@@ -174,8 +174,8 @@ def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
 
     packs = {pack.key: ocr_models.model_files(pack.key) for pack in ocr_models.PACKS}
 
-    for tier in TIERS:
-        model = tier.model
+    for detector in DETECTORS:
+        model = detector.model
         assert [file.filename for file in ocr_models.model_files(model.key)] == [
             f"PP-OCRv6_det_{model.detector}.onnx",
             f"PP-OCRv6_rec_{model.recognizer}.onnx",

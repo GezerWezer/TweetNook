@@ -202,6 +202,7 @@ def import_archive_enrich(
                 config=config,
                 collections=config.sync.collections,
                 followups=followups,
+                paths=paths,
             )
             pipeline.start_step(ARCHIVE_AUTH.key, activity="Resolving Twitter/X authentication")
             auth_bundle = resolve_auth_bundle(config)

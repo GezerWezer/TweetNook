@@ -773,8 +773,8 @@ test('each extra opens from the list and returns to it showing its state, then C
     const context = browserContext();
     const requests = [];
     let ocr = {
-        model: { downloaded: false, tier: 'balanced' },
-        tiers: [{ key: 'balanced', label: 'Balanced', megabytes: 18, downloaded: false }],
+        model: { name: 'PP-OCRv6', downloaded: false, detector: 'tiny' },
+        detectors: [{ size: 'tiny', label: 'Tiny', model_key: 'model:tiny-small', megabytes: 22, downloaded: false }],
         packs: [{ key: 'korean', label: 'Korean', megabytes: 13.5, downloaded: false }],
         download: null,
         coverage: {},
@@ -791,8 +791,8 @@ test('each extra opens from the list and returns to it showing its state, then C
             ] });
         }
         if (url === '/api/ocr/setup') {
-            assert.deepEqual(JSON.parse(options.body), { tier: 'balanced', packs: ['korean'] });
-            ocr = { ...ocr, download: { key: 'model:tiny-small', keys: ['model:tiny-small', 'korean'], done: 9, total: 36, running: true, setup: true, error: null } };
+            assert.deepEqual(JSON.parse(options.body), { detector: 'tiny', packs: ['korean'] });
+            ocr = { ...ocr, download: { key: 'model:tiny-small', keys: ['model:tiny-small', 'korean'], finished: 0, done: 9e6, total: 22e6, running: true, setup: true, error: null } };
             return reply({ download: ocr.download });
         }
         if (url === '/api/access') return reply(access);
@@ -812,18 +812,37 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupWelcomeVisible, false);
     assert.deepEqual(['ocr', 'agent'].map(key => app.setupExtraState(key)), ['', '']);
 
-    // OCR: ticked from the archive's languages, then downloading on the list.
+    // OCR: one page of languages, ticked from the archive's; Continue downloads them with the model.
     app.openSetupExtra('ocr');
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(app.setupExtra, 'ocr');
     assert.equal(app.setupOcrChoosing(), true);
     assert.deepEqual([...app.ocrSetupPacks], ['korean']);
-    assert.equal(app.ocrSetupMegabytes(), 32);
+    assert.equal(app.ocrSetupMegabytes(), 36);  // 22 + 13.5, rounded
+    assert.match(app.setupOcrNote(), /^36 MB download\. Reading starts with the next sync\./);
+    assert.equal(app.setupOcrButtonLabel(), 'Continue');
     await app.startSetupOcr();
-    assert.equal(app.setupExtra, '', 'starting the download returns to the list');
-    assert.equal(app.setupExtraState('ocr'), 'Downloading · 25%');
-    assert.equal(app.setupExtraDone('ocr'), false);
     clearTimeout(app.ocrTimer);
+    // The page stays while it downloads, counting the whole download: the model's 9 of 22 MB,
+    // with Korean's estimated 13.5 MB still to come.
+    assert.equal(app.setupExtra, 'ocr');
+    assert.equal(app.setupOcrDownloading, true);
+    assert.equal(app.setupOcrButtonLabel(), 'Downloading 9.0/35.5 MB');
+    assert.match(app.setupOcrNote(), /^Reading starts with the next sync\./, 'the button counts the download');
+    assert.equal(app.ocrLanguageLocked({ pack: 'korean' }), true, 'the languages wait for the download');
+    // Korean next, its real size known: 22 MB done before it, then 5 of its 12.
+    ocr = { ...ocr, download: { ...ocr.download, key: 'korean', finished: 22e6, done: 5e6, total: 12e6 } };
+    await app.refreshOcr();
+    clearTimeout(app.ocrTimer);
+    assert.equal(app.setupOcrButtonLabel(), 'Downloading 27.0/34.0 MB');
+    assert.equal(app.setupExtraState('ocr'), 'Downloading · 79%');
+    // Once it's in, the page returns to the list, which shows it set up.
+    ocr = { ...ocr, model: { ...ocr.model, downloaded: true }, download: { ...ocr.download, running: false, done: 12e6 } };
+    await app.refreshOcr();
+    clearTimeout(app.ocrTimer);
+    assert.equal(app.setupOcrDownloading, false);
+    assert.equal(app.setupExtra, '', 'a finished download returns to the list');
+    assert.equal(app.setupExtraDone('ocr'), true);
 
     // Agent: a read-only app password, shown once.
     app.openSetupExtra('agent');

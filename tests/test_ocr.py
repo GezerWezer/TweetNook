@@ -565,7 +565,7 @@ def test_ocr_help_documents_every_command_and_option() -> None:
     assert "PACKS" in download and "tweetnook ocr models" in download
     assert "PACKS" in remove and "What they read stays saved" in remove
     assert "--unused-models" in remove and "doesn't need" in remove
-    assert "TIER" in model and "balanced, accurate or best" in model
+    assert "DETECTOR" in model and "tiny, small or medium" in model
     assert "ocr run --new-model" in model
 
 
@@ -655,7 +655,7 @@ def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
     assert readers == {model_reader(OcrModel("small"))}
 
 
-def test_ocr_model_downloads_a_tier_before_saving_it(
+def test_ocr_model_downloads_a_detector_size_before_saving_it(
     paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tweetnook.config import load_config_at
@@ -665,16 +665,16 @@ def test_ocr_model_downloads_a_tier_before_saving_it(
     monkeypatch.setattr(ocr_models, "download_models", lambda _dir, key: fetched.append(key))
 
     shown = runner.invoke(cli.app, ["ocr", "model"])
-    tier = runner.invoke(cli.app, ["ocr", "model", "best"])
+    chosen = runner.invoke(cli.app, ["ocr", "model", "medium"])
     saved = load_config_at(paths)[0].ocr
-    unknown = runner.invoke(cli.app, ["ocr", "model", "huge"])
+    unknown = runner.invoke(cli.app, ["ocr", "model", "best"])
 
-    assert "In use: Balanced (tiny detector)" in shown.output
-    assert tier.exit_code == 0, tier.output
-    assert "now using Best (medium detector)" in tier.output
+    assert "In use: PP-OCRv6 with the tiny detector" in shown.output
+    assert chosen.exit_code == 0, chosen.output
+    assert "now using PP-OCRv6 with the medium detector" in chosen.output
     assert saved.detector == "medium"
     assert fetched == ["model:medium-small"]
-    assert unknown.exit_code == 1 and "balanced, accurate, best" in unknown.output
+    assert unknown.exit_code == 1 and "tiny, small, medium" in unknown.output
 
 
 def test_ocr_run_explains_what_is_missing(

@@ -44,20 +44,20 @@
                         <!-- OCR: text in images and videos -->
                         <template x-if="nookAddon === 'ocr' && ocr">
                             <div class="nook-ocr">
-                                <p class="nook-setting-help nook-addons-intro">Reads the words in images and videos so search can find them. It runs on this computer's CPU and reads saved posts and the posts they quote or link to.</p>
+                                <p class="nook-setting-help nook-addons-intro">Reads the words in images and videos so search can find them, with the PP-OCRv6 model on this computer's CPU. It reads saved posts and the posts they quote or link to.</p>
 
                                 <section class="nook-setting-section" aria-labelledby="nook-ocr-model-title">
                                     <h3 id="nook-ocr-model-title">Model</h3>
-                                    <p class="nook-setting-help nook-ocr-model-help">Bigger models find more small and dense text, and take longer.</p>
+                                    <p class="nook-setting-help nook-ocr-model-help">The size of PP-OCRv6's text detector, which finds the text before it's read.</p>
                                     <div class="nook-ocr-tiers" role="radiogroup" aria-labelledby="nook-ocr-model-title">
-                                        <template x-for="tier in ocr.tiers" :key="tier.key">
-                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocrTierChecked(tier))" :disabled="ocrModelBusy()" @click="pickOcrTier(tier)">
+                                        <template x-for="detector in ocr.detectors" :key="detector.size">
+                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocrDetectorChecked(detector))" :disabled="ocrModelBusy()" @click="pickOcrDetector(detector)">
                                                 <span class="nook-ocr-radio" aria-hidden="true"></span>
                                                 <span class="nook-config-copy">
-                                                    <span class="nook-config-label" x-text="tier.label"></span>
-                                                    <span class="nook-setting-help" x-text="tier.description"></span>
+                                                    <span class="nook-config-label" x-text="detector.label"></span>
+                                                    <span class="nook-setting-help" x-text="detector.note"></span>
                                                 </span>
-                                                <span class="nook-ocr-tier-state" :class="{ 'is-used': ocrTierState(tier) === 'In use' }"><span x-show="ocrTierState(tier) === 'In use'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span><span x-text="ocrTierState(tier)"></span></span>
+                                                <span class="nook-ocr-tier-state" :class="{ 'is-used': ocrDetectorState(detector) === 'In use' }"><span x-show="ocrDetectorState(detector) === 'In use'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span><span x-text="ocrDetectorState(detector)"></span></span>
                                             </button>
                                         </template>
                                     </div>
@@ -70,12 +70,12 @@
                                     <p class="nook-access-error nook-ocr-error" x-show="ocrModelFailure()" x-text="ocrModelFailure()" role="alert"></p>
                                     <template x-if="ocr.unused_megabytes && ocrConfirm !== 'unused' && !ocrSettingUp()">
                                         <div class="nook-ocr-row nook-ocr-unused">
-                                            <span class="nook-setting-help" x-text="'Other model sizes take ' + ocr.unused_megabytes + ' MB. Switching back to them needs no download.'"></span>
+                                            <span class="nook-setting-help" x-text="'Other detector sizes take ' + ocr.unused_megabytes + ' MB. Switching back to them needs no download.'"></span>
                                             <button type="button" class="nook-button is-text is-sm" :disabled="ocrModelBusy()" @click="ocrConfirm = 'unused'">Remove</button>
                                         </div>
                                     </template>
                                     <template x-if="ocrConfirm === 'unused'">
-                                        <div class="nook-config-confirm" role="group" aria-label="Confirm removing unused model sizes" @keydown.escape.stop="ocrConfirm = ''">
+                                        <div class="nook-config-confirm" role="group" aria-label="Confirm removing unused detector sizes" @keydown.escape.stop="ocrConfirm = ''">
                                             <span>Remove the sizes not in use? Text they read stays searchable.</span>
                                             <span class="nook-config-confirm-actions">
                                                 <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="ocrConfirm = ''">Cancel</button>
@@ -113,7 +113,7 @@
                                         <button type="button" class="nook-button" :disabled="ocrRunning() || !!ocrBusy" @click="runOcr({ new_model: true })">Read again</button>
                                     </div>
                                     <p class="nook-setting-help" x-show="ocrNotice" x-text="ocrNotice" role="status"></p>
-                                    <p class="nook-setting-help">Syncs don't read new media on their own. Read it here, from Jobs, or with <code>tweetnook ocr run</code>.</p>
+                                    <p class="nook-setting-help">Each sync reads what's left. Read now to start sooner, or use Jobs or <code>tweetnook ocr run</code>.</p>
                                 </section>
 
                                 <section class="nook-setting-section" aria-labelledby="nook-ocr-languages-title">
@@ -156,14 +156,14 @@
                                 <section class="nook-setting-section nook-ocr-setup" aria-label="Download and start" x-show="ocrSettingUp()">
                                     <template x-if="!ocrSetupDownload()">
                                         <div class="nook-ocr-row">
-                                            <span class="nook-setting-help">Everything is saved on this computer. Reading starts once it's downloaded.</span>
-                                            <button type="button" class="nook-button is-primary" :disabled="ocrModelBusy() || !ocrLanguages" @click="startOcrSetup()" x-text="ocrBusy === 'setup' ? 'Starting…' : 'Download and start · ' + ocrSetupMegabytes() + ' MB'"></button>
+                                            <span class="nook-setting-help">Saved on this computer. Reading starts with the next sync.</span>
+                                            <button type="button" class="nook-button is-primary" :disabled="ocrModelBusy() || !ocrLanguages" @click="startOcrSetup()" x-text="ocrBusy === 'setup' ? 'Starting…' : 'Download · ' + ocrSetupMegabytes() + ' MB'"></button>
                                         </div>
                                     </template>
                                     <template x-if="ocrSetupDownload()">
                                         <div class="nook-ocr-progress">
                                             <span class="nook-setting-help" x-text="ocrSetupLabel()"></span>
-                                            <div class="nook-meter" role="progressbar" aria-label="Setup download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                                            <div class="nook-meter" role="progressbar" aria-label="Setup download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrSetupPercent()"><span class="nook-meter-fill" :style="`width: ${ocrSetupPercent()}%`"></span></div>
                                         </div>
                                     </template>
                                     <p class="nook-access-error nook-ocr-error" x-show="ocrSetupFailure()" x-text="ocrSetupFailure()" role="alert"></p>

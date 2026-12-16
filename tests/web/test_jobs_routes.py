@@ -123,7 +123,14 @@ def test_scheduled_job_options_become_their_cli_flags() -> None:
     assert job_cli_args(sync, {"mode": "normal"}, config) == ["sync"]
     assert job_cli_args(
         sync,
-        {"mode": "backfill", "limit": 5, "media": False, "unfurl": False, "max_linked_depth": 3},
+        {
+            "mode": "backfill",
+            "limit": 5,
+            "media": False,
+            "unfurl": False,
+            "ocr": False,
+            "max_linked_depth": 3,
+        },
         config,
     ) == [
         "sync",
@@ -134,6 +141,7 @@ def test_scheduled_job_options_become_their_cli_flags() -> None:
         "3",
         "--skip-media",
         "--skip-unfurl",
+        "--skip-ocr",
     ]
     # One mode at a time, so the CLI's mutually exclusive mode flags can't be combined.
     for mode, flag in (
@@ -325,6 +333,8 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
     assert (by_key["import"]["next_run_at"], by_key["import"]["with_sync"]) == (None, False)
     # Tagging runs with sync only when it is turned on.
     assert by_key["tagging"]["with_sync"] is False
+    # OCR runs with sync only once its model is downloaded.
+    assert by_key["ocr"]["available"] is False and by_key["ocr"]["with_sync"] is False
     assert by_key["threads"]["defaults"]["max_linked_depth"] == 50
     assert {option["key"] for option in by_key["media"]["options"]} == {
         "photos_only",

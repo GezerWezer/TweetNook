@@ -75,6 +75,7 @@ URLS = StepSpec(
     rate_unit="URLs/s",
 )
 TAGGING = StepSpec("tagging", "Automated tags", "tweets", show_rate=False, show_eta=False)
+OCR = StepSpec("ocr", "OCR", "files", rate_unit="files/s")
 ARCHIVE_AUTH = StepSpec(
     "archive-auth",
     "Authentication",

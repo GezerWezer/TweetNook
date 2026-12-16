@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 from tweetnook.config import AppConfig
-from tweetnook.jobs.steps import ARTICLES, MEDIA, TAGGING, THREADS, URLS
+from tweetnook.jobs.steps import ARTICLES, MEDIA, OCR, TAGGING, THREADS, URLS
 
 
 def command_title(cli: Sequence[str]) -> str:
@@ -196,6 +196,13 @@ JOBS: tuple[JobSpec, ...] = (
                 "Link previews",
                 "Titles and cards for saved links.",
             ),
+            JobOption(
+                "ocr",
+                "negflag",
+                "--skip-ocr",
+                "Read text in images",
+                "New images and videos, once OCR is set up.",
+            ),
         ),
     ),
     JobSpec(
@@ -374,6 +381,7 @@ JOBS: tuple[JobSpec, ...] = (
         "OCR",
         "Read the text in images and videos",
         ("ocr", "run"),
+        sync_step=OCR.key,
         options=(
             JobOption(
                 "frames",

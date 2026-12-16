@@ -1,10 +1,10 @@
 """The models OCR reads with, and downloading them into the data folder.
 
 Every run needs a model: PP-OCRv6's text detector and recogniser, which reads Chinese,
-English, Japanese and Latin-script languages. The tiers differ in the detector's size, and
-config's [ocr] section holds the one in use; the recogniser is always the small one. Other
-scripts have their own PP-OCRv5 recognisers, offered as script packs; an installed pack
-rereads the lines the model is unsure of.
+English, Japanese and Latin-script languages. The detector comes in three sizes, and config's
+[ocr] section holds the one in use; the recogniser is always the small one. Other scripts have
+their own PP-OCRv5 recognisers, offered as script packs; an installed pack rereads the lines
+the model is unsure of.
 
 Models are kept in the data folder rather than RapidOCR's package folder, so a run never
 downloads anything, an upgrade that replaces the package keeps them, and they can be
@@ -159,37 +159,30 @@ def model_from_key(key: str) -> OcrModel | None:
 
 
 @dataclass(frozen=True, slots=True)
-class Tier:
-    key: str
+class Detector:
+    size: OcrSize
     label: str
-    description: str
-    model: OcrModel
+    note: str  # what it trades, in a line
+
+    @property
+    def model(self) -> OcrModel:
+        return OcrModel(self.size)
 
 
-# One tier for each detector size.
-TIERS = (
-    Tier("balanced", "Balanced", "Reads most memes and screenshots well.", OcrModel("tiny")),
-    Tier(
-        "accurate",
-        "Accurate",
-        "Finds more small text, dense pages and Chinese, Japanese or Korean. "
-        "Takes about half again as long.",
-        OcrModel("small"),
+# Over a random sample of archive images the sizes read the same; a bigger detector reads more
+# only on Chinese, Japanese or Korean and dense text, at a cost in time on every image. So the
+# tiny one is the default and the others are offered by what they trade, not as grades.
+DETECTORS = (
+    Detector("tiny", "Tiny", "Fastest, and reads most images as well as the bigger ones."),
+    Detector(
+        "small",
+        "Small",
+        "Reads more Chinese, Japanese, Korean and dense text, in about 1.5 times the time.",
     ),
-    Tier(
-        "best",
-        "Best",
-        "The largest detector finds the most text in dense pages and photos, along with more "
-        "misreads. About six times slower.",
-        OcrModel("medium"),
-    ),
+    Detector("medium", "Medium", "Finds the most text, and more noise, in about 5 times the time."),
 )
-TIERS_BY_KEY = {tier.key: tier for tier in TIERS}
+DETECTORS_BY_SIZE = {detector.size: detector for detector in DETECTORS}
 DEFAULT_MODEL = OcrModel()
-
-
-def tier_of(model: OcrModel) -> Tier:
-    return next(tier for tier in TIERS if tier.model == model)
 
 
 @dataclass(frozen=True, slots=True)

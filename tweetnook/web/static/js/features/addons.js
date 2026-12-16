@@ -2,11 +2,11 @@
  * Settings > Add-ons: optional features that stay off until something is set up, each a card
  * that opens its own page nested under the list, as a run opens under Logs.
  *
- * OCR reads the text in images and videos. Until its model is downloaded its page is a setup:
- * a speed tier and the languages to read, ticked from the archive's own posts, downloaded
- * together before the first read starts. Afterwards the same choices change the model and add or
- * remove languages, which the server keeps as script packs. The page also shows how much of the
- * archive is read and starts the OCR job. Automated tagging tags
+ * OCR reads the text in images and videos with PP-OCRv6. Until its model is downloaded its page
+ * is a setup: the detector's size and the languages to read, ticked from the archive's own posts,
+ * downloaded together; syncs read once they're in. Afterwards the same choices change the detector
+ * and add or remove languages, which the server keeps as script packs. The page also shows how
+ * much of the archive is read and starts the OCR job. Automated tagging tags
  * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
  * Agent tagging's state and methods are in features/agent-tagging.js.
  */
@@ -87,7 +87,7 @@ function nookOcrMethods() {
         ocrLanguages: null,
         ocrLanguageSearch: '',
         // Setup's choices, kept here until its download starts.
-        ocrSetupTier: 'balanced',
+        ocrSetupDetector: 'tiny',
         ocrSetupPacks: [],
         ocrSetupDrafted: false,
 
@@ -208,36 +208,36 @@ function nookOcrMethods() {
             return this.ocrBusy === 'model' || !!this.ocr?.download?.running;
         },
 
-        ocrTierChecked(tier) {
-            return this.ocrSettingUp() ? this.ocrSetupTier === tier.key : this.ocr.model.tier === tier.key;
+        ocrDetectorChecked(detector) {
+            return this.ocrSettingUp() ? this.ocrSetupDetector === detector.size : this.ocr.model.detector === detector.size;
         },
 
-        pickOcrTier(tier) {
-            if (this.ocrSettingUp()) this.ocrSetupTier = tier.key;
-            else this.chooseOcrTier(tier);
+        pickOcrDetector(detector) {
+            if (this.ocrSettingUp()) this.ocrSetupDetector = detector.size;
+            else this.chooseOcrDetector(detector);
         },
 
-        ocrTierState(tier) {
-            if (this.ocrSettingUp()) return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
-            if (this.ocrDownloading(tier.model_key)) return 'Downloading';
-            if (this.ocr.model.tier === tier.key) return tier.downloaded ? 'In use' : 'Not downloaded';
-            return tier.downloaded ? 'Downloaded' : `${tier.megabytes} MB`;
+        ocrDetectorState(detector) {
+            if (this.ocrSettingUp()) return detector.downloaded ? 'Downloaded' : `${detector.megabytes} MB`;
+            if (this.ocrDownloading(detector.model_key)) return 'Downloading';
+            if (this.ocr.model.detector === detector.size) return detector.downloaded ? 'In use' : 'Not downloaded';
+            return detector.downloaded ? 'Downloaded' : `${detector.megabytes} MB`;
         },
 
-        chooseOcrTier(tier) {
-            if (this.ocr.model.tier === tier.key && tier.downloaded) return;
-            this.chooseOcrModel(tier.key);
+        chooseOcrDetector(detector) {
+            if (this.ocr.model.detector === detector.size && detector.downloaded) return;
+            this.chooseOcrModel(detector.size);
         },
 
-        // Puts a tier's model in use, downloading it first; the server switches once it is complete.
-        async chooseOcrModel(tier) {
+        // Puts a detector size in use, downloading it first; the server switches once it is complete.
+        async chooseOcrModel(size) {
             this.ocrBusy = 'model';
             this.ocrError = '';
             try {
                 const response = await fetch('/api/ocr/model', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tier }),
+                    body: JSON.stringify({ detector: size }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not change the model'));
@@ -284,13 +284,8 @@ function nookOcrMethods() {
         },
 
         ocrSetupLabel() {
-            const download = this.ocrSetupDownload();
-            if (!download) return '';
-            const what = download.key.startsWith('model:') ? 'the model' : this.ocrPackLabel(download.key);
-            const step = download.keys.length > 1
-                ? ` (${download.keys.indexOf(download.key) + 1} of ${download.keys.length})`
-                : '';
-            return this.ocrDownloadLabel(what + step);
+            const progress = this.ocrSetupProgress();
+            return progress ? `Downloading · ${progress.done.toFixed(1)} of ${progress.total.toFixed(1)} MB` : '';
         },
 
         async fetchOcrLanguages() {
@@ -302,12 +297,12 @@ function nookOcrMethods() {
                 this.ocrError = error.message;
                 return;
             }
-            // Setup starts from the archive's own languages and the tier in use.
+            // Setup starts from the archive's own languages and the detector in use.
             if (!this.ocrSetupDrafted && this.ocr) {
                 const packs = this.ocrLanguages.filter(language => language.suggested && language.pack).map(language => language.pack);
                 packs.push(...this.ocr.packs.filter(pack => pack.downloaded).map(pack => pack.key));
                 this.ocrSetupPacks = [...new Set(packs)];
-                this.ocrSetupTier = this.ocr.model.tier;
+                this.ocrSetupDetector = this.ocr.model.detector;
                 this.ocrSetupDrafted = true;
             }
         },
@@ -366,15 +361,35 @@ function nookOcrMethods() {
         },
 
         ocrSetupMegabytes() {
-            const tier = this.ocr.tiers.find(entry => entry.key === this.ocrSetupTier);
-            let total = tier && !tier.downloaded ? tier.megabytes : 0;
+            const detector = this.ocr.detectors.find(entry => entry.size === this.ocrSetupDetector);
+            let total = detector && !detector.downloaded ? detector.megabytes : 0;
             for (const pack of this.ocr.packs) {
                 if (this.ocrSetupPacks.includes(pack.key) && !pack.downloaded) total += pack.megabytes;
             }
             return Math.round(total);
         },
 
-        // Downloads the tier's model and the ticked languages; the server starts reading once they're in.
+        // Setup's download as a whole, in MB: what's saved, and the total so far known. A file's
+        // size is known once it starts; until then the catalog's estimate stands in.
+        ocrSetupProgress() {
+            const download = this.ocrSetupDownload();
+            if (!download) return null;
+            const estimate = key => key.startsWith('model:')
+                ? this.ocr.detectors.find(entry => entry.model_key === key)?.megabytes || 0
+                : this.ocr.packs.find(pack => pack.key === key)?.megabytes || 0;
+            const index = download.keys.indexOf(download.key);
+            const later = download.keys.slice(index + 1).reduce((sum, key) => sum + estimate(key) * 1e6, 0);
+            const current = download.total ?? estimate(download.key) * 1e6;
+            const done = download.finished + download.done;
+            return { done: done / 1e6, total: Math.max(done, download.finished + current + later) / 1e6 };
+        },
+
+        ocrSetupPercent() {
+            const progress = this.ocrSetupProgress();
+            return progress?.total ? Math.min(100, Math.round((100 * progress.done) / progress.total)) : 0;
+        },
+
+        // Downloads the detector and the ticked languages; the next sync reads with them.
         async startOcrSetup() {
             this.ocrBusy = 'setup';
             this.ocrError = '';
@@ -382,7 +397,7 @@ function nookOcrMethods() {
                 const response = await fetch('/api/ocr/setup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tier: this.ocrSetupTier, packs: this.ocrSetupPacks }),
+                    body: JSON.stringify({ detector: this.ocrSetupDetector, packs: this.ocrSetupPacks }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the download'));

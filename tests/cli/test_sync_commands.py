@@ -286,7 +286,7 @@ def test_sync_default_skip_flags_disable_selected_followups(paths, monkeypatch) 
     patch_cli(monkeypatch, "sync_all", fake_sync_all)
 
     result = runner.invoke(
-        cli.app, ["sync", "--skip-resurrection", "--skip-media", "--skip-threads"]
+        cli.app, ["sync", "--skip-resurrection", "--skip-media", "--skip-threads", "--skip-ocr"]
     )
 
     assert result.exit_code == 0
@@ -294,6 +294,7 @@ def test_sync_default_skip_flags_disable_selected_followups(paths, monkeypatch) 
         resurrection=False,
         media=False,
         threads=False,
+        ocr=False,
     )
 
 

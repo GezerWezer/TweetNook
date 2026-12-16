@@ -129,7 +129,8 @@ def test_sync_all_help_describes_default_followups() -> None:
     assert "resurrection checks" in result.stdout
     assert "--skip-media" in result.stdout
     assert "--skip-unfurl" in result.stdout
-    assert "configured AI tagging" in result.stdout
+    assert "--skip-ocr" in result.stdout
+    assert "configured AI tagging and OCR" in " ".join(result.stdout.split())
 
 
 def test_sync_likes_help_describes_flags() -> None:

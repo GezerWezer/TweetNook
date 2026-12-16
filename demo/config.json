@@ -695,6 +695,21 @@
           "disabled_when": [],
           "choices": [],
           "unavailable": null
+        },
+        {
+          "key": "ocr",
+          "kind": "negflag",
+          "flag": "--skip-ocr",
+          "label": "Read text in images",
+          "help": "New images and videos, once OCR is set up.",
+          "unit": "",
+          "minimum": null,
+          "maximum": null,
+          "placeholder": "",
+          "danger": false,
+          "disabled_when": [],
+          "choices": [],
+          "unavailable": null
         }
       ],
       "defaults": {
@@ -706,7 +721,8 @@
         "resurrection": true,
         "articles": true,
         "media": true,
-        "unfurl": true
+        "unfurl": true,
+        "ocr": true
       }
     },
     {
@@ -999,7 +1015,7 @@
       "description": "Read the text in images and videos",
       "command": "tweetnook ocr run",
       "scheduled": false,
-      "sync_step": null,
+      "sync_step": "ocr",
       "options": [
         {
           "key": "frames",

@@ -13,24 +13,20 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from tweetnook.config import AppConfig
 from tweetnook.enrichment.ocr_models import (
+    DETECTORS,
+    DETECTORS_BY_SIZE,
     LANGUAGES,
     PACKS,
     PACKS_BY_KEY,
-    TIERS,
-    TIERS_BY_KEY,
     ModelDownloadError,
     OcrModel,
     download_models,
     downloaded,
     installed_packs,
     remove_pack,
-    tier_of,
     unused_model_files,
 )
-from tweetnook.jobs.catalog import JOBS_BY_KEY, job_cli_args
-from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.web.deps import require_store, server_state, verify_credentials
 from tweetnook.web.responses import json_response
 
@@ -46,6 +42,7 @@ class Download:
     error: str | None = None
     running: bool = True
     keys: list[str] = field(default_factory=list)  # every key this download fetches, in order
+    finished: int = 0  # bytes of the keys before this one
     setup: bool = False  # Setup's download: the model and the chosen languages together
 
 
@@ -99,6 +96,7 @@ class ModelDownloads:
             for key in download.keys:
                 download.key, download.done, download.total = key, 0, None
                 download_models(models_dir, key, progress=progress)
+                download.finished += download.done
             if then is not None:
                 then()
         except Exception as exc:
@@ -158,20 +156,21 @@ def get_ocr_settings(
     return json_response(
         {
             "model": {
-                "tier": tier_of(model).key,
+                "name": "PP-OCRv6",
+                "detector": model.detector,
                 "key": model.key,
                 "downloaded": downloaded(models_dir, model.key),
             },
-            "tiers": [
+            "detectors": [
                 {
-                    "key": tier.key,
-                    "label": tier.label,
-                    "description": tier.description,
-                    "model_key": tier.model.key,
-                    "megabytes": round(tier.model.megabytes),
-                    "downloaded": downloaded(models_dir, tier.model.key),
+                    "size": detector.size,
+                    "label": detector.label,
+                    "note": detector.note,
+                    "model_key": detector.model.key,
+                    "megabytes": round(detector.model.megabytes),
+                    "downloaded": downloaded(models_dir, detector.model.key),
                 }
-                for tier in TIERS
+                for detector in DETECTORS
             ],
             "unused_megabytes": round(sum(path.stat().st_size for path in unused) / 1048576, 1),
             "packs": [
@@ -190,7 +189,7 @@ def get_ocr_settings(
 
 
 class ModelChoice(BaseModel):
-    tier: str
+    detector: str
 
 
 @router.post("/model")
@@ -199,9 +198,9 @@ def choose_ocr_model(choice: ModelChoice, _auth: Annotated[bool, Depends(verify_
 
     The choice is saved only once the model is complete, so OCR always has one it can run.
     """
-    if choice.tier not in TIERS_BY_KEY:
-        raise HTTPException(status_code=422, detail="Unknown OCR tier.")
-    model = TIERS_BY_KEY[choice.tier].model
+    if choice.detector not in DETECTORS_BY_SIZE:
+        raise HTTPException(status_code=422, detail="Unknown OCR detector size.")
+    model = DETECTORS_BY_SIZE[choice.detector].model
     models_dir = _models_dir()
     if downloaded(models_dir, model.key):
         save_model(model)
@@ -211,48 +210,29 @@ def choose_ocr_model(choice: ModelChoice, _auth: Annotated[bool, Depends(verify_
 
 
 class SetupChoice(BaseModel):
-    tier: str
     packs: list[str] = []
+    detector: str | None = None  # the size in use when left out
 
 
 @router.post("/setup")
 def set_up_ocr(choice: SetupChoice, _auth: Annotated[bool, Depends(verify_credentials)]):
-    """Download the tier's model and the chosen languages' packs in one go, then read with them.
+    """Download the model and the chosen languages' packs in one go, then put the model in use.
 
-    Files already saved aren't fetched again, so a setup that failed partway resumes.
+    Reading is left to syncs, which read whatever is new once OCR is set up. Files already
+    saved aren't fetched again, so a setup that failed partway resumes.
     """
     unknown = [key for key in choice.packs if key not in PACKS_BY_KEY]
-    if choice.tier not in TIERS_BY_KEY or unknown:
-        raise HTTPException(status_code=422, detail="Unknown OCR tier or language.")
-    model = TIERS_BY_KEY[choice.tier].model
+    if unknown or (choice.detector is not None and choice.detector not in DETECTORS_BY_SIZE):
+        raise HTTPException(status_code=422, detail="Unknown OCR detector size or language.")
+    model = DETECTORS_BY_SIZE[choice.detector].model if choice.detector else current_model()
     models_dir = _models_dir()
     keys = [model.key, *dict.fromkeys(choice.packs)]
     missing = [key for key in keys if not downloaded(models_dir, key)]
     if not missing:
-        _use_and_read(model)
+        save_model(model)
         return json_response({"download": None})
-    download = downloads.start(models_dir, missing, then=lambda: _use_and_read(model), setup=True)
+    download = downloads.start(models_dir, missing, then=lambda: save_model(model), setup=True)
     return json_response({"download": asdict(download)}, status_code=status.HTTP_202_ACCEPTED)
-
-
-def _use_and_read(model: OcrModel) -> None:
-    """Put Setup's model in use, then start reading the archive.
-
-    The server starts the read rather than the page, so it starts even if nobody is
-    watching when the download ends: Setup moves on while it runs.
-    """
-    save_model(model)
-    supervisor = server_state.get("job_supervisor")
-    if supervisor is None:
-        return
-    job = JOBS_BY_KEY["ocr"]
-    config = server_state.get("config") or AppConfig()
-    try:
-        supervisor.enqueue(
-            kind=job.key, cli_args=job_cli_args(job, {}, config), origin="web", title=job.title
-        )
-    except (JobConflictError, OSError) as exc:
-        logger.warning("OCR is set up, but its first read could not start: %s", exc)
 
 
 # Setup ticks a language when at least this many posts with media are in it, and at least

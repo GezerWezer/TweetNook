@@ -274,7 +274,7 @@ OcrSize = Literal["tiny", "small", "medium"]
 
 
 class OcrConfig(BaseModel):
-    """The OCR model: the size of PP-OCRv6's text detector, one size for each tier.
+    """The OCR model: the size of PP-OCRv6's text detector, tiny, small or medium.
 
     Settings > Add-ons > OCR sets it, once the chosen files are downloaded.
     """
