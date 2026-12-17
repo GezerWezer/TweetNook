@@ -82,13 +82,15 @@ _CURSOR = {"type": "string", "description": "next_cursor from the previous page.
 
 
 class ArchiveTools:
-    def __init__(self, archive: ArchiveClient):
+    def __init__(self, archive: ArchiveClient | None):
+        """``archive`` is None only to list the tools, as the setup guide does."""
         self.archive = archive
+        # The address the client reached this server at, so the links it gives work.
+        base = str(archive.http.base_url).rstrip("/") if archive else ""
         self.server = Server(
             name="tweetnook-archive",
             version=__version__,
-            # The address the client reached this server at, so the links it gives work.
-            instructions=INSTRUCTIONS.replace("{base}", str(archive.http.base_url).rstrip("/"), 1),
+            instructions=INSTRUCTIONS.replace("{base}", base, 1),
             tools=self._tools(),
             resources=self._resources(),
         )

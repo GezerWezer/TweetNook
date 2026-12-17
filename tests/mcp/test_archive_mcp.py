@@ -191,9 +191,12 @@ def test_the_archive_server_only_reads(archive, client) -> None:
     archive.store.set_post_tags("1", ["Cats"])
 
     # Agents tag through the tagging server, so even the read-and-edit password, which the
-    # archive server also accepts, gets no tool that writes.
+    # archive server also accepts, gets no tool that writes. show_posts and play_video only
+    # read too: they hand a post and a saved video to the chat's card.
     listed = rpc(client, ARCHIVE, "tools/list", headers=AGENT).json()["result"]["tools"]
     assert {tool["name"] for tool in listed} == {
+        "show_posts",
+        "play_video",
         "search_posts",
         "get_posts",
         "get_thread",
