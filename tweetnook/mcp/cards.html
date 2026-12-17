@@ -9,6 +9,10 @@
 <style>
     /* The chat draws its own background and frame around the cards. */
     html, body { background: transparent; margin: 0; }
+    /* The app stops the page's edge bounce on wide screens. In a frame that also keeps a
+       scroll over the cards from passing on to the chat around them, so the chat wouldn't
+       scroll under the pointer. */
+    html { overscroll-behavior: auto; }
     body { color: var(--text-primary); font-family: var(--font-family, system-ui, sans-serif); }
     /* The app's column width: a host's wide or full-screen view would otherwise stretch the
        pictures far past the size the cards are laid out for. */
