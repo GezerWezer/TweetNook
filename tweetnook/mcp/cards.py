@@ -28,7 +28,12 @@ MIME_TYPE = "text/html;profile=mcp-app"
 # The key in a tool result's _meta that carries the cards. _meta is for the client, not the
 # model, which reads the result's text instead of megabytes of inlined pictures.
 META_KEY = "tweetnook/cards"
+# The key in play_video's _meta that carries the video, as a data: URI.
+VIDEO_META_KEY = "tweetnook/video"
 MAX_POSTS = 10
+# A video travels whole through the host's messages, a third larger as base64. Nearly all
+# saved videos are a few megabytes; the card opens a larger one in TweetNook instead.
+MAX_VIDEO_BYTES = 20 * 1024 * 1024
 MEDIA_SIZE = 640
 AVATAR_SIZE = 96
 _FETCHES = 6
@@ -41,6 +46,7 @@ _STYLESHEETS = (
     "tailwind.css",
     "styles.css",
     "controls.css",
+    "media-viewer.css",
     "quotes.css",
     "media-layout.css",
     "feed.css",
@@ -56,6 +62,17 @@ async def render(archive: ArchiveClient, posts: list[dict[str, Any]]) -> list[st
     """Each post's card markup, with its pictures inlined."""
     images = await _inline_images(archive, posts)
     return (await _run({"posts": posts, "images": images}))["cards"]
+
+
+async def video(archive: ArchiveClient, path: str) -> str:
+    """A saved video as a data: URI, for the card to play."""
+    # One ranged request fetches a video within the limit whole, and reads no more of one
+    # past it than the limit.
+    response = await archive.request("GET", path, headers={"Range": f"bytes=0-{MAX_VIDEO_BYTES}"})
+    if len(response.content) > MAX_VIDEO_BYTES:
+        raise ToolError("the video is too large to play in the chat")
+    kind = response.headers.get("content-type", "video/mp4").split(";")[0].strip()
+    return f"data:{kind};base64," + base64.b64encode(response.content).decode("ascii")
 
 
 async def page() -> str:

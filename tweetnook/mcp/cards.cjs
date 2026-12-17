@@ -7,7 +7,9 @@
 //
 // The chat's sandboxed frame can't fetch from TweetNook, so every picture arrives inline:
 // `images` maps an archive media or avatar path to a data: URI, and a picture missing from it
-// is drawn as the app draws media that was never downloaded.
+// is drawn as the app draws media that was never downloaded. A saved video keeps its archive
+// path as its source, which the frame never loads: clicked, the frame fetches the video
+// through the host and plays it.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -63,15 +65,17 @@ function renderer(images) {
         escapeHTML: context.escapeHTML,
         getInitial: tweet => context.avatarInitial(tweet?.author?.display_name || tweet?.author?.username),
         avatarUrl: userId => inline(`/api/v1/authors/${encodeURIComponent(userId || 'unknown')}/avatar`) || '',
-        mediaSource: m => inline(m.download?.path),
+        mediaSource: m => (isVideo(m) ? m.download?.path : inline(m.download?.path)) || null,
         mediaPoster: m => inline(m.download?.thumbnail_path),
     });
 }
 
-// A chat card can't play a video, so it shows the video's poster as a still.
+const isVideo = m => m.type === 'video' || m.type === 'animated_gif';
+
+// A video whose file isn't saved can't play, so its poster shows as a still.
 function stillMedia(post) {
     if (!post || typeof post !== 'object') return post;
-    const still = m => (m.type === 'video' || m.type === 'animated_gif')
+    const still = m => isVideo(m) && !m.download?.path
         ? { ...m, type: 'photo', download: { path: m.download?.thumbnail_path } }
         : m;
     return {
@@ -90,8 +94,11 @@ function main() {
     }
     const app = renderer(request.images || {});
     // Lazy loading waits for a picture to near the top-level viewport, which a chat frame's
-    // pictures reach late; inlined, they cost nothing to load at once.
-    const cards = request.posts.map(post => app.renderFeedCard(stillMedia(post)).replaceAll(' loading="lazy"', ''));
+    // pictures reach late; inlined, they cost nothing to load at once. A GIF waits for a click
+    // like a video, since its file isn't in the card.
+    const cards = request.posts.map(post => app.renderFeedCard(stillMedia(post))
+        .replaceAll(' loading="lazy"', '')
+        .replaceAll('autoplay muted', 'muted'));
     process.stdout.write(JSON.stringify({ cards }));
 }
 

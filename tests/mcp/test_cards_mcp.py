@@ -47,7 +47,7 @@ def test_cards_arrive_drawn_with_their_pictures_inline(archive, client) -> None:
     assert shown["post_url"] == "http://testserver/post/{id}"
 
 
-def test_a_video_shows_as_its_poster(archive, client) -> None:
+def test_a_video_whose_file_isnt_saved_shows_as_its_poster(archive, client) -> None:
     archive.post("1", video="still")
 
     [card] = _show(client, "1")["_meta"][cards.META_KEY]["html"]
@@ -55,6 +55,40 @@ def test_a_video_shows_as_its_poster(archive, client) -> None:
     assert "<video" not in card
     # The fixture's poster is 900 x 600.
     assert _pictures(card) == [(cards.MEDIA_SIZE, 427)]
+
+
+def test_a_saved_video_plays_from_its_card(archive, client) -> None:
+    archive.post("1", video="file")
+
+    [card] = _show(client, "1")["_meta"][cards.META_KEY]["html"]
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
+
+    # The card holds the video's archive path for the frame to ask for, not the video.
+    assert 'src="/api/v1/tweets/1/media/v"' in card
+    assert "data-video-controls" in card and len(_pictures(card)) == 1
+    source = played["_meta"][cards.VIDEO_META_KEY]
+    assert source.startswith("data:video/mp4;base64,")
+    saved = (archive.paths.media_dir / "1.mp4").read_bytes()
+    assert base64.b64decode(source.split(",", 1)[1]) == saved
+    assert "base64" not in texts(played)
+
+
+def test_a_video_too_large_for_the_chat_is_refused(archive, client, monkeypatch) -> None:
+    archive.post("1", video="file")
+    monkeypatch.setattr(cards, "MAX_VIDEO_BYTES", 100)
+
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
+
+    assert played["isError"] is True
+    assert "too large" in texts(played)
+
+
+def test_only_a_video_plays(archive, client) -> None:
+    archive.post("1", photos=1)
+
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="p1")
+
+    assert played["isError"] is True
 
 
 def test_a_quoted_post_is_drawn_inside_the_card(archive, client) -> None:
@@ -79,6 +113,9 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
     [show] = [tool for tool in tools if tool["name"] == "show_posts"]
     assert show["_meta"] == {"ui": {"resourceUri": cards.RESOURCE_URI}}
+    # Only the cards play videos; a host keeps the tool from the model.
+    [play] = [tool for tool in tools if tool["name"] == "play_video"]
+    assert play["_meta"] == {"ui": {"visibility": ["app"]}}
 
     listed = rpc(client, ARCHIVE, "resources/list", headers=READER).json()["result"]
     assert [r["uri"] for r in listed["resources"]] == [cards.RESOURCE_URI]
@@ -94,5 +131,5 @@ def test_without_node_there_is_no_card_tool(client, monkeypatch) -> None:
     tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
     initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
 
-    assert "show_posts" not in [tool["name"] for tool in tools]
+    assert not {"show_posts", "play_video"} & {tool["name"] for tool in tools}
     assert "extensions" not in initialized["capabilities"]

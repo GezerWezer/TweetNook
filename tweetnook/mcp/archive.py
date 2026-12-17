@@ -208,7 +208,23 @@ class ArchiveTools:
                 },
                 self.show_posts,
                 meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
-            )
+            ),
+            Tool(
+                "play_video",
+                "Used by the post cards to play a saved video when the user clicks it. "
+                "Returns no information about the post.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "post_id": {"type": "string"},
+                        "media_key": {"type": "string"},
+                    },
+                    "required": ["post_id", "media_key"],
+                },
+                self.play_video,
+                # Only the cards call it; the model has nothing to learn from a video's bytes.
+                meta={"ui": {"visibility": ["app"]}},
+            ),
         ]
 
     def _resources(self) -> list[Resource]:
@@ -260,6 +276,25 @@ class ArchiveTools:
             }
         }
         return Result(text("\n\n".join(blocks)), meta)
+
+    async def play_video(self, args: dict[str, Any]) -> Result:
+        tweet_id = _post_id(args)
+        key = str(args.get("media_key") or "").strip()
+        found = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
+        media = (
+            next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
+            if found
+            else None
+        )
+        if media is None or media.get("type") not in ("video", "animated_gif"):
+            raise ToolError(f"post {tweet_id} has no video {key!r}")
+        path = (media.get("download") or {}).get("path")
+        if not path:
+            raise ToolError("that video isn't saved in the archive")
+        return Result(
+            text("The video is playing in the user's card."),
+            {cards.VIDEO_META_KEY: await cards.video(self.archive, path)},
+        )
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
         thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
