@@ -26,6 +26,16 @@
     .chat-cards .tweet-menu-trigger button { display: none; }
     .chat-cards .tweet-actions, .chat-cards .tweet-actions * { pointer-events: none; }
     .chat-cards .tweet-actions a.chat-open { pointer-events: auto; }
+    /* The icon's own hover can't fire under the rule above, so the link lights it; the
+       negative margin keeps the row laid out as in the app. */
+    .chat-cards a.chat-open {
+        margin: -7px; padding: 7px; border-radius: 9999px;
+        transition: color .15s, background-color .15s;
+    }
+    .chat-cards a.chat-open:hover, .chat-cards a.chat-open:focus-visible {
+        color: var(--accent-color);
+        background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+    }
     .chat-empty { padding: 16px; color: var(--text-secondary); }
     .chat-video-loading .video-center-play { opacity: .5; cursor: progress; }
     /* A quoted post opens in place of the card that quotes it. */

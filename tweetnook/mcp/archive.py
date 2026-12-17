@@ -193,15 +193,15 @@ class ArchiveTools:
         return [
             Tool(
                 "show_posts",
-                "Show posts to the user as TweetNook's cards in the chat, with their pictures, "
-                "where the client can show them. Use it when the user wants to see posts; you "
-                "get each post's text back.",
+                "Show a post to the user as TweetNook's card in the chat, with its pictures, "
+                "where the client can show it. Use it when the user wants to see posts, once "
+                "per post; you get the post's text back.",
                 {
                     "type": "object",
                     "properties": {
-                        "ids": {**_STRINGS, "maxItems": cards.MAX_POSTS},
+                        "post_id": {"type": "string", "description": "A post's numeric ID."},
                     },
-                    "required": ["ids"],
+                    "required": ["post_id"],
                 },
                 self.show_posts,
                 meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
@@ -254,15 +254,10 @@ class ArchiveTools:
         return text("\n\n".join(blocks))
 
     async def show_posts(self, args: dict[str, Any]) -> Result:
-        ids = _ids(args)
-        if len(ids) > cards.MAX_POSTS:
-            raise ToolError(f"show at most {cards.MAX_POSTS} posts at a time")
-        found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(ids))
-        posts = found["tweets"]
-        blocks = ["Shown to the user as cards:"] if posts else ["No posts to show."]
-        blocks += [post_text(post, brief=True) for post in posts]
-        if found.get("missing"):
-            blocks.append("Not in the archive: " + ", ".join(found["missing"]))
+        tweet_id = _post_id(args)
+        posts = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
+        if not posts:
+            raise ToolError(f"post {tweet_id} isn't in the archive")
         base = str(self.archive.http.base_url).rstrip("/")
         meta = {
             cards.META_KEY: {
@@ -271,7 +266,9 @@ class ArchiveTools:
                 "post_url": base + "/post/{id}",
             }
         }
-        return Result(text("\n\n".join(blocks)), meta)
+        return Result(
+            text("Shown to the user as a card:\n\n" + post_text(posts[0], brief=True)), meta
+        )
 
     async def play_video(self, args: dict[str, Any]) -> Result:
         tweet_id = _post_id(args)

@@ -14,8 +14,8 @@ from tweetnook.mcp import cards
 JPEG = "data:image/jpeg;base64,"
 
 
-def _show(client, *ids: str) -> dict:
-    return call(client, ARCHIVE, "show_posts", headers=READER, ids=list(ids))
+def _show(client, post_id: str) -> dict:
+    return call(client, ARCHIVE, "show_posts", headers=READER, post_id=post_id)
 
 
 def _sizes(images: dict[str, str]) -> dict[str, tuple[int, int]]:
@@ -30,11 +30,9 @@ def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
     archive.post("1", text="cats on keyboards", photos=1)
     Image.new("RGB", (2000, 1000), "white").save(archive.paths.media_dir / "1-p1.png")
 
-    result = _show(client, "1", "404")
+    result = _show(client, "1")
 
-    reply = texts(result)
-    assert reply.startswith("Shown to the user as cards:\n\nPost 1 ")
-    assert reply.endswith("Not in the archive: 404")
+    assert texts(result).startswith("Shown to the user as a card:\n\nPost 1 ")
     shown = result["_meta"][cards.META_KEY]
     assert [post["tweet_id"] for post in shown["posts"]] == ["1"]
     # The view can't reach the server, so the pictures come along, downscaled; the fixture
@@ -64,9 +62,13 @@ def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
     assert list(shown["images"]) == ["/api/v1/tweets/2/media/p1"]
 
 
-def test_too_many_posts_are_refused(archive, client) -> None:
-    ids = [str(n) for n in range(1, cards.MAX_POSTS + 2)]
-    assert _show(client, *ids)["isError"] is True
+def test_a_post_not_in_the_archive_is_refused(archive, client) -> None:
+    archive.post("1")
+
+    result = _show(client, "404")
+
+    assert result["isError"] is True
+    assert "404 isn't in the archive" in texts(result)
 
 
 def test_a_saved_video_plays_whole(archive, client) -> None:

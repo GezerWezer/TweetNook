@@ -25,7 +25,6 @@ MIME_TYPE = "text/html;profile=mcp-app"
 META_KEY = "tweetnook/cards"
 # The key in play_video's _meta that carries the video, as a data: URI.
 VIDEO_META_KEY = "tweetnook/video"
-MAX_POSTS = 10
 # A video travels whole through the host's messages, a third larger as base64. Nearly all
 # saved videos are a few megabytes; the card opens a larger one in TweetNook instead.
 MAX_VIDEO_BYTES = 20 * 1024 * 1024
