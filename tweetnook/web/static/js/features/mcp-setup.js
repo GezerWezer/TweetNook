@@ -22,7 +22,9 @@ function nookMcpLocalHost(hostname) {
 // What an AI agent is asked to do. The guide this server serves holds the steps, so the prompt
 // stays short and never goes out of date. A page opened as localhost gives addresses that work
 // only on the server's own computer, while the agent may be setting up a client on another one,
-// so the prompt says so and names the server's network address when it has one.
+// so the prompt says so and names the server's network address when it has one. Not repeating
+// the password is the one rule stated here as well, since the agent holds it before reading the
+// guide.
 function nookMcpSetupPrompt(origin, connection, password, { local = false, networkOrigin = '' } = {}) {
     let reach = '';
     if (local && networkOrigin) {
@@ -31,12 +33,10 @@ function nookMcpSetupPrompt(origin, connection, password, { local = false, netwo
         reach = 'These addresses work only on the computer TweetNook runs on, and TweetNook accepts connections only from that computer, so the client must run there too.';
     }
     return [
-        `Set up the "${connection.name}" MCP connection to my TweetNook archive.`,
+        `Set up the "${connection.name}" MCP connection to my TweetNook archive by following its setup guide.`,
         `Endpoint: ${origin}${connection.path}\nSetup guide: ${origin}${connection.guide}`,
         ...(reach ? [reach] : []),
-        'Follow the setup guide. It covers each client, the STDIO proxy for clients that need one, and what not to change.',
-        `The app password is ${password}. Store it only where the guide says, and don't repeat it back to me.`,
-        "When you're done, list the server's tools to check the connection, and tell me what you set up.",
+        `The app password is ${password}. Don't repeat it back to me.`,
     ].join('\n\n');
 }
 

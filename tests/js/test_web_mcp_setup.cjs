@@ -83,11 +83,13 @@ test('opening a page makes its server\'s password, and regenerating replaces onl
 test('the setup prompt points to the guide and always carries the password', () => {
     const { app } = mcpApp();
 
-    const prompt = app.mcpSetupPrompt('tagging');
-    assert.match(prompt, /^Set up the "tweetnook-tagging" MCP connection to my TweetNook archive\.\n\n/);
-    assert.match(prompt, /\nEndpoint: http:\/\/nook\.lan:8000\/mcp\/tagging\nSetup guide: http:\/\/nook\.lan:8000\/setup\/mcp-tagging\.md\n/);
-    assert.doesNotMatch(prompt, /only on the computer TweetNook runs on/, 'a network address needs no caveat');
-    assert.match(prompt, /The app password is tn_editor\. Store it only where the guide says/);
+    // The guide holds the steps and the check, so the prompt is only what the agent needs to
+    // reach it; a network address needs no caveat about where it works.
+    assert.equal(app.mcpSetupPrompt('tagging'), [
+        'Set up the "tweetnook-tagging" MCP connection to my TweetNook archive by following its setup guide.',
+        'Endpoint: http://nook.lan:8000/mcp/tagging\nSetup guide: http://nook.lan:8000/setup/mcp-tagging.md',
+        "The app password is tn_editor. Don't repeat it back to me.",
+    ].join('\n\n'));
     assert.match(app.mcpSetupPrompt('setup'), /The app password is tn_reader\./);
 
     // Manual setup is each client's configuration; the prompt has its own button.
