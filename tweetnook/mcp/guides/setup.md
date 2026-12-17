@@ -100,7 +100,14 @@ Adapt this to the client's format, or use the `mcp-proxy` setup if it can't send
 1. Reload or restart the client if it needs that to see a new server.
 2. List `{{NAME}}`'s tools and expect: {{TOOLS}}.
 3. Make the check call the last section names.
-4. Report the client, configuration file, entry name, the check's result, and anything left for the user.
+4. Report the client, configuration file, entry name, the check's result, how the user gets the tools into a session (a new session, a restart or a reconnect), and anything else left for them.
+
+If you can't see the new tools without restarting yourself, as in a Claude Code session that is already running, make the calls over HTTP instead. `"method":"tools/list"` lists the tools; this calls one, with its name and arguments in `params`:
+
+```sh
+curl -s -X POST {{ENDPOINT}} -H "Authorization: Bearer tn_..." \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"TOOL","arguments":{}}}'
+```
 
 ## Troubleshooting
 

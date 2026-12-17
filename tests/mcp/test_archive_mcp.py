@@ -14,6 +14,7 @@ from PIL import Image
 from tests.agent_tagging.conftest import AGENT, READER
 from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
 from tweetnook.mcp import archive as archive_mcp
+from tweetnook.mcp.setup import setup_guide
 from tweetnook.storage import search_query
 from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget, ocr_db_beside
 
@@ -209,3 +210,20 @@ def test_the_archive_server_only_reads(archive, client) -> None:
         "archive_status",
     }
     assert texts(_agent(client, AGENT)("list_tags", query="cat")) == "Cats (1)"
+
+
+def test_the_setup_guides_http_check_works_without_a_session(archive, client) -> None:
+    # An agent that can't see a server it just added until it restarts makes the guide's calls
+    # with curl: one POST, no initialize, with curl -d's form content type.
+    archive.post("1", text="a saved post")
+    guide = setup_guide("mcp-archive.md", "http://testserver")
+    body = re.search(r"-d '(\{.*\})'", guide).group(1)
+    body = body.replace("TOOL", "facets").replace('"arguments":{}', '"arguments":{"by":"year"}')
+    response = client.post(
+        ARCHIVE,
+        content=body,
+        headers={**READER, "Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert texts(response.json()["result"]).startswith("1 posts match.")
