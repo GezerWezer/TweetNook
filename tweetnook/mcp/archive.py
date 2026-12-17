@@ -146,7 +146,11 @@ class ArchiveTools:
             ),
             Tool(
                 "get_quotes",
-                "Saved posts that quote a post.",
+                # TweetNook never fetches a post's quotes from X: it finds only the quoting
+                # posts it already holds, so most quoted posts have one.
+                "Archived posts that quote a post: ones the owner liked, bookmarked or posted, "
+                "or that were saved as context for them. Not all its quotes on X; usually none "
+                "or one.",
                 schema({"post_id": post_id, "cursor": _CURSOR}, "post_id"),
                 self.get_quotes,
             ),
