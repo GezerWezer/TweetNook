@@ -1,0 +1,146 @@
+"""Posts shown in an MCP client's chat as the web app's feed cards (MCP Apps)."""
+
+from __future__ import annotations
+
+import base64
+import io
+
+from PIL import Image
+
+from tests.agent_tagging.conftest import READER
+from tests.mcp.conftest import ARCHIVE, call, rpc, texts
+from tweetnook.mcp import cards
+
+JPEG = "data:image/jpeg;base64,"
+
+
+def _show(client, post_id: str) -> dict:
+    return call(client, ARCHIVE, "show_posts", headers=READER, post_id=post_id)
+
+
+def _sizes(images: dict[str, str]) -> dict[str, tuple[int, int]]:
+    assert all(uri.startswith(JPEG) for uri in images.values())
+    return {
+        path: Image.open(io.BytesIO(base64.b64decode(uri.removeprefix(JPEG)))).size
+        for path, uri in images.items()
+    }
+
+
+def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
+    archive.post("1", text="cats on keyboards", photos=1)
+    Image.new("RGB", (2000, 1000), "white").save(archive.paths.media_dir / "1-p1.png")
+
+    result = _show(client, "1")
+
+    assert texts(result).startswith("Shown to the user as a card:\n\nPost 1 ")
+    shown = result["_meta"][cards.META_KEY]
+    assert [post["tweet_id"] for post in shown["posts"]] == ["1"]
+    # The view can't reach the server, so the pictures come along, downscaled; the fixture
+    # keeps no avatars.
+    assert _sizes(shown["images"]) == {
+        "/api/v1/tweets/1/media/p1": (cards.MEDIA_SIZE, cards.MEDIA_SIZE // 2)
+    }
+    assert shown["post_url"] == "http://testserver/post/{id}"
+
+
+def test_a_video_brings_its_poster_not_its_file(archive, client) -> None:
+    archive.post("1", video="file")
+
+    shown = _show(client, "1")["_meta"][cards.META_KEY]
+
+    # The fixture's poster is 900 x 600; the view asks for the video itself when it plays.
+    assert _sizes(shown["images"]) == {"/api/v1/tweets/1/media/v/poster": (cards.MEDIA_SIZE, 427)}
+
+
+def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
+    archive.post("2", text="the original", photos=1, saved=False)
+    archive.post("1", text="look at this", quotes="2")
+
+    shown = _show(client, "1")["_meta"][cards.META_KEY]
+
+    assert shown["posts"][0]["quoted_tweet"]["tweet_id"] == "2"
+    assert list(shown["images"]) == ["/api/v1/tweets/2/media/p1"]
+
+
+def test_an_articles_cover_comes_along_but_not_its_body_pictures() -> None:
+    # The archive fixture writes no X Articles, so this reads a post as the API returns one.
+    def photo(source: str, key: str) -> dict:
+        path = f"/api/v1/tweets/1/media/{key}"
+        return {"type": "photo", "source": source, "download": {"path": path}}
+
+    post = {
+        "tweet_id": "1",
+        "article": {"media": [photo("article_cover", "a1"), photo("article_media", "a2")]},
+    }
+    wanted: dict[str, int] = {}
+
+    cards._collect({"tweet_id": "3", "quoted_tweet": post}, wanted)
+
+    # The card shows the article's preview; the article itself is read in TweetNook.
+    assert wanted == {"/api/v1/tweets/1/media/a1": cards.MEDIA_SIZE}
+
+
+def test_a_post_not_in_the_archive_is_refused(archive, client) -> None:
+    archive.post("1")
+
+    result = _show(client, "404")
+
+    assert result["isError"] is True
+    assert "404 isn't in the archive" in texts(result)
+
+
+def test_a_saved_video_plays_whole(archive, client) -> None:
+    archive.post("1", video="file")
+
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
+
+    source = played["_meta"][cards.VIDEO_META_KEY]
+    assert source.startswith("data:video/mp4;base64,")
+    saved = (archive.paths.media_dir / "1.mp4").read_bytes()
+    assert base64.b64decode(source.split(",", 1)[1]) == saved
+    assert "base64" not in texts(played)
+
+
+def test_a_video_too_large_for_the_chat_is_refused(archive, client, monkeypatch) -> None:
+    archive.post("1", video="file")
+    monkeypatch.setattr(cards, "MAX_VIDEO_BYTES", 100)
+
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
+
+    assert played["isError"] is True
+    assert "too large" in texts(played)
+
+
+def test_only_a_video_plays(archive, client) -> None:
+    archive.post("1", photos=1)
+
+    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="p1")
+
+    assert played["isError"] is True
+
+
+def test_the_tool_names_the_view_the_client_shows(client) -> None:
+    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
+    assert "io.modelcontextprotocol/ui" in initialized["capabilities"]["extensions"]
+
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    [show] = [tool for tool in tools if tool["name"] == "show_posts"]
+    assert show["_meta"] == {"ui": {"resourceUri": cards.RESOURCE_URI}}
+    # Only the cards play videos; a host keeps the tool from the model.
+    [play] = [tool for tool in tools if tool["name"] == "play_video"]
+    assert play["_meta"] == {"ui": {"visibility": ["app"]}}
+
+    listed = rpc(client, ARCHIVE, "resources/list", headers=READER).json()["result"]
+    assert [r["uri"] for r in listed["resources"]] == [cards.RESOURCE_URI]
+    read = rpc(client, ARCHIVE, "resources/read", {"uri": cards.RESOURCE_URI}, headers=READER)
+    [page] = read.json()["result"]["contents"]
+    assert page["mimeType"] == "text/html;profile=mcp-app"
+    text = page["text"]
+    assert ".feed-card" in text and "/*STYLES*/" not in text
+    # The view draws the cards with the app's renderers and plays videos in its player.
+    for name in ("renderFeedCard(", "tweetNookInitVideoPlayer(", "function renderChatCards"):
+        assert name in text
+    assert "<!--SCRIPTS-->" not in text
+    # Every script is inlined as written, so it runs as it does in the app.
+    for script in cards._SCRIPTS:
+        assert f"<script>\n{script.read_text(encoding='utf-8')}\n</script>" in text

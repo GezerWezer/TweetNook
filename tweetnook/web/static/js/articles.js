@@ -20,8 +20,10 @@
     function mediaSource(app, media) {
         const value = app.mediaSource(media);
         if (typeof value !== 'string') return '';
-        // Preserve the archive's offline-only media policy and reject active URL schemes.
-        return (/^\/(?!\/)/.test(value) || /^demo\/media\//.test(value) || httpURL(value)) ? value : '';
+        // Preserve the archive's offline-only media policy and reject active URL schemes. A
+        // chat card's pictures arrive inlined as data: URIs, since its frame can't reach the server.
+        return (/^\/(?!\/)/.test(value) || /^demo\/media\//.test(value) || httpURL(value)
+            || /^data:image\/(?:jpeg|png|webp|gif);base64,/.test(value)) ? value : '';
     }
 
     function image(app, media, cover = false, interactive = true) {

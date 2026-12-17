@@ -47,6 +47,15 @@ test('download policy never fetches remote article images implicitly', () => {
     assert.match(html, /Cover not downloaded/);
     assert.doesNotMatch(html, /src="https:/);
 });
+test("a picture inlined as a data: URI draws, as a chat card's do, and other schemes don't", () => {
+    const inlined = {mediaSource: () => 'data:image/jpeg;base64,QUJD'};
+    assert.match(ui.render(inlined, tweet), /<img src="data:image\/jpeg;base64,QUJD"/);
+    for (const value of ['data:text/html;base64,PHNjcmlwdD4=', 'javascript:alert(1)']) {
+        const html = ui.render({mediaSource: () => value}, tweet);
+        assert.match(html, /Cover not downloaded/);
+        assert.doesNotMatch(html, /<img/);
+    }
+});
 test('overlapping UTF-16 style ranges and links render balanced escaped HTML', () => {
     const entities = new Map([['0', {type: 'LINK', data: {url: 'https://example.test/?a=1&b=2'}}]]);
     const html = ui.inline({text: 'A😀 <B>', inlineStyleRanges: [{offset: 1, length: 2, style: 'Bold'}, {offset: 4, length: 3, style: 'Italic'}], entityRanges: [{offset: 0, length: 3, key: 0}]}, entities);

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*STYLES*/
+</style>
+<style>
+    /* The chat draws its own frame around the cards, and they carry their panel's color. */
+    html, body { background: transparent; margin: 0; }
+    /* The app stops the page's edge bounce on wide screens. In a frame that also keeps a
+       scroll over the cards from passing on to the chat around them, so the chat wouldn't
+       scroll under the pointer. */
+    html { overscroll-behavior: auto; }
+    body { color: var(--text-primary); font-family: var(--font-family, system-ui, sans-serif); }
+    /* The app's column width: a host's wide or full-screen view would otherwise stretch the
+       pictures far past the size the cards are laid out for. */
+    .chat-cards { max-width: 600px; margin-inline: auto; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
+    .chat-cards > .feed-card:last-child, .chat-cards > .chat-quoted:last-child > .feed-card { border-bottom: 0; }
+    /* The feed skips laying out cards outside the viewport, sizing them by estimate; a chat
+       frame takes its height from its content, so every card is laid out. */
+    .chat-cards .feed-card { content-visibility: visible; contain-intrinsic-size: none; }
+    /* The overflow menu and the action buttons act on the app's state, which chat has none of;
+       the counts stay as information, and the last button opens the post in TweetNook. The
+       mark on a post gone from X stays beside the menu, its reason in its tooltip. */
+    .chat-cards .tweet-menu-trigger [data-action="menu"] { display: none; }
+    /* The app centers the mark on the menu button, which overhangs the byline; without it the
+       mark takes the button's place, level with the name. */
+    .chat-cards .tweet-menu-trigger { top: 0; right: 0; }
+    .chat-cards .tweet-byline-feed.has-missing { padding-right: 28px; }
+    .chat-cards .tweet-actions, .chat-cards .tweet-actions * { pointer-events: none; }
+    .chat-cards .tweet-actions a.chat-open { pointer-events: auto; }
+    /* The icon's own hover can't fire under the rule above, so the link lights it; the
+       negative margin keeps the row laid out as in the app. */
+    .chat-cards a.chat-open {
+        margin: -7px; padding: 7px; border-radius: 9999px;
+        transition: color .15s, background-color .15s;
+    }
+    .chat-cards a.chat-open:hover, .chat-cards a.chat-open:focus-visible {
+        color: var(--accent-color);
+        background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+    }
+    .chat-empty { padding: 16px; color: var(--text-secondary); }
+    .chat-video-loading .video-center-play { opacity: .5; cursor: progress; }
+    /* A quoted post opens in place of the card that quotes it. */
+    .chat-back {
+        display: flex; align-items: center; gap: 6px; margin: 8px 0 0 8px; padding: 4px 10px 4px 6px;
+        border-radius: 9999px; color: var(--text-secondary); font-size: 14px; font-weight: 600;
+    }
+    .chat-back:hover { background: var(--hover-bg, rgba(127, 127, 127, .12)); color: var(--text-primary); }
+    .chat-back svg { width: 18px; height: 18px; fill: currentColor; }
+</style>
+</head>
+<body>
+<div id="cards" class="chat-cards" hidden></div>
+<script>
+// The player keeps this beside the app's video script, which chat has no use for.
+const videoPosterStates = new WeakMap();
+// It also keeps the boxes around a search's matches in step, and a chat card has no search.
+const tweetNookSyncMediaText = () => {};
+const tweetNookSeekVideoText = () => {};
+</script>
+<!--SCRIPTS-->
+<script>
+'use strict';
+// The view's side of MCP Apps: JSON-RPC over postMessage with the host that framed it.
+(() => {
+    const themes = chatThemes();
+    const container = document.getElementById('cards');
+    const pending = new Map();
+    let nextId = 1;
+    let postUrl = null;
+    let quotes = {};
+    let serverTools = false;
+
+    const send = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+    const request = (method, params) => new Promise((resolve, reject) => {
+        const id = nextId++;
+        pending.set(id, { resolve, reject });
+        send({ id, method, params });
+    });
+    const notify = (method, params) => send({ method, params });
+    const openPost = id => {
+        if (postUrl && id) request('ui/open-link', { url: postUrl.replace('{id}', id) }).catch(() => {});
+    };
+
+    // The host sends its whole context once, then only the fields that changed.
+    let hostContext = {};
+    function applyContext(update) {
+        hostContext = { ...hostContext, ...update };
+        const scheme = hostContext.theme;
+        if (scheme !== 'light' && scheme !== 'dark') return;
+        const root = document.documentElement;
+        const colors = chatColors(themes, scheme, hostContext.styles?.variables);
+        for (const [name, value] of Object.entries(colors)) root.style.setProperty(name, value);
+        root.classList.toggle('light', scheme === 'light');
+        // The chat's colors pick their light or dark value by it, through light-dark().
+        root.style.setProperty('color-scheme', scheme);
+    }
+    applyContext({ theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark' });
+
+    // The player on a phone hands a video to the app's full-screen viewer, which a chat frame
+    // doesn't have; here it always plays in place.
+    window.isPhoneMediaLayout = () => false;
+
+    // A saved video's source is its archive path, which the frame can't load. It moves to
+    // data-archive-src, and the video comes through the host from the TweetNook server,
+    // whole, as a data: URI.
+    const VIDEO_PATH = /^\/api\/v1\/tweets\/(\d+)\/media\/([^/?#]+)$/;
+    const fetched = new Map();
+    let preloads = Promise.resolve();
+
+    function fetchVideo(path) {
+        if (!fetched.has(path)) {
+            const [, postId, mediaKey] = path.match(VIDEO_PATH);
+            const call = request('tools/call', { name: 'play_video', arguments: { post_id: postId, media_key: decodeURIComponent(mediaKey) } });
+            fetched.set(path, call.then(result => {
+                const source = result?._meta?.['tweetnook/video'];
+                if (result?.isError || !source) throw new Error('no video');
+                return source;
+            }));
+        }
+        return fetched.get(path);
+    }
+
+    async function load(video) {
+        const source = await fetchVideo(video.dataset.archiveSrc);
+        if (video.getAttribute('src') === source) return;
+        video.preload = 'metadata';
+        video.src = source;
+        // GIFs play on their own, muted and looping, as in the feed.
+        if (video.hasAttribute('data-animated-gif') && video.isConnected && !video.closest('[hidden]')) video.play().catch(() => {});
+    }
+
+    // Readies the cards in a newly shown part of the view.
+    function setUp(root) {
+        // Shows a carousel's arrows for the tiles past either edge, as it scrolls or resizes.
+        tweetNookInitGalleries(root);
+        for (const video of root.querySelectorAll('video[src]')) {
+            const path = video.getAttribute('src');
+            if (!VIDEO_PATH.test(path)) continue;
+            video.removeAttribute('src');
+            video.dataset.archiveSrc = path;
+            tweetNookWatchVideoPoster(video);
+            tweetNookInitVideoPlayer(video);
+            // Fetched one at a time, in the order they're shown, so a click finds most
+            // videos ready; one clicked before its turn is fetched at once.
+            if (serverTools) preloads = preloads.then(() => load(video).catch(() => {}));
+        }
+        for (const link of root.querySelectorAll('.tweet-actions a[href*="/status/"]')) {
+            const id = link.getAttribute('href').match(/\/status\/(\d+)/)?.[1];
+            if (!id || !postUrl) continue;
+            link.href = postUrl.replace('{id}', id);
+            link.title = 'Open in TweetNook';
+            link.classList.add('chat-open');
+        }
+    }
+
+    function show(result) {
+        const cards = result?._meta?.['tweetnook/cards'];
+        if (!cards) return;
+        postUrl = cards.post_url || null;
+        const drawn = renderChatCards(cards.posts || [], cards.images);
+        quotes = drawn.quotes;
+        tweetNookDisposeGalleries(container);
+        container.innerHTML = drawn.cards.length
+            ? drawn.cards.join('')
+            : '<div class="chat-empty">No posts to show.</div>';
+        setUp(container);
+        container.hidden = false;
+    }
+
+    function pauseIn(element) {
+        for (const video of element.querySelectorAll('video')) video.pause();
+    }
+
+    // A quoted post opens in place of the card that quotes it, so the chat keeps its place.
+    function openQuote(card, id) {
+        const panel = document.createElement('div');
+        panel.className = 'chat-quoted';
+        panel.innerHTML = '<button type="button" class="chat-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.414 13l5.043 5.04-1.414 1.42L3.586 12l7.457-7.46 1.414 1.42L7.414 11H21v2H7.414z"/></svg>Back</button>' + quotes[id];
+        pauseIn(card);
+        card.hidden = true;
+        card.after(panel);
+        setUp(panel);
+    }
+
+    function closeQuote(panel) {
+        const card = panel.previousElementSibling;
+        tweetNookDisposeGalleries(panel);
+        panel.remove();
+        card.hidden = false;
+        for (const video of card.querySelectorAll('video[data-animated-gif][src]')) video.play().catch(() => {});
+    }
+
+    async function play(video) {
+        const player = video.parentElement;
+        if (player.classList.contains('chat-video-loading')) return;
+        player.classList.add('chat-video-loading');
+        try {
+            await load(video);
+        } catch {
+            // A video the host won't fetch, or too large to, opens with its post instead.
+            openPost(video.closest('[data-thread-id]')?.dataset.threadId);
+            return;
+        } finally {
+            player.classList.remove('chat-video-loading');
+        }
+        if (video.hasAttribute('data-animated-gif')) return;
+        // The click's permission to play sound may have lapsed while the video arrived;
+        // muted, it still plays, and the player unmutes it.
+        video.play()
+            .catch(() => { tweetNookChangeVideoAudio(video, true); return video.play(); })
+            .catch(() => tweetNookSyncVideoUi(video));
+    }
+
+    // Avatars and pictures are revealed once they load, as the app's feed does.
+    document.addEventListener('load', event => {
+        const image = event.target;
+        if (!image.classList?.contains('avatar-image')) return;
+        const valid = image.naturalWidth > 1 || image.naturalHeight > 1;
+        image.classList.toggle('avatar-image-loaded', valid);
+        image.parentElement?.classList.toggle('avatar-loaded', valid);
+    }, true);
+
+    // A click on a card opens the post in TweetNook, on a link its own address (the host
+    // decides whether to open either), and on a quoted post that post, in place.
+    container.addEventListener('click', event => {
+        const target = event.target;
+        const stop = () => { event.preventDefault(); event.stopPropagation(); };
+        const back = target.closest('.chat-back');
+        if (back) { stop(); closeQuote(back.parentElement); return; }
+        // A carousel's arrows scroll it, from their own handler.
+        if (target.closest('.media-carousel-arrow')) return;
+        const video = target.closest('div:has(> video[data-archive-src])')?.querySelector(':scope > video');
+        if (video) {
+            // A video that has arrived is the player's to handle.
+            if (video.getAttribute('src')) return;
+            stop();
+            if (serverTools) play(video);
+            else openPost(video.closest('[data-thread-id]')?.dataset.threadId);
+            return;
+        }
+        const link = target.closest('a[href]');
+        if (link) { stop(); request('ui/open-link', { url: link.href }).catch(() => {}); return; }
+        // An X Article opens with its post in TweetNook, where it's read, even inside a quote.
+        const article = target.closest('.article-preview[data-article-id]');
+        if (article) { stop(); openPost(article.dataset.articleId); return; }
+        const quote = target.closest('.quote-card[data-thread-id]');
+        if (quote && quotes[quote.dataset.threadId]) {
+            stop();
+            openQuote(quote.closest('.feed-card'), quote.dataset.threadId);
+            return;
+        }
+        const card = target.closest('[data-thread-id]');
+        if (card) { stop(); openPost(card.dataset.threadId); }
+    }, true);
+
+    // The card markup calls the app's photo viewer inline, which a chat card doesn't have: a
+    // click on a photo opens the post instead.
+    window.tweetNookOpenLightbox = () => {};
+
+    // The cards' own height, not the document's, which is at least the frame's height and
+    // would never let the frame shrink.
+    new ResizeObserver(() => {
+        notify('ui/notifications/size-changed', {
+            height: Math.ceil(container.getBoundingClientRect().height),
+        });
+    }).observe(container);
+
+    window.addEventListener('message', event => {
+        if (event.source !== window.parent) return;
+        const message = event.data;
+        if (!message || message.jsonrpc !== '2.0') return;
+        if (message.id !== undefined && pending.has(message.id) && !message.method) {
+            const { resolve, reject } = pending.get(message.id);
+            pending.delete(message.id);
+            if (message.error) reject(message.error); else resolve(message.result);
+            return;
+        }
+        if (message.method === 'ui/notifications/tool-result') show(message.params);
+        else if (message.method === 'ui/notifications/host-context-changed') applyContext(message.params);
+        else if (message.id !== undefined && message.method) {
+            // Requests the view doesn't serve, such as a teardown, get an empty answer.
+            send({ id: message.id, result: {} });
+        }
+    });
+
+    request('ui/initialize', {
+        appInfo: { name: 'TweetNook', version: '1' },
+        appCapabilities: {},
+        protocolVersion: '2026-01-26',
+    }).then(result => {
+        serverTools = Boolean(result?.hostCapabilities?.serverTools);
+        applyContext(result?.hostContext);
+        notify('ui/notifications/initialized', {});
+    }).catch(() => {});
+})();
+</script>
+</body>
+</html>

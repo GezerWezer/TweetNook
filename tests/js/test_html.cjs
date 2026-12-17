@@ -9,8 +9,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { JS_DIR } = require('./page_scripts.cjs');
 
-function load() {
-    const context = { URL };
+function load(globals = {}) {
+    const context = { URL, ...globals };
     vm.createContext(context);
     vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'core', 'html.js'), 'utf8'), context);
     return vm.runInContext('({ html, rawHTML, escapeHTML, httpURL })', context);
@@ -69,6 +69,13 @@ test('httpURL keeps http(s) links and turns everything else into #', () => {
         assert.equal(httpURL(value), '#', String(value));
     }
     assert.equal(String(html`<a href="${httpURL('https://e.test/?a=1&b=2')}">`), '<a href="https://e.test/?a=1&amp;b=2">');
+});
+
+test('links keep working in a frame with no origin of its own, as in a chat app', () => {
+    const framed = load({ location: { origin: 'null' } });
+    assert.equal(framed.httpURL('https://e.test/a'), 'https://e.test/a');
+    assert.equal(framed.httpURL('javascript:alert(1)'), '#');
+    assert.equal(load({ location: { origin: 'http://nook.lan:8000' } }).httpURL('/a'), 'http://nook.lan:8000/a');
 });
 
 let failures = 0;

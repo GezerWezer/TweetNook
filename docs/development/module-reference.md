@@ -101,10 +101,11 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/availability.py`, `web/cards.py`, `web/articles.py`, `web/history.py` | Read presentation and observed history. |
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
-| `mcp/protocol.py` | Answering MCP's JSON-RPC, tools only, without the MCP SDK. `web/routes/mcp.py` carries it over HTTP. |
+| `mcp/protocol.py` | Answering MCP's JSON-RPC without the MCP SDK: tools, and resources for MCP Apps views. `web/routes/mcp.py` carries it over HTTP. |
 | `mcp/client.py` | The tools' requests to the server's own routes, made in-process with the agent's credentials. |
 | `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read, with the owner's preferences after them. |
 | `mcp/archive.py` | The archive MCP's tools over the public API, with posts written out as compact text. |
+| `mcp/cards.py`, `mcp/cards.js`, `mcp/cards.html` | `show_posts`'s MCP Apps view: the `ui://` page a client frames in its chat, carrying the web app's feed card renderers and video player (`cards.py` lists them), which `cards.js` draws posts with. A result carries one post and its pictures, inlined as data: URIs; saved videos come whole through the host from the app-only `play_video` tool, and a quoted post opens in place of the card that quotes it. Cards take the chat's background, text and border colors when the host sends them, and Classic Dark or Light otherwise. |
 | `web/chirp_font.py` | Downloads X's Chirp font into the cache on start as the themes' default font, since TweetNook can't ship it; `routes/fonts.py` serves it. |
 | `web/status.py`, `web/event_stream.py`, `web/notices.py` | What `/status` reports, the shared watcher behind `/events`, and durable notifications. |
 | `web/replay_source.py`, `web/replay_placeholders.py` | Source-side replay and placeholder media. |

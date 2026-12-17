@@ -16,8 +16,9 @@ from typing import Any, cast
 
 from tweetnook import __version__
 
+from . import cards
 from .client import ArchiveClient
-from .protocol import Content, Server, Tool, ToolError, image, text
+from .protocol import Content, Resource, Result, Server, Tool, ToolError, image, text
 
 API = "/api/v1"
 LIST_TEXT_CHARS = 500
@@ -33,6 +34,10 @@ IMAGE_SIZE = 1024
 INSTRUCTIONS = """\
 TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
 own posts. Use these tools to find and read posts in it.
+
+Show the posts your answer is about with show_posts, which the user sees as cards in the chat,
+one call per post. Skip it when the answer is a count, summary or analysis rather than
+particular posts.
 
 search_posts' query describes TweetNook's search syntax. Results come a page at a time;
 pass next_cursor back as cursor for the next page. Use facets to count posts by year,
@@ -92,6 +97,7 @@ class ArchiveTools:
             version=__version__,
             instructions=INSTRUCTIONS.replace("{base}", base, 1),
             tools=self._tools(),
+            resources=self._resources(),
         )
 
     def _tools(self) -> list[Tool]:
@@ -100,9 +106,11 @@ class ArchiveTools:
 
         post_id = {"type": "string", "description": "A post's numeric ID."}
         return [
+            *self._card_tools(),
             Tool(
                 "search_posts",
-                "Search or list saved posts, newest first unless sorted otherwise.",
+                "Search or list saved posts, newest first unless sorted otherwise. To show the "
+                "user posts your answer is about, call show_posts once per post.",
                 schema(
                     {
                         "query": _QUERY,
@@ -236,6 +244,44 @@ class ArchiveTools:
             ),
         ]
 
+    def _card_tools(self) -> list[Tool]:
+        return [
+            Tool(
+                "show_posts",
+                "Show a post to the user as TweetNook's card in the chat, with its pictures, "
+                "where the client can show it. Use it when the user wants to see posts, once "
+                "per post; you get the post's text back.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "post_id": {"type": "string", "description": "A post's numeric ID."},
+                    },
+                    "required": ["post_id"],
+                },
+                self.show_posts,
+                meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
+            ),
+            Tool(
+                "play_video",
+                "Used by the post cards to play a saved video when the user clicks it. "
+                "Returns no information about the post.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "post_id": {"type": "string"},
+                        "media_key": {"type": "string"},
+                    },
+                    "required": ["post_id", "media_key"],
+                },
+                self.play_video,
+                # Only the cards call it; the model has nothing to learn from a video's bytes.
+                meta={"ui": {"visibility": ["app"]}},
+            ),
+        ]
+
+    def _resources(self) -> list[Resource]:
+        return [Resource(cards.RESOURCE_URI, "Post cards", cards.MIME_TYPE, cards.page)]
+
     async def search_posts(self, args: dict[str, Any]) -> Content:
         page = await self.archive.get(
             f"{API}/tweets",
@@ -260,19 +306,48 @@ class ArchiveTools:
         return text("\n\n".join(lines))
 
     async def get_posts(self, args: dict[str, Any]) -> Content:
-        ids = args.get("ids")
-        if isinstance(ids, str):
-            ids = ids.replace(",", " ").split()
-        if not isinstance(ids, list) or not ids:
-            raise ToolError("ids must be a list of post IDs")
-        found = await self.archive.get(
-            f"{API}/tweets/lookup", ids=",".join(str(i) for i in ids[:100])
-        )
+        found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(_ids(args)[:100]))
         read = await self._image_texts(found["tweets"])
         blocks = [post_text(post, image_text=read.get(_own_id(post))) for post in found["tweets"]]
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         return text("\n\n".join(blocks))
+
+    async def show_posts(self, args: dict[str, Any]) -> Result:
+        tweet_id = _post_id(args)
+        posts = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
+        if not posts:
+            raise ToolError(f"post {tweet_id} isn't in the archive")
+        base = str(self.archive.http.base_url).rstrip("/")
+        meta = {
+            cards.META_KEY: {
+                "posts": posts,
+                "images": await cards.images(self.archive, posts),
+                "post_url": base + "/post/{id}",
+            }
+        }
+        return Result(
+            text("Shown to the user as a card:\n\n" + post_text(posts[0], brief=True)), meta
+        )
+
+    async def play_video(self, args: dict[str, Any]) -> Result:
+        tweet_id = _post_id(args)
+        key = str(args.get("media_key") or "").strip()
+        found = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
+        media = (
+            next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
+            if found
+            else None
+        )
+        if media is None or media.get("type") not in ("video", "animated_gif"):
+            raise ToolError(f"post {tweet_id} has no video {key!r}")
+        path = (media.get("download") or {}).get("path")
+        if not path:
+            raise ToolError("that video isn't saved in the archive")
+        return Result(
+            text("The video is playing in the user's card."),
+            {cards.VIDEO_META_KEY: await cards.video(self.archive, path)},
+        )
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
         thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
@@ -546,6 +621,15 @@ def _limit(value: Any) -> int:
         return max(1, min(MAX_LIMIT, int(value)))
     except (TypeError, ValueError):
         return DEFAULT_LIMIT
+
+
+def _ids(args: dict[str, Any]) -> list[str]:
+    ids = args.get("ids")
+    if isinstance(ids, str):
+        ids = ids.replace(",", " ").split()
+    if not isinstance(ids, list) or not ids:
+        raise ToolError("ids must be a list of post IDs")
+    return [str(i) for i in ids]
 
 
 def _post_id(args: dict[str, Any]) -> str:

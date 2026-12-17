@@ -1,8 +1,8 @@
-"""The part of MCP a tools-only server needs: answering one JSON-RPC message at a time.
+"""The part of MCP these servers need: answering one JSON-RPC message at a time.
 
-Written out rather than taken from the MCP SDK: a tools-only server uses a handful of
-methods, and TweetNook adds no dependency for them. The web server carries the messages
-(see `web/routes/mcp.py`).
+Written out rather than taken from the MCP SDK: the servers use tools, and resources only
+for MCP Apps views, a handful of methods for which TweetNook adds no dependency. The web
+server carries the messages (see `web/routes/mcp.py`).
 """
 
 from __future__ import annotations
@@ -10,10 +10,12 @@ from __future__ import annotations
 import base64
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 PROTOCOL_VERSION = "2025-06-18"
+# MCP Apps: a tool's _meta can name a ui:// resource the client shows beside its result.
+UI_EXTENSION = "io.modelcontextprotocol/ui"
 
 Content = list[dict[str, Any]]
 
@@ -25,11 +27,28 @@ class ToolError(Exception):
 
 
 @dataclass(frozen=True)
+class Result:
+    """A tool's answer with _meta for the client alongside the content the model reads."""
+
+    content: Content
+    meta: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     input_schema: dict[str, Any]
-    call: Callable[[dict[str, Any]], Awaitable[Content]]
+    call: Callable[[dict[str, Any]], Awaitable[Content | Result]]
+    meta: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class Resource:
+    uri: str
+    name: str
+    mime_type: str
+    read: Callable[[], Awaitable[str]]
 
 
 @dataclass
@@ -38,6 +57,7 @@ class Server:
     version: str
     instructions: str
     tools: list[Tool]
+    resources: list[Resource] = field(default_factory=list)
 
     async def respond(self, message: Any) -> dict[str, Any] | None:
         """The response to one message, or None for a notification, which gets none."""
@@ -56,23 +76,38 @@ class Server:
 
     async def handle(self, method: Any, params: dict[str, Any]) -> dict[str, Any]:
         if method == "initialize":
+            capabilities: dict[str, Any] = {"tools": {}}
+            if self.resources:
+                capabilities["resources"] = {}
+                capabilities["extensions"] = {UI_EXTENSION: {}}
             return {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
-                "capabilities": {"tools": {}},
+                "capabilities": capabilities,
                 "serverInfo": {"name": self.name, "version": self.version},
                 "instructions": self.instructions,
             }
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {
-                "tools": [
-                    {"name": t.name, "description": t.description, "inputSchema": t.input_schema}
-                    for t in self.tools
-                ]
-            }
+            return {"tools": [_listed(tool) for tool in self.tools]}
         if method == "tools/call":
             return await self.call(params.get("name"), params.get("arguments") or {})
+        if method == "resources/list" and self.resources:
+            return {
+                "resources": [
+                    {"uri": r.uri, "name": r.name, "mimeType": r.mime_type} for r in self.resources
+                ]
+            }
+        if method == "resources/read" and self.resources:
+            resource = next((r for r in self.resources if r.uri == params.get("uri")), None)
+            if resource is None:
+                raise LookupError(f"unknown resource {params.get('uri')}")
+            contents = {
+                "uri": resource.uri,
+                "mimeType": resource.mime_type,
+                "text": await resource.read(),
+            }
+            return {"contents": [contents]}
         raise LookupError(f"unknown method {method}")
 
     async def call(self, name: Any, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -80,13 +115,22 @@ class Server:
         try:
             if tool is None:
                 raise ToolError(f"unknown tool {name}")
-            content = await tool.call(arguments)
+            answer = await tool.call(arguments)
         except ToolError as exc:
             return {"content": text(str(exc)), "isError": True}
         except Exception as exc:
             logger.exception("MCP tool %s failed", name)
             return {"content": text(f"server error: {exc}"), "isError": True}
-        return {"content": content}
+        if isinstance(answer, Result):
+            return {"content": answer.content, "_meta": answer.meta}
+        return {"content": answer}
+
+
+def _listed(tool: Tool) -> dict[str, Any]:
+    listed = {"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema}
+    if tool.meta:
+        listed["_meta"] = tool.meta
+    return listed
 
 
 def client_name(params: dict[str, Any]) -> str:

@@ -62,7 +62,12 @@ CONNECTIONS = {"archive": ARCHIVE, "tagging": TAGGING}
 def _tool_names(connection: Connection) -> list[str]:
     # The servers are built per request around a client; listing their tools needs none.
     tools = ArchiveTools(None) if connection is ARCHIVE else TaggingTools(None)  # type: ignore[arg-type]
-    return [tool.name for tool in tools.server.tools]
+    # A tool only an MCP Apps view may call, such as play_video, is hidden from the agent.
+    return [
+        tool.name
+        for tool in tools.server.tools
+        if "model" in ((tool.meta or {}).get("ui") or {}).get("visibility", ["model"])
+    ]
 
 
 def setup_guide(guide: str, origin: str) -> str | None:
