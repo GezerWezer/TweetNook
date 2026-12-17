@@ -202,17 +202,19 @@
 /* Crossing the dialog, Nook is drawn without its frame, with room for its speed lines 48 frame
    units behind it and 14 ahead (NOOK_SETUP_TRAIL in setup-nook.js). */
 .setup-nook.is-unframed > svg { left: calc(-100% * 48 / 32); width: calc(100% * 94 / 32); max-width: none; }
-/* The title sits at the bottom of a block as tall as Nook, so one-line titles end level with it. */
-/* Titles keep Nook's dock height and start at its top, so a title sits in the same place on every
-   page whether it takes one line or two. */
-.setup-modal-title { display: flex; align-items: flex-start; min-height: 76px; padding-right: 92px; }
+/* Titles start level with the top of Nook's dock on every page. A float the size of the dock keeps
+   the header's text clear of Nook, so under a one-line title the description rises beside Nook
+   rather than below an empty line, and a header is never shorter than the dock. */
+.setup-step-header > .flex-1::before { content: ''; float: right; width: 92px; height: 76px; }
+.setup-modal-title { display: flex; }
 .setup-modal-shell.is-welcome .setup-nook { top: calc(50% - var(--setup-welcome-half)); left: calc(50% - 72px); width: 144px; height: 144px; }
 .setup-nook.is-offstage { transition: none; }
 /* Coming back from the welcome page, Nook runs along step 1's title, partly above the content's
    top edge, and the title starts on one line until Nook stomps its last word down (setup-nook.js).
    The title's one wrapper span keeps its text a single flex item. */
 .setup-modal-shell.is-arriving .setup-modal-content { overflow: clip; overflow-clip-margin: 56px; }
-.setup-modal-shell.is-title-whole #setup-step-title-1 { padding-right: 0; padding-bottom: 1lh; }
+.setup-modal-shell.is-title-whole .setup-step-header > .flex-1::before { display: none; }
+.setup-modal-shell.is-title-whole #setup-step-title-1 { padding-bottom: 1lh; }
 .setup-title-kicked { display: inline-block; transform-origin: 50% 100%; }
 .setup-title-word { display: inline-block; transform-origin: 50% 100%; }
 .setup-modal-shell.is-complete .setup-nook { top: 8px; left: calc(50% - 56px); width: 112px; height: 112px; }
@@ -220,7 +222,7 @@
 /* Over the cookie help panel, so Nook searches beside the instructions. */
 .setup-modal-shell.is-help .setup-nook { z-index: 3; }
 @media (max-width: 767px) {
-    .setup-modal-title { min-height: 68px; padding-right: 84px; }
+    .setup-step-header > .flex-1::before { width: 84px; height: 68px; }
     .setup-nook { top: 28px; left: calc(100% - 20px - 68px); width: 68px; height: 68px; }
     .setup-modal-shell.is-complete .setup-nook { top: 8px; left: calc(50% - 44px); width: 88px; height: 88px; }
     .setup-modal-shell.is-complete .setup-completion { padding-top: 100px; }
@@ -354,7 +356,6 @@
 .setup-explainer h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
 .setup-explainer p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
 .setup-explainer-note { margin-top: 16px; }
-.setup-explainer-notes { margin-top: 20px; }
 .setup-explainer-notes h3 { margin: 16px 0 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
 .setup-explainer-notes h3:first-child { margin-top: 0; }
 .setup-explainer-notes p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
