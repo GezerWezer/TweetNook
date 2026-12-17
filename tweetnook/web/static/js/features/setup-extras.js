@@ -69,6 +69,17 @@ function setupExtrasMethods() {
             this.showSetupTaggingStep(NOOK_SETUP_TAGGING_STEPS.indexOf(this.setupTaggingStep) + 1, 'forward');
         },
 
+        // The "Good to know" page's animation is Nook's, so it shows only while Nook may move:
+        // Appearance's Nook motion set to animate, or matching a device that doesn't reduce motion.
+        setupTaggingFigureShown() {
+            return this.nookMotionMode === 'animate' || (this.nookMotionMode === 'system' && !this.nookMotionReduced);
+        },
+
+        setupTaggingFigurePlaying() {
+            return this.showSetupModal && this.setupExtrasVisible && this.setupExtra === 'tagging'
+                && this.setupTaggingStep === 'quirks' && this.setupTaggingFigureShown();
+        },
+
         // Back steps through tagging's pages before the list; every other page returns to the list.
         backFromSetupExtra() {
             const index = NOOK_SETUP_TAGGING_STEPS.indexOf(this.setupTaggingStep);

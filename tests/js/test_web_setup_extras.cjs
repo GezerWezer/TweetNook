@@ -4,8 +4,10 @@
 // the OCR and agent pages it opens.
 
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { appScripts } = require('./page_scripts.cjs');
 const {
+    JS_DIR,
     browserContext,
     immediateComponent,
     loadScripts,
@@ -19,6 +21,38 @@ const MCP = {
     archive: { name: 'tweetnook-archive', path: '/mcp/archive', guide: '/setup/mcp-archive.md', token_variable: 'TWEETNOOK_ARCHIVE_TOKEN', read_only: true },
     tagging: { name: 'tweetnook-tagging', path: '/mcp/tagging', guide: '/setup/mcp-tagging.md', token_variable: 'TWEETNOOK_TAGGING_TOKEN', read_only: false },
 };
+
+test('agent tagging\'s animation draws every layer with Nook\'s rig across its loop', () => {
+    const rig = require(path.join(JS_DIR, 'nook', 'rig.js'));
+    const context = browserContext();
+    const { setupFigureRenderer, setupFigureStyles, SETUP_FIGURE } = loadScripts(context,
+        ['features/setup-tagging-figure.js'], '({ setupFigureRenderer, setupFigureStyles, SETUP_FIGURE })');
+    const frame = setupFigureRenderer(rig);
+    const colors = { bg: '#000', surface: '#111', text: '#eee', muted: '#777', rail: '#333', accent: '#1d9bf0', light: false,
+        mix: (from, to, t) => `mix(${from},${to},${t.toFixed(2)})` };
+    const styles = setupFigureStyles(null);
+    assert.equal(new Set(styles).size, 3);
+    for (let t = 0; t < SETUP_FIGURE.DURATION; t += 40) {
+        const parts = frame(t, colors, styles);
+        assert.deepEqual(Object.keys(parts), ['rails', 'belt', 'win', 'under', 'chars', 'props', 'fx']);
+        for (const [name, markup] of Object.entries(parts)) {
+            assert.doesNotMatch(markup, /NaN|undefined|Infinity/, `${name} at ${t}ms`);
+        }
+        assert.match(parts.chars, /stroke-width="4"/, `Nook and the orchestrator are drawn at ${t}ms`);
+    }
+    // A post leaves Nook, turns into a tag beside its subagent, and the tag comes home.
+    const at = t => frame(t, colors, styles);
+    assert.match(at(1600).props + at(1600).under, /#eee/, 'a post is on its way out');
+    assert.match(at(4500).props, /#1d9bf0/, 'the first post has become a tag');
+    assert.match(at(4200).fx, /#1d9bf0/, 'action lines mark the change');
+    assert.match(at(5800).rails, /#1d9bf0/, 'the tags light their way back');
+    // Each loop picks three different ways to think, none a slot's previous one.
+    for (let i = 0; i < 50; i++) {
+        const next = setupFigureStyles(styles);
+        assert.equal(new Set(next).size, 3);
+        next.forEach((style, slot) => assert.notEqual(style, styles[slot]));
+    }
+});
 
 test('setup finishes in place and refreshes archive resources and progress without reloading', async () => {
     const context = browserContext();
@@ -229,10 +263,23 @@ test('each extra opens from the list and returns to it showing its state, then C
     await new Promise(resolve => setTimeout(resolve, 0));
     const page = () => [app.setupTaggingStep, app.setupTaggingExplainer()];
     assert.deepEqual(page(), ['intro', true]);
+    assert.equal(app.setupTaggingFigurePlaying(), false, 'the animation plays on the quirks page only');
     app.nextSetupTagging();
     assert.deepEqual(page(), ['quirks', true]);
+    // The quirks page's animation is Nook's, so it follows Nook's motion choice: shown unless
+    // Nook is kept still, by Appearance or by a device that reduces motion while matching it.
+    const figure = (mode, reduced) => {
+        Object.assign(app, { nookMotionMode: mode, nookMotionReduced: reduced });
+        return [app.setupTaggingFigureShown(), app.setupTaggingFigurePlaying()];
+    };
+    assert.deepEqual(figure('system', false), [true, true]);
+    assert.deepEqual(figure('system', true), [false, false]);
+    assert.deepEqual(figure('animate', true), [true, true]);
+    assert.deepEqual(figure('still', false), [false, false]);
+    figure('system', false);
     app.nextSetupTagging();
     assert.deepEqual(page(), ['connect', false]);
+    assert.equal(app.setupTaggingFigurePlaying(), false);
     app.backFromSetupExtra();
     assert.deepEqual([app.setupExtra, ...page(), app.setupDirection], ['tagging', 'quirks', true, 'back']);
     app.nextSetupTagging();

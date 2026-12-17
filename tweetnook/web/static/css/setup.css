@@ -354,6 +354,12 @@
 .setup-explainer-notes h3 { margin: 16px 0 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
 .setup-explainer-notes h3:first-child { margin-top: 0; }
 .setup-explainer-notes p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
+/* Agent tagging's animation (features/setup-tagging-figure.js), on a tile up to its 440 x 212 design
+   size. The page is fitted, so on a short dialog the tile takes the height the notes leave and
+   scales down with it rather than making the page scroll. */
+.setup-agents { display: flex; justify-content: center; flex: 0 1 214px; min-height: 120px; margin: 16px 0 0; }
+.setup-agents svg { display: block; box-sizing: border-box; max-width: 100%; height: 100%; aspect-ratio: 440 / 212; border: 1px solid var(--border-color); border-radius: var(--radius-xl); background: var(--bg-secondary); user-select: none; }
+.setup-agents-labels text { fill: var(--text-secondary); font-size: 11.5px; font-weight: 700; text-anchor: middle; }
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }

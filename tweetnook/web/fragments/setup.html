@@ -48,7 +48,7 @@
                             </div>
                         </template>
                         <template x-if="setupData && setupAuth">
-                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
+                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : setupExtra === 'tagging' && setupTaggingStep === 'quirks' || !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
                                 <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
                                 <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
                                 <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
@@ -505,10 +505,10 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, second page: how runs start and split up ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'quirks'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'quirks'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body">
+                                    <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-tagging-quirks" class="setup-modal-title" tabindex="-1">Good to know</h2>
@@ -522,6 +522,25 @@
                                             <h3>Big runs split up</h3>
                                             <p>An agent that can start subagents hands each about 25 posts, up to three at once, so no session grows slow. One that can’t works alone and checks with you before a long run.</p>
                                         </div>
+                                        <!-- Nook, the archive, deals posts through your agent to subagents on a belt; they tag them and
+                                             the tags ride back. features/setup-tagging-figure.js draws each frame into the layers. -->
+                                        <figure class="setup-agents" x-show="setupTaggingFigureShown()" role="img" aria-label="Your archive hands posts to your agent, which deals them to three subagents at a time. Each tags its post and sends the tag back, and fresh subagents take the next batch.">
+                                            <svg viewBox="0 0 440 212" aria-hidden="true" x-effect="playSetupTaggingFigure($el, setupTaggingFigurePlaying())">
+                                                <defs>
+                                                    <!-- Fades the belt out at its top and bottom, so subagents roll in and out of view. -->
+                                                    <linearGradient id="setup-agents-belt-ramp" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="184"><stop offset="0" stop-color="#000"/><stop offset=".16" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset=".96" stop-color="#000"/></linearGradient>
+                                                    <mask id="setup-agents-belt" maskUnits="userSpaceOnUse" x="316" y="0" width="108" height="184"><rect x="316" width="108" height="184" fill="url(#setup-agents-belt-ramp)"/></mask>
+                                                </defs>
+                                                <g data-layer="rails" fill="none" stroke-linecap="round" stroke-linejoin="round"></g>
+                                                <g data-layer="belt" mask="url(#setup-agents-belt)"></g>
+                                                <g data-layer="win"></g>
+                                                <g data-layer="under"></g>
+                                                <g data-layer="chars"></g>
+                                                <g data-layer="props"></g>
+                                                <g data-layer="fx"></g>
+                                                <g class="setup-agents-labels"><text x="54" y="199">Archive</text><text x="172" y="199">Orchestrator</text><text x="366" y="199">Subagents</text></g>
+                                            </svg>
+                                        </figure>
                                     </div>
                                 </div>
 
