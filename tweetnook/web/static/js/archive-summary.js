@@ -6,7 +6,10 @@ function nookCollectionLabel(row) { return row.collection === 'Authored Tweets' 
 // Stats dates read "Jan 28, 2026 3:04 pm"; the range only needs the date.
 function nookDateOnly(text) { return String(text || '').replace(/\s+\d{1,2}:\d{2}\s*[ap]m$/i, ''); }
 function nookCollectionRange(row) {
-  return row.oldest && row.oldest !== '-' ? `${nookDateOnly(row.oldest)} – ${nookDateOnly(row.newest)}` : 'Nothing saved yet';
+  if (!row.oldest || row.oldest === '-') return 'Nothing saved yet';
+  const first = nookDateOnly(row.oldest);
+  const last = nookDateOnly(row.newest);
+  return !last || last === first ? first : `${first} – ${last}`;
 }
 function nookCollectionBehind(row) { return ['resume older', 'incomplete'].includes(row.backfill_status); }
 function nookOpenCollection(app, row) {

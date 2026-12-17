@@ -469,6 +469,9 @@ test('collection summary labels and links survive a blocked analytics script URL
     assert.equal(nookCollectionLabel(row), 'Your tweets');
     assert.equal(nookCollectionLabel({ collection: 'Likes' }), 'Likes');
     assert.equal(nookCollectionRange(row), 'Nothing saved yet');
+    const day = { oldest: 'Feb 14, 2026 1:04 pm', newest: 'Feb 14, 2026 4:25 pm' };
+    assert.equal(nookCollectionRange(day), 'Feb 14, 2026');
+    assert.equal(nookCollectionRange({ ...day, newest: 'Feb 15, 2026 5:01 am' }), 'Feb 14, 2026 – Feb 15, 2026');
     const actions = [];
     context.window.scrollTo = () => {};
     nookOpenCollection({

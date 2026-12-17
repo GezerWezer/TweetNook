@@ -98,10 +98,7 @@ const nookSetup = (() => {
 
     function readColors() {
         const target = isDesktopRequired() ? desktopSvgEl : (svgEl || desktopSvgEl);
-        const style = getComputedStyle(target || document.documentElement);
-        const read = name => style.getPropertyValue(name).trim();
-        // Nook's frame is filled with the dialog's colour, so it blends into the dialog.
-        return { bg: read('--dialog-bg') || read('--bg-primary') || '#000000', text: read('--text-primary') || '#e7e9ea', accent: read('--accent-color') || '#1d9bf0' };
+        return window.NookSvg.readColors(target, { dialog: true });
     }
 
     // A fidget waits for the stage to be free and is a reaction that anything may cut short.

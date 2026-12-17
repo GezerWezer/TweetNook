@@ -510,6 +510,7 @@ function navigationMethods() {
 
             const entry = this.panelStack[this.panelStack.length - 1];
             this.panelMode = route.viewMode;
+            this.markPanelTweet();
             this.$nextTick(() => {
                 if (this.$refs.detailPanel) this.$refs.detailPanel.scrollTop = entry.scrollY || 0;
                 // The reader is looking at the post they opened, not the feed beside it.
@@ -614,6 +615,7 @@ function navigationMethods() {
 
         closePanel(syncRoute = true) {
             this.panelStack = [];
+            this.markPanelTweet();
             this.panelMode = null;
             this.panelThreadData = null;
             this.panelQuotesList = [];

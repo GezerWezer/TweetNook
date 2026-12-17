@@ -75,7 +75,7 @@ test('autocomplete renders only valid uppercase boolean operators as neutral cap
     assert.equal((input.innerHTML.match(/boolean-capsule/g) || []).length, 2);
     assert.match(input.innerHTML, /boolean-capsule">AND<\/span>/);
     assert.match(input.innerHTML, /boolean-capsule">OR<\/span>/);
-    assert.match(input.innerHTML, /birds&nbsp;and&nbsp;fish&nbsp;OR$/);
+    assert.match(input.innerHTML, /birds and fish OR$/);
 });
 
 test('autocomplete highlighting escapes API-provided labels', () => {
@@ -210,6 +210,35 @@ test('autocomplete keeps the menu open with a note when a lookup finds nothing',
     component.handleInput();
     assert.equal(component.emptyNote, null);
     assert.ok(component.options.length > 0);
+});
+
+test('Tab completes a suggestion or capsule and otherwise leaves the editor', () => {
+    const { searchAutocomplete } = loadScripts(
+        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+    );
+    const component = searchAutocomplete();
+    const events = [];
+    const tab = { preventDefault: () => events.push('prevented') };
+    component.caretFilterBox = () => null;
+    component.insertOption = opt => events.push(opt.prefix);
+    component.options = [{ prefix: 'has:' }];
+    component.handleTab(tab);
+    component.showDropdown = true;
+    component.handleTab({ ...tab, shiftKey: true });
+    assert.deepEqual(events, []);
+    component.handleTab(tab);
+    assert.deepEqual(events, ['has:', 'prevented']);
+
+    events.length = 0;
+    component.options = [{ isDatePicker: true }];
+    component.handleTab(tab);
+    component.options = [];
+    component.handleTab(tab);
+    assert.deepEqual(events, []);
+    component.caretFilterBox = () => ({ box: 'tag', inValue: true });
+    component.leaveFilterBox = box => events.push(box);
+    component.handleTab(tab);
+    assert.deepEqual(events, ['prevented', 'tag']);
 });
 
 test('autocomplete keyboard navigation wraps and scrolls selected option', () => {

@@ -100,10 +100,13 @@ test('themes keep X shapes unless a seed asks for its own corners and edge', () 
     const aero = all['frutiger-aero'];
     assert.equal(aero._edge, 'gloss');
     assert.match(aero['--font-ui'], /^Frutiger, "Frutiger Linotype",/);
-    // Gel capsules want the rounded shape's generous radii.
+    // Keep circular indicators and use smaller corners for windows and controls.
     assert.equal(aero['--radius-full'], '9999px');
-    assert.deepEqual([aero['--radius-xl'], aero['--radius-lg'], aero['--radius-md']], ['16px', '12px', '8px']);
+    assert.deepEqual([aero['--radius-xl'], aero['--radius-lg'], aero['--radius-md']], ['6px', '4px', '3px']);
     assert.equal(aero['--heading-color'], '#0b3a5c');
+    for (const face of ['--button-primary-bg', '--button-primary-hover-bg', '--button-hover-bg']) {
+        assert.ok(contrast(aero['--button-primary-text'], aero[face]) >= 4.5, face);
+    }
 
     // Only bevel themes that ask for one draw a second ring.
     for (const [key, theme] of Object.entries(all)) {
@@ -120,10 +123,24 @@ test('a solid menu highlight keeps its row text legible', () => {
             assert.ok(contrast(theme[role], theme['--option-active-bg']) >= 4.5, `${key} ${role}`);
         }
     }
-    // Rows on a translucent highlight keep the theme's own colours.
+    // Steam's deep olive highlight keeps ordinary details pale and the chosen label yellow.
     const steam = themes()['steam-green'];
+    assert.ok(luminance(steam['--option-active-bg']) < luminance(steam['--field-bg']));
     assert.equal(steam['--option-active-text'], steam['--text-primary']);
     assert.equal(steam['--option-active-label'], steam['--selected-text']);
+});
+
+test('special themes keep small labels readable on windows, lists and selected rows', () => {
+    for (const [key, theme] of Object.entries(themes())) {
+        if (theme._edge === 'flat') continue;
+        const surfaces = ['--field-bg', '--bg-secondary'];
+        if (theme._edge === 'gloss') surfaces.push('--option-active-bg');
+        for (const surface of surfaces) {
+            for (const ink of ['--text-secondary', '--accent-color', '--destructive-color']) {
+                assert.ok(contrast(theme[ink], theme[surface]) >= 4.5, `${key} ${ink} on ${surface}`);
+            }
+        }
+    }
 });
 
 test('new colour roles follow the variable they split from, after its override', () => {
@@ -163,7 +180,7 @@ test('applying a theme sets its edge style and shape, and switching away restore
     assert.equal(css.get('--selected-text'), '#dccd62');
     app.applyTheme('frutiger-aero');
     assert.equal(root.dataset.edge, 'gloss');
-    assert.equal(css.get('--radius-xl'), '16px');
+    assert.equal(css.get('--radius-xl'), '6px');
     app.applyTheme('dracula');
     assert.equal(root.dataset.edge, 'flat');
     assert.equal(root.dataset.theme, 'dracula');
@@ -222,7 +239,9 @@ test('shared controls load before the feature stylesheets and theme structure af
     const shell = fs.readFileSync(path.join(ROOT, 'tweetnook', 'web', 'index.html'), 'utf8');
     const sheets = [...shell.matchAll(/<link rel="stylesheet" href="\/static\/css\/([^"]+)">/g)].map(m => m[1]);
     assert.deepEqual(sheets.slice(0, 3), ['tailwind.css', 'styles.css', 'controls.css']);
-    assert.deepEqual(sheets.slice(-3), ['theme-structure.css', 'theme-windows-95.css', 'theme-gloss.css']);
+    assert.deepEqual(sheets.slice(-5), [
+        'theme-structure.css', 'theme-desktop.css', 'theme-windows-95.css', 'theme-aero.css', 'theme-gloss.css',
+    ]);
 });
 
 run();

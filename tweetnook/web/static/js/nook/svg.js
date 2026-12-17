@@ -3,12 +3,26 @@
 // NookSvg: renders NookPlayer frame mixes into a persistent inline <svg> by updating
 // attributes and caching serialized overlay/underlay slots instead of re-parsing an SVG string.
 (function (root, factory) {
-    if (typeof module !== 'undefined' && module.exports) module.exports = factory();
-    else root.NookSvg = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+    if (typeof module !== 'undefined' && module.exports) module.exports = factory(require('./pixel.js'), require('./pixel-layers.js'));
+    else root.NookSvg = factory(root.NookPixel, root.NookPixelLayers);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (NookPixel, NookPixelLayers) {
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const wrapOp = (markup, op) => (op >= 0.999 ? markup : `<g opacity="${op.toFixed(3)}">${markup}</g>`);
     const serialize = list => (list.length ? list.map(([s, op]) => wrapOp(s, op)).join('') : '');
+
+    // Keep paint references live in a clip's markup. The same accent draws the eye
+    // and the props, whose layers can supply different paints. Halos stay opaque.
+    function readColors(svgEl, { dialog = false } = {}) {
+        const style = getComputedStyle(svgEl || document.documentElement);
+        const read = name => style.getPropertyValue(name).trim();
+        const bg = (dialog && read('--dialog-bg')) || read('--bg-primary');
+        return {
+            pixel: Boolean(NookPixel.palette(document.documentElement.dataset?.theme)),
+            bg: bg || (dialog ? '#000000' : '#ffffff'),
+            text: read('--nook-ink') ? 'var(--nook-ink)' : read('--text-primary') || (dialog ? '#e7e9ea' : '#0f1419'),
+            accent: read('--nook-accent') ? 'var(--nook-accent)' : read('--accent-color') || '#1d9bf0',
+        };
+    }
 
     function svgNode(doc, tag, attrs = {}) {
         const el = doc.createElementNS(SVG_NS, tag);
@@ -75,12 +89,12 @@
             }));
             defs.append(clip, grad, mask);
 
-            const bg = svgNode(doc, 'rect', { width: '32', height: '32', rx: '7.5' });
-            const skyLayer = svgNode(doc, 'g');
+            const bg = svgNode(doc, 'rect', { class: 'nook-tile', width: '32', height: '32', rx: '7.5' });
+            const skyLayer = svgNode(doc, 'g', { class: 'nook-props' });
             const stage = svgNode(doc, 'g', { 'clip-path': `url(#${clipId})` });
             const shadow = svgNode(doc, 'ellipse', { display: 'none' });
-            const under = svgNode(doc, 'g');
-            const body = svgNode(doc, 'g');
+            const under = svgNode(doc, 'g', { class: 'nook-props' });
+            const body = svgNode(doc, 'g', { class: 'nook-pose' });
             const folder = svgNode(doc, 'path', {
                 fill: 'none',
                 'stroke-width': '4',
@@ -94,10 +108,10 @@
             });
             const eyeCustom = svgNode(doc, 'g', { display: 'none' });
             body.append(folder, eyePath, eyeCustom);
-            const over = svgNode(doc, 'g');
+            const over = svgNode(doc, 'g', { class: 'nook-props' });
             stage.append(shadow, under, body, over);
 
-            const neutral = svgNode(doc, 'g', { display: 'none' });
+            const neutral = svgNode(doc, 'g', { class: 'nook-rest', display: 'none' });
             const neutralFolder = svgNode(doc, 'path', { d: rig.NEUTRAL_FOLDER_PATH });
             const neutralEye = svgNode(doc, 'path', { d: rig.NEUTRAL_EYE_PATH });
             neutral.append(neutralFolder, neutralEye);
@@ -110,6 +124,7 @@
             };
             domCache = {
                 unframed: null,
+                pixelMode: false,
                 maskMode: 'clip',
                 bgShown: true,
                 neutral: null,
@@ -142,6 +157,25 @@
             }
         }
 
+        let raster;
+        const framed = { sky, behind: side || 0, ahead: side || 0 };
+        const running = { sky, ...trail };
+
+        function artwork(markup, colors, pixels, bounds) {
+            if (!pixels || !markup) return markup;
+            raster ||= NookPixelLayers.create(doc);
+            return raster(markup, colors, pixels, bounds);
+        }
+
+        const palette = () => NookPixel.palette(doc.documentElement?.dataset?.theme);
+
+        function tiles(list, colors, pixels = palette()) {
+            return list.map(([s, op]) => {
+                const tile = s.replace('<svg ', '<svg width="32" height="32" ');
+                return wrapOp(artwork(tile, colors, pixels), op);
+            }).join('');
+        }
+
         function apply(m, colors = {}, unframed = false) {
             const n = ensureSvgDom();
             if (!n) return;
@@ -160,10 +194,8 @@
 
             const opaqueOnly = m.opaque.length === 1 && m.opaque[0][1] >= 0.999
                 && !m.over.length && !m.under.length && !m.sky.length;
-            const opaqueMarkup = m.opaque.length
-                ? m.opaque.map(([s, op]) => wrapOp(s.replace('<svg ', '<svg width="32" height="32" '), op)).join('')
-                : '';
-            setLayer(n.opaque, 'opaque', opaqueMarkup);
+            const pixels = palette();
+            setLayer(n.opaque, 'opaque', tiles(m.opaque, colors, pixels));
 
             const showBg = !opaqueOnly && !unframed;
             if (showBg !== domCache.bgShown) {
@@ -183,7 +215,18 @@
                 return;
             }
 
-            const useNeutral = Boolean(m.neutral && !unframed);
+            // Both resting and moving sprites use the pose so a blink never switches
+            // back to the smooth icon. A theme change can reuse this same SVG.
+            if (pixels && !n.sprite) {
+                n.sprite = svgNode(doc, 'g', { 'shape-rendering': 'crispEdges' });
+                n.spriteEye = svgNode(doc, 'g', { 'shape-rendering': 'crispEdges' });
+            }
+            if (Boolean(pixels) !== domCache.pixelMode) {
+                const layers = pixels ? [n.sprite, n.spriteEye] : [n.eyePath, n.eyeCustom];
+                n.body.replaceChildren(n.folder, ...layers);
+                domCache.pixelMode = Boolean(pixels);
+            }
+            const useNeutral = Boolean(m.neutral && !unframed && !pixels);
             if (useNeutral) {
                 if (domCache.neutral !== true) { n.neutral.removeAttribute('display'); domCache.neutral = true; }
                 if (domCache.stageShown !== false) { n.stage.setAttribute('display', 'none'); domCache.stageShown = false; }
@@ -208,9 +251,11 @@
                 domCache.maskMode = maskMode;
             }
 
-            setLayer(n.sky, 'sky', serialize(m.sky));
-            setLayer(n.under, 'under', serialize(m.under));
-            setLayer(n.over, 'over', serialize(m.over));
+            const bounds = unframed ? running : framed;
+            const props = list => artwork(serialize(list), colors, pixels, bounds);
+            setLayer(n.sky, 'sky', props(m.sky));
+            setLayer(n.under, 'under', props(m.under));
+            setLayer(n.over, 'over', props(m.over));
 
             const sh = m.shadow && m.shadow.opacity > 0.005 ? m.shadow : null;
             if (!sh) {
@@ -234,18 +279,33 @@
                 }
             }
 
-            const bodyTr = m.body ? rig.bodyTransform(m.body) : '';
+            // Turn the geometry before rasterizing so the pixel grid stays upright.
+            const spinning = pixels && (m.face.spinMorph > .0005 || m.eyes.some(e => e.orbit));
+            const bodyTr = m.body && !spinning ? rig.bodyTransform(m.body) : '';
             if (bodyTr !== domCache.bodyTr) {
                 if (bodyTr) n.body.setAttribute('transform', bodyTr);
                 else n.body.removeAttribute('transform');
                 domCache.bodyTr = bodyTr;
             }
 
-            const folderD = rig.folderPath(m.face || {});
+            // The open sprint still needs the pocket fill to hide the trail behind the eye.
+            const folderD = pixels && !unframed ? '' : rig.folderPath(m.face || {});
+            const stroke = pixels ? 'none' : text;
             const folderFill = unframed ? bg : 'none';
             if (folderD !== domCache.folderD) { n.folder.setAttribute('d', folderD); domCache.folderD = folderD; }
-            if (text !== domCache.folderStroke) { n.folder.setAttribute('stroke', text); domCache.folderStroke = text; }
+            if (stroke !== domCache.folderStroke) { n.folder.setAttribute('stroke', stroke); domCache.folderStroke = stroke; }
             if (folderFill !== domCache.folderFill) { n.folder.setAttribute('fill', folderFill); domCache.folderFill = folderFill; }
+
+            if (pixels) {
+                const matrix = spinning ? rig.bodyMatrix(m.body) : null;
+                setLayer(n.sprite, 'sprite', NookPixel.folder(m.face, pixels, rig, matrix));
+                const drawEye = e => e.arch || e.orbit
+                    ? NookPixel.eye(e, pixels, rig, matrix)
+                    : artwork(e.markup, colors, pixels, { expression: true, matrix });
+                const eyes = m.eyes.map(e => wrapOp(drawEye(e), Math.min(1, e.op))).join('');
+                setLayer(n.spriteEye, 'spriteEye', eyes);
+                return;
+            }
 
             const singleArch = m.eyes.length === 1 && m.eyes[0].arch && m.eyes[0].op >= 0.999;
             if (singleArch) {
@@ -291,8 +351,8 @@
             nodes.clipRect.setAttribute('height', String(32 + clipTop));
         }
 
-        return { apply, setClip };
+        return { apply, setClip, tiles };
     }
 
-    return { create };
+    return { create, readColors };
 });

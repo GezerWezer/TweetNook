@@ -241,10 +241,7 @@ const nookSync = (() => {
     }, { now });
 
     function readColors() {
-        const style = getComputedStyle(svgEl || document.documentElement);
-        const read = name => style.getPropertyValue(name).trim();
-        // The frame takes the panel's own colour, so Nook sits in it rather than on a tile.
-        return { bg: read('--dialog-bg') || read('--bg-primary') || '#000000', text: read('--text-primary') || '#e7e9ea', accent: read('--accent-color') || '#1d9bf0' };
+        return window.NookSvg.readColors(svgEl, { dialog: true });
     }
 
     function render(t) {
@@ -283,6 +280,7 @@ const nookSync = (() => {
     function renderTop(t, c) {
         if (!topLayer) {
             topLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            topLayer.setAttribute('class', 'nook-props');
             topLayer.setAttribute('transform', 'translate(0 -32)');
             svgEl.insertBefore(topLayer, svgEl.firstChild);
             topMarkup = '';
@@ -290,10 +288,7 @@ const nookSync = (() => {
         const opts = { remaining: familyOpts().remaining ?? 1, transparent: true };
         let tiles = topPlayer.frameMix(t, c, opts).opaque;
         if (still()) tiles = [];
-        const markup = tiles.map(([tile, op]) => {
-            const sized = tile.replace('<svg ', '<svg width="32" height="32" ');
-            return op >= 0.999 ? sized : `<g opacity="${op.toFixed(3)}">${sized}</g>`;
-        }).join('');
+        const markup = renderer.tiles(tiles, c);
         if (markup !== topMarkup) {
             topLayer.innerHTML = markup;
             topMarkup = markup;
@@ -776,6 +771,12 @@ const nookSync = (() => {
             state.mood = mood;
         },
 
+        repaint() {
+            if (!running) return;
+            colors = readColors();
+            render(now());
+        },
+
         // For the mock panel's readout.
         describe() {
             if (!player) return 'loading';
@@ -820,6 +821,7 @@ function nookSyncMoodKey(mood) {
 function nookSyncWatch(panel) {
     panel.$watch('nookSyncMoodKey', () => nookSync.follow(nookSyncMood(panel)));
     panel.$watch('activityDrawerOpen', open => nookSync.setActive(open));
+    panel.$watch('currentTheme', () => nookSync.repaint());
     nookSync.follow(nookSyncMood(panel));
 }
 

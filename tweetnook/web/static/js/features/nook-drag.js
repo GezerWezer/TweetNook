@@ -4,7 +4,8 @@
  * Lets Nook be picked up, thrown and poked in Setup and on the About page. Each page's own Nook, an
  * SVG playing that page's animations, stays in charge while Nook stands in its spot. While it is
  * held, on its way back, poked or watching the pointer, a Pilot (nook/pilot.js) draws it on a canvas
- * over the whole window, so it can leave the dialog.
+ * over the whole window, so it can leave the dialog. The desktop themes add a layer over the canvas
+ * for Nook in their own artwork (nook/pilot-skins.js).
  *
  * The dock is where the page keeps Nook. The pilot lives in a space whose origin is the dock's foot
  * point, at one fixed scale, and the canvas transform maps that space to the dock. So Nook follows
@@ -69,6 +70,7 @@ const nookDrag = (() => {
     let page = null;              // the page the pilot belongs to
     let view = null;              // where the dock is on screen, and the pilot's scale there
     let canvas = null, ctx = null, colors = null;
+    let skins = null, skin = null;   // the desktop themes' layer, and whether this theme uses it
     let hidden = null;            // the SVG the canvas stands in for
     let press = null;             // the pointer that is down on Nook, held once it has moved
     let pointer = null;
@@ -187,6 +189,7 @@ const nookDrag = (() => {
         }
         pilot = null;
         canvas.remove();
+        skins?.el.remove();
         hide(null);
     }
 
@@ -234,8 +237,17 @@ const nookDrag = (() => {
     }
 
     function readColors() {
-        const style = getComputedStyle(view.dock), read = name => style.getPropertyValue(name).trim();
-        const bg = read('--dialog-bg') || read('--bg-primary'), text = read('--text-primary'), accent = read('--accent-color');
+        const read = (element, name) => getComputedStyle(element).getPropertyValue(name).trim();
+        const sprites = window.NookPixel.palette(document.documentElement.dataset?.theme), glass = read(view.dock, '--nook-ink');
+        if (sprites || glass) {
+            skins ||= window.NookPilotSkins.create(document);
+            skins.wear(sprites);
+            if (canvas.isConnected && !skins.el.isConnected) canvas.after(skins.el);
+        } else skins?.el.remove();
+        skin = sprites || glass ? skins : null;
+        const bg = read(view.dock, '--dialog-bg') || read(view.dock, '--bg-primary');
+        const props = glass && skin.el.isConnected ? skin.propColors(read) : null;
+        const text = props?.text || read(view.dock, '--text-primary'), accent = props?.accent || read(view.dock, '--accent-color');
         if (colors?.bg === bg && colors.text === text && colors.accent === accent) return;
         colors = window.NookPilotDraw.palette(bg, text, accent, mixer());
     }
@@ -247,16 +259,20 @@ const nookDrag = (() => {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.save();
-        if (pilot.isHome) {
-            // In its spot Nook scrolls away under the dialog's header like the rest of the page.
-            const r = view.content.getBoundingClientRect();
+        // In its spot Nook scrolls away under the dialog's header like the rest of the page.
+        const r = pilot.isHome ? view.content.getBoundingClientRect() : null;
+        if (r) {
             ctx.beginPath();
             ctx.rect(r.left * d, r.top * d, r.width * d, r.height * d);
             ctx.clip();
         }
         ctx.setTransform(d * view.k, 0, 0, d * view.k, view.x * d, view.y * d);
-        window.NookPilotDraw.draw(ctx, pilot, colors);
+        window.NookPilotDraw.draw(ctx, pilot, colors, skin);
         ctx.restore();
+        if (!skin) return;
+        const c = pilot.centre(), half = DOCK_U / 2;
+        skin.show(pilot, { x: view.x + (c.x - half) * view.k, y: view.y + (c.y - half) * view.k, unit: SCALE * view.k },
+            r && [r.top, innerWidth - r.right, innerHeight - r.bottom, r.left]);
     }
 
     function tick(t) {

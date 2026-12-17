@@ -1,8 +1,38 @@
 /* Structure a theme opts into beyond colour and shape (themes.js sets
    data-edge on <html>). Linked after the feature stylesheets, so these
    rules win over the ones they restyle at the same specificity plus the
-   attribute. The gloss edge has its own sheet, theme-gloss.css, and what
-   Windows 95 alone draws is in theme-windows-95.css. */
+   attribute. Window chrome lives in theme-desktop.css, Windows 95 details
+   in theme-windows-95.css and the gloss edge in theme-gloss.css. */
+
+/* The desktop themes share the same compact panel layout. */
+:is([data-edge="bevel"], [data-edge="gloss"]) .detail-layer-header .nook-title-block { top: 0; }
+:is([data-edge="bevel"], [data-edge="gloss"]) .nook-panel-header > .flex { gap: 8px; }
+:is([data-edge="bevel"], [data-edge="gloss"]) .nook-panel-header > .flex h2 { margin-left: 0; }
+:is([data-edge="bevel"], [data-edge="gloss"]) .nook-calendar-day { max-width: 100%; }
+:is([data-edge="bevel"], [data-edge="gloss"]) .nook-collection-go { opacity: 1; transform: none; }
+:is([data-edge="bevel"], [data-edge="gloss"]) .nook-tag-search input { min-width: 0; }
+@media (min-width: 800px) {
+    :is([data-edge="bevel"], [data-edge="gloss"]) :where(.nook-settings-navigation) .nook-category-arrow { display: none; }
+    :is([data-edge="bevel"], [data-edge="gloss"]) .nook-category-copy > span { font-size: 14px; }
+}
+/* Keep the label with the advanced switch when the title and Save
+   need the first row to themselves. */
+@media (max-width: 599px) {
+    :is([data-edge="bevel"], [data-edge="gloss"]) .nook-detail-header.is-config { flex-wrap: wrap; }
+    :is([data-edge="bevel"], [data-edge="gloss"]) .is-config .nook-detail-actions { display: contents; }
+    :is([data-edge="bevel"], [data-edge="gloss"]) .is-config .nook-config-advanced {
+        order: 1;
+        flex-basis: 100%;
+        margin: 0;
+        justify-content: space-between;
+    }
+    :is([data-edge="bevel"], [data-edge="gloss"]) .nook-config-advanced > span:first-child {
+        position: static;
+        width: auto;
+        height: auto;
+        clip-path: none;
+    }
+}
 
 /* Bevel: classic desktop controls. Light falls from the top left, so raised
    controls have a light top-left edge and sunken fields a dark one. Buttons
@@ -13,24 +43,7 @@
    pixels deep (themes.js sets all four). Where a rule lists the inner ring
    with another shadow, the ring comes first so it stays inside the border. */
 
-/* The window is panel coloured and content sits in it as sunken wells, as
-   the skin draws its list panels: the feed column and the split post panel
-   take a dark left edge and a light right one, and rows inside a well are
-   split by an etched groove (a shadow line over a lighter one) instead of a
-   flat rule. */
-[data-edge="bevel"],
-[data-edge="bevel"] body {
-    background-color: var(--bg-secondary);
-}
-[data-edge="bevel"] .app-column,
-[data-edge="bevel"] .nook-detail-panel {
-    border-left-color: var(--edge-dark);
-    border-right-color: var(--edge-light);
-}
-/* The split panel draws the column's right edge (detail-layer.css). */
-[data-edge="bevel"] .app-column.app-column-split {
-    border-right-color: transparent;
-}
+/* Inside the content wells each row ends in an etched groove. */
 [data-edge="bevel"] .tweet-border {
     border-bottom-color: var(--divider-light);
     box-shadow: inset 0 -1px 0 var(--edge-dark);
@@ -51,7 +64,7 @@
     box-shadow: var(--bevel-sunken-inner);
 }
 /* Classic toolkits set button labels in the regular weight, mark keyboard
-   focus with a thin black frame (dotted and inside the face on Windows, per
+   focus with a thin frame (dotted and inside the face on Windows, per
    --bevel-focus-style and --bevel-focus-offset), and draw disabled labels
    engraved: a dark glyph over a lighter one offset down and right, rather
    than faded. */
@@ -59,7 +72,7 @@
     font-weight: 400;
 }
 [data-edge="bevel"] .nook-button:not(.is-text):focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: var(--bevel-focus-offset);
 }
 [data-edge="bevel"] .nook-button:not(.is-text):is(:disabled, [aria-disabled="true"]) {
@@ -67,30 +80,25 @@
     color: var(--edge-dark);
     text-shadow: 1px 1px 0 var(--disabled-shadow);
 }
-/* Icon buttons and the feed's sort trigger are toolbar buttons: flat until
-   the pointer or keyboard focus is on them, then a raised panel, and sunken
-   while pressed or while their menu is open. Their shared hover fill is the
-   button colour, which is the panel they already sit on here and so shows
-   nothing. The frame is an inset shadow, since these buttons have no border
-   to colour. */
-[data-edge="bevel"] :is(.nook-icon-button, .feed-picker-trigger):is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) {
+/* Toolbar buttons rise on hover and sink when pressed. The frame is an
+   inset shadow because the borderless buttons sit on a matching panel. */
+[data-edge="bevel"] .nook-icon-button:is(:hover, :focus-visible, [aria-expanded="true"]):not(:disabled) {
     background: var(--button-bg);
     box-shadow: inset 1px 1px 0 var(--edge-light), inset -1px -1px 0 var(--edge-dark);
 }
-[data-edge="bevel"] :is(.nook-icon-button:not(.is-action, .is-danger), .feed-picker-trigger):hover:not(:disabled) {
+[data-edge="bevel"] .nook-icon-button:not(.is-action, .is-danger):hover:not(:disabled) {
     color: var(--selected-text);
 }
-[data-edge="bevel"] :is(.nook-icon-button, .feed-picker-trigger):is(:active, [aria-expanded="true"]):not(:disabled) {
+[data-edge="bevel"] .nook-icon-button:is(:active, [aria-expanded="true"]):not(:disabled) {
     box-shadow: inset 1px 1px 0 var(--edge-dark), inset -1px -1px 0 var(--edge-light);
 }
-[data-edge="bevel"] :is(.nook-icon-button, .feed-picker-trigger):focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+[data-edge="bevel"] .nook-icon-button:focus-visible {
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: -3px;
 }
-/* The scroll-to-top button and the search field's clear button are raised
-   panel buttons like the rest, rather than an accent fill and a dark disc. */
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear),
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear):hover {
+/* Standalone controls stay visibly raised at rest. */
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger),
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
     border: 1px solid;
     border-color: var(--bevel-raised);
     border-radius: 0;
@@ -98,19 +106,19 @@
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear):hover {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
     color: var(--selected-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear):active {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):is(:active, [aria-expanded="true"]) {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear):focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):focus-visible {
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: var(--bevel-focus-offset);
 }
 /* Search capsules are small raised panels set into the sunken search field,
-   with square corners and the label white. Excluded filters keep the danger
+   with square corners and a button label. Excluded filters keep the danger
    colour for their text. A capsule still being typed (no
    value yet, an unknown one, or a value being edited) is a sunken slot
    instead, so a finished filter stands out from one still in progress. */
@@ -161,7 +169,7 @@
     box-shadow: inset 1px 1px 0 var(--edge-dark), inset -1px -1px 0 var(--edge-light);
 }
 [data-edge="bevel"] .nook-token button:focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: -3px;
 }
 
@@ -241,6 +249,47 @@
     box-shadow: var(--bevel-sunken-inner), 0 0 0 1px var(--destructive-color);
 }
 
+/* The arrow is a separate raised button inside the combo box. Leave
+   the entire field clickable and preserve the listbox's keyboard focus. */
+[data-edge="bevel"] :is(.nook-select, .nook-font) .nook-select-trigger {
+    padding: 4px 2px 4px 9px;
+    min-height: 48px;
+    grid-template-columns: minmax(0, 1fr) 24px;
+    column-gap: 4px;
+}
+@media (min-width: 641px) and (pointer: fine) {
+    [data-edge="bevel"] .nook-select.is-compact .nook-select-trigger { min-height: 36px; }
+}
+[data-edge="bevel"] .nook-select-value { font-size: 15px; line-height: 20px; }
+[data-edge="bevel"] .nook-select-chevron {
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+    margin-block: -2px;
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    background: var(--button-bg);
+    color: var(--button-text);
+    box-shadow: var(--bevel-raised-inner);
+}
+[data-edge="bevel"] .nook-select-trigger:is(:active, [aria-expanded="true"]) .nook-select-chevron {
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] :is(.nook-sync-choice, .cs-check[role="menuitemcheckbox"]) .nook-tick {
+    visibility: visible;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    background: var(--field-bg);
+    color: var(--selected-text);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] :is(.nook-sync-choice, .cs-check[role="menuitemcheckbox"]) .nook-tick svg { width: 100%; height: 100%; }
+[data-edge="bevel"] :is(.nook-sync-choice, .cs-check[role="menuitemcheckbox"])[aria-checked="false"] .nook-tick svg { visibility: hidden; }
+
 /* Segmented controls read as a row of buttons with the chosen one pressed. */
 [data-edge="bevel"] .nook-segmented {
     background: transparent;
@@ -293,13 +342,17 @@
     border-radius: 0;
     background: var(--accent-color);
 }
+[data-edge="bevel"] .nook-tag-row.is-selected .nook-tag-share {
+    background: var(--option-active-bg);
+    --accent-color: var(--option-active-label);
+}
 /* Settings marks its current page with --bg-secondary, which is the panel
    colour the list already sits on here; the page takes the list selection
    instead. Phones show one page at a time and mark none. */
 @media (min-width: 800px) {
     [data-edge="bevel"] .nook-settings-nav[aria-current="page"] {
         background: var(--option-active-bg);
-        color: var(--option-active-text);
+        color: var(--option-active-label);
     }
     [data-edge="bevel"] .nook-settings-nav[aria-current="page"] :is(.nook-category-icon, .nook-category-arrow) {
         color: inherit;
@@ -328,30 +381,28 @@
 [data-edge="bevel"] .nook-option:is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
     font-weight: var(--bevel-option-weight);
 }
-/* The highlighted menu row takes --option-active-text, which a theme with a
-   solid highlight (Windows' navy) sets to contrast with it. Destructive rows
-   keep their colour. */
-[data-edge="bevel"] .nook-option:is(button, a):hover:not(.is-danger),
-[data-edge="bevel"] .nook-option:is(:focus-visible, [data-active="true"], .is-active):not(.is-danger) {
-    color: var(--option-active-text);
-}
-
-/* The search suggestions are a compact menu under the field, as the skin
-   draws its dropdown lists: square, with tighter rows, and the active row
-   lights its label (--option-active-label: Steam's selected-text yellow)
-   rather than relying on the faint row shade alone. */
-[data-edge="bevel"] .nook-suggest {
-    margin-top: 2px;
-    border-radius: 0;
-}
-[data-edge="bevel"] .nook-suggest-row {
-    padding: 6px 12px;
-}
-[data-edge="bevel"] .nook-suggest-row.is-active :is(.nook-suggest-glyph, .nook-suggest-key, .nook-suggest-name, .nook-suggest-tag) {
+/* Recursively recolour highlighted rows, including nested match text,
+   handles, counts and checkmarks. All share the same selection surface. */
+[data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active) {
+    --text-primary: var(--option-active-label);
+    --text-secondary: var(--option-active-text);
+    --accent-color: var(--option-active-label);
+    --destructive-color: var(--option-active-text);
     color: var(--option-active-label);
 }
-[data-edge="bevel"] .nook-suggest-row.is-active .nook-suggest-desc {
-    color: var(--option-active-text);
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-font [role="listbox"], .nook-td-options, .nook-suggest:not(.is-calendar)) {
+    padding: 2px;
+}
+[data-edge="bevel"] :is(.nook-select-menu, .nook-font [role="listbox"], .nook-td-options, .nook-suggest:not(.is-calendar)) {
+    background: var(--field-bg);
+}
+[data-edge="bevel"] .nook-select-menu ul { padding: 0; }
+@media (max-width: 640px), (pointer: coarse) {
+    [data-edge="bevel"] .nook-option { min-height: 44px; }
+}
+
+[data-edge="bevel"] .nook-suggest-row {
+    padding: 6px 12px;
 }
 
 /* Tabs: a row of raised tabs standing on the top edge of the page below.
@@ -394,27 +445,16 @@
     display: none;
 }
 [data-edge="bevel"] .nook-tab:focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: -4px;
 }
 /* A frame's own divider would cut the selected tab off from the page. */
 [data-edge="bevel"] .nook-tabs-frame {
     border-bottom: 0;
 }
-/* The header is an opaque olive panel here, so clipped tabs fade into it
-   rather than into the page. */
+/* Clipped tabs fade into the opaque panel behind them. */
 [data-edge="bevel"] .nook-header > .nook-tabs-frame {
     --tabs-surface: var(--bg-header);
-}
-/* Scrolling tucks the tabs away: they fade while the header's backdrop
-   retracts under them. Over an opaque panel that briefly shows ghost tabs on
-   the posts and swaps a grey band for white in 200ms, a flash on every turn
-   of the wheel. Here the strip is a solid panel that slides up behind the
-   title row instead, so the band leaves as one piece. */
-[data-edge="bevel"] .nook-header > .nook-title-row {
-    background: var(--bg-header);
-}
-[data-edge="bevel"] .nook-header > .nook-tabs-frame {
     background: var(--bg-header);
 }
 [data-edge="bevel"] .nook-header.tabs-hidden .nook-tabs-frame {
@@ -725,7 +765,7 @@
     background: var(--button-text);
 }
 [data-edge="bevel"] .nook-font-slider input:focus-visible {
-    outline: 1px var(--bevel-focus-style) #000;
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: 2px;
 }
 

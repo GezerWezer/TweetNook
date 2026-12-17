@@ -181,6 +181,18 @@
 
     const REST_FOLDER_POLAR = sampleFolderPolar();
 
+    // The vector spinner interpolates each point in polar coordinates around the ring.
+    function spinnerPoints({ ear, cheek, smile, spinMorph, spinScale = 1 }) {
+        const targetR = SPINNER_METRICS.r * spinScale;
+        const base = !ear && !cheek && !smile ? REST_FOLDER_POLAR : sampleFolderPolar({ ear, cheek, smile });
+        const last = base.length - 1;
+        return base.map((p, i) => {
+            const r = lerp(p.r, targetR, spinMorph);
+            const th = lerp(p.theta, lerp(SPINNER_METRICS.arcStartRad, SPINNER_METRICS.arcEndRad, i / last), spinMorph);
+            return [16 + r * Math.cos(th), 16 + r * Math.sin(th)];
+        });
+    }
+
     function folderPath(face) {
         const { ear = 0, cheek = 0, smile = 0, frown = 0, spinMorph = 0, spinScale = 1 } = faceOf(face);
         const sm = clamp(spinMorph, 0, 1);
@@ -193,16 +205,8 @@
             return `M${pt(x0, y0)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${pt(x1, y1)}`;
         }
         if (sm > .0005) {
-            const targetR = SPINNER_METRICS.r * spinScale;
-            const base = !ear && !cheek && !smile ? REST_FOLDER_POLAR : sampleFolderPolar({ ear, cheek, smile });
-            const last = base.length - 1;
-            let out = '';
-            for (let i = 0; i <= last; i++) {
-                const r = lerp(base[i].r, targetR, sm);
-                const th = lerp(base[i].theta, lerp(SPINNER_METRICS.arcStartRad, SPINNER_METRICS.arcEndRad, i / last), sm);
-                out += (i ? 'L' : 'M') + pt(16 + r * Math.cos(th), 16 + r * Math.sin(th));
-            }
-            return out;
+            return spinnerPoints({ ear, cheek, smile, spinMorph: sm, spinScale })
+                .map(([x, y], i) => (i ? 'L' : 'M') + pt(x, y)).join('');
         }
         const { footY, earRear, earTipX, earTipY, topY, cornerY, curlY, curlAngle: angle } = folderMetrics(faceOf(face));
         // Tangent-continuous fillet between the vertical left wall (x = 6) and the ear top
@@ -268,25 +272,27 @@
 
     // Spinner-dot morph: the arch shrinks along a small hop into the dot that sits in the gap of
     // the spinner ring (pair with face.spinMorph).
-    function eyeMorphSpinnerDot({ morph = 0, eye = EYE_NEUTRAL, dotOffset = [0, 0], color } = {}) {
+    function spinnerEyeShape({ morph = 0, eye = EYE_NEUTRAL, dotOffset = [0, 0] }) {
         const shrink = clamp(morph, 0, 1);
-        if (shrink >= .995) {
-            const cx = (SPINNER_METRICS.dotX + dotOffset[0]).toFixed(2);
-            const cy = (SPINNER_METRICS.dotY + dotOffset[1]).toFixed(2);
-            return `<circle cx="${cx}" cy="${cy}" r="2" fill="${color}"/>`;
-        }
+        const x = SPINNER_METRICS.dotX + dotOffset[0], y = SPINNER_METRICS.dotY + dotOffset[1];
+        if (shrink >= .995) return { cx: x, baseY: y, halfW: 0 };
         const rest = archShape(eye);
-        const [rise = 4, gazeX = 0, , slant = 0] = eye;
         const arcLift = Math.sin(shrink * Math.PI) * 1.15;
         const keep = 1 - shrink;
-        return strokedEye(archCurve({
-            cx: lerp(rest.cx, SPINNER_METRICS.dotX + dotOffset[0], shrink) - arcLift * .45,
-            baseY: lerp(rest.baseY, SPINNER_METRICS.dotY + dotOffset[1], shrink) + arcLift * .35,
+        return {
+            cx: lerp(rest.cx, x, shrink) - arcLift * .45,
+            baseY: lerp(rest.baseY, y, shrink) + arcLift * .35,
             halfW: Math.max(.015, rest.halfW * keep),
-            rise: rise * keep,
-            slant: slant * keep,
-            peakShift: .24 * gazeX * keep,
-        }), color);
+            rise: rest.rise * keep,
+            slant: rest.slant * keep,
+            peakShift: rest.peakShift * keep,
+        };
+    }
+
+    function eyeMorphSpinnerDot(opts = {}) {
+        const shape = spinnerEyeShape(opts);
+        if (shape.halfW) return strokedEye(archCurve(shape), opts.color);
+        return `<circle cx="${shape.cx.toFixed(2)}" cy="${shape.baseY.toFixed(2)}" r="2" fill="${opts.color}"/>`;
     }
 
     // --- Frame ---
@@ -376,8 +382,8 @@
         trackAt, splineTrack, phased, warp,
         BODY_CHANNELS, FACE_CHANNELS, BODY_DEFAULTS, FACE_DEFAULTS, EYE_NEUTRAL,
         bodyOf, faceOf, eyeOf, poseAt, loopPoseAt,
-        bodyMatrix, bodyTransform, worldPoint, plant, folderPath, pocketMaskMarkup,
-        eyeArchPath, archEyeMarkup, xdsIcon,
+        bodyMatrix, bodyTransform, worldPoint, plant, folderMetrics, folderPath, spinnerPoints, spinnerEyeShape, pocketMaskMarkup,
+        archShape, eyeArchPath, archEyeMarkup, xdsIcon,
         eyeXMarkup, eyeRingMarkup, eyeCheckMarkup, eyeSpiralMarkup,
         eyeMorphX, eyeMorphArc, eyeMorphCheck, eyeMorphSignal, eyeMorphPadlock, padlockBrowLift, eyeMorphEyeOff, eyeMorphSpinnerDot,
         glyphMarkup, sparkleMarkup, dropletMarkup, angerMarkup,

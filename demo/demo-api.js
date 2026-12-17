@@ -675,7 +675,7 @@
                 .map(([collection, label]) => {
                     const matches = tweets.filter(tweet => tweet._demo.collections.includes(collection));
                     return {
-                        collection: label, count: matches.length,
+                        collection: label, raw_type: collection, count: matches.length,
                         oldest: dateLabel(matches.map(tweet => tweet.created_at)),
                         newest: latestLabel(matches.map(tweet => tweet.created_at)),
                         last_synced: latestLabel(matches.map(tweet => tweet.synced_at)),

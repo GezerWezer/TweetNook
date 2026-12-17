@@ -8,7 +8,7 @@
                                     <h4 :id="'nook-theme-group-' + group.label" x-text="group.label"></h4>
                                     <div class="nook-theme-grid" role="radiogroup" :aria-labelledby="'nook-theme-group-' + group.label">
                                         <template x-for="item in group.themes" :key="item.key">
-                                            <button type="button" role="radio" class="nook-theme-tile" :aria-checked="currentTheme === item.key" :aria-label="item.theme._name"
+                                            <button type="button" role="radio" class="nook-theme-tile" :aria-checked="currentTheme === item.key" :aria-label="item.theme._name" :data-theme-sample="item.key"
                                                     :style="nookThemeTileStyle(item.key, item.theme, $data)" @click="applyTheme(item.key)">
                                                 <!-- A single tweet: each theme color sits where the app uses it. -->
                                                 <span class="nook-theme-sample" aria-hidden="true">

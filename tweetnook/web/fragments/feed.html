@@ -1,6 +1,8 @@
         <!-- LIST VIEW -->
         <div id="nook-feed" role="tabpanel" :aria-labelledby="'nook-tab-' + collectionFilter" x-show="archiveReady && !setupForced" :class="{ 'feed-collapsed': pageView !== 'list' }" :aria-hidden="viewMode !== 'list' ? 'true' : null" data-feed-stage class="pb-4">
-            <div class="nook-search-wrap relative" x-data="searchAutocomplete()" @click.away="showDropdown = false">
+            <div class="nook-feed-tools">
+            <div class="nook-search-wrap relative" x-data="searchAutocomplete()" @click.away="showDropdown = false"
+                 @focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) showDropdown = false">
                 <div class="nook-search nook-search-field">
                     <span class="nook-search-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14" />
@@ -11,7 +13,7 @@
                          @keydown.enter.prevent="search(); showDropdown = false; $el.blur()" 
                          @keydown.up.prevent="moveUp" 
                          @keydown.down.prevent="moveDown" 
-                         @keydown.tab.prevent="selectOption"
+                         @keydown.tab="handleTab($event)"
                          @keydown.escape="handleEscape"
                          @keydown.right="handleArrowRight($event)"
                          @beforeinput="handleBeforeInput($event)"
@@ -33,7 +35,7 @@
                 </div>
                 
                 <div x-ref="dropdownMenu" id="nook-suggest" role="listbox" aria-label="Search suggestions"
-                     x-show="showDropdown && (options.length > 0 || emptyNote)" x-transition.opacity.duration.100ms
+                     hidden :hidden="!showDropdown || (!options.length && !emptyNote)"
                      :class="options[0]?.isDatePicker && 'is-calendar'" class="nook-popover nook-suggest">
                     <!-- The date picker gets its own key: reusing a suggestion row's element for it
                          left that row's class and aria-selected bindings behind, so the calendar
@@ -117,7 +119,6 @@
                 </div>
             </div>
 
-
             <div class="nook-results-row">
                 <span class="nook-count" role="status" aria-live="polite" x-text="loading ? 'Loading…' : resultCountLabel()"></span>
                 <div x-ref="feedMenus" class="feed-pickers" @click.outside="closeFeedMenu()" @focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) closeFeedMenu()" @keydown.escape.stop.prevent="closeFeedMenu(true)">
@@ -138,6 +139,7 @@
                     </div>
                 </div>
             </div>
+            </div>
 
             <button type="button" x-cloak x-show="feedUpdateAvailable" class="nook-feed-refresh" :disabled="loading" @click="fetchTweets()">Updates available · Refresh</button>
 
@@ -145,12 +147,18 @@
                 <div class="p-4 mx-4 my-2 border rounded-lg" style="background-color: color-mix(in srgb, var(--destructive-color) 20%, transparent); border-color: var(--destructive-color); color: var(--destructive-color);">
                     <div class="font-bold mb-1">Error Loading Tweets</div>
                     <div x-text="error"></div>
-                    <button @click="error = null; fetchTweets()" class="mt-2 text-sm text-red-300 hover:text-red-100 underline">Try Again</button>
+                    <button @click="error = null; fetchTweets()" class="nook-button mt-2">Try again</button>
                 </div>
             </template>
 
-            <template x-if="loading && tweets.length === 0 && !error"><div class="p-8 text-center text-gray-500">Loading...</div></template>
-            <template x-if="archiveReady && !setupForced && !loading && tweets.length === 0 && !error"><div class="p-8 text-center text-gray-500">No tweets found in this collection.</div></template>
+            <template x-if="loading && tweets.length === 0 && !error"><div class="p-8 text-center text-[var(--text-secondary)]">Loading…</div></template>
+            <template x-if="archiveReady && !setupForced && !loading && tweets.length === 0 && !error">
+                <div class="nook-feed-empty p-8 text-center text-[var(--text-secondary)]">
+                    <p x-text="feedQuery ? 'No tweets match your search.' : 'No tweets in this collection.'"></p>
+                    <button type="button" class="nook-button mt-3" x-show="feedQuery && collectionFilter !== 'all'"
+                            @click="selectFeedOption('collection', 'all')">Search all tweets</button>
+                </div>
+            </template>
 
             <!-- TWEET LIST: cards are plain markup from renderFeedCard(), written outside
                  Alpine and handled by listeners on the list (bindFeedList). -->

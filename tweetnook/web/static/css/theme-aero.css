@@ -1,0 +1,484 @@
+/* Frutiger Aero. Keep the light across the window header, with opaque
+   surfaces for the toolbar and the document beneath it. */
+[data-edge="gloss"] {
+    --aero-rule: #a9c1d3;
+    --aero-highlight: #529ed0;
+    --aero-face: linear-gradient(#fff, #f4f7fa 48%, #e3eaf0 52%, var(--button-bg));
+    --aero-hot: linear-gradient(#f6fcff, var(--button-hover-bg) 48%, var(--button-primary-hover-bg) 52%, #d9f2ff);
+    --aero-pressed: linear-gradient(#a8d4ef, #d5efff);
+    --aero-inset: inset 0 1px 2px #1b416322;
+    --aero-caption: linear-gradient(#ebf6ff, #d5e9f9);
+    --aero-selection: inset 0 0 0 1px #9dcbed, inset 0 0 0 2px #ffffff80;
+}
+
+/* The Appearance sample also needs the archive sky in other themes. */
+[data-edge="gloss"],
+[data-theme-sample="frutiger-aero"] {
+    --aero-sky: #d7edfb url("../aero-sky.svg") center / 100% 100% no-repeat;
+}
+[data-theme-sample="frutiger-aero"] .nook-theme-sample {
+    background: linear-gradient(transparent 37%, white 38%), var(--aero-sky);
+}
+[data-theme-sample="frutiger-aero"] .cts-avatar {
+    border-radius: var(--radius-md);
+    background: var(--t-accent);
+    box-shadow: 0 0 0 1px white;
+}
+
+/* Draw the frame outside the measured columns. In split view only
+   the outside edges have glass, leaving one rule down the middle. */
+@media (min-width: 641px) {
+    [data-edge="gloss"] body {
+        background-image: linear-gradient(#c9e2f1, #e8f2f9 280px, #f2f6fa 640px);
+    }
+    [data-edge="gloss"] :is(.app-column, .nook-detail-panel) {
+        --frame-left: -1px 0 #ffffffdf, -5px 0 #ffffff61, -6px 0 #8aa6b95c;
+        --frame-right: 1px 0 #ffffffdf, 5px 0 #ffffff61, 6px 0 #8aa6b95c;
+        border-color: var(--aero-rule);
+        box-shadow: var(--frame-left), var(--frame-right), 0 0 16px #34516d26;
+    }
+    [data-edge="gloss"] .app-column-split {
+        border-right-color: transparent;
+        box-shadow: var(--frame-left), -8px 0 10px -4px #34516d26;
+    }
+    [data-edge="gloss"] .nook-detail-panel {
+        box-shadow: var(--frame-right), 8px 0 10px -4px #34516d26;
+    }
+}
+
+/* The eye keeps the same paint through blinks, filled shapes and crossfades.
+   Only the surrounding props switch the accent to blue. */
+[data-edge="gloss"] {
+    --nook-ink: url(#nook-aero-blue);
+    --nook-accent: url(#nook-aero-lime);
+}
+[data-edge="gloss"] .nook-tile { fill: none; }
+[data-edge="gloss"] :is(.nook-rest, .nook-pose) { filter: url(#nook-aero-glass); }
+[data-edge="gloss"] .nook-props:not(:empty) {
+    --nook-ink: #036cae;
+    --nook-accent: #009ad7;
+    filter: url(#nook-aero-detail);
+}
+/* Fit the reflection to each solid icon. A straight line needs a solid
+   base colour because an object-bounding-box gradient can vanish on it. */
+[data-edge="gloss"] .nook-props [fill]:not([fill="none"]) {
+    --nook-ink: url(#nook-aero-icon);
+    --nook-accent: url(#nook-aero-icon);
+}
+
+/* Move the lower edge of the sky with the retracting collection strip.
+   Standalone post headers have no strip to subtract. */
+[data-edge="gloss"] .nook-header {
+    --archive-tabs-height: 34px;
+}
+[data-edge="gloss"] .nook-header::before {
+    background: var(--aero-sky);
+    box-shadow: inset 0 -1px var(--aero-rule), inset 0 1px #ffffffb0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+[data-edge="gloss"] .nook-header:has(> .nook-tabs-frame:not([style*="display: none"])) {
+    --archive-logo: '';
+    --sky-inset: var(--archive-tabs-height);
+}
+[data-edge="gloss"] .nook-header.tabs-hidden::before {
+    bottom: var(--sky-inset, 0px);
+}
+[data-edge="gloss"] .nook-title-row {
+    padding-inline: 14px 10px;
+    gap: 10px;
+}
+[data-edge="gloss"] .nook-title-line h1 {
+    font-weight: 600;
+    font-size: calc(var(--font-size-base) * 1.2);
+    color: var(--heading-color);
+    text-shadow: 0 1px white;
+}
+[data-edge="gloss"] .nook-demo-badge {
+    font-size: calc(var(--font-size-base) * .87);
+    font-weight: 400;
+}
+[data-edge="gloss"] .nook-sync {
+    margin-top: 0;
+    color: #39566e;
+    font-size: calc(var(--font-size-base) * .8);
+}
+
+/* Each cell contains one toolbar icon. Keep the regular glyphs available
+   for forced colours and the live spinner in place of the idle sync icon. */
+@media (forced-colors: none) {
+    [data-edge="gloss"] .nook-header .nook-title-row::before,
+    [data-edge="gloss"] .nook-activity-glyph::before,
+    [data-edge="gloss"] .nook-utilities > :is([title="Analytics"], [title="Settings"])::before {
+        content: '';
+        display: block;
+        flex: none;
+        width: 22px;
+        height: 22px;
+        background: url("../aero-toolbar.svg") 100% center / 400% 100% no-repeat;
+        filter: drop-shadow(0 1px 0 #fff9);
+    }
+    [data-edge="gloss"] .nook-header .nook-title-row::before {
+        content: var(--archive-logo, none);
+        width: 34px;
+        height: 34px;
+        background-position-x: 0;
+    }
+    [data-edge="gloss"] .nook-activity-glyph::before { background-position-x: calc(100% / 3); }
+    [data-edge="gloss"] .nook-utilities > [title="Analytics"]::before { background-position-x: calc(200% / 3); }
+    [data-edge="gloss"] .nook-utilities :is(.nook-activity-glyph, [title="Analytics"], [title="Settings"]) svg { display: none; }
+}
+[data-edge="gloss"] .nook-header .nook-notice-count { top: 1px; right: 0; }
+[data-edge="gloss"] :is(.nook-notice-count, .nook-nav-count) {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    border: 1px solid #b86b06;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 14px;
+    background: linear-gradient(#fff6ac, #ffc54c);
+    color: #553200;
+    box-shadow: 0 0 0 1px #fff;
+}
+@media (min-width: 641px) and (pointer: fine) {
+    [data-edge="gloss"] .nook-utilities .is-lg {
+        width: 36px;
+        height: 36px;
+    }
+    [data-edge="gloss"] .nook-utilities { gap: 3px; }
+    [data-edge="gloss"] .nook-header .nook-notice-count { top: -2px; right: -3px; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+    [data-edge="gloss"] .nook-header { --archive-tabs-height: 44px; }
+    [data-edge="gloss"] .nook-title-row { gap: 6px; padding-inline: 10px 4px; }
+}
+@media (max-width: 379px) {
+    [data-edge="gloss"] .nook-header .nook-title-line h1 { font-size: 16px; }
+    [data-edge="gloss"] .nook-header .nook-demo-badge { font-size: 12px; }
+}
+@media (max-width: 349px) {
+    [data-edge="gloss"] .nook-header .nook-title-row::before { display: none; }
+}
+
+/* The post layer uses a shorter caption, including its back button. */
+[data-edge="gloss"] .detail-layer-header .nook-title-row {
+    padding: 2px 8px;
+}
+[data-edge="gloss"] .detail-layer-header .nook-back { margin-left: -4px; }
+[data-edge="gloss"] .detail-layer-title {
+    color: var(--heading-color);
+    text-shadow: 0 1px white;
+}
+
+/* The selected tab covers the strip's bottom rule to join the search bar. */
+[data-edge="gloss"] .nook-header > .nook-tabs-frame {
+    --tabs-surface: #d5edfd;
+    border: 0;
+}
+[data-edge="gloss"] .nook-header .nook-tabs {
+    height: var(--archive-tabs-height);
+    padding-inline: 10px;
+    gap: 2px;
+}
+[data-edge="gloss"] .nook-header .nook-tab {
+    --tab-pad: 6px;
+    height: 100%;
+    border: 1px solid transparent;
+    border-radius: 5px 5px 0 0;
+    color: #174467;
+    font-size: calc(var(--font-size-base) * .9);
+    font-weight: 400;
+    text-shadow: 0 1px #ffffffb3;
+}
+[data-edge="gloss"] .nook-header .nook-tab:hover {
+    background: #ffffff70;
+    border-color: #ffffffbd #ffffffbd var(--aero-rule);
+}
+[data-edge="gloss"] .nook-header .nook-tab[aria-selected="true"] {
+    border-color: #86b3d2 #86b3d2 white;
+    background: linear-gradient(white, #f8fcff 50%, white);
+    box-shadow: inset 0 2px #71c4ef, inset 0 3px white;
+    color: var(--selected-text);
+    font-weight: 700;
+}
+@media (max-width: 480px) {
+    [data-edge="gloss"] .nook-header .nook-tabs { padding-inline: 3px; gap: 0; }
+    [data-edge="gloss"] .nook-header .nook-tab { --tab-pad: 4px; font-size: calc(var(--font-size-base) * .86); }
+}
+@media (max-width: 359px) {
+    [data-edge="gloss"] .nook-header .nook-tab { --tab-pad: 2px; font-size: calc(var(--font-size-base) * .8); }
+}
+
+[data-edge="gloss"] .nook-feed-tools {
+    padding: 9px 12px 2px;
+    background: linear-gradient(white, #e7f0f8);
+    border-bottom: 1px solid #b3c8d9;
+}
+[data-edge="gloss"] .nook-search-wrap { padding: 0; min-width: 0; }
+[data-edge="gloss"] .nook-search-field .nook-search-icon { color: #2678ab; }
+[data-edge="gloss"] .nook-search-field .nook-search-input {
+    line-height: max(22px, 1.5em);
+    overflow-wrap: anywhere;
+}
+[data-edge="gloss"] .nook-search-field .nook-search-clear {
+    width: 40px;
+    min-height: 40px;
+    margin-right: -8px;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--text-secondary);
+}
+[data-edge="gloss"] .nook-search-clear svg { width: 18px; height: 18px; }
+[data-edge="gloss"] .nook-search-field .nook-search-clear:hover {
+    background: var(--aero-hot);
+    color: var(--heading-color);
+}
+[data-edge="gloss"] .nook-search-clear:focus-visible { outline-offset: -2px; }
+[data-edge="gloss"] .nook-suggest { left: 0; right: 0; margin-top: 2px; }
+[data-edge="gloss"] .nook-suggest.is-calendar { right: auto; max-width: 100%; }
+[data-edge="gloss"] .nook-feed-empty {
+    padding: 32px 16px;
+    color: var(--heading-color);
+}
+[data-edge="gloss"] .nook-results-row {
+    min-height: 0;
+    padding: 2px 0 0;
+    border-bottom: 0;
+}
+[data-edge="gloss"] .nook-count {
+    color: #354e64;
+    font-variant-numeric: tabular-nums;
+}
+[data-edge="gloss"] .feed-picker-trigger.nook-sort {
+    min-height: 44px;
+    gap: 6px;
+    padding: 0 8px;
+    border-radius: var(--radius-md);
+    font-weight: 400;
+    font-size: calc(var(--font-size-base) * .87);
+    color: var(--heading-color);
+}
+[data-edge="gloss"] .nook-sort-menu { top: calc(100% + 1px); }
+
+/* A single command bar on desktop. Leave space for long counts and
+   keep the sort control the same width when the selected order changes. */
+@media (min-width: 641px) and (pointer: fine) {
+    [data-edge="gloss"] .nook-feed-tools {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-block: 9px;
+    }
+    [data-edge="gloss"] .nook-results-row { gap: 14px; padding: 0; }
+    [data-edge="gloss"] .nook-count { max-width: 120px; text-align: center; }
+    [data-edge="gloss"] .feed-picker-trigger.nook-sort {
+        min-height: 30px;
+        min-width: 130px;
+        padding-inline: 10px 5px;
+        justify-content: space-between;
+        background: var(--aero-face);
+        border: 1px solid var(--button-border);
+        box-shadow: inset 0 0 0 1px white;
+    }
+    [data-edge="gloss"] .nook-search-wrap { flex: 1; }
+    [data-edge="gloss"] .nook-search-field { min-height: 30px; }
+    [data-edge="gloss"] .nook-search-field .nook-search-input { padding-block: 3px; }
+    [data-edge="gloss"] .nook-search-field .nook-search-clear {
+        width: 24px;
+        min-height: 24px;
+    }
+}
+
+/* Keep portraits square like the original contact pictures. An outline
+   leaves the avatar size and thread connectors in their usual positions. */
+[data-edge="gloss"] :is(.avatar, .nook-td-avatar) {
+    border-radius: var(--radius-md);
+    outline: 1px solid #294f6e42;
+    outline-offset: -1px;
+}
+[data-edge="gloss"] :is(.avatar:not(.avatar-loaded), .nook-td-avatar) {
+    color: var(--heading-color);
+    background: linear-gradient(#f5fbff, #dceaf5);
+}
+[data-edge="gloss"] .avatar-loaded > .avatar-image {
+    border: 2px solid white;
+    border-radius: inherit;
+    outline: 1px solid #9eb5c6;
+    outline-offset: -1px;
+}
+[data-edge="gloss"] .feed-card[aria-current="true"] {
+    background-color: var(--option-active-bg);
+    box-shadow: var(--aero-selection);
+}
+[data-edge="gloss"] :is(.tweet-byline-name, .tweet-detail-header .font-bold) {
+    color: var(--accent-color);
+}
+/* Let the reading size follow Appearance without widening the date and
+   squeezing the author's name out of narrow columns. */
+[data-edge="gloss"] :is(.tweet-text, .tweet-byline, .quote-text, .tweet-reply-context) {
+    font-size: var(--font-size-base);
+    line-height: 1.4;
+}
+[data-edge="gloss"] .tweet-text-detail {
+    font-size: calc(var(--font-size-base) + 2px);
+    line-height: 1.4;
+}
+[data-edge="gloss"] .tweet-byline-detail {
+    font-size: clamp(12px, calc(var(--font-size-base) * .87), 14px);
+}
+[data-edge="gloss"] .tweet-byline { margin-bottom: 3px; }
+[data-edge="gloss"] .tweet-byline-feed > .flex { flex: 1; }
+[data-edge="gloss"] :is(.tweet-byline:not(.tweet-byline-feed), .tweet-byline > .flex) { align-items: baseline; }
+[data-edge="gloss"] .tweet-byline .tweet-byline-handle + span { display: none; }
+[data-edge="gloss"] .tweet-byline .tweet-byline-detail:not(.tweet-byline-handle) {
+    margin-left: auto;
+    padding-left: 8px;
+    font-variant-numeric: tabular-nums;
+}
+[data-edge="gloss"] .tweet-byline .roll-inner { align-items: flex-end; }
+@media (hover: hover) {
+    /* Reserve both labels so revealing the sync date never moves the author. */
+    [data-edge="gloss"] .tweet-byline .roll-item:nth-child(2) { position: static; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-edge="gloss"] .roll-inner { transition: none; }
+}
+[data-edge="gloss"] .tweet-detail-header { line-height: max(20px, 1.3em); overflow-wrap: anywhere; }
+[data-edge="gloss"] .tweet-detail-header .font-bold + div { font-size: 14px; }
+[data-edge="gloss"] .tweet-timestamp { font-size: calc(var(--font-size-base) * .93); }
+@media (max-width: 640px) {
+    [data-edge="gloss"] .tweet-byline-name { max-width: min(65%, calc(100% - 8em)); }
+    [data-edge="gloss"] .thread-row:not([data-thread-main]) > .flex-1,
+    [data-edge="gloss"] .feed-card > .flex > .flex-1 { margin-top: -2px; }
+}
+/* At phone widths the name and handle can use the height of the portrait. */
+@media (max-width: 440px) {
+    [data-edge="gloss"] :is(.tweet-byline-feed > .flex, .tweet-byline:not(.tweet-byline-feed, .post-placeholder-byline)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        line-height: 1.3;
+        margin-bottom: 2px;
+    }
+    [data-edge="gloss"] .quote-byline {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+    }
+    [data-edge="gloss"] .quote-byline .avatar { grid-row: 1 / 3; }
+    [data-edge="gloss"] .quote-byline .tweet-byline-handle + span { display: none; }
+    [data-edge="gloss"] .quote-byline .tweet-byline-handle { grid-area: 2 / 2 / 3 / 4; }
+    [data-edge="gloss"] .tweet-byline .tweet-byline-handle { grid-row: 2; grid-column: 1 / -1; margin-left: 0; }
+    [data-edge="gloss"] .tweet-byline-name { max-width: 100%; justify-self: start; }
+}
+[data-edge="gloss"] .tweet-actions:not(.tweet-actions-main) .tweet-icon {
+    width: 16px;
+    height: 16px;
+}
+/* Align counts across posts, leaving the external link at the trailing edge.
+   The image viewer has its own touch targets and spacing. */
+[data-edge="gloss"] .tweet-actions:not(.lightbox-actions *) > div:not(:last-child) { flex: 1 1 0; }
+[data-edge="gloss"] .tweet-action-count {
+    font-size: max(12px, calc(var(--font-size-base) * .8));
+    font-variant-numeric: tabular-nums;
+}
+[data-edge="gloss"] .feed-card .tweet-actions { margin-top: 9px; }
+@media (forced-colors: none) {
+    [data-edge="gloss"] .tweet-icon-liked {
+        background: linear-gradient(#f67583, #df455d 46%, #ca2e45 52%, #b7223c);
+    }
+    [data-edge="gloss"] .tweet-icon-bookmarked {
+        background: linear-gradient(#4eacd8, #248dca 46%, #0069aa 52%, #005492);
+    }
+}
+/* The main post's action strip runs all the way to the pane edges. */
+[data-edge="gloss"] .tweet-actions-main {
+    width: auto;
+    margin-inline: -16px;
+    padding-inline: 16px;
+    background: linear-gradient(#f6fafe, #eaf1f7);
+    border-top: 1px solid var(--border-color);
+}
+@media (max-width: 640px) {
+    [data-edge="gloss"] .tweet-actions-main { margin-inline: -12px; }
+}
+[data-edge="gloss"] .tweet-actions:not(.lightbox-actions *) a {
+    margin-block: -4px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+}
+[data-edge="gloss"] .tweet-actions:not(.lightbox-actions *) a:hover {
+    background: var(--aero-hot);
+    box-shadow: inset 0 0 0 1px var(--aero-highlight);
+}
+[data-edge="gloss"] .tweet-actions a:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+[data-edge="gloss"] :is(.quote-card, .link-card, .article-preview, .community-note-feed) {
+    border-color: #c7d6e3;
+    background-color: #fbfcfe;
+}
+[data-edge="gloss"] :is(.quote-card, .link-card, .article-preview):hover {
+    border-color: var(--aero-highlight);
+    background-color: #f3f9ff;
+}
+
+[data-edge="gloss"] .community-note-detail :is(.community-note-header, .community-note-status) {
+    color: var(--heading-color);
+    background: var(--bg-secondary);
+}
+[data-edge="gloss"] :is(.community-note-body, .article-preview-excerpt) {
+    font-size: var(--font-size-base);
+    line-height: 1.4;
+}
+
+/* The focus window keeps a single-line caption as the article scrolls. */
+[data-edge="gloss"] .article-focus-toolbar {
+    align-items: center;
+    gap: 12px;
+    padding: 4px 8px 4px 16px;
+}
+[data-edge="gloss"] .article-focus-toolbar::before {
+    content: attr(data-title);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 600;
+    text-shadow: 0 1px white;
+}
+[data-edge="gloss"] .article-focus-toggle { color: var(--heading-color); }
+[data-edge="gloss"] :is(.article-title, .article-preview-title, .article-body :is(h2, h3, h4)) {
+    color: var(--heading-color);
+    font-weight: 600;
+    line-height: 1.25;
+}
+[data-edge="gloss"] .article-title {
+    font-size: clamp(24px, 4.8vw, 30px);
+    margin: 18px 0 14px;
+}
+[data-edge="gloss"] .article-body { font-size: calc(var(--font-size-base) + 2px); line-height: 1.6; }
+[data-edge="gloss"] .article-body h2 { font-size: 1.45em; }
+[data-edge="gloss"] .article-body h3 { font-size: 1.25em; }
+[data-edge="gloss"] .article-body h4 { font-size: 1.1em; }
+[data-edge="gloss"] .article-body a { color: var(--accent-color); text-underline-offset: 2px; }
+[data-edge="gloss"] .article-focus-author { flex-flow: row wrap; gap: 0 6px; margin-bottom: 8px; }
+[data-edge="gloss"] .article-detail > .tweet-actions {
+    height: auto;
+    min-height: 32px;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+}
+
+/* Masked actions need an explicit system colour when their background
+   would otherwise be replaced with the same colour as the page. */
+@media (forced-colors: active) {
+    [data-edge="gloss"] .nook-header::before { background: Canvas; }
+    [data-edge="gloss"] .tweet-icon {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+    [data-edge="gloss"] .nook-tab[aria-selected="true"] { text-decoration: underline; }
+    [data-edge="gloss"] .feed-card[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

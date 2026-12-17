@@ -22,9 +22,7 @@ const nookAbout = (() => {
     const blinks = nookStillBlinks(() => render(), { clipId: 'nook-about-blink', now });
 
     function readColors() {
-        const style = getComputedStyle(svgEl || document.documentElement);
-        const read = name => style.getPropertyValue(name).trim();
-        return { bg: read('--bg-primary') || '#ffffff', text: read('--text-primary') || '#0f1419', accent: read('--accent-color') || '#1d9bf0' };
+        return window.NookSvg.readColors(svgEl);
     }
 
     const idle = nookIdleLoop((id, { from = 'start', blend } = {}) => {

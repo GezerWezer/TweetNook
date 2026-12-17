@@ -170,9 +170,10 @@
                     cx: eyeCx,
                     cy: eyeCy,
                     radius: 4.12,
-                    turns: 1.5,
+                    // Leave a full pixel between the coils at the sprite scale.
+                    turns: colors.pixel ? 1.3 : 1.5,
                     angle: spiralAngle,
-                    strokeWidth: sw,
+                    strokeWidth: colors.pixel ? sw * .75 : sw,
                     color: colors.accent,
                     opacity: 1,
                 });

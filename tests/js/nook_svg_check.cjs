@@ -26,8 +26,8 @@ function fakeElement(tag) {
     };
 }
 
-function mount() {
-    const doc = { createElementNS: (_, tag) => fakeElement(tag) };
+function mount(dataset = {}) {
+    const doc = { documentElement: { dataset }, createElementNS: (_, tag) => fakeElement(tag) };
     const svg = fakeElement('svg');
     svg.ownerDocument = doc;
     const renderer = NookSvg.create(svg, { rig, idPrefix: 'parity' });
