@@ -103,7 +103,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read. |
 | `mcp/archive.py` | The archive MCP's tools over the public API, with posts written out as compact text. It only reads. |
 | `mcp/setup.py`, `mcp/guides/` | Each MCP server's connection name, path and app password, and the setup guides `routes/mcp_setup.py` serves. |
-| `mcp/cards.py`, `mcp/cards.cjs`, `mcp/cards.html` | `show_posts`'s MCP Apps view: Node renders posts with the web app's feed card renderers, pictures inlined as data: URIs, into the `ui://` page a client frames in its chat. A clicked video comes whole through the host from the app-only `play_video` tool. Without Node on the server neither tool is offered. |
+| `mcp/cards.py`, `mcp/cards.cjs`, `mcp/cards.html` | `show_posts`'s MCP Apps view: Node renders posts with the web app's feed card renderers, pictures inlined as data: URIs, into the `ui://` page a client frames in its chat. Saved videos come whole through the host from the app-only `play_video` tool and play in the feed's player (`media/player.js`, inlined), and a quoted post opens in place from its pre-rendered card. Without Node on the server neither tool is offered. |
 | `web/chirp_font.py` | Downloads X's Chirp font into the cache on start as the themes' default font, since TweetNook can't ship it; `routes/fonts.py` serves it. |
 | `web/status.py`, `web/event_stream.py`, `web/notices.py` | What `/status` reports, the shared watcher behind `/events`, and durable notifications. |
 | `web/replay_source.py`, `web/replay_placeholders.py` | Source-side replay and placeholder media. |

@@ -269,9 +269,11 @@ class ArchiveTools:
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         base = str(self.archive.http.base_url).rstrip("/")
+        drawn = await cards.render(self.archive, posts)
         meta = {
             cards.META_KEY: {
-                "html": await cards.render(self.archive, posts),
+                "html": drawn["cards"],
+                "quotes": drawn["quotes"],
                 "post_url": base + "/post/{id}",
             }
         }

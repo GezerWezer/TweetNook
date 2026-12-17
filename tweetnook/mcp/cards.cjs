@@ -2,7 +2,8 @@
 
 // Renders feed cards for posts shown in an MCP client's chat, with the web app's own card
 // renderers, so a card in chat is the card the app draws. Reads {posts, images} as JSON on
-// stdin and writes {cards} (one HTML string per post) to stdout; reads {themes: true} and
+// stdin and writes {cards, quotes} to stdout: one HTML string per post, and the card of each
+// post they quote, by ID, for the view to open in place. Reads {themes: true} and
 // writes the Classic Dark and Classic Light themes' CSS variables, for the chat's scheme.
 //
 // The chat's sandboxed frame can't fetch from TweetNook, so every picture arrives inline:
@@ -86,6 +87,18 @@ function stillMedia(post) {
     };
 }
 
+// The posts quoted by these, and by what they repost or quote in turn, that were saved.
+function quotedPosts(posts, found = new Map()) {
+    for (const post of posts) {
+        for (const quote of [post?.quoted_tweet, post?.retweeted_tweet?.quoted_tweet]) {
+            if (!quote?.tweet_id || quote.placeholder || found.has(quote.tweet_id)) continue;
+            found.set(quote.tweet_id, quote);
+            quotedPosts([quote], found);
+        }
+    }
+    return [...found.values()];
+}
+
 function main() {
     const request = JSON.parse(fs.readFileSync(0, 'utf8'));
     if (request.themes) {
@@ -96,10 +109,12 @@ function main() {
     // Lazy loading waits for a picture to near the top-level viewport, which a chat frame's
     // pictures reach late; inlined, they cost nothing to load at once. A GIF waits for a click
     // like a video, since its file isn't in the card.
-    const cards = request.posts.map(post => app.renderFeedCard(stillMedia(post))
+    const card = post => app.renderFeedCard(stillMedia(post))
         .replaceAll(' loading="lazy"', '')
-        .replaceAll('autoplay muted', 'muted'));
-    process.stdout.write(JSON.stringify({ cards }));
+        .replaceAll('autoplay muted', 'muted');
+    const quotes = {};
+    for (const post of quotedPosts(request.posts)) quotes[post.tweet_id] = card(post);
+    process.stdout.write(JSON.stringify({ cards: request.posts.map(card), quotes }));
 }
 
 main();

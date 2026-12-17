@@ -58,10 +58,11 @@ def node() -> str | None:
     return shutil.which("node")
 
 
-async def render(archive: ArchiveClient, posts: list[dict[str, Any]]) -> list[str]:
-    """Each post's card markup, with its pictures inlined."""
+async def render(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Each post's card markup, with its pictures inlined, as `cards`, and `quotes`: the card
+    of each post they quote, by ID, which the view opens in place of the quoting card."""
     images = await _inline_images(archive, posts)
-    return (await _run({"posts": posts, "images": images}))["cards"]
+    return await _run({"posts": posts, "images": images})
 
 
 async def video(archive: ArchiveClient, path: str) -> str:
@@ -81,10 +82,15 @@ async def page() -> str:
         (_WEB / "static" / "css" / name).read_text(encoding="utf-8") for name in _STYLESHEETS
     )
     themes = json.dumps(await _run({"themes": True}))
+    player = (_WEB / "static" / "js" / "media" / "player.js").read_text(encoding="utf-8")
     shell = (files("tweetnook.mcp") / "cards.html").read_text(encoding="utf-8")
     # The stylesheets' fonts load from the server, which the frame can't reach; cards fall
     # back to the system font, as the app does until its font arrives.
-    return shell.replace("/*STYLES*/", css).replace("/*THEMES*/", themes.replace("</", "<\\/"))
+    return (
+        shell.replace("/*STYLES*/", css)
+        .replace("/*THEMES*/", themes.replace("</", "<\\/"))
+        .replace("/*PLAYER*/", player.replace("</script", "<\\/script"))
+    )
 
 
 async def _run(request: dict[str, Any]) -> Any:

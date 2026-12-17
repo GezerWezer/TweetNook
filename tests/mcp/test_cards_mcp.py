@@ -95,10 +95,17 @@ def test_a_quoted_post_is_drawn_inside_the_card(archive, client) -> None:
     archive.post("2", text="the original", photos=1, saved=False)
     archive.post("1", text="look at this", quotes="2")
 
-    [card] = _show(client, "1")["_meta"][cards.META_KEY]["html"]
+    shown = _show(client, "1")["_meta"][cards.META_KEY]
+    [card] = shown["html"]
 
     assert "quote-card" in card and "the original" in card
     assert len(_pictures(card)) == 1
+    # The quoted post's own card, which the view opens in place of the quoting one.
+    assert list(shown["quotes"]) == ["2"]
+    quoted = shown["quotes"]["2"]
+    assert 'data-thread-id="2"' in quoted and "quote-card" not in quoted
+    # Its photo, drawn full width; the fixture keeps no avatars.
+    assert _pictures(quoted) == [(cards.MEDIA_SIZE, 427)]
 
 
 def test_too_many_posts_are_refused(archive, client) -> None:
@@ -123,6 +130,8 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     [page] = read.json()["result"]["contents"]
     assert page["mimeType"] == "text/html;profile=mcp-app"
     assert ".feed-card" in page["text"] and "/*STYLES*/" not in page["text"]
+    # Videos play in the feed's own player.
+    assert "function tweetNookInitVideoPlayer" in page["text"] and "/*PLAYER*/" not in page["text"]
 
 
 def test_without_node_there_is_no_card_tool(client, monkeypatch) -> None:
