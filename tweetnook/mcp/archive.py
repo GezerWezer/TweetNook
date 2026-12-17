@@ -33,7 +33,8 @@ IMAGE_SIZE = 1024
 
 INSTRUCTIONS = """\
 TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
-own posts. Use these tools to find and read posts in it.
+own posts. Use these tools to find and read posts in it. When the user wants to see posts,
+show each with show_posts: they see it as a card in the chat.
 
 search_posts' query describes TweetNook's search syntax. Results come a page at a time;
 pass next_cursor back as cursor for the next page. Use facets to count posts by year,
@@ -104,7 +105,8 @@ class ArchiveTools:
             *self._card_tools(),
             Tool(
                 "search_posts",
-                "Search or list saved posts, newest first unless sorted otherwise.",
+                "Search or list saved posts, newest first unless sorted otherwise. To show the "
+                "user posts you found, call show_posts once per post.",
                 schema(
                     {
                         "query": _QUERY,
