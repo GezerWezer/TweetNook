@@ -16,7 +16,7 @@ function setupMethods() {
         setupForced: false,
         setupRerun: false,
         setupCompletionVisible: false,
-        // The extras page after Finish, and the extra open on it ('' for the list).
+        // The extras page after step 4, and the extra open on it ('' for the list).
         setupExtrasVisible: false,
         setupExtra: '',
         setupFlowStep: 1,
@@ -41,7 +41,7 @@ function setupMethods() {
             this.fetchSetup();
         },
 
-        // Finish leads here, then Continue to the completion page.
+        // Step 4's Continue leads here, then Finish setup to the completion page.
         showSetupExtras() {
             this.setupExtra = '';
             this.setupExtrasVisible = true;

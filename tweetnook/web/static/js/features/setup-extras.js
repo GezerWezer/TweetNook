@@ -1,5 +1,5 @@
 /**
- * Setup's extras: after Finish, an uncounted page offers the optional features before the
+ * Setup's extras: after step 4, an uncounted page offers the optional features before the
  * completion page. Each row opens a short setup of its own in the dialog, which returns to the
  * list when it's done. Settings has the same features afterwards in Add-ons, except automated
  * tagging, which needs a package installed and a Gemini key first.

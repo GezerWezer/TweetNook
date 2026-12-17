@@ -1,7 +1,7 @@
 /**
  * The setup dialog (x-data="setupDialog()"): the welcome page, the steps' forms (archive
  * upload and import, X connection, schedule, password), the replay source and the help panel.
- * The extras page after Finish is in setup-extras.js.
+ * The extras page after step 4 is in setup-extras.js.
  */
 
 // Archive, Connect, Schedule, Password.
@@ -253,7 +253,7 @@ function setupDialog() {
             };
         },
 
-        // The empty archive is still only created at Finish; this confirms the choice before moving on.
+        // The empty archive is still only created when step 4 is done; this confirms the choice before moving on.
         async continueWithEmptyArchive() {
             if (await this.askSetupConfirm({
                 title: 'Start with an empty archive?',
@@ -495,7 +495,7 @@ function setupDialog() {
                 this.setupPasswordConfirm = '';
                 this.setupForced = false;
                 this.setupRerun = false;
-                // The first Finish leaves the extras page pending, as the server now records.
+                // Finishing step 4 the first time leaves the extras page pending, as the server now records.
                 const extrasPending = !!this.setupData?.extras_pending || !this.setupData?.completed;
                 this.setupData = { ...this.setupData, completed: true, required: false, extras_pending: extrasPending };
                 this.showSetupExtras();

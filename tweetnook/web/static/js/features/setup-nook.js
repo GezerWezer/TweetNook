@@ -984,7 +984,7 @@ const nookSetup = (() => {
             CUES[name]?.(detail);
         },
 
-        // Plays a cue whose reaction the caller waits for (Finish waits for the padlock). Resolves
+        // Plays a cue whose reaction the caller waits for (step 4's Continue waits for the padlock). Resolves
         // at once when Nook isn't animating, and after `limit` ms whatever happens, so a reaction
         // cut short by another can never hold up Setup.
         wait(name, limit = 3600) {

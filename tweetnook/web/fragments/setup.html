@@ -623,14 +623,14 @@
                             <span x-text="scheduleSaving ? 'Saving…' : 'Continue'"></span>
                         </button>
                         <button type="submit" form="setup-password-form" class="nook-button is-primary" x-show="setupFlowStep === 4"
-                                :disabled="!setupCanFinish || setupSealing" x-text="setupFinishing || setupSealing ? 'Finishing…' : 'Finish setup'"></button>
+                                :disabled="!setupCanFinish || setupSealing" x-text="setupFinishing || setupSealing ? 'Saving…' : 'Continue'"></button>
                     </div>
 
-                    <!-- Extras: the list continues to the completion page; each extra goes back to the list -->
+                    <!-- Extras: the list finishes Setup with the completion page; each extra goes back to the list -->
                     <div class="setup-modal-footer" x-show="setupExtrasVisible">
                         <button type="button" class="nook-button" x-show="setupExtra" @click="backFromSetupExtra()"
                                 x-text="setupExtra === 'ocr' && setupOcrChoosing() && !setupOcrDownloading ? 'Not now' : 'Back'"></button>
-                        <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Continue</button>
+                        <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Finish setup</button>
                         <!-- Set up downloads; while it runs the button counts the download and Nook spins -->
                         <span class="setup-ocr-footer-note" x-show="setupExtra === 'ocr' && setupOcrChoosing()" x-text="setupOcrFooterNote()"></span>
                         <button type="button" class="nook-button is-primary setup-ocr-continue" x-show="setupExtra === 'ocr' && setupOcrChoosing()"
