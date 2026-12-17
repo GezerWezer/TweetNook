@@ -300,6 +300,15 @@ test('custom players retain native fallback, seek, toggle sound, and isolate key
         assert.equal(video.paused, true, 'native context-menu clicks do not toggle playback');
     }
 
+    // Poster, transport, seek preview and remaining time use the same whole seconds.
+    video.duration = 8.824;
+    video.currentTime = 1.9;
+    tweetNookSyncVideoDuration(video);
+    assert.equal(player.querySelector('[data-video-time]').textContent, '0:01 / 0:08');
+    assert.equal(player.querySelector('[data-video-scrub-time]').textContent, '0:01 / 0:08');
+    assert.equal(seek.getAttribute('aria-valuetext'), '0:01 of 0:08');
+    assert.equal(player.querySelector('[data-video-remaining-time]').textContent, '-0:06');
+
     video.duration = 120;
     tweetNookSyncVideoDuration(video);
     assert.equal(seek.disabled, false);

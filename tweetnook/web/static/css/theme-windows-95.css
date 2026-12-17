@@ -1,139 +1,35 @@
-/* Windows 95: details of the Windows desktop that no shared token
-   expresses, keyed on the data-theme attribute painting sets on <html>. The
-   bevels themselves are the shared [data-edge="bevel"] rules in
-   theme-structure.css, which this sheet is linked after so its rules win at
-   the same specificity. */
+/* The 95 desktop and window colours. The grey button faces and two-pixel
+   bevels come from themes.js, including inside the navy title bars. */
+[data-theme="windows-95"] {
+    --desktop-bg: #008080;
+    --caption-bg: #000080;
+    --caption-text: #ffffff;
+    --caption-muted: #dfdfdf;
+}
 
-/* A dialog's header is its title bar: solid navy (98 added the gradient)
-   with the title in bold white, and the close button a small raised grey
-   box at the far right, where X's layout puts it at the far left. Other
-   header buttons stay ordinary raised buttons. Settings has one header per
-   pane, so both turn navy and read as one bar, and its close button is
-   lifted out of the menu pane to the window's corner. The split post panel
-   is a second window beside the feed, so its header is a title bar too. */
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) {
-    min-height: 30px;
-    padding: 3px 4px 3px 8px;
-    border-bottom: 0;
-    background: #000080;
-    color: #ffffff;
-}
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) :is(h1, h2, h3, .nook-demo-badge) {
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 700;
-    line-height: 18px;
-    letter-spacing: 0;
-}
-/* Everything else in the bar is set in white too, such as a switch's label;
-   grey text vanishes into the navy. Buttons keep their own colours. */
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) :not(.nook-button, .nook-button *, .nook-icon-button, .nook-icon-button *) {
-    color: #ffffff;
-}
-/* A button in the bar is a thin strip like the close box, so the bar stays
-   a title bar rather than growing into a toolbar. */
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) .nook-button {
-    gap: 4px;
-    min-width: 0;
-    height: 20px;
-    min-height: 20px;
-    padding: 0 8px;
-    font-size: 12px;
-    line-height: 14px;
-}
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) .nook-button :is(svg, .nook-refresh-icon) {
-    width: 14px;
-    height: 14px;
-}
-[data-theme="windows-95"] :is(.stats-modal-header, .setup-modal-header) :is(.nook-stats-heading > span, .setup-modal-step) {
-    color: #dfdfdf;
-}
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) .nook-icon-button {
-    color: #ffffff;
-}
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) .nook-icon-button:hover:not(:disabled) {
-    background: transparent;
-    box-shadow: none;
-}
-[data-theme="windows-95"] :is(.stats-modal-header .nook-icon-button[aria-label^="Close"], .nook-td-head .nook-icon-button[aria-label="Close"], .nook-panel-header .nook-icon-button[aria-label="Close"], .setup-modal-close, .nook-settings-close) {
-    order: 99;
-    width: 20px;
-    height: 18px;
-    margin-left: auto;
-    padding: 0;
-    border: 1px solid;
-    border-color: var(--bevel-raised);
-    border-radius: 0;
-    background: var(--bg-secondary);
-    box-shadow: var(--bevel-raised-inner);
-    color: #000000;
-}
-[data-theme="windows-95"] :is(.stats-modal-header .nook-icon-button[aria-label^="Close"], .nook-td-head .nook-icon-button[aria-label="Close"], .nook-panel-header .nook-icon-button[aria-label="Close"], .setup-modal-close, .nook-settings-close):hover:not(:disabled) {
-    background: var(--bg-secondary);
-}
-[data-theme="windows-95"] :is(.stats-modal-header .nook-icon-button[aria-label^="Close"], .nook-td-head .nook-icon-button[aria-label="Close"], .nook-panel-header .nook-icon-button[aria-label="Close"], .setup-modal-close, .nook-settings-close):active {
-    border-color: var(--bevel-sunken);
-    box-shadow: var(--bevel-sunken-inner);
-}
-[data-theme="windows-95"] :is(.stats-modal-header .nook-icon-button[aria-label^="Close"], .nook-td-head .nook-icon-button[aria-label="Close"], .nook-panel-header .nook-icon-button[aria-label="Close"], .setup-modal-close, .nook-settings-close) svg {
-    width: 14px;
-    height: 14px;
-}
-/* The dotted focus rectangle is black, which the navy bar hides. */
-[data-theme="windows-95"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header, .nook-panel-header) .nook-icon-button:focus-visible {
-    background: transparent;
-    box-shadow: none;
-    outline-color: #ffffff;
-}
-/* Setup centres its title and pins the close button to the bar's left end;
-   a title bar reads from the left and ends in the close box, with the step
-   count before it. */
-[data-theme="windows-95"] .setup-modal-header {
-    justify-content: flex-start;
-}
-[data-theme="windows-95"] .setup-modal-header > .setup-modal-close {
-    top: 6px;
-    right: 5px;
-    left: auto;
-}
-[data-theme="windows-95"] .setup-modal-header > .setup-modal-step {
-    right: 32px;
-}
-/* The panel's header is laid out with utility classes for a tall bar; its
-   icons take their colour from the bar rather than the page's icon colour. */
-[data-theme="windows-95"] .nook-panel-header {
-    backdrop-filter: none;
-}
-[data-theme="windows-95"] .nook-panel-header .nook-icon-button {
-    width: 20px;
-    height: 20px;
-    margin-left: 0;
-}
-[data-theme="windows-95"] .nook-panel-header .nook-icon-button svg {
+/* A small tabbed folder drawn on a 16px grid. */
+[data-theme="windows-95"] .app-column > .nook-header:not(.detail-layer-header) .nook-title-line::before {
+    content: "";
+    flex: none;
     width: 16px;
     height: 16px;
-    fill: currentColor;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath fill='black' d='M0 2h6v1h9v4h1v6h-1v2H0z'/%3E%3Cpath fill='%23ffdf50' d='M1 3h4v1h9v9H1z'/%3E%3Cpath fill='olive' d='M2 7h13v6h-1v1H1v-4h1z'/%3E%3Cpath fill='%23ffeb80' d='M3 8h12v2h-1v3H2v-3h1z'/%3E%3Cpath stroke='white' d='M3 8.5h12'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-[data-theme="windows-95"] .nook-settings-shell {
-    position: relative;
+[data-theme="windows-95"] .nook-notice-count {
+    color: #000080;
+    background: #ffffff;
+    box-shadow: 0 0 0 1px #000080;
 }
-/* The two Settings bars share one height so they line up, and the detail
-   bar leaves room at its end for the lifted close box. */
-[data-theme="windows-95"] .nook-settings-header {
-    height: 30px;
+
+[data-theme="windows-95"] .nook-header .nook-tab {
+    border-right-color: #000000;
+    box-shadow: inset -1px 0 0 var(--edge-dark);
 }
-[data-theme="windows-95"] .nook-detail-header {
-    padding-right: 32px;
+[data-theme="windows-95"] .nook-settings-header .nook-config-advanced:focus-visible {
+    outline-color: #ffffff;
 }
-[data-theme="windows-95"] .nook-settings-close {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    z-index: 2;
-}
-[data-theme="windows-95"] .nook-master-header .nook-demo-badge {
-    margin-left: -4px;
-}
+[data-theme="windows-95"] .cs-job.is-sel::before { display: none; }
+[data-theme="windows-95"] .cs-job.is-sel .nook-icon-button:is(:hover, :focus-visible) { color: var(--button-text); }
 
 /* A count badge is navy, which vanishes into the navy selection behind the
    current Settings page; there it inverts, like selected text. Phones mark
@@ -151,6 +47,49 @@
 }
 [data-theme="windows-95"] .nook-button.is-primary:active:not(:disabled) {
     box-shadow: 0 0 0 1px #000000, var(--bevel-sunken-inner);
+}
+
+/* Keep the switch button's full hit area around the 95 check box. The
+   mark is independent of the foreground colour of its surrounding label. */
+[data-theme="windows-95"] .nook-switch,
+[data-theme="windows-95"] .nook-switch.is-on,
+[data-theme="windows-95"] [aria-checked="true"] > .nook-switch,
+[data-theme="windows-95"] input:checked + .nook-switch {
+    width: 17px;
+    height: 17px;
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    border-radius: 0;
+    background: var(--field-bg);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-theme="windows-95"] .nook-switch::after { display: none; }
+[data-theme="windows-95"] .nook-switch.is-on::after,
+[data-theme="windows-95"] [aria-checked="true"] > .nook-switch::after,
+[data-theme="windows-95"] input:checked + .nook-switch::after {
+    display: block;
+    width: 6px;
+    height: 11px;
+    left: 5px;
+    top: 1px;
+    transform: rotate(45deg);
+    border: solid #000000;
+    border-width: 0 3px 3px 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: none;
+}
+[data-theme="windows-95"] .nook-segmented button:is([aria-checked="true"], [aria-pressed="true"]) {
+    background: var(--scrollbar-track);
+    font-weight: 700;
+}
+[data-theme="windows-95"] .nook-select-chevron svg { display: none; }
+[data-theme="windows-95"] .nook-select-chevron::before {
+    content: "";
+    border: 5px solid transparent;
+    border-bottom: 0;
+    border-top-color: currentColor;
 }
 
 /* Radios are small white wells, sunken like a field, with a black dot. */
@@ -224,9 +163,6 @@
 [data-theme="windows-95"] :is(.cs-menu, .cs-jobs, .setup-modal-footer, .nook-selection-bar, .nook-rows-card > * + * > .nook-row, .nook-rows-card > .nook-row + .nook-row) {
     box-shadow: inset 0 1px 0 var(--edge-light);
 }
-[data-theme="windows-95"] .nook-settings-detail {
-    box-shadow: inset 1px 0 0 var(--edge-light);
-}
 
 /* Tooltips are the pale yellow note with a thin black frame. */
 [data-theme="windows-95"] .nook-tip {
@@ -245,8 +181,7 @@
    rows lose their dividers, which the details view never drew, and the
    chosen or keyboard-focused row is the navy selection. */
 [data-theme="windows-95"] .nook-stats :is(.nook-list-card, .nook-rows-card),
-[data-theme="windows-95"] .nook-stats :is(.nook-list-card, .nook-rows-card):hover,
-[data-theme="windows-95"] .nook-tag-list {
+[data-theme="windows-95"] .nook-stats :is(.nook-list-card, .nook-rows-card):hover {
     border: 1px solid;
     border-color: var(--bevel-sunken);
     background: var(--field-bg);
@@ -270,17 +205,13 @@
     border-top: 0;
     box-shadow: none;
 }
-[data-theme="windows-95"] .nook-tag-list {
-    margin: 0;
-}
 [data-theme="windows-95"] .nook-tag-row {
     border-bottom: 0;
 }
-[data-theme="windows-95"] :is(button.nook-rank-row:hover:not(:disabled), .nook-tag-row:hover) {
+[data-theme="windows-95"] button.nook-rank-row:hover:not(:disabled) {
     background: transparent;
 }
-[data-theme="windows-95"] :is(button.nook-rank-row:focus-visible, .nook-row.is-active, .storage-row.is-active, .nook-tag-row.is-selected, .cs-job.is-sel) {
-    outline: 0;
+[data-theme="windows-95"] :is(button.nook-rank-row:focus-visible, .nook-row.is-active, .storage-row.is-active, .cs-job.is-sel) {
     background: #000080;
     --text-primary: #ffffff;
     --text-secondary: #ffffff;

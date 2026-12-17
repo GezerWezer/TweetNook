@@ -1,11 +1,11 @@
 {
     "core": {
-        "engine": ["tracks", "icons", "eyes", "rig", "choreo", "player", "svg"],
+        "engine": ["tracks", "icons", "eyes", "rig", "choreo", "player", "pixel", "pixel-layers", "svg"],
         "families": [],
         "anims": ["idle-curious-scout", "idle-snappy-blink"]
     },
     "drag": {
-        "engine": ["canopy", "pilot", "pilot-draw"]
+        "engine": ["canopy", "pilot", "pilot-draw", "pilot-skins"]
     },
     "shared": {
         "families": ["conveyor", "detective", "importing"],

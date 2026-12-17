@@ -39,6 +39,7 @@ function feedMethods() {
     let feedListUrl = null;
     // The list element whose delegated listeners are bound.
     let boundFeedList = null;
+    let panelCard = null;
     // Loads the next page when the end of the list comes within the prefetch margin.
     let feedSentinelObserver = null;
     let observedSentinel = null;
@@ -96,16 +97,14 @@ function feedMethods() {
             return this.feedOptions(kind).find(option => option.value === this.feedValue(kind))?.label || 'Relevance';
         },
         resultCountLabel() {
-            if (this.searchQuery.trim() && this.total === null) {
+            if (this.error && this.total === null) return '';
+            if (this.feedQuery && this.total === null) {
                 return this.countError ? 'Count unavailable · Results' : 'Counting… Results';
             }
             const count = Number(this.total) || 0;
-            const noun = this.searchQuery.trim()
-                ? 'Results'
-                : (this.collectionFilter === 'all'
-                    ? 'Tweets'
-                    : this.collectionFilter.charAt(0).toUpperCase() + this.collectionFilter.slice(1));
-            return `${count.toLocaleString()} ${noun}`;
+            const collection = { likes: 'Like', bookmarks: 'Bookmark' };
+            const noun = this.feedQuery ? 'Result' : (collection[this.collectionFilter] || 'Tweet');
+            return `${count.toLocaleString()} ${noun}${count === 1 ? '' : 's'}`;
         },
         openFeedMenu(kind, trigger) {
             this.feedMenu = kind;
@@ -134,6 +133,8 @@ function feedMethods() {
             if (changed) this.search();
         },
         searchQuery: '',
+        // The count, empty state and next cursor belong to the last submitted search.
+        feedQuery: '',
         searchHighlightTerms: [],
         // Lines read from each result's images and videos that match the search, by post ID.
         // Frozen, so Alpine leaves it unproxied: the lines reach the viewer and players as
@@ -154,9 +155,7 @@ function feedMethods() {
                 if (this.randomSeed === null) this.randomSeed = Math.floor(Math.random() * 2147483648);
                 url += `&random_seed=${this.randomSeed}`;
             }
-            if (this.searchQuery.trim()) {
-                url += `&q=${encodeURIComponent(this.searchQuery)}`;
-            }
+            if (this.feedQuery) url += `&q=${encodeURIComponent(this.feedQuery)}`;
             return url;
         },
 
@@ -310,6 +309,7 @@ function feedMethods() {
             const contentRevision = this.feedContentRevision;
             const requestId = ++this.feedRequestId;
             const requestedAt = Date.now();
+            if (!append) this.feedQuery = this.searchQuery.trim();
             let url = this.feedUrl();
             if (!append) url += '&cursor=';
             else if (this.nextCursor !== null) url += `&cursor=${encodeURIComponent(this.nextCursor)}`;
@@ -440,6 +440,7 @@ function feedMethods() {
             const cards = [...list.children].slice(start);
             for (const card of cards) this.deferFeedImages(card);
             this.measureTextClamps(list);
+            this.markPanelTweet(cards);
             this.trackFeedCards(cards, { reset: !append });
         },
 
@@ -592,6 +593,23 @@ function feedMethods() {
         feedDisplayTweet(tweetObj) {
             const retweet = this.getRetweet(tweetObj);
             return retweet ? this.formatRetweetToTweet(tweetObj, retweet) : tweetObj;
+        },
+
+        // Cards live outside Alpine. Navigation checks the list, while a newly
+        // appended or restored batch only needs to check its own cards. Match
+        // the displayed thread because a repost has its own archive id.
+        markPanelTweet(cards) {
+            const id = this.panelStack.at(-1)?.tweetId;
+            if (panelCard?.isConnected && panelCard.dataset.threadId === id) return;
+            panelCard?.removeAttribute('aria-current');
+            panelCard = null;
+            if (!id) return;
+            for (const card of cards || this.feedListElement()?.children || []) {
+                if (card.dataset.threadId !== id) continue;
+                card.setAttribute('aria-current', 'true');
+                panelCard = card;
+                break;
+            }
         },
 
         feedCard(tweetId) {

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="14" viewBox="0 0 28 14">
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#cce8fa"/>
+    </linearGradient>
+    <linearGradient id="film" x2="0" y2="1">
+      <stop stop-color="#a4ebff"/>
+      <stop offset=".48" stop-color="#55b6e9"/>
+      <stop offset=".52" stop-color="#1975ad"/>
+      <stop offset="1" stop-color="#4398cf"/>
+    </linearGradient>
+  </defs>
+  <path d="M1.5.5h8l3 3v10h-11Z" fill="url(#paper)" stroke="#6688a0" stroke-linejoin="round"/>
+  <path d="M9.5.5v3h3" stroke="#7695ae" fill="#adcfec"/>
+  <path d="M3.5 3h4v2h-4Z" fill="#2684bd"/>
+  <path d="M3.5 7.5h7m-7 2h7m-7 2h4" stroke="#4a6e89"/>
+  <rect x="14.5" y="1.5" width="13" height="11" rx="1" fill="#172a3d" stroke="#c3d7e7"/>
+  <path d="M17 2.5h8v4h-8Zm0 5h8v4h-8Z" fill="url(#film)"/>
+  <path d="M15.5 3v9M26.5 3v9" stroke="#f3faff" stroke-dasharray="1 1"/>
+</svg>

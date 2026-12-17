@@ -458,10 +458,13 @@ function tweetNookSyncPlayerControls(video) {
     seek.value = duration ? time / duration * 100 : 0;
     player.style.setProperty('--video-progress', `${duration ? Math.min(100, time / duration * 100) : 0}%`);
     seek.style.setProperty('--video-progress', `${duration ? Math.min(100, time / duration * 100) : 0}%`);
-    seek.setAttribute('aria-valuetext', `${formatMediaDuration(time * 1000) || '0:00'} of ${formatMediaDuration(duration * 1000) || '0:00'}`);
-    player.querySelector('[data-video-time]').textContent = `${formatMediaDuration(Math.round(time) * 1000) || '0:00'} / ${formatMediaDuration(Math.round(duration) * 1000) || '0:00'}`;
-    player.querySelector('[data-video-scrub-time]').textContent = `${formatMediaDuration(time * 1000) || '0:00'} / ${formatMediaDuration(duration * 1000) || '0:00'}`;
-    player.querySelector('[data-video-remaining-time]').textContent = `-${formatMediaDuration(Math.max(0, Math.round(duration - time)) * 1000) || '0:00'}`;
+    const elapsed = formatMediaDuration(time * 1000) || '0:00';
+    const total = formatMediaDuration(duration * 1000) || '0:00';
+    const remaining = formatMediaDuration((duration - time) * 1000) || '0:00';
+    seek.setAttribute('aria-valuetext', `${elapsed} of ${total}`);
+    player.querySelector('[data-video-time]').textContent = `${elapsed} / ${total}`;
+    player.querySelector('[data-video-scrub-time]').textContent = `${elapsed} / ${total}`;
+    player.querySelector('[data-video-remaining-time]').textContent = `-${remaining}`;
     const volume = player.querySelector('[data-video-volume]');
     if (document.activeElement !== volume) volume.value = muted ? 0 : video.volume;
     const fullscreen = player.querySelector('[data-video-action="fullscreen"]');

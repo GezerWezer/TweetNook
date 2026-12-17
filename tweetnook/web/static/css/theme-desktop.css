@@ -1,0 +1,392 @@
+/* Window frames and title bars shared by the bevelled themes. Only the
+   desktop shows through the gutters. The archive and post panel must each
+   stay within their 600px box for shouldUseSplitPanel(). */
+[data-edge="bevel"] {
+    --desktop-bg: #30392b;
+    --caption-bg: var(--bg-header);
+    --caption-text: var(--heading-color);
+    --caption-muted: var(--text-secondary);
+    --caption-height: 38px;
+    --caption-button: 28px;
+}
+[data-edge="bevel"],
+[data-edge="bevel"] body {
+    background-color: var(--desktop-bg);
+}
+@media (min-width: 641px) {
+    [data-edge="bevel"] :is(.app-column, .nook-detail-panel) {
+        padding: 2px 3px 0;
+        border: 1px solid;
+        border-color: var(--bevel-raised);
+        box-shadow: var(--bevel-raised-inner);
+        background: linear-gradient(var(--bg-primary) 0 0) content-box, var(--bg-secondary);
+    }
+}
+
+/* The two opaque rows cover one another when the tabs retract. The title
+   must be at least as tall as the strip to hide it completely. */
+[data-edge="bevel"] .nook-header::before { display: none; }
+[data-edge="bevel"] .nook-header:not(.detail-layer-header) .nook-title-row {
+    gap: 8px;
+    min-height: var(--caption-height);
+    padding: 4px 6px 4px 8px;
+}
+[data-edge="bevel"] :is(.nook-header > .nook-title-row, .nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header) {
+    background: var(--caption-bg);
+    color: var(--caption-text);
+}
+[data-edge="bevel"] .nook-title-line { align-items: center; }
+[data-edge="bevel"] .app-column .nook-title-line :is(h1, .nook-demo-badge) {
+    color: inherit;
+    font-size: var(--font-size-base);
+    line-height: 20px;
+    font-weight: 700;
+}
+[data-edge="bevel"] .nook-sync {
+    color: var(--caption-muted);
+    margin: 0;
+}
+@media (min-width: 540px) {
+    [data-edge="bevel"] .nook-header:not(.detail-layer-header) .nook-title-block {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    [data-edge="bevel"] .nook-title-line { flex: none; }
+    [data-edge="bevel"] .nook-sync:not(:empty) {
+        padding-left: 12px;
+        border-left: 1px solid var(--caption-muted);
+    }
+}
+[data-edge="bevel"] .detail-layer-header { --caption-button: 34px; }
+[data-edge="bevel"] .detail-layer-header .nook-title-row { padding-block: 2px; }
+[data-edge="bevel"] .nook-utilities { gap: 3px; }
+[data-edge="bevel"] .nook-notice-count {
+    top: -4px;
+    right: -5px;
+    min-width: 14px;
+    padding: 0 3px;
+    line-height: 14px;
+    height: 14px;
+}
+[data-edge="bevel"] .nook-header .nook-tabs {
+    height: auto;
+    padding: 5px 6px 0;
+    gap: 1px;
+}
+[data-edge="bevel"] .nook-header .nook-tab {
+    height: 29px;
+    font-size: calc(var(--font-size-base) * .933333);
+}
+[data-edge="bevel"] .nook-header .nook-tab[aria-selected="true"] {
+    height: 32px;
+    background: var(--bg-header);
+    font-weight: 700;
+}
+[data-edge="bevel"] :is(.nook-search-wrap, .nook-results-row) {
+    background: var(--bg-header);
+    padding: 0 8px 6px;
+}
+[data-edge="bevel"] .nook-search-wrap { padding-top: 8px; }
+[data-edge="bevel"] .nook-suggest { left: 8px; right: 8px; margin-top: -4px; border-radius: 0; }
+[data-edge="bevel"] .nook-results-row {
+    min-height: 0;
+    border-bottom-color: var(--edge-dark);
+}
+[data-edge="bevel"] .nook-count {
+    flex: 1;
+    padding: 5px 8px;
+    color: var(--text-primary);
+    border: 1px solid;
+    border-color: var(--edge-dark) var(--edge-light) var(--edge-light) var(--edge-dark);
+}
+[data-edge="bevel"] .feed-picker-trigger.nook-sort {
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: calc(var(--font-size-base) * .866667);
+    font-weight: 400;
+}
+[data-edge="bevel"] .feed-picker-menu { top: calc(100% + 2px); }
+@media (min-width: 641px) and (pointer: fine) {
+    [data-edge="bevel"] .nook-search { min-height: 34px; padding: 0 10px; }
+    [data-edge="bevel"] .nook-search-field .nook-search-input { padding: 5px 0; }
+}
+
+/* Dialog headers share the frame and button sizes of the archive. Keep a
+   narrow lip of the window face between the title bar and the outer bevel. */
+[data-edge="bevel"] :is(.nook-settings-shell, .nook-stats, .nook-td, .nook-sheet:not(.nook-confirm), .setup-modal-shell) {
+    padding: 2px;
+    border-radius: 0;
+}
+[data-edge="bevel"] :is(.nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header) {
+    min-height: var(--caption-height);
+    gap: 6px;
+    padding: 4px 5px 4px 8px;
+    border-bottom: 0;
+    backdrop-filter: none;
+}
+[data-edge="bevel"] :is(.nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header) :is(h1, h2, h3, .nook-demo-badge) {
+    color: var(--caption-text);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 18px;
+    letter-spacing: 0;
+}
+[data-edge="bevel"] :is(.nook-stats-heading > span, .setup-modal-step, .nook-switch-button.nook-config-advanced) {
+    color: var(--caption-muted);
+}
+[data-edge="bevel"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .nook-settings-header) .nook-button {
+    min-width: 0;
+    min-height: var(--caption-button);
+    height: auto;
+    padding: 0 10px;
+    line-height: 16px;
+    font-size: 13px;
+    gap: 4px;
+}
+[data-edge="bevel"] .nook-stats .nook-refresh-icon { width: 14px; height: 14px; }
+[data-edge="bevel"] :is(.nook-title-row, .nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .nook-settings-header, .setup-modal-header) .nook-icon-button:not(.article-focus-toggle) {
+    width: var(--caption-button);
+    height: var(--caption-button);
+    margin: 0;
+}
+[data-edge="bevel"] .detail-layer-header .nook-title-row .nook-icon-button.nook-back {
+    margin-left: -12px;
+}
+[data-edge="bevel"] :is(.nook-title-row, .nook-panel-header) .article-focus-toggle {
+    height: var(--caption-button);
+}
+[data-edge="bevel"] :is(.nook-title-row, .nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .nook-settings-header, .setup-modal-header) .nook-icon-button svg {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+}
+[data-edge="bevel"] :is(.nook-panel-header, .nook-td-head, .nook-sheet-header) .nook-icon-button:is([aria-label="Close"], [aria-label="Cancel merge"]) {
+    order: 1;
+}
+[data-edge="bevel"] .setup-modal-header { justify-content: flex-start; }
+[data-edge="bevel"] .setup-modal-header .setup-modal-close {
+    top: 50%;
+    transform: translateY(-50%);
+    right: 5px;
+    left: auto;
+}
+[data-edge="bevel"] .setup-modal-header .setup-modal-step { right: calc(var(--caption-button) + 12px); }
+[data-edge="bevel"] :is(.nook-confirm, .nook-td-confirm) {
+    padding: 16px;
+}
+[data-edge="bevel"] :is(.nook-confirm, .nook-td-confirm) > :is(h2, h3) {
+    margin: -14px -14px 0;
+    padding: 6px 8px;
+    font-size: 14px;
+    line-height: 18px;
+    color: var(--caption-text);
+    background: var(--caption-bg);
+}
+[data-edge="bevel"] .nook-sheet-body { padding-top: 12px; }
+[data-edge="bevel"] .nook-settings-shell { position: relative; }
+[data-edge="bevel"] .nook-master-header .nook-demo-badge { margin-left: 0; }
+[data-edge="bevel"] .nook-settings-header .nook-config-advanced { height: var(--caption-button); }
+@media (max-width: 599px) {
+    [data-edge="bevel"] .is-config .nook-config-advanced {
+        height: 36px;
+        padding: 0 6px;
+        border-top: 1px solid var(--caption-muted);
+    }
+}
+@media (min-width: 800px) {
+    [data-edge="bevel"] .nook-settings-header { height: var(--caption-height); }
+    [data-edge="bevel"] .nook-detail-header { padding-right: calc(var(--caption-button) + 12px); }
+    [data-edge="bevel"] .nook-settings-close {
+        position: absolute;
+        top: calc(2px + (var(--caption-height) - var(--caption-button)) / 2);
+        right: 7px;
+        z-index: 2;
+    }
+    [data-edge="bevel"] .nook-settings-master { flex-basis: 248px; border-right: 0; }
+    [data-edge="bevel"] .nook-settings-navigation {
+        margin: 10px 0 8px 8px;
+        padding: 2px;
+        border: 1px solid;
+        border-color: var(--bevel-sunken);
+        background: var(--field-bg);
+        box-shadow: var(--bevel-sunken-inner);
+    }
+    /* Add-ons lists its pages with the same button, inset like the rest of its page. */
+    [data-edge="bevel"] :where(.nook-settings-navigation) .nook-settings-nav {
+        min-height: 36px;
+        gap: 8px;
+        padding: 6px 8px;
+    }
+    [data-edge="bevel"] .nook-category-icon { flex-basis: 18px; }
+    [data-edge="bevel"] .nook-category-icon svg { width: 18px; height: 18px; }
+}
+[data-edge="bevel"] .nook-setting-section { padding: 14px 0; }
+[data-edge="bevel"] :is(.nook-setting-section h3, .nook-original-body h3, .nook-stats .stats-section-title) {
+    margin-bottom: 10px;
+    color: var(--heading-color);
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+[data-edge="bevel"] .nook-setting-section .nook-section-title h3,
+[data-edge="bevel"] .nook-stats .stats-section-title { margin: 0; }
+[data-edge="bevel"] .nook-section-title { margin-bottom: 12px; }
+[data-edge="bevel"] .nook-setting-section .nook-choice-row { min-height: 48px; padding: 6px 0; }
+/* These rows run to the edges of the page. */
+[data-edge="bevel"] .nook-setting-section .nook-about-link { padding-inline: 16px; }
+[data-edge="bevel"] .nook-tag-search { flex: 1 1 200px; min-width: 0; }
+[data-edge="bevel"] .nook-tag-main { min-height: 48px; padding: 5px 0; }
+[data-edge="bevel"] .nook-tag-list { margin: 0; padding: 2px; }
+[data-edge="bevel"] .nook-tag-row.is-selected {
+    background: var(--option-active-bg);
+    --text-primary: var(--option-active-label);
+    --text-secondary: var(--option-active-text);
+}
+[data-edge="bevel"] :is(.nook-tag-list, .nook-td-tweet, .cs-cli, .cs-choices, .nook-calendar-grid) {
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+    background: var(--field-bg);
+}
+[data-edge="bevel"] .nook-calendar-grid { margin: 4px 8px 0; padding: 3px; }
+[data-edge="bevel"] .nook-calendar-day.is-today { outline: 1px dotted var(--accent-color); }
+[data-edge="bevel"] .nook-calendar-day:hover { background: var(--option-active-bg); color: var(--option-active-text); }
+/* The status summary stays on the window face. The list below it
+   shares the inset and selection colours of the Settings lists. */
+[data-edge="bevel"] .cs-jobs > .cs-menu {
+    margin: 4px 8px;
+    padding: 2px;
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    background: var(--field-bg);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] .cs-choice[aria-checked="true"] {
+    background: var(--option-active-bg);
+    color: var(--option-active-label);
+    --text-secondary: var(--option-active-text);
+    --accent-color: var(--option-active-label);
+}
+[data-edge="bevel"] .cs-choice[aria-checked="true"]:focus-visible { outline-color: currentColor; }
+[data-edge="bevel"] .cs-job { padding-right: 4px; }
+[data-edge="bevel"] .cs-job-body { padding-left: 6px; gap: 8px; }
+[data-edge="bevel"] .cs-job.is-sel { background: var(--option-active-bg); }
+[data-edge="bevel"] :is(.cs-section, .cs-more, .cs-head strong, .cs-subhead strong) { color: var(--heading-color); }
+[data-edge="bevel"] .cs-head strong { font-size: 16px; }
+[data-edge="bevel"] .cs-step-tab[aria-selected="true"] { font-weight: 700; }
+[data-edge="bevel"] .cs-tab-arrow svg {
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    background: var(--button-bg);
+    box-shadow: var(--bevel-raised-inner);
+    color: var(--button-text);
+}
+
+/* Distinguish clickable collection tiles from static figures even before
+   hover. The icon sits in a well on the raised face. */
+[data-edge="bevel"] .nook-stats-section { padding-top: 14px; }
+[data-edge="bevel"] .nook-stats .stats-modal-scroll { padding: 0 12px 24px; }
+[data-edge="bevel"] .nook-section-head { margin-bottom: 10px; }
+[data-edge="bevel"] .nook-section-icon { width: 18px; height: 18px; color: var(--heading-color); }
+[data-edge="bevel"] .nook-stats :is(.nook-collection, .nook-overview-total, .nook-overview-range, .stats-card.nook-number, .stats-card.nook-fact) {
+    padding: 12px;
+}
+[data-edge="bevel"] .nook-icon-well {
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+    background: var(--field-bg);
+}
+[data-edge="bevel"] .nook-collection-top { margin-bottom: 6px; }
+
+@media (max-width: 640px), (pointer: coarse) {
+    [data-edge="bevel"] {
+        --caption-button: 40px;
+        --caption-height: 50px;
+    }
+    [data-edge="bevel"] .nook-header .nook-tabs { padding: 4px 3px 0; }
+    [data-edge="bevel"] .nook-header .nook-tab,
+    [data-edge="bevel"] .nook-header .nook-tab[aria-selected="true"] {
+        height: 44px;
+        --tab-pad: 6px;
+    }
+    [data-edge="bevel"] .nook-count { padding-block: 13px; }
+    [data-edge="bevel"] .nook-search-clear { width: 32px; height: 32px; }
+    [data-edge="bevel"] .nook-settings-nav { min-height: 48px; }
+}
+
+/* The close box and utility buttons are raised even at rest. Back buttons in
+   the mobile detail layer keep the size and position of their gesture bar. */
+[data-edge="bevel"] :is(.nook-title-row, .nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header) .nook-icon-button:not(:disabled) {
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    border-radius: 0;
+    background: var(--button-bg);
+    box-shadow: var(--bevel-raised-inner);
+    color: var(--button-text);
+}
+[data-edge="bevel"] :is(.nook-title-row, .nook-panel-header, .stats-modal-header, .nook-td-head, .nook-sheet-header, .setup-modal-header, .nook-settings-header) .nook-icon-button:is(:active, [aria-expanded="true"]) {
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] :is(.nook-settings-shell, .nook-stats, .nook-td) :is(.nook-settings-nav, .nook-icon-button, .nook-button, .nook-switch-button, .nook-tag-main):focus-visible {
+    outline: 1px var(--bevel-focus-style) currentColor;
+    outline-offset: -3px;
+}
+
+/* The avatar and embedded posts are inset into the reading surface.
+   Keep the image's original bounds so its hit area and the thread rail
+   stay aligned when the avatar yields to a gallery. */
+[data-edge="bevel"] .avatar {
+    border: 1px solid;
+    border-color: var(--bevel-sunken);
+    border-radius: 0;
+}
+[data-edge="bevel"] :is(.quote-card, .link-card, .community-note-feed) {
+    border-color: var(--bevel-sunken);
+    background-color: var(--field-bg);
+    box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] :is(.quote-card, .link-card, .community-note-feed):hover {
+    outline: 1px solid var(--accent-color);
+}
+[data-edge="bevel"] .tweet-actions-main {
+    height: 38px;
+    padding: 0 10px;
+    margin-bottom: 10px;
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    background: var(--button-bg);
+    box-shadow: var(--bevel-raised-inner);
+}
+[data-edge="bevel"] .tweet-actions a {
+    margin: -3px;
+    padding: 3px;
+}
+[data-edge="bevel"] .tweet-actions a:is(:hover, :focus-visible) {
+    color: var(--selected-text);
+    background: var(--button-bg);
+    box-shadow: inset 1px 1px var(--edge-light), inset -1px -1px var(--edge-dark);
+}
+
+/* The About avatar triggers a spill. Frame it like a toolbar button while
+   keeping the 112px tile's drawing area at three times Nook's 32px grid. */
+[data-edge="bevel"] .nook-about-avatar {
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    border-radius: 0;
+    padding: 7px;
+    box-shadow: var(--bevel-raised-inner);
+}
+[data-edge="bevel"] .nook-about-avatar:active {
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+}
+@media (max-width: 799px) {
+    [data-edge="bevel"] .nook-about-avatar { padding: 3px; }
+}

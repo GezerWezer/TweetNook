@@ -138,13 +138,12 @@
                 eye = [4 + .25 * rebound, 0, .12 * rebound, 0, 1 - .015 * rebound];
             }
 
-            const eyeCustom = dotMorph > .0005
-                ? rig.eyeMorphSpinnerDot({ morph: dotMorph, eye, dotOffset, color: colors.accent })
-                : null;
+            const orbit = { morph: dotMorph, eye, dotOffset };
+            const eyeCustom = dotMorph > .0005 ? rig.eyeMorphSpinnerDot({ ...orbit, color: colors.accent }) : null;
 
             return rig.composeSvg({
                 colors,
-                pose: { body, face, eye },
+                pose: { body, face, eye, orbit },
                 eyeCustom,
                 shadow: null,
             });

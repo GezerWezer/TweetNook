@@ -943,6 +943,34 @@ test('media whitespace opens another post in split view while media surfaces ret
     assert.deepEqual(opened, [tweet.tweet_id]);
 });
 
+test('the current feed card follows the panel through navigation, replacement and reuse', async () => {
+    const context = browserContext();
+    const { app, list } = feedListApp(context);
+    app.archiveResourcesLoaded = true;
+    app.loadThread = async id => ({ main: { tweet_id: id }, parents: [], replies: [] });
+    app.tweets = ['11', '22'].map(tweet_id => ({ tweet_id, text: 'Archived' }));
+    const current = () => list.children.filter(card => card.getAttribute('aria-current') === 'true')
+        .map(card => card.dataset.tweetId);
+
+    await app.openThread('11');
+    app.renderFeedList(app.tweets);
+    assert.deepEqual(current(), ['11']);
+    const original = list.children[0];
+    original.rect = { top: -9000, bottom: -8800, height: 200 };
+    app.evictFeedCards([original]);
+    await app.openThread('22');
+    app.restoreFeedCards([list.children[0]]);
+    assert.equal(list.children[0], original);
+    assert.deepEqual(current(), ['22']);
+
+    await app.applyRoute({ viewMode: 'thread', tweetId: '11' }, { fromPopState: true, state: { tweetNookDepth: 1 } });
+    assert.deepEqual(current(), ['11']);
+    app.renderFeedList(app.tweets);
+    assert.deepEqual(current(), ['11']);
+    app.closePanel();
+    assert.deepEqual(current(), []);
+});
+
 test('opening a conversation in the split panel keeps the column width', () => {
     const html = pageHtml();
     const css = pageCss();

@@ -59,6 +59,9 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     assert.equal(app.resultCountLabel(), '3,482 Results');
 
     responseData = { tweets: [{ tweet_id: '2' }], next_cursor: null, total: null };
+    // The draft in the editor does not describe the page on screen.
+    app.searchQuery = '';
+    assert.equal(app.resultCountLabel(), '3,482 Results');
     await app.fetchTweets(true);
     assert.equal(calls[1], '/api/v1/tweets?collection=likes&sort=relevance&q=from%3Aalice%20night%20sky&cursor=c1');
     assert.equal(app.total, 3482, 'a continuation page leaves the total to the first');
@@ -133,11 +136,23 @@ test('a complete first text page supplies its own count, including zero', async 
     const app = immediateComponent(tweetApp());
     app.searchQuery = 'gif is:reply';
     await app.fetchTweets();
-    assert.equal(app.resultCountLabel(), '1 Results');
+    assert.equal(app.resultCountLabel(), '1 Result');
     tweets = [];
     await app.fetchTweets();
     assert.equal(app.resultCountLabel(), '0 Results');
     assert.equal(calls.length, 2);
+});
+
+test('collection counts use the singular and stay put while a search is being typed', () => {
+    const { app } = feedListApp();
+    app.searchQuery = 'draft';
+    for (const [collection, noun] of [['all', 'Tweet'], ['tweets', 'Tweet'], ['likes', 'Like'], ['bookmarks', 'Bookmark']]) {
+        app.collectionFilter = collection;
+        app.total = 1;
+        assert.equal(app.resultCountLabel(), '1 ' + noun);
+        app.total = 2;
+        assert.equal(app.resultCountLabel(), '2 ' + noun + 's');
+    }
 });
 
 test('feed cursors survive retries and ignore duplicate membership results', async () => {
@@ -362,7 +377,7 @@ test('feed menus retain null focus transitions and close when focus moves outsid
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     const html = pageHtml();
-    const expression = html.match(/@focusout="([^"]+)"/)[1];
+    const expression = html.match(/x-ref="feedMenus"[^>]*@focusout="([^"]+)"/)[1];
     const handleFocusOut = new Function('$el', '$event', 'closeFeedMenu', expression);
     const inside = {};
     const outside = {};

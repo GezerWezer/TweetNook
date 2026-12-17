@@ -51,4 +51,15 @@ test('NookSvg draws blends between animations as renderMix does', () => {
     }
 });
 
+test('Nook keeps foreground, background and sky props separate from the eye', () => {
+    const { renderer, nodes } = mount();
+    const pose = NookPlayer.neutralMix();
+    renderer.apply(pose, COLORS);
+    const { neutral, body, sky, under, over } = nodes();
+    assert.deepEqual(neutral.children.map(el => el.tag), ['path', 'path']);
+    assert.deepEqual(body.children.map(el => el.tag), ['path', 'path', 'g']);
+    for (const layer of [sky, under, over]) assert.equal(layer.attrs.class, 'nook-props');
+    assert.equal(body.attrs.class, 'nook-pose');
+});
+
 run();

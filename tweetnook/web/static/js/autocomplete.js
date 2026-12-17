@@ -82,13 +82,13 @@ function searchAutocomplete() {
             // the date and -until: keeps those on or after it (search.py).
             { prefix: 'from:', glyph: 'person', desc: 'Sent from a specific user', excludeDesc: 'Hide tweets from a specific user' },
             { prefix: 'to:', glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
-            { prefix: 'has:', glyph: 'attachment', desc: 'Includes specific attached content', excludeDesc: 'Hide tweets with specific attached content' },
-            { prefix: 'is:', glyph: 'timeline', desc: 'Matches a tweet type or state', excludeDesc: 'Hide a tweet type or state' },
-            { prefix: 'since:', glyph: 'calendar', desc: 'After a specific date (YYYY-MM-DD)', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
-            { prefix: 'until:', glyph: 'calendar', desc: 'Before a specific date (YYYY-MM-DD)', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
+            { prefix: 'has:', glyph: 'attachment', desc: 'Attached content', excludeDesc: 'Hide tweets with specific attached content' },
+            { prefix: 'is:', glyph: 'timeline', desc: 'Tweet type or status', excludeDesc: 'Hide a tweet type or state' },
+            { prefix: 'since:', glyph: 'calendar', desc: 'On or after YYYY-MM-DD', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
+            { prefix: 'until:', glyph: 'calendar', desc: 'Before YYYY-MM-DD', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
             { prefix: 'url:', glyph: 'link', desc: 'Contains a specific URL', excludeDesc: 'Hide tweets containing a specific URL' },
             { prefix: 'tag:', glyph: 'sticker', desc: 'Matches media tag', excludeDesc: 'Hide tweets with a media tag' },
-            { prefix: 'description:', glyph: 'edit', desc: 'Words in a tag description', excludeDesc: 'Hide tweets with these words in a tag description' }
+            { prefix: 'description:', glyph: 'edit', desc: 'Tag description text', excludeDesc: 'Hide tweets with these words in a tag description' }
         ],
         
         hasOptions: [
@@ -319,17 +319,26 @@ function searchAutocomplete() {
             this.selectOption();
         },
         
-        selectOption() {
-            if (!this.showDropdown || this.options.length === 0) {
-                // With nothing to pick, Tab finishes the capsule being edited.
-                const current = this.caretFilterBox();
-                if (current && current.inValue) this.leaveFilterBox(current.box);
+        // Only consume Tab when completing a suggestion or finishing a tag.
+        // Shift+Tab and Tab after Escape must be able to leave the editor.
+        handleTab(event) {
+            if (event.shiftKey) return;
+            if (this.selectOption()) {
+                event.preventDefault();
                 return;
             }
+            const current = this.caretFilterBox();
+            if (current?.inValue) {
+                event.preventDefault();
+                this.leaveFilterBox(current.box);
+            }
+        },
 
+        selectOption() {
             const opt = this.options[this.selectedIndex];
-            if (opt.isDatePicker) return; // Prevent enter key from closing if it's the date picker itself
+            if (!this.showDropdown || !opt || opt.isDatePicker) return false;
             this.insertOption(opt);
+            return true;
         },
 
         insertOption(opt) {
@@ -728,8 +737,9 @@ function searchAutocomplete() {
 
             while ((match = regex.exec(text)) !== null) {
                 if (match[1]) {
-                    // whitespace (preserve spaces for caret using non-breaking space)
-                    html += match[1].replace(/ /g, '&nbsp;');
+                    // The editor uses pre-wrap. Keep word boundaries breakable
+                    // even when several filters share a narrow search field.
+                    html += match[1];
                 } else if (match[2]) {
                     const prefix = match[2];
                     let value = match[3] || '';

@@ -200,6 +200,14 @@ test('route close removes focus synchronously without late overflow or focus res
         assert.equal(focusCalls.length, 0);
     });
 });
+test('the reading window caption escapes the saved title and handles untitled articles', () => {
+    focusDocument(({dialogs}) => {
+        ui.focus(app, {article: {title: 'Test "A" & <B>'}});
+        assert.match(dialogs[0].innerHTML, /class="article-focus-toolbar" data-title="Test &quot;A&quot; &amp; &lt;B&gt;"/);
+        ui.focus(app, {article: {}});
+        assert.match(dialogs[1].innerHTML, /data-title="Untitled article"/);
+    });
+});
 test('close button and Escape restore focus without scrolling and allow reopening', () => {
     focusDocument(({document, dialogs, focusCalls, flush}) => {
         ui.focus(app, tweet);

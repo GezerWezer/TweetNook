@@ -244,6 +244,7 @@ function feedEvictionMethods() {
                     if (draw || state.tracks.some(Boolean)) card.style.contentVisibility = 'visible';
                     restored.push([card, state, reused]);
                 }
+                this.markPanelTweet(restored.map(([card]) => card));
                 for (const [card, state] of restored) {
                     const tracks = card.querySelectorAll('.media-carousel-track');
                     state.tracks.forEach((left, index) => {

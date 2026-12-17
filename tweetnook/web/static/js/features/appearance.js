@@ -116,22 +116,48 @@ function faviconFolderPath(earLift = 0, smileTurn = 0) {
         + 'L28 12A5 5 0 0 0 23 7L15 7A2 2 0 0 0 15 11Z';
 }
 
+// The tab animates before the Nook packs load. Draw on a 32px grid so
+// high-density tabs keep the steps around the eye and the two rounded ends.
+function pixelFavicon(steam, rise = 4, lean = 0, earLift = 0, smileTurn = 0) {
+    const ink = steam ? '#111b18' : '#251b21';
+    const face = steam ? '#94a77c' : '#ffcf43';
+    const light = steam ? '#cedfae' : '#fff59d';
+    const shade = steam ? '#5e704e' : '#f09328';
+    const eye = steam ? '#ffdd53' : '#102396';
+    const tab = earLift > .65 ? 2 : 3;
+    const tip = smileTurn > 6 ? 21 : smileTurn < -6 ? 23 : 22;
+    const lid = rise < 1 ? 'M10 17H22V20H10Z' : rise < 3
+        ? 'M10 17H11V16H13V15H19V16H21V17H22V20H18V19H14V20H10Z'
+        : 'M10 17H11V15H12V14H14V13H18V14H20V15H21V17H22V20H21V21H19V20H18V18H17V17H15V18H14V20H13V21H11V20H10Z';
+    const vents = '<path fill="#36412d" d="M17 8h1v2h-1z m2 0h1v2h-1z m2 0h1v2h-1z"/><path fill="#ffdd53" d="M5 14h2v2H5z"/>';
+    return '<g shape-rendering="crispEdges">'
+        + `<path fill="${ink}" d="M3 26V7H4V5H5V${tab + 1}H7V${tab}H13V${tab + 1}H14V5H15V6H25V7H27V8H28V10H29V21H28V23H27V25H25V26H23V27H17V26H15V25H14V${tip + 1}H15V${tip}H18V23H21V22H23V20H24V12H23V11H14V10H13V9H12V8H9V9H8V26H7V27H4V26Z"/>`
+        + `<path fill="${face}" d="M4 25V7H5V6H6V${tab + 2}H7V${tab + 1}H12V${tab + 2}H13V6H14V7H24V8H26V9H27V11H28V20H27V22H26V24H24V25H22V26H18V25H16V24H15V${tip + 1}H17V24H22V23H24V21H25V11H24V10H15V9H14V8H13V7H8V8H7V25H6V26H5V25Z"/>`
+        + `<path fill="${light}" d="M7 ${tab + 1}h5v1H7zM4 8h1v16H4zM15 7h9v1H15zM15 ${tip + 1}h2v1h-2z"/>`
+        + `<path fill="${shade}" d="M6 10h1v15H6zM27 11h1v9h-1zM26 20h1v2h-1zM25 22h1v2h-1zM23 24h1v1h-1zM18 25h4v1h-4z"/>`
+        + (steam ? vents : '')
+        + `<path fill="${eye}" transform="translate(${Math.round(lean / 2)} 0)" d="${lid}"/></g>`;
+}
+
 function faviconUpdater() {
     let link, reducedMotion, timer, frame, colors;
     let expressionIndex = 0;
 
-    function show(rise, lean, eyeLift, earLift, smileTurn) {
-        const { bg, text, accent } = colors;
+    function mark(rise, lean, eyeLift, earLift, smileTurn) {
+        const { text, accent, theme } = colors;
+        if (theme === 'windows-95' || theme === 'steam-green') {
+            return pixelFavicon(theme === 'steam-green', rise, lean, earLift, smileTurn);
+        }
         const { path, stroked } = faviconEyeShape(rise, lean, eyeLift);
         const eyePaint = stroked ? `fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"`
             : `fill="${accent}"`;
-        // The neutral frame matches favicon.svg. Its outlined paths snap to
-        // the 32-unit grid so the straight edges stay crisp at 16px.
+        return `<path fill="${text}" d="${faviconFolderPath(earLift, smileTurn)}"/><path ${eyePaint} d="${path}"/>`;
+    }
+
+    function show(...pose) {
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
-            + `<rect width="32" height="32" rx="7.5" fill="${bg}"/>`
-            + `<path fill="${text}" d="${faviconFolderPath(earLift, smileTurn)}"/>`
-            + `<path ${eyePaint} d="${path}"/>`
-            + '</svg>';
+            + `<rect width="32" height="32" rx="7.5" fill="${colors.bg}"/>`
+            + (colors.defs || '') + mark(...pose) + '</svg>';
         const href = 'data:image/svg+xml,' + encodeURIComponent(svg);
         if (link.href !== href) link.href = href;
     }
@@ -177,10 +203,20 @@ function faviconUpdater() {
         }
         const style = document.documentElement.style;
         colors = {
+            theme: document.documentElement.dataset.theme,
             bg: style.getPropertyValue('--bg-primary') || '#ffffff',
             text: style.getPropertyValue('--text-primary') || '#0f1419',
             accent: style.getPropertyValue('--accent-color') || '#1d9bf0',
         };
+        if (colors.theme === 'frutiger-aero') {
+            // The favicon is a separate SVG document. Copy just the two paints
+            // on theme change so its small frames need no filters or page URLs.
+            const blue = document.getElementById('nook-aero-blue');
+            const lime = document.getElementById('nook-aero-lime');
+            colors.defs = `<defs>${blue.outerHTML}${lime.outerHTML}</defs>`;
+            colors.text = 'url(#nook-aero-blue)';
+            colors.accent = 'url(#nook-aero-lime)';
+        }
         rest(4500);
     };
 }

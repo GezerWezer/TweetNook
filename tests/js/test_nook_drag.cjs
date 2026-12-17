@@ -5,7 +5,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { browserContext, loadScripts, nookIdleAnims, nookScripts, preloadNook, test, run } = require('./web_harness.cjs');
 
-const { Pilot } = require(path.join(__dirname, '..', '..', 'tweetnook', 'web', 'static', 'js', 'nook', 'pilot.js'));
+const nook = name => require(path.join(__dirname, '..', '..', 'tweetnook', 'web', 'static', 'js', 'nook', `${name}.js`));
+const { Pilot } = nook('pilot');
+const { COLORS, mount } = require('./nook_svg_check.cjs');
 const FRAME = 1 / 60;
 const ROOM = { left: 0, top: 0, right: 1000, bottom: 600 };
 const HOME = { x: 700, y: 400 };
@@ -126,8 +128,40 @@ test('held still Nook only blinks, and only a hard shake shocks it', () => {
     assert.ok(shake(1300, 1.5) > 45, 'a hard shake does');
 });
 
+test('a pixel Nook standing on the canvas is the sprite the page draws', () => {
+    for (const theme of ['windows-95', 'steam-green']) {
+        const { renderer, nodes } = mount({ theme });
+        renderer.apply(nook('player').neutralMix(), COLORS);
+        const [, folder, eye] = nodes().body.children;
+        const flying = nook('pilot-skins').pixels(pilotIn(), nook('pixel').palette(theme));
+        // The case's details sit in a group of their own, for a Nook that is turned.
+        assert.equal(flying.replace(/<g transform="matrix[^>]*>(.*?)<\/g>/, '$1'), folder.innerHTML + eye.innerHTML, theme);
+    }
+});
+
+test('a pixel Nook keeps every pixel and an upright grid on each way home', () => {
+    const { pixels } = nook('pilot-skins'), sprites = nook('pixel').palette('windows-95');
+    let tilted = 0;
+    for (const gear of ['hop', 'roll', 'thread', 'plane', 'parachute']) {
+        const pilot = pilotIn({ gear });
+        throwFrom(pilot, { x: 300, y: 160 }, { x: 900, y: -300 });
+        for (let i = 0; i < 60 * 8 && !pilot.isHome; i++) {
+            pilot.advance(FRAME);
+            const markup = pixels(pilot, sprites);
+            assert.doesNotMatch(markup, /NaN|matrix|rotate/, `${gear} at frame ${i}`);
+            if (Math.abs(Math.sin(pilot.rot + pilot.turn)) > 0.5) tilted++;
+            // The grid runs from -16 to 80. Ink in its outermost cells would have been cut off.
+            for (const [, x, y, w] of markup.matchAll(/M(-?\d+) (-?\d+)h(\d+)v1/g)) {
+                assert.ok(+x > -16 && +x + +w < 80 && +y > -16 && +y < 79, `${gear} at frame ${i}: cut off at ${x},${y}`);
+            }
+        }
+    }
+    assert.ok(tilted > 30, 'the ways home turn Nook over');
+});
+
 // Setup's or About's Nook in a stub page, with a hand-driven clock and one tab's worth of window.
-async function makePage() {
+// `paints`: what the theme's stylesheet gives Nook, as [folder, eye].
+async function makePage({ theme, paints = ['', ''] } = {}) {
     const ctx = browserContext();
     let clock = 0;
     let frames = [];
@@ -152,7 +186,7 @@ async function makePage() {
     const avatar = element({ left: 200, top: 300, width: 100, height: 100 });
     const body = element({ left: 180, top: 100, width: 600, height: 500 }, { children: [avatar] });
     avatar.closest = selector => (/nook-about|nook-settings-shell/.test(selector) ? body : null);
-    const page = { avatar, open: true, canvas: null };
+    const page = { avatar, open: true, canvas: null, layer: null };
     const paint = new Proxy({ getImageData: () => ({ data: [0, 0, 0, 255] }) }, { get: (own, key) => own[key] ?? (() => {}), set: () => true });
     ctx.innerWidth = 1000;
     ctx.innerHeight = 700;
@@ -164,20 +198,37 @@ async function makePage() {
     ctx.document.documentElement.classList = classes();
     ctx.document.querySelector = selector => (selector === '.nook-about-avatar' && page.open ? avatar : null);
     ctx.document.createElement = () => {
-        const canvas = { setAttribute() {}, getContext: () => paint, remove() { page.canvas = null; } };
+        const canvas = {
+            setAttribute() {}, getContext: () => paint, remove() { page.canvas = null; },
+            get isConnected() { return page.canvas === canvas; }, after(layer) { page.layer = layer; },
+        };
         return canvas;
     };
+    ctx.document.createElementNS = (_, name) => {
+        const el = {
+            name, attrs: {}, children: [], style: {}, innerHTML: '',
+            setAttribute(key, value) { el.attrs[key] = value; }, append(child) { el.children.push(child); },
+            get isConnected() { return page.layer === el; }, remove() { if (page.layer === el) page.layer = null; },
+        };
+        return el;
+    };
     ctx.document.body.append = canvas => { page.canvas = canvas; };
-    ctx.getComputedStyle = () => ({ borderLeftWidth: '0px', getPropertyValue: () => '#123456' });
+    ctx.document.documentElement.dataset = { theme };
+    const own = { '--nook-ink': paints[0], '--nook-accent': paints[1] };
+    ctx.getComputedStyle = () => ({ borderLeftWidth: '0px', getPropertyValue: name => own[name] ?? '#123456' });
     preloadNook(ctx);
     const loaded = loadScripts(ctx,
         [...nookScripts(nookIdleAnims()), 'features/nook-motion.js', 'features/nook-drag.js'],
-        '({ NookRig, NookPlayer, NookPilot, NookPilotDraw, NOOK_ANIMS, nookMotion, nookDrag })');
+        '({ NookRig, NookPlayer, NookPixel, NookPilot, NookPilotDraw, NookPilotSkins, NOOK_ANIMS, nookMotion, nookDrag })');
     Object.assign(ctx.window, loaded);
     const player = loaded.NookPlayer.create({ anims: loaded.NOOK_ANIMS, clipId: 'nook-about-player' });
     return Object.assign(page, {
         ...loaded, player,
         now: () => clock,
+        setTheme(next, nextPaints = ['', '']) {
+            ctx.document.documentElement.dataset.theme = next;
+            [own['--nook-ink'], own['--nook-accent']] = nextPaints;
+        },
         listeners: () => Object.values(handlers).flat().length,
         // Sends an event to the window's listeners; returns whether one of them claimed it.
         send(type, x, y, more = {}) {
@@ -231,6 +282,45 @@ test('dragging Nook swaps the page\'s own for the canvas until it is home again'
     assert.equal(page.avatar.classList.contains('is-nook-out'), false);
     assert.equal(page.nookDrag.isOut(page.player), false);
     assert.equal(page.send('click', 500, 200), false);
+});
+
+test('the desktop themes draw Nook in their own artwork over the canvas, and only while it is out', async () => {
+    const GLASS = ['url(#blue)', 'url(#lime)'];
+    const page = await makePage({ theme: 'windows-95' });
+    page.nookDrag.watch('about', page.player);
+    page.send('pointerdown', 250, 350);
+    page.send('pointermove', 500, 200);
+    page.step(100);
+    const art = () => page.layer.children[0].innerHTML;
+    assert.match(art(), /crispEdges.*#ffcf43.*#2762eb/);
+    // The dock's 100 px are the tile's 32 units.
+    assert.match(page.layer.children[0].attrs.transform, /scale\(3\.1250\)$/);
+    assert.equal(page.layer.style.clipPath, '', 'out of its spot Nook can be anywhere in the window');
+
+    page.setTheme('steam-green');
+    page.step(16);
+    assert.match(art(), /#94a77c.*#ffdd53/);
+    page.setTheme('frutiger-aero', GLASS);
+    page.step(16);
+    assert.match(art(), /stroke="var\(--nook-ink\)".*stroke="var\(--nook-accent\)"/);
+    assert.doesNotMatch(art(), /crispEdges|NaN/);
+    page.setTheme('classic-light');
+    page.step(16);
+    assert.equal(page.layer, null, 'a plain theme needs no layer');
+    page.setTheme('windows-95');
+    page.step(16);
+    assert.ok(page.layer);
+
+    page.send('pointerup', 500, 200);
+    page.send('pointermove', 5, 5);
+    page.step(6000);
+    assert.equal(page.out(), false);
+    assert.equal(page.layer, null);
+
+    // Looking up at the pointer from its spot, Nook scrolls away with the page's body, which is at
+    // 180,100 and 600 by 500 in a 1000 by 700 window.
+    for (let i = 0; i < 10; i++) { page.send('pointermove', 190 + i % 2, 380); page.step(16); }
+    assert.equal(page.layer.style.clipPath, 'inset(100px 220px 100px 180px)');
 });
 
 test('closing the page, or choosing a still Nook, ends a flight at once', async () => {

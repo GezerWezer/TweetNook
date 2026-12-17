@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="24" viewBox="0 0 96 24">
+    <defs>
+        <linearGradient id="blue" x2="0" y2="1">
+            <stop stop-color="#92e4ff"/>
+            <stop offset=".48" stop-color="#31b5ec"/>
+            <stop offset=".52" stop-color="#0a91d2"/>
+            <stop offset="1" stop-color="#0166ab"/>
+        </linearGradient>
+        <linearGradient id="leaf" x2="0" y2="1">
+            <stop stop-color="#e5ff93"/>
+            <stop offset=".48" stop-color="#a8d84b"/>
+            <stop offset=".52" stop-color="#80bf2c"/>
+            <stop offset="1" stop-color="#48961a"/>
+        </linearGradient>
+        <linearGradient id="gold" x2="0" y2="1">
+            <stop stop-color="#ffec8e"/>
+            <stop offset="1" stop-color="#f29421"/>
+        </linearGradient>
+        <linearGradient id="steel" x2=".3" y2="1">
+            <stop stop-color="#fff"/>
+            <stop offset=".48" stop-color="#cddfea"/>
+            <stop offset=".52" stop-color="#8fa9bd"/>
+            <stop offset="1" stop-color="#627d92"/>
+        </linearGradient>
+        <linearGradient id="silver">
+            <stop stop-color="#7a9ab2"/>
+            <stop offset=".23" stop-color="#fff"/>
+            <stop offset=".65" stop-color="#a7c2d6"/>
+            <stop offset="1" stop-color="#658497"/>
+        </linearGradient>
+    </defs>
+
+    <!-- Nook -->
+    <g stroke-linejoin="round">
+        <path fill="url(#blue)" stroke="#106697" stroke-width=".6" d="M2 20V6Q2 2 6 2H9L12 5H18Q22 5 22 9V15A7 7 0 0 1 11 20.75Q9.6 19.6 10.8 18.4Q11.6 17.4 13 18.2A4 4 0 0 0 19 15V9Q19 8 18 8H10.7L7.7 5H6Q5 5 5 6V20A1.5 1.5 0 0 1 2 20Z"/>
+        <path fill="none" stroke="#fff" stroke-opacity=".82" stroke-width=".8" d="M2.8 12V6Q2.8 2.8 6 2.8H8.7L11.7 5.8H18Q21.2 5.8 21.2 9V12"/>
+        <path fill="url(#leaf)" stroke="#539211" stroke-width=".6" d="M7 15A5 5 0 0 1 17 15A1.5 1.5 0 0 1 14 15A2 2 0 0 0 10 15A1.5 1.5 0 0 1 7 15Z"/>
+    </g>
+
+    <!-- Sync -->
+    <g transform="translate(24)" stroke-linejoin="round">
+        <g stroke="#466987">
+            <path fill="url(#silver)" d="M2.5 5V17C2.5 21 18.5 21 18.5 17V5"/>
+            <path fill="none" d="M2.5 9C2.5 13 18.5 13 18.5 9M2.5 13C2.5 17 18.5 17 18.5 13"/>
+            <ellipse fill="#eef8ff" cx="10.5" cy="5" rx="8" ry="3"/>
+        </g>
+        <path fill="url(#leaf)" stroke="#43761e" d="M14.5 10.5H19.5V16.5H23L17 23L11 16.5H14.5Z"/>
+        <path fill="none" stroke="#f6ffbe" d="M15.5 16.5V11.5H18.5"/>
+    </g>
+
+    <!-- Analytics -->
+    <g transform="translate(48)" stroke-linejoin="round">
+        <rect fill="url(#gold)" stroke="#aa6506" x="3.5" y="11.5" width="4" height="9" rx=".5"/>
+        <rect fill="url(#leaf)" stroke="#4d801c" x="10.5" y="6.5" width="4" height="14" rx=".5"/>
+        <rect fill="url(#blue)" stroke="#206694" x="17.5" y="2.5" width="4" height="18" rx=".5"/>
+        <path fill="none" stroke="#fff" stroke-opacity=".65" d="M4.5 19V12.5H7M11.5 19V7.5H14M18.5 19V3.5H21"/>
+        <path stroke="#48657f" d="M1 21.5H23"/>
+    </g>
+
+    <!-- Settings -->
+    <g transform="translate(72)" stroke="#405f79" stroke-linejoin="round">
+        <path fill="url(#steel)" d="M10 2H14L14.6 4.5 16 5.2 18.4 4 21 6.7 19.8 9 20.4 10.4 23 11V15L20.4 15.6 19.8 17 21 19.3 18.4 22 16 20.8 14.6 21.5 14 24H10L9.4 21.5 8 20.8 5.6 22 3 19.3 4.2 17 3.6 15.6 1 15V11L3.6 10.4 4.2 9 3 6.7 5.6 4 8 5.2 9.4 4.5Z" transform="translate(0 -1)"/>
+        <circle cx="12" cy="12" r="6.3" fill="url(#silver)" stroke="white" stroke-opacity=".8"/>
+        <circle cx="12" cy="12" r="4" fill="url(#blue)"/>
+    </g>
+</svg>

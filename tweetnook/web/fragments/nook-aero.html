@@ -1,0 +1,61 @@
+    <!-- One set of paints for the still and moving paths in every Nook host. -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <defs>
+            <!-- Match the reflection across the toolbar mark. Use fixed coordinates
+                 so even a blink with no height keeps its colour. -->
+            <linearGradient id="nook-aero-blue" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="4" y2="27">
+                <stop stop-color="#92e4ff"/>
+                <stop offset=".48" stop-color="#31b5ec"/>
+                <stop offset=".52" stop-color="#0a91d2"/>
+                <stop offset="1" stop-color="#0166ab"/>
+            </linearGradient>
+            <linearGradient id="nook-aero-icon" href="#nook-aero-blue" gradientUnits="objectBoundingBox" x1="0" x2="0" y1="0" y2="1"/>
+            <linearGradient id="nook-aero-lime" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="13" y2="21">
+                <stop stop-color="#e5ff93"/>
+                <stop offset=".48" stop-color="#a8d84b"/>
+                <stop offset=".52" stop-color="#80bf2c"/>
+                <stop offset="1" stop-color="#48961a"/>
+            </linearGradient>
+            <!-- The open sprint uses a white pocket to hide the trail. Red and blue
+                 together identify that white fill, keeping it out of the lighting mask.
+                 Keep the original colours so the rim follows the eye as well as
+                 the folder when the expression changes. -->
+            <filter id="nook-aero-glass" color-interpolation-filters="sRGB" x="-30%" y="-30%" width="160%" height="160%">
+                <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 -3 0 6" result="color"/>
+                <feComposite in="SourceGraphic" in2="color" operator="in" result="ink"/>
+                <feGaussianBlur in="ink" stdDeviation=".52" result="shape"/>
+                <feSpecularLighting in="shape" surfaceScale="1.4" specularConstant=".78" specularExponent="23" result="light">
+                    <feDistantLight azimuth="230" elevation="50"/>
+                </feSpecularLighting>
+                <feComposite in="light" in2="ink" operator="in" result="shine"/>
+                <!-- A steep alpha ramp turns the soft edge into a narrow outline. -->
+                <feColorMatrix in="shape" type="matrix" result="rim"
+                    values=".38  0  -.12  0   .025
+                             0  .42   0   0   .17
+                             0   0   .65  0   0
+                             0   0    0   5  -.35"/>
+                <feMerge>
+                    <feMergeNode in="rim"/>
+                    <feMergeNode in="SourceGraphic"/>
+                    <feMergeNode in="shine"/>
+                </feMerge>
+            </filter>
+            <!-- Blue minus red isolates props from their white outlines. A fixed
+                 filter region also covers perfectly horizontal and vertical lines. -->
+            <filter id="nook-aero-detail" color-interpolation-filters="sRGB"
+                    filterUnits="userSpaceOnUse" x="-48" y="-24" width="96" height="58">
+                <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.5 0 1.5 0 0" result="blue"/>
+                <feComposite in="blue" in2="SourceAlpha" operator="in" result="ink"/>
+                <feGaussianBlur in="ink" stdDeviation=".32" result="shape"/>
+                <feSpecularLighting in="shape" surfaceScale=".93" specularConstant="1.18" specularExponent="21" result="light">
+                    <feDistantLight azimuth="230" elevation="50"/>
+                </feSpecularLighting>
+                <feGaussianBlur in="light" stdDeviation=".1" result="reflection"/>
+                <feComposite in="reflection" in2="ink" operator="in" result="shine"/>
+                <feMerge>
+                    <feMergeNode in="SourceGraphic"/>
+                    <feMergeNode in="shine"/>
+                </feMerge>
+            </filter>
+        </defs>
+    </svg>

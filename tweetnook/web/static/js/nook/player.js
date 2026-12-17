@@ -79,6 +79,8 @@
         const eyes = args.eyeCustom != null
             ? [{ markup: args.eyeCustom, op: 1 }]
             : [{ arch: normEye(pose && pose.eye), op: 1 }];
+        // Pixel renderers need the eye's geometry before the orbit is rasterized.
+        if (pose?.orbit) eyes[0].orbit = pose.orbit;
         return {
             body: normBody(pose && pose.body),
             face: normFace(pose && pose.face),

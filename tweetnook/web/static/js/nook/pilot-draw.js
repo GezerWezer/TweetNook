@@ -5,6 +5,9 @@
 // The folder and the eye are sampled into points rather than taken from the rig's SVG paths: the
 // lower edge has to whip, the folder has to round into the spinner's ring, and the eye has to
 // become a ring, all blended by any amount at any moment. At rest the points lie on the rig's icon.
+//
+// The desktop themes draw Nook's body in their own artwork instead, from the same points
+// (pilot-skins.js).
 (function (root, factory) {
     const node = typeof module !== 'undefined' && module.exports;
     const rig = node ? require('./rig.js') : root.NookRig;
@@ -50,18 +53,28 @@
     }
 
     const REST = { ear: 0, earShift: 0, brow: 0, cheek: 0, smile: 0, foot: 0 };
-    // How far along the resting outline each point sits, which spaces them evenly on the ring.
-    const ALONG = (() => {
-        const points = folderPoints(REST), sum = [0];
+    // How far along an outline each of its points sits, from 0 to 1.
+    function distances(points) {
+        const sum = [0];
         for (let i = 1; i < points.length; i++) sum.push(sum[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
         return sum.map(v => v / sum[sum.length - 1]);
-    })();
+    }
+    // Along the resting outline, which spaces the points evenly on the ring.
+    const ALONG = distances(folderPoints(REST));
 
     // The curl sits just under the eye, so a grin stops short of it and lifts the eye a little.
     const cheekOf = v => (v > 0 ? 1.4 * Math.tanh(v / 1.4) : Math.max(v, -4));
 
-    function outline(pose) {
-        const points = folderPoints({ ...pose, cheek: cheekOf(pose.cheek), smile: Math.min(pose.smile, 22) });
+    // The pose as one of the rig's faces.
+    function faceOf({ ear, earShift, brow, cheek, smile, foot }) {
+        return { ear, earShift, brow, cheek: cheekOf(cheek), smile: Math.min(smile, 22), footLift: foot };
+    }
+
+    const outline = pose => bend(folderPoints({ ...pose, cheek: cheekOf(pose.cheek), smile: Math.min(pose.smile, 22) }), ALONG, pose);
+
+    // Lets the lower edge of a folder outline trail, and rounds it into the ring. `along` is how far
+    // along the outline each point sits.
+    function bend(points, along, pose) {
         const ball = clamp(pose.ball, 0, 1);
         let turned = 0, raw = 0;
         return points.map(([x, y], i) => {
@@ -74,7 +87,7 @@
             if (!i) turned = now < 0 ? now + TAU : now;
             else { let d = now - raw; if (d < -Math.PI) d += TAU; if (d > Math.PI) d -= TAU; turned += d; }
             raw = now;
-            const a = lerp(turned, lerp(RING.arcStartRad, RING.arcEndRad, ALONG[i]), ball);
+            const a = lerp(turned, lerp(RING.arcStartRad, RING.arcEndRad, along[i]), ball);
             const r = lerp(Math.hypot(x - 16, y - 16), RING.r, ball);
             return [16 + r * Math.cos(a), 16 + r * Math.sin(a)];
         });
@@ -85,13 +98,14 @@
     const EYE_POINTS = 48;
 
     // The rig's resting arch, plus how open it is. Startled, both its feet run on down and round
-    // until they meet under it as a ring. Rolled up, it is the ring spinner's dot.
-    function eyePoints(pose, blink) {
+    // until they meet under it as a ring. Rolled up, it is the ring spinner's dot. `ink` sets the
+    // arch out for a heavier stroke.
+    function eyePoints(pose, blink, ink = 0) {
         const lift = pose.lift + .7 * Math.max(0, cheekOf(pose.cheek));
         const rise = lerp(pose.rise, .5, blink);
         const cx = 16 + clamp(pose.gazeX, -1.7, 1.7);
-        const base = 19 - lift - (rise < 4 ? .28 * (4 - rise) : -.1 * (rise - 4));
-        const half = 4 * (1 - .105 * Math.min(2.4, Math.abs(pose.gazeX))) * clamp(1 - .035 * (rise - 4), .88, 1.12) * pose.wide;
+        const base = 19 - lift - (rise < 4 ? .28 * (4 - rise) : -.1 * (rise - 4)) - ink;
+        const half = 4 * (1 - .105 * Math.min(2.4, Math.abs(pose.gazeX))) * clamp(1 - .035 * (rise - 4), .88, 1.12) * pose.wide + ink;
         const round = clamp(pose.round, 0, 1.1), ball = clamp(pose.ball, 0, 1);
         const lid = 1 - .85 * blink, mid = 16.8 - clamp(lift, -.6, 1.2);
         const sweep = Math.PI * (1 + Math.min(1, round)), arch = 1 - Math.min(1, round);
@@ -142,17 +156,25 @@
 
     // --- Nook ---
 
-    function drawNook(ctx, pilot, colors) {
+    // How the body is turned and stretched in its own 32-unit tile, as a matrix.
+    function stance({ pose, rot, turn }) {
+        const sy = 1 + pose.stretch, sx = 1 / Math.sqrt(sy);
+        const sink = clamp(pose.grounded, 0, 1) * HALF_U * (1 - sy);
+        const cos = Math.cos(rot + turn), sin = Math.sin(rot + turn);
+        const a = cos * sx, b = sin * sx, c = -sin * sy, d = cos * sy;
+        return [a, b, c, d, 16 - sin * sink - 16 * (a + c), 16 + cos * sink - 16 * (b + d)];
+    }
+
+    // `skinned`: something else draws the body, so this only clears the space for it.
+    function drawNook(ctx, pilot, colors, skinned) {
         const { pose, scale: S } = pilot;
         const c = pilot.centre();
-        const sy = 1 + pose.stretch, sx = 1 / Math.sqrt(sy);
         const body = outline(pose);
         const eye = eyePoints(pose, pilot.blink || 0);
         scoped(ctx, () => {
-            place(ctx, S, c.x, c.y, pilot.rot + pilot.turn);
-            ctx.translate(0, clamp(pose.grounded, 0, 1) * HALF_U * (1 - sy));
-            ctx.scale(sx, sy);
+            place(ctx, S, c.x, c.y, 0);
             ctx.translate(-16, -16);
+            ctx.transform(...stance(pilot));
             ctx.lineCap = ctx.lineJoin = 'round';
             trace(ctx, body);
             // Rubs out the props behind Nook, so the folder shows the page under the canvas. A fill
@@ -160,6 +182,7 @@
             ctx.globalCompositeOperation = 'destination-out';
             ctx.fill();
             ctx.globalCompositeOperation = 'source-over';
+            if (skinned) return;
             ctx.strokeStyle = colors.text;
             ctx.lineWidth = STROKE;
             ctx.stroke();
@@ -255,8 +278,9 @@
             place(ctx, pilot.scale * (sheet.size ?? 1), sheet.at.x, sheet.at.y, sheet.at.rot || 0, flip, 1);
             ctx.lineJoin = ctx.lineCap = 'round';
             ctx.strokeStyle = colors.text;
-            ctx.lineWidth = 1.7;
             const f = sheet.fold;
+            // Folded, the panels are narrow enough for a pixel outline to fill.
+            ctx.lineWidth = lerp(1.7, colors.crease ?? 1.7, f);
             for (const { flat, dart, tint } of PANELS) {
                 trace(ctx, flat.map((p, i) => [lerp(p[0], dart[i][0], f), lerp(p[1], dart[i][1], f)]));
                 ctx.closePath();
@@ -357,19 +381,47 @@
 
     // --- Whole picture ---
 
-    // Colours come from the host's theme: bg, text and accent, plus tint(k), accent mixed into bg.
+    // Colours come from the host's theme: bg, text and accent, plus tint(k), accent mixed into bg. A
+    // skin can add `crease`, the paper plane's line width.
     function palette(bg, text, accent, mix) {
         return { bg, text, accent, tint: k => mix(bg, accent, k) };
     }
 
-    function draw(ctx, pilot, colors) {
-        drawTrail(ctx, pilot, colors);
-        drawRope(ctx, pilot, colors);
-        drawSheet(ctx, pilot, colors);
-        drawChute(ctx, pilot, colors);
-        drawNook(ctx, pilot, colors);
-        drawTicks(ctx, pilot, colors);
+    // Each prop and the circles that cover it, `spots`, as [x, y, radius]. The ones that stay put on
+    // the window are `still`; the rest move with Nook.
+    const PROPS = {
+        trail: { draw: drawTrail, still: true, spots: ({ trail, scale: S }) => (trail.length > 1 ? trail.map(k => [k.x, k.y, 2 * S]) : []) },
+        rope: {
+            draw: drawRope,
+            spots(pilot) {
+                const { rope, scale: S } = pilot;
+                if (!rope || rope.stage === 'aim') return [];
+                const hand = pilot.pocket(), r = Math.abs(rope.wave) + 8 * S;
+                return [[hand.x, hand.y, r], [rope.tip.x, rope.tip.y, r]];
+            },
+        },
+        sheet: {
+            draw: drawSheet,
+            spots: ({ sheet, scale: S }) => (sheet?.at ? [[sheet.at.x, sheet.at.y, 24 * S * Math.max(1, sheet.size ?? 1)]] : []),
+        },
+        chute: {
+            draw: drawChute,
+            spots(pilot) {
+                const { chute, scale: S } = pilot, c = pilot.centre();
+                if (!chute?.nodes) return [];
+                return [[c.x, c.y, 16 * S], ...chute.nodes.map(node => [node.x, node.y, (chute.w.v + 4) * S])];
+            },
+        },
+        ticks: { draw: drawTicks, still: true, spots: ({ ticks, scale: S }) => ticks.filter(t => t.age > 0).map(t => [t.x, t.y, t.reach + 2 * S]) },
+    };
+
+    // `skin` (pilot-skins.js) draws the body, and may draw the props its own way.
+    function draw(ctx, pilot, colors, skin) {
+        const prop = item => (skin?.prop ? skin.prop(ctx, pilot, colors, item) : item.draw(ctx, pilot, colors));
+        for (const name of ['trail', 'rope', 'sheet', 'chute']) prop(PROPS[name]);
+        drawNook(ctx, pilot, colors, Boolean(skin));
+        prop(PROPS.ticks);
     }
 
-    return { draw, palette, outline, eyePoints };
+    return { draw, palette, outline, eyePoints, bend, distances, faceOf, stance, PROPS };
 });

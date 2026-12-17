@@ -22,8 +22,8 @@
  *           the [data-edge] rules in theme-structure.css. A bevel theme can
  *           set --bevel-raised and --bevel-sunken (border colours) and
  *           --bevel-raised-inner and --bevel-sunken-inner (inset shadows)
- *           for a two-pixel edge. Gloss is Frutiger Aero's gel controls and
- *           glass, drawn by theme-gloss.css.
+ *           for a two-pixel edge. Gloss uses Frutiger Aero's toolbar and
+ *           controls in theme-aero.css and theme-gloss.css.
  *   font  – font stack for "Theme Default" in the font picker; Chirp otherwise
  *   special – listed under Special in Settings rather than Light or Dark
  *
@@ -341,8 +341,8 @@ const THEME_SEEDS = {
         // The 2003-era Steam client: olive panels around darker content
         // wells, bevelled controls, Tahoma, and yellow reserved for selected
         // and heading text.
-        bg: '#3e4637', text: '#d8ded3', muted: '#a0aa95',
-        accent: '#c4b550', danger: '#de7a68',
+        bg: '#3e4637', text: '#e6ebdf', muted: '#c3cdb9',
+        accent: '#dccd62', danger: '#ef907f', destructive: '#ffbaa9',
         shape: 'square', edge: 'bevel',
         font: 'Tahoma, Verdana, "Segoe UI", sans-serif',
         overrides: {
@@ -362,6 +362,10 @@ const THEME_SEEDS = {
             '--edge-dark': '#282e22',
             '--heading-color': '#dccd62',
             '--selected-text': '#dccd62',
+            '--option-active-bg': '#30392b',
+            '--bevel-option-height': '30px',
+            '--bevel-option-pad': '5px 12px',
+            '--bevel-option-weight': '400',
             // Buttons are raised panels, not fills; the bevel draws the edge
             // and hover lights the label instead of the face.
             '--button-primary-bg': '#4c5844',
@@ -376,7 +380,7 @@ const THEME_SEEDS = {
             // X's blue-grey dimming turns the olive cold; dim it neutrally.
             '--backdrop-bg': 'rgba(0, 0, 0, .45)',
             // Yellow darkened toward the bg loses contrast; hover brightens it.
-            '--accent-hover': '#d9ca66',
+            '--accent-hover': '#fff28a',
             '--accent-text': '#282e22',
             '--hover-bg': 'rgba(216, 222, 211, 0.04)',
             // Raised panel-coloured thumb in a lighter gutter.
@@ -392,7 +396,7 @@ const THEME_SEEDS = {
         // The classic Windows desktop: grey 3D window faces with two-pixel
         // bevels around white content and fields, black text, and navy
         // reserved for selection, menus' highlighted row and progress.
-        bg: '#ffffff', text: '#000000', muted: '#505050',
+        bg: '#ffffff', text: '#000000', muted: '#484848',
         accent: '#000080', danger: '#a00000',
         shape: 'square', edge: 'bevel',
         font: '"Microsoft Sans Serif", "MS Sans Serif", Tahoma, Arial, sans-serif',
@@ -441,7 +445,7 @@ const THEME_SEEDS = {
             '--bevel-option-pad': '3px 20px',
             '--bevel-option-weight': '400',
             '--backdrop-bg': 'rgba(0, 0, 0, .25)',
-            '--accent-hover': '#1084d0',
+            '--accent-hover': '#0000c0',
             '--hover-bg': 'rgba(0, 0, 0, .04)',
             // The gutter is the classic white-and-grey dither, behind grey
             // buttons with black arrows.
@@ -461,45 +465,38 @@ const THEME_SEEDS = {
     'frutiger-aero': {
         _name: 'Frutiger Aero',
         special: true,
-        // The glossy, aquatic optimism of mid-2000s consumer tech: white
-        // glass, gel capsules in aqua and lime, ocean-ink text. The page stays
-        // a plain white reading surface; theme-gloss.css draws the gel.
-        bg: '#ffffff', text: '#0f2a3d', muted: '#557286',
-        accent: '#0a7cc1', danger: '#e0335f', destructive: '#c93420',
-        shape: 'rounded', edge: 'gloss',
-        // Frutiger, then the humanist faces of the period's devices: Myriad
-        // on Apple's, Segoe UI on Windows, Lucida Grande on older Macs.
-        font: 'Frutiger, "Frutiger Linotype", "Myriad Pro", "Segoe UI", "Lucida Grande", "Lucida Sans Unicode", "Helvetica Neue", Arial, sans-serif',
+        bg: '#ffffff', text: '#202830', muted: '#526273',
+        accent: '#00639c', danger: '#be3349', destructive: '#ae2e21',
+        edge: 'gloss',
+        font: 'Frutiger, "Frutiger Linotype", "Segoe UI", "Lucida Grande", Tahoma, Arial, sans-serif',
         overrides: {
-            '--bg-secondary': '#eef8fd',
-            '--bg-header': 'rgba(255, 255, 255, .9)',
+            '--radius-xl': '6px',
+            '--radius-lg': '4px',
+            '--radius-md': '3px',
+            '--bg-secondary': '#f2f6fa',
+            '--bg-header': '#d7edfb',
             '--field-bg': '#ffffff',
-            '--dropdown-bg': '#ffffff',
-            '--border-color': '#d6eaf4',
-            '--thread-line': '#a9d9f0',
-            '--input-border': '#a9d0e5',
-            '--gray-700': '#a3c3d4',
-            '--divider-light': '#ffffff',
+            '--border-color': '#d9e2ea',
+            '--thread-line': '#b7cedf',
+            '--input-border': '#9aafc1',
+            '--gray-700': '#c4d2dd',
             '--heading-color': '#0b3a5c',
-            '--selected-text': '#0b3a5c',
-            // Solid faces for anything that can't take a gradient; the gloss
-            // rules paint the gel over them.
-            '--button-bg': '#ecf7fc',
-            '--button-hover-bg': '#ddf3fd',
-            '--button-text': '#0b3a5c',
-            '--button-border': '#8fc3df',
-            '--button-primary-bg': '#0877b8',
-            '--button-primary-hover-bg': '#0a7cc1',
-            '--button-primary-text': '#ffffff',
-            '--option-active-bg': 'linear-gradient(#f4fbfe, #d6f0fb)',
-            '--popover-shadow': '0 2px 4px rgba(10, 90, 140, .08), 0 10px 28px rgba(10, 90, 140, .18)',
-            '--dialog-shadow': '0 0 0 4px rgba(255, 255, 255, .6), 0 4px 10px rgba(10, 90, 140, .12), 0 24px 60px rgba(10, 90, 140, .28)',
-            '--backdrop-bg': 'rgba(8, 60, 95, .28)',
-            '--hover-bg': 'rgba(30, 166, 228, .05)',
-            '--accent-hover': '#0a6aa6',
-            '--scrollbar-bg': '#f2f9fc',
-            '--scrollbar-thumb': '#c4e3f3',
-            '--scrollbar-thumb-hover': '#2db6f0',
+            '--selected-text': '#103f65',
+            '--button-bg': '#edf2f6',
+            '--button-hover-bg': '#e1f2fe',
+            '--button-text': '#192c3d',
+            '--button-border': '#8da4b6',
+            '--button-primary-bg': '#cce9fc',
+            '--button-primary-hover-bg': '#b3e2ff',
+            '--button-primary-text': '#073858',
+            '--option-active-bg': '#e2f2ff',
+            '--popover-shadow': '1px 3px 7px rgba(18, 45, 70, .22)',
+            '--dialog-shadow': '0 0 0 1px #ffffffbf, 0 0 0 5px #cde8fa9c, 0 0 0 6px #425e7580, 0 8px 26px #11273852',
+            '--backdrop-bg': 'rgba(24, 46, 65, .24)',
+            '--hover-bg': '#f2f8fd',
+            '--scrollbar-bg': '#f4f7fa',
+            '--scrollbar-thumb': '#bacbd8',
+            '--scrollbar-thumb-hover': '#70afd5',
         },
     },
     'monokai': {

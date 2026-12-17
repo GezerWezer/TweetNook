@@ -91,6 +91,7 @@ async function main() {
     assert.equal(publicStats.health.threads_expanded, 18);
     assert.equal(publicStats.health.enrichment.resurrected, 0);
     assert.deepEqual(publicStats.collections.map(row => row.count), [3, 11, 1]);
+    assert.deepEqual(publicStats.collections.map(row => row.raw_type), ['bookmark', 'like', 'tweet']);
     const measured = publicFixture.demo_metadata;
     assert.equal(publicStats.storage.total_bytes,
         measured.fixture_bytes + Object.values(measured.asset_bytes).reduce((sum, bytes) => sum + bytes, 0));

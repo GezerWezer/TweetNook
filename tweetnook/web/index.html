@@ -95,7 +95,9 @@
     <link rel="stylesheet" href="/static/css/addons.css">
     <link rel="stylesheet" href="/static/css/analytics.css">
     <link rel="stylesheet" href="/static/css/theme-structure.css">
+    <link rel="stylesheet" href="/static/css/theme-desktop.css">
     <link rel="stylesheet" href="/static/css/theme-windows-95.css">
+    <link rel="stylesheet" href="/static/css/theme-aero.css">
     <link rel="stylesheet" href="/static/css/theme-gloss.css">
     <script src="/static/js/header.js"></script>
     <script src="/static/js/settings.js"></script>
@@ -103,6 +105,8 @@
     <!-- /bundle -->
 </head>
 <body class="antialiased min-h-screen flex justify-center">
+
+    <!-- include nook-aero.html -->
 
     <div x-data="tweetApp()" x-init="initApp(); $nextTick(() => { nookSettingsInit($data); afterStartupFeed(() => nookLoadSyncCollections($data)); })" class="flex justify-center w-full">
     <!-- LEFT COLUMN (Main Feed) -->
