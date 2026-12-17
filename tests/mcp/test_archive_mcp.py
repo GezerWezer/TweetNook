@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import re
+import sqlite3
 from functools import partial
 
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
 from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
+from tweetnook.mcp import archive as archive_mcp
 from tweetnook.storage import search_query
+from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget, ocr_db_beside
 
 
 def _agent(client, headers=READER):
@@ -64,6 +68,75 @@ def test_or_joins_only_the_clauses_beside_it(archive, client) -> None:
     found = texts(tool("search_posts", query="cats OR dogs sleep -boxes"))
 
     assert sorted(re.findall(r"^Post (\d+) ", found, re.M)) == ["1", "2"]
+
+
+def _read_image(archive, tweet_id: str, *lines: str) -> None:
+    """Text read from the post's first photo, a line each."""
+    box = ((0, 0), (10, 0), (10, 5), (0, 5))
+    target = OcrTarget(tweet_id, "p1", 0, OcrPart.IMAGE, f"media/{tweet_id}-p1.png")
+    reading = OcrReading(900, 600, tuple(OcrLine(line, 0.9, box) for line in lines))
+    with OcrIndex(ocr_db_beside(archive.store.db_path)) as index:
+        index.save(target, [reading], reader="test")
+
+
+def test_search_shows_the_image_lines_that_matched(archive, client) -> None:
+    archive.post("1", text="a sign I saw", photos=1)
+    archive.post("2", text="coffee at home", photos=1)
+    _read_image(archive, "1", "Coffee shop", "Open late")
+    _read_image(archive, "2", "Kitchen")
+
+    found = texts(_agent(client)("search_posts", query="coffee"))
+
+    blocks = {block.split(" ", 2)[1]: block for block in found.split("\n\n")}
+    # Only the matching line, so the agent sees why a post with no such word was found.
+    assert blocks["1"].endswith("Media: photo [media_key p1]\nMatched in image text: Coffee shop")
+    assert "image text" not in blocks["2"]
+
+
+def test_reading_a_post_includes_its_image_text(archive, client, monkeypatch) -> None:
+    archive.post("1", photos=1)
+    archive.post("2", photos=1)
+    archive.post("3")
+    _read_image(archive, "1", "Coffee shop", "Open late")
+    _read_image(archive, "2", "x" * 50)
+    monkeypatch.setattr(archive_mcp, "IMAGE_TEXT_CHARS", 40)
+
+    found = texts(_agent(client)("get_posts", ids=["1", "2", "3"])).split("\n\n")
+
+    assert found[0].endswith("\nImage text: Coffee shop / Open late")
+    assert found[1].endswith("\nImage text: " + "x" * 40 + "…")
+    assert "Image text" not in found[2]
+
+
+def test_a_post_says_when_it_was_saved_and_search_its_likes(archive, client) -> None:
+    archive.post("1", text="cats")
+    with sqlite3.connect(archive.store.db_path) as db:
+        db.execute(
+            "UPDATE archive SET added_at = '2026-05-15T12:35:00Z' WHERE row_key = ?",
+            ("tweet:bookmark::1",),
+        )
+        db.execute(
+            "UPDATE archive SET raw_json = ? WHERE row_key = ?",
+            (json.dumps({"legacy": {"favorite_count": 3127}}), "tweet_object:1"),
+        )
+    tool = _agent(client)
+
+    listed = texts(tool("search_posts", query="cats"))
+    read = texts(tool("get_posts", ids=["1"]))
+
+    header = "Post 1 · 2023-11-20 00:00 UTC · @ann (Ann)"
+    assert listed.startswith(header + " · 3127 likes · saved in bookmarks 2026-05-15\n")
+    # In full the counts have their own line.
+    assert read.startswith(header + " · saved in bookmarks 2026-05-15\n")
+    assert read.endswith("\n3127 likes")
+
+
+def test_the_instructions_say_how_to_link_a_post(client) -> None:
+    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
+
+    instructions = initialized["instructions"]
+    assert "https://x.com/{handle}/status/{id}" in instructions
+    assert "http://testserver/post/{id}" in instructions
 
 
 def test_reading_posts_shows_tags_and_what_is_missing(archive, client) -> None:

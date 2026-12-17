@@ -9,6 +9,7 @@ needs.
 
 from __future__ import annotations
 
+import asyncio
 import io
 from datetime import datetime
 from typing import Any
@@ -21,6 +22,11 @@ from .protocol import Content, Resource, Result, Server, Tool, ToolError, image,
 
 API = "/api/v1"
 LIST_TEXT_CHARS = 500
+# Text read from a post's images: nine in ten posts have under 300 characters of it, and a
+# screenshot of a long thread can run to thousands. Search shows only the lines that matched.
+IMAGE_TEXT_CHARS = 1000
+MATCHED_TEXT_CHARS = 200
+_FETCHES = 6
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 IMAGE_SIZE = 1024
@@ -34,8 +40,13 @@ pass next_cursor back as cursor for the next page. Use facets to count posts by 
 month, author, tag, domain and more before paging through many results.
 
 Each post lists its media with a media_key; call view_media to look at a photo or a video's
-poster, and media_text for the text read from its images. Posts can have tags and a
-description the owner or a tagger wrote; list_tags shows the tags in use.
+poster. get_posts includes the text read from a post's images, search the lines of it that
+matched, and media_text all of it. Posts can have tags and a description the owner or a
+tagger wrote; list_tags shows the tags in use. The date beside a collection is when
+TweetNook first recorded the post there, so an import or first sync dates many at once.
+
+Link a post as https://x.com/{handle}/status/{id}, or as {base}/post/{id} to open it in
+TweetNook.
 """
 
 _STRINGS = {"type": "array", "items": {"type": "string"}}
@@ -44,7 +55,7 @@ _STRINGS = {"type": "array", "items": {"type": "string"}}
 _QUERY = {
     "type": "string",
     "description": (
-        'Empty lists all. Words all must match; also matches text read from images. "exact '
+        'Omit to list all posts. Words all must match; also matches text read from images. "exact '
         'phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
         "clauses beside it, no parentheses (a OR b c = (a or b) and c). AND optional. "
         "OR/AND/NOT uppercase. A post ID or link finds that post. "
@@ -76,7 +87,8 @@ class ArchiveTools:
         self.server = Server(
             name="tweetnook-archive",
             version=__version__,
-            instructions=INSTRUCTIONS,
+            # The address the client reached this server at, so the links it gives work.
+            instructions=INSTRUCTIONS.replace("{base}", str(archive.http.base_url).rstrip("/"), 1),
             tools=self._tools(),
             resources=self._resources(),
         )
@@ -255,14 +267,19 @@ class ArchiveTools:
             lines.append(f"{page['total']} posts match.")
         if not page["tweets"]:
             lines.append("No posts.")
-        lines += [post_text(post, brief=True) for post in page["tweets"]]
+        matched = page.get("ocr_matches") or {}
+        lines += [
+            post_text(post, brief=True, image_text=_matched_lines(matched, post))
+            for post in page["tweets"]
+        ]
         if page.get("next_cursor"):
             lines.append(f"More: cursor={page['next_cursor']}")
         return text("\n\n".join(lines))
 
     async def get_posts(self, args: dict[str, Any]) -> Content:
         found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(_ids(args)[:100]))
-        blocks = [post_text(post) for post in found["tweets"]]
+        read = await self._image_texts(found["tweets"])
+        blocks = [post_text(post, image_text=read.get(_own_id(post))) for post in found["tweets"]]
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         return text("\n\n".join(blocks))
@@ -386,6 +403,18 @@ class ArchiveTools:
         response = await self.archive.request("GET", path)
         return [image(_downscaled(response.content))]
 
+    async def _image_texts(self, posts: list[dict[str, Any]]) -> dict[str, str]:
+        """Each post's text read from its images, keyed by the ID of the post that owns them."""
+        limit = asyncio.Semaphore(_FETCHES)
+
+        async def read(tweet_id: str) -> tuple[str, str]:
+            async with limit:
+                found = await self.archive.get(f"{API}/tweets/{tweet_id}/ocr")
+            return tweet_id, found.get("text") or ""
+
+        ids = {_own_id(post) for post in posts if _all_media(post)}
+        return dict(await asyncio.gather(*map(read, ids)))
+
     async def media_text(self, args: dict[str, Any]) -> Content:
         reading = await self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
         return text(reading.get("text") or "No text read from this post's media.")
@@ -402,18 +431,26 @@ class ArchiveTools:
         return text("\n".join(lines))
 
 
-def post_text(post: dict[str, Any], *, brief: bool = False) -> str:
-    """A post as compact text; ``brief`` caps long text, for lists of posts."""
+def post_text(post: dict[str, Any], *, brief: bool = False, image_text: str | None = None) -> str:
+    """A post as compact text; ``brief`` caps long text, for lists of posts. ``image_text`` is
+    the text read from its images: all of it, or with ``brief`` the lines a search matched."""
     if post.get("retweeted_tweet"):
         reposter = _handle(post.get("author") or {})
-        return f"Repost by {reposter} of:\n{post_text(post['retweeted_tweet'], brief=brief)}"
+        reposted = post_text(post["retweeted_tweet"], brief=brief, image_text=image_text)
+        return f"Repost by {reposter} of:\n{reposted}"
     author = post.get("author") or {}
     head = [f"Post {post['tweet_id']}", _date(post.get("created_at")), _handle(author)]
     if author.get("display_name"):
         head[-1] += f" ({author['display_name']})"
     if post.get("in_reply_to"):
         head.append(f"replying to @{post['in_reply_to'].get('username') or '?'}")
-    collections = [entry["name"] for entry in post.get("collections") or []]
+    likes = (post.get("metrics") or {}).get("likes")
+    if brief and likes:
+        head.append(f"{likes} likes")
+    collections = [
+        f"{entry['name']} {entry['added_at'][:10]}" if entry.get("added_at") else entry["name"]
+        for entry in post.get("collections") or []
+    ]
     if collections:
         head.append("saved in " + ", ".join(collections))
     lines = [" · ".join(part for part in head if part)]
@@ -428,6 +465,9 @@ def post_text(post: dict[str, Any], *, brief: bool = False) -> str:
     media = [_media(item) for item in post.get("media") or []]
     if media:
         lines.append("Media: " + "; ".join(media))
+    if image_text:
+        label = "Matched in image text" if brief else "Image text"
+        lines.append(f"{label}: {_clipped(image_text, IMAGE_TEXT_CHARS)}")
     card = post.get("card") or {}
     if card.get("type") == "poll":
         choices = ", ".join(
@@ -466,6 +506,24 @@ def post_text(post: dict[str, Any], *, brief: bool = False) -> str:
         if counts:
             lines.append(", ".join(counts))
     return "\n".join(lines)
+
+
+def _clipped(value: str, limit: int) -> str:
+    """Text read line by line from an image, on one line and capped."""
+    joined = " / ".join(line.strip() for line in value.splitlines() if line.strip())
+    return joined if len(joined) <= limit else joined[:limit] + "…"
+
+
+def _own_id(post: dict[str, Any]) -> str:
+    """The ID of the post whose media this is: a repost shows the reposted post's."""
+    return (post.get("retweeted_tweet") or post)["tweet_id"]
+
+
+def _matched_lines(matched: dict[str, list[dict[str, Any]]], post: dict[str, Any]) -> str:
+    """The lines of a post's image text a search matched, from the page's ocr_matches."""
+    readings = matched.get(post["tweet_id"]) or matched.get(_own_id(post)) or []
+    lines = dict.fromkeys(line["text"] for reading in readings for line in reading["lines"])
+    return _clipped("\n".join(lines), MATCHED_TEXT_CHARS)
 
 
 def _media(item: dict[str, Any]) -> str:
