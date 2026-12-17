@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from functools import partial
 
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
 from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
+from tweetnook.storage import search_query
 
 
 def _agent(client, headers=READER):
@@ -29,6 +31,39 @@ def test_search_lists_posts_a_page_at_a_time(archive, client) -> None:
 
     second = texts(tool("search_posts", query="cats", limit=1, sort="newest", cursor=cursor))
     assert "Post 1 " in second and "Post 3 " not in second and "cursor=" not in second
+
+
+def _query_help(client) -> str:
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    [search] = [tool for tool in tools if tool["name"] == "search_posts"]
+    return search["inputSchema"]["properties"]["query"]["description"]
+
+
+def test_the_query_describes_every_search_operator(client) -> None:
+    # The model learns the syntax only from this text, so it must name everything the parser
+    # takes, other than the legacy filter: forms that has: and is: cover.
+    described = _query_help(client)
+    for key in search_query._FILTER_KEYS - {"filter"}:
+        assert re.search(rf"(?<![\w]){key}:", described), key
+    values = search_query._FILTER_VALUES
+    has = re.search(r"has:([\w|]+)", described)[1]
+    assert set(has.split("|")) == values["has"]
+    listed = re.sub(r" \([^)]*\)", "", re.search(r"is:([^;.]+)", described)[1])
+    assert set(listed.split("|")) == values["is"]
+
+
+def test_or_joins_only_the_clauses_beside_it(archive, client) -> None:
+    # The query's description gives this as its example of how OR groups.
+    archive.post("1", text="cats sleep")
+    archive.post("2", text="dogs sleep")
+    archive.post("3", text="dogs run")
+    archive.post("4", text="cats sleep in boxes")
+    assert "a OR b c = (a or b) and c" in _query_help(client)
+    tool = _agent(client)
+
+    found = texts(tool("search_posts", query="cats OR dogs sleep -boxes"))
+
+    assert sorted(re.findall(r"^Post (\d+) ", found, re.M)) == ["1", "2"]
 
 
 def test_reading_posts_shows_tags_and_what_is_missing(archive, client) -> None:

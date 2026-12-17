@@ -29,13 +29,9 @@ INSTRUCTIONS = """\
 TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
 own posts. Use these tools to find and read posts in it.
 
-search_posts takes TweetNook's search syntax: words, "quoted phrases", from:handle,
-to:handle, mentions:handle, tag:name, description:words, has:media|images|video|links,
-is:reply|quote, since:YYYY-MM-DD, until:YYYY-MM-DD, added_since:/added_until: (when it was
-saved), lang:xx, url:domain, and OR / NOT. Search also matches text read from images.
-Results come a page at a time; pass next_cursor back as cursor for the next page. Use
-facets to count posts by year, month, author, tag, domain and more before paging through
-many results.
+search_posts' query describes TweetNook's search syntax. Results come a page at a time;
+pass next_cursor back as cursor for the next page. Use facets to count posts by year,
+month, author, tag, domain and more before paging through many results.
 
 Each post lists its media with a media_key; call view_media to look at a photo or a video's
 poster, and media_text for the text read from its images. Posts can have tags and a
@@ -43,6 +39,27 @@ description the owner or a tagger wrote; list_tags shows the tags in use.
 """
 
 _STRINGS = {"type": "array", "items": {"type": "string"}}
+# Every operator the search parser accepts except the legacy filter: forms, which has: and
+# is: cover; tests hold the two in step. Kept terse: the model reads it on every request.
+_QUERY = {
+    "type": "string",
+    "description": (
+        'Empty lists all. Words all must match; also matches text read from images. "exact '
+        'phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
+        "clauses beside it, no parentheses (a OR b c = (a or b) and c). AND optional. "
+        "OR/AND/NOT uppercase. A post ID or link finds that post. "
+        "from:/to:/mentions:handle. #x or hashtag:x. tag:x (owner's tags). description:x "
+        '(saved descriptions; * ok). Quote values with spaces: tag:"a b". '
+        "since:/until:YYYY-MM-DD (posted, UTC, until exclusive); "
+        "since_time:/until_time:unix; added_since:/added_until: date or UTC time (when "
+        "saved). url:domain lang:en source:client card_name:type conversation_id:ID "
+        "quoted_tweet_id:ID (its quotes) since_id:/max_id:ID "
+        "min_faves:/min_retweets:/min_replies:N. has:image|video|media|links|article|note "
+        "(Community Note). is:reply|quote|retweet|thread (self-reply)|verified|missing "
+        "(gone from X)|resurrected (back on X)|hidden|uncaptured (no content); hidden and "
+        "uncaptured are left out unless named."
+    ),
+}
 _COLLECTION = {
     "type": "string",
     "enum": ["all", "likes", "bookmarks", "tweets"],
@@ -76,10 +93,7 @@ class ArchiveTools:
                 "Search or list saved posts, newest first unless sorted otherwise.",
                 schema(
                     {
-                        "query": {
-                            "type": "string",
-                            "description": "Search syntax; empty lists all.",
-                        },
+                        "query": _QUERY,
                         "collection": _COLLECTION,
                         "sort": {
                             "type": "string",
@@ -146,7 +160,7 @@ class ArchiveTools:
                                 "media_type",
                             ],
                         },
-                        "query": {"type": "string"},
+                        "query": {"type": "string", "description": "As search_posts'."},
                         "collection": _COLLECTION,
                         "limit": {"type": "integer", "minimum": 1, "maximum": 200},
                     },
