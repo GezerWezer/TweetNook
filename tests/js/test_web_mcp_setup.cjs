@@ -9,8 +9,8 @@ const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
 
 const MCP = {
     proxy_version: '9.8.7',
-    archive: { name: 'tweetnook-archive', path: '/mcp/archive', guide: '/setup/mcp-archive.md', token_variable: 'TWEETNOOK_ARCHIVE_TOKEN', read_only: true },
-    tagging: { name: 'tweetnook-tagging', path: '/mcp/tagging', guide: '/setup/mcp-tagging.md', token_variable: 'TWEETNOOK_TAGGING_TOKEN', read_only: false },
+    archive: { name: 'tweetnook-archive', path: '/mcp/archive', guide: '/setup/mcp-archive.md', read_only: true },
+    tagging: { name: 'tweetnook-tagging', path: '/mcp/tagging', guide: '/setup/mcp-tagging.md', read_only: false },
 };
 const ACCESS = { password_set: true, app_password: 'tn_editor', read_only_app_password: 'tn_reader', host: '0.0.0.0', port: 8000, network_url: 'http://192.0.2.7:8000', mcp: MCP };
 
