@@ -44,6 +44,14 @@ def test_reading_posts_shows_tags_and_what_is_missing(archive, client) -> None:
     assert found.endswith("Not in the archive: 404")
 
 
+def test_a_video_lists_its_length(archive, client) -> None:
+    archive.post("1", video="still")
+
+    found = texts(_agent(client)("get_posts", ids=["1"]))
+
+    assert "Media: video 4s not saved [media_key v]" in found
+
+
 def test_media_comes_downscaled(archive, client, store) -> None:
     archive.post("1", photos=1)
     path = archive.paths.data_dir / "media/1-p1.png"

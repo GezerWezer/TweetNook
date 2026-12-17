@@ -387,8 +387,10 @@ def post_text(post: dict[str, Any], *, brief: bool = False) -> str:
 def _media(item: dict[str, Any]) -> str:
     kind = {"animated_gif": "GIF"}.get(item.get("type") or "", item.get("type") or "media")
     parts = [kind]
-    if item.get("duration_millis"):
-        parts.append(f"{round(item['duration_millis'] / 1000)}s")
+    # The archive keeps the duration as X's text, such as "4000".
+    duration = _number(item.get("duration_millis"))
+    if duration:
+        parts.append(f"{round(duration / 1000)}s")
     if not (item.get("download") or {}).get("path"):
         parts.append("not saved")
     described = f" ({item['alt_text']})" if item.get("alt_text") else ""
@@ -436,6 +438,13 @@ def _downscaled(content: bytes) -> bytes:
     except (UnidentifiedImageError, OSError) as exc:
         raise ToolError("that media file can't be read as an image") from exc
     return buffer.getvalue()
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _limit(value: Any) -> int:
