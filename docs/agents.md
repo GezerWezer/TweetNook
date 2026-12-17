@@ -43,10 +43,14 @@ reconnect or restart to see changed tools.
 ### Web clients
 
 Web clients such as Claude.ai connect from their provider's servers, so they can reach only a
-server that is public on the internet over HTTPS on port 443. Agent tagging is for clients on
-your own computers only and must not be exposed.
+server that is public on the internet over HTTPS on port 443, unless the provider offers a
+tunnel that a program on your computer opens to it. Agent tagging is for clients on your own
+computers only and must not be exposed.
 
-To let a web client read your archive:
+An agent you connect to the archive asks at the end of setup whether you also want to use it
+from another app. If you do, it looks up that app's current way to connect, makes only
+`/mcp/archive` reachable, and asks before installing anything. To set it up yourself by making
+the server public:
 
 1. Set a web password first under Settings > Access > Browser sign-in, so anything a
    misconfigured route lets through still asks for a login.

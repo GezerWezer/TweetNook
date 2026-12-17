@@ -12,7 +12,7 @@ Read this whole guide before changing anything: its last section adds this serve
 - Only add or replace the `{{NAME}}` entry; leave the rest of the client's configuration alone.
 - Write the app password only into the client's configuration, and never repeat it in chat.
 - If you have no app password, don't ask for it in chat: tell the user to copy the setup prompt from {{SETTINGS}}, and stop.
-- Never change TweetNook's settings, reinstall it, or expose it to the internet. If it needs a change, tell the user what to change.
+- Never change TweetNook's settings or reinstall it; if it needs a change, tell the user what to change. Make it reachable from the internet only as the last section allows.
 - If you can't edit the client's configuration, give the user the filled-in configuration and stop.
 
 ## 1. Check that the server is reachable

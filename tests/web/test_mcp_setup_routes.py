@@ -60,6 +60,10 @@ def test_each_guide_ends_with_only_its_own_servers_instructions(client) -> None:
     assert "call `archive_status`" in archive
     assert "call `status` and nothing else" in tagging
     assert "Don't start tagging during setup" not in archive
+    # Only the archive may be reached from outside, so only its guide says how.
+    assert "### If they want remote access" in archive
+    assert "remote access" not in tagging
+    assert "Never expose `/mcp/tagging` to the internet" in tagging
 
 
 def test_only_the_guides_are_served(client) -> None:
