@@ -98,11 +98,12 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/availability.py`, `web/cards.py`, `web/articles.py`, `web/history.py` | Read presentation and observed history. |
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
-| `mcp/protocol.py` | Answering MCP's JSON-RPC, tools only, without the MCP SDK. `web/routes/mcp.py` carries it over HTTP. |
+| `mcp/protocol.py` | Answering MCP's JSON-RPC without the MCP SDK: tools, and resources for MCP Apps views. `web/routes/mcp.py` carries it over HTTP. |
 | `mcp/client.py` | The tools' requests to the server's own routes, made in-process with the agent's credentials. |
 | `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read. |
 | `mcp/archive.py` | The archive MCP's tools over the public API, with posts written out as compact text. It only reads. |
 | `mcp/setup.py`, `mcp/guides/` | Each MCP server's connection name, path and app password, and the setup guides `routes/mcp_setup.py` serves. |
+| `mcp/cards.py`, `mcp/cards.cjs`, `mcp/cards.html` | `show_posts`'s MCP Apps view: Node renders posts with the web app's feed card renderers, pictures inlined as data: URIs, into the `ui://` page a client frames in its chat. Without Node on the server the tool isn't offered. |
 | `web/chirp_font.py` | Downloads X's Chirp font into the cache on start as the themes' default font, since TweetNook can't ship it; `routes/fonts.py` serves it. |
 | `web/status.py`, `web/event_stream.py`, `web/notices.py` | What `/status` reports, the shared watcher behind `/events`, and durable notifications. |
 | `web/replay_source.py`, `web/replay_placeholders.py` | Source-side replay and placeholder media. |

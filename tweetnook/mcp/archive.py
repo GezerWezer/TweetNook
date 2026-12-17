@@ -15,8 +15,9 @@ from typing import Any
 
 from tweetnook import __version__
 
+from . import cards
 from .client import ArchiveClient
-from .protocol import Content, Server, Tool, ToolError, image, text
+from .protocol import Content, Resource, Result, Server, Tool, ToolError, image, text
 
 API = "/api/v1"
 LIST_TEXT_CHARS = 500
@@ -60,6 +61,7 @@ class ArchiveTools:
             version=__version__,
             instructions=INSTRUCTIONS,
             tools=self._tools(),
+            resources=self._resources(),
         )
 
     def _tools(self) -> list[Tool]:
@@ -68,6 +70,7 @@ class ArchiveTools:
 
         post_id = {"type": "string", "description": "A post's numeric ID."}
         return [
+            *self._card_tools(),
             Tool(
                 "search_posts",
                 "Search or list saved posts, newest first unless sorted otherwise.",
@@ -186,6 +189,33 @@ class ArchiveTools:
             ),
         ]
 
+    def _card_tools(self) -> list[Tool]:
+        # Cards are drawn with Node; without it the tool would only ever fail.
+        if cards.node() is None:
+            return []
+        return [
+            Tool(
+                "show_posts",
+                "Show posts to the user as TweetNook's cards in the chat, with their pictures, "
+                "where the client can show them. Use it when the user wants to see posts; you "
+                "get each post's text back.",
+                {
+                    "type": "object",
+                    "properties": {
+                        "ids": {**_STRINGS, "maxItems": cards.MAX_POSTS},
+                    },
+                    "required": ["ids"],
+                },
+                self.show_posts,
+                meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
+            )
+        ]
+
+    def _resources(self) -> list[Resource]:
+        if cards.node() is None:
+            return []
+        return [Resource(cards.RESOURCE_URI, "Post cards", cards.MIME_TYPE, cards.page)]
+
     async def search_posts(self, args: dict[str, Any]) -> Content:
         page = await self.archive.get(
             f"{API}/tweets",
@@ -206,18 +236,30 @@ class ArchiveTools:
         return text("\n\n".join(lines))
 
     async def get_posts(self, args: dict[str, Any]) -> Content:
-        ids = args.get("ids")
-        if isinstance(ids, str):
-            ids = ids.replace(",", " ").split()
-        if not isinstance(ids, list) or not ids:
-            raise ToolError("ids must be a list of post IDs")
-        found = await self.archive.get(
-            f"{API}/tweets/lookup", ids=",".join(str(i) for i in ids[:100])
-        )
+        found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(_ids(args)[:100]))
         blocks = [post_text(post) for post in found["tweets"]]
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         return text("\n\n".join(blocks))
+
+    async def show_posts(self, args: dict[str, Any]) -> Result:
+        ids = _ids(args)
+        if len(ids) > cards.MAX_POSTS:
+            raise ToolError(f"show at most {cards.MAX_POSTS} posts at a time")
+        found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(ids))
+        posts = found["tweets"]
+        blocks = ["Shown to the user as cards:"] if posts else ["No posts to show."]
+        blocks += [post_text(post, brief=True) for post in posts]
+        if found.get("missing"):
+            blocks.append("Not in the archive: " + ", ".join(found["missing"]))
+        base = str(self.archive.http.base_url).rstrip("/")
+        meta = {
+            cards.META_KEY: {
+                "html": await cards.render(self.archive, posts),
+                "post_url": base + "/post/{id}",
+            }
+        }
+        return Result(text("\n\n".join(blocks)), meta)
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
         thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
@@ -452,6 +494,15 @@ def _limit(value: Any) -> int:
         return max(1, min(MAX_LIMIT, int(value)))
     except (TypeError, ValueError):
         return DEFAULT_LIMIT
+
+
+def _ids(args: dict[str, Any]) -> list[str]:
+    ids = args.get("ids")
+    if isinstance(ids, str):
+        ids = ids.replace(",", " ").split()
+    if not isinstance(ids, list) or not ids:
+        raise ToolError("ids must be a list of post IDs")
+    return [str(i) for i in ids]
 
 
 def _post_id(args: dict[str, Any]) -> str:

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*STYLES*/
+</style>
+<style>
+    /* The chat draws its own background and frame around the cards. */
+    html, body { background: transparent; margin: 0; }
+    body { color: var(--text-primary); font-family: var(--font-family, system-ui, sans-serif); }
+    .chat-cards { border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
+    .chat-cards .feed-card:last-child { border-bottom: 0; }
+    /* The feed skips laying out cards outside the viewport, sizing them by estimate; a chat
+       frame takes its height from its content, so every card is laid out. */
+    .chat-cards .feed-card { content-visibility: visible; contain-intrinsic-size: none; }
+    /* The overflow menu and the action buttons act on the app's state, which chat has none of;
+       the counts stay as information. */
+    .chat-cards .tweet-menu-trigger button { display: none; }
+    .chat-cards .tweet-actions, .chat-cards .tweet-actions * { pointer-events: none; }
+    .chat-empty { padding: 16px; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div id="cards" class="chat-cards" hidden></div>
+<script>
+'use strict';
+// The view's side of MCP Apps: JSON-RPC over postMessage with the host that framed it.
+(() => {
+    // The app's Classic Dark and Light themes, for the chat's own scheme.
+    const THEMES = /*THEMES*/;
+    const container = document.getElementById('cards');
+    const pending = new Map();
+    let nextId = 1;
+    let postUrl = null;
+
+    const send = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
+    const request = (method, params) => new Promise((resolve, reject) => {
+        const id = nextId++;
+        pending.set(id, { resolve, reject });
+        send({ id, method, params });
+    });
+    const notify = (method, params) => send({ method, params });
+
+    function applyContext(context) {
+        if (context?.theme !== 'light' && context?.theme !== 'dark') return;
+        const root = document.documentElement;
+        for (const [name, value] of Object.entries(THEMES[context.theme])) root.style.setProperty(name, value);
+        root.classList.toggle('light', context.theme === 'light');
+        root.style.setProperty('color-scheme', context.theme);
+    }
+    applyContext({ theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark' });
+
+    function show(result) {
+        const cards = result?._meta?.['tweetnook/cards'];
+        if (!cards) return;
+        postUrl = cards.post_url || null;
+        container.innerHTML = cards.html.length
+            ? cards.html.join('')
+            : '<div class="chat-empty">No posts to show.</div>';
+        container.hidden = false;
+    }
+
+    // Avatars and pictures are revealed once they load, as the app's feed does.
+    document.addEventListener('load', event => {
+        const image = event.target;
+        if (!image.classList?.contains('avatar-image')) return;
+        const valid = image.naturalWidth > 1 || image.naturalHeight > 1;
+        image.classList.toggle('avatar-image-loaded', valid);
+        image.parentElement?.classList.toggle('avatar-loaded', valid);
+    }, true);
+
+    // A click anywhere on a card opens the post in TweetNook, except on a link, which opens
+    // its own address. The host decides whether to open either.
+    container.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        const card = event.target.closest('[data-thread-id]');
+        const url = link ? link.href : (card && postUrl ? postUrl.replace('{id}', card.dataset.threadId) : null);
+        if (!url) return;
+        event.preventDefault();
+        event.stopPropagation();
+        request('ui/open-link', { url }).catch(() => {});
+    }, true);
+
+    // The card markup calls these page handlers inline; chat cards open the post instead.
+    for (const name of ['tweetNookOpenLightbox', 'tweetNookOpenGif', 'tweetNookExpandPhotoGrid', 'tweetNookSyncGifIndicator', 'tweetNookToggleGif']) {
+        window[name] = () => {};
+    }
+
+    // The cards' own height, not the document's, which is at least the frame's height and
+    // would never let the frame shrink.
+    new ResizeObserver(() => {
+        notify('ui/notifications/size-changed', {
+            height: Math.ceil(container.getBoundingClientRect().height),
+        });
+    }).observe(container);
+
+    window.addEventListener('message', event => {
+        if (event.source !== window.parent) return;
+        const message = event.data;
+        if (!message || message.jsonrpc !== '2.0') return;
+        if (message.id !== undefined && pending.has(message.id) && !message.method) {
+            const { resolve, reject } = pending.get(message.id);
+            pending.delete(message.id);
+            if (message.error) reject(message.error); else resolve(message.result);
+            return;
+        }
+        if (message.method === 'ui/notifications/tool-result') show(message.params);
+        else if (message.method === 'ui/notifications/host-context-changed') applyContext(message.params);
+        else if (message.id !== undefined && message.method) {
+            // Requests the view doesn't serve, such as a teardown, get an empty answer.
+            send({ id: message.id, result: {} });
+        }
+    });
+
+    request('ui/initialize', {
+        appInfo: { name: 'TweetNook', version: '1' },
+        appCapabilities: {},
+        protocolVersion: '2026-01-26',
+    }).then(result => {
+        applyContext(result?.hostContext);
+        notify('ui/notifications/initialized', {});
+    }).catch(() => {});
+})();
+</script>
+</body>
+</html>
