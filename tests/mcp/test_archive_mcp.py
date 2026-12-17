@@ -56,6 +56,18 @@ def test_the_query_describes_every_search_operator(client) -> None:
     assert set(listed.split("|")) == values["is"]
 
 
+def test_facets_names_only_operators_search_accepts(client) -> None:
+    # facets tells the model how to search a bucket; an operator the parser doesn't take
+    # would send it to a search that fails.
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    [facets] = [tool["description"] for tool in tools if tool["name"] == "facets"]
+    advice = facets.split("Search a bucket with ", 1)[1]
+    named = re.findall(r"(\w+):", advice)
+    assert named and set(named) <= search_query._FILTER_KEYS, named
+    has = re.search(r"has:([\w|]+)", advice)[1]
+    assert set(has.split("|")) <= search_query._FILTER_VALUES["has"]
+
+
 def test_or_joins_only_the_clauses_beside_it(archive, client) -> None:
     # The query's description gives this as its example of how OR groups.
     archive.post("1", text="cats sleep")

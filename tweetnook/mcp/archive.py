@@ -77,7 +77,7 @@ _COLLECTION = {
     "description": "Which saved posts to search: all (default), likes, bookmarks or the "
     "owner's own tweets.",
 }
-_LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT}
+_LIMIT = {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": "Default 20."}
 _CURSOR = {"type": "string", "description": "next_cursor from the previous page."}
 
 
@@ -133,8 +133,8 @@ class ArchiveTools:
             ),
             Tool(
                 "get_posts",
-                "Read posts in full by ID: text, links, media, quoted post, tags and where "
-                "they were saved.",
+                "Read posts in full by ID, up to 100: text, links, media, quoted post, image "
+                "text, tags and where they were saved.",
                 schema({"ids": _STRINGS}, "ids"),
                 self.get_posts,
             ),
@@ -153,7 +153,9 @@ class ArchiveTools:
             Tool(
                 "facets",
                 "Count matching posts grouped by year, month, day, hour, author, tag, hashtag, "
-                "mention, domain, lang or media_type.",
+                "mention, domain, lang or media_type. Time buckets are UTC, all returned; "
+                "others largest first. Search a bucket with from:, tag:, #, mentions:, url:, "
+                "lang:, has:image|video or since:/until:.",
                 schema(
                     {
                         "by": {
@@ -174,7 +176,12 @@ class ArchiveTools:
                         },
                         "query": {"type": "string", "description": "As search_posts'."},
                         "collection": _COLLECTION,
-                        "limit": {"type": "integer", "minimum": 1, "maximum": 200},
+                        "limit": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200,
+                            "description": "Buckets for non-time facets; default 20.",
+                        },
                     },
                     "by",
                 ),
@@ -182,20 +189,29 @@ class ArchiveTools:
             ),
             Tool(
                 "find_authors",
-                "Find authors in the archive by handle or display name.",
-                schema({"query": {"type": "string"}}, "query"),
+                "Find authors in the archive by handle or display name, to use as "
+                "from:handle in a search.",
+                schema(
+                    {"query": {"type": "string", "description": "Part of a handle or name."}},
+                    "query",
+                ),
                 self.find_authors,
             ),
             Tool(
                 "list_tags",
-                "Tags in use, most used first, optionally only those containing every word "
-                "of query.",
-                schema({"query": {"type": "string"}, "cursor": _CURSOR}),
+                "Tags in use, most used first, 200 a page.",
+                schema(
+                    {
+                        "query": {"type": "string", "description": "Words a tag must all contain."},
+                        "cursor": _CURSOR,
+                    }
+                ),
                 self.list_tags,
             ),
             Tool(
                 "view_media",
-                "Look at a post's photo, or a video's poster frame, by its media_key.",
+                "Look at a post's photo, or a video's poster frame, by the media_key in its "
+                "Media line.",
                 schema(
                     {"post_id": post_id, "media_key": {"type": "string"}}, "post_id", "media_key"
                 ),
@@ -203,7 +219,8 @@ class ArchiveTools:
             ),
             Tool(
                 "media_text",
-                "The text read from a post's images and video frames.",
+                "All the text read from a post's images and video frames; get_posts cuts it "
+                f"at {IMAGE_TEXT_CHARS:,} characters.",
                 schema({"post_id": post_id}, "post_id"),
                 self.media_text,
             ),
@@ -370,10 +387,8 @@ class ArchiveTools:
         if not query:
             raise ToolError("query must name a handle or display name")
         found = (await self.archive.get(f"{API}/authors", q=query, limit=20))["authors"]
-        lines = [
-            f"@{author['username']} ({author['display_name']}), id {author['id']}"
-            for author in found
-        ]
+        # No tool takes an author's ID, so the handle is all the model needs.
+        lines = [f"@{author['username']} ({author['display_name']})" for author in found]
         return text("\n".join(lines) or "No authors match.")
 
     async def list_tags(self, args: dict[str, Any]) -> Content:
