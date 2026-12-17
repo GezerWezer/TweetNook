@@ -190,9 +190,6 @@ class ArchiveTools:
         ]
 
     def _card_tools(self) -> list[Tool]:
-        # Cards are drawn with Node; without it the tool would only ever fail.
-        if cards.node() is None:
-            return []
         return [
             Tool(
                 "show_posts",
@@ -228,8 +225,6 @@ class ArchiveTools:
         ]
 
     def _resources(self) -> list[Resource]:
-        if cards.node() is None:
-            return []
         return [Resource(cards.RESOURCE_URI, "Post cards", cards.MIME_TYPE, cards.page)]
 
     async def search_posts(self, args: dict[str, Any]) -> Content:
@@ -269,11 +264,10 @@ class ArchiveTools:
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         base = str(self.archive.http.base_url).rstrip("/")
-        drawn = await cards.render(self.archive, posts)
         meta = {
             cards.META_KEY: {
-                "html": drawn["cards"],
-                "quotes": drawn["quotes"],
+                "posts": posts,
+                "images": await cards.images(self.archive, posts),
                 "post_url": base + "/post/{id}",
             }
         }

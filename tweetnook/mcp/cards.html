@@ -36,16 +36,15 @@
 <body>
 <div id="cards" class="chat-cards" hidden></div>
 <script>
-// The feed's video player, run as the app runs it: its markup is in the cards.
+// The player keeps this beside the app's video script, which chat has no use for.
 const videoPosterStates = new WeakMap();
-/*PLAYER*/
 </script>
+<!--SCRIPTS-->
 <script>
 'use strict';
 // The view's side of MCP Apps: JSON-RPC over postMessage with the host that framed it.
 (() => {
-    // The app's Classic Dark and Light themes, for the chat's own scheme.
-    const THEMES = /*THEMES*/;
+    const themes = chatThemes();
     const container = document.getElementById('cards');
     const pending = new Map();
     let nextId = 1;
@@ -67,7 +66,7 @@ const videoPosterStates = new WeakMap();
     function applyContext(context) {
         if (context?.theme !== 'light' && context?.theme !== 'dark') return;
         const root = document.documentElement;
-        for (const [name, value] of Object.entries(THEMES[context.theme])) root.style.setProperty(name, value);
+        for (const [name, value] of Object.entries(themes[context.theme])) root.style.setProperty(name, value);
         root.classList.toggle('light', context.theme === 'light');
         root.style.setProperty('color-scheme', context.theme);
     }
@@ -132,9 +131,10 @@ const videoPosterStates = new WeakMap();
         const cards = result?._meta?.['tweetnook/cards'];
         if (!cards) return;
         postUrl = cards.post_url || null;
-        quotes = cards.quotes || {};
-        container.innerHTML = cards.html.length
-            ? cards.html.join('')
+        const drawn = renderChatCards(cards.posts || [], cards.images);
+        quotes = drawn.quotes;
+        container.innerHTML = drawn.cards.length
+            ? drawn.cards.join('')
             : '<div class="chat-empty">No posts to show.</div>';
         setUp(container);
         container.hidden = false;

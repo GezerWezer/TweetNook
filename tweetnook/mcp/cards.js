@@ -1,0 +1,86 @@
+'use strict';
+
+// Draws posts as feed cards in an MCP client's chat with the web app's own card renderers,
+// which the page loads before this script, so a card in chat is the card the app draws.
+//
+// The chat's sandboxed frame can't fetch from TweetNook, so every picture arrives inline:
+// `images` maps an archive media or avatar path to a data: URI, and a picture missing from it
+// is drawn as the app draws media that was never downloaded. A saved video keeps its archive
+// path as its source, which the frame never loads: the view fetches the video through the
+// host and plays it.
+
+// app.js's: the first character a reader sees, so an emoji or accented letter stays whole.
+function avatarInitial(name) {
+    const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(String(name || ''));
+    return segments[Symbol.iterator]().next().value?.segment || '?';
+}
+
+const isChatVideo = m => m.type === 'video' || m.type === 'animated_gif';
+
+// The app component's state and methods the renderers read, as a chat card has them: no
+// search, no open menu, every post's text in full and media in a grid.
+function chatCardRenderer(images) {
+    const inline = value => (value && images[value]) || null;
+    return Object.assign({}, feedCardMethods(), tweetTextMethods(), tweetMediaMethods(), tweetMetaMethods(), {
+        isDemo: false,
+        tweetMenuOpen: null,
+        expandedTweets: new Proxy({}, { get: () => true }),
+        searchQuery: '',
+        search: '',
+        searchHighlightTerms: () => [],
+        isPhoneLayout: () => false,
+        useCarouselForTweet: () => false,
+        escapeHTML,
+        getInitial: tweet => avatarInitial(tweet?.author?.display_name || tweet?.author?.username),
+        avatarUrl: userId => inline(`/api/v1/authors/${encodeURIComponent(userId || 'unknown')}/avatar`) || '',
+        mediaSource: m => (isChatVideo(m) ? m.download?.path : inline(m.download?.path)) || null,
+        mediaPoster: m => inline(m.download?.thumbnail_path),
+    });
+}
+
+// A video whose file isn't saved can't play, so its poster shows as a still.
+function stillMedia(post) {
+    if (!post || typeof post !== 'object') return post;
+    const still = m => isChatVideo(m) && !m.download?.path
+        ? { ...m, type: 'photo', download: { path: m.download?.thumbnail_path } }
+        : m;
+    return {
+        ...post,
+        media: (post.media || []).map(still),
+        retweeted_tweet: stillMedia(post.retweeted_tweet),
+        quoted_tweet: stillMedia(post.quoted_tweet),
+    };
+}
+
+// The posts quoted by these, and by what they repost or quote in turn, that were saved.
+function quotedPosts(posts, found = new Map()) {
+    for (const post of posts) {
+        for (const quote of [post?.quoted_tweet, post?.retweeted_tweet?.quoted_tweet]) {
+            if (!quote?.tweet_id || quote.placeholder || found.has(quote.tweet_id)) continue;
+            found.set(quote.tweet_id, quote);
+            quotedPosts([quote], found);
+        }
+    }
+    return [...found.values()];
+}
+
+// Each post's card markup, and the card of each post they quote, by ID, which the view opens
+// in place of the quoting card.
+function renderChatCards(posts, images) {
+    const app = chatCardRenderer(images || {});
+    // Lazy loading waits for a picture to near the top-level viewport, which a chat frame's
+    // pictures reach late; inlined, they cost nothing to load at once. A GIF waits for its
+    // file like a video, so it starts once that arrives.
+    const card = post => app.renderFeedCard(stillMedia(post))
+        .replaceAll(' loading="lazy"', '')
+        .replaceAll('autoplay muted', 'muted');
+    const quotes = {};
+    for (const post of quotedPosts(posts)) quotes[post.tweet_id] = card(post);
+    return { cards: posts.map(card), quotes };
+}
+
+// The app's Classic Dark and Light themes' colors, for the chat's own scheme.
+function chatThemes() {
+    const variables = theme => Object.fromEntries(Object.entries(theme).filter(([key]) => key.startsWith('--')));
+    return { dark: variables(THEMES['classic-dark']), light: variables(THEMES['classic-light']) };
+}

@@ -1,0 +1,104 @@
+'use strict';
+
+// Chat cards (tweetnook/mcp/cards.js): posts drawn in an MCP client's chat with the app's
+// card renderers, from the posts and inlined pictures a show_posts result carries.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { ROOT, test, run } = require('./web_harness.cjs');
+
+// The scripts in the order the chat page inlines them, read from cards.py's _SCRIPTS, so the
+// harness loads what the page does.
+function pageScripts() {
+    const source = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.py'), 'utf8');
+    const block = source.match(/^_SCRIPTS = \(\n([\s\S]*?)^\)/m)[1];
+    const roots = { _WEB: ['tweetnook', 'web'], 'files("tweetnook.mcp")': ['tweetnook', 'mcp'] };
+    return block.trim().split('\n').map(line => {
+        const [root, ...parts] = line.trim().replace(/,$/, '').split(' / ');
+        return path.join(ROOT, ...roots[root], ...parts.map(part => JSON.parse(part)));
+    });
+}
+
+function chat() {
+    const context = vm.createContext({ console, URL, Intl });
+    context.window = context;
+    for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
+    return context;
+}
+
+const AUTHOR = { id: '9', username: 'ann', display_name: 'Ann' };
+const post = (id, fields) => ({ tweet_id: id, text: `post ${id}`, author: AUTHOR, created_at: '2023-11-19T10:00:00Z', ...fields });
+const PHOTO = { type: 'photo', media_key: 'p1', width: 2000, height: 1000, download: { path: '/api/v1/tweets/1/media/p1' } };
+const IMAGES = {
+    '/api/v1/tweets/1/media/p1': 'data:image/jpeg;base64,UEhPVE8=',
+    '/api/v1/tweets/2/media/v/poster': 'data:image/jpeg;base64,UE9TVEVS',
+};
+
+test('photos come from the inlined pictures, and nothing points at the server', () => {
+    const { cards: [card] } = chat().renderChatCards([post('1', { media: [PHOTO] })], IMAGES);
+
+    assert.match(card, /src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.doesNotMatch(card, /\/api\//);
+    assert.doesNotMatch(card, /loading="lazy"/);
+    // No avatar was inlined, so the author shows as an initial.
+    assert.match(card, />A</);
+});
+
+test("a saved video keeps its archive path for the view to fetch, with the feed's player", () => {
+    const video = {
+        type: 'video', media_key: 'v', width: 1280, height: 720, duration_millis: '4000',
+        download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' },
+    };
+    const { cards: [card] } = chat().renderChatCards([post('2', { media: [video] })], IMAGES);
+
+    assert.match(card, /<video[^>]* src="\/api\/v1\/tweets\/2\/media\/v"/);
+    assert.match(card, /poster="data:image\/jpeg;base64,UE9TVEVS"/);
+    assert.match(card, /data-video-controls/);
+    assert.match(card, />0:04</);
+});
+
+test("a video whose file isn't saved shows its poster as a still", () => {
+    const video = { type: 'video', media_key: 'v', download: { thumbnail_path: '/api/v1/tweets/2/media/v/poster' } };
+    const { cards: [card] } = chat().renderChatCards([post('2', { media: [video] })], IMAGES);
+
+    assert.doesNotMatch(card, /<video/);
+    assert.match(card, /<img src="data:image\/jpeg;base64,UE9TVEVS"/);
+});
+
+test('a GIF waits for its file before it plays', () => {
+    const gif = { type: 'animated_gif', media_key: 'g', download: { path: '/api/v1/tweets/3/media/g' } };
+    const { cards: [card] } = chat().renderChatCards([post('3', { media: [gif] })], IMAGES);
+
+    assert.match(card, /<video[^>]* src="\/api\/v1\/tweets\/3\/media\/g"[^>]* data-animated-gif/);
+    assert.doesNotMatch(card, /autoplay/);
+});
+
+test('each quoted post gets its own card, nested quotes and quotes in reposts too', () => {
+    const original = post('1', { media: [PHOTO] });
+    const quoting = post('5', { quoted_tweet: original });
+    const posts = [
+        post('6', { quoted_tweet: quoting }),
+        post('7', { retweeted_tweet: post('8', { quoted_tweet: post('4') }) }),
+        post('9', { quoted_tweet: { tweet_id: '10', placeholder: true } }),
+    ];
+
+    const { cards, quotes } = chat().renderChatCards(posts, IMAGES);
+
+    assert.equal(cards.length, 3);
+    assert.deepEqual(Object.keys(quotes).sort(), ['1', '4', '5']);
+    assert.match(quotes['1'], /data-thread-id="1"/);
+    assert.match(quotes['1'], /src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.match(quotes['5'], /quote-card[^"]*" data-thread-id="1"/);
+});
+
+test("the chat's scheme takes the app's Classic Dark and Light colors", () => {
+    const themes = chat().chatThemes();
+
+    assert.match(themes.dark['--bg-primary'], /^#/);
+    assert.notEqual(themes.dark['--bg-primary'], themes.light['--bg-primary']);
+    assert.ok(Object.keys(themes.dark).every(name => name.startsWith('--')));
+});
+
+run();

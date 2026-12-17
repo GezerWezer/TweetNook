@@ -1,10 +1,10 @@
 """Posts drawn as the web app's feed cards inside an MCP client's chat (MCP Apps).
 
 A client that supports MCP Apps shows a tool's `ui://` resource in a sandboxed frame beside
-the tool's result. That frame can't reach TweetNook, which may sit on a home network behind
-a login, so the cards arrive finished: `cards.cjs` renders them with the app's own
-renderers, and every picture they show is inlined as a downscaled data: URI. The frame only
-places the markup and passes clicks on to the host.
+the tool's result. The page carries the app's own card renderers, and `cards.js` draws the
+posts a result carries with them. That frame can't reach TweetNook, which may sit on a home
+network behind a login, so every picture a card shows arrives in the result too, inlined as
+a downscaled data: URI, and a video arrives whole when the view asks for it.
 """
 
 from __future__ import annotations
@@ -12,21 +12,16 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
-import json
-import logging
-import shutil
 from importlib.resources import files
 from typing import Any
 
 from .client import ArchiveClient
 from .protocol import ToolError
 
-logger = logging.getLogger(__name__)
-
 RESOURCE_URI = "ui://tweetnook/cards"
 MIME_TYPE = "text/html;profile=mcp-app"
-# The key in a tool result's _meta that carries the cards. _meta is for the client, not the
-# model, which reads the result's text instead of megabytes of inlined pictures.
+# The key in a tool result's _meta that carries the posts and their pictures. _meta is for the
+# client, not the model, which reads the result's text instead of megabytes of pictures.
 META_KEY = "tweetnook/cards"
 # The key in play_video's _meta that carries the video, as a data: URI.
 VIDEO_META_KEY = "tweetnook/video"
@@ -37,10 +32,8 @@ MAX_VIDEO_BYTES = 20 * 1024 * 1024
 MEDIA_SIZE = 640
 AVATAR_SIZE = 96
 _FETCHES = 6
-_RENDER_TIMEOUT = 30
 
 _WEB = files("tweetnook.web")
-_SCRIPT = files("tweetnook.mcp") / "cards.cjs"
 # The stylesheets a feed card is drawn with, in the page's cascade order.
 _STYLESHEETS = (
     "tailwind.css",
@@ -52,17 +45,18 @@ _STYLESHEETS = (
     "feed.css",
     "articles.css",
 )
-
-
-def node() -> str | None:
-    return shutil.which("node")
-
-
-async def render(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[str, Any]:
-    """Each post's card markup, with its pictures inlined, as `cards`, and `quotes`: the card
-    of each post they quote, by ID, which the view opens in place of the quoting card."""
-    images = await _inline_images(archive, posts)
-    return await _run({"posts": posts, "images": images})
+# The card renderers and what they call, the feed's video player, and the themes, from the
+# app; then the chat's own glue. None of them touches the page as it loads.
+_SCRIPTS = (
+    _WEB / "static" / "js" / "core" / "html.js",
+    _WEB / "static" / "js" / "media" / "player.js",
+    _WEB / "static" / "js" / "feed" / "render" / "cards.js",
+    _WEB / "static" / "js" / "feed" / "render" / "text.js",
+    _WEB / "static" / "js" / "feed" / "render" / "media.js",
+    _WEB / "static" / "js" / "feed" / "render" / "meta.js",
+    _WEB / "static" / "js" / "themes.js",
+    files("tweetnook.mcp") / "cards.js",
+)
 
 
 async def video(archive: ArchiveClient, path: str) -> str:
@@ -81,44 +75,24 @@ async def page() -> str:
     css = "\n".join(
         (_WEB / "static" / "css" / name).read_text(encoding="utf-8") for name in _STYLESHEETS
     )
-    themes = json.dumps(await _run({"themes": True}))
-    player = (_WEB / "static" / "js" / "media" / "player.js").read_text(encoding="utf-8")
+    # Inline, a script ends at the first "</script", which the app's scripts never write; an
+    # escape for every "</" would break a regular expression that ends with "<".
+    scripts = "\n".join(f"<script>\n{_script(script)}\n</script>" for script in _SCRIPTS)
     shell = (files("tweetnook.mcp") / "cards.html").read_text(encoding="utf-8")
     # The stylesheets' fonts load from the server, which the frame can't reach; cards fall
     # back to the system font, as the app does until its font arrives.
-    return (
-        shell.replace("/*STYLES*/", css)
-        .replace("/*THEMES*/", themes.replace("</", "<\\/"))
-        .replace("/*PLAYER*/", player.replace("</script", "<\\/script"))
-    )
+    return shell.replace("/*STYLES*/", css).replace("<!--SCRIPTS-->", scripts)
 
 
-async def _run(request: dict[str, Any]) -> Any:
-    """cards.cjs's answer to one request."""
-    executable = node()
-    if executable is None:
-        raise ToolError("showing cards needs Node.js on the TweetNook server")
-    process = await asyncio.create_subprocess_exec(
-        executable,
-        str(_SCRIPT),
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(
-            process.communicate(json.dumps(request).encode()), _RENDER_TIMEOUT
-        )
-    except TimeoutError:
-        process.kill()
-        raise ToolError("drawing the cards took too long") from None
-    if process.returncode != 0:
-        logger.error("cards.cjs failed: %s", stderr.decode(errors="replace")[-2000:])
-        raise ToolError("the cards couldn't be drawn")
-    return json.loads(stdout)
+def _script(script: Any) -> str:
+    source = script.read_text(encoding="utf-8")
+    if "</script" in source.lower():
+        raise ValueError(f"{script.name} can't be inlined: it writes </script")
+    return source
 
 
-async def _inline_images(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[str, str]:
+async def images(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[str, str]:
+    """The pictures the posts' cards show, by archive path, as downscaled data: URIs."""
     wanted: dict[str, int] = {}
     for post in posts:
         _collect(post, wanted)

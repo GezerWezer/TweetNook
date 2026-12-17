@@ -4,32 +4,29 @@ from __future__ import annotations
 
 import base64
 import io
-import re
-import shutil
 
-import pytest
 from PIL import Image
 
 from tests.agent_tagging.conftest import READER
 from tests.mcp.conftest import ARCHIVE, call, rpc, texts
 from tweetnook.mcp import cards
 
-pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="cards are drawn with Node")
-
-DATA_URI = re.compile(r'src="data:image/jpeg;base64,([^"]+)"')
+JPEG = "data:image/jpeg;base64,"
 
 
 def _show(client, *ids: str) -> dict:
     return call(client, ARCHIVE, "show_posts", headers=READER, ids=list(ids))
 
 
-def _pictures(markup: str) -> list[tuple[int, int]]:
-    return [
-        Image.open(io.BytesIO(base64.b64decode(data))).size for data in DATA_URI.findall(markup)
-    ]
+def _sizes(images: dict[str, str]) -> dict[str, tuple[int, int]]:
+    assert all(uri.startswith(JPEG) for uri in images.values())
+    return {
+        path: Image.open(io.BytesIO(base64.b64decode(uri.removeprefix(JPEG)))).size
+        for path, uri in images.items()
+    }
 
 
-def test_cards_arrive_drawn_with_their_pictures_inline(archive, client) -> None:
+def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
     archive.post("1", text="cats on keyboards", photos=1)
     Image.new("RGB", (2000, 1000), "white").save(archive.paths.media_dir / "1-p1.png")
 
@@ -39,33 +36,44 @@ def test_cards_arrive_drawn_with_their_pictures_inline(archive, client) -> None:
     assert reply.startswith("Shown to the user as cards:\n\nPost 1 ")
     assert reply.endswith("Not in the archive: 404")
     shown = result["_meta"][cards.META_KEY]
-    [card] = shown["html"]
-    assert 'data-thread-id="1"' in card and "cats on keyboards" in card
-    # The frame can't reach the server, so nothing in the card points back at it.
-    assert "/api/" not in card
-    assert _pictures(card) == [(cards.MEDIA_SIZE, cards.MEDIA_SIZE // 2)]
+    assert [post["tweet_id"] for post in shown["posts"]] == ["1"]
+    # The view can't reach the server, so the pictures come along, downscaled; the fixture
+    # keeps no avatars.
+    assert _sizes(shown["images"]) == {
+        "/api/v1/tweets/1/media/p1": (cards.MEDIA_SIZE, cards.MEDIA_SIZE // 2)
+    }
     assert shown["post_url"] == "http://testserver/post/{id}"
 
 
-def test_a_video_whose_file_isnt_saved_shows_as_its_poster(archive, client) -> None:
-    archive.post("1", video="still")
-
-    [card] = _show(client, "1")["_meta"][cards.META_KEY]["html"]
-
-    assert "<video" not in card
-    # The fixture's poster is 900 x 600.
-    assert _pictures(card) == [(cards.MEDIA_SIZE, 427)]
-
-
-def test_a_saved_video_plays_from_its_card(archive, client) -> None:
+def test_a_video_brings_its_poster_not_its_file(archive, client) -> None:
     archive.post("1", video="file")
 
-    [card] = _show(client, "1")["_meta"][cards.META_KEY]["html"]
+    shown = _show(client, "1")["_meta"][cards.META_KEY]
+
+    # The fixture's poster is 900 x 600; the view asks for the video itself when it plays.
+    assert _sizes(shown["images"]) == {"/api/v1/tweets/1/media/v/poster": (cards.MEDIA_SIZE, 427)}
+
+
+def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
+    archive.post("2", text="the original", photos=1, saved=False)
+    archive.post("1", text="look at this", quotes="2")
+
+    shown = _show(client, "1")["_meta"][cards.META_KEY]
+
+    assert shown["posts"][0]["quoted_tweet"]["tweet_id"] == "2"
+    assert list(shown["images"]) == ["/api/v1/tweets/2/media/p1"]
+
+
+def test_too_many_posts_are_refused(archive, client) -> None:
+    ids = [str(n) for n in range(1, cards.MAX_POSTS + 2)]
+    assert _show(client, *ids)["isError"] is True
+
+
+def test_a_saved_video_plays_whole(archive, client) -> None:
+    archive.post("1", video="file")
+
     played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
 
-    # The card holds the video's archive path for the frame to ask for, not the video.
-    assert 'src="/api/v1/tweets/1/media/v"' in card
-    assert "data-video-controls" in card and len(_pictures(card)) == 1
     source = played["_meta"][cards.VIDEO_META_KEY]
     assert source.startswith("data:video/mp4;base64,")
     saved = (archive.paths.media_dir / "1.mp4").read_bytes()
@@ -91,28 +99,6 @@ def test_only_a_video_plays(archive, client) -> None:
     assert played["isError"] is True
 
 
-def test_a_quoted_post_is_drawn_inside_the_card(archive, client) -> None:
-    archive.post("2", text="the original", photos=1, saved=False)
-    archive.post("1", text="look at this", quotes="2")
-
-    shown = _show(client, "1")["_meta"][cards.META_KEY]
-    [card] = shown["html"]
-
-    assert "quote-card" in card and "the original" in card
-    assert len(_pictures(card)) == 1
-    # The quoted post's own card, which the view opens in place of the quoting one.
-    assert list(shown["quotes"]) == ["2"]
-    quoted = shown["quotes"]["2"]
-    assert 'data-thread-id="2"' in quoted and "quote-card" not in quoted
-    # Its photo, drawn full width; the fixture keeps no avatars.
-    assert _pictures(quoted) == [(cards.MEDIA_SIZE, 427)]
-
-
-def test_too_many_posts_are_refused(archive, client) -> None:
-    ids = [str(n) for n in range(1, cards.MAX_POSTS + 2)]
-    assert _show(client, *ids)["isError"] is True
-
-
 def test_the_tool_names_the_view_the_client_shows(client) -> None:
     initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
     assert "io.modelcontextprotocol/ui" in initialized["capabilities"]["extensions"]
@@ -129,16 +115,12 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     read = rpc(client, ARCHIVE, "resources/read", {"uri": cards.RESOURCE_URI}, headers=READER)
     [page] = read.json()["result"]["contents"]
     assert page["mimeType"] == "text/html;profile=mcp-app"
-    assert ".feed-card" in page["text"] and "/*STYLES*/" not in page["text"]
-    # Videos play in the feed's own player.
-    assert "function tweetNookInitVideoPlayer" in page["text"] and "/*PLAYER*/" not in page["text"]
-
-
-def test_without_node_there_is_no_card_tool(client, monkeypatch) -> None:
-    monkeypatch.setattr(cards, "node", lambda: None)
-
-    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
-    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
-
-    assert not {"show_posts", "play_video"} & {tool["name"] for tool in tools}
-    assert "extensions" not in initialized["capabilities"]
+    text = page["text"]
+    assert ".feed-card" in text and "/*STYLES*/" not in text
+    # The view draws the cards with the app's renderers and plays videos in its player.
+    for name in ("renderFeedCard(", "tweetNookInitVideoPlayer(", "function renderChatCards"):
+        assert name in text
+    assert "<!--SCRIPTS-->" not in text
+    # Every script is inlined as written, so it runs as it does in the app.
+    for script in cards._SCRIPTS:
+        assert f"<script>\n{script.read_text(encoding='utf-8')}\n</script>" in text
