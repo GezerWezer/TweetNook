@@ -80,6 +80,8 @@
     transition: background 180ms ease;
 }
 .setup-modal-progress span.is-complete { background: var(--accent-color); }
+/* The extras pages keep the bar's room without showing it, so their titles sit where the steps' do. */
+.setup-modal-progress.is-placeholder { visibility: hidden; }
 .setup-modal-content {
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -201,7 +203,9 @@
    units behind it and 14 ahead (NOOK_SETUP_TRAIL in setup-nook.js). */
 .setup-nook.is-unframed > svg { left: calc(-100% * 48 / 32); width: calc(100% * 94 / 32); max-width: none; }
 /* The title sits at the bottom of a block as tall as Nook, so one-line titles end level with it. */
-.setup-modal-title { display: flex; align-items: flex-end; min-height: 76px; padding-right: 92px; }
+/* Titles keep Nook's dock height and start at its top, so a title sits in the same place on every
+   page whether it takes one line or two. */
+.setup-modal-title { display: flex; align-items: flex-start; min-height: 76px; padding-right: 92px; }
 .setup-modal-shell.is-welcome .setup-nook { top: calc(50% - var(--setup-welcome-half)); left: calc(50% - 72px); width: 144px; height: 144px; }
 .setup-nook.is-offstage { transition: none; }
 /* Coming back from the welcome page, Nook runs along step 1's title, partly above the content's
@@ -357,7 +361,7 @@
 /* Agent tagging's animation (features/setup-tagging-figure.js), on a tile up to its 440 x 212 design
    size. The page is fitted, so on a short dialog the tile takes the height the notes leave and
    scales down with it rather than making the page scroll. */
-.setup-agents { display: flex; justify-content: center; flex: 0 1 214px; min-height: 120px; margin: 16px 0 0; }
+.setup-agents { display: flex; justify-content: center; flex: 0 1 214px; min-height: 120px; margin: 12px 0 0; }
 .setup-agents svg { display: block; box-sizing: border-box; max-width: 100%; height: 100%; aspect-ratio: 440 / 212; border: 1px solid var(--border-color); border-radius: var(--radius-xl); background: var(--bg-secondary); user-select: none; }
 .setup-agents-labels text { fill: var(--text-secondary); font-size: 11.5px; font-weight: 700; text-anchor: middle; }
 @media (max-width: 767px) {

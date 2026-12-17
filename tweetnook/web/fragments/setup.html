@@ -34,7 +34,7 @@
                         <h2>Continue setup on desktop</h2>
                         <p>Open TweetNook on a desktop computer to import your archive, connect Twitter/X, and finish setup.</p>
                     </div>
-                    <div class="setup-modal-progress" x-show="showSetupModal && setupStepsVisible" aria-hidden="true">
+                    <div class="setup-modal-progress" x-show="showSetupModal && (setupStepsVisible || setupExtrasVisible)" :class="{ 'is-placeholder': !setupStepsVisible }" aria-hidden="true">
                         <template x-for="step in SETUP_STEP_COUNT" :key="step">
                             <span :class="setupFlowStep >= step ? 'is-complete' : ''"></span>
                         </template>
@@ -516,11 +516,11 @@
                                         </div>
                                         <div class="setup-explainer-notes">
                                             <h3>It starts when you ask</h3>
-                                            <p>Tagging never runs by itself. Paste the tagging prompt from Settings → Add-ons → Agent tagging into your agent, or ask it to tag your archive.</p>
+                                            <p>Ask your agent to tag your archive, or use the prompt in Add-ons.</p>
                                             <h3>Schedule it to keep up</h3>
-                                            <p>To tag what each sync brings in, run that prompt on a schedule: your agent’s scheduled tasks, or a cron job on a computer that can reach TweetNook. It only picks up posts that aren’t tagged yet.</p>
-                                            <h3>Big runs split up</h3>
-                                            <p>An agent that can start subagents hands each about 25 posts, up to three at once, so no session grows slow. One that can’t works alone and checks with you before a long run.</p>
+                                            <p>Run that prompt on a schedule to tag what each sync brings in.</p>
+                                            <h3>Best with subagents</h3>
+                                            <p>Each subagent tags about 25 posts in a fresh context: lighter on usage, with no context bloat. Use an agent that supports them.</p>
                                         </div>
                                         <!-- Nook, the archive, deals posts through your agent to subagents on a belt; they tag them and
                                              the tags ride back. features/setup-tagging-figure.js draws each frame into the layers. -->
