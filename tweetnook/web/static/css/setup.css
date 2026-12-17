@@ -354,58 +354,6 @@
 .setup-explainer-notes h3 { margin: 16px 0 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
 .setup-explainer-notes h3:first-child { margin-top: 0; }
 .setup-explainer-notes p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
-/* Subagent cards slide right on a 10s loop: five cards 124px apart, each starting 2s after the
-   last, from x -104px to 516px (62px a second). A card is 20% into its loop, at x 20px under
-   the agent, on every even second, which is when the agent's 2s toss lands, so its posts appear
-   then. It tags one post every 0.6s on the way across and shows a check at 58%, before the
-   right-hand fade. */
-.setup-agents { position: relative; height: 154px; margin: 12px 0 0; }
-.setup-agents-lead { display: flex; align-items: center; gap: 12px; color: var(--text-primary); font-size: 15px; line-height: 20px; }
-.setup-agents-lead .setup-explainer-icon { position: relative; z-index: 2; }
-.setup-agents-track {
-    position: absolute; left: 0; right: 0; top: 54px; height: 100px; overflow: hidden;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 72px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 72px), transparent);
-}
-.setup-agents-card {
-    position: absolute; top: 2px; left: 0; display: flex; flex-direction: column; gap: 6px;
-    width: 104px; height: 96px; padding: 8px 10px; box-sizing: border-box;
-    border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-primary);
-    animation: setup-agents-slide 10s calc(var(--card) * -2s) linear infinite;
-}
-.setup-agents-head { display: flex; align-items: center; justify-content: space-between; height: 16px; color: var(--text-primary); font-size: 12px; line-height: 16px; }
-.setup-agents-busy { box-sizing: border-box; width: 12px; height: 12px; border: 2px solid var(--accent-color); border-right-color: transparent; border-radius: 50%; opacity: 0; animation: setup-agents-busy 10s calc(var(--card) * -2s) linear infinite, setup-agents-spin 0.8s linear infinite; }
-.setup-agents-done { position: absolute; top: 8px; right: 9px; width: 16px; height: 16px; fill: var(--accent-color); opacity: 0; animation: setup-agents-done 10s calc(var(--card) * -2s) linear infinite; }
-.setup-agents-post { display: flex; align-items: center; gap: 6px; height: 14px; opacity: 0; animation: setup-agents-arrive 10s calc(var(--card) * -2s) linear infinite; }
-.setup-agents-post i { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--bg-tertiary); }
-.setup-agents-post b { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-tertiary); }
-.setup-agents-post em { flex: none; width: 20px; height: 8px; border-radius: var(--radius-full); background: var(--accent-color); transform: scale(0); animation: setup-agents-tag 10s calc(var(--card) * -2s + var(--row) * 0.6s) ease-out infinite; }
-.setup-agents-stack { position: absolute; left: 0; top: 0; z-index: 1; width: 26px; height: 30px; opacity: 0; animation: setup-agents-toss 2s linear infinite; }
-.setup-agents-stack i { position: absolute; width: 18px; height: 22px; border: 1px solid var(--text-secondary); border-radius: 4px; background: var(--bg-primary); }
-.setup-agents-stack i:nth-child(1) { left: 0; top: 8px; }
-.setup-agents-stack i:nth-child(2) { left: 4px; top: 4px; }
-.setup-agents-stack i:nth-child(3) { left: 8px; top: 0; }
-@keyframes setup-agents-slide { from { transform: translateX(-104px); } to { transform: translateX(516px); } }
-@keyframes setup-agents-arrive { 0%, 19.9% { opacity: 0; } 20%, 100% { opacity: 1; } }
-@keyframes setup-agents-busy { 0%, 19.9% { opacity: 0; } 20%, 57.9% { opacity: 1; } 58%, 100% { opacity: 0; } }
-@keyframes setup-agents-done { 0%, 57.9% { opacity: 0; transform: scale(0.4); } 60%, 100% { opacity: 1; transform: scale(1); } }
-@keyframes setup-agents-tag { 0%, 32% { transform: scale(0); } 34%, 100% { transform: scale(1); } }
-@keyframes setup-agents-spin { to { rotate: 360deg; } }
-/* Drops out from under the agent's icon, clear of its label, arcs right and lands in the card passing under it at 100%. */
-@keyframes setup-agents-toss {
-    0%, 50% { opacity: 0; transform: translate(7px, 5px); }
-    56% { opacity: 1; transform: translate(7px, 5px); }
-    68% { transform: translate(7px, 28px); }
-    84% { transform: translate(38px, 60px); }
-    96% { opacity: 1; transform: translate(59px, 90px) scale(0.9); }
-    100% { opacity: 0; transform: translate(59px, 94px) scale(0.8); }
-}
-@media (prefers-reduced-motion: reduce) {
-    .setup-agents-stack, .setup-agents-busy { display: none; }
-    .setup-agents-card { animation: none; transform: translateX(calc(20px + var(--card) * 124px)); }
-    .setup-agents-post, .setup-agents-done { animation: none; opacity: 1; }
-    .setup-agents-post em { animation: none; transform: none; }
-}
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
