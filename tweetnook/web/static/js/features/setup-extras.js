@@ -7,8 +7,11 @@
  * OCR uses the Add-ons page's methods (nookOcrMethods): Setup asks only for the languages,
  * downloads the model with them, and leaves the reading to the next sync. The two agent pages
  * connect to the archive's and agent tagging's MCP servers (features/mcp-setup.js); agent
- * tagging first explains how it works, on a page of its own.
+ * tagging first explains how it works and how its runs start, on pages of their own.
  */
+
+// Agent tagging's pages in Setup: what it does, how its runs start and split up, then connecting.
+const NOOK_SETUP_TAGGING_STEPS = ['intro', 'quirks', 'connect'];
 
 function setupExtrasMethods() {
     const ocr = nookOcrMethods();
@@ -16,7 +19,7 @@ function setupExtrasMethods() {
         ...ocr,
         // Whether Setup's OCR download is running, for Nook's spinner (setup-nook.js).
         setupOcrDownloading: false,
-        // Agent tagging's two pages: 'intro' explains it, 'connect' connects an agent.
+        // Agent tagging's page, in NOOK_SETUP_TAGGING_STEPS.
         setupTaggingStep: 'intro',
 
         // Also returns to the list once a download started from OCR's page finishes there.
@@ -57,22 +60,27 @@ function setupExtrasMethods() {
             this.$nextTick?.(() => document.getElementById(title)?.focus({ preventScroll: true }));
         },
 
-        setupTaggingIntro() {
-            return this.setupExtra === 'tagging' && this.setupTaggingStep === 'intro';
+        // Whether agent tagging shows one of its explainer pages, which lead on with Next.
+        setupTaggingExplainer() {
+            return this.setupExtra === 'tagging' && this.setupTaggingStep !== 'connect';
         },
 
-        showSetupTaggingConnect() {
-            this.setupDirection = 'forward';
-            this.setupTaggingStep = 'connect';
-            this.$nextTick?.(() => document.getElementById('setup-extra-title-tagging')?.focus({ preventScroll: true }));
+        nextSetupTagging() {
+            this.showSetupTaggingStep(NOOK_SETUP_TAGGING_STEPS.indexOf(this.setupTaggingStep) + 1, 'forward');
         },
 
-        // Back from tagging's connection returns to its explainer; every other page to the list.
+        // Back steps through tagging's pages before the list; every other page returns to the list.
         backFromSetupExtra() {
-            if (this.setupExtra !== 'tagging' || this.setupTaggingStep === 'intro') return this.closeSetupExtra();
-            this.setupDirection = 'back';
-            this.setupTaggingStep = 'intro';
-            this.$nextTick?.(() => document.getElementById('setup-extra-title-tagging-intro')?.focus({ preventScroll: true }));
+            const index = NOOK_SETUP_TAGGING_STEPS.indexOf(this.setupTaggingStep);
+            if (this.setupExtra !== 'tagging' || index === 0) return this.closeSetupExtra();
+            this.showSetupTaggingStep(index - 1, 'back');
+        },
+
+        showSetupTaggingStep(index, direction) {
+            this.setupDirection = direction;
+            this.setupTaggingStep = NOOK_SETUP_TAGGING_STEPS[index];
+            const title = this.setupTaggingStep === 'connect' ? 'setup-extra-title-tagging' : `setup-extra-title-tagging-${this.setupTaggingStep}`;
+            this.$nextTick?.(() => document.getElementById(title)?.focus({ preventScroll: true }));
         },
 
         closeSetupExtra() {

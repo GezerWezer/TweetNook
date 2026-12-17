@@ -223,16 +223,19 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtraState('agent'), 'Set up', 'copying the prompt sets it up');
     assert.equal(app.setupExtraState('tagging'), '', 'the read-only password sets up search only');
 
-    // Agent tagging: an explainer first, then the tagging server's connection, with the
-    // read-and-edit app password. Back from the connection returns to the explainer.
+    // Agent tagging: two explainer pages, then the tagging server's connection, with the
+    // read-and-edit app password. Back steps through the pages in reverse.
     app.openSetupExtra('tagging');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(app.setupTaggingIntro(), true);
-    app.showSetupTaggingConnect();
-    assert.equal(app.setupTaggingIntro(), false);
+    const page = () => [app.setupTaggingStep, app.setupTaggingExplainer()];
+    assert.deepEqual(page(), ['intro', true]);
+    app.nextSetupTagging();
+    assert.deepEqual(page(), ['quirks', true]);
+    app.nextSetupTagging();
+    assert.deepEqual(page(), ['connect', false]);
     app.backFromSetupExtra();
-    assert.deepEqual([app.setupExtra, app.setupTaggingIntro(), app.setupDirection], ['tagging', true, 'back']);
-    app.showSetupTaggingConnect();
+    assert.deepEqual([app.setupExtra, ...page(), app.setupDirection], ['tagging', 'quirks', true, 'back']);
+    app.nextSetupTagging();
     assert.equal(app.setupMcpPage(), 'setupTagging');
     assert.equal(app.mcpPassword('setupTagging'), 'tn_editor_secret');
     assert.equal(app.mcpPassword('setup'), 'tn_app_secret', 'opening it again keeps the first one');
@@ -247,7 +250,7 @@ test('each extra opens from the list and returns to it showing its state, then C
         'POST /api/access/app-password?read_only=false',
     ], 'only opening a page touches the passwords');
     app.openSetupExtra('tagging');
-    assert.equal(app.setupTaggingIntro(), true, 'opening it again starts at the explainer');
+    assert.deepEqual(page(), ['intro', true], 'opening it again starts at the first explainer');
     app.backFromSetupExtra();
     assert.equal(app.setupExtra, '', 'Back from the explainer returns to the list');
 

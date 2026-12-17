@@ -48,7 +48,7 @@
                             </div>
                         </template>
                         <template x-if="setupData && setupAuth">
-                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : !setupTaggingIntro() && mcpManual[setupMcpPage()]) }">
+                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
                                 <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
                                 <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
                                 <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
@@ -482,7 +482,7 @@
                                             <li>
                                                 <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18.36 5.64a4 4 0 0 0-5.66 0l-1.41 1.42-1.42-1.42 1.42-1.41a6 6 0 1 1 8.48 8.48l-1.41 1.42-1.42-1.42 1.42-1.41a4 4 0 0 0 0-5.66M5.64 18.36a4 4 0 0 0 5.66 0l1.41-1.42 1.42 1.42-1.42 1.41a6 6 0 1 1-8.48-8.48l1.41-1.42 1.42 1.42-1.42 1.41a4 4 0 0 0 0 5.66m9.19-10.6 1.41 1.41-7.07 7.07-1.41-1.41z"/></svg></span>
                                                 <h3>Connect your agent</h3>
-                                                <p>Copy a prompt into it on the next page. It signs in with an app password that can edit your archive.</p>
+                                                <p>Paste a setup prompt into it on the last page. It signs in with an app password that can edit your archive.</p>
                                             </li>
                                             <li>
                                                 <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h13A2.5 2.5 0 0 1 21 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5zM5.5 5a.5.5 0 0 0-.5.5v9.59l4-4 3.5 3.5 2-2 4.5 4.5V5.5a.5.5 0 0 0-.5-.5zM19 18.41l-4.5-4.5-2 2-3.5-3.5-4 4v2.09c0 .28.22.5.5.5h13c.28 0 .5-.22.5-.5zM15.5 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></svg></span>
@@ -504,7 +504,44 @@
                                     </div>
                                 </div>
 
-                                <!-- ── Extra · Agent tagging, second page: the read-and-edit app password and how to connect with it ── -->
+                                <!-- ── Extra · Agent tagging, second page: how runs start and split up ── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'quirks'"
+                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
+                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
+                                    <div class="setup-step-body">
+                                        <div class="setup-step-header">
+                                            <div class="flex-1 min-w-0">
+                                                <h2 id="setup-extra-title-tagging-quirks" class="setup-modal-title" tabindex="-1">Good to know</h2>
+                                            </div>
+                                        </div>
+                                        <div class="setup-explainer-notes">
+                                            <h3>It starts when you ask</h3>
+                                            <p>Tagging never runs by itself. Paste the tagging prompt from Settings → Add-ons → Agent tagging into your agent, or ask it to tag your archive.</p>
+                                            <h3>Schedule it to keep up</h3>
+                                            <p>To tag what each sync brings in, run that prompt on a schedule: your agent’s scheduled tasks, or a cron job on a computer that can reach TweetNook. It only picks up posts that aren’t tagged yet.</p>
+                                            <h3>Big runs split up</h3>
+                                            <p>An agent that can start subagents hands each about 25 posts, up to three at once, so no session grows slow. One that can’t works alone and checks with you before a long run.</p>
+                                        </div>
+                                        <!-- Posts go from the agent to its subagents, each lighting up as it works and ticking off when its batch is saved. -->
+                                        <figure class="setup-agents" role="img" aria-label="Your agent hands posts to three subagents, which tag them at the same time.">
+                                            <svg viewBox="0 0 440 150" aria-hidden="true">
+                                                <path class="setup-agents-line" d="M220 46 80 108M220 46v62M220 46l140 62"/>
+                                                <g class="setup-agents-node" style="--lane: 0"><rect x="26" y="108" width="108" height="34" rx="17"/><text x="80" y="130">Subagent</text></g>
+                                                <g class="setup-agents-node" style="--lane: 1"><rect x="166" y="108" width="108" height="34" rx="17"/><text x="220" y="130">Subagent</text></g>
+                                                <g class="setup-agents-node" style="--lane: 2"><rect x="306" y="108" width="108" height="34" rx="17"/><text x="360" y="130">Subagent</text></g>
+                                                <g class="setup-agents-node is-lead"><rect x="152" y="12" width="136" height="34" rx="17"/><text x="220" y="34">Your agent</text></g>
+                                                <g class="setup-agents-post" style="--lane: 0; --x: 80px"><rect x="-7" y="-9" width="14" height="18" rx="2.5"/><path d="M-3.5-4h7m-7 4h7m-7 4h4"/></g>
+                                                <g class="setup-agents-post" style="--lane: 1; --x: 220px"><rect x="-7" y="-9" width="14" height="18" rx="2.5"/><path d="M-3.5-4h7m-7 4h7m-7 4h4"/></g>
+                                                <g class="setup-agents-post" style="--lane: 2; --x: 360px"><rect x="-7" y="-9" width="14" height="18" rx="2.5"/><path d="M-3.5-4h7m-7 4h7m-7 4h4"/></g>
+                                                <g transform="translate(130 110)"><g class="setup-agents-done" style="--lane: 0"><circle r="9"/><path d="m-4 .3 2.6 2.6L4.2-2.7"/></g></g>
+                                                <g transform="translate(270 110)"><g class="setup-agents-done" style="--lane: 1"><circle r="9"/><path d="m-4 .3 2.6 2.6L4.2-2.7"/></g></g>
+                                                <g transform="translate(410 110)"><g class="setup-agents-done" style="--lane: 2"><circle r="9"/><path d="m-4 .3 2.6 2.6L4.2-2.7"/></g></g>
+                                            </svg>
+                                        </figure>
+                                    </div>
+                                </div>
+
+                                <!-- ── Extra · Agent tagging, last page: the read-and-edit app password and how to connect with it ── -->
                                 <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'connect'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
@@ -597,8 +634,8 @@
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupTaggingIntro()" @click="showSetupTaggingConnect()">Next</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !setupTaggingIntro()" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupTaggingExplainer()" @click="nextSetupTagging()">Next</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !setupTaggingExplainer()" @click="closeSetupExtra()">Done</button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

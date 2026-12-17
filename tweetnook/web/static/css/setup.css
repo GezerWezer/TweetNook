@@ -350,6 +350,48 @@
 .setup-explainer h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
 .setup-explainer p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
 .setup-explainer-note { margin-top: 16px; }
+.setup-explainer-notes { margin-top: 20px; }
+.setup-explainer-notes h3 { margin: 16px 0 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
+.setup-explainer-notes h3:first-child { margin-top: 0; }
+.setup-explainer-notes p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
+/* An agent handing posts to its subagents: each post travels down a lane, its subagent lights up
+   while it works, and a tick shows the batch saved. The lanes run a beat apart. */
+.setup-agents { margin: 16px 0 0; }
+.setup-agents svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; overflow: visible; }
+.setup-agents-line { fill: none; stroke: var(--button-border); stroke-width: 2; stroke-dasharray: 4 5; stroke-linecap: round; }
+.setup-agents-node rect { fill: var(--bg-primary); stroke: var(--button-border); stroke-width: 1.5; }
+.setup-agents-node text { fill: var(--text-primary); font-size: 13px; font-weight: 700; text-anchor: middle; }
+.setup-agents-node.is-lead rect { fill: var(--button-primary-bg); stroke: none; }
+.setup-agents-node.is-lead text { fill: var(--button-primary-text); font-size: 14px; }
+.setup-agents-node:not(.is-lead) rect { animation: setup-agents-work 3.6s calc(var(--lane) * 0.45s) infinite; }
+.setup-agents-post { opacity: 0; animation: setup-agents-post 3.6s calc(var(--lane) * 0.45s) cubic-bezier(0.45, 0, 0.3, 1) infinite; }
+.setup-agents-post rect { fill: var(--bg-primary); stroke: var(--text-secondary); stroke-width: 1.5; }
+.setup-agents-post path { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-linecap: round; }
+.setup-agents-done { opacity: 0; transform-box: fill-box; transform-origin: center; animation: setup-agents-done 3.6s calc(var(--lane) * 0.45s) infinite; }
+.setup-agents-done circle { fill: var(--accent-color); }
+.setup-agents-done path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes setup-agents-post {
+    0% { opacity: 0; transform: translate(220px, 50px) scale(0.6); }
+    8% { opacity: 1; transform: translate(220px, 52px) scale(1); }
+    42% { opacity: 1; transform: translate(var(--x), 102px) scale(1); }
+    50%, 100% { opacity: 0; transform: translate(var(--x), 114px) scale(0.6); }
+}
+@keyframes setup-agents-work {
+    0%, 42% { stroke: var(--button-border); }
+    48%, 70% { stroke: var(--accent-color); }
+    80%, 100% { stroke: var(--button-border); }
+}
+@keyframes setup-agents-done {
+    0%, 58% { opacity: 0; transform: scale(0.4); }
+    64% { opacity: 1; transform: scale(1.12); }
+    70%, 86% { opacity: 1; transform: scale(1); }
+    94%, 100% { opacity: 0; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .setup-agents-post { display: none; }
+    .setup-agents-node:not(.is-lead) rect, .setup-agents-done { animation: none; }
+    .setup-agents-done { opacity: 1; }
+}
 @media (max-width: 767px) {
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
