@@ -33,7 +33,8 @@ AVATAR_SIZE = 96
 _FETCHES = 6
 
 _WEB = files("tweetnook.web")
-# The stylesheets a feed card is drawn with, in the page's cascade order.
+# The stylesheets a feed card is drawn with, in the page's cascade order. settings.css styles
+# the mark on a post gone from X, beside its History dialog.
 _STYLESHEETS = (
     "tailwind.css",
     "styles.css",
@@ -43,6 +44,7 @@ _STYLESHEETS = (
     "media-layout.css",
     "feed.css",
     "articles.css",
+    "settings.css",
 )
 # The card renderers and what they call, the feed's video player, and the themes, from the
 # app; then the chat's own glue. None of them touches the page as it loads.
@@ -53,6 +55,7 @@ _SCRIPTS = (
     _WEB / "static" / "js" / "feed" / "render" / "text.js",
     _WEB / "static" / "js" / "feed" / "render" / "media.js",
     _WEB / "static" / "js" / "feed" / "render" / "meta.js",
+    _WEB / "static" / "js" / "articles.js",
     _WEB / "static" / "js" / "themes.js",
     files("tweetnook.mcp") / "cards.js",
 )
@@ -117,13 +120,16 @@ async def images(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[st
 
 def _collect(post: Any, wanted: dict[str, int]) -> None:
     """The archive paths of the pictures a post's card shows: its author's avatar, its
-    photos and video posters, its link card picture, and those of what it reposts or quotes."""
+    photos and video posters, its link card picture, its X Article's cover, and those of what
+    it reposts or quotes."""
     if not isinstance(post, dict):
         return
     author = post.get("author") or {}
     if author.get("id"):
         wanted[f"/api/v1/authors/{author['id']}/avatar"] = AVATAR_SIZE
-    for item in post.get("media") or []:
+    article = post.get("article") if isinstance(post.get("article"), dict) else {}
+    covers = [m for m in article.get("media") or [] if m.get("source") == "article_cover"]
+    for item in [*(post.get("media") or []), *covers]:
         download = item.get("download") or {}
         path = download.get("path") if item.get("type") == "photo" else None
         path = path or download.get("thumbnail_path")

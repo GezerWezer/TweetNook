@@ -22,8 +22,9 @@
        frame takes its height from its content, so every card is laid out. */
     .chat-cards .feed-card { content-visibility: visible; contain-intrinsic-size: none; }
     /* The overflow menu and the action buttons act on the app's state, which chat has none of;
-       the counts stay as information, and the last button opens the post in TweetNook. */
-    .chat-cards .tweet-menu-trigger button { display: none; }
+       the counts stay as information, and the last button opens the post in TweetNook. The
+       mark on a post gone from X stays beside the menu, its reason in its tooltip. */
+    .chat-cards .tweet-menu-trigger [data-action="menu"] { display: none; }
     .chat-cards .tweet-actions, .chat-cards .tweet-actions * { pointer-events: none; }
     .chat-cards .tweet-actions a.chat-open { pointer-events: auto; }
     /* The icon's own hover can't fire under the rule above, so the link lights it; the
@@ -236,6 +237,9 @@ const videoPosterStates = new WeakMap();
         }
         const link = target.closest('a[href]');
         if (link) { stop(); request('ui/open-link', { url: link.href }).catch(() => {}); return; }
+        // An X Article opens with its post in TweetNook, where it's read, even inside a quote.
+        const article = target.closest('.article-preview[data-article-id]');
+        if (article) { stop(); openPost(article.dataset.articleId); return; }
         const quote = target.closest('.quote-card[data-thread-id]');
         if (quote && quotes[quote.dataset.threadId]) {
             stop();

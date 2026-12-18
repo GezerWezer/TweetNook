@@ -164,6 +164,33 @@ test('each quoted post gets its own card, nested quotes and quotes in reposts to
     assert.match(quotes['5'], /quote-card[^"]*" data-thread-id="1"/);
 });
 
+test("an X Article shows its preview with its cover inlined, from its own card or a quote", () => {
+    const cover = { type: 'photo', source: 'article_cover', media_key: 'c', download: { path: '/api/v1/tweets/1/media/p1' } };
+    const article = { title: 'On cats', summary_text: 'A summary', content_text: 'First.\n\nSecond.', media: [cover] };
+    const { cards: [card, quoting] } = chat().renderChatCards([post('21', { text: '', article }), post('22', { quoted_tweet: post('23', { article }) })], IMAGES);
+
+    assert.match(card, /class="article-preview" data-article-id="21"/);
+    assert.match(card, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.match(card, /On cats/);
+    assert.doesNotMatch(card, /\/api\/|Second\./);
+    assert.match(quoting, /class="article-preview" data-article-id="23"/);
+});
+
+test('a post gone from X keeps its mark, and the view hides only the menu beside it', () => {
+    const gone = post('24', { availability: { state: 'unavailable', reason: 'protected_account' } });
+    const { cards: [card] } = chat().renderChatCards([gone], IMAGES);
+    const shell = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
+
+    assert.match(card, /class="tweet-missing-badge"/);
+    assert.match(shell, /\.tweet-menu-trigger \[data-action="menu"\] \{ display: none; \}/);
+    assert.doesNotMatch(shell, /\.tweet-menu-trigger button/);
+    // The page carries the mark's own styles.
+    const sheets = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.py'), 'utf8').match(/^_STYLESHEETS = \(([\s\S]*?)^\)/m)[1];
+    const styled = JSON.parse(`[${sheets.trim().replace(/,$/, '')}]`)
+        .some(name => /\.tweet-missing-badge \{/.test(fs.readFileSync(path.join(ROOT, 'tweetnook', 'web', 'static', 'css', name), 'utf8')));
+    assert.ok(styled);
+});
+
 test("the chat's scheme takes the app's Classic Dark and Light colors", () => {
     const themes = chat().chatThemes();
 

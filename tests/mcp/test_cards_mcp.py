@@ -62,6 +62,24 @@ def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
     assert list(shown["images"]) == ["/api/v1/tweets/2/media/p1"]
 
 
+def test_an_articles_cover_comes_along_but_not_its_body_pictures() -> None:
+    # The archive fixture writes no X Articles, so this reads a post as the API returns one.
+    def photo(source: str, key: str) -> dict:
+        path = f"/api/v1/tweets/1/media/{key}"
+        return {"type": "photo", "source": source, "download": {"path": path}}
+
+    post = {
+        "tweet_id": "1",
+        "article": {"media": [photo("article_cover", "a1"), photo("article_media", "a2")]},
+    }
+    wanted: dict[str, int] = {}
+
+    cards._collect({"tweet_id": "3", "quoted_tweet": post}, wanted)
+
+    # The card shows the article's preview; the article itself is read in TweetNook.
+    assert wanted == {"/api/v1/tweets/1/media/a1": cards.MEDIA_SIZE}
+
+
 def test_a_post_not_in_the_archive_is_refused(archive, client) -> None:
     archive.post("1")
 
