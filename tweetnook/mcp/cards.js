@@ -18,7 +18,9 @@ function avatarInitial(name) {
 const isChatVideo = m => m.type === 'video' || m.type === 'animated_gif';
 
 // The app component's state and methods the renderers read, as a chat card has them: no
-// search, no open menu, every post's text in full and media in a grid.
+// search, no open menu, every post's text in full, and two or more pictures or videos in the
+// app's carousel whatever the post's date: each at a size to read in a chat, and all of them
+// reached by scrolling in place, where a grid of five or more hides some behind its count.
 function chatCardRenderer(images) {
     const inline = value => (value && images[value]) || null;
     return Object.assign({}, feedCardMethods(), tweetTextMethods(), tweetMediaMethods(), tweetMetaMethods(), {
@@ -29,7 +31,7 @@ function chatCardRenderer(images) {
         search: '',
         searchHighlightTerms: () => [],
         isPhoneLayout: () => false,
-        useCarouselForTweet: () => false,
+        useCarouselForTweet: () => true,
         escapeHTML,
         getInitial: tweet => avatarInitial(tweet?.author?.display_name || tweet?.author?.username),
         avatarUrl: userId => inline(`/api/v1/authors/${encodeURIComponent(userId || 'unknown')}/avatar`) || '',

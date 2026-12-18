@@ -75,6 +75,64 @@ test('a GIF waits for its file before it plays', () => {
     assert.doesNotMatch(card, /autoplay/);
 });
 
+const photo = (id, key, width = 1000, height = 1000) => ({ type: 'photo', media_key: key, width, height, download: { path: `/api/v1/tweets/${id}/media/${key}` } });
+const count = (markup, pattern) => (markup.match(pattern) || []).length;
+
+test('two or more pictures scroll in a carousel with arrows, however old the post', () => {
+    // Long before X's carousel, when the app's own default draws a grid.
+    const old = post('11', { created_at: '2015-03-01T10:00:00Z', media: [photo('11', 'a'), photo('11', 'b')] });
+    const { cards: [card] } = chat().renderChatCards([old], IMAGES);
+
+    assert.match(card, /class="media-carousel media-carousel-feed/);
+    assert.equal(count(card, /class="media-carousel-item"/g), 2);
+    assert.match(card, /media-carousel-previous/);
+    assert.match(card, /media-carousel-next/);
+    assert.doesNotMatch(card, /grid-cols-2/);
+});
+
+test('every picture of a large gallery is a tile, none hidden behind a count', () => {
+    const media = Array.from({ length: 7 }, (_, idx) => photo('12', `m${idx}`));
+    const { cards: [card] } = chat().renderChatCards([post('12', { media })], IMAGES);
+
+    assert.equal(count(card, /class="media-carousel-item"/g), 7);
+    assert.doesNotMatch(card, /media-photo-grid-more/);
+    assert.doesNotMatch(card, / hidden/);
+});
+
+test("a mixed carousel keeps each video's player and each missing picture's placeholder", () => {
+    const media = [
+        photo('13', 'p'),
+        { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/13/media/v' } },
+        { type: 'animated_gif', media_key: 'g', width: 400, height: 400, download: { path: '/api/v1/tweets/13/media/g' } },
+        { type: 'photo', media_key: 'x', width: 800, height: 600 },
+    ];
+    const { cards: [card] } = chat().renderChatCards([post('13', { media })], IMAGES);
+
+    assert.equal(count(card, /class="media-carousel-item"/g), 4);
+    assert.match(card, /<video[^>]* src="\/api\/v1\/tweets\/13\/media\/v"[^>]* data-video-custom/);
+    assert.match(card, /<video[^>]* src="\/api\/v1\/tweets\/13\/media\/g"[^>]* data-animated-gif/);
+    assert.match(card, /Media not downloaded/);
+});
+
+test('a post with no text shows a page indicator over its carousel, as in the app', () => {
+    const silent = post('14', { text: '', media: [photo('14', 'a'), photo('14', 'b'), photo('14', 'c')] });
+    const { cards: [card] } = chat().renderChatCards([silent], IMAGES);
+
+    assert.match(card, /class="media-carousel-dots"/);
+    assert.doesNotMatch(chat().renderChatCards([post('15', { media: [photo('15', 'a'), photo('15', 'b')] })], IMAGES).cards[0], /media-carousel-dots/);
+});
+
+test("a quoted post's pictures scroll in the quote's carousel, and a single picture stays whole", () => {
+    const quoted = post('16', { media: [photo('16', 'a'), photo('16', 'b')] });
+    const { cards: [card], quotes } = chat().renderChatCards([post('17', { quoted_tweet: quoted })], IMAGES);
+
+    assert.match(card, /class="media-carousel media-carousel-quote/);
+    assert.match(quotes['16'], /class="media-carousel media-carousel-feed/);
+    const { cards: [single] } = chat().renderChatCards([post('1', { media: [PHOTO] })], IMAGES);
+    assert.match(single, /media-single/);
+    assert.doesNotMatch(single, /media-carousel/);
+});
+
 test('each quoted post gets its own card, nested quotes and quotes in reposts too', () => {
     const original = post('1', { media: [PHOTO] });
     const quoting = post('5', { quoted_tweet: original });
