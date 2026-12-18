@@ -101,4 +101,31 @@ test("the chat's scheme takes the app's Classic Dark and Light colors", () => {
     assert.ok(Object.keys(themes.dark).every(name => name.startsWith('--')));
 });
 
+test("the chat's own colors replace the app's, and the rest stay the app's", () => {
+    const page = chat();
+    const themes = page.chatThemes();
+    const host = {
+        '--color-background-primary': 'light-dark(rgb(255, 255, 255), rgb(48, 48, 48))',
+        '--color-text-tertiary': 'light-dark(rgb(107, 107, 107), rgb(164, 164, 164))',
+        '--color-border-tertiary': 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))',
+    };
+    const colors = page.chatColors(themes, 'dark', host);
+
+    assert.equal(colors['--bg-primary'], 'light-dark(rgb(255, 255, 255), rgb(48, 48, 48))');
+    assert.equal(colors['--text-secondary'], 'light-dark(rgb(107, 107, 107), rgb(164, 164, 164))');
+    assert.equal(colors['--border-color'], 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))');
+    assert.equal(colors['--thread-line'], 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))');
+    // Ones the chat didn't send, and the likes' and links' colors, are the app's.
+    assert.equal(colors['--text-primary'], themes.dark['--text-primary']);
+    assert.equal(colors['--accent-color'], '#1d9bf0');
+    assert.equal(colors['--danger-color'], '#f91880');
+});
+
+test('a chat that sends no colors gets the app theme as it is', () => {
+    const page = chat();
+    const themes = page.chatThemes();
+
+    assert.deepEqual({ ...page.chatColors(themes, 'light', undefined) }, { ...themes.light });
+});
+
 run();

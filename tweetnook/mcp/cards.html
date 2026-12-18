@@ -7,7 +7,7 @@
 /*STYLES*/
 </style>
 <style>
-    /* The chat draws its own background and frame around the cards. */
+    /* The chat draws its own frame around the cards, and they carry their panel's color. */
     html, body { background: transparent; margin: 0; }
     /* The app stops the page's edge bounce on wide screens. In a frame that also keeps a
        scroll over the cards from passing on to the chat around them, so the chat wouldn't
@@ -16,7 +16,7 @@
     body { color: var(--text-primary); font-family: var(--font-family, system-ui, sans-serif); }
     /* The app's column width: a host's wide or full-screen view would otherwise stretch the
        pictures far past the size the cards are laid out for. */
-    .chat-cards { max-width: 600px; margin-inline: auto; border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
+    .chat-cards { max-width: 600px; margin-inline: auto; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
     .chat-cards > .feed-card:last-child, .chat-cards > .chat-quoted:last-child > .feed-card { border-bottom: 0; }
     /* The feed skips laying out cards outside the viewport, sizing them by estimate; a chat
        frame takes its height from its content, so every card is laid out. */
@@ -77,12 +77,18 @@ const videoPosterStates = new WeakMap();
         if (postUrl && id) request('ui/open-link', { url: postUrl.replace('{id}', id) }).catch(() => {});
     };
 
-    function applyContext(context) {
-        if (context?.theme !== 'light' && context?.theme !== 'dark') return;
+    // The host sends its whole context once, then only the fields that changed.
+    let hostContext = {};
+    function applyContext(update) {
+        hostContext = { ...hostContext, ...update };
+        const scheme = hostContext.theme;
+        if (scheme !== 'light' && scheme !== 'dark') return;
         const root = document.documentElement;
-        for (const [name, value] of Object.entries(themes[context.theme])) root.style.setProperty(name, value);
-        root.classList.toggle('light', context.theme === 'light');
-        root.style.setProperty('color-scheme', context.theme);
+        const colors = chatColors(themes, scheme, hostContext.styles?.variables);
+        for (const [name, value] of Object.entries(colors)) root.style.setProperty(name, value);
+        root.classList.toggle('light', scheme === 'light');
+        // The chat's colors pick their light or dark value by it, through light-dark().
+        root.style.setProperty('color-scheme', scheme);
     }
     applyContext({ theme: matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark' });
 

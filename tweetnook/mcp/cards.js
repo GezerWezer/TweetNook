@@ -84,3 +84,25 @@ function chatThemes() {
     const variables = theme => Object.fromEntries(Object.entries(theme).filter(([key]) => key.startsWith('--')));
     return { dark: variables(THEMES['classic-dark']), light: variables(THEMES['classic-light']) };
 }
+
+// The chat's own colors, by their standard MCP Apps names, in place of the app's: a card then
+// sits in the chat as one of its panels, while the likes, links and layout stay the app's.
+// The handle and counts take the chat's tertiary text: its secondary is too close to the
+// primary to set them apart from the name and the post.
+const HOST_COLORS = {
+    '--bg-primary': '--color-background-primary',
+    '--bg-secondary': '--color-background-secondary',
+    '--text-primary': '--color-text-primary',
+    '--text-secondary': '--color-text-tertiary',
+    '--border-color': '--color-border-tertiary',
+    '--thread-line': '--color-border-tertiary',
+};
+
+// The colors for the chat's scheme: the app's theme, under whichever of its own the chat sent.
+function chatColors(themes, scheme, hostVariables) {
+    const colors = { ...themes[scheme] };
+    for (const [name, host] of Object.entries(HOST_COLORS)) {
+        if (typeof hostVariables?.[host] === 'string') colors[name] = hostVariables[host];
+    }
+    return colors;
+}
