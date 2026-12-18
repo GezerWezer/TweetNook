@@ -685,3 +685,12 @@ def test_ocr_run_explains_what_is_missing(
     no_model = runner.invoke(cli.app, ["ocr", "run"])
 
     assert no_model.exit_code == 1 and "tweetnook ocr download" in no_model.output
+
+
+def test_pipeline_outcomes_split_every_file_read_into_one_stat():
+    from tweetnook.enrichment.ocr_archive import pipeline_outcomes
+
+    # 200 images and 60 videos read, 217 of them with text, so 43 without; 3 more failed.
+    # The job panel splits stats on " · ", and the three cover all 263 files.
+    result = reader.OcrRunResult(images=200, videos=60, frames=900, with_text=217, failed=3)
+    assert pipeline_outcomes(result) == "217 with text · 43 no text · 3 failed"

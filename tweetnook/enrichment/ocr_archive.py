@@ -34,6 +34,15 @@ def run_summary(result: OcrRunResult) -> str:
     )
 
 
+def pipeline_outcomes(result: OcrRunResult) -> str:
+    """The OCR step's outcomes for the job panel, which reads " · "-separated stats.
+
+    Each file read lands in exactly one, so together they fill the step's progress bar.
+    """
+    no_text = result.images + result.videos - result.with_text
+    return f"{result.with_text} with text · {no_text} no text · {result.failed} failed"
+
+
 def read_archive(
     *,
     config: AppConfig,
@@ -89,7 +98,7 @@ def read_archive(
                 pipeline.update_step(
                     OCR.key,
                     completed=result.done,
-                    counters=f"{result.with_text} with text, {result.failed} failed",
+                    counters=pipeline_outcomes(result),
                 )
 
             result = run_ocr(
@@ -97,7 +106,7 @@ def read_archive(
             )
             pipeline.complete_step(
                 OCR.key,
-                run_summary(result),
+                pipeline_outcomes(result),
                 metrics={
                     "images": result.images,
                     "videos": result.videos,

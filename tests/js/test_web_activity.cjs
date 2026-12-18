@@ -355,6 +355,8 @@ test('activity issues, stage states, drawer toggling and command labels', () => 
     assert.equal(app.activityCommandLabel(), 'Archive Preparation');
     app.activity.command = 'tweetnook media download';
     assert.equal(app.activityCommandLabel(), 'Media Download');
+    app.activity.command = 'tweetnook ocr run';
+    assert.equal(app.activityCommandLabel(), 'OCR');
     app.activityStartPending = true;
     app.activityStartingKind = 'enrich';
     assert.equal(app.activityCommandLabel(), 'Archive Preparation');

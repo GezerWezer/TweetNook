@@ -162,6 +162,7 @@ function nookSyncStepCopy(step, state) {
     media: ['Download media', 'download photos, GIFs, and videos', 'Downloading photos, GIFs, and videos.', 'Downloaded media attached to saved posts.'],
     urls: ['Refresh link previews', 'refresh previews for saved links', 'Refreshing previews for saved links.', 'Refreshed previews for saved links.'],
     tagging: ['Tag saved posts', 'tag saved posts', 'Tagging saved posts.', 'Tagged saved posts.'],
+    ocr: ['Read text in images', 'read text in images and videos', 'Reading text in images and videos.', 'Read text in images and videos.'],
   };
   let copy = copies[key];
   if (key.startsWith('preflight:')) copy = ['Check collection access', 'check access to your selected collections', 'Checking access to your selected collections.', 'Confirmed access to your selected collections.'];
@@ -277,7 +278,7 @@ const NOOK_JOB_ICONS = {
   remove: 'M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z',
   history: 'M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5 M13 11.59l3.2 3.2-1.4 1.42-3.8-3.8V8h2z',
 };
-const NOOK_JOB_VERBS = { sync: 'Syncing', check: 'Checking', threads: 'Expanding conversations', articles: 'Refreshing articles', media: 'Downloading media', urls: 'Refreshing link previews', tagging: 'Tagging posts', import: 'Importing archive', enrich: 'Enriching archive' };
+const NOOK_JOB_VERBS = { sync: 'Syncing', check: 'Checking', threads: 'Expanding conversations', articles: 'Refreshing articles', media: 'Downloading media', urls: 'Refreshing link previews', tagging: 'Tagging posts', ocr: 'Reading text in images', import: 'Importing archive', enrich: 'Enriching archive' };
 // A run's headline is computed by the panel's own caption logic against that run.
 let nookRunOverride;
 // These take the API's ISO times.

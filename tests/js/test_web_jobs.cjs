@@ -911,6 +911,18 @@ test('sync breakdown gives each outcome its own stat and folds only what cannot 
     assert.deepEqual(labels(checked), ['Enriched', 'Unavailable']);
 });
 
+test('OCR step reads its outcomes as separate stats with its own copy', () => {
+    const { nookSyncBreakdown, nookSyncStats, nookSyncStepCopy } = loadScripts(browserContext(), ['header.js'], '({nookSyncBreakdown, nookSyncStats, nookSyncStepCopy})');
+    // The counters ocr_archive.pipeline_outcomes reports: 217 + 40 + 2 of 16,563 files.
+    const running = nookSyncBreakdown({ key: 'ocr', state: 'active', total: 16563, stats: nookSyncStats('217 with text · 40 no text · 2 failed') });
+    assert.deepEqual(Array.from(running.slots, slot => [slot.label, slot.value, slot.kind]), [
+        ['With text', '217', 'done'], ['No text', '40', 'neutral'], ['Failed', '2', 'failed'], ['Remaining', '16,304', 'rest'],
+    ]);
+    assert.deepEqual(Array.from(running.bars, bar => bar.kind), ['done', 'neutral', 'failed']);
+    assert.equal(nookSyncStepCopy({ key: 'ocr', title: 'OCR' }, 'active').title, 'Read text in images');
+    assert.equal(nookSyncStepCopy({ key: 'ocr', title: 'OCR' }, 'active').explanation, 'Reading text in images and videos.');
+});
+
 test('stat highlight survives the gap between items and the bar picks the nearest segment', () => {
     const context = browserContext(), timers = [];
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
