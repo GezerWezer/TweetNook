@@ -25,6 +25,10 @@
        the counts stay as information, and the last button opens the post in TweetNook. The
        mark on a post gone from X stays beside the menu, its reason in its tooltip. */
     .chat-cards .tweet-menu-trigger [data-action="menu"] { display: none; }
+    /* The app centers the mark on the menu button, which overhangs the byline; without it the
+       mark takes the button's place, level with the name. */
+    .chat-cards .tweet-menu-trigger { top: 0; right: 0; }
+    .chat-cards .tweet-byline-feed.has-missing { padding-right: 28px; }
     .chat-cards .tweet-actions, .chat-cards .tweet-actions * { pointer-events: none; }
     .chat-cards .tweet-actions a.chat-open { pointer-events: auto; }
     /* The icon's own hover can't fire under the rule above, so the link lights it; the
