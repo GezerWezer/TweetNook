@@ -106,12 +106,14 @@ test("the chat's own colors replace the app's, and the rest stay the app's", () 
     const themes = page.chatThemes();
     const host = {
         '--color-background-primary': 'light-dark(rgb(255, 255, 255), rgb(48, 48, 48))',
+        '--color-background-tertiary': 'light-dark(rgb(249, 249, 249), rgb(21, 21, 21))',
         '--color-text-tertiary': 'light-dark(rgb(107, 107, 107), rgb(164, 164, 164))',
         '--color-border-tertiary': 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))',
     };
     const colors = page.chatColors(themes, 'dark', host);
 
-    assert.equal(colors['--bg-primary'], 'light-dark(rgb(255, 255, 255), rgb(48, 48, 48))');
+    // The card sits at the chat's own shade, not on its raised panel grey.
+    assert.equal(colors['--bg-primary'], 'light-dark(rgb(249, 249, 249), rgb(21, 21, 21))');
     assert.equal(colors['--text-secondary'], 'light-dark(rgb(107, 107, 107), rgb(164, 164, 164))');
     assert.equal(colors['--border-color'], 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))');
     assert.equal(colors['--thread-line'], 'light-dark(rgba(30, 30, 30, .15), rgba(224, 224, 224, .15))');

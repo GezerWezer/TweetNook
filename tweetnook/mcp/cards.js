@@ -85,12 +85,14 @@ function chatThemes() {
     return { dark: variables(THEMES['classic-dark']), light: variables(THEMES['classic-light']) };
 }
 
-// The chat's own colors, by their standard MCP Apps names, in place of the app's: a card then
-// sits in the chat as one of its panels, while the likes, links and layout stay the app's.
-// The handle and counts take the chat's tertiary text: its secondary is too close to the
-// primary to set them apart from the name and the post.
+// The chat's own colors, by their standard MCP Apps names, in place of the app's, while the
+// likes, links and layout stay the app's. The card takes the chat's tertiary background: Claude's
+// primary is its raised panel grey, well above the chat itself in dark mode, so a card filled with
+// it stood out as a slab, where the tertiary sits at about the chat's own shade. The handle and
+// counts take the chat's tertiary text: its secondary is too close to the primary to set them
+// apart from the name and the post.
 const HOST_COLORS = {
-    '--bg-primary': '--color-background-primary',
+    '--bg-primary': '--color-background-tertiary',
     '--bg-secondary': '--color-background-secondary',
     '--text-primary': '--color-text-primary',
     '--text-secondary': '--color-text-tertiary',
