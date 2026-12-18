@@ -122,6 +122,19 @@ test('a post with no text shows a page indicator over its carousel, as in the ap
     assert.doesNotMatch(chat().renderChatCards([post('15', { media: [photo('15', 'a'), photo('15', 'b')] })], IMAGES).cards[0], /media-carousel-dots/);
 });
 
+test('a repost or quote with no text shows the indicator once it is a card of its own', () => {
+    const silent = post('18', { text: '', media: [photo('18', 'a'), photo('18', 'b')] });
+    const reposter = { id: '7', username: 'bo', display_name: 'Bo' };
+    const { cards: [repost] } = chat().renderChatCards([post('19', { author: reposter, text: '', retweeted_tweet: silent })], IMAGES);
+    const { cards: [quoting], quotes } = chat().renderChatCards([post('20', { quoted_tweet: silent })], IMAGES);
+
+    assert.equal(count(repost, /class="media-carousel-dots"/g), 1);
+    // Inside the card that quotes it, as in the app, the quote has none...
+    assert.doesNotMatch(quoting, /media-carousel-dots/);
+    // ...and opened in its place, it is a post like any other.
+    assert.equal(count(quotes['18'], /class="media-carousel-dots"/g), 1);
+});
+
 test("a quoted post's pictures scroll in the quote's carousel, and a single picture stays whole", () => {
     const quoted = post('16', { media: [photo('16', 'a'), photo('16', 'b')] });
     const { cards: [card], quotes } = chat().renderChatCards([post('17', { quoted_tweet: quoted })], IMAGES);
