@@ -8,7 +8,7 @@ const { appScripts, readScripts } = require('./page_scripts.cjs');
 const source = readScripts(appScripts());
 // The video module on its own: the media scripts and a bare host holding only the settings
 // and dialog flags feedVideoMethods() reads. Every case runs against both.
-const videoSource = readScripts(['media/player.js', 'media/video.js']);
+const videoSource = readScripts(['media/player.js', 'media/text-match.js', 'media/video.js']);
 let standalone = false;
 
 function videoHost(feedVideoMethods) {

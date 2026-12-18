@@ -94,6 +94,7 @@ function isMobileFullscreenVideo(video) {
 
 function tweetNookSyncVideoDuration(video) {
     tweetNookSyncPlayerControls(video);
+    tweetNookSyncMediaText(video);
     const indicator = tweetNookVideoPlayer(video)?.querySelector?.('[data-video-duration]');
     const durationSeconds = Number(video?.duration);
     if (!indicator || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
@@ -497,6 +498,8 @@ function tweetNookPlayerAction(video, action) {
     if (action === 'play') {
         if (video.paused || video.ended) video.play()?.catch?.(() => tweetNookSyncVideoUi(video));
         else video.pause();
+    } else if (action === 'text-match') {
+        tweetNookSeekVideoText(video);
     } else if (action === 'mute') {
         tweetNookChangeVideoAudio(video, video.volume === 0 ? false : !video.muted, video.volume || 1);
     } else if (action === 'fullscreen') {

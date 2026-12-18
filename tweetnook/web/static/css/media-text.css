@@ -1,0 +1,97 @@
+/* Search matches in the text read from images and videos (media/text-match.js).
+
+   The boxes take the theme's accent, which the reader can also pick, as the post
+   text's matches take its weight. A theme can set --media-text-match on its own.
+   A picture can be any colour, so each box has a dark halo and a light fill: the
+   outline stays visible on white, black and the accent itself. */
+:root {
+    --media-text-match: var(--accent-color);
+    --media-text-match-text: var(--accent-text);
+}
+
+.media-text-match {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+    filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75));
+}
+.media-text-match[hidden] { display: none; }
+.media-text-match rect {
+    fill: color-mix(in srgb, var(--media-text-match) 22%, transparent);
+    stroke: var(--media-text-match);
+    stroke-width: 2px;
+    /* The viewBox is the picture's pixels; the outline keeps its width on screen. */
+    vector-effect: non-scaling-stroke;
+}
+
+/* While the viewer's opening and closing flights scale the player, a box placed
+   before the flight would drift off its words, and the seek button would sit at
+   the viewer's edge, outside the shrinking picture. */
+.is-video-motion .media-text-match,
+.is-video-motion .media-text-jump { visibility: hidden; }
+
+/* Seeks to the next frame that shows a match, at the time it names. It sits in the
+   corner the duration badge and controls leave free. */
+.media-text-jump {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: var(--radius-full);
+    color: var(--media-text-match-text);
+    background: var(--media-text-match);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.media-text-jump svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.media-text-jump:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+/* Above the control bar and the duration badge. */
+.media-text-jump.is-low {
+    top: auto;
+    bottom: 72px;
+}
+/* The phone viewer's top corners hold its close button. */
+.lightbox-video-player .media-text-jump,
+.lightbox-video-player .media-text-jump.is-low { top: auto; bottom: calc(80px + var(--video-controls-bottom, 0px)); }
+
+/* Where the matches are along the seek bar, over its track. */
+.video-text-marks {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 7px;
+    height: 6px;
+    pointer-events: none;
+}
+.video-text-marks > span {
+    position: absolute;
+    top: 0;
+    width: 4px;
+    height: 6px;
+    margin-left: -2px;
+    border-radius: 1px;
+    background: var(--media-text-match);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}

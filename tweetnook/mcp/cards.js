@@ -30,6 +30,7 @@ function chatCardRenderer(images) {
         searchQuery: '',
         search: '',
         searchHighlightTerms: () => [],
+        searchTextMatches: {},
         isPhoneLayout: () => false,
         useCarouselForTweet: () => true,
         escapeHTML,
