@@ -87,6 +87,7 @@ class OcrTarget:
     position: int
     part: OcrPart
     rel_path: str  # relative to the data folder
+    duration_ms: int | None = None  # a video's length, which X doesn't give for GIFs
 
 
 # The archive's core posts, as a WITH clause naming them core(tweet_id).
@@ -118,7 +119,8 @@ def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
     rows = conn.execute(
         f"""
         {_CORE_POSTS}
-        SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path
+        SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path,
+               duration_millis
         FROM archive
         WHERE record_type = '{RecordType.MEDIA}'
           AND tweet_id IN (SELECT tweet_id FROM core)
@@ -127,7 +129,7 @@ def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
         """
     ).fetchall()
     targets: list[OcrTarget] = []
-    for tweet_id, media_key, position, media_type, local_path, poster_path in rows:
+    for tweet_id, media_key, position, media_type, local_path, poster_path, duration in rows:
         key = (str(tweet_id), str(media_key), int(position or 0))
         if media_type == "photo":
             if local_path:
@@ -136,7 +138,8 @@ def ocr_targets(conn: sqlite3.Connection) -> list[OcrTarget]:
         if poster_path:
             targets.append(OcrTarget(*key, OcrPart.POSTER, str(poster_path)))
         if local_path:
-            targets.append(OcrTarget(*key, OcrPart.FRAMES, str(local_path)))
+            duration_ms = int(duration) if str(duration or "").isdigit() else None
+            targets.append(OcrTarget(*key, OcrPart.FRAMES, str(local_path), duration_ms))
     return targets
 
 

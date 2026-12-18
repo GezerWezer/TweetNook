@@ -106,6 +106,7 @@ function activityViewMethods() {
                 'media download': 'Media Download',
                 unfurl: 'Link Preview Refresh',
                 tag: 'Automated Tagging',
+                'ocr run': 'OCR',
                 migrate: 'Archive Migration',
             };
             return labels[command] || rawTitle.replace(/^tweetnook\s+/i, '') || 'Activity';
