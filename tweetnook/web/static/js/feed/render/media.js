@@ -21,8 +21,9 @@ function tweetNookExpandPhotoGrid(button) {
 
 function tweetMediaMethods() {
     return {
-        // A poll or link preview, as the server parsed it from X's card.
-        renderCard(tweet, context = 'preview') {
+        // A poll or link preview, as the server parsed it from X's card. highlightSearch
+        // boxes the search's matches in the text read from the card's image.
+        renderCard(tweet, context = 'preview', { highlightSearch = false } = {}) {
             if (this.isPlaceholderTweet(tweet)) return '';
             if (this.articleForTweet(tweet)) return this.renderArticle(tweet, context === 'detail');
             const card = tweet?.card;
@@ -63,9 +64,12 @@ function tweetMediaMethods() {
                 const large = name === 'summary_large_image' && image;
                 // A large card's title sits over its picture.
                 const overlay = large && title ? html`<span class="link-card-overlay-title">${title}</span>` : '';
+                const matches = highlightSearch && image && this.searchTextMatches[tweet.tweet_id];
+                const readings = matches ? mediaTextReadings(matches, mediaTextCardKey(image)) : [];
+                const textOverlay = readings.map(reading => renderMediaTextOverlay(reading, 'image')).join('');
                 const imageHtml = image ? html`<div class="link-card-image bg-[var(--bg-tertiary)] overflow-hidden">
-                                    <img src="${image}" alt="" class="w-full h-full object-cover" loading="lazy" onerror="this.parentElement.hidden=true">
-                                 ${overlay}</div>` : '';
+                                    <img src="${image}" alt="" class="w-full h-full object-cover" loading="lazy"${textOverlay ? html` onload="window.tweetNookPlaceMediaText(this)"` : ''} onerror="this.parentElement.hidden=true">
+                                 ${rawHTML(textOverlay)}${overlay}</div>` : '';
                 parts.push(html`<a href="${expandedUrl}" target="_blank" rel="noopener noreferrer" class="link-card${name === 'summary' ? ' link-card-summary' : ''}${large ? ' link-card-large' : ''} mt-3 block border border-[var(--border-color)] rounded-xl overflow-hidden hover-bg transition cursor-pointer">
                                 ${imageHtml}
                                 <div class="link-card-text p-3">
@@ -210,19 +214,33 @@ function tweetMediaMethods() {
         },
 
         // indicator: the post has no text, so the X app shows a page indicator above its strip.
-        renderMediaGrid(mediaList, context = 'feed', tweet = null, { indicator = false } = {}) {
+        // highlightSearch: box the search's matches in the text read from the media, as
+        // formatText marks them in the post's own text.
+        renderMediaGrid(mediaList, context = 'feed', tweet = null, { indicator = false, highlightSearch = false } = {}) {
             if (!mediaList || mediaList.length === 0) return '';
 
             const getSrc = m => this.mediaSource(m);
             const getPoster = m => this.mediaPoster(m);
-            const posterImage = poster => html`<img ${poster ? html`src="${poster}"` : html`hidden`} data-video-poster loading="lazy" decoding="async" alt="" aria-hidden="true">`;
+            const textMatches = highlightSearch && tweet ? this.searchTextMatches[tweet.tweet_id] : null;
+            // Only media with matches carry the load handler that places their boxes.
+            // Each returns nothing for media without matches, leaving its markup as it was.
+            const textLoad = item => item.textMatches ? html` onload="window.tweetNookPlaceMediaText(this)"` : '';
+            const textOverlay = item => {
+                if (!item.textMatches) return '';
+                if (item.type === 'video') return rawHTML(renderVideoTextMatches(item.textMatches, { jump: !item.isGif }));
+                return rawHTML(item.textMatches.map(reading => renderMediaTextOverlay(reading, 'image')).join(''));
+            };
+            // Marks a video whose player holds overlays, so its time updates sync them.
+            const videoText = item => item.textMatches ? html` data-search-text` : '';
+            const posterImage = (poster, item) => html`<img ${poster ? html`src="${poster}"` : html`hidden`} data-video-poster${textLoad(item)} loading="lazy" decoding="async" alt="" aria-hidden="true">`;
 
             const allMedia = mediaList.map(m => {
                 const type = (m.type === 'video' || m.type === 'animated_gif') ? 'video' : 'photo';
                 const isGif = m.type === 'animated_gif'; 
                 const duration = m.duration_millis;
                 const isShort = duration && duration <= 60000;
-                return { m, src: getSrc(m), poster: getPoster(m), type, isGif, isShort };
+                const readings = textMatches ? mediaTextReadings(textMatches, m.media_key) : [];
+                return { m, src: getSrc(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
             });
             
             if (allMedia.length === 0) return '';
@@ -262,22 +280,22 @@ function tweetMediaMethods() {
                             </div>`);
                 } else if (type === 'photo') {
                     return wrap(html`<div class="relative max-w-full rounded-2xl border border-[var(--border-color)] overflow-hidden block media-photo ${frameClass}" ${mediaAttr} @click.stop>
-                                <img src="${src}" loading="lazy" decoding="async" onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">
+                                <img src="${src}" loading="lazy" decoding="async"${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">${textOverlay(item)}
                             </div>`);
                 } else {
                     const loopAttr = (isGif || isShort) ? html`loop` : '';
                     const autoplayAttr = isGif ? html`autoplay muted playsinline` : html`playsinline`;
                     const controlsAttr = isGif ? '' : html`data-video-custom data-video-aspect="${layout.sourceAspect}"`;
                     const gifEvents = isGif
-                        ? html`data-animated-gif onplay="window.tweetNookSyncGifIndicator(this)" onpause="window.tweetNookSyncGifIndicator(this)" onloadeddata="window.tweetNookSyncGifIndicator(this)"`
+                        ? html`data-animated-gif onplay="window.tweetNookSyncGifIndicator(this)" onpause="window.tweetNookSyncGifIndicator(this)" onloadeddata="window.tweetNookSyncGifIndicator(this)" ${item.textMatches ? html`ontimeupdate="window.tweetNookSyncMediaText(this)"` : ''}`
                         : '';
                     const indicator = rawHTML(this.renderMediaPlaybackIndicator(item));
 
                     const videoEvents = isGif ? '' : rawHTML(VIDEO_PLAYER_EVENTS);
 
                     return wrap(html`<div class="relative max-w-full rounded-2xl border border-[var(--border-color)] overflow-hidden block ${isGif ? '' : 'media-video-player'} ${frameClass}" ${mediaAttr} @click.stop>
-                                <video data-media-index="0" src="${src}" poster="${poster || ''}" preload="${poster ? 'none' : 'metadata'}" ${autoplayAttr} ${loopAttr} ${controlsAttr} ${gifEvents} ${videoEvents} ${isGif ? html`onclick="window.tweetNookOpenGif(event, this, 0)"` : ''} class="${isGif ? 'media-frame-gif-video' : 'media-frame-video'} outline-none block"></video>
-                                ${posterImage(poster)}
+                                <video data-media-index="0" src="${src}" poster="${poster || ''}" preload="${poster ? 'none' : 'metadata'}" ${autoplayAttr} ${loopAttr} ${controlsAttr} ${gifEvents} ${videoEvents}${videoText(item)} ${isGif ? html`onclick="window.tweetNookOpenGif(event, this, 0)"` : ''} class="${isGif ? 'media-frame-gif-video' : 'media-frame-video'} outline-none block"></video>
+                                ${posterImage(poster, item)}${textOverlay(item)}
                                 ${indicator}
                                 ${isGif ? '' : rawHTML(renderVideoControls())}
                             </div>`);
@@ -314,7 +332,7 @@ function tweetMediaMethods() {
                     const currentDlIdx = downloadedIdx++;
                     if (type === 'photo') {
                         parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} media-photo" ${hidden}>
-                                    <img src="${src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">
+                                    <img src="${src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">${textOverlay(item)}
                                     ${more}
                                 </div>`);
                     } else {
@@ -322,13 +340,13 @@ function tweetMediaMethods() {
                         const autoplayAttr = isGif ? html`autoplay muted playsinline` : html`playsinline`;
                         const controlsAttr = isGif ? '' : html`data-video-custom data-video-aspect="${this.mediaFrameLayout(item.m, context).sourceAspect}"`;
                         const gifEvents = isGif
-                            ? html`data-animated-gif onplay="window.tweetNookSyncGifIndicator(this)" onpause="window.tweetNookSyncGifIndicator(this)" onloadeddata="window.tweetNookSyncGifIndicator(this)" onclick="window.tweetNookOpenGif(event, this, ${currentDlIdx})"`
+                            ? html`data-animated-gif onplay="window.tweetNookSyncGifIndicator(this)" onpause="window.tweetNookSyncGifIndicator(this)" onloadeddata="window.tweetNookSyncGifIndicator(this)" ${item.textMatches ? html`ontimeupdate="window.tweetNookSyncMediaText(this)"` : ''} onclick="window.tweetNookOpenGif(event, this, ${currentDlIdx})"`
                             : '';
                         const videoEvents = isGif ? '' : rawHTML(VIDEO_PLAYER_EVENTS);
                         const indicator = rawHTML(this.renderMediaPlaybackIndicator(item));
                         parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} ${isGif ? '' : 'media-video-player'}">
-                                    <video data-media-index="${currentDlIdx}" src="${src}" poster="${poster || ''}" preload="${poster ? 'none' : 'metadata'}" ${autoplayAttr} ${loopAttr} ${controlsAttr} ${gifEvents} ${videoEvents} class="absolute inset-0 w-full h-full media-grid-video outline-none"></video>
-                                    ${posterImage(poster)}
+                                    <video data-media-index="${currentDlIdx}" src="${src}" poster="${poster || ''}" preload="${poster ? 'none' : 'metadata'}" ${autoplayAttr} ${loopAttr} ${controlsAttr} ${gifEvents} ${videoEvents}${videoText(item)} class="absolute inset-0 w-full h-full media-grid-video outline-none"></video>
+                                    ${posterImage(poster, item)}${textOverlay(item)}
                                     ${indicator}
                                     ${isGif ? '' : rawHTML(renderVideoControls())}
                                 </div>`);

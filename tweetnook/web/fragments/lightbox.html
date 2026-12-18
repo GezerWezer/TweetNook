@@ -54,7 +54,10 @@
                          :style="lightboxSlideStyle(mediaIndex)"
                          :aria-hidden="mediaIndex !== lightboxIndex">
                     <template x-if="lightboxMedia[mediaIndex]?.type === 'photo'">
-                        <img :src="lightboxMedia[mediaIndex]?.src" class="lightbox-media max-w-full max-h-full object-contain lightbox-gesture-surface" decoding="async" draggable="false" @click.stop="lightboxTap($event, true)">
+                        <div style="display: contents">
+                            <img :src="lightboxMedia[mediaIndex]?.src" class="lightbox-media max-w-full max-h-full object-contain lightbox-gesture-surface" decoding="async" draggable="false" @load="tweetNookPlaceMediaText($el)" @click.stop="lightboxTap($event, true)">
+                            <div style="display: contents" x-html="(lightboxMedia[mediaIndex]?.textMatches || []).map(reading => renderMediaTextOverlay(reading, 'image')).join('')"></div>
+                        </div>
                     </template>
                     <template x-if="lightboxMedia[mediaIndex]?.type === 'video'">
                         <div style="display: contents">
@@ -66,7 +69,8 @@
                             </template>
                             <template x-if="!lightboxMedia[mediaIndex]?.isGif && !lightboxMedia[mediaIndex]?.inlinePlayer">
                                 <div class="media-video-player lightbox-video-player" @click.stop>
-                                    <video :src="lightboxMedia[mediaIndex]?.src" :data-lightbox-index="mediaIndex" preload="metadata" :loop="lightboxMedia[mediaIndex]?.loop || false" data-video-custom playsinline webkit-playsinline class="lightbox-media outline-none"></video>
+                                    <video :src="lightboxMedia[mediaIndex]?.src" :data-lightbox-index="mediaIndex" preload="metadata" :loop="lightboxMedia[mediaIndex]?.loop || false" :data-search-text="lightboxMedia[mediaIndex]?.textMatches ? '' : false" data-video-custom playsinline webkit-playsinline class="lightbox-media outline-none"></video>
+                                    <div style="display: contents" x-html="lightboxMedia[mediaIndex]?.textMatches ? renderVideoTextMatches(lightboxMedia[mediaIndex].textMatches) : ''"></div>
                                     <div x-html="renderVideoControls()"></div>
                                 </div>
                             </template>

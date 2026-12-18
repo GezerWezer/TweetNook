@@ -111,6 +111,10 @@ function feedMethods() {
         },
         searchQuery: '',
         searchHighlightTerms: [],
+        // Lines read from each result's images and videos that match the search, by post ID.
+        // Frozen, so Alpine leaves it unproxied: the lines reach the viewer and players as
+        // plain arrays.
+        searchTextMatches: Object.freeze({}),
         countError: false,
         error: null,
         showScrollTop: false,
@@ -281,12 +285,14 @@ function feedMethods() {
                         return true;
                     });
                     this.tweets = [...this.tweets, ...added];
+                    this.searchTextMatches = Object.freeze({...this.searchTextMatches, ...data.ocr_matches});
                     await this.appendFeedCards(added, requestId);
                     if (requestId !== this.feedRequestId) return;
                 } else {
                     this.tweets = data.tweets;
                     if (contentRevision === this.feedContentRevision) this.feedUpdateAvailable = false;
                     this.searchHighlightTerms = data.highlight_terms || [];
+                    this.searchTextMatches = Object.freeze({...data.ocr_matches});
                     this.renderFeedList(data.tweets);
                 }
                 if (!append || data.total !== null) this.total = data.total;

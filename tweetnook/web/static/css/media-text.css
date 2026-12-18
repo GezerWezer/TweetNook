@@ -1,0 +1,108 @@
+/* Search matches in the text read from images and videos (media/text-match.js).
+
+   The boxes take the theme's accent, which the reader can also pick, as the post
+   text's matches take its weight. A theme can set --media-text-match on its own.
+   A picture can be any colour, so a line of the accent's own text colour runs around
+   each outline: those two always contrast, so one of them shows on any picture. The
+   fill is faint, and nothing else is drawn over the text, so the word stays as
+   readable as the ones around it. */
+:root {
+    --media-text-match: var(--accent-color);
+    --media-text-match-text: var(--accent-text);
+}
+
+.media-text-match {
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    overflow: hidden;
+}
+.media-text-match[hidden] { display: none; }
+.media-text-match rect {
+    fill: color-mix(in srgb, var(--media-text-match) 10%, transparent);
+    stroke: var(--media-text-match);
+    stroke-width: 2px;
+    /* The viewBox is the picture's pixels; the outline keeps its width on screen, and
+       --media-text-unit, how many of them a screen pixel is, does the same for its corners. */
+    vector-effect: non-scaling-stroke;
+    rx: calc(min(4px, var(--radius-md)) * var(--media-text-unit, 1));
+}
+.media-text-match .media-text-edge {
+    fill: none;
+    stroke: var(--media-text-match-text);
+    stroke-width: 1px;
+    rx: calc((min(4px, var(--radius-md)) + 1.5px) * var(--media-text-unit, 1));
+}
+/* Text too small for the full outline (MEDIA_TEXT_SMALL). */
+.media-text-match .is-small rect:not(.media-text-edge) { stroke-width: 1.5px; }
+
+/* While the viewer's opening and closing flights scale the player, a box placed
+   before the flight would drift off its words, and the seek button would sit at
+   the viewer's edge, outside the shrinking picture. */
+.is-video-motion .media-text-match,
+.is-video-motion .media-text-jump { visibility: hidden; }
+
+/* Seeks to the next frame that shows a match, at the time it names. It sits in the
+   corner the duration badge and controls leave free. */
+.media-text-jump {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: var(--radius-full);
+    color: var(--media-text-match-text);
+    background: var(--media-text-match);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.media-text-jump svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.media-text-jump:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+/* Above the control bar and the duration badge. */
+.media-text-jump.is-low {
+    top: auto;
+    bottom: 72px;
+}
+/* The phone viewer's top corners hold its close button. */
+.lightbox-video-player .media-text-jump,
+.lightbox-video-player .media-text-jump.is-low { top: auto; bottom: calc(80px + var(--video-controls-bottom, 0px)); }
+
+/* Where the matches are along the seek bar, over its track. */
+.video-text-marks {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 7px;
+    height: 6px;
+    pointer-events: none;
+}
+.video-text-marks > span {
+    position: absolute;
+    top: 0;
+    width: 4px;
+    height: 6px;
+    margin-left: -2px;
+    border-radius: 1px;
+    background: var(--media-text-match);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
