@@ -258,6 +258,10 @@ class PipelineStep:
     finished_at: float | None = None
     # Wall-clock time `completed` last changed, so a viewer can tell a fresh item from a stall.
     progress_at: float | None = None
+    # Seconds left as the step itself last estimated them, and the monotonic time it did,
+    # for a step whose items differ too much in cost for the average rate to predict.
+    estimate: float | None = None
+    estimated_at: float = 0.0
     last_log_at: float = 0.0
     last_log_bucket: int = -1
 
@@ -275,8 +279,13 @@ class PipelineStep:
 
     @property
     def eta(self) -> float | None:
+        if not self.show_eta or self.completed >= self.total:
+            return None
+        if self.estimate is not None:
+            # Counts down between updates, as the rate-based estimate does while an item runs.
+            return max(self.estimate - (time.monotonic() - self.estimated_at), 0.0)
         rate = self.rate
-        if not self.show_eta or rate is None or self.completed >= self.total:
+        if rate is None:
             return None
         return max(self.total - self.completed, 0) / rate
 
@@ -580,8 +589,11 @@ class PipelineReporter:
         counters: str | None = None,
         detail: str | None = None,
         metrics: dict[str, int] | None = None,
+        estimate: float | None = None,
         important: bool = False,
     ) -> None:
+        """estimate is the seconds left, from a step that predicts its own better than the
+        average rate can; once given, it replaces the rate-based estimate."""
         step = self._step_by_key[key]
         if step.state == "pending":
             self.start_step(
@@ -605,6 +617,9 @@ class PipelineReporter:
             step.detail = detail
         if metrics is not None:
             step.metrics = {name: max(int(value), 0) for name, value in metrics.items()}
+        if estimate is not None:
+            step.estimate = max(estimate, 0.0)
+            step.estimated_at = time.monotonic()
         if self._should_log_progress(step, important=important):
             fields = (
                 [f"{step.completed:,}/{step.total:,} {step.unit}"] if step.show_progress else []

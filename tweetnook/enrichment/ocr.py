@@ -499,6 +499,8 @@ class OcrRunResult:
     with_text: int = 0  # parts in which text was kept
     failed: int = 0
     seconds: float = 0.0
+    still_seconds: float = 0.0  # spent on images and posters, failed ones included
+    video_seconds: float = 0.0  # spent on videos' frames, failed ones included
 
     @property
     def done(self) -> int:
@@ -545,6 +547,51 @@ def pending_targets(
     return pending
 
 
+# X records no length for GIFs. They are short loops: in a full archive's run one took about
+# as long as two samples of a video.
+GIF_SAMPLES = 2
+
+
+def sample_count(target: OcrTarget) -> int:
+    """The pictures a target's reading costs about as much as: one for a still, and for a
+    video the samples its length allows."""
+    if target.part is not OcrPart.FRAMES:
+        return 1
+    if target.duration_ms is None:
+        return GIF_SAMPLES
+    return max(1, min(-(-target.duration_ms // FRAME_STEP_MS), MAX_FRAMES))
+
+
+class RemainingTime:
+    """Seconds left in a run of targets, from how long its stills and videos have taken.
+
+    A run reads every still before any video, and a video costs about what a still does for
+    each sample its length allows, so a rate averaged over the files read runs several times
+    short once the videos start. Stills and video samples are timed apart, and until a video
+    has been read a sample is taken to cost what a still does.
+    """
+
+    def __init__(self, targets: Sequence[OcrTarget]) -> None:
+        # Totals before each target, as run_ocr reads them in order and counts each once.
+        self._stills = [0]
+        self._samples = [0]
+        for target in targets:
+            still = target.part is not OcrPart.FRAMES
+            self._stills.append(self._stills[-1] + still)
+            self._samples.append(self._samples[-1] + (0 if still else sample_count(target)))
+
+    def __call__(self, result: OcrRunResult) -> float | None:
+        done = min(result.done, len(self._stills) - 1)
+        stills, samples = self._stills[done], self._samples[done]
+        per_still = result.still_seconds / stills if stills else None
+        per_sample = result.video_seconds / samples if samples else per_still
+        if per_sample is None:
+            return None
+        if per_still is None:  # a run of videos only
+            per_still = per_sample
+        return (self._stills[-1] - stills) * per_still + (self._samples[-1] - samples) * per_sample
+
+
 def run_ocr(
     targets: list[OcrTarget],
     data_dir: Path,
@@ -566,6 +613,7 @@ def run_ocr(
         file_key = (target.tweet_id, target.part, target.rel_path)
         readings = by_file.get(file_key)
         error = None
+        target_started = time.monotonic()
         if readings is None:
             try:
                 if target.part is OcrPart.FRAMES:
@@ -588,7 +636,12 @@ def run_ocr(
         else:
             result.images += 1
         result.with_text += any(reading.lines for reading in readings)
-        result.seconds = time.monotonic() - started
+        now = time.monotonic()
+        if target.part is OcrPart.FRAMES:
+            result.video_seconds += now - target_started
+        else:
+            result.still_seconds += now - target_started
+        result.seconds = now - started
         if progress is not None:
             progress(result)
     result.seconds = time.monotonic() - started

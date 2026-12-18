@@ -93,12 +93,14 @@ def read_archive(
             detail = ", ".join([f"{model.detector} detector", *packs])
             OCR.declare(pipeline, total=len(pending), detail="with " + detail)
             pipeline.start_step(OCR.key, activity="Reading images and videos")
+            remaining = ocr.RemainingTime(pending)
 
             def report(result: OcrRunResult) -> None:
                 pipeline.update_step(
                     OCR.key,
                     completed=result.done,
                     counters=pipeline_outcomes(result),
+                    estimate=remaining(result),
                 )
 
             result = run_ocr(

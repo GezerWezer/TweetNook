@@ -176,6 +176,29 @@ def test_render_uses_determinate_twitter_blue_progress_with_useful_metadata() ->
     assert TWITTER_BLUE == "#1DA1F2"
 
 
+def test_a_step_estimate_replaces_the_rate_and_counts_down(monkeypatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    reporter = PipelineReporter(_console(StringIO()), "tweetnook ocr run", interactive=False)
+    reporter.add_step("ocr", "OCR", total=10, unit="files")
+    reporter.start_step("ocr", activity="Reading")
+    step = reporter._step_by_key["ocr"]
+    clock[0] += 10
+    reporter.update_step("ocr", completed=2)
+    assert step.eta == pytest.approx(40.0)  # 8 left at 2 per 10 s
+
+    reporter.update_step("ocr", completed=2, estimate=300.0)
+    assert step.eta == pytest.approx(300.0)
+    clock[0] += 60
+    assert step.eta == pytest.approx(240.0)
+    clock[0] += 600
+    assert step.eta == 0.0  # overdue, not negative
+    reporter.update_step("ocr", completed=3)  # a later update without one keeps it
+    assert step.eta == 0.0
+    reporter.update_step("ocr", completed=10)
+    assert step.eta is None
+
+
 def test_open_ended_step_omits_fabricated_progress_but_keeps_status(tmp_path) -> None:
     output = StringIO()
     state_path = tmp_path / "activity-status.json"

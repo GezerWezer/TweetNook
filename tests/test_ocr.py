@@ -273,7 +273,9 @@ def _seed(store: ArchiveStore) -> None:
             sort_index=tweet_id,
         )
 
-    def media(tweet_id: str, key: str, position: int, kind: str, path, poster=None) -> dict:
+    def media(
+        tweet_id: str, key: str, position: int, kind: str, path, poster=None, duration=None
+    ) -> dict:
         return store._record(
             row_key=f"media:{tweet_id}:{key}",
             record_type="media",
@@ -283,6 +285,7 @@ def _seed(store: ArchiveStore) -> None:
             media_type=kind,
             local_path=path,
             thumbnail_local_path=poster,
+            duration_millis=duration,
         )
 
     store._merge_records(
@@ -297,7 +300,7 @@ def _seed(store: ArchiveStore) -> None:
                 relation_type="quote_of",
                 target_tweet_id="5",
             ),
-            media("10", "3_b", 1, "video", "media/10/b.mp4", "media/10/b_thumb.jpg"),
+            media("10", "3_b", 1, "video", "media/10/b.mp4", "media/10/b_thumb.jpg", "61000"),
             media("10", "3_a", 0, "photo", "media/10/a.jpg"),
             media("20", "3_c", 0, "animated_gif", None, "media/20/c_thumb.jpg"),
             media("20", "3_d", 1, "photo", None),  # not downloaded
@@ -312,12 +315,12 @@ def test_targets_are_core_posts_saved_files_newest_post_first(tmp_path: Path) ->
         _seed(store)
         targets = ocr_targets(store.conn)
 
-    assert [(t.tweet_id, t.media_key, t.part, t.rel_path) for t in targets] == [
-        ("20", "3_c", OcrPart.POSTER, "media/20/c_thumb.jpg"),
-        ("10", "3_a", OcrPart.IMAGE, "media/10/a.jpg"),
-        ("10", "3_b", OcrPart.POSTER, "media/10/b_thumb.jpg"),
-        ("10", "3_b", OcrPart.FRAMES, "media/10/b.mp4"),
-        ("5", "3_e", OcrPart.IMAGE, "media/5/e.jpg"),
+    assert [(t.tweet_id, t.media_key, t.part, t.rel_path, t.duration_ms) for t in targets] == [
+        ("20", "3_c", OcrPart.POSTER, "media/20/c_thumb.jpg", None),
+        ("10", "3_a", OcrPart.IMAGE, "media/10/a.jpg", None),
+        ("10", "3_b", OcrPart.POSTER, "media/10/b_thumb.jpg", None),
+        ("10", "3_b", OcrPart.FRAMES, "media/10/b.mp4", 61000),
+        ("5", "3_e", OcrPart.IMAGE, "media/5/e.jpg", None),
     ]
 
 
@@ -539,6 +542,70 @@ def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
     assert ocr_post_text(tmp_path / "archive.db", "1")["text"] == "Caption in card\nClip caption"
 
 
+def test_a_run_times_stills_and_videos_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [100.0]
+
+    def read_image(_engine: object, path: Path) -> OcrReading:
+        clock[0] += 1.0
+        if path.name == "broken.jpg":
+            raise OSError("cannot identify image file")
+        return _reading("Caption")
+
+    def read_video(_engine: object, _path: Path) -> tuple[list[OcrReading], int]:
+        clock[0] += 5.0
+        return [], 3
+
+    monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(reader, "read_image", read_image)
+    monkeypatch.setattr(reader, "read_video", read_video)
+    targets = [
+        OcrTarget("1", "card_a", 0, OcrPart.IMAGE, "media/1/card.jpg"),
+        OcrTarget("1", "card_b", 1, OcrPart.IMAGE, "media/1/card.jpg"),  # read once, so 0 s
+        OcrTarget("1", "broken", 2, OcrPart.IMAGE, "media/1/broken.jpg"),
+        OcrTarget("1", "clip", 3, OcrPart.FRAMES, "media/1/clip.mp4"),
+    ]
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        result = run_ocr(targets, tmp_path, index, engine=None)
+
+    # A failed still's second counts with the stills.
+    assert (result.still_seconds, result.video_seconds, result.seconds) == (2.0, 5.0, 7.0)
+
+
+def _video(key: str, duration_ms: int | None) -> OcrTarget:
+    return OcrTarget("1", key, 0, OcrPart.FRAMES, f"media/1/{key}.mp4", duration_ms)
+
+
+def test_remaining_time_costs_a_video_by_the_samples_its_length_allows() -> None:
+    stills = [_target("1", key, OcrPart.IMAGE) for key in "abc"]
+    videos = [
+        _video("ten_seconds", 10_000),  # a sample every 2 s: 5
+        _video("odd_length", 3_001),  # a part-step counts: 2
+        _video("long", 600_000),  # capped at 150
+        _video("gif", None),  # X gives GIFs no length: 2
+    ]
+    remaining = reader.RemainingTime([*stills, *videos])
+
+    assert remaining(reader.OcrRunResult()) is None  # nothing timed yet
+    # Two stills in 1 s: 0.5 s each, and a sample is taken to cost the same until a video
+    # is read. 1 still and 159 samples left.
+    two_stills = reader.OcrRunResult(images=2, still_seconds=1.0)
+    assert remaining(two_stills) == pytest.approx(0.5 + 159 * 0.5)
+    # The first video's 5 samples took 10 s: 2 s a sample for the 154 left.
+    first_video = reader.OcrRunResult(images=3, videos=1, still_seconds=1.5, video_seconds=10.0)
+    assert remaining(first_video) == pytest.approx(154 * 2.0)
+    # A failed video counts as done, like a read one.
+    failed = reader.OcrRunResult(images=3, videos=3, failed=1, video_seconds=20.0)
+    assert remaining(failed) == 0.0
+
+
+def test_remaining_time_for_videos_alone_uses_their_samples() -> None:
+    remaining = reader.RemainingTime([_video("a", 4_000), _video("b", 8_000)])
+    # 2 samples in 3 s: the other video's 4 take 6 s.
+    assert remaining(reader.OcrRunResult(videos=1, video_seconds=3.0)) == pytest.approx(6.0)
+
+
 # The command
 
 
@@ -685,6 +752,44 @@ def test_ocr_run_explains_what_is_missing(
     no_model = runner.invoke(cli.app, ["ocr", "run"])
 
     assert no_model.exit_code == 1 and "tweetnook ocr download" in no_model.output
+
+
+def test_ocr_run_gives_its_step_an_estimate_that_counts_videos_by_length(
+    tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from io import StringIO
+
+    from rich.console import Console
+
+    from tweetnook.enrichment.ocr_archive import read_archive
+    from tweetnook.jobs.pipeline import PipelineReporter
+
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    _ready(monkeypatch, [])
+    clock = [0.0]
+
+    def read_image(_engine: object, path: Path) -> OcrReading:
+        clock[0] += 1.0
+        return _reading("Saved words")
+
+    monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(reader, "read_image", read_image)
+    monkeypatch.setattr(reader, "read_video", lambda _e, _path: ([], 3))
+    estimates: list[float | None] = []
+    update_step = PipelineReporter.update_step
+
+    def record(self, key, **kwargs):
+        estimates.append(kwargs.get("estimate"))
+        update_step(self, key, **kwargs)
+
+    monkeypatch.setattr(PipelineReporter, "update_step", record)
+    console = Console(file=StringIO())
+    with PipelineReporter(console, "tweetnook ocr run", interactive=False):
+        read_archive(config=config, paths=paths, console=console)
+
+    # Four stills at 1 s each, then the 61 s video: 31 samples, each taken to cost a still.
+    assert estimates == [3 + 31, 2 + 31, 1 + 31, 31, 0]
 
 
 def test_pipeline_outcomes_split_every_file_read_into_one_stat():
