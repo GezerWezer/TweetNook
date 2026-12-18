@@ -182,6 +182,18 @@ function nookSyncStats(text) {
     return { value: num === null ? raw : num.toLocaleString(), label, num };
   }).filter(Boolean);
 }
+// OCR's run summary is the terminal's detailed line, too long for the Overview's headline,
+// so the panel heads the run with what it found, from the step's outcomes.
+function nookOcrHeadline(step) {
+  if (!step) return '';
+  if (step.state === 'skipped') return 'Nothing new to read';
+  const stats = nookSyncStats(step.summary || step.counters);
+  const count = label => stats.find(stat => stat.label === label)?.num || 0;
+  const found = count('with text'), read = found + count('no text') + count('failed');
+  if (!read) return '';
+  const files = `${read.toLocaleString()} file${read === 1 ? '' : 's'}`;
+  return found ? `Found text in ${found.toLocaleString()} of ${files}` : `No text in ${files}`;
+}
 // Up to four stats share one row; five or six take the panel's two-row grid. A stopped
 // step keeps one row so its status line has room for the reason.
 const NOOK_SYNC_SLOTS = 6;
@@ -675,7 +687,8 @@ function nookSyncPanel() {
       const stopped = this.displayActivity.state !== 'succeeded';
       const job = this.jobBy(this.displayActivity.job);
       if (job && !job.scheduled) {
-        return { left: this.displayActivity.summary || `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
+        const headline = job.key === 'ocr' ? nookOcrHeadline(this.steps().find(item => item.key === 'ocr')) : '';
+        return { left: headline || this.displayActivity.summary || `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
       }
       if (this.activityIsCheck()) {
         const total = (keys, label) => this.steps().filter(item => keys.includes(item.key))

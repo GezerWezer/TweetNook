@@ -923,6 +923,34 @@ test('OCR step reads its outcomes as separate stats with its own copy', () => {
     assert.equal(nookSyncStepCopy({ key: 'ocr', title: 'OCR' }, 'active').explanation, 'Reading text in images and videos.');
 });
 
+test('OCR heads its run with what it found, not the terminal summary', () => {
+    const context = browserContext();
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    const app = immediateComponent(tweetApp());
+    const panel = nookMergeScope(app, nookSyncPanel());
+    const run = step => serverRun({
+        run_id: 'ocr-run', job: 'ocr', command: 'tweetnook ocr run', state: 'succeeded',
+        started_at: '2026-12-18T18:11:34.000Z', finished_at: '2026-12-18T18:12:48.000Z',
+        summary: 'ocr: 0 images, 14 videos (274 frames), 8 with text, 0 failed, 72s',
+        steps: [{key: 'ocr', title: 'OCR', ...step}],
+    });
+    const headline = step => {
+        app.lastActivity = run(step);
+        panel.jobs = [{key: 'ocr', command: 'tweetnook ocr run', name: 'OCR', scheduled: false, state: 'succeeded', last_run: app.lastActivity}];
+        panel.focus('ocr');
+        return panel.overview().left;
+    };
+    // 8 + 6 + 0 files read.
+    assert.equal(headline({state: 'complete', summary: '8 with text · 6 no text · 0 failed'}), 'Found text in 8 of 14 files');
+    assert.equal(headline({state: 'complete', summary: '1,200 with text · 3,000 no text · 2 failed'}), 'Found text in 1,200 of 4,202 files');
+    assert.equal(headline({state: 'complete', summary: '0 with text · 1 no text · 0 failed'}), 'No text in 1 file');
+    // A stopped run has only its live counters.
+    assert.equal(headline({state: 'complete', counters: '3 with text · 2 no text · 1 failed'}), 'Found text in 3 of 6 files');
+    assert.equal(headline({state: 'skipped', reason: 'nothing to read'}), 'Nothing new to read');
+    // Without outcomes, the run's own summary still shows.
+    assert.equal(headline({state: 'complete'}), 'ocr: 0 images, 14 videos (274 frames), 8 with text, 0 failed, 72s');
+});
+
 test('stat highlight survives the gap between items and the bar picks the nearest segment', () => {
     const context = browserContext(), timers = [];
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
