@@ -20,9 +20,11 @@ Posts can include saved translation and Community Note information. Availability
 
 ### Editing tags
 
-Open the post's `…` menu and choose the tag editor, enter a name, and save it. Long-pressing the menu button also opens the editor. Existing tags are suggested as you type. Use a tag such as `weekend projects` if that's how you'll remember the post later; tags can contain spaces.
+Open the post's `…` menu and choose **Tags**. The dialog shows the post's tags and description; choose **Add tags** (or **Edit** beside tags it already has), enter a name, and save it. Existing tags are suggested as you type. Use a tag such as `weekend projects` if that's how you'll remember the post later; tags can contain spaces.
 
 You can also write a local description, edit an existing one, or clear all tags and the description. Both text-only and media posts support manual tags. Empty tags are ignored, and names that differ only in capitalization count as duplicates.
+
+For posts with media, Tags also shows the pictures and videos of the post and its quoted post. Any text OCR has read from the selected item appears alongside the tags. You can copy the text, show its boxes on the media, and click a timed line to seek to it in the video.
 
 Remove a tag from the same dialog when it no longer fits. Removing a tag changes the organization of that post and leaves the post itself in your archive.
 

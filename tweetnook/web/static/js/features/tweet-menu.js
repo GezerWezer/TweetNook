@@ -1,7 +1,6 @@
 /**
  * A post's overflow menu (one shared menu for feed cards, one per post elsewhere), the
- * History and Community Notes history dialogs, Copy raw, hiding a post, and the long
- * press that opens a post's tags.
+ * History and Community Notes history dialogs, Copy raw, and hiding a post.
  */
 
 function tweetMenuMethods() {
@@ -17,8 +16,6 @@ function tweetMenuMethods() {
         // Feed cards share one overflow menu: the opening card's key and display
         // tweet, and where its button sits within the list area.
         listMenu: { key: 'list:', tweet: null, hidden: false, top: 0, right: 0 },
-        tweetMenuPressTimer: null,
-        tweetMenuClickBlockedUntil: 0,
 
         historyOpen: false,
         historyTweetId: null,
@@ -32,7 +29,6 @@ function tweetMenuMethods() {
         notesError: '',
 
         toggleTweetMenu(menuKey) {
-            if (Date.now() < this.tweetMenuClickBlockedUntil) return;
             this.tweetMenuOpen = this.tweetMenuOpen === menuKey ? null : menuKey;
             if (this.tweetMenuOpen) this.fullRawTweet({ tweet_id: menuKey.slice(menuKey.indexOf(':') + 1) });
             this.syncListMenuButton();
@@ -41,7 +37,6 @@ function tweetMenuMethods() {
         // Feed cards share one menu, keyed by the card and placed over the button that
         // opened it, so a long feed carries one menu instead of one per card.
         toggleListTweetMenu(button) {
-            if (Date.now() < this.tweetMenuClickBlockedUntil) return;
             const card = button.closest('.feed-card');
             const tweet = this.feedCardTweet(button);
             if (!card || !tweet) return;
@@ -114,23 +109,6 @@ function tweetMenuMethods() {
         closeTweetMenu(menuKey = null) {
             if (!menuKey || this.tweetMenuOpen === menuKey) this.tweetMenuOpen = null;
             this.syncListMenuButton();
-        },
-
-        startTweetMenuPress(event, tweetId, tagsData) {
-            if (event?.ctrlKey || (event?.pointerType === 'mouse' && event.button !== 0)) return;
-            this.cancelTweetMenuPress();
-            this.tweetMenuPressTimer = setTimeout(() => {
-                this.tweetMenuPressTimer = null;
-                this.tweetMenuClickBlockedUntil = Date.now() + 750;
-                this.openTagModal(tweetId, tagsData);
-            }, 1000);
-        },
-
-        cancelTweetMenuPress() {
-            if (this.tweetMenuPressTimer !== null) {
-                clearTimeout(this.tweetMenuPressTimer);
-                this.tweetMenuPressTimer = null;
-            }
         },
 
         async openTweetHistory(tweetId) {

@@ -383,13 +383,15 @@
 }
 /* Recursively recolour highlighted rows, including nested match text,
    handles, counts and checkmarks. All share the same selection surface. */
-[data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active) {
+[data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active),
+[data-edge="bevel"] .nook-td-line:hover {
     --text-primary: var(--option-active-label);
     --text-secondary: var(--option-active-text);
     --accent-color: var(--option-active-label);
     --destructive-color: var(--option-active-text);
     color: var(--option-active-label);
 }
+[data-edge="bevel"] .nook-td-text-head .nook-td-badge { color: var(--option-active-text); }
 [data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-font [role="listbox"], .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }

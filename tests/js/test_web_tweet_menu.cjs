@@ -63,10 +63,8 @@ test('tag editing deduplicates case-insensitively and persists response state', 
     assert.equal(app.globalTagsLoading, false);
 });
 
-test('tweet overflow supports copying raw data, untagged tweets, and a one-second Tags shortcut', async () => {
+test('tweet overflow supports copying raw data and untagged tweets', async () => {
     const context = browserContext();
-    let pressCallback = null;
-    let clearedTimer = null;
     let copiedText = null;
     context.navigator = {
         clipboard: {
@@ -75,12 +73,6 @@ test('tweet overflow supports copying raw data, untagged tweets, and a one-secon
             },
         },
     };
-    context.setTimeout = (callback, delay) => {
-        assert.equal(delay, 1000);
-        pressCallback = callback;
-        return 41;
-    };
-    context.clearTimeout = timer => { clearedTimer = timer; };
     // Copy raw data copies the stored document the server returns.
     context.fetch = async url => {
         assert.equal(url, '/api/tweets/2/raw');
@@ -104,27 +96,11 @@ test('tweet overflow supports copying raw data, untagged tweets, and a one-secon
     app.openTagModal('2', null);
     assert.equal(app.tweetMenuOpen, null);
     assert.equal(dialog.tagModalOpen, true);
-    // Nothing saved yet, so the dialog opens in the editor.
-    assert.equal(dialog.isEditingTags, true);
+    // Even with nothing saved, the dialog opens on its view.
+    assert.equal(dialog.isEditingTags, false);
     assert.deepEqual(Array.from(dialog.tagModalData.tags), []);
     assert.equal(dialog.tagModalData.description, '');
     assert.deepEqual(Array.from(dialog.editableTags), []);
-
-    app.startTweetMenuPress({ pointerType: 'touch', button: 0 }, '3', {
-        description: 'Existing',
-        tags: ['Bird'],
-    });
-    assert.equal(app.tweetMenuPressTimer, 41);
-    pressCallback();
-    assert.equal(dialog.tagModalTweetId, '3');
-    assert.equal(dialog.tagModalData.description, 'Existing');
-    assert.equal(dialog.isEditingTags, false);
-    assert.equal(app.tweetMenuPressTimer, null);
-
-    app.startTweetMenuPress({ pointerType: 'mouse', button: 0 }, '4', null);
-    app.cancelTweetMenuPress();
-    assert.equal(clearedTimer, 41);
-    assert.equal(app.tweetMenuPressTimer, null);
 });
 
 test('tweet overflow copies raw data when the Clipboard API is unavailable', async () => {
@@ -174,14 +150,14 @@ test('tweet overflow menus are wired on list and detail surfaces', () => {
     assert.match(html, /setTweetHidden\(listMenu\.key\.slice\('list:'\.length\), !listMenu\.hidden\)/);
     assert.match(html, /setTweetHidden\(threadData\.main\.tweet_id, !threadData\.main\.hidden\)/);
     assert.match(html, /setTweetHidden\(panelThreadData\.main\.tweet_id, !panelThreadData\.main\.hidden\)/);
-    assert.match(html, /startTweetMenuPress\(\$event, threadData\.main\.tweet_id/);
-    assert.match(html, /startTweetMenuPress\(\$event, panelThreadData\.main\.tweet_id/);
+    // Pressing a detail menu button does not reach the document's thread prefetch.
+    assert.equal((html.match(/title="More actions"\s+@pointerdown\.stop\s/g) || []).length, 2);
     // Thread replies render their quotes, placeholders included, with the feed's renderer.
     assert.equal((html.match(/renderQuotePlaceholder\(getQuoteTweet/g) || []).length, 2);
     assert.match(html, /x-model="editableDescription"/);
     const { app } = feedListApp();
     const card = app.renderFeedCard({ tweet_id: '1', text: 'x', author: { id: '2', username: 'a', display_name: 'A' } });
-    assert.match(card, /aria-label="More actions" aria-haspopup="menu" aria-expanded="false" title="More actions \(hold for Tags\)" data-action="menu"/);
+    assert.match(card, /aria-label="More actions" aria-haspopup="menu" aria-expanded="false" title="More actions" data-action="menu"/);
 });
 
 test('copy raw prefers the stored document prefetched when the menu opens', async () => {
@@ -262,8 +238,7 @@ test('feed Show more expands text in place and tag edits keep the card', () => {
     // Only the standalone card expands; the quote still uses its CSS line clamp.
     assert.equal(quotedText.textContent, 'long '.repeat(80).trim());
 
-    // Cards do not display tags: an edit updates the data the menu and long press
-    // read, and leaves the card (and any playing media) in place.
+    // Cards do not display tags: an edit updates the data the menu reads, and leaves the card (and any playing media) in place.
     app.updateTweetTagData('100', { description: 'Edited', tags: ['Night'] });
     assert.equal(list.children[0], card);
     assert.equal(card.querySelector('img.cursor-pointer'), media);
@@ -397,54 +372,27 @@ test('hiding a tweet removes its card unless the search lists hidden tweets', as
     assert.equal(app.tweets[0].hidden, false);
 });
 
-test('feed overflow buttons keep the long-press Tags shortcut and avatars their load state', () => {
+test('feed overflow buttons open the menu on a click and avatars keep their load state', () => {
     const context = browserContext();
     const timers = [];
     context.setTimeout = (callback, delay) => { timers.push({ callback, delay }); return timers.length; };
-    context.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
     const { app, list } = feedListApp(context);
     const dialog = mountTagDialog(context, app);
     app.tweets = [JSON.parse(JSON.stringify(WEB_FIXTURE.model[2]))];
-    app.tweets[0].retweeted_tweet.tags = { description: 'Kept', tags: ['Poll'] };
     app.renderFeedList(app.tweets);
     const card = list.children[0];
     const button = card.querySelector('[data-action="menu"]');
     const icon = button.querySelector('.tweet-icon');
 
-    const timerCount = timers.length;
-    for (const modifiers of [{button: 2}, {button: 0, ctrlKey: true}]) {
-        dispatchFeed(list, 'pointerdown', icon, {pointerType: 'mouse', ...modifiers});
-        assert.equal(timers.length, timerCount, 'native menu gestures do not start the Tags hold timer');
-    }
-
+    // Pressing the button does not prefetch the thread, and holding it does nothing.
     const down = dispatchFeed(list, 'pointerdown', icon, { pointerType: 'touch', button: 0 });
-    assert.equal(down.propagationStopped, true, 'pressing the button does not prefetch the thread');
-    const press = timers.at(-1);
-    assert.equal(press.delay, 1000);
-    press.callback();
-    assert.equal(dialog.tagModalOpen, true);
-    assert.equal(dialog.tagModalTweetId, '300');
-    assert.equal(dialog.tagModalData.description, 'Kept');
-    // The click that ends a long press does not open the menu.
+    assert.equal(down.propagationStopped, true);
+    assert.equal(timers.length, 0);
+    assert.equal(dialog.tagModalOpen, false);
     dispatchFeed(list, 'click', button);
-    assert.equal(app.tweetMenuOpen, null);
-
-    for (const type of ['pointerup', 'pointercancel']) {
-        dispatchFeed(list, 'pointerdown', button, { pointerType: 'mouse', button: 0 });
-        const event = dispatchFeed(list, type, icon);
-        assert.equal(event.propagationStopped, true);
-        assert.equal(timers.at(-1).cleared, true, type);
-    }
-    dispatchFeed(list, 'pointerdown', button, { pointerType: 'touch', button: 0 });
-    dispatchFeed(list, 'pointerleave', icon);
-    assert.equal(timers.at(-1).cleared, undefined, 'leaving a child does not cancel');
-    dispatchFeed(list, 'pointerleave', button);
-    assert.equal(timers.at(-1).cleared, true);
-    assert.equal(dispatchFeed(list, 'contextmenu', icon).defaultPrevented, false);
+    assert.equal(app.tweetMenuOpen, 'list:301', 'keyed by the retweet card');
     assert.equal(dispatchFeed(list, 'contextmenu', button).defaultPrevented, false);
-    assert.equal(dispatchFeed(list, 'contextmenu', card).defaultPrevented, false);
     assert.equal(dispatchFeed(list, 'pointerdown', card, { pointerType: 'mouse', button: 0 }).propagationStopped, false);
-    assert.ok(list.listeners.some(entry => entry.type === 'pointerleave' && entry.capture));
 
     // Image load and error events do not bubble; capture listeners handle avatars only.
     const avatar = card.querySelector('img.avatar-image');

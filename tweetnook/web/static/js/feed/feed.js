@@ -500,26 +500,12 @@ function feedMethods() {
         bindFeedList(list) {
             const menuButton = event => event.target?.closest?.('[data-action="menu"]') || null;
             list.addEventListener('click', event => this.handleFeedClick(event, list));
-            // Holding the overflow button opens Tags; pressing it must not prefetch the
-            // conversation (the document-level pointerdown listener).
+            // Pressing the overflow button must not prefetch the conversation (the
+            // document-level pointerdown listener).
             list.addEventListener('pointerdown', event => {
-                const button = menuButton(event);
-                if (!button) return;
-                event.stopPropagation();
-                const tweet = this.feedCardTweet(button);
-                if (tweet) this.startTweetMenuPress(event, tweet.tweet_id, tweet.tags);
+                if (menuButton(event)) event.stopPropagation();
             });
-            for (const type of ['pointerup', 'pointercancel']) {
-                list.addEventListener(type, event => {
-                    if (!menuButton(event)) return;
-                    event.stopPropagation();
-                    this.cancelTweetMenuPress();
-                });
-            }
-            // pointerleave, load, and error do not bubble; catch them on the way down.
-            list.addEventListener('pointerleave', event => {
-                if (event.target?.dataset?.action === 'menu') this.cancelTweetMenuPress();
-            }, true);
+            // load and error do not bubble; catch them on the way down.
             list.addEventListener('load', event => {
                 if (event.target?.classList?.contains('avatar-image')) this.avatarLoaded(event.target);
             }, true);

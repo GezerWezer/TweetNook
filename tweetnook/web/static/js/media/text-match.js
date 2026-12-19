@@ -55,10 +55,11 @@ function mediaTextCardKey(image) {
 }
 
 // One rectangle per run of matched words: a phrase is one box. A line whose words the
-// reader couldn't place is boxed whole.
+// reader couldn't place is boxed whole, and so is a line with no `matched` list: the tag
+// dialog draws every line read, not a search's matches. Each box keeps its line's index.
 function mediaTextBoxes(reading) {
     const boxes = [];
-    for (const line of reading.lines || []) {
+    for (const [lineIndex, line] of (reading.lines || []).entries()) {
         const corners = line.box;
         if (!Array.isArray(corners) || corners.length !== 4) continue;
         const [topLeft, topRight, , bottomLeft] = corners;
@@ -70,7 +71,7 @@ function mediaTextBoxes(reading) {
         const words = Array.isArray(line.words) ? line.words : null;
         const matched = [...new Set(line.matched || [])].sort((a, b) => a - b);
         const spans = [];
-        if (!words) spans.push({start: 0, end: 1});
+        if (!words || !Array.isArray(line.matched)) spans.push({start: 0, end: 1});
         else for (const index of matched) {
             const word = words[index];
             if (!word) continue;
@@ -81,7 +82,7 @@ function mediaTextBoxes(reading) {
         const pad = height * MEDIA_TEXT_PAD;
         for (const {start, end} of spans) {
             boxes.push({
-                x: topLeft[0], y: topLeft[1], angle,
+                line: lineIndex, x: topLeft[0], y: topLeft[1], angle,
                 left: start * length - pad, top: -pad,
                 width: (end - start) * length + 2 * pad, height: height + 2 * pad,
             });
@@ -95,11 +96,11 @@ const mediaTextRound = value => Math.round(value * 10) / 10;
 
 // kind: 'image' for a photo or card image, 'poster' and 'frame' for a video. A frame's
 // overlay shows while the video is from `from` to `to` ms in, and its button seeks to `at`.
-function renderMediaTextOverlay(reading, kind, { from, to, at } = {}) {
+function renderMediaTextOverlay(reading, kind, { from, to, at, lineKey } = {}) {
     const boxes = mediaTextBoxes(reading);
     if (!boxes.length || !(reading.width > 0) || !(reading.height > 0)) return '';
     const timing = kind === 'frame' ? html` data-from="${from}" data-to="${to}" data-at="${at}"` : '';
-    const rects = boxes.map(box => html`<rect x="${mediaTextRound(box.left)}" y="${mediaTextRound(box.top)}" width="${mediaTextRound(box.width)}" height="${mediaTextRound(box.height)}" rx="${mediaTextRound(box.height * 0.2)}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"></rect>`);
+    const rects = boxes.map(box => html`<rect${lineKey ? html` data-line="${lineKey(reading.lines[box.line])}"` : ''} x="${mediaTextRound(box.left)}" y="${mediaTextRound(box.top)}" width="${mediaTextRound(box.width)}" height="${mediaTextRound(box.height)}" rx="${mediaTextRound(box.height * 0.2)}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"></rect>`);
     return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${rects}</svg>`);
 }
 
@@ -127,10 +128,10 @@ function videoTextGroups(reading) {
 
 // A video's overlays and its seek button. Frame matches start where the video shows the
 // text, which a resting poster doesn't, so the button names when.
-function renderVideoTextMatches(readings, { jump = true } = {}) {
+function renderVideoTextMatches(readings, { jump = true, lineKey } = {}) {
     const poster = readings.find(reading => reading.part === 'poster');
     const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
-    const overlays = [poster && renderMediaTextOverlay(poster, 'poster'), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', group))]
+    const overlays = [poster && renderMediaTextOverlay(poster, 'poster', { lineKey }), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', { ...group, lineKey }))]
         .filter(Boolean).join('');
     if (!overlays) return '';
     const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).sort((a, b) => a - b)[0];

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 const { appScripts } = require('./page_scripts.cjs');
 const { browserContext, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
 
@@ -45,6 +46,24 @@ test('a line read without word positions is boxed whole, and a slanted line keep
     }] });
     assert.ok(Math.abs(slanted.angle - Math.atan2(4, 3) * 180 / Math.PI) < 1e-9);
     assert.ok(Math.abs(slanted.width - (50 + 2 * 10 * 0.12)) < 1e-9);
+});
+
+test('a reading without matches, as the tag dialog draws it, boxes each line whole under its index', () => {
+    const { mediaTextBoxes, context } = load();
+    const second = { text: 'four', box: [[10, 60], [50, 60], [50, 70], [10, 70]], words: [[0, 1]] };
+    const boxes = mediaTextBoxes({ width: 200, height: 100, lines: [line(undefined), second] });
+    assert.deepEqual(Array.from(boxes, box => box.line), [0, 1]);
+    assert.ok(Math.abs(boxes[0].left - -20 * 0.12) < 1e-9, 'the first line starts at its own left edge');
+    assert.ok(Math.abs(boxes[0].width - (100 + 2 * 20 * 0.12)) < 1e-9, 'and spans all three words');
+    assert.ok(Math.abs(boxes[1].width - (40 + 2 * 10 * 0.12)) < 1e-9);
+    // An empty match list is a search that matched nothing on this line: no box.
+    assert.equal(mediaTextBoxes({ width: 200, height: 100, lines: [line([])] }).length, 0);
+
+    const render = vm.runInContext('renderMediaTextOverlay', context);
+    const reading = { width: 200, height: 100, lines: [line([2]), second] };
+    assert.doesNotMatch(render(reading, 'image'), /data-line=/, 'search overlays need no dialog metadata');
+    const svg = render(reading, 'image', { lineKey: line => line.text });
+    assert.deepEqual([...svg.matchAll(/data-line="([^"]+)"/g)].map(match => match[1]), ['one two three', 'four']);
 });
 
 const photo = { media_key: '3_1', type: 'photo', download: { path: '/api/v1/tweets/1/media/3_1' } };

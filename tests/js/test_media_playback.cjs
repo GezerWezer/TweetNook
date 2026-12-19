@@ -492,6 +492,14 @@ test('a playing inline decoder moved into the mobile viewer is no longer a feed 
     app.autoplayNextVideo();app.updateAutoplayVisibility(video,false);app.autoplayNextVideo();
     assert.equal(video.paused,false,'feed scroll and viewport events must not pause the viewer');
 });
+test('a fully visible video in the tag dialog waits to be played while the feed video beside it autoplays', async () => {
+    const {app,player}=fixture();
+    const feed=player(100),dialog=player(100);
+    dialog.closest=selector=>selector==='[data-video-in-place]'?{}:null;
+    app.updateAutoplayVisibility(dialog,true);app.updateAutoplayVisibility(feed,true);await settle();
+    assert.equal(dialog.playCalls,0,'the tag dialog plays its video only when asked');
+    assert.equal(feed.paused,false,'the feed keeps autoplaying its own video');
+});
 test('a pending inline decoder hands play completion to its mobile viewer', async () => {
     const {app,player}=fixture(),video=player(120);let resolve;
     video.play=function(){this.playCalls++;return new Promise(done=>{resolve=done;});};

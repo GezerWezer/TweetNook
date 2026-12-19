@@ -256,8 +256,14 @@ function isVideoPlayer(video) {
     return video?.tagName === 'VIDEO' && (video.hasAttribute('controls') || video.hasAttribute('data-video-custom') || video.hasAttribute('data-video-player'));
 }
 
+// The viewer and the tag dialog's media pane ([data-video-in-place]) play a video only
+// when asked: feed autoplay, its warm-up and its audio handoff leave them alone.
+function isOwnPlaybackVideo(video) {
+    return Boolean(video.closest?.('.lightbox-stage') || video.closest?.('[data-video-in-place]'));
+}
+
 function isFeedVideoPlayer(video) {
-    return isVideoPlayer(video) && !video.closest?.('.lightbox-stage');
+    return isVideoPlayer(video) && !isOwnPlaybackVideo(video);
 }
 
 window.tweetNookSyncGifIndicator = tweetNookSyncGifIndicator;
@@ -479,9 +485,11 @@ function tweetNookSyncPlayerControls(video) {
     if (video.videoWidth && video.videoHeight) player.style.setProperty('--video-aspect', video.videoWidth / video.videoHeight);
 }
 
+// A phone opens a feed video in the viewer; the tag dialog plays it where it is, beside
+// the text read from it.
 function isMobileInlineVideo(video) {
     return isPhoneMediaLayout()
-        && !video.closest?.('.lightbox-stage') && document.fullscreenElement !== tweetNookVideoPlayer(video);
+        && !isOwnPlaybackVideo(video) && document.fullscreenElement !== tweetNookVideoPlayer(video);
 }
 
 function tweetNookOpenMobileVideo(video) {
