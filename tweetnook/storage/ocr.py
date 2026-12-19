@@ -214,26 +214,69 @@ def _alike(word: str, other: str) -> bool:
     return SequenceMatcher(None, word, other, autojunk=False).ratio() >= 0.8
 
 
+def _wide(text: str) -> bool:
+    """Whether text is in a script written without spaces between words, such as CJK."""
+    return any(unicodedata.east_asian_width(c) in "WF" for c in text)
+
+
+def _within(words: list[str], other: list[str]) -> bool:
+    """Whether a line's words read as a run of another line's, its end words perhaps cut off,
+    as a piece of a caption read mid-fade or at the edge of the picture is."""
+    k = len(words)
+    if not k or k > len(other):
+        return False
+    if _wide("".join(words)):
+        joined, longer = "".join(words), "".join(other)
+        return joined in longer and joined != longer
+    for j in range(len(other) - k + 1):
+        run = other[j : j + k]
+        if k == 1:
+            word, around = words[0], run[0]
+            # A lone word must be most of a word: one or two letters are in many words.
+            longer = len(word) >= 3 and len(around) > len(word)
+            if word == around or (longer and (around.startswith(word) or around.endswith(word))):
+                return True
+            continue
+        if not all(map(_alike, words[1:-1], run[1:-1])):
+            continue
+        first, last = words[0], words[-1]
+        if not (_alike(first, run[0]) or (len(first) >= 2 and run[0].endswith(first))):
+            continue
+        if _alike(last, run[-1]) or (len(last) >= 2 and run[-1].startswith(last)):
+            return True
+    return False
+
+
 def merge_lines(lines: Iterable[str]) -> list[str]:
     """Lines in order, each kept once.
 
     The same caption read off several images or frames comes back with small misreads, so a
     line repeats an earlier one when it has as many words, each the same or a near-identical
-    spelling, ignoring case and punctuation. Lines that differ by a word are both kept, so that
-    word stays searchable.
+    spelling, ignoring case and punctuation, or the same letters with the spaces read apart.
+    Lines that differ by a word are both kept, so that word stays searchable. A line whose
+    words all appear in a longer line, in order, is a piece of it and adds no word to search.
     """
-    kept: list[str] = []
-    seen: list[list[str]] = []
+    kept: list[tuple[str, list[str], str]] = []
     for line in lines:
         line = line.strip()
-        words = re.findall(r"[^\W_]+", line.casefold())
+        words = [w.group() for w in line_words(unicodedata.normalize("NFKC", line).casefold())]
         if not words:
             continue
-        if any(len(words) == len(other) and all(map(_alike, words, other)) for other in seen):
+        joined = "".join(words)
+        if any(
+            joined == other_joined or (len(words) == len(other) and all(map(_alike, words, other)))
+            for _, other, other_joined in kept
+        ):
             continue
-        kept.append(line)
-        seen.append(words)
-    return kept
+        kept.append((line, words, joined))
+    return [
+        line
+        for line, words, joined in kept
+        if not any(
+            len(other_joined) > len(joined) and _within(words, other)
+            for _, other, other_joined in kept
+        )
+    ]
 
 
 # (reader, error) by (tweet_id, media_key, part)
@@ -318,15 +361,20 @@ class OcrIndex:
 
     def _refresh_post(self, tweet_id: str) -> None:
         rows = self.conn.execute(
-            "SELECT reading.part, reading.lines FROM reading "
+            "SELECT reading.media_key, reading.part, reading.lines FROM reading "
             "JOIN media_part USING (tweet_id, media_key, part) "
             "WHERE reading.tweet_id = ? "
             "ORDER BY media_part.position, reading.media_key, reading.time_ms",
             (tweet_id,),
         ).fetchall()
-        rows.sort(key=lambda row: _PART_ORDER[OcrPart(row[0])])  # stable: keeps the rest
+        # A video's poster is usually one of its frames, so a video whose frames found text
+        # lists only those, as the Tags dialog does. Its poster still counts when they found
+        # none: some posters are a title card the video never shows.
+        played = {key for key, part, _lines in rows if part == OcrPart.FRAMES}
+        rows = [row for row in rows if not (row[1] == OcrPart.POSTER and row[0] in played)]
+        rows.sort(key=lambda row: _PART_ORDER[OcrPart(row[1])])  # stable: keeps the rest
         text = "\n".join(
-            merge_lines(line["text"] for _part, lines in rows for line in json.loads(lines))
+            merge_lines(line["text"] for _key, _part, lines in rows for line in json.loads(lines))
         )
         row = self.conn.execute("SELECT id FROM post WHERE tweet_id = ?", (tweet_id,)).fetchone()
         if row is not None:

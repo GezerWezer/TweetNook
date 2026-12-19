@@ -258,6 +258,26 @@ def test_merging_keeps_each_line_once_despite_misreads() -> None:
     ]
 
 
+def test_merging_folds_lines_read_without_spaces_or_as_pieces_of_longer_ones() -> None:
+    lines = [
+        "cable around the",  # a piece read before the whole line
+        "Wrap the cable around the base",
+        "WRAPTHE CABLE around the base",  # the same letters with a space read apart
+        "ap the cable",  # its first word cut off at the edge of the picture
+        "bas",  # most of one of its words
+        "ba",  # too little of a word to say which
+        "Wrap the rope",  # another word is another line
+        "今日は良い天気",
+        "良い天気",  # a stretch of a line in a script written without spaces
+    ]
+    assert merge_lines(lines) == [
+        "Wrap the cable around the base",
+        "ba",
+        "Wrap the rope",
+        "今日は良い天気",
+    ]
+
+
 # The archive's media
 
 
@@ -397,6 +417,26 @@ def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_pat
         }
 
 
+def test_a_video_whose_frames_found_text_leaves_its_poster_out_of_the_post_text(
+    tmp_path: Path,
+) -> None:
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(
+            _target("1", "3_v", OcrPart.POSTER), [_reading("Poster frame words")], reader=READER
+        )
+        index.save(
+            _target("1", "3_v", OcrPart.FRAMES), [_reading("Caption one", time_ms=0)], reader=READER
+        )
+        # Another video's frames found nothing, so its poster is all the text it has.
+        index.save(_target("1", "4_v", OcrPart.POSTER, 1), [_reading("Title card")], reader=READER)
+        index.save(_target("1", "4_v", OcrPart.FRAMES, 1), [], reader=READER)
+
+    post = ocr_post_text(tmp_path / "archive.db", "1")
+    assert post is not None and post["text"] == "Title card\nCaption one"
+    # The poster's reading is still saved, for the Tags dialog and search highlights.
+    assert ("3_v", "poster") in [(r["media_key"], r["part"]) for r in post["readings"]]
+
+
 def test_a_failed_part_is_recorded_and_its_old_text_removed(tmp_path: Path) -> None:
     with OcrIndex(tmp_path / "ocr_text.db") as index:
         photo = _target("1", "3_p", OcrPart.IMAGE)
@@ -524,15 +564,16 @@ def test_rules_that_changed_how_videos_are_read_reread_only_videos(tmp_path: Pat
         _target("1", "p", OcrPart.POSTER),
         _target("1", "i", OcrPart.IMAGE),
     ]
-    before = READER.rpartition("/")[0] + "/2"
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        for target in targets:
-            index.save(target, [], reader=before)
-        pending = pending_targets(targets, index.read_parts())
-        assert [t.media_key for t in pending] == ["v"]
-        # Stills read by the earlier rules are the same model's, not another's.
-        pending = pending_targets(targets, index.read_parts(), new_model=True)
-        assert [t.media_key for t in pending] == ["v"]
+    model = READER.rpartition("/")[0]
+    for before in (f"{model}/2", f"{model}/3"):
+        with OcrIndex(tmp_path / f"ocr_text{before[-1]}.db") as index:
+            for target in targets:
+                index.save(target, [], reader=before)
+            pending = pending_targets(targets, index.read_parts())
+            assert [t.media_key for t in pending] == ["v"]
+            # Stills read by the earlier rules are the same model's, not another's.
+            pending = pending_targets(targets, index.read_parts(), new_model=True)
+            assert [t.media_key for t in pending] == ["v"]
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(

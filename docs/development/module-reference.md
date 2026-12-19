@@ -64,6 +64,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `enrichment/avatars.py` | Profile-picture format checks, size variants and cache publication, shared by the avatar route. |
 | `enrichment/resurrection.py`, `enrichment/check.py` | Authenticated retry policy and public availability checks. |
 | `enrichment/ocr.py` | Reading text in images and video frames with the local OCR model and script packs, the rules for which lines to keep, and reading a list of files. |
+| `enrichment/ocr_lines.py` | Comparing lines read from video frames by place, time and letters, and merging one video's lines that are one line read more than once. |
 | `enrichment/ocr_archive.py` | Reading the archive's unread media, for `tweetnook ocr run` and a sync's OCR follow-up. |
 | `enrichment/ocr_models.py` | The OCR model and script packs: where they are saved, downloading them against RapidOCR's checksums, and removing packs. |
 | `enrichment/prune.py`, `enrichment/prune_files.py` | Reachability policy and recoverable context/media cleanup; storage owns the row inventory and deletion. |

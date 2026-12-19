@@ -80,14 +80,15 @@ def test_a_video_keeps_each_line_once_with_when_it_is_on_screen(tmp_path: Path) 
 
     readings, read = read_video(engine, path)
 
-    # Samples fall every 2 s. The one at 4 s looks like the one before, so it isn't read; blue
-    # is followed through it. Red returning at 6 s comes on screen again.
+    # Samples fall every 2 s, each waiting a frame while the picture changes. The one at 4 s
+    # looks like the one before, so it isn't read; blue is followed through it. Red returning
+    # at 6 s comes on screen again, too long after it left to be the same showing.
     assert read == 3
     assert engine.seen == [(160, 90)] * 3
     assert _shown(readings) == [
         (0, "Wrap the cable", (0, 2000)),
-        (2000, "Around the mountain base", (2000, 6000)),
-        (6000, "Wrap the cable", (6000, 8000)),
+        (2100, "Around the mountain base", (2000, 6000)),
+        (6100, "Wrap the cable", (6000, 8000)),
     ]
 
 
@@ -97,14 +98,15 @@ def test_a_caption_between_samples_is_read_where_the_last_one_left(tmp_path: Pat
 
     readings, read = read_video(engine, path)
 
-    # Red leaves at 1 s. Its band looks the same in the next frame, which is read, and blue is
-    # dated back to the first frame that looks like it. The sample at 2 s looks like the one at
-    # 0 s, so red returning is read where blue left.
+    # Red leaves at 1 s. Its band holds still for 170 ms, so the frame at 1.2 s is read, and
+    # blue is dated back to the first frame that looks like it. The sample at 2 s looks like the
+    # one at 0 s, so red returning is read where blue left. It is a second showing, not the
+    # first one back, since blue was at its place in between.
     assert read == 3
     assert _shown(readings) == [
         (0, "Wrap the cable", (0, 1000)),
-        (1100, "Around the mountain base", (1000, 2000)),
-        (2100, "Wrap the cable", (2000, 4000)),
+        (1200, "Around the mountain base", (1000, 2000)),
+        (2200, "Wrap the cable", (2000, 4000)),
     ]
 
 
@@ -124,11 +126,9 @@ def test_text_shown_too_briefly_to_read_is_dropped(tmp_path: Path) -> None:
 
     readings, _read = read_video(_ColourEngine(), path)
 
-    # Blue shows for 0.3 s, as a misread in an animation does.
-    assert _shown(readings) == [
-        (0, "Wrap the cable", (0, 2000)),
-        (2400, "Wrap the cable", (2300, 4000)),
-    ]
+    # Blue shows for 0.3 s, as a misread in an animation does. Red read again at its place
+    # half a second after it left is the same line back from the flash.
+    assert _shown(readings) == [(0, "Wrap the cable", (0, 4000))]
 
 
 def test_a_clip_shorter_than_a_caption_keeps_its_text(tmp_path: Path) -> None:
@@ -137,6 +137,100 @@ def test_a_clip_shorter_than_a_caption_keeps_its_text(tmp_path: Path) -> None:
     readings, _read = read_video(_ColourEngine(), path)
 
     assert _shown(readings) == [(0, "Around the mountain base", (0, 300))]
+
+
+GREEN = (30, 200, 30)
+GREY = (200, 200, 200)  # a blur passing over a caption
+PINK = (240, 120, 160)  # a caption mid-fade
+
+
+class _ScriptEngine:
+    """Reads what a script gives for the colour of a picture: its whole lines, by colour, and
+    the text in one line's box."""
+
+    def __init__(
+        self,
+        whole: dict[tuple[int, int, int], list[tuple[str, float]]],
+        line: dict[tuple[int, int, int], tuple[str, float]],
+    ) -> None:
+        self.whole, self.line = whole, line
+        self.boxes: list[tuple[tuple[int, int], ...]] = []  # boxes read by themselves
+
+    def _colour(self, pixel) -> tuple[int, int, int]:
+        colours = {*self.whole, *self.line}
+        return min(
+            colours, key=lambda c: sum(abs(int(a) - b) for a, b in zip(pixel, c, strict=True))
+        )
+
+    def __call__(self, picture) -> list[OcrLine]:
+        colour = self._colour(np.asarray(picture)[0, 0])
+        return [OcrLine(text, score, BOX) for text, score in self.whole.get(colour, [])]
+
+    def read_line(self, image, box) -> tuple[str, float]:
+        self.boxes.append(box)
+        return self.line.get(self._colour(image[box[0][1], box[0][0]]), ("", 0.0))
+
+
+def test_a_blur_passing_over_a_caption_does_not_split_it(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(1, RED), (0.1, GREY), (1, RED)])
+    engine = _ScriptEngine(
+        {RED: [("Wrap the cable", 0.9)]}, {RED: ("Wrap the cable", 0.9), GREY: ("", 0.0)}
+    )
+
+    readings, _read = read_video(engine, path)
+
+    assert _shown(readings) == [(0, "Wrap the cable", (0, 2100))]
+
+
+def test_a_piece_of_a_caption_read_mid_fade_adds_no_line(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(2, RED), (2, PINK)])
+    caption = ("Wrap the cable", 0.9)
+    engine = _ScriptEngine(
+        {RED: [caption], PINK: [("Wrap the", 0.9)]}, {RED: caption, PINK: caption}
+    )
+
+    readings, read = read_video(engine, path)
+
+    assert read == 2
+    assert _shown(readings) == [(0, "Wrap the cable", (0, 4000))]
+
+
+def test_a_caption_read_whole_later_keeps_the_whole_text(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(2, RED), (2, PINK)])
+    engine = _ScriptEngine(
+        {RED: [("Wrap the cable", 0.9)], PINK: [("Wrap the cable tightly", 0.9)]},
+        {RED: ("Wrap the cable", 0.9), PINK: ("Wrap the cable", 0.9)},
+    )
+
+    readings, _read = read_video(engine, path)
+
+    assert _shown(readings) == [(0, "Wrap the cable tightly", (0, 4000))]
+
+
+# What an unsure line's box reads 300 ms later, and the line saved, if any.
+@pytest.mark.parametrize(
+    ("first", "again", "saved"),
+    [
+        (("Mind the gap", 0.7), ("Mind the gap", 0.95), [("Mind the gap", 0.95)]),
+        (("Mind the gap", 0.7), ("x", 0.6), []),  # a misread that didn't survive
+        (("Mind the gap", 0.7), ("Mind the gap", 0.5), []),  # too unsure to confirm it
+        # A confident reading of more of the line, as it settles
+        (("Mind the", 0.7), ("Mind the gap", 0.95), [("Mind the gap", 0.95)]),
+        (("Mind the gap", 0.95), ("x", 0.6), [("Mind the gap", 0.95)]),  # sure: not read again
+    ],
+)
+def test_an_unsure_line_is_kept_only_if_read_again_it_says_the_same(
+    tmp_path: Path, first, again, saved
+) -> None:
+    path = _video(tmp_path / "clip.avi", [(2, GREEN)])
+    engine = _ScriptEngine({GREEN: [first]}, {GREEN: again})
+
+    readings, _read = read_video(engine, path)
+
+    assert [(line.text, line.score) for r in readings for line in r.lines] == saved
+    if first[1] < 0.85:
+        # The frame hadn't changed, so a box 2 px larger each way is read, within the picture.
+        assert engine.boxes == [((8, 8), (159, 8), (159, 42), (8, 42))]
 
 
 def test_an_unreadable_video_raises(tmp_path: Path) -> None:

@@ -27,6 +27,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Protocol
 
+from tweetnook.enrichment.ocr_lines import compact, merge_video_lines, relation, same_place
 from tweetnook.enrichment.ocr_models import DEFAULT_MODEL, OcrModel, model_files, model_path
 from tweetnook.storage.ocr import (
     OcrIndex,
@@ -46,9 +47,9 @@ logger = logging.getLogger(__name__)
 # run reads it again only when asked (new_model), since choosing a model shouldn't reread a
 # whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
-_RULES = "3"
-# Rules 3 changed only how videos are read, so stills read by rules 2 are still current.
-_STILL_RULES = frozenset({"2", _RULES})
+_RULES = "4"
+# Rules 3 and 4 changed only how videos are read, so stills read by rules 2 are still current.
+_STILL_RULES = frozenset({"2", "3", _RULES})
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -74,12 +75,28 @@ MAX_FRAMES = 150  # samples read per video, so a long recording can't take an ho
 # from the caption changing.
 LINE_CHANGE = 12.0  # mean absolute greyscale difference, 0-255, of a line's patch
 LINE_RECHECK_MS = 250  # a changed patch is read again at most this often
-# Captions that change every second fall between samples. When a line leaves, the band of the
-# picture it was in is watched for a second, and read once it holds still for a few frames,
-# which finds the caption that replaces it: in the sample of clips, 80% of captions were found
-# where two-second samples alone found 55%.
+# A read of other text this confident is a new caption and ends the line at once. A weaker or
+# empty read may be a blur or a hand passing over it, so the line ends only after LINE_MISSES
+# such checks in a row.
+NEW_TEXT_SCORE = 0.8
+LINE_MISSES = 2
+# Captions that change every second fall between samples. When a line leaves, or a check of it
+# fails, the band of the picture it was in is watched for a second, and read once it has held
+# still for WATCH_STILL_MS, which finds the caption that replaces it. Stillness is timed rather
+# than counted in frames, so a 60 fps screen recording mid-scroll doesn't settle between two
+# frames and read blurred text.
 WATCH_MS = 1000
-WATCH_STILL_FRAMES = 2
+WATCH_STILL_MS = 170
+# A line read again this soon after it left, at its place, is the same line back from a blur.
+REOPEN_MS = 1000
+# A line first read under RETRY_BELOW is read again by itself this much later, and dropped
+# unless it says the same: a misread of moving text rarely survives a second look, and a
+# caption does. In a sample of clips, nearly all it dropped was garbage.
+CONFIRM_MS = 300
+# A due sample waits up to MOTION_WAIT_MS while the picture moves from frame to frame (the mean
+# absolute difference of 64x36 thumbnails), so it reads a still frame rather than a blurred one.
+MOTION = 2.5
+MOTION_WAIT_MS = 300
 # Reading during an animation, or text moving across the screen, gives misreads that last a
 # few frames, while a caption stays up long enough to read. Dropping lines shown for less than
 # this kept the share of misread lines at what two-second samples saved.
@@ -549,17 +566,42 @@ class _Track:
     start: int
     seen: int
     checked: int
+    misses: int = 0  # failed checks in a row
+    confirm_at: int | None = None  # when an unsure line is read again; None once confirmed
 
 
 @dataclass(slots=True)
 class _Watch:
-    """The band of the picture a line left, until new text settles in it."""
+    """A band of the picture where a line left, until new text settles in it."""
 
     rect: Rect
     patch: Any
     until: int
-    still: int = 0
+    still_since: int
     changed: bool = True
+
+
+def _reworded(line: OcrLine, text: str, score: float) -> OcrLine:
+    """A line with a better reading of its box, keeping its word positions while the words
+    number the same."""
+    same_count = len(line_words(text)) == len(line_words(line.text))
+    return replace(line, text=text, score=score, words=line.words if same_count else None)
+
+
+def _grown(
+    box: tuple[tuple[int, int], ...], shape: tuple[int, ...], by: int = 2
+) -> tuple[tuple[int, int], ...]:
+    """A box grown by a few pixels each way, within the picture."""
+    height, width = shape[:2]
+    cx = sum(x for x, _ in box) / len(box)
+    cy = sum(y for _, y in box) / len(box)
+    return tuple(
+        (
+            min(max(x + (by if x > cx else -by), 0), width - 1),
+            min(max(y + (by if y > cy else -by), 0), height - 1),
+        )
+        for x, y in box
+    )
 
 
 class _VideoReader:
@@ -576,7 +618,9 @@ class _VideoReader:
         self.samples = 0
         self.extra = 0
         self.due_ms = 0.0
-        self.thumb: Any = None
+        self.thumb: Any = None  # the last sample's thumbnail
+        self.last_thumb: Any = None  # the last frame's
+        self.motion = 0.0
         self.first_ms: int | None = None
         self.last_ms = 0
         self.frame_ms = 0
@@ -592,8 +636,11 @@ class _VideoReader:
             self.frame_ms = time_ms - self.last_ms
         self.last_ms = time_ms
         grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        thumb = cv2.resize(grey, (64, 36)).astype("int16")
+        self.motion = 0.0 if self.last_thumb is None else _difference(thumb, self.last_thumb)
+        self.last_thumb = thumb
         self._follow(time_ms, frame, grey)
-        sample = self._sample_due(time_ms, grey)
+        sample = self._sample_due(time_ms, thumb)
         if sample and self.samples >= MAX_FRAMES:
             return False
         settled = self._settled(time_ms, grey)
@@ -616,9 +663,14 @@ class _VideoReader:
 
         rgb = None
         for track in list(self.tracks):
+            if track.confirm_at is not None and time_ms >= track.confirm_at:
+                if rgb is None:
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                if not self._confirm(track, rgb, grey, time_ms):
+                    continue
             patch = _patch(grey, track.rect)
             if _difference(patch, track.patch) < LINE_CHANGE:
-                track.seen = time_ms
+                track.seen, track.misses = time_ms, 0
                 continue
             if time_ms - track.checked < LINE_RECHECK_MS:
                 continue
@@ -627,42 +679,103 @@ class _VideoReader:
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             text, score = self.engine.read_line(rgb, track.box)
             if score >= MIN_SCORE and _same_text(text, track.line.text):
-                track.patch, track.seen = patch, time_ms
+                track.patch, track.seen, track.misses = patch, time_ms, 0
+                if score > track.line.score + 0.02:  # a clearly better reading of the line
+                    track.line = _reworded(track.line, text, score)
                 continue
-            self.tracks.remove(track)
-            self.ended.append(track)
-            x0, y0, x1, y1 = track.rect
-            half = (y1 - y0) // 2
-            band = _rect(((0, y0 - half), (grey.shape[1], y1 + half)), grey.shape)
-            self.watches.append(_Watch(band, _patch(grey, band), time_ms + WATCH_MS))
+            if score < NEW_TEXT_SCORE:
+                track.misses += 1
+                if track.misses < LINE_MISSES:
+                    # Its band is watched already: if new text is settling there, the read
+                    # that triggers ends this line in its place, without waiting another check.
+                    self._watch(track.rect, grey, time_ms)
+                    continue
+            self._end(track, grey, time_ms)
 
-    def _sample_due(self, time_ms: int, grey: Any) -> bool:
-        import cv2
+    def _confirm(self, track: _Track, rgb: Any, grey: Any, time_ms: int) -> bool:
+        """Read an unsure line again, and drop it unless it says the same. False if dropped."""
+        import numpy as np
 
+        # An unchanged frame would give the recogniser the same crop and so the same misread.
+        # A slightly larger one, rather than a shifted one, doesn't cut off edge letters.
+        unchanged = np.array_equal(_patch(grey, track.rect), track.patch)
+        box = _grown(track.box, grey.shape) if unchanged else track.box
+        text, score = self.engine.read_line(rgb, box)
+        if score >= MIN_SCORE and _same_text(text, track.line.text):
+            if score > track.line.score:
+                track.line = _reworded(track.line, text, score)
+        elif score >= RETRY_BELOW and relation(text, track.line.text) in ("same", "whole"):
+            # A confident reading of the box as the line settles, after a fade or a scroll.
+            track.line = _reworded(track.line, text, score)
+        else:
+            self._end(track, grey, time_ms)
+            return False
+        track.confirm_at = None
+        return True
+
+    def _end(self, track: _Track, grey: Any, time_ms: int) -> None:
+        self.tracks.remove(track)
+        if track.confirm_at is not None:
+            return  # an unsure line that was never confirmed is dropped
+        self.ended.append(track)
+        self._watch(track.rect, grey, time_ms)
+
+    def _watch(self, rect: Rect, grey: Any, time_ms: int) -> None:
+        """Watch the band of the picture across a line's place.
+
+        A band that overlaps one watched already joins it, so lines leaving together, or one
+        line failing check after check, start one read when they settle, not one each.
+        """
+        x0, y0, x1, y1 = rect
+        half = (y1 - y0) // 2
+        band = _rect(((0, y0 - half), (grey.shape[1], y1 + half)), grey.shape)
+        for watch in self.watches:
+            if band[1] < watch.rect[3] and watch.rect[1] < band[3]:
+                band = (0, min(band[1], watch.rect[1]), band[2], max(band[3], watch.rect[3]))
+                watch.rect, watch.patch = band, _patch(grey, band)
+                watch.until = max(watch.until, time_ms + WATCH_MS)
+                watch.still_since, watch.changed = time_ms, True
+                return
+        self.watches.append(_Watch(band, _patch(grey, band), time_ms + WATCH_MS, time_ms))
+
+    def _sample_due(self, time_ms: int, thumb: Any) -> bool:
         if time_ms + 0.5 < self.due_ms:
             return False
+        if self.motion > MOTION and time_ms - self.due_ms < MOTION_WAIT_MS:
+            return False
         self.due_ms = time_ms + FRAME_STEP_MS
-        thumb = cv2.resize(grey, (64, 36)).astype("int16")
         if self.thumb is not None and _difference(thumb, self.thumb) < FRAME_CHANGE:
             return False
         self.thumb = thumb
         return True
 
     def _settled(self, time_ms: int, grey: Any) -> bool:
-        """Whether a watched band changed and has since held still."""
+        """Whether a watched band changed and has since held still for WATCH_STILL_MS."""
         self.watches = [watch for watch in self.watches if time_ms <= watch.until]
         settled = False
         for watch in self.watches:
             patch = _patch(grey, watch.rect)
-            if _difference(patch, watch.patch) < LINE_CHANGE:
-                watch.still += 1
-            else:
-                watch.still, watch.changed = 0, True
+            if _difference(patch, watch.patch) >= LINE_CHANGE:
+                watch.still_since, watch.changed = time_ms, True
             watch.patch = patch
-            if watch.changed and watch.still >= WATCH_STILL_FRAMES:
+            if watch.changed and time_ms - watch.still_since >= WATCH_STILL_MS:
                 watch.changed = False
                 settled = True
         return settled
+
+    def _at_place(
+        self, line: OcrLine, rect: Rect, grey: Any, time_ms: int
+    ) -> tuple[_Track | None, bool]:
+        """The live line a newly read one is at the place of, and whether it read only a piece
+        of it. A line at its place with other text has been replaced, and ends."""
+        for track in [t for t in self.tracks if same_place(t.rect, rect)]:
+            found = relation(line.text, track.line.text)
+            if found in ("same", "whole"):
+                return track, False
+            if found == "piece":
+                return track, True
+            self._end(track, grey, time_ms)
+        return None, False
 
     def _read(self, time_ms: int, frame: Any, grey: Any) -> None:
         import cv2
@@ -676,33 +789,79 @@ class _VideoReader:
             rect = _rect(line.box, grey.shape)
             patch = _patch(grey, rect)
             same = next((t for t in self.tracks if _same_text(t.line.text, line.text)), None)
+            if same is None:
+                same, piece = self._at_place(line, rect, grey, time_ms)
+                if piece:
+                    continue
             if same is not None:
                 same.box, same.rect, same.patch, same.seen = line.box, rect, patch, time_ms
+                same.misses = 0
+                if same.confirm_at is not None and _same_text(same.line.text, line.text):
+                    same.confirm_at = None  # a second full read agrees
+                if (
+                    len(compact(line.text)) > 1.15 * len(compact(same.line.text))
+                    or line.score > same.line.score
+                ):
+                    same.line = line
                 continue
-            # The line showed from the earliest recent frame its patch looks the same in.
+            back = next(
+                (
+                    t
+                    for t in reversed(self.ended)
+                    if time_ms - t.seen <= REOPEN_MS
+                    and same_place(t.rect, rect)
+                    and _same_text(t.line.text, line.text)
+                ),
+                None,
+            )
+            if back is not None:
+                self.ended.remove(back)
+                back.box, back.rect, back.patch, back.seen = line.box, rect, patch, time_ms
+                back.misses = 0
+                if line.score > back.line.score:
+                    back.line = line
+                self.tracks.append(back)
+                continue
+            # The line showed from the earliest recent frame its patch looks the same in, but
+            # not before the last line at its place left: until then that line was showing.
+            floor = max((t.seen for t in self.ended if same_place(t.rect, rect)), default=None)
             start = time_ms
             for then, old in reversed(self.recent):
+                if floor is not None and then <= floor:
+                    break
                 if _difference(_patch(old, rect), patch) >= LINE_CHANGE:
                     break
                 start = then
+            confirm_at = time_ms + CONFIRM_MS if line.score < RETRY_BELOW else None
             self.tracks.append(
-                _Track(line, len(self.reads), line.box, rect, patch, start, time_ms, time_ms)
-            )
+                _Track(
+                    line, len(self.reads), line.box, rect, patch, start, time_ms, time_ms,
+                    confirm_at=confirm_at,
+                )
+            )  # fmt: skip
             found = True
         if found:
             self.reads.append((time_ms, reading.width, reading.height))
             self.watches = []
 
     def readings(self) -> list[OcrReading]:
-        """Each read that found lines, with the lines it found that stayed up long enough."""
+        """Each read that found lines, with the lines it found that stayed up long enough,
+        after repeats, pieces and misreads of a line are merged into it."""
         frame_ms = self.frame_ms or 33
-        lines: dict[int, list[OcrLine]] = {}
+        by_read: dict[int, list[OcrLine]] = {}
         for track in [*self.ended, *self.tracks]:
+            if track.confirm_at is not None:
+                continue  # the video ended before an unsure line was read again
             until = track.seen + frame_ms
             whole_clip = track.start == self.first_ms and track.seen == self.last_ms
             if until - track.start < MIN_SHOWN_MS and not whole_clip:
                 continue
-            lines.setdefault(track.read, []).append(replace(track.line, span=(track.start, until)))
+            line = replace(track.line, span=(track.start, until))
+            by_read.setdefault(track.read, []).append(line)
+        shown = [(read, line) for read in sorted(by_read) for line in reading_order(by_read[read])]
+        lines: dict[int, list[OcrLine]] = {}
+        for index, line in merge_video_lines([line for _, line in shown]):
+            lines.setdefault(shown[index][0], []).append(line)
         return [
             OcrReading(width, height, tuple(reading_order(lines[index])), time_ms)
             for index, (time_ms, width, height) in enumerate(self.reads)
@@ -713,10 +872,11 @@ class _VideoReader:
 def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
     """The lines a video shows, each with when it is on screen, and how many frames were read.
 
-    A frame is read every FRAME_STEP_MS unless it looks like the last one read, and when the
-    band a line left settles. Each line read is followed through the frames until it leaves,
-    and kept once each time it comes on screen, in the reading of the frame it was first read
-    in, if it stayed up for MIN_SHOWN_MS or the whole clip.
+    A frame is read every FRAME_STEP_MS unless it looks like the last one read, waiting briefly
+    for the picture to hold still, and when the band a line left settles. Each line read is
+    followed through the frames until it leaves, and kept once each time it comes on screen, in
+    the reading of the frame it was first read in, if it stayed up for MIN_SHOWN_MS or the whole
+    clip. Lines that are one line read more than once are then merged (merge_video_lines).
     """
     reader = _VideoReader(engine)
     for time_ms, frame in _frames(path):
