@@ -104,7 +104,12 @@ def read_archive(
                 )
 
             result = run_ocr(
-                pending, paths.data_dir, index, engine, reader=engine.reader, progress=report
+                pending,
+                paths.data_dir,
+                index,
+                engine,
+                reader=engine.reader,
+                progress=report,
             )
             pipeline.complete_step(
                 OCR.key,

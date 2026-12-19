@@ -5,8 +5,8 @@ about. RapidOCR runs PP-OCRv6's tiny text detector and small recogniser on the C
 half a second per image on a low-power x86 server, and the recogniser reads non-Latin scripts too.
 
 Photos, link-card images and video posters are read first, newest post first, so search
-gains the most text soonest. Videos and GIFs are then read frame by frame, so a caption that
-appears only while a clip plays is found, with the time it appears.
+gains the most text soonest. Videos and GIFs are then read through, so a caption that appears
+only while a clip plays is found, with when it is on screen.
 
 Script packs (see ocr_models) read the lines the base recogniser is unsure of again, and a
 line keeps whichever reading scored best. A part records the packs it was read with, so
@@ -21,6 +21,7 @@ import re
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
+from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -34,7 +35,6 @@ from tweetnook.storage.ocr import (
     OcrTarget,
     PartStates,
     line_words,
-    merge_lines,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,9 @@ logger = logging.getLogger(__name__)
 # run reads it again only when asked (new_model), since choosing a model shouldn't reread a
 # whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
-_RULES = "2"
+_RULES = "5"
+# Rules 3 to 5 changed only how videos are read, so stills read by rules 2 are still current.
+_STILL_RULES = frozenset({"2", "3", "4", _RULES})
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -59,12 +61,10 @@ MAX_SIDE = 1280
 # exhaust any machine's memory. Thinner pictures are padded to this ratio first.
 MAX_ASPECT = 8
 MIN_SCORE = 0.55
-# A caption on screen for two seconds can be read, and sampling more often read the same
-# text several times over. A sample that looks like the one before is skipped: most clips
-# hold a caption over a picture that hardly changes.
-FRAME_STEP_MS = 2000
-FRAME_CHANGE = 6.0  # mean absolute difference, 0-255, between 64x36 greyscale thumbnails
-MAX_FRAMES = 150  # samples read per video, so a long recording can't take an hour
+# A video is looked at this often, and at most this many times, so a long recording can't take
+# an hour (see ocr_video).
+SAMPLE_MS = 1500
+MAX_SAMPLES = 300
 
 # Lines made only of these words are platform buttons and watermarks in screenshots.
 _CHROME_WORDS = frozenset(
@@ -143,9 +143,16 @@ def reader_name(packs: Collection[str] = (), model: OcrModel = DEFAULT_MODEL) ->
     return "+".join((model_reader(model), *sorted(packs)))
 
 
-def _current_rules(base: str) -> bool:
-    """Whether a saved reader's model kept lines by the rules in use now."""
-    return base.startswith(f"{_FAMILY}-") and base.endswith(f"/{_RULES}")
+def _current_rules(base: str, part: OcrPart) -> bool:
+    """Whether a saved reader's model read a part by the rules in use now."""
+    family, _, rules = base.rpartition("/")
+    current = {_RULES} if part is OcrPart.FRAMES else _STILL_RULES
+    return family.startswith(f"{_FAMILY}-") and rules in current
+
+
+def _model_of(reader: str) -> str:
+    """A reader's model, without the rules it read by."""
+    return reader.rpartition("/")[0]
 
 
 def reader_packs(reader: str) -> tuple[str, frozenset[str]]:
@@ -200,6 +207,14 @@ def word_extents(
 class Engine(Protocol):
     def __call__(self, picture: Any) -> list[OcrLine]:
         """Every line found in an RGB picture, with boxes in its pixels."""
+        ...
+
+    def detect(self, image: Any) -> list[Any]:
+        """The corners of every line found in an RGB array, without reading them."""
+        ...
+
+    def read_crop(self, crop: Any, box: Any) -> OcrLine:
+        """The line in a picture cropped to its box, whose text is empty if none was read."""
         ...
 
 
@@ -331,8 +346,14 @@ class RapidOcrEngine:
         # and a missing model stops the run before it starts.
         with _session_options():
             self._ocr._load_det_model()
-            self._ocr._load_rec_model()
+            self._rec = self._ocr._load_rec_model()
             self._packs = [engine._load_rec_model() for engine in pack_engines]
+        # Video lines are found and read in separate steps. These copies share the loaded models
+        # and differ only in settings, which reading an image must not pick up.
+        self._detector = copy(self._ocr)
+        self._detector.use_rec = False
+        self._rec_crop = _crop_recogniser(self._rec)
+        self._pack_crops = [_crop_recogniser(pack) for pack in self._packs]
 
     def __call__(self, picture: Any) -> list[OcrLine]:
         import numpy as np
@@ -363,31 +384,70 @@ class RapidOcrEngine:
                 lines[i] = line
         return lines
 
+    def detect(self, image: Any) -> list[Any]:
+        # With recognition off, the result is a TextDetOutput.
+        result: Any = self._detector(_pad_thin(image))
+        boxes = result.boxes
+        return [] if boxes is None else list(boxes)
+
+    def read_crop(self, crop: Any, box: Any) -> OcrLine:
+        [line] = _recognise(self._rec_crop, [crop], [box])
+        if line.score < RETRY_BELOW:
+            for pack in self._pack_crops:
+                line = _better(line, _recognise(pack, [crop], [box])[0])
+        return line
+
     def _reread(self, image: Any, boxes: list[Any], lines: list[OcrLine]) -> list[OcrLine]:
         """The best reading of each line among the base recogniser's and every pack's."""
-        import numpy as np
-        from rapidocr.cal_rec_boxes import CalRecBoxes
-        from rapidocr.ch_ppocr_rec import TextRecInput
-        from rapidocr.utils.process_img import get_rotate_crop_image
+        crops = [crop_line(image, box) for box in boxes]
+        for pack in self._packs:
+            lines = list(map(_better, lines, _recognise(pack, crops, boxes)))
+        return lines
 
-        corners = np.array(boxes, dtype=np.float32)
-        crops = [get_rotate_crop_image(image, box.copy()) for box in corners]
-        best = list(lines)
-        for recognise in self._packs:
-            rec: Any = recognise(TextRecInput(img=crops, return_word_box=True))
-            if not rec.txts:
-                continue
-            # Places each word on the line in image pixels, as the full pipeline does.
-            rec = CalRecBoxes()(crops, corners, rec)
-            words: Any = rec.word_results or ()
-            if len(words) != len(rec.txts):
-                words = [()] * len(rec.txts)
-            for i, (text, score, box, placed) in enumerate(
-                zip(rec.txts, rec.scores, boxes, words, strict=False)
-            ):
-                if float(score) > best[i].score and str(text).strip():
-                    best[i] = _line(text, score, box, placed)
-        return best
+
+def crop_line(image: Any, box: Any) -> Any:
+    """The part of a picture inside a line's box, turned upright."""
+    import numpy as np
+    from rapidocr.utils.process_img import get_rotate_crop_image
+
+    # A copy, since RapidOCR may reorder the corners it is given.
+    return get_rotate_crop_image(image, np.array(box, dtype=np.float32, copy=True))
+
+
+def _crop_recogniser(recogniser: Any) -> Any:
+    """A recogniser set up for one line at a time, sharing the original's model.
+
+    RapidOCR pads every crop to at least 320 columns, even a single short word, and to its
+    batch's widest line. Less padding reads short labels better, and a batch of one keeps a
+    line's reading from depending on its neighbours.
+    """
+    single = copy(recogniser)
+    single.rec_image_shape = [3, 48, 160]
+    single.rec_batch_num = 1
+    return single
+
+
+def _recognise(recogniser: Any, crops: list[Any], boxes: list[Any]) -> list[OcrLine]:
+    """Each crop's line, with its words placed in image pixels as the full pipeline does."""
+    import numpy as np
+    from rapidocr.cal_rec_boxes import CalRecBoxes
+    from rapidocr.ch_ppocr_rec import TextRecInput
+
+    read: Any = recogniser(TextRecInput(img=crops, return_word_box=True))
+    if not any(str(text).strip() for text in read.txts or ()):
+        return [_line("", 0.0, box, ()) for box in boxes]
+    placed = CalRecBoxes()(crops, np.array(boxes, dtype=np.float32), read)
+    words: Any = placed.word_results or ()
+    if len(words) != len(read.txts):
+        words = [()] * len(read.txts)
+    return [
+        _line(text, score, box, at)
+        for text, score, box, at in zip(read.txts, read.scores, boxes, words, strict=True)
+    ]
+
+
+def _better(line: OcrLine, other: OcrLine) -> OcrLine:
+    return other if other.text and other.score > line.score else line
 
 
 def _pad_thin(image: Any) -> Any:
@@ -417,11 +477,11 @@ def _line(text: Any, score: Any, box: Any, words: Any) -> OcrLine:
     return OcrLine(text, float(score), corners, extents)
 
 
-def read_picture(engine: Engine, picture: Any, *, time_ms: int | None = None) -> OcrReading:
+def read_picture(engine: Engine, picture: Any) -> OcrReading:
     """The content lines of an RGB picture, in reading order."""
     width, height = picture.size
     kept = [line for line in engine(picture) if line.text and keep_line(line.text, line.score)]
-    return OcrReading(width, height, tuple(reading_order(kept)), time_ms)
+    return OcrReading(width, height, tuple(reading_order(kept)))
 
 
 def read_image(engine: Engine, path: Path) -> OcrReading:
@@ -430,64 +490,6 @@ def read_image(engine: Engine, path: Path) -> OcrReading:
     with Image.open(path) as image:
         picture = image.convert("RGB")
     return read_picture(engine, picture)
-
-
-def sample_frames(path: Path) -> Iterator[tuple[int, Any]]:
-    """(time in ms, RGB picture) every FRAME_STEP_MS, leaving out samples like the last.
-
-    Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
-    and decodes forward from there anyway, and some files seek inaccurately.
-    """
-    import cv2
-    import numpy as np
-    from PIL import Image
-
-    capture = cv2.VideoCapture(str(path))
-    if not capture.isOpened():
-        raise OSError(f"Can't open video {path}")
-    try:
-        fps = capture.get(cv2.CAP_PROP_FPS) or 0.0
-        due_ms = 0.0
-        last = None
-        index = 0
-        while capture.grab():
-            time_ms = index * 1000.0 / fps if fps > 0 else capture.get(cv2.CAP_PROP_POS_MSEC)
-            index += 1
-            if time_ms + 0.5 < due_ms:
-                continue
-            due_ms = time_ms + FRAME_STEP_MS
-            ok, frame = capture.retrieve()
-            if not ok:
-                break
-            thumb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 36))
-            thumb = thumb.astype(np.int16)
-            if last is not None and float(np.abs(thumb - last).mean()) < FRAME_CHANGE:
-                continue
-            last = thumb
-            yield round(time_ms), Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-    finally:
-        capture.release()
-
-
-def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
-    """The sampled frames that show new text, and how many frames were read.
-
-    A caption that stays on screen across samples is kept once, at the first frame that shows
-    it, and again if it returns after other text.
-    """
-    readings: list[OcrReading] = []
-    previous: list[str] = []
-    read = 0
-    for time_ms, picture in sample_frames(path):
-        if read >= MAX_FRAMES:
-            break
-        read += 1
-        reading = read_picture(engine, picture, time_ms=time_ms)
-        texts = [line.text for line in reading.lines]
-        if texts and len(merge_lines([*previous, *texts])) > len(merge_lines(previous)):
-            readings.append(reading)
-        previous = texts
-    return readings, read
 
 
 @dataclass(slots=True)
@@ -536,8 +538,8 @@ def pending_targets(
         if state is not None:
             base, packs = reader_packs(state[0])
             current = (
-                _current_rules(base)
-                and (base == reader or not new_model)
+                _current_rules(base, target.part)
+                and (_model_of(base) == _model_of(reader) or not new_model)
                 and packs.issuperset(languages)
             )
             if current and (state[1] is None or not retry_failed):
@@ -559,15 +561,15 @@ def sample_count(target: OcrTarget) -> int:
         return 1
     if target.duration_ms is None:
         return GIF_SAMPLES
-    return max(1, min(-(-target.duration_ms // FRAME_STEP_MS), MAX_FRAMES))
+    return max(1, min(-(-target.duration_ms // SAMPLE_MS), MAX_SAMPLES))
 
 
 class RemainingTime:
     """Seconds left in a run of targets, from how long its stills and videos have taken.
 
-    A run reads every still before any video, and a video costs about what a still does for
-    each sample its length allows, so a rate averaged over the files read runs several times
-    short once the videos start. Stills and video samples are timed apart, and until a video
+    A run reads every still before any video, and a video costs several stills for each
+    sample its length allows, so a rate averaged over the files read runs many times short
+    once the videos start. Stills and video samples are timed apart, and until a video
     has been read a sample is taken to cost what a still does.
     """
 
@@ -648,7 +650,10 @@ def run_ocr(
         if readings is None:
             try:
                 if target.part is OcrPart.FRAMES:
-                    readings, frames_read = read_video(engine, data_dir / target.rel_path)
+                    # Here because it loads OpenCV, which importing this module shouldn't.
+                    from tweetnook.enrichment import ocr_video
+
+                    readings, frames_read = ocr_video.read_video(engine, data_dir / target.rel_path)
                     result.frames += frames_read
                 else:
                     readings = [read_image(engine, data_dir / target.rel_path)]

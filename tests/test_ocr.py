@@ -14,7 +14,7 @@ from tests.conftest import patch_cli
 from tweetnook import cli
 from tweetnook.config import XDGPaths
 from tweetnook.enrichment import ocr as reader
-from tweetnook.enrichment import ocr_models
+from tweetnook.enrichment import ocr_models, ocr_video
 from tweetnook.enrichment.ocr import (
     READER,
     keep_line,
@@ -187,9 +187,9 @@ def test_a_picture_reading_keeps_content_lines_in_order() -> None:
             OcrLine("Top caption text", 0.9, _box(0, 40)),
         ]
 
-    reading = read_picture(engine, _Picture(), time_ms=4000)
+    reading = read_picture(engine, _Picture())
 
-    assert (reading.width, reading.height, reading.time_ms) == (1280, 720, 4000)
+    assert (reading.width, reading.height, reading.time_ms) == (1280, 720, None)
     assert [line.text for line in reading.lines] == ["Top caption text", "bottom caption here"]
 
 
@@ -255,6 +255,26 @@ def test_merging_keeps_each_line_once_despite_misreads() -> None:
         "A different line entirely",
         "Day one of learning piano",
         "Day two of learning piano",
+    ]
+
+
+def test_merging_folds_lines_read_without_spaces_or_as_pieces_of_longer_ones() -> None:
+    lines = [
+        "cable around the",  # a piece read before the whole line
+        "Wrap the cable around the base",
+        "WRAPTHE CABLE around the base",  # the same letters with a space read apart
+        "ap the cable",  # its first word cut off at the edge of the picture
+        "bas",  # most of one of its words
+        "ba",  # too little of a word to say which
+        "Wrap the rope",  # another word is another line
+        "今日は良い天気",
+        "良い天気",  # a stretch of a line in a script written without spaces
+    ]
+    assert merge_lines(lines) == [
+        "Wrap the cable around the base",
+        "ba",
+        "Wrap the rope",
+        "今日は良い天気",
     ]
 
 
@@ -397,6 +417,26 @@ def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_pat
         }
 
 
+def test_a_video_whose_frames_found_text_leaves_its_poster_out_of_the_post_text(
+    tmp_path: Path,
+) -> None:
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(
+            _target("1", "3_v", OcrPart.POSTER), [_reading("Poster frame words")], reader=READER
+        )
+        index.save(
+            _target("1", "3_v", OcrPart.FRAMES), [_reading("Caption one", time_ms=0)], reader=READER
+        )
+        # Another video's frames found nothing, so its poster is all the text it has.
+        index.save(_target("1", "4_v", OcrPart.POSTER, 1), [_reading("Title card")], reader=READER)
+        index.save(_target("1", "4_v", OcrPart.FRAMES, 1), [], reader=READER)
+
+    post = ocr_post_text(tmp_path / "archive.db", "1")
+    assert post is not None and post["text"] == "Title card\nCaption one"
+    # The poster's reading is still saved, for the Tags dialog and search highlights.
+    assert ("3_v", "poster") in [(r["media_key"], r["part"]) for r in post["readings"]]
+
+
 def test_a_failed_part_is_recorded_and_its_old_text_removed(tmp_path: Path) -> None:
     with OcrIndex(tmp_path / "ocr_text.db") as index:
         photo = _target("1", "3_p", OcrPart.IMAGE)
@@ -463,10 +503,27 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
         ("Gardening tips", [0]),
     ]
     assert [line["matched"] for line in matches["1"][2]["lines"]] == [[0, 1]]  # the phrase
+    assert "span" not in matches["1"][0]["lines"][0]  # a still's lines have no time on screen
     assert set(matches) == {"1"}  # only the posts asked about
     assert ocr_matching_lines(archive, ["1"], ["#cafe"]) == {}  # hashtags aren't text
     assert ocr_matching_lines(archive, ["1"], ["gard"]) == {}  # whole words without `*`
     assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(archive, "cafe")) == ["1", "2"]
+
+
+def test_a_video_line_keeps_when_it_is_on_screen(tmp_path: Path) -> None:
+    line = OcrLine("garden party", 0.9, _box(0, 0), span=(1250, 2400))
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(
+            _target("1", "3_v", OcrPart.FRAMES),
+            [OcrReading(640, 360, (line,), 1500)],
+            reader=READER,
+        )
+
+    archive = tmp_path / "archive.db"
+    [match] = ocr_matching_lines(archive, ["1"], ["garden"])["1"]
+    assert (match["time_ms"], match["lines"][0]["span"]) == (1500, [1250, 2400])
+    text = ocr_post_text(archive, "1")
+    assert text is not None and text["readings"][0]["lines"][0]["span"] == [1250, 2400]
 
 
 # Choosing what to read
@@ -501,6 +558,24 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         assert keys(new_model=True, reader=accurate) == ["q", "r", "s", "v"]
 
 
+def test_rules_that_changed_how_videos_are_read_reread_only_videos(tmp_path: Path) -> None:
+    targets = [
+        _target("1", "v", OcrPart.FRAMES),
+        _target("1", "p", OcrPart.POSTER),
+        _target("1", "i", OcrPart.IMAGE),
+    ]
+    model = READER.rpartition("/")[0]
+    for index_name, before in enumerate((f"{model}/2", f"{model}/3", f"{model}/4")):
+        with OcrIndex(tmp_path / f"ocr_text{index_name}.db") as index:
+            for target in targets:
+                index.save(target, [], reader=before)
+            pending = pending_targets(targets, index.read_parts())
+            assert [t.media_key for t in pending] == ["v"]
+            # Stills read by the earlier rules are the same model's, not another's.
+            pending = pending_targets(targets, index.read_parts(), new_model=True)
+            assert [t.media_key for t in pending] == ["v"]
+
+
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -517,7 +592,7 @@ def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
         return [_reading("Clip caption", time_ms=2000)], 12
 
     monkeypatch.setattr(reader, "read_image", read_image)
-    monkeypatch.setattr(reader, "read_video", read_video)
+    monkeypatch.setattr(ocr_video, "read_video", read_video)
     card = OcrTarget("1", "card_a", 0, OcrPart.IMAGE, "media/1/card.jpg")
     targets = [
         card,
@@ -559,7 +634,7 @@ def test_a_run_times_stills_and_videos_apart(
 
     monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     monkeypatch.setattr(reader, "read_image", read_image)
-    monkeypatch.setattr(reader, "read_video", read_video)
+    monkeypatch.setattr(ocr_video, "read_video", read_video)
     targets = [
         OcrTarget("1", "card_a", 0, OcrPart.IMAGE, "media/1/card.jpg"),
         OcrTarget("1", "card_b", 1, OcrPart.IMAGE, "media/1/card.jpg"),  # read once, so 0 s
@@ -580,28 +655,28 @@ def _video(key: str, duration_ms: int | None) -> OcrTarget:
 def test_remaining_time_costs_a_video_by_the_samples_its_length_allows() -> None:
     stills = [_target("1", key, OcrPart.IMAGE) for key in "abc"]
     videos = [
-        _video("ten_seconds", 10_000),  # a sample every 2 s: 5
-        _video("odd_length", 3_001),  # a part-step counts: 2
-        _video("long", 600_000),  # capped at 150
+        _video("nine_seconds", 9_000),  # a sample every 1.5 s: 6
+        _video("odd_length", 3_001),  # a part-step counts: 3
+        _video("long", 600_000),  # capped at 300
         _video("gif", None),  # X gives GIFs no length: 2
     ]
     remaining = reader.RemainingTime([*stills, *videos])
 
     assert remaining(reader.OcrRunResult()) is None  # nothing timed yet
     # Two stills in 1 s: 0.5 s each, and a sample is taken to cost the same until a video
-    # is read. 1 still and 159 samples left.
+    # is read. 1 still and 311 samples left.
     two_stills = reader.OcrRunResult(images=2, still_seconds=1.0)
-    assert remaining(two_stills) == pytest.approx(0.5 + 159 * 0.5)
-    # The first video's 5 samples took 10 s: 2 s a sample for the 154 left.
-    first_video = reader.OcrRunResult(images=3, videos=1, still_seconds=1.5, video_seconds=10.0)
-    assert remaining(first_video) == pytest.approx(154 * 2.0)
+    assert remaining(two_stills) == pytest.approx(0.5 + 311 * 0.5)
+    # The first video's 6 samples took 12 s: 2 s a sample for the 305 left.
+    first_video = reader.OcrRunResult(images=3, videos=1, still_seconds=1.5, video_seconds=12.0)
+    assert remaining(first_video) == pytest.approx(305 * 2.0)
     # A failed video counts as done, like a read one.
     failed = reader.OcrRunResult(images=3, videos=3, failed=1, video_seconds=20.0)
     assert remaining(failed) == 0.0
 
 
 def test_remaining_time_for_videos_alone_uses_their_samples() -> None:
-    remaining = reader.RemainingTime([_video("a", 4_000), _video("b", 8_000)])
+    remaining = reader.RemainingTime([_video("a", 3_000), _video("b", 6_000)])
     # 2 samples in 3 s: the other video's 4 take 6 s.
     assert remaining(reader.OcrRunResult(videos=1, video_seconds=3.0)) == pytest.approx(6.0)
 
@@ -658,7 +733,7 @@ def test_ocr_run_reads_core_media_into_the_sidecar(
     patch_cli(monkeypatch, "load_config", lambda: (config, paths))
     built = _ready(monkeypatch, [])
     monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
-    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+    monkeypatch.setattr(ocr_video, "read_video", lambda _e, path: ([], 3))
 
     first = runner.invoke(cli.app, ["ocr", "run", "--limit", "2"])
     second = runner.invoke(cli.app, ["ocr", "run", "--no-frames"])
@@ -684,7 +759,7 @@ def test_ocr_run_rereads_for_new_languages_only_when_asked(
         _seed(store)
     patch_cli(monkeypatch, "load_config", lambda: (config, paths))
     monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
-    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+    monkeypatch.setattr(ocr_video, "read_video", lambda _e, path: ([], 3))
     _ready(monkeypatch, [])
     assert runner.invoke(cli.app, ["ocr", "run"]).exit_code == 0
 
@@ -706,7 +781,7 @@ def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
         _seed(store)
     patch_cli(monkeypatch, "load_config", lambda: (config, paths))
     monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
-    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 3))
+    monkeypatch.setattr(ocr_video, "read_video", lambda _e, path: ([], 3))
     built = _ready(monkeypatch, [])
     assert runner.invoke(cli.app, ["ocr", "run", "--no-frames"]).exit_code == 0
 
@@ -800,7 +875,7 @@ def test_ocr_run_gives_its_step_an_estimate_that_counts_videos_by_length(
 
     monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     monkeypatch.setattr(reader, "read_image", read_image)
-    monkeypatch.setattr(reader, "read_video", lambda _e, _path: ([], 3))
+    monkeypatch.setattr(ocr_video, "read_video", lambda _e, _path: ([], 3))
     estimates: list[float | None] = []
     update_step = PipelineReporter.update_step
 
@@ -813,8 +888,8 @@ def test_ocr_run_gives_its_step_an_estimate_that_counts_videos_by_length(
     with PipelineReporter(console, "tweetnook ocr run", interactive=False):
         read_archive(config=config, paths=paths, console=console)
 
-    # Four stills at 1 s each, then the 61 s video: 31 samples, each taken to cost a still.
-    assert estimates == [3 + 31, 2 + 31, 1 + 31, 31, 0]
+    # Four stills at 1 s each, then the 61 s video: 41 samples, each taken to cost a still.
+    assert estimates == [3 + 41, 2 + 41, 1 + 41, 41, 0]
 
 
 def test_pipeline_outcomes_split_every_file_read_into_one_stat():
