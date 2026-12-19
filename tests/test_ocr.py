@@ -463,10 +463,27 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
         ("Gardening tips", [0]),
     ]
     assert [line["matched"] for line in matches["1"][2]["lines"]] == [[0, 1]]  # the phrase
+    assert "span" not in matches["1"][0]["lines"][0]  # a still's lines have no time on screen
     assert set(matches) == {"1"}  # only the posts asked about
     assert ocr_matching_lines(archive, ["1"], ["#cafe"]) == {}  # hashtags aren't text
     assert ocr_matching_lines(archive, ["1"], ["gard"]) == {}  # whole words without `*`
     assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(archive, "cafe")) == ["1", "2"]
+
+
+def test_a_video_line_keeps_when_it_is_on_screen(tmp_path: Path) -> None:
+    line = OcrLine("garden party", 0.9, _box(0, 0), span=(1250, 2400))
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        index.save(
+            _target("1", "3_v", OcrPart.FRAMES),
+            [OcrReading(640, 360, (line,), 1500)],
+            reader=READER,
+        )
+
+    archive = tmp_path / "archive.db"
+    [match] = ocr_matching_lines(archive, ["1"], ["garden"])["1"]
+    assert (match["time_ms"], match["lines"][0]["span"]) == (1500, [1250, 2400])
+    text = ocr_post_text(archive, "1")
+    assert text is not None and text["readings"][0]["lines"][0]["span"] == [1250, 2400]
 
 
 # Choosing what to read
@@ -499,6 +516,23 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         # poster it failed on included.
         accurate = model_reader(OcrModel("small"))
         assert keys(new_model=True, reader=accurate) == ["q", "r", "s", "v"]
+
+
+def test_rules_that_changed_how_videos_are_read_reread_only_videos(tmp_path: Path) -> None:
+    targets = [
+        _target("1", "v", OcrPart.FRAMES),
+        _target("1", "p", OcrPart.POSTER),
+        _target("1", "i", OcrPart.IMAGE),
+    ]
+    before = READER.rpartition("/")[0] + "/2"
+    with OcrIndex(tmp_path / "ocr_text.db") as index:
+        for target in targets:
+            index.save(target, [], reader=before)
+        pending = pending_targets(targets, index.read_parts())
+        assert [t.media_key for t in pending] == ["v"]
+        # Stills read by the earlier rules are the same model's, not another's.
+        pending = pending_targets(targets, index.read_parts(), new_model=True)
+        assert [t.media_key for t in pending] == ["v"]
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(

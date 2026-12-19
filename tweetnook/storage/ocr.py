@@ -6,7 +6,7 @@ written with another layout is discarded and read again. The run that fills it n
 the archive, so it needn't take the archive's lock for the hours a full run lasts.
 
 Each media item is read in parts: a photo or link-card image, a video's poster, and a video's
-sampled frames. A part keeps each line it read with the line's box in the image's own pixels,
+frames. A part keeps each line it read with the line's box in the image's own pixels,
 so a client can mark where a match is. A post's lines are also merged into one text, indexed
 with FTS5's default tokenizer as the archive's own index is, so a search query matches both
 the same way.
@@ -71,7 +71,7 @@ def ocr_db_beside(archive_db_path: Path) -> Path:
 class OcrPart(StrEnum):
     IMAGE = "image"  # a photo or link-card image
     POSTER = "poster"  # a video's or GIF's poster
-    FRAMES = "frames"  # frames sampled through a video or GIF
+    FRAMES = "frames"  # frames read through a video or GIF
 
 
 # A post's text lists its stills before what its videos show while playing.
@@ -153,12 +153,17 @@ class OcrLine:
     (1): a word's box is the line's box cut there. Two numbers a word, rather than four
     corners, since words share their line's slant and height. None when the reader couldn't
     place them.
+
+    span is when a line read from a video is on screen, as (from, until) milliseconds: from
+    its first frame showing it to the frame after its last. None for a still image, and for
+    video lines read before the reader followed captions.
     """
 
     text: str
     score: float
     box: tuple[tuple[int, int], ...]
     words: tuple[tuple[float, float], ...] | None = None
+    span: tuple[int, int] | None = None
 
 
 _WORD = re.compile(r"[^\W_]+")
@@ -176,7 +181,8 @@ def line_words(text: str) -> list[re.Match[str]]:
 class OcrReading:
     """The lines kept from one image or frame, in reading order.
 
-    time_ms is the frame's time in its video, and None for a still image.
+    time_ms is the frame's time in its video, and None for a still image. A frame's lines are
+    the ones that came on screen by then and were first read in it.
     """
 
     width: int
@@ -189,6 +195,8 @@ def _line_json(line: OcrLine) -> dict[str, Any]:
     payload: dict[str, Any] = {"text": line.text, "score": round(line.score, 3), "box": line.box}
     if line.words is not None:
         payload["words"] = line.words
+    if line.span is not None:
+        payload["span"] = line.span
     return payload
 
 

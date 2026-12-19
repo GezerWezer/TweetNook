@@ -11,10 +11,11 @@
  * moved into the viewer's motion surface and a photo the viewer sizes to its content.
  */
 
-// enrichment/ocr.py samples a video every 2 seconds (FRAME_STEP_MS), so a reading says
-// only that the text was on screen at its sample. Boxes held until the next sample stayed
-// over screen recordings that had already scrolled on, so they show for half the step.
-// The lead covers a seek that lands just short of the frame's time.
+// enrichment/ocr.py follows each line through a video and gives it a `span`, when it is on
+// screen. Lines read before it did say only that the text was on screen at a frame sampled
+// every 2 seconds: their boxes show for half that step, since boxes held until the next
+// sample stayed over screen recordings that had already scrolled on. The lead covers a seek
+// that lands just short of a frame's time.
 const MEDIA_TEXT_FRAME_MS = 1000;
 const MEDIA_TEXT_FRAME_LEAD_MS = 250;
 
@@ -92,12 +93,12 @@ function mediaTextBoxes(reading) {
 // Page scripts share one global scope, so the helper carries the module's prefix.
 const mediaTextRound = value => Math.round(value * 10) / 10;
 
-// kind: 'image' for a photo or card image, 'poster' and 'frame' for a video.
-function renderMediaTextOverlay(reading, kind) {
+// kind: 'image' for a photo or card image, 'poster' and 'frame' for a video. A frame's
+// overlay shows while the video is from `from` to `to` ms in, and its button seeks to `at`.
+function renderMediaTextOverlay(reading, kind, { from, to, at } = {}) {
     const boxes = mediaTextBoxes(reading);
     if (!boxes.length || !(reading.width > 0) || !(reading.height > 0)) return '';
-    const time = kind === 'frame' ? Number(reading.time_ms) || 0 : null;
-    const timing = time === null ? '' : html` data-from="${Math.max(0, time - MEDIA_TEXT_FRAME_LEAD_MS)}" data-to="${time + MEDIA_TEXT_FRAME_MS}"`;
+    const timing = kind === 'frame' ? html` data-from="${from}" data-to="${to}" data-at="${at}"` : '';
     const rects = boxes.map(box => html`<rect x="${mediaTextRound(box.left)}" y="${mediaTextRound(box.top)}" width="${mediaTextRound(box.width)}" height="${mediaTextRound(box.height)}" rx="${mediaTextRound(box.height * 0.2)}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"></rect>`);
     return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${rects}</svg>`);
 }
@@ -106,23 +107,41 @@ function mediaTextTimeLabel(timeMs) {
     return formatMediaDuration(timeMs) || '0:00';
 }
 
+// A frame reading's lines grouped by when they are on screen, each group with the time a
+// seek shows it at: a little after it comes on, so a seek that lands short still shows it.
+function videoTextGroups(reading) {
+    const time = Number(reading.time_ms) || 0;
+    const groups = new Map();
+    for (const line of reading.lines || []) {
+        const span = Array.isArray(line.span) && line.span.length === 2 ? line.span.map(Number) : null;
+        const [from, to] = span || [Math.max(0, time - MEDIA_TEXT_FRAME_LEAD_MS), time + MEDIA_TEXT_FRAME_MS];
+        const key = `${from}:${to}`;
+        if (!groups.has(key)) {
+            const at = span ? Math.round(from + Math.min(MEDIA_TEXT_FRAME_LEAD_MS, (to - from) / 2)) : time;
+            groups.set(key, { from, to, at, reading: { ...reading, lines: [] } });
+        }
+        groups.get(key).reading.lines.push(line);
+    }
+    return [...groups.values()];
+}
+
 // A video's overlays and its seek button. Frame matches start where the video shows the
 // text, which a resting poster doesn't, so the button names when.
 function renderVideoTextMatches(readings, { jump = true } = {}) {
     const poster = readings.find(reading => reading.part === 'poster');
-    const frames = readings.filter(reading => reading.part === 'frames');
-    const overlays = [poster && renderMediaTextOverlay(poster, 'poster'), ...frames.map(frame => renderMediaTextOverlay(frame, 'frame'))]
+    const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
+    const overlays = [poster && renderMediaTextOverlay(poster, 'poster'), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', group))]
         .filter(Boolean).join('');
     if (!overlays) return '';
-    const first = frames.find(frame => mediaTextBoxes(frame).length);
-    const button = jump && first ? html`<button type="button" class="media-text-jump" data-video-action="text-match" aria-label="Show the search text at ${mediaTextTimeLabel(first.time_ms)}" title="Show the search text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg><span data-text-match-time>${mediaTextTimeLabel(first.time_ms)}</span></button>` : '';
+    const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).sort((a, b) => a - b)[0];
+    const button = jump && first !== undefined ? html`<button type="button" class="media-text-jump" data-video-action="text-match" aria-label="Show the search text at ${mediaTextTimeLabel(first)}" title="Show the search text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg><span data-text-match-time>${mediaTextTimeLabel(first)}</span></button>` : '';
     return overlays + String(button);
 }
 
-// The frame times a video's matches start at, from its rendered overlays.
+// The times a video's seek button shows its matches at, from its rendered overlays.
 function videoTextTimes(player) {
     return [...player.querySelectorAll('svg[data-text-match="frame"]')]
-        .map(overlay => Number(overlay.dataset.from) + MEDIA_TEXT_FRAME_LEAD_MS)
+        .map(overlay => Number(overlay.dataset.at))
         .filter((time, index, times) => Number.isFinite(time) && times.indexOf(time) === index)
         .sort((a, b) => a - b);
 }
@@ -143,8 +162,8 @@ function tweetNookSeekVideoText(video) {
     // A resting feed video loads nothing (preload="none"), and seeking one that has no
     // data only moves where it would start.
     if (video.preload === 'none') video.preload = 'auto';
-    // The button shows the text, which playing on would carry past within the 2 seconds a
-    // frame's boxes last. It pauses as the play button does, so autoplay leaves it paused.
+    // The button shows the text, which playing on would carry past before it could be read.
+    // It pauses as the play button does, so autoplay leaves it paused.
     if (!video.paused) video.pause();
     video.currentTime = time / 1000;
     tweetNookSyncMediaText(video);

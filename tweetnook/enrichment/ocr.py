@@ -5,8 +5,8 @@ about. RapidOCR runs PP-OCRv6's tiny text detector and small recogniser on the C
 half a second per image on a low-power x86 server, and the recogniser reads non-Latin scripts too.
 
 Photos, link-card images and video posters are read first, newest post first, so search
-gains the most text soonest. Videos and GIFs are then read frame by frame, so a caption that
-appears only while a clip plays is found, with the time it appears.
+gains the most text soonest. Videos and GIFs are then read through, so a caption that appears
+only while a clip plays is found, with when it is on screen.
 
 Script packs (see ocr_models) read the lines the base recogniser is unsure of again, and a
 line keeps whichever reading scored best. A part records the packs it was read with, so
@@ -19,9 +19,11 @@ import logging
 import os
 import re
 import time
+from collections import deque
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -34,7 +36,6 @@ from tweetnook.storage.ocr import (
     OcrTarget,
     PartStates,
     line_words,
-    merge_lines,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,9 @@ logger = logging.getLogger(__name__)
 # run reads it again only when asked (new_model), since choosing a model shouldn't reread a
 # whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
-_RULES = "2"
+_RULES = "3"
+# Rules 3 changed only how videos are read, so stills read by rules 2 are still current.
+_STILL_RULES = frozenset({"2", _RULES})
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -59,12 +62,28 @@ MAX_SIDE = 1280
 # exhaust any machine's memory. Thinner pictures are padded to this ratio first.
 MAX_ASPECT = 8
 MIN_SCORE = 0.55
-# A caption on screen for two seconds can be read, and sampling more often read the same
-# text several times over. A sample that looks like the one before is skipped: most clips
-# hold a caption over a picture that hardly changes.
+# A video is read every two seconds, and each line found is followed between reads. Reading
+# every frame times captions exactly but cost 19 s of CPU a second of video in a sample of
+# archive clips, over 20 times what this does. A sample that looks like the one before is
+# skipped: most clips hold a caption over a picture that hardly changes.
 FRAME_STEP_MS = 2000
 FRAME_CHANGE = 6.0  # mean absolute difference, 0-255, between 64x36 greyscale thumbnails
 MAX_FRAMES = 150  # samples read per video, so a long recording can't take an hour
+# A line is on screen while its patch of the picture looks as it did. When the patch changes,
+# the recogniser reads that line alone again, which tells a moving background behind a caption
+# from the caption changing.
+LINE_CHANGE = 12.0  # mean absolute greyscale difference, 0-255, of a line's patch
+LINE_RECHECK_MS = 250  # a changed patch is read again at most this often
+# Captions that change every second fall between samples. When a line leaves, the band of the
+# picture it was in is watched for a second, and read once it holds still for a few frames,
+# which finds the caption that replaces it: in the sample of clips, 80% of captions were found
+# where two-second samples alone found 55%.
+WATCH_MS = 1000
+WATCH_STILL_FRAMES = 2
+# Reading during an animation, or text moving across the screen, gives misreads that last a
+# few frames, while a caption stays up long enough to read. Dropping lines shown for less than
+# this kept the share of misread lines at what two-second samples saved.
+MIN_SHOWN_MS = 500
 
 # Lines made only of these words are platform buttons and watermarks in screenshots.
 _CHROME_WORDS = frozenset(
@@ -143,9 +162,16 @@ def reader_name(packs: Collection[str] = (), model: OcrModel = DEFAULT_MODEL) ->
     return "+".join((model_reader(model), *sorted(packs)))
 
 
-def _current_rules(base: str) -> bool:
-    """Whether a saved reader's model kept lines by the rules in use now."""
-    return base.startswith(f"{_FAMILY}-") and base.endswith(f"/{_RULES}")
+def _current_rules(base: str, part: OcrPart) -> bool:
+    """Whether a saved reader's model read a part by the rules in use now."""
+    family, _, rules = base.rpartition("/")
+    current = {_RULES} if part is OcrPart.FRAMES else _STILL_RULES
+    return family.startswith(f"{_FAMILY}-") and rules in current
+
+
+def _model_of(reader: str) -> str:
+    """A reader's model, without the rules it read by."""
+    return reader.rpartition("/")[0]
 
 
 def reader_packs(reader: str) -> tuple[str, frozenset[str]]:
@@ -200,6 +226,10 @@ def word_extents(
 class Engine(Protocol):
     def __call__(self, picture: Any) -> list[OcrLine]:
         """Every line found in an RGB picture, with boxes in its pixels."""
+        ...
+
+    def read_line(self, image: Any, box: tuple[tuple[int, int], ...]) -> tuple[str, float]:
+        """The text in one line's box of an RGB array, and the recogniser's confidence."""
         ...
 
 
@@ -331,7 +361,7 @@ class RapidOcrEngine:
         # and a missing model stops the run before it starts.
         with _session_options():
             self._ocr._load_det_model()
-            self._ocr._load_rec_model()
+            self._rec = self._ocr._load_rec_model()
             self._packs = [engine._load_rec_model() for engine in pack_engines]
 
     def __call__(self, picture: Any) -> list[OcrLine]:
@@ -362,6 +392,20 @@ class RapidOcrEngine:
             for i, line in zip(unsure, best, strict=True):
                 lines[i] = line
         return lines
+
+    def read_line(self, image: Any, box: tuple[tuple[int, int], ...]) -> tuple[str, float]:
+        import numpy as np
+        from rapidocr.ch_ppocr_rec import TextRecInput
+        from rapidocr.utils.process_img import get_rotate_crop_image
+
+        crop = get_rotate_crop_image(image, np.array(box, dtype=np.float32))
+        rec: Any = self._rec(TextRecInput(img=[crop]))
+        if not rec.txts:
+            return "", 0.0
+        line = _line(rec.txts[0], rec.scores[0], box, ())
+        if self._packs and line.score < RETRY_BELOW:
+            line = self._reread(image, [box], [line])[0]
+        return line.text, line.score
 
     def _reread(self, image: Any, boxes: list[Any], lines: list[OcrLine]) -> list[OcrLine]:
         """The best reading of each line among the base recogniser's and every pack's."""
@@ -432,62 +476,253 @@ def read_image(engine: Engine, path: Path) -> OcrReading:
     return read_picture(engine, picture)
 
 
-def sample_frames(path: Path) -> Iterator[tuple[int, Any]]:
-    """(time in ms, RGB picture) every FRAME_STEP_MS, leaving out samples like the last.
+def _frames(path: Path) -> Iterator[tuple[int, Any]]:
+    """(time in ms, BGR frame) for every frame of a video, in order.
 
     Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
     and decodes forward from there anyway, and some files seek inaccurately.
     """
     import cv2
-    import numpy as np
-    from PIL import Image
 
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         raise OSError(f"Can't open video {path}")
     try:
         fps = capture.get(cv2.CAP_PROP_FPS) or 0.0
-        due_ms = 0.0
-        last = None
         index = 0
-        while capture.grab():
-            time_ms = index * 1000.0 / fps if fps > 0 else capture.get(cv2.CAP_PROP_POS_MSEC)
-            index += 1
-            if time_ms + 0.5 < due_ms:
-                continue
-            due_ms = time_ms + FRAME_STEP_MS
-            ok, frame = capture.retrieve()
+        while True:
+            ok, frame = capture.read()
             if not ok:
                 break
-            thumb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (64, 36))
-            thumb = thumb.astype(np.int16)
-            if last is not None and float(np.abs(thumb - last).mean()) < FRAME_CHANGE:
-                continue
-            last = thumb
-            yield round(time_ms), Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            time_ms = index * 1000.0 / fps if fps > 0 else capture.get(cv2.CAP_PROP_POS_MSEC)
+            index += 1
+            yield round(time_ms), frame
     finally:
         capture.release()
 
 
-def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
-    """The sampled frames that show new text, and how many frames were read.
+def _same_text(text: str, other: str) -> bool:
+    """Whether two readings of a line say the same thing, allowing a misread letter or two."""
+    a, b = (" ".join(word.group().casefold() for word in line_words(t)) for t in (text, other))
+    return bool(a) and (a == b or SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.8)
 
-    A caption that stays on screen across samples is kept once, at the first frame that shows
-    it, and again if it returns after other text.
+
+Rect = tuple[int, int, int, int]  # x0, y0, x1, y1 in pixels
+
+
+def _rect(box: tuple[tuple[int, int], ...], shape: tuple[int, ...]) -> Rect:
+    height, width = shape[:2]
+    xs = [x for x, _ in box]
+    ys = [y for _, y in box]
+    return (
+        max(0, min(xs)),
+        max(0, min(ys)),
+        min(width, max(xs) + 1),
+        min(height, max(ys) + 1),
+    )
+
+
+def _patch(grey: Any, rect: Rect) -> Any:
+    import numpy as np
+
+    x0, y0, x1, y1 = rect
+    return grey[y0:y1, x0:x1].astype(np.int16)
+
+
+def _difference(patch: Any, other: Any) -> float:
+    import numpy as np
+
+    if patch.shape != other.shape or not patch.size:
+        return 255.0
+    return float(np.abs(patch - other).mean())
+
+
+@dataclass(slots=True)
+class _Track:
+    """A line on screen: when it came on, the last frame it was seen in, and its patch then."""
+
+    line: OcrLine
+    read: int  # which of the reader's reads found it
+    box: tuple[tuple[int, int], ...]
+    rect: Rect
+    patch: Any
+    start: int
+    seen: int
+    checked: int
+
+
+@dataclass(slots=True)
+class _Watch:
+    """The band of the picture a line left, until new text settles in it."""
+
+    rect: Rect
+    patch: Any
+    until: int
+    still: int = 0
+    changed: bool = True
+
+
+class _VideoReader:
+    """Reads one video's frames in order; see read_video."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+        self.reads: list[tuple[int, int, int]] = []  # (time_ms, width, height) that found lines
+        self.tracks: list[_Track] = []
+        self.ended: list[_Track] = []
+        self.watches: list[_Watch] = []
+        # Greyscale frames since about the last sample, to find when a line first showed.
+        self.recent: deque[tuple[int, Any]] = deque()
+        self.samples = 0
+        self.extra = 0
+        self.due_ms = 0.0
+        self.thumb: Any = None
+        self.first_ms: int | None = None
+        self.last_ms = 0
+        self.frame_ms = 0
+
+    def step(self, time_ms: int, frame: Any) -> bool:
+        """Follow the lines into one frame and read it if it's due. False once the video has
+        used its samples."""
+        import cv2
+
+        if self.first_ms is None:
+            self.first_ms = time_ms
+        elif time_ms > self.last_ms:
+            self.frame_ms = time_ms - self.last_ms
+        self.last_ms = time_ms
+        grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        self._follow(time_ms, frame, grey)
+        sample = self._sample_due(time_ms, grey)
+        if sample and self.samples >= MAX_FRAMES:
+            return False
+        settled = self._settled(time_ms, grey)
+        if sample:
+            self.samples += 1
+            self._read(time_ms, frame, grey)
+        elif settled and self.extra < MAX_FRAMES:
+            self.extra += 1
+            self._read(time_ms, frame, grey)
+        # One frame each ~30 ms is enough to date a line's start, and bounds the memory a 60 fps
+        # video takes.
+        if not self.recent or time_ms - self.recent[-1][0] >= 30:
+            self.recent.append((time_ms, grey))
+        while time_ms - self.recent[0][0] > FRAME_STEP_MS + 100:
+            self.recent.popleft()
+        return True
+
+    def _follow(self, time_ms: int, frame: Any, grey: Any) -> None:
+        import cv2
+
+        rgb = None
+        for track in list(self.tracks):
+            patch = _patch(grey, track.rect)
+            if _difference(patch, track.patch) < LINE_CHANGE:
+                track.seen = time_ms
+                continue
+            if time_ms - track.checked < LINE_RECHECK_MS:
+                continue
+            track.checked = time_ms
+            if rgb is None:
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            text, score = self.engine.read_line(rgb, track.box)
+            if score >= MIN_SCORE and _same_text(text, track.line.text):
+                track.patch, track.seen = patch, time_ms
+                continue
+            self.tracks.remove(track)
+            self.ended.append(track)
+            x0, y0, x1, y1 = track.rect
+            half = (y1 - y0) // 2
+            band = _rect(((0, y0 - half), (grey.shape[1], y1 + half)), grey.shape)
+            self.watches.append(_Watch(band, _patch(grey, band), time_ms + WATCH_MS))
+
+    def _sample_due(self, time_ms: int, grey: Any) -> bool:
+        import cv2
+
+        if time_ms + 0.5 < self.due_ms:
+            return False
+        self.due_ms = time_ms + FRAME_STEP_MS
+        thumb = cv2.resize(grey, (64, 36)).astype("int16")
+        if self.thumb is not None and _difference(thumb, self.thumb) < FRAME_CHANGE:
+            return False
+        self.thumb = thumb
+        return True
+
+    def _settled(self, time_ms: int, grey: Any) -> bool:
+        """Whether a watched band changed and has since held still."""
+        self.watches = [watch for watch in self.watches if time_ms <= watch.until]
+        settled = False
+        for watch in self.watches:
+            patch = _patch(grey, watch.rect)
+            if _difference(patch, watch.patch) < LINE_CHANGE:
+                watch.still += 1
+            else:
+                watch.still, watch.changed = 0, True
+            watch.patch = patch
+            if watch.changed and watch.still >= WATCH_STILL_FRAMES:
+                watch.changed = False
+                settled = True
+        return settled
+
+    def _read(self, time_ms: int, frame: Any, grey: Any) -> None:
+        import cv2
+        from PIL import Image
+
+        reading = read_picture(
+            self.engine, Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), time_ms=time_ms
+        )
+        found = False
+        for line in reading.lines:
+            rect = _rect(line.box, grey.shape)
+            patch = _patch(grey, rect)
+            same = next((t for t in self.tracks if _same_text(t.line.text, line.text)), None)
+            if same is not None:
+                same.box, same.rect, same.patch, same.seen = line.box, rect, patch, time_ms
+                continue
+            # The line showed from the earliest recent frame its patch looks the same in.
+            start = time_ms
+            for then, old in reversed(self.recent):
+                if _difference(_patch(old, rect), patch) >= LINE_CHANGE:
+                    break
+                start = then
+            self.tracks.append(
+                _Track(line, len(self.reads), line.box, rect, patch, start, time_ms, time_ms)
+            )
+            found = True
+        if found:
+            self.reads.append((time_ms, reading.width, reading.height))
+            self.watches = []
+
+    def readings(self) -> list[OcrReading]:
+        """Each read that found lines, with the lines it found that stayed up long enough."""
+        frame_ms = self.frame_ms or 33
+        lines: dict[int, list[OcrLine]] = {}
+        for track in [*self.ended, *self.tracks]:
+            until = track.seen + frame_ms
+            whole_clip = track.start == self.first_ms and track.seen == self.last_ms
+            if until - track.start < MIN_SHOWN_MS and not whole_clip:
+                continue
+            lines.setdefault(track.read, []).append(replace(track.line, span=(track.start, until)))
+        return [
+            OcrReading(width, height, tuple(reading_order(lines[index])), time_ms)
+            for index, (time_ms, width, height) in enumerate(self.reads)
+            if index in lines
+        ]
+
+
+def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
+    """The lines a video shows, each with when it is on screen, and how many frames were read.
+
+    A frame is read every FRAME_STEP_MS unless it looks like the last one read, and when the
+    band a line left settles. Each line read is followed through the frames until it leaves,
+    and kept once each time it comes on screen, in the reading of the frame it was first read
+    in, if it stayed up for MIN_SHOWN_MS or the whole clip.
     """
-    readings: list[OcrReading] = []
-    previous: list[str] = []
-    read = 0
-    for time_ms, picture in sample_frames(path):
-        if read >= MAX_FRAMES:
+    reader = _VideoReader(engine)
+    for time_ms, frame in _frames(path):
+        if not reader.step(time_ms, frame):
             break
-        read += 1
-        reading = read_picture(engine, picture, time_ms=time_ms)
-        texts = [line.text for line in reading.lines]
-        if texts and len(merge_lines([*previous, *texts])) > len(merge_lines(previous)):
-            readings.append(reading)
-        previous = texts
-    return readings, read
+    return reader.readings(), reader.samples + reader.extra
 
 
 @dataclass(slots=True)
@@ -536,8 +771,8 @@ def pending_targets(
         if state is not None:
             base, packs = reader_packs(state[0])
             current = (
-                _current_rules(base)
-                and (base == reader or not new_model)
+                _current_rules(base, target.part)
+                and (_model_of(base) == _model_of(reader) or not new_model)
                 and packs.issuperset(languages)
             )
             if current and (state[1] is None or not retry_failed):
@@ -565,9 +800,9 @@ def sample_count(target: OcrTarget) -> int:
 class RemainingTime:
     """Seconds left in a run of targets, from how long its stills and videos have taken.
 
-    A run reads every still before any video, and a video costs about what a still does for
-    each sample its length allows, so a rate averaged over the files read runs several times
-    short once the videos start. Stills and video samples are timed apart, and until a video
+    A run reads every still before any video, and a video costs several stills for each
+    sample its length allows, so a rate averaged over the files read runs many times short
+    once the videos start. Stills and video samples are timed apart, and until a video
     has been read a sample is taken to cost what a still does.
     """
 

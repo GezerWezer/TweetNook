@@ -23,6 +23,12 @@ class OcrLine(ApiModel):
         "box. Words are runs of letters and digits, as search splits text, so CJK text without "
         "spaces is one word. Omitted when the reader couldn't place the words.",
     )
+    span: list[int] | None = Field(
+        None,
+        description="For a line read from video frames, when it is on screen: `[from, until]` in "
+        "milliseconds, from the first frame showing it to the frame after the last. Omitted for "
+        "images and posters, and for frames read before OCR followed captions through a video.",
+    )
 
 
 class OcrReading(ApiModel):
@@ -31,11 +37,12 @@ class OcrReading(ApiModel):
     media_key: str = Field(description="`media_key` of the post's media item read.")
     part: str = Field(
         description="What was read: `image` (a photo or link-card image), `poster` (a video's "
-        "or GIF's poster) or `frames` (frames sampled through a video or GIF). New values may "
+        "or GIF's poster) or `frames` (frames read through a video or GIF). New values may "
         "appear."
     )
     time_ms: int | None = Field(
-        description="For `frames`, the frame's time in the video in milliseconds; `null` otherwise."
+        description="For `frames`, the time in milliseconds of the frame its lines were read "
+        "from; `null` otherwise."
     )
     width: int = Field(description="Width in pixels of the image or frame read.")
     height: int = Field(description="Height in pixels of the image or frame read.")

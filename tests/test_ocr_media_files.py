@@ -10,84 +10,140 @@ import pytest
 from PIL import Image
 from rapidocr.ch_ppocr_rec.typings import TextRecOutput, WordInfo, WordType
 
-from tweetnook.enrichment.ocr import RapidOcrEngine, read_image, read_video, sample_frames
+from tweetnook.enrichment.ocr import RapidOcrEngine, read_image, read_video
 from tweetnook.storage.ocr import OcrLine
 
 RED = (220, 30, 30)
+DARK_RED = (170, 20, 20)  # reads as the red caption over a changed background
 BLUE = (30, 30, 220)
-CAPTIONS = {RED: "Red caption on screen", BLUE: "Blue caption on screen"}
+CAPTIONS = {RED: "Wrap the cable", BLUE: "Around the mountain base"}
+BOX = ((10, 10), (200, 10), (200, 40), (10, 40))
 
 
-def _colour_engine(seen: list[tuple[int, int]]):
+class _ColourEngine:
     """Reads the caption that stands for a picture's colour, wherever it is in the picture."""
 
-    def engine(picture) -> list[OcrLine]:
-        seen.append(picture.size)
-        pixel = np.asarray(picture)[0, 0]
+    def __init__(self) -> None:
+        self.seen: list[tuple[int, int]] = []  # sizes of the pictures read whole
+        self.lines_read = 0
+
+    @staticmethod
+    def _caption(pixel) -> str:
         colour = min(
             CAPTIONS, key=lambda c: sum(abs(int(a) - b) for a, b in zip(pixel, c, strict=True))
         )
-        box = ((10, 10), (200, 10), (200, 40), (10, 40))
-        return [OcrLine(CAPTIONS[colour], 0.9, box), OcrLine("12:45", 0.99, box)]
+        return CAPTIONS[colour]
 
-    return engine
+    def __call__(self, picture) -> list[OcrLine]:
+        self.seen.append(picture.size)
+        text = self._caption(np.asarray(picture)[0, 0])
+        return [OcrLine(text, 0.9, BOX), OcrLine("12:45", 0.99, BOX)]
+
+    def read_line(self, image, box) -> tuple[str, float]:
+        self.lines_read += 1
+        (x, y), *_ = box
+        return self._caption(image[y, x]), 0.9
 
 
-def _video(path: Path, seconds_of: list[tuple[int, tuple[int, int, int]]], fps: int = 10) -> Path:
+def _video(path: Path, seconds_of: list[tuple[float, tuple[int, int, int]]], fps: int = 10) -> Path:
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), fps, (160, 90))
     assert writer.isOpened()
     for seconds, rgb in seconds_of:
         frame = np.zeros((90, 160, 3), np.uint8)
         frame[:] = rgb[::-1]  # OpenCV writes BGR
-        for _ in range(seconds * fps):
+        for _ in range(round(seconds * fps)):
             writer.write(frame)
     writer.release()
     return path
 
 
+def _shown(readings) -> list[tuple[int | None, str, tuple[int, int] | None]]:
+    return [(r.time_ms, line.text, line.span) for r in readings for line in r.lines]
+
+
 def test_an_image_file_is_read_as_rgb_at_its_own_size(tmp_path: Path) -> None:
     path = tmp_path / "meme.png"
     Image.new("RGBA", (300, 120), (*BLUE, 255)).save(path)
-    seen: list[tuple[int, int]] = []
+    engine = _ColourEngine()
 
-    reading = read_image(_colour_engine(seen), path)
+    reading = read_image(engine, path)
 
-    assert seen == [(300, 120)]
+    assert engine.seen == [(300, 120)]
     assert (reading.width, reading.height, reading.time_ms) == (300, 120, None)
-    assert [line.text for line in reading.lines] == ["Blue caption on screen"]
+    assert [line.text for line in reading.lines] == ["Around the mountain base"]
+    assert reading.lines[0].span is None
 
 
-def test_frames_are_sampled_every_two_seconds_skipping_unchanged_ones(tmp_path: Path) -> None:
-    path = _video(tmp_path / "clip.avi", [(4, RED), (2, BLUE), (3, RED)])
-
-    times = [time_ms for time_ms, _picture in sample_frames(path)]
-
-    # Samples fall at 0, 2, 4, 6 and 8 s; 2 s and 8 s look like the sample before them.
-    assert times == [0, 4000, 6000]
-
-
-def test_a_video_keeps_the_frames_that_show_new_text(tmp_path: Path) -> None:
+def test_a_video_keeps_each_line_once_with_when_it_is_on_screen(tmp_path: Path) -> None:
     path = _video(tmp_path / "clip.avi", [(2, RED), (2, BLUE), (2, BLUE), (2, RED)])
-    seen: list[tuple[int, int]] = []
+    engine = _ColourEngine()
 
-    readings, read = read_video(_colour_engine(seen), path)
+    readings, read = read_video(engine, path)
 
-    # The blue frames at 2 s and 4 s differ only in time, so the second is never read. Red
-    # returning at 6 s is new again after blue.
+    # Samples fall every 2 s. The one at 4 s looks like the one before, so it isn't read; blue
+    # is followed through it. Red returning at 6 s comes on screen again.
     assert read == 3
-    assert [(r.time_ms, [line.text for line in r.lines]) for r in readings] == [
-        (0, ["Red caption on screen"]),
-        (2000, ["Blue caption on screen"]),
-        (6000, ["Red caption on screen"]),
+    assert engine.seen == [(160, 90)] * 3
+    assert _shown(readings) == [
+        (0, "Wrap the cable", (0, 2000)),
+        (2000, "Around the mountain base", (2000, 6000)),
+        (6000, "Wrap the cable", (6000, 8000)),
     ]
-    assert seen == [(160, 90)] * 3
+
+
+def test_a_caption_between_samples_is_read_where_the_last_one_left(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(1, RED), (1, BLUE), (2, RED)])
+    engine = _ColourEngine()
+
+    readings, read = read_video(engine, path)
+
+    # Red leaves at 1 s. Its band looks the same in the next frame, which is read, and blue is
+    # dated back to the first frame that looks like it. The sample at 2 s looks like the one at
+    # 0 s, so red returning is read where blue left.
+    assert read == 3
+    assert _shown(readings) == [
+        (0, "Wrap the cable", (0, 1000)),
+        (1100, "Around the mountain base", (1000, 2000)),
+        (2100, "Wrap the cable", (2000, 4000)),
+    ]
+
+
+def test_a_changed_background_reads_the_line_again_rather_than_ending_it(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(1, RED), (1, DARK_RED)])
+    engine = _ColourEngine()
+
+    readings, read = read_video(engine, path)
+
+    assert read == 1
+    assert engine.lines_read == 1  # once when the patch changed, then it looks the same again
+    assert _shown(readings) == [(0, "Wrap the cable", (0, 2000))]
+
+
+def test_text_shown_too_briefly_to_read_is_dropped(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(2, RED), (0.3, BLUE), (1.7, RED)])
+
+    readings, _read = read_video(_ColourEngine(), path)
+
+    # Blue shows for 0.3 s, as a misread in an animation does.
+    assert _shown(readings) == [
+        (0, "Wrap the cable", (0, 2000)),
+        (2400, "Wrap the cable", (2300, 4000)),
+    ]
+
+
+def test_a_clip_shorter_than_a_caption_keeps_its_text(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(0.3, BLUE)])
+
+    readings, _read = read_video(_ColourEngine(), path)
+
+    assert _shown(readings) == [(0, "Around the mountain base", (0, 300))]
 
 
 def test_an_unreadable_video_raises(tmp_path: Path) -> None:
     path = tmp_path / "broken.mp4"
     path.write_bytes(b"not a video")
     with pytest.raises(OSError):
-        read_video(_colour_engine([]), path)
+        read_video(_ColourEngine(), path)
 
 
 def _corners(x0: float, x1: float, y0: float = 0, y1: float = 20) -> list[tuple[float, float]]:
@@ -202,3 +258,20 @@ def test_unsure_lines_keep_the_best_reading_among_the_script_packs() -> None:
     (a0, a1), (b0, b1) = first.words
     assert 0 <= a0 < a1 <= b0 < b1 <= 1
     assert (second.text, second.words) == ("Sure line", ((0.0, 0.4), (0.5, 1.0)))
+
+
+def test_the_engine_reads_one_line_and_asks_the_packs_when_unsure() -> None:
+    seen: list = []
+    engine = object.__new__(RapidOcrEngine)
+    engine._rec = _pack("Pbnbet  mnp", 0.6, seen)
+    engine._packs = []
+    image = np.zeros((60, 200, 3), np.uint8)
+    box = ((0, 0), (200, 0), (200, 20), (0, 20))
+
+    assert engine.read_line(image, box) == ("Pbnbet mnp", 0.6)
+    assert seen == [[(20, 200)]]  # the line's box alone
+    engine._packs = [_pack("Привет мир", 0.9, [])]
+    assert engine.read_line(image, box) == ("Привет мир", 0.9)
+    engine._rec = _pack("Sure line", 0.95, [])
+    engine._packs = [_pack("Other", 0.99, [])]  # a sure reading isn't read again
+    assert engine.read_line(image, box) == ("Sure line", 0.95)

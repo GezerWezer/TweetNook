@@ -89,11 +89,11 @@ test('a video carries its poster and frame boxes and a button that names the fir
     assert.ok(frame.querySelector('video').hasAttribute('data-search-text'));
     assert.equal(frame.querySelectorAll('[data-text-match="poster"]').length, 1);
     const frames = frame.querySelectorAll('[data-text-match="frame"]');
-    assert.deepEqual(frames.map(node => [node.dataset.from, node.dataset.to]), [['11750', '13000'], ['3750', '5000']]);
+    // Lines read before OCR followed captions show for a second from just before their frame.
+    assert.deepEqual(frames.map(node => [node.dataset.from, node.dataset.to, node.dataset.at]), [['11750', '13000', '12000'], ['3750', '5000', '4000']]);
     const button = frame.querySelector('.media-text-jump');
     assert.equal(button.getAttribute('data-video-action'), 'text-match');
-    // The button's first label comes from the first frame in the server's order.
-    assert.equal(button.querySelector('[data-text-match-time]').textContent, '0:12');
+    assert.equal(button.querySelector('[data-text-match-time]').textContent, '0:04', 'the button names the earliest match');
 });
 
 function mountedPlayer(app) {
@@ -138,6 +138,38 @@ test('a resting video shows its poster boxes, and a playing one the boxes of the
     tweetNookSyncMediaText(element);
     assert.deepEqual(shown(), ['frame@11750']);
     assert.notEqual(element.hidden, true, 'the video itself is never taken for an overlay');
+});
+
+test('lines show while they are on screen, and the button seeks to just after one comes on', () => {
+    const onScreen = { ...reading('7_2', 'frames', 5000), lines: [
+        line([1], { span: [4200, 5600] }),
+        line([0], { span: [4900, 9000], box: [[10, 60], [110, 60], [110, 80], [10, 80]] }),
+        line([2], { span: [1000, 1300], box: [[10, 5], [110, 5], [110, 25], [10, 25]] }),
+    ] };
+    const { app, tweetNookSyncMediaText, tweetNookSeekVideoText } = appWithMatches([onScreen]);
+    const { player, video: element } = mountedPlayer(app);
+    const overlays = player.querySelectorAll('[data-text-match="frame"]');
+    // One overlay for each time on screen; a seek lands 250 ms in, or halfway into a shorter one.
+    assert.deepEqual(overlays.map(node => [node.dataset.from, node.dataset.to, node.dataset.at]), [
+        ['4200', '5600', '4450'], ['4900', '9000', '5150'], ['1000', '1300', '1150'],
+    ]);
+    const shown = () => overlays.filter(overlay => !overlay.hasAttribute('hidden')).map(overlay => overlay.dataset.from);
+
+    Object.assign(element, { currentTime: 5.2, paused: false });
+    tweetNookSyncMediaText(element);
+    assert.deepEqual(shown(), ['4200', '4900']);
+    element.currentTime = 5.6;
+    tweetNookSyncMediaText(element);
+    assert.deepEqual(shown(), ['4900'], 'a line\'s box goes when the line does');
+    element.currentTime = 9;
+    tweetNookSyncMediaText(element);
+    assert.deepEqual(shown(), []);
+
+    Object.assign(element, { currentTime: 0, paused: true });
+    tweetNookSeekVideoText(element);
+    assert.equal(element.currentTime, 1.15);
+    tweetNookSeekVideoText(element);
+    assert.equal(element.currentTime, 4.45);
 });
 
 test('the seek button goes to the next match, then back to the first', () => {
