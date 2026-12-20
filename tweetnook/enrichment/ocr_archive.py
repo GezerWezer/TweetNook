@@ -6,6 +6,8 @@ the model and the next sync does the reading.
 
 from __future__ import annotations
 
+from functools import partial
+
 from rich.console import Console
 
 from tweetnook.config import AppConfig, XDGPaths
@@ -17,7 +19,7 @@ from tweetnook.enrichment.ocr_models import OcrModel
 from tweetnook.jobs.context import archive_job
 from tweetnook.jobs.pipeline import current_pipeline
 from tweetnook.jobs.steps import OCR
-from tweetnook.storage.ocr import OcrIndex, ocr_targets
+from tweetnook.storage.ocr import OcrIndex, OcrPart, ocr_targets
 
 NEEDS_MODEL = "The OCR model isn't downloaded: run `tweetnook ocr download`."
 
@@ -43,6 +45,16 @@ def pipeline_outcomes(result: OcrRunResult) -> str:
     return f"{result.with_text} with text · {no_text} no text · {result.failed} failed"
 
 
+def visual_reader_name(paths: XDGPaths, model: OcrModel, packs: list[str]) -> str | None:
+    """Opt in per configuration directory, only for the tested model and languages."""
+    if model != ocr_models.DEFAULT_MODEL or packs:
+        return None
+    if not (paths.config_dir / "visual-ocr.enabled").is_file():
+        return None
+
+    return model_reader(model).rpartition("/")[0] + "/visual-1"
+
+
 def read_archive(
     *,
     config: AppConfig,
@@ -65,6 +77,7 @@ def read_archive(
     if not ocr_models.downloaded(paths.ocr_models_dir, model.key):
         raise ConfigError(NEEDS_MODEL)
     packs = ocr_models.installed_packs(paths.ocr_models_dir)
+    visual = visual_reader_name(paths, model, packs) if frames else None
     pipeline = current_pipeline()
     OCR.declare(pipeline)
     # The run writes only the OCR file, so it leaves the archive lock to other jobs.
@@ -82,6 +95,7 @@ def read_archive(
                 retry_failed=retry_failed,
                 languages=packs if new_languages else (),
                 reader=model_reader(model),
+                video_reader_name=visual,
                 new_model=new_model,
             )
             if limit is not None:
@@ -91,6 +105,14 @@ def read_archive(
                 return OcrRunResult()
             engine = ocr.RapidOcrEngine(paths.ocr_models_dir, packs, model)
             detail = ", ".join([f"{model.detector} detector", *packs])
+            video = None
+            if visual and any(target.part is OcrPart.FRAMES for target in pending):
+                # Detection-only mode and narrower padding must never affect still images.
+                from tweetnook.enrichment import ocr_visual
+
+                tracker = ocr_visual.VisualReader(paths.ocr_models_dir)
+                video = ocr.VideoReader(visual, partial(ocr_visual.read_video, tracker))
+                detail += ", visual video tracking"
             OCR.declare(pipeline, total=len(pending), detail="with " + detail)
             pipeline.start_step(OCR.key, activity="Reading images and videos")
             remaining = ocr.RemainingTime(pending)
@@ -104,7 +126,13 @@ def read_archive(
                 )
 
             result = run_ocr(
-                pending, paths.data_dir, index, engine, reader=engine.reader, progress=report
+                pending,
+                paths.data_dir,
+                index,
+                engine,
+                reader=engine.reader,
+                video_reader=video,
+                progress=report,
             )
             pipeline.complete_step(
                 OCR.key,

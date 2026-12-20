@@ -874,3 +874,51 @@ def test_pipeline_outcomes_split_every_file_read_into_one_stat():
     # The job panel splits stats on " · ", and the three cover all 263 files.
     result = reader.OcrRunResult(images=200, videos=60, frames=900, with_text=217, failed=3)
     assert pipeline_outcomes(result) == "217 with text · 43 no text · 3 failed"
+
+
+def test_visual_reader_is_opt_in_only_for_balanced_without_packs(paths: XDGPaths) -> None:
+    from tweetnook.enrichment.ocr_archive import visual_reader_name
+
+    assert visual_reader_name(paths, OcrModel(), []) is None
+    (paths.config_dir / "visual-ocr.enabled").touch()
+    assert visual_reader_name(paths, OcrModel(), []) == "rapidocr-ppocrv6-tiny-small/visual-1"
+    assert visual_reader_name(paths, OcrModel("small"), []) is None
+    assert visual_reader_name(paths, OcrModel(), ["korean"]) is None
+
+
+def test_visual_reader_only_replaces_frames_and_can_be_disabled(
+    paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tweetnook.enrichment import ocr_visual
+
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    _ready(monkeypatch, [])
+    monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Still words"))
+    monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 2))
+    monkeypatch.setattr(ocr_visual, "VisualReader", lambda models: object())
+    monkeypatch.setattr(
+        ocr_visual, "read_video", lambda _e, path: ([_reading("Visual words", time_ms=10)], 4)
+    )
+
+    def run(*args: str) -> str:
+        result = runner.invoke(cli.app, ["ocr", "run", *args])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    assert "4 images, 1 videos (2 frames)" in run()
+    flag = paths.config_dir / "visual-ocr.enabled"
+    flag.touch()
+    assert "nothing to read" in run("--no-frames")
+    assert "0 images, 1 videos (4 frames)" in run()
+    with OcrIndex(paths.ocr_db_file) as index:
+        states = {key[2]: value[0] for key, value in index.read_parts().items()}
+    assert states == {
+        "frames": "rapidocr-ppocrv6-tiny-small/visual-1",
+        "poster": READER,
+        "image": READER,
+    }
+    assert "nothing to read" in run()
+    flag.unlink()
+    assert "0 images, 1 videos (2 frames)" in run()

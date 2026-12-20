@@ -902,6 +902,14 @@ class OcrRunResult:
         return self.images + self.videos + self.failed
 
 
+@dataclass(frozen=True)
+class VideoReader:
+    """A video-only reader with its own rule version, separate from still images."""
+
+    name: str
+    read: Callable[[Path], tuple[list[OcrReading], int]]
+
+
 def pending_targets(
     targets: list[OcrTarget],
     read: PartStates,
@@ -911,6 +919,7 @@ def pending_targets(
     retry_failed: bool = False,
     languages: Collection[str] = (),
     reader: str = READER,
+    video_reader_name: str | None = None,
     new_model: bool = False,
 ) -> list[OcrTarget]:
     """The parts a run reads, stills first and then videos, each newest post first.
@@ -930,11 +939,14 @@ def pending_targets(
         state = read.get((target.tweet_id, target.media_key, str(target.part)))
         if state is not None:
             base, packs = reader_packs(state[0])
-            current = (
-                _current_rules(base, target.part)
-                and (_model_of(base) == _model_of(reader) or not new_model)
-                and packs.issuperset(languages)
-            )
+            if target.part is OcrPart.FRAMES and video_reader_name is not None:
+                current = state[0] == video_reader_name
+            else:
+                current = (
+                    _current_rules(base, target.part)
+                    and (_model_of(base) == _model_of(reader) or not new_model)
+                    and packs.issuperset(languages)
+                )
             if current and (state[1] is None or not retry_failed):
                 continue
         pending.append(target)
@@ -994,6 +1006,7 @@ def run_ocr(
     engine: Engine,
     *,
     reader: str = READER,
+    video_reader: VideoReader | None = None,
     progress: Callable[[OcrRunResult], None] | None = None,
 ) -> OcrRunResult:
     """Read each target and save it as it finishes, so a stopped run keeps its progress.
@@ -1005,6 +1018,7 @@ def run_ocr(
     # A link card's image can be recorded under more than one media key; read its file once.
     by_file: dict[tuple[str, OcrPart, str], list[OcrReading]] = {}
     for target in targets:
+        video = video_reader if target.part is OcrPart.FRAMES else None
         file_key = (target.tweet_id, target.part, target.rel_path)
         readings = by_file.get(file_key)
         error = None
@@ -1012,7 +1026,8 @@ def run_ocr(
         if readings is None:
             try:
                 if target.part is OcrPart.FRAMES:
-                    readings, frames_read = read_video(engine, data_dir / target.rel_path)
+                    path = data_dir / target.rel_path
+                    readings, frames_read = video.read(path) if video else read_video(engine, path)
                     result.frames += frames_read
                 else:
                     readings = [read_image(engine, data_dir / target.rel_path)]
@@ -1023,7 +1038,7 @@ def run_ocr(
                 readings = []
             else:
                 by_file[file_key] = readings
-        index.save(target, readings, reader=reader, error=error)
+        index.save(target, readings, reader=video.name if video else reader, error=error)
         if error is not None:
             result.failed += 1
         elif target.part is OcrPart.FRAMES:
