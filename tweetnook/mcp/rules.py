@@ -144,8 +144,8 @@ First run: before tagging the rest, tag a sample the owner can check.
 2. {show}
    Point out posts with no tags and ones you weren't sure of.
 3. Ask whether the tags match how they would search, and what they want tagged differently.
-   Stop there until they answer.
-4. If they want changes, agree on the exact preference text, save it with save_preferences,
+   {answer}Stop there until they answer.
+4. {fix}If they want changes, agree on the exact preference text, save it with save_preferences,
    and offer to retag the sample posts it affects{again}. Then tag
    the rest as the rules for a run say.
 """
@@ -158,6 +158,13 @@ Call show_sample yourself, not from a subagent: the user sees each sample post a
    with its description and tags, so don't list them again. If you don't have that tool, or
    the user sees no cards, show a compact table instead: post link, subject, tags and
    description.""",
+    answer="""\
+They may instead cross out tags on the cards, which sends you a message naming them.
+   """,
+    fix="""\
+Submit any post with a crossed-out tag again, without that tag. If the crossed-out tags
+   have something in common, suggest a preference for it.
+   """,
     again=" and show it again",
 )
 FIRST_RUN_TABLE = _FIRST_RUN.format(
@@ -165,6 +172,8 @@ FIRST_RUN_TABLE = _FIRST_RUN.format(
     show="""\
 Show the user a compact table of the sample: post link (https://x.com/i/status/<post_id>),
    subject, tags and description.""",
+    answer="",
+    fix="",
     again="",
 )
 

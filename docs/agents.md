@@ -115,6 +115,9 @@ The first time you tag an archive of more than 30 posts, the agent starts with a
 25, half of them recent and half from anywhere in the archive. It shows you each post with its
 description and tags, then asks what you would change before it tags the rest. Apps that support
 MCP Apps show the posts as cards, one at a time or all together as a list; others get a table.
+On the cards you can click a tag to cross it out and add a note, and **Send feedback** puts both
+in the chat as a message from you. The agent takes the crossed-out tags off those posts and
+suggests preferences for the rest.
 
 To say how you like posts tagged, such as topics to prefer, things to skip or the names you use,
 add it to Preferences in Settings > Add-ons > Agent tagging, or tell the agent. It shows you the

@@ -70,13 +70,33 @@
     .sample-media .quote-thumbnail { width: 100%; }
     .sample-description { margin: 6px 0 0; color: var(--text-secondary); font-size: 14px; }
     .sample-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
-    .sample-tags li {
-        max-width: 100%; padding: 3px 10px; border-radius: 9999px; overflow-wrap: anywhere;
+    .sample-tags li { max-width: 100%; }
+    .sample-tag {
+        display: flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; overflow-wrap: anywhere;
         background: color-mix(in srgb, var(--accent-color) 12%, transparent); color: var(--accent-color);
-        font-size: 13px; line-height: 18px; font-weight: 600;
+        font-size: 13px; line-height: 18px; font-weight: 600; text-align: start;
     }
+    button.sample-tag { padding-inline-end: 7px; }
+    button.sample-tag:hover { background: color-mix(in srgb, var(--accent-color) 20%, transparent); }
+    button.sample-tag:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+    .sample-tag svg { flex: none; width: 14px; height: 14px; fill: currentColor; opacity: .75; }
+    /* Crossed out, its cross turns to a plus: another click puts the tag back. */
+    .sample-tag[aria-pressed="true"] { background: color-mix(in srgb, var(--text-secondary) 14%, transparent); color: var(--text-secondary); }
+    .sample-tag[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--text-secondary) 24%, transparent); }
+    .sample-tag[aria-pressed="true"] span { text-decoration: line-through; }
+    .sample-tag[aria-pressed="true"] svg { transform: rotate(45deg); }
+    .sample-feedback { display: grid; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid var(--border-color); }
+    .sample-feedback .nook-field { min-height: 0; padding: 8px 12px; }
+    .sample-feedback .nook-field[hidden] { display: none; }
+    .sample-feedback textarea { flex: 1; min-height: 40px; max-height: 200px; field-sizing: content; resize: none; overflow-y: auto; overflow-wrap: anywhere; font-size: 15px; line-height: 20px; }
+    .sample-send { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 18px; }
+    .sample-send .nook-button { flex: none; }
     .sample-untagged { margin: 8px 0 0; font-size: 13px; }
-    @media (max-width: 480px) { .sample-media { width: 96px; } }
+    @media (max-width: 480px) {
+        .sample-media { width: 96px; }
+        /* iOS zooms the page into a field with smaller text. */
+        .sample-feedback textarea { font-size: 16px; }
+    }
     .chat-empty { padding: 16px; color: var(--text-secondary); }
     .chat-video-loading .video-center-play { opacity: .5; cursor: progress; }
     /* A quoted post opens in place of the card that quotes it. */
@@ -109,6 +129,7 @@ const tweetNookSeekVideoText = () => {};
     let postUrl = null;
     let quotes = {};
     let serverTools = false;
+    let takesMessages = false;
 
     const send = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
     const request = (method, params) => new Promise((resolve, reject) => {
@@ -168,6 +189,12 @@ const tweetNookSeekVideoText = () => {};
         return images;
     }
 
+    // Posts to the chat as the user, for the agent to act on.
+    async function sendMessage(text) {
+        const result = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
+        if (result?.isError) throw new Error('not taken');
+    }
+
     async function load(video) {
         const source = await fetchVideo(video.dataset.archiveSrc);
         if (video.getAttribute('src') === source) return;
@@ -212,6 +239,7 @@ const tweetNookSeekVideoText = () => {};
                 posts: cards.posts,
                 postUrl,
                 fetchPictures: serverTools ? fetchPictures : null,
+                sendMessage: takesMessages ? sendMessage : null,
                 drawn: (body, found) => { quotes = found; setUp(body); },
             });
             container.hidden = false;
@@ -347,7 +375,10 @@ const tweetNookSeekVideoText = () => {};
         appCapabilities: {},
         protocolVersion: '2026-01-26',
     }).then(result => {
-        serverTools = Boolean(result?.hostCapabilities?.serverTools);
+        const { serverTools: tools, message } = result?.hostCapabilities || {};
+        serverTools = Boolean(tools);
+        // A host may take messages without saying so, and refuses one if it doesn't.
+        takesMessages = !message || Boolean(message.text);
         applyContext(result?.hostContext);
         notify('ui/notifications/initialized', {});
     }).catch(() => {});

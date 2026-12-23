@@ -214,7 +214,7 @@ test("a sample card is the app's card with the agent's description and tags belo
     const [feedCard, notes] = card.split('<section class="sample-notes"');
     assert.ok(feedCard.endsWith(page.renderChatCards([saved], IMAGES).cards[0]), 'the same card show_posts draws');
     assert.match(notes, /class="sample-description">A cat &lt;asleep&gt; on a keyboard\.</);
-    assert.match(notes, /aria-label="Tags"><li dir="auto">Cats<\/li><li dir="auto">Keyboards<\/li><\/ul>/);
+    assert.match(notes, /aria-label="Tags"><li dir="auto"><span class="sample-tag">Cats<\/span><\/li><li dir="auto"><span class="sample-tag">Keyboards<\/span><\/li><\/ul>/);
     assert.deepEqual(Object.keys(quotes), ['29']);
 });
 
@@ -224,7 +224,7 @@ test('a post the agent found no tags for says so, and tags are never markup', ()
 
     assert.match(notes(null), /No tags/);
     assert.doesNotMatch(notes(null), /sample-tags|sample-description/);
-    assert.match(notes({ tags: ['<script>'], description: null }), /<li dir="auto">&lt;script&gt;<\/li>/);
+    assert.match(notes({ tags: ['<script>'], description: null }), /<span class="sample-tag">&lt;script&gt;<\/span>/);
 });
 
 test("pictures still on their way are clear, not missing", () => {
@@ -249,7 +249,7 @@ test('a row in the list is the post in brief, with the same notes', () => {
     assert.match(row, /class="sample-text">look &amp; see</);
     assert.match(row, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
     assert.match(row, /class="sample-description">A cat &lt;asleep&gt;/);
-    assert.match(row, /<li dir="auto">Cats</);
+    assert.match(row, /<span class="sample-tag">Cats</);
     assert.doesNotMatch(row, /\/api\/|loading="lazy"/);
     assert.doesNotMatch(hostile, /<b>|<i>/);
 });
@@ -295,16 +295,16 @@ test('a reposted post and an Article read as such in the list', () => {
     // The tags are the saved post's, and so is the link.
     assert.match(repost, /\/post\/39"/);
     assert.match(repost, /class="sample-name">Bo</);
-    assert.match(repost, /<li dir="auto">Cats</);
+    assert.match(repost, /<span class="sample-tag">Cats</);
     assert.match(article, /class="sample-text">On cats</);
     assert.match(article, /UEhPVE8=/);
 });
 
 // showSample over stand-ins for the elements it looks up. `answer(id, images)` settles the oldest
 // request for a post's pictures, with an error when it has none.
-function sampleView(posts) {
+function sampleView(posts, { sendMessage = null } = {}) {
     const element = dataset => ({
-        dataset, hidden: false, disabled: false, innerHTML: '', textContent: '', attributes: {}, click: null,
+        dataset, hidden: false, disabled: false, innerHTML: '', textContent: '', value: '', attributes: {}, click: null,
         setAttribute(name, value) { this.attributes[name] = value; },
         addEventListener(type, listener) { this[type] = listener; },
         querySelectorAll: () => [],
@@ -313,9 +313,20 @@ function sampleView(posts) {
     const [cards, list] = [element({ sampleView: 'cards' }), element({ sampleView: 'list' })];
     const [body, counter] = [element({}), element({})];
     const redrawn = [];
-    body.querySelector = selector => ({ set outerHTML(markup) { redrawn.push([selector, markup]); } });
+    let focused = null;
+    const refocused = [];
+    body.querySelector = selector => {
+        if (selector === '[data-sample-tag]:focus') return focused && { dataset: { sampleTag: focused } };
+        if (selector.startsWith('[data-sample-tag=')) return { focus: () => refocused.push(selector) };
+        return { set outerHTML(markup) { redrawn.push([selector, markup]); } };
+    };
+    const [note, send, status, copy, copied] = [1, 2, 3, 4, 5].map(() => element({}));
+    copy.querySelector = () => copied;
     const container = {
-        querySelector: selector => ({ '.sample-body': body, '.sample-count': counter })[selector],
+        querySelector: selector => ({
+            '.sample-body': body, '.sample-count': counter, '[data-sample-note]': note, '[data-sample-send]': send,
+            '.sample-feedback [role="status"]': status, '[data-sample-copy]': copy,
+        })[selector],
         querySelectorAll: selector => ({ '[data-sample-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
     };
     const asked = [];
@@ -325,6 +336,7 @@ function sampleView(posts) {
         posts,
         postUrl: 'http://nook.lan:8000/post/{id}',
         fetchPictures: id => new Promise((resolve, reject) => { asked.push(id); waiting.push({ id, resolve, reject }); }),
+        sendMessage,
         drawn: (_body, quotes) => shownQuotes.push(Object.keys(quotes)),
     });
     const answer = async (id, images) => {
@@ -332,8 +344,20 @@ function sampleView(posts) {
         if (images) request.resolve(images); else request.reject(new Error('refused'));
         await new Promise(resolve => setImmediate(resolve));
     };
-    const openRow = index => body.click({ target: { closest: () => ({ dataset: { sampleRow: String(index) } }) } });
-    return { previous, next, cards, list, body, counter, redrawn, asked, answer, openRow, shownQuotes };
+    // Clicks what a selector would find around the target: a row, or a tag inside one.
+    const click = found => body.click({ target: { closest: selector => found[selector] || null } });
+    const openRow = index => click({ '[data-sample-row]': { dataset: { sampleRow: String(index) } } });
+    const cross = key => {
+        const tag = element({ sampleTag: key });
+        click({ '[data-sample-tag]': tag, '[data-sample-row]': { dataset: { sampleRow: '0' } } });
+        return tag.attributes['aria-pressed'];
+    };
+    const write = text => { note.value = text; note.input(); };
+    const focus = key => { focused = key; };
+    return {
+        previous, next, cards, list, body, counter, redrawn, asked, answer, openRow, shownQuotes,
+        container, cross, write, send, status, copy, copied, focus, refocused,
+    };
 }
 
 test('the sample opens on its first card and steps through the rest, a picture ahead', async () => {
@@ -396,6 +420,97 @@ test("pictures that didn't come are asked for again when the post is next shown"
     assert.deepEqual(view.asked, ['1', '2', '1']);
     await view.answer('1', IMAGES);
     assert.match(view.body.innerHTML, /UEhPVE8=/);
+});
+
+const SAMPLE = () => [
+    post('41', { tags: { tags: ['Esports', 'Twitch "live"'], description: 'A final.' } }),
+    post('42', { tags: { tags: ['Recipes', '<Food>'], description: 'A pie.' } }),
+    post('43', { tags: null }),
+];
+
+test('tags crossed out and a note become one chat message', async () => {
+    const sent = [];
+    const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
+    assert.match(view.body.innerHTML, /<button type="button" class="sample-tag" data-sample-tag="0:0" aria-pressed="false" aria-label="Cross out Esports">/);
+    assert.equal(view.send.disabled, true, 'nothing to send yet');
+
+    assert.equal(view.cross('0:1'), 'true');
+    assert.equal(view.status.textContent, '1 tag crossed out');
+    view.next.click();
+    assert.equal(view.cross('1:0'), 'true');
+    assert.equal(view.cross('1:1'), 'true');
+    assert.equal(view.cross('1:0'), 'false', 'a second click puts it back');
+    assert.equal(view.status.textContent, '2 tags crossed out');
+
+    // A tag stays crossed out wherever its post is drawn again.
+    view.list.click();
+    assert.match(view.body.innerHTML, /data-sample-tag="0:1" aria-pressed="true" aria-label="Cross out Twitch &quot;live&quot;"/);
+    assert.match(view.body.innerHTML, /data-sample-tag="1:0" aria-pressed="false"/);
+    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 3, 'crossing out a tag never opens its row');
+
+    view.write('  Name the game.\n');
+    assert.deepEqual(sent, [], 'nothing leaves before Send');
+    await view.send.click();
+    assert.deepEqual(sent, [
+        'Feedback on the tagging sample:\n'
+        + '- https://x.com/i/status/41: remove "Twitch "live""\n'
+        + '- https://x.com/i/status/42: remove "<Food>"\n\n'
+        + 'Name the game.',
+    ]);
+    assert.match(view.status.textContent, /^Added to the chat/);
+    assert.equal(view.send.disabled, true, 'the same message is not sent twice');
+
+    view.write('Name the game and the player.');
+    assert.equal(view.send.disabled, false);
+    assert.equal(view.status.textContent, '2 tags crossed out');
+});
+
+test('a note is enough to send, and spaces are not', async () => {
+    const sent = [];
+    const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
+    view.write('   ');
+    assert.equal(view.send.disabled, true);
+    view.write('Fewer tags.');
+    await view.send.click();
+    assert.deepEqual(sent, ['Feedback on the tagging sample:\nFewer tags.']);
+});
+
+test('feedback the app refuses is there to copy, or to send again', async () => {
+    let takes = false;
+    const view = sampleView(SAMPLE(), { sendMessage: async () => { if (!takes) throw new Error('refused'); } });
+    assert.equal(view.copy.hidden, true);
+    view.cross('0:0');
+    const sending = view.send.click();
+    assert.equal(view.status.textContent, 'Sending…');
+    assert.equal(view.send.disabled, true);
+    await sending;
+
+    assert.match(view.status.textContent, /didn't take it/);
+    assert.equal(view.copy.hidden, false);
+    assert.equal(view.copied.value, 'Feedback on the tagging sample:\n- https://x.com/i/status/41: remove "Esports"');
+    assert.equal(view.send.disabled, false);
+
+    takes = true;
+    await view.send.click();
+    assert.equal(view.copy.hidden, true);
+    assert.match(view.status.textContent, /^Added to the chat/);
+});
+
+test("where the chat takes no messages, the tags are plain and there's no feedback box", () => {
+    const view = sampleView(SAMPLE());
+    assert.match(view.body.innerHTML, /<span class="sample-tag">Esports</);
+    assert.doesNotMatch(view.body.innerHTML, /data-sample-tag/);
+    assert.doesNotMatch(view.container.innerHTML, /sample-feedback/);
+    assert.match(sampleView(SAMPLE(), { sendMessage: async () => {} }).container.innerHTML, /sample-feedback/);
+});
+
+test('pictures arriving leave the keyboard on the tag it was on', async () => {
+    const view = sampleView(SAMPLE(), { sendMessage: async () => {} });
+    await view.answer('42', IMAGES);
+    assert.deepEqual(view.refocused, []);
+    view.focus('0:1');
+    await view.answer('41', IMAGES);
+    assert.deepEqual(view.refocused, ['[data-sample-tag="0:1"]']);
 });
 
 test("the chat's scheme takes the app's Classic Dark and Light colors", () => {
