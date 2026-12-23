@@ -34,7 +34,7 @@ Tag
   recipe reference without a work or brand carrying it, tag its concrete topic (such as UI
   design, Typography, Industrial design, Recipes, Architecture), not vague buckets like
   Inspiration.
-- Read text, images, image text and any quote. A quoted post (shown above or already tagged)
+- Read text, images, any OCR text and any quote. A quoted post (shown above or already tagged)
   is context and tagged on its own: tag what the quoting post adds or reacts to; repeat a
   quoted tag only when its own text or media shows it too.
 - In fan art, crossovers and group pictures, name every character you can recognise, not
@@ -55,8 +55,8 @@ Tag
   store or game screen; or it comments on a recent event or date.
 - A video or GIF arrives as six frames in one image, or one still when its file isn't saved.
   When that isn't enough, call video for frames, or for the file if you can watch video.
-- A post with five or more images arrives as numbered contact sheets; call image with the
-  numbers to zoom in.
+- A post with five or more images arrives as numbered contact sheets. Call image with the
+  numbers to zoom in on a sheet's tiles, or on any photo whose text is too small to read.
 
 Don't tag
 - Incidentals: brands, logos, devices, fonts, watermarks, usernames, credits. But tag a site

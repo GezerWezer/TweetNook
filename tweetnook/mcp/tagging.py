@@ -11,6 +11,7 @@ import base64
 from typing import Any
 
 from tweetnook import __version__
+from tweetnook.agent_tagging.media import SHEET_FROM, SHEET_TILES
 
 from .client import ArchiveClient
 from .protocol import Content, Server, Tool, ToolError, image, text
@@ -18,9 +19,6 @@ from .rules import AUDIT_RULES, BACKFILL_RULES, BATCH_RULES, CLEANUP_RULES, RULE
 
 DEFAULT_BATCH = 5
 MAX_BATCH = 5
-# A post with this many photos arrives as numbered contact sheets of up to SHEET_TILES.
-SHEET_FROM = 5
-SHEET_TILES = 9
 MAX_VIDEO_BYTES = 20_000_000
 VOCAB_TERMS = 10
 VOCAB_HITS = 8
@@ -50,6 +48,8 @@ _COUNT = {"type": "integer", "minimum": 0, "maximum": MAX_BATCH}
 
 
 IMAGE_SIZE = 768
+# A closer look: the largest the image route serves.
+ZOOM_IMAGE_SIZE = 1536
 
 
 class TaggingTools:
@@ -103,8 +103,9 @@ class TaggingTools:
             ),
             Tool(
                 "image",
-                "Look closer at a post's images (numbers from its post or contact sheet), "
-                "one at a time at full tagging size.",
+                "Zoom in on a post's images (numbers from its post or contact sheet): tiles of "
+                "a sheet, or a photo with text too small to read. Each comes on its own at "
+                "twice the size posts show it.",
                 schema(
                     {
                         "post_id": {"type": "string"},
@@ -293,7 +294,9 @@ class TaggingTools:
         numbers = _list(numbers, "numbers must be a list of image numbers")
         parts: Content = []
         for number in list(dict.fromkeys(numbers))[:SHEET_TILES]:
-            jpeg = await self._jpeg(f"{API}/posts/{tweet_id}/media/{_number(number)}/image")
+            jpeg = await self._jpeg(
+                f"{API}/posts/{tweet_id}/media/{_number(number)}/image", size=ZOOM_IMAGE_SIZE
+            )
             parts += [*text(f"image {number}:"), image(jpeg)]
         return parts
 
@@ -446,7 +449,10 @@ class TaggingTools:
         parts += await self._media(post["id"], post["media"], "")
         tail: list[str] = []
         if post["image_text"]:
-            tail.append(f"Image text: {post['image_text']}")
+            # Named as OCR, and fallible, so the agent believes the image over it.
+            videos = post["media"] and all(item["type"] != "photo" for item in post["media"])
+            label = "Video OCR" if videos else "OCR"
+            tail.append(f"{label} (may have errors): {post['image_text']}")
         quoted = post.get("quoted")
         if quoted:
             about = (
@@ -466,7 +472,7 @@ class TaggingTools:
                 parts += text(f"{about}:\n{quoted['text']}")
                 parts += await self._media(quoted["id"], quoted["media"], "Quoted ")
                 if quoted["image_text"]:
-                    tail.append(f"Quoted image text: {quoted['image_text']}")
+                    tail.append(f"Quoted OCR (may have errors): {quoted['image_text']}")
         if post.get("flagged_because"):
             current = post["current"]
             tail += [

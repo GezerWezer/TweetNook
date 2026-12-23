@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import io
 from functools import partial
+
+from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT
 from tests.mcp.conftest import TAGGING, call, images, rpc, texts
@@ -144,6 +147,52 @@ def test_vocab_and_closer_looks(archive, client) -> None:
         == (archive.paths.data_dir / "media/1.mp4").read_bytes()
     )
     assert tool("image", post_id="1", numbers=[9])["isError"] is True
+
+
+def _sizes(result: dict) -> list[tuple[int, int]]:
+    return [
+        Image.open(io.BytesIO(base64.b64decode(part["data"]))).size
+        for part in result["content"]
+        if part["type"] == "image"
+    ]
+
+
+def test_zooming_returns_a_photo_larger_than_its_post_did(archive, client) -> None:
+    archive.post("1", photos=1, photo_size=(3000, 1500))
+    archive.post("2", photos=1, photo_size=(900, 600))
+    tool = _agent(client)
+
+    assert _sizes(tool("next_posts", count=2)) == [(768, 384), (768, 512)]
+    assert _sizes(tool("image", post_id="1", numbers=[1])) == [(1536, 768)]
+    # A small photo comes at its own size rather than blown up.
+    assert _sizes(tool("image", post_id="2", numbers=[1])) == [(900, 600)]
+
+
+def test_ocr_text_is_named_as_ocr_that_may_be_wrong(archive, client) -> None:
+    archive.post("1", photos=1)
+    archive.post("2", photos=1, photo_size=(800, 2400))
+    archive.post("3", video="still")
+    archive.post("10", photos=5, saved=False)
+    archive.post("11", quotes="10")
+    for tweet_id, media_key in (("1", "p1"), ("2", "p1"), ("3", "v"), ("10", "p1")):
+        archive.ocr(tweet_id, media_key, f"words on {tweet_id}")
+    tool = _agent(client)
+
+    words = texts(tool("next_posts", count=5))
+    assert "words on 1\n" not in words
+    assert "\nOCR (may have errors): words on 2" in words
+    assert "Video OCR (may have errors): words on 3" in words
+    assert "\nOCR (may have errors): words on 10" in words
+
+
+def test_an_untagged_quote_comes_with_its_ocr_text(archive, client) -> None:
+    archive.post("10", photos=5, saved=False, state="pending")
+    archive.post("11", quotes="10")
+    archive.ocr("10", "p1", "words on a sheet")
+
+    words = texts(_agent(client)("next_posts", count=5))
+
+    assert "Quoted OCR (may have errors): words on a sheet" in words
 
 
 def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:

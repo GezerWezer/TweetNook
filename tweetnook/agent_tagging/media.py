@@ -1,7 +1,7 @@
 """Images an agent looks at: downscaled photos, contact sheets and frames from videos.
 
 An agent's cost grows with every image it reads, so each is a small JPEG: a photo at most
-768 pixels on a side, which local OCR's image text makes up for. A post with many photos is
+768 pixels on a side, unless the agent asks for a closer look. A post with many photos is
 packed into numbered sheets the agent can zoom into, and a video becomes one grid of six
 frames instead of a poster, which is often a black or title frame.
 """
@@ -18,7 +18,14 @@ from tweetnook.config import XDGPaths
 
 IMAGE_SIZE = 768
 FRAME_COUNT = 6
+# A post with this many photos is sent as contact sheets of up to SHEET_TILES each.
+SHEET_FROM = 5
 SHEET_TILES = 9
+# A photo past these loses its small text at IMAGE_SIZE: any large one, or a smaller one so
+# long and narrow (a scrolled page, a chat log) that its short side ends up a sliver.
+LARGE_SIDE = 1600
+NARROW_SIDE = 1000
+NARROW_RATIO = 2.5
 JPEG_QUALITY = 80
 
 
@@ -46,6 +53,19 @@ def saved_media_file(paths: XDGPaths, relative: str | None) -> Path | None:
     if not target.startswith(root + os.sep) or not os.path.isfile(target):
         return None
     return Path(target)
+
+
+def loses_small_text(path: Path) -> bool:
+    """Whether a photo's small text may be unreadable at IMAGE_SIZE, by the size its header
+    gives. True for a photo that can't be read, which the agent isn't shown at all."""
+    from PIL import Image
+
+    try:
+        with Image.open(path) as source:
+            short, long = sorted(source.size)
+    except (OSError, Image.DecompressionBombError):
+        return True
+    return long > LARGE_SIDE or (long > NARROW_SIDE and long >= NARROW_RATIO * short)
 
 
 def photo_jpeg(path: Path, size: int = IMAGE_SIZE) -> bytes:

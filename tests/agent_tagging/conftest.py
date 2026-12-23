@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from tweetnook.agent_tagging.passes import AgentTagging
 from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
+from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.web.deps import get_store, server_state
 from tweetnook.web.errors import install_error_handlers
 from tweetnook.web.routes import agent_tagging, mcp, media, ocr, tags, tweets
@@ -41,6 +42,7 @@ class Archive:
         text: str | None = None,
         quotes: str | None = None,
         photos: int = 0,
+        photo_size: tuple[int, int] = (900, 600),
         video: str | None = None,
         state: str = "done",
         saved: bool = True,
@@ -99,7 +101,7 @@ class Archive:
                     media_key=f"p{number}",
                     media_type="photo",
                     position=str(number),
-                    local_path=self.image(f"{tweet_id}-p{number}.png", number),
+                    local_path=self.image(f"{tweet_id}-p{number}.png", number, photo_size),
                 )
             )
         if video:
@@ -119,11 +121,22 @@ class Archive:
         self.store._merge_records(rows)
         return tweet_id
 
-    def image(self, name: str, shade: int) -> str:
+    def ocr(self, tweet_id: str, media_key: str, text: str) -> None:
+        """Text OCR read from one of a post's media: "p1" its first photo, "v" its video."""
+        part = OcrPart.FRAMES if media_key == "v" else OcrPart.IMAGE
+        line = OcrLine(text, 0.99, ((0, 0), (90, 0), (90, 20), (0, 20)))
+        with OcrIndex(self.paths.ocr_db_file) as index:
+            index.save(
+                OcrTarget(tweet_id, media_key, 1, part, "media/unused"),
+                [OcrReading(900, 600, (line,), 0 if media_key == "v" else None)],
+                reader="test",
+            )
+
+    def image(self, name: str, shade: int, size: tuple[int, int] = (900, 600)) -> str:
         from PIL import Image
 
         self.paths.media_dir.mkdir(parents=True, exist_ok=True)
-        Image.new("RGB", (900, 600), (shade * 20 % 256, 80, 120)).save(self.paths.media_dir / name)
+        Image.new("RGB", size, (shade * 20 % 256, 80, 120)).save(self.paths.media_dir / name)
         return f"media/{name}"
 
     def video(self, name: str) -> str:

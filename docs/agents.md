@@ -97,11 +97,12 @@ the server public:
 
 Copy the tagging prompt from Settings > Add-ons > Agent tagging into a connected agent, or ask
 it to tag your archive. The tagging server gives it the tagging rules, then hands
-out posts five at a time with their text, images, video frames, the text read from their
-images and the posts they quote. The agent researches what it doesn't recognise, and each
-result is saved as it comes back. An agent that can start subagents splits the work between
-up to three of them. They never get the same post, and a post a stopped agent was working on
-is handed out again after half an hour.
+out posts five at a time with their text, images, video frames and the posts they quote. With
+OCR on, videos and images too dense to read at the size sent also come with the text read
+from them. The agent researches what it doesn't recognise, and each result is saved as it
+comes back. An agent that can start subagents splits the work between up to three of them.
+They never get the same post, and a post a stopped agent was working on is handed out again
+after half an hour.
 
 When every post is tagged, the server points the agent to the passes that follow:
 

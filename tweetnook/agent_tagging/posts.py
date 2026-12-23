@@ -1,9 +1,12 @@
 """Posts as an agent reads them: their words, their media as numbered items, the post they
-quote, the text read from their images, and existing tags their words name.
+quote, the text OCR read where the images alone may not show it, and existing tags their
+words name.
 
 An agent pays for every word it reads, once per post and again on every later turn of a
 long session, so a view carries only what tagging uses. A quoted post shown earlier in the
-batch, or already tagged, is summed up rather than sent again.
+batch, or already tagged, is summed up rather than sent again. An agent reads a photo's text
+better than OCR does, and a misread name sends its research astray, so OCR text comes only
+with media the agent sees too small, too briefly or not at all. Hints use it either way.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.ocr import ocr_post_texts
 
-from .media import saved_media_file
+from .media import SHEET_FROM, loses_small_text, saved_media_file
 from .vocabulary import Vocabulary
 
 MAX_TEXT_CHARS = 1500
@@ -60,7 +63,7 @@ class PostReader:
                 if _legacy(tweet).get("in_reply_to_status_id_str")
                 else "post"
             )
-            hint_text = [view["text"], view["image_text"]]
+            hint_text = [view["text"], _image_text(image_text.get(tweet_id, ""))]
             view["quoted"] = None
             if quoted is not None:
                 shown = quoted_id in tweet_ids[:index]
@@ -92,9 +95,22 @@ class PostReader:
             "date": post_date(tweet.get("created_at_ts")),
             "author": author(tweet),
             "text": body(tweet.get("text")),
-            "image_text": _cap(" ".join(image_text.split()), MAX_IMAGE_TEXT_CHARS),
+            "image_text": _image_text(image_text) if self._needs_ocr(image_text, media) else "",
             "media": [self._media(number, row) for number, row in enumerate(media, start=1)],
         }
+
+    def _needs_ocr(self, image_text: str, media: list[dict[str, Any]]) -> bool:
+        """Whether the post has text its images may not show the agent: captions between a
+        video's frames, small text on a contact sheet or a shrunken photo, or an image that
+        isn't sent (a file no longer saved, a link card's)."""
+        if not image_text:
+            return False
+        if not media or len(media) >= SHEET_FROM:
+            return True
+        if any((row.get("media_type") or "photo") != "photo" for row in media):
+            return True
+        paths = [saved_media_file(self.paths, row.get("local_path")) for row in media]
+        return any(path is None or loses_small_text(path) for path in paths)
 
     def _media(self, number: int, row: dict[str, Any]) -> dict[str, Any]:
         kind = row.get("media_type") or "photo"
@@ -149,6 +165,10 @@ def _seconds(millis: Any) -> int | None:
         return round(int(millis) / 1000) if millis else None
     except (TypeError, ValueError):
         return None
+
+
+def _image_text(text: str) -> str:
+    return _cap(" ".join(text.split()), MAX_IMAGE_TEXT_CHARS)
 
 
 def _cap(text: str, limit: int) -> str:

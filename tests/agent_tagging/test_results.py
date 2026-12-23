@@ -3,6 +3,8 @@ result misses, and what a post looks like to the agent."""
 
 from __future__ import annotations
 
+import pytest
+
 from tests.agent_tagging.conftest import MONDAY
 
 
@@ -175,6 +177,49 @@ def test_a_tagged_quote_is_summed_up_by_its_result(archive, tagging) -> None:
 
     assert post["quoted"]["tagged"] == {"tags": ["Original"], "description": "The original post"}
     assert post["quoted"]["media"] == []
+
+
+@pytest.mark.parametrize(
+    ("media", "read", "sent"),
+    [
+        # One to four photos an agent reads for itself at 768 pixels.
+        ({"photos": 1, "photo_size": (1600, 1200)}, "p1", False),
+        ({"photos": 4}, "p4", False),
+        # A chat log this narrow still fits, being short.
+        ({"photos": 1, "photo_size": (300, 1000)}, "p1", False),
+        ({"photos": 1, "photo_size": (1200, 1601)}, "p1", True),
+        ({"photos": 1, "photo_size": (440, 1100)}, "p1", True),
+        ({"photos": 1, "photo_size": (441, 1100)}, "p1", False),
+        # Five photos share a contact sheet, each half the size.
+        ({"photos": 5}, "p1", True),
+        ({"video": "file"}, "v", True),
+        ({"photos": 1, "video": "still"}, "p1", True),
+        # A link card's image isn't sent at all.
+        ({}, "card", True),
+    ],
+)
+def test_ocr_text_comes_only_where_the_images_may_not_show_it(
+    archive, tagging, media, read, sent
+) -> None:
+    archive.post("1", **media)
+    archive.ocr("1", read, "Potential  Shoe Sale")
+    archive.store.set_post_tags("99", ["Potential Shoe Sale"])
+
+    [post] = tagging.tag_batch(5)["posts"]
+
+    assert post["image_text"] == ("Potential Shoe Sale" if sent else "")
+    # The server reads it either way, to name the tags it mentions.
+    assert post["hints"]["named"] == ["Potential Shoe Sale"]
+
+
+def test_a_photo_whose_file_is_gone_comes_with_its_ocr_text(archive, tagging) -> None:
+    archive.post("1", photos=2)
+    archive.ocr("1", "p1", "Closing down sale")
+    (archive.paths.media_dir / "1-p2.png").unlink()
+
+    [post] = tagging.tag_batch(5)["posts"]
+
+    assert post["image_text"] == "Closing down sale"
 
 
 def test_a_batch_carries_the_archives_common_and_nearby_tags(archive, tagging) -> None:
