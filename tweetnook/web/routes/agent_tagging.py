@@ -28,7 +28,6 @@ from tweetnook.agent_tagging.passes import AgentTagging
 from tweetnook.agent_tagging.picker import Order
 from tweetnook.agent_tagging.posts import media_rows
 from tweetnook.config import MAX_AGENT_INSTRUCTIONS, XDGPaths, load_config_at
-from tweetnook.mcp.rules import RULES
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.agent_tagging import AUDIT_PASS, TAG_PASS
 from tweetnook.web.deps import (
@@ -125,8 +124,8 @@ def agent_status(store: Store) -> Response:
 
 @router.get("/preferences")
 def agent_preferences() -> Response:
-    """The owner's tagging preferences, and the built-in rules they add to."""
-    return json_response({"instructions": _preferences(), "default_rules": RULES})
+    """The owner's tagging preferences, which agents get after the built-in rules."""
+    return json_response({"instructions": _preferences()})
 
 
 @router.put("/preferences")

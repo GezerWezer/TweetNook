@@ -1,17 +1,6 @@
-                        <!-- Agent search via MCP: an AI agent reads the archive through the MCP server at /mcp/archive; its connection's state is features/mcp-setup.js's -->
+                        <!-- Agent search via MCP: an AI agent reads the archive through the MCP server at /mcp/archive -->
                         <template x-if="nookAddon === 'agent-search'">
-                            <div class="nook-ocr">
-                                <p class="nook-setting-help nook-addons-intro">Lets your own AI agent, such as Claude Code, Codex or Claude Desktop, search and read your archive. It can't change anything.</p>
-                                <section class="nook-setting-section nook-access" aria-labelledby="nook-search-connect-title" x-data="{ mcpPage: 'search' }">
-                                    <h3 id="nook-search-connect-title">Connect an agent</h3>
-                                    <p class="nook-setting-help">Agents sign in with the read-only app password, which also lets scripts read through the API.</p>
-                                    <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
-                                    <div x-show="!accessData && !accessError" class="nook-empty"><span>Loading…</span></div>
-                                    <template x-if="accessData">
-                                        <div>
-                                            <!-- include settings/mcp-connect.html -->
-                                        </div>
-                                    </template>
-                                </section>
-                            </div>
+                            <section class="nook-setting-section nook-access" aria-label="Connection" x-data="{ mcpPage: 'search' }">
+                                    <!-- include settings/mcp-password.html -->
+                            </section>
                         </template>

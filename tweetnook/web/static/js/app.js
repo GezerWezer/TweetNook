@@ -96,6 +96,8 @@ function tweetApp() {
         nookLogOpenRunId: null,
         nookLogRun: null,
         nookAddon: null,
+        // An add-on to open once the Add-ons page can (nookOpenAddon).
+        nookAddonRequested: '',
         nookLogLines: null,
         nookDetailScrolled: false,
         videoPlayback: 'autoplay', // 'autoplay' | 'paused'
@@ -196,6 +198,7 @@ function tweetApp() {
                     archive: {ready: true, enrichment_state: 'complete', pending_enrichment: 0},
                     web: {password_configured: true},
                 };
+                this.setupAuth = {};
                 this.archiveReady = true;
                 this.setupForced = false;
                 this.archiveResourcesLoaded = true;

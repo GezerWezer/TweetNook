@@ -9,7 +9,6 @@ import tomllib
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
-from tweetnook.mcp.rules import RULES
 from tweetnook.web.deps import SESSION_COOKIE, create_session_token
 
 
@@ -69,7 +68,7 @@ def test_a_read_only_app_password_reads_but_cannot_tag(archive, client) -> None:
 
 def test_preferences_are_saved_in_the_config_and_cleared(archive, client, paths) -> None:
     url = "/api/agent-tagging/preferences"
-    assert client.get(url, headers=AGENT).json() == {"instructions": None, "default_rules": RULES}
+    assert client.get(url, headers=AGENT).json() == {"instructions": None}
     assert client.get("/api/agent-tagging/status", headers=AGENT).json()["has_preferences"] is False
 
     saved = client.put(url, json={"instructions": '  Use F1.\nNo "quotes".  '}, headers=AGENT)

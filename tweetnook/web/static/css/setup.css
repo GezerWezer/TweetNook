@@ -153,7 +153,7 @@
     .setup-modal-footer,
     .setup-modal-progress,
     .setup-modal-content { display: none !important; }
-    .setup-modal-shell:not(.is-complete) .setup-flow-error { display: none !important; }
+    .setup-modal-shell:not(.is-complete, .is-addon) .setup-flow-error { display: none !important; }
     .setup-desktop-required {
         display: flex;
         flex: 1;
@@ -369,6 +369,10 @@
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
     .setup-modal-shell.is-complete .setup-completion-footer { display: flex !important; }
+    /* An add-on's setup, opened from Settings, works on phones too. */
+    .setup-modal-shell.is-addon .setup-desktop-required { display: none; }
+    .setup-modal-shell.is-addon .setup-modal-content { display: block !important; }
+    .setup-modal-shell.is-addon .setup-extras-footer { display: flex !important; }
 }
 .setup-link {
     display: block;
@@ -437,6 +441,9 @@
 .setup-option-check { flex-shrink: 0; width: 20px; height: 20px; fill: var(--accent-color); visibility: hidden; }
 .setup-option-row[aria-pressed="true"] { background: var(--bg-secondary); }
 .setup-option-row[aria-pressed="true"] .setup-option-check { visibility: visible; }
+/* Automated tagging's key, or the command that installs it. */
+.setup-gemini { margin-top: 24px; }
+.setup-command { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-lg); color: var(--text-primary); font: 13px/20px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
 /* Extras: a row per optional feature, with its state beside the chevron once it's set up. */
 .setup-extras-list { display: flex; flex-direction: column; }
 .setup-extra-row .setup-option-icon { align-self: flex-start; padding-top: 1px; }
@@ -496,6 +503,10 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
 .setup-modal-inner.is-fitted > .setup-fit-panel { flex: 1 1 auto; min-height: 0; }
 .setup-modal-inner.is-fitted .setup-fit { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .setup-modal-inner.is-fitted .setup-fit-scroll { flex: 1 1 auto; min-height: 96px; max-height: none; overflow-y: auto; }
+/* A phone can be too short for that, so the whole page scrolls there. */
+@media (max-width: 767px) {
+    .setup-modal-inner.is-fitted { height: auto; min-height: 100%; }
+}
 .setup-help-error { margin: 0 0 16px; }
 .setup-help-tabs { height: 49px; margin-top: 12px; border-bottom: 1px solid var(--border-color); }
 .setup-help-tabs .nook-tab:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }

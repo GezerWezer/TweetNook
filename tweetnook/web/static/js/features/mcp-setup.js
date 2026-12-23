@@ -1,16 +1,16 @@
 /**
  * Connecting an AI client to one of TweetNook's two MCP servers, each with its own app password:
- * the archive's, read only, set up in Settings > Add-ons > Agent search via MCP, and agent
- * tagging's, read and edit, in Settings > Add-ons > Agent tagging. Setup's extras have a page for
- * each. Each page includes
- * settings/mcp-connect.html with `mcpPage` naming itself.
+ * the archive's, read only, for Agent search via MCP, and agent tagging's, read and edit. Setup
+ * has a page to connect each (settings/mcp-connect.html), which Settings > Add-ons opens too, and
+ * the add-on's own page has its app password (settings/mcp-password.html). Both name the server
+ * in `mcpPage`: search or tagging.
  *
  * The connection details (/api/access's `mcp`) come from the server, so the names, paths and
  * proxy version match the installed release. Opening a page makes its server's app password if
  * there is none, so the setup prompt and manual setup always carry it.
  */
 
-const NOOK_MCP_KIND = { search: 'archive', tagging: 'tagging', setup: 'archive', setupTagging: 'tagging' };
+const NOOK_MCP_KIND = { search: 'archive', tagging: 'tagging' };
 
 // Whether the page was opened by an address only this device can use.
 function nookMcpLocalHost(hostname) {
@@ -71,27 +71,15 @@ function nookMcpSnippets(origin, mcp, kind, password) {
 
 function mcpSetupMethods() {
     return {
-        // The pages whose setup prompt or client configuration was copied: Setup's list of extras
-        // counts those as set up.
-        mcpCopied: {},
-        // The pages showing manual setup.
+        // The pages showing manual setup, which takes the place of the prompt.
         mcpManual: {},
 
-        // The connection details and app passwords, for the add-ons list's states.
-        loadMcpAccess() {
-            return this.mcpAccess('/api/access');
-        },
-
-        // Opening a page loads the same, making its app password if there is none.
-        openMcpAccess(page) {
+        // Loads the connection details and app passwords, making the page's if there is none.
+        async openMcpAccess(page) {
             const readOnly = NOOK_MCP_KIND[page] === 'archive';
-            return this.mcpAccess('/api/access/app-password?read_only=' + readOnly, { method: 'POST' });
-        },
-
-        async mcpAccess(url, options) {
             this.accessError = '';
             try {
-                this.accessData = await this.accessRequest(url, options);
+                this.accessData = await this.accessRequest('/api/access/app-password?read_only=' + readOnly, { method: 'POST' });
             } catch (error) {
                 this.accessError = error.message;
             }
@@ -103,17 +91,6 @@ function mcpSetupMethods() {
 
         mcpEndpoint(page) {
             return location.origin + (this.mcpConnection(page)?.path || '');
-        },
-
-        // Setup's dialog doesn't scroll, so its pages leave the password to the prompt and the
-        // configuration, which carry it, and to the add-on's page; and manual setup takes the
-        // page, its configuration scrolling on its own.
-        mcpInSetup(page) {
-            return page === 'setup' || page === 'setupTagging';
-        },
-
-        mcpManualOnly(page) {
-            return !!this.mcpManual[page] && this.mcpInSetup(page);
         },
 
         mcpLocalAddress() {
@@ -164,8 +141,8 @@ function mcpSetupMethods() {
             }
         },
 
-        async copyMcpText(page, key, text) {
-            if (await this.copyAccessText(`${page}:${key}`, text)) this.mcpCopied = { ...this.mcpCopied, [page]: true };
+        copyMcpText(page, key, text) {
+            return this.copyAccessText(`${page}:${key}`, text);
         },
 
         mcpSetupPrompt(page) {

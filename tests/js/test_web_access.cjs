@@ -76,8 +76,9 @@ test('Access is a Settings page with its own nav entry, hidden in the demo', () 
     assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
     assert.match(html, /x-show="settingsTab === 'access'"/);
     // Both MCP connections, with their app passwords, live in Add-ons; Access links to each.
-    assert.equal((html.match(/@click="nookSettingsNavigate\(\$data, 'addons'\); nookAddon = 'agent-tagging'"/g) || []).length, 2);
-    assert.equal((html.match(/@click="nookSettingsNavigate\(\$data, 'addons'\); nookAddon = 'agent-search'"/g) || []).length, 1);
+    // Automated tagging's page links to agent tagging too. Each opens the add-on's setup until it's done.
+    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-tagging'\)"/g) || []).length, 2);
+    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-search'\)"/g) || []).length, 1);
     const start = html.indexOf('<!-- Access:');
     const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
     const access = html.slice(start, end);

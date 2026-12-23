@@ -43,6 +43,9 @@ class SetupState(BaseModel):
     # The first Finish leads to the extras page, the walkthrough's last, uncounted step. Setup
     # stays open there, across reloads, until the user moves past it.
     extras_pending: bool = False
+    # The add-ons whose setup the user finished. Only the agent connections are recorded: OCR
+    # has its model and automated tagging its key, but nothing else says an agent was connected.
+    addons: list[str] = []
 
 
 # Steps after the local import; stopping in one of them still leaves a usable archive.
@@ -478,6 +481,11 @@ class SetupCoordinator:
             if self.state.extras_pending:
                 self._commit(extras_pending=False)
 
+    def finish_addon(self, addon: str):
+        with self.lock:
+            if addon not in self.state.addons:
+                self._commit(addons=[*self.state.addons, addon])
+
     def pending_jobs(self):
         """Job keys Setup will start on its own, in order, for the Web jobs list."""
 
@@ -599,6 +607,7 @@ class SetupCoordinator:
                 "required": not self.state.completed,
                 "completed": self.state.completed,
                 "extras_pending": self.state.extras_pending,
+                "addons": list(self.state.addons),
                 "web": {"password_configured": bool(self.server.get("password_hash"))},
                 "archive": {
                     "database_exists": self.paths.database_path.is_file(),

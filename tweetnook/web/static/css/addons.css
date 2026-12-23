@@ -1,12 +1,10 @@
 /* Settings > Add-ons: the list of optional features and each one's nested page. */
-.nook-addons-intro { margin:12px 0 4px; }
 .nook-addons-error { margin-top:12px; }
 /* Rows are the Settings categories' own buttons, run edge to edge across the page. */
 .nook-addon-list { margin:0 -16px; }
 .nook-addon-state { flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
-/* As a run's state in Logs: what needs attention stands out, a ready add-on doesn't. */
+/* As a run's state in Logs: work under way stands out. */
 .nook-addon-state.is-running { color:var(--accent-color); font-weight:700; }
-.nook-addon-state.is-setup { color:var(--text-primary); font-weight:700; }
 
 /* An add-on's page: compact rows, label and help on the left, a small control on the right. */
 .nook-ocr-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -14,9 +12,6 @@
 .nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
 .nook-ocr-coverage { margin-top:12px; }
 .nook-ocr-error { margin:8px 0 0; font-size:13px; line-height:18px; }
-.nook-ocr-command { margin-top:12px; padding:10px 12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow-x:auto; }
-.nook-ocr code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
-.nook-ocr-command code { user-select:all; white-space:nowrap; }
 .nook-ocr .nook-section-title { margin-bottom:16px; }
 .nook-ocr .nook-section-title h3 { margin:0; }
 
@@ -42,30 +37,51 @@
 /* The model's own languages: ticked, but greyed, since they can't be turned off. */
 .nook-ocr-language.is-included .nook-checkbox { opacity:.45; }
 .nook-ocr-languages-empty { margin:0; padding:12px 16px; }
-.nook-ocr-setup .nook-ocr-row { align-items:center; }
 
-/* Agent tagging: connecting an agent, the owner's preferences, then what each cleanup changed.
-   A row is its text with a small control at the right. */
-.nook-agent .nook-setting-section h3 { margin-bottom:0; }
+/* An agent add-on's page: its setup and app password, then, for Agent tagging, the owner's
+   preferences and what each cleanup changed. */
+.nook-addons .nook-access > .nook-access-actions { margin-top:0; }
 /* :last-child still finds the cleanups section while it is hidden. */
 .nook-agent .nook-setting-section.is-last { border-bottom:0; box-shadow:none; }
 .nook-agent-error { margin-top:8px; }
-.nook-agent-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.nook-agent-row > .nook-button,.nook-agent-undone { flex-shrink:0; }
-.nook-agent-prefs { margin-top:16px; padding:12px; }
-.nook-agent-prefs textarea { flex:1; max-height:264px; resize:none; overflow-y:auto; overflow-wrap:anywhere; font-size:15px; line-height:20px; }
-.nook-agent-save { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-height:36px; margin-top:8px; }
-.nook-agent-save .nook-setting-help { margin:0 auto 0 0; }
-.nook-agent-prefs ~ .nook-agent-row { margin-top:16px; }
-.nook-agent-rules { max-height:360px; margin:12px 0 0; padding:12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow:auto; color:var(--text-primary); font:inherit; font-size:14px; line-height:20px; white-space:pre-wrap; overflow-wrap:anywhere; }
-.nook-agent-cleanup { margin-top:20px; }
-.nook-agent-cleanup-heading { min-width:0; color:var(--text-secondary); font-size:13px; line-height:32px; font-weight:700; overflow-wrap:anywhere; }
-.nook-agent-change { padding:8px 0; overflow-wrap:anywhere; }
-.nook-agent-change .nook-config-label > span { color:var(--text-secondary); }
-.nook-agent-change.is-undone .nook-config-label { color:var(--text-secondary); }
-/* Text buttons and "Undone" end where the outlined buttons do. */
-.nook-agent-cleanup .nook-agent-row > .nook-button { margin-right:-12px; }
-.nook-agent-change .nook-agent-undone { margin:0; }
-.nook-agent-more { margin-left:-12px; }
+
+/* Preferences: a plain bulleted note, edited where it stands. Delete buttons hold their place
+   while hidden, so starting to edit moves nothing. */
+.nook-agent .nook-section-title h3 { margin:0; }
+.nook-pref-actions { display:inline-flex; align-items:center; gap:4px; }
+.nook-pref-status { margin-right:8px; font-size:13px; white-space:nowrap; }
+.nook-prefs { margin:10px 0 -4px; padding:0; list-style:none; }
+.nook-pref { position:relative; display:flex; align-items:flex-start; margin:0 -8px; padding-left:26px; border-radius:var(--radius-lg); }
+.nook-pref::before { content:''; position:absolute; left:10px; top:14px; width:5px; height:5px; border-radius:50%; background:var(--text-primary); }
+.nook-pref.is-empty::before { background:var(--text-secondary); }
+.nook-pref:hover,.nook-pref:focus-within { background:var(--hover-bg); }
+.nook-pref textarea { flex:1; min-width:0; margin:0; padding:6px 0; border:0; background:none; color:var(--text-primary); font:inherit; font-size:15px; line-height:20px; resize:none; overflow:hidden; }
+/* The line's own background shows the focus. */
+.nook-settings-shell .nook-pref textarea:focus-visible { outline:none; }
+.nook-pref textarea::placeholder { color:var(--text-secondary); opacity:1; }
+.nook-pref-delete { margin-left:8px; opacity:0; visibility:hidden; transition:opacity 120ms ease; }
+.is-editing .nook-pref:not(.is-empty) .nook-pref-delete { opacity:1; visibility:visible; }
 /* iOS zooms the page when a smaller field takes focus. */
-@media (max-width:799px) { .nook-agent-prefs textarea { font-size:16px; } }
+@media (max-width:799px) { .nook-pref textarea { font-size:16px; } }
+/* Beside Undo there is no room for the word on a phone; screen readers still hear it. */
+@media (max-width:479px) { .nook-pref-removed { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }
+@media (prefers-reduced-motion:reduce) { .nook-pref-delete { transition:none; } }
+
+/* Cleanups: what each tag was, and what it is now. */
+.nook-cleanup { border-bottom:1px solid var(--border-color); }
+.nook-cleanup:last-child { border-bottom:0; }
+.nook-cleanup .nook-topic-trigger { justify-content:space-between; }
+.nook-cleanup-body { padding:2px 0 20px; }
+.nook-cleanup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 0; }
+.nook-cleanup-row > .nook-button { flex:none; margin-right:-12px; }
+.nook-cleanup-tags { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.nook-cleanup-tag { display:inline-flex; align-items:center; min-height:30px; padding:0 12px; border-radius:var(--radius-full); background:var(--bg-tertiary); color:var(--text-secondary); font-size:14px; line-height:18px; overflow-wrap:anywhere; }
+.nook-cleanup-into { display:inline-flex; align-items:center; gap:6px; min-width:0; }
+.nook-cleanup-into svg { flex:none; width:16px; height:16px; color:var(--text-secondary); }
+.nook-cleanup-into .nook-td-chip { min-height:30px; padding:0 12px; font-size:14px; cursor:default; }
+.nook-cleanup-into .nook-setting-help,.nook-cleanup-undone { flex:none; margin:0; font-size:14px; }
+.nook-cleanup-row.is-undone .nook-cleanup-tags,.nook-cleanup-row:not(.is-undone) .nook-cleanup-tag.is-undone { opacity:.45; }
+/* The capsules carry the color, so the repeated Undo stays quiet until pointed at. */
+.nook-cleanup .nook-button.is-text { color:var(--text-secondary); font-weight:500; }
+.nook-cleanup .nook-button.is-text:hover:not(:disabled) { color:var(--text-primary); }
+.nook-cleanup-actions { display:flex; gap:8px; margin-top:10px; }

@@ -10,13 +10,12 @@ const {
     run,
 } = require('./web_harness.cjs');
 
-test('automated tagging is an add-on with its own page, listed even when not installed', () => {
+test('automated tagging is an add-on with its own page, and Setup says how to install it', () => {
     const html = pageHtml();
     assert.doesNotMatch(html, /id="nook-nav-automated-tagging"/);
     assert.match(html, /data-addon="automated-tagging" @click="open\('automated-tagging'\)"/);
-    assert.match(html, /x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging' && automatedTaggingInstalled"/);
-    assert.match(html, /x-if="nookAddon === 'automated-tagging' && !automatedTaggingInstalled"/);
-    assert.match(html, /pip install 'tweetnook\[automated-tagging\]'/);
+    assert.match(html, /x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'"/);
+    assert.match(html, /<template x-if="!automatedTaggingInstalled">[\s\S]{0,400}pip install 'tweetnook\[automated-tagging\]'/);
     assert.match(html, /automatedTaggingContextItems/);
     assert.match(html, /handleAutomatedTaggingContextKeydown\(\$event\)/);
     const automatedTaggingStart = html.indexOf('<!-- Optional direct-Gemini automated tagging -->');

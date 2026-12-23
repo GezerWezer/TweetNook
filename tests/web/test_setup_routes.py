@@ -309,6 +309,28 @@ def test_setup_schedule_saves_before_the_scheduler_starts(
     assert rejected.status_code == 422
 
 
+def test_a_finished_agent_setup_is_recorded_once_and_survives_a_restart(tmp_path, make_web_client):
+    paths = _paths(tmp_path)
+    server_state["job_supervisor"] = SimpleNamespace(
+        active=False, active_run_id=None, active_kind=None, queue=()
+    )
+    _install_coordinator(paths)
+    client = make_web_client(setup.router)
+    assert client.get("/api/setup").json()["addons"] == []
+
+    first = client.post("/api/setup/addons/agent-tagging/done")
+    assert first.json() == {"addons": ["agent-tagging"]}
+    client.post("/api/setup/addons/agent-search/done")
+    again = client.post("/api/setup/addons/agent-tagging/done")
+    assert again.json() == {"addons": ["agent-tagging", "agent-search"]}
+    # The other add-ons are set up by what they need, so there is nothing to record.
+    assert client.post("/api/setup/addons/ocr/done").status_code == 422
+
+    # A new coordinator reads only what was saved, as after a restart.
+    _install_coordinator(paths)
+    assert client.get("/api/setup").json()["addons"] == ["agent-tagging", "agent-search"]
+
+
 def test_archive_owner_prefills_and_persists_connection_id(monkeypatch, tmp_path, make_web_client):
     paths = _paths(tmp_path)
     paths.config_file.write_text("", encoding="utf-8")

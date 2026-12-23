@@ -81,7 +81,7 @@ const nookSetup = (() => {
     // fidget: that one-shot is only an idle fidget, which anything may interrupt.
     // sulkUntil: when a sulk that came with its own step change (skipping the connection) ends.
     // unframed: Nook is crossing the dialog, drawn without its frame (trail mask, filled folder).
-    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, icon: null };
+    const state = { ambient: null, reacting: false, fidget: false, stages: '', celebrating: false, sulkUntil: 0, unframed: false, inCompletion: false, inAddon: false, icon: null };
     let privacyTimer = 0;
     let inSecret = false;
     let sulkTimer = 0;
@@ -93,7 +93,7 @@ const nookSetup = (() => {
     const blinks = nookStillBlinks(() => renderFrame(now()), { clipId: 'nook-setup-blink', now });
 
     function isDesktopRequired() {
-        return Boolean(mobileQuery?.matches && !state.inCompletion && desktopSvgEl);
+        return Boolean(mobileQuery?.matches && !state.inCompletion && !state.inAddon && desktopSvgEl);
     }
 
     function readColors() {
@@ -956,6 +956,11 @@ const nookSetup = (() => {
             }
         },
 
+        // An add-on's setup, opened from Settings, also works on phones, with Nook in its corner.
+        setAddon(flag) {
+            state.inAddon = flag;
+        },
+
         async setActive(active) {
             desiredActive = Boolean(active);
             ensureMobileQuery();
@@ -1050,7 +1055,9 @@ function nookSetupSecretMood(event, mismatch = false) {
 }
 
 function nookSetupWatch(dialog) {
+    nookSetup.setAddon(!!dialog.setupAddon);
     dialog.$watch('showSetupModal', open => {
+        nookSetup.setAddon(!!dialog.setupAddon);
         nookSetup.setActive(open);
         if (open && !dialog.setupCompletionVisible) nookSetupCue('open');
     });

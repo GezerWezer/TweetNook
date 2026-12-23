@@ -36,6 +36,12 @@ function nookSettingsNavigate(app, key) {
     if (window.matchMedia('(max-width:799px)').matches) app.$refs.nookSettingsHeading?.focus();
   });
 }
+// Opens an add-on from elsewhere in Settings: its page, or its setup until that's done
+// (features/addons.js).
+function nookOpenAddon(app, key) {
+  nookSettingsNavigate(app, 'addons');
+  app.nookAddonRequested = key;
+}
 function nookSettingsBack(app) {
   if (app.settingsTab === 'logs' && app.nookLogRun) {
     const runId = app.nookLogRun.run_id;
@@ -59,11 +65,7 @@ function nookSettingsInit(app) {
   if (['appearance','schedule','tags','addons','notifications','config','access','logs','setup','about'].includes(requested))
     nookSettingsNavigate(app, requested);
   // Automated tagging moved under Add-ons; older links still open it.
-  else if (requested === 'automated-tagging') {
-    nookSettingsNavigate(app, 'addons');
-    app.nookAddon = 'automated-tagging';
-    app.fetchAutomatedTagging();
-  }
+  else if (requested === 'automated-tagging') nookOpenAddon(app, requested);
 }
 function nookSettingsTrap(event, shell) {
   const focusable = [...shell.querySelectorAll('button, input, select, textarea, a[href], summary, [tabindex="0"]')]

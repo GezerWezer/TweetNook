@@ -116,4 +116,4 @@ Load local fonts asks the browser for permission to list fonts on the device you
 
 There is no default web password. When the browser asks for a username and password, any username works; enter the password you chose in Setup. A saved browser session can remember it. Change it in Settings > Access, which signs out your other browsers (Access can also sign them out without a change), or use `tweetnook set-password` if you need to replace it from the terminal; the running server picks it up without a restart.
 
-Separate read-only and editing app passwords live under Settings > Add-ons, in Agent search via MCP and Agent tagging. Each is made when you first open its page, which shows it from then on. Regenerate one to disconnect programs using it. See [the API guide](api.md#logging-in).
+Separate read-only and editing app passwords live under Settings > Add-ons, in Agent search via MCP and Agent tagging. Setting up the add-on makes its password, which you can copy from its page from then on. Regenerate it there to disconnect programs using it. See [the API guide](api.md#logging-in).

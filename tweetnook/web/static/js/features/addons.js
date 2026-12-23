@@ -1,14 +1,13 @@
 /**
- * Settings > Add-ons: optional features that stay off until something is set up, each a card
- * that opens its own page nested under the list, as a run opens under Logs.
+ * Settings > Add-ons: optional features that stay off until they're set up. A row opens the
+ * add-on's setup, a page of Setup's shown over Settings (features/setup-extras.js), until that's
+ * done, and from then on the add-on's own page, nested under the list as a run is under Logs.
  *
- * OCR reads the text in images and videos with PP-OCRv6. Until its model is downloaded its page
- * is a setup: the detector's size and the languages to read, ticked from the archive's own posts,
- * downloaded together; syncs read once they're in. Afterwards the same choices change the detector
- * and add or remove languages, which the server keeps as script packs. Automated tagging tags
- * posts with Gemini; its page is its own fragment (settings/automated-tagging.html).
- * Agent search via MCP is only a connection to the archive's MCP server (features/mcp-setup.js); Agent
- * tagging's state and methods are in features/agent-tagging.js.
+ * OCR reads the text in images and videos with PP-OCRv6: its page changes the detector and adds or
+ * removes languages, which the server keeps as script packs. Automated tagging tags posts with
+ * Gemini; its page is its own fragment (settings/automated-tagging.html). Agent search via MCP is
+ * only a connection to the archive's MCP server (features/mcp-setup.js); Agent tagging's state and
+ * methods are in features/agent-tagging.js.
  */
 
 const NOOK_ADDON_TITLES = { ocr: 'OCR', 'automated-tagging': 'Automated tagging', 'agent-search': 'Agent search via MCP', 'agent-tagging': 'Agent tagging' };
@@ -31,6 +30,8 @@ function nookAddonsPage() {
             };
             this.$watch('showSettingsModal', refresh);
             this.$watch('settingsTab', refresh);
+            // An add-on's setup may have changed what its page shows.
+            this.$watch('showSetupModal', refresh);
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = '';
                 this.ocrLanguageSearch = '';
@@ -45,39 +46,77 @@ function nookAddonsPage() {
                 if (this.nookAddon === 'agent-search') this.openMcpAccess('search');
                 if (this.nookAddon === 'agent-tagging') this.openMcpAccess('tagging');
             });
-            refresh();  // Settings can open straight onto this page.
+            // Settings can open straight onto this page, or onto one of its add-ons.
+            refresh();
+            this.$watch('nookAddonRequested', () => this.openRequested());
+            this.openRequested();
         },
 
+        openRequested() {
+            const key = this.nookAddonRequested;
+            this.nookAddonRequested = '';
+            if (key) this.open(key);
+        },
+
+        // While a setup is open over the list, its own page does the polling.
         ocrVisible() {
-            return this.showSettingsModal && this.settingsTab === 'addons';
+            return this.showSettingsModal && this.settingsTab === 'addons' && !this.showSetupModal;
         },
 
-        open(key) {
+        async open(key) {
+            // A row can be clicked before its state is in.
+            if (this.setUp(key) === null) await this.loadState(key);
+            const setUp = this.setUp(key);
+            if (setUp === null) return;  // It couldn't be loaded, and the list says so.
+            if (!setUp) {
+                this.openAddonSetup(key);
+                return;
+            }
             this.nookAddon = key;
             if (key === 'automated-tagging') this.fetchAutomatedTagging();
             this.nookDetailScrolled = false;
             this.$nextTick(() => document.querySelector('.nook-detail-header h2')?.focus());
         },
 
+        // Whether an add-on is set up, so it opens its page rather than its setup; null until known.
+        setUp(key) {
+            if (key === 'ocr') return this.ocr && !this.ocrSettingUp();
+            if (key === 'automated-tagging') {
+                // The saved key, not the page's unsaved edits.
+                return this.automatedTaggingOriginal && this.automatedTaggingInstalled && !!this.automatedTaggingOriginal.api_key;
+            }
+            if (this.setupData?.addons?.includes(key)) return true;
+            // An agent that has tagged was connected, even if not through this setup.
+            if (key === 'agent-tagging' && !this.agent) return null;
+            if (key === 'agent-tagging' && (this.agent.tagged || this.agent.claimed)) return true;
+            return this.setupData ? false : null;
+        },
+
+        async loadState(key) {
+            if (key === 'ocr') return this.refreshOcr();
+            if (key === 'automated-tagging') return this.fetchAutomatedTagging();
+            await Promise.all([this.setupData ? null : this.fetchSetup(), this.refreshAgent()]);
+        },
+
         back() {
             nookSettingsBack(this);
         },
 
-        // Whether an agent could connect: the archive server can't tell whether one has.
-        searchState() {
-            if (!this.accessData) return { kind: 'loading', label: 'Loading…' };
-            return this.accessData.read_only_app_password ? { kind: 'ready', label: 'Set up' } : { kind: 'off', label: 'Not set up' };
-        },
-
-        taggingState() {
-            if (!this.automatedTaggingInstalled) return { kind: 'off', label: 'Not installed' };
-            // The saved setting, not the page's unsaved edits.
-            return this.automatedTaggingOriginal?.enabled ? { kind: 'ready', label: 'On' } : { kind: 'off', label: 'Off' };
+        // A row's state: what the add-on is doing once it's set up.
+        addonState(key) {
+            if (key === 'ocr' && this.ocrRunning()) return { kind: 'running', label: 'Reading' };
+            if (key === 'ocr' && this.ocrSetupDownload()) return { kind: 'running', label: 'Setting up' };
+            const setUp = this.setUp(key);
+            if (setUp === null) return { kind: '', label: 'Loading…' };
+            if (!setUp) return { kind: '', label: 'Not set up' };
+            if (key === 'automated-tagging') return { kind: '', label: this.automatedTaggingOriginal.enabled ? 'On' : 'Off' };
+            if (key === 'agent-tagging') return this.agentState();
+            return { kind: '', label: 'Set up' };
         },
     };
 }
 
-// OCR's state and actions, shared by its Add-ons page and Setup's extras. The host defines
+// OCR's state and actions, shared by its Add-ons page and its setup. The host defines
 // ocrVisible(): OCR fetches and polls only while it is true.
 function nookOcrMethods() {
     return {
@@ -89,8 +128,7 @@ function nookOcrMethods() {
         // The languages OCR can read, with the archive's posts in each; fetched once a visit.
         ocrLanguages: null,
         ocrLanguageSearch: '',
-        // Setup's choices, kept here until its download starts.
-        ocrSetupDetector: 'tiny',
+        // The languages ticked in Setup, kept here until its download starts.
         ocrSetupPacks: [],
         ocrSetupDrafted: false,
 
@@ -120,19 +158,6 @@ function nookOcrMethods() {
         ocrDownloading(key) {
             const download = this.ocr?.download;
             return !!download?.running && (key === undefined || download.key === key);
-        },
-
-        ocrState() {
-            const ocr = this.ocr;
-            if (!ocr) return { kind: 'loading', label: 'Loading…' };
-            if (this.ocrRunning()) return { kind: 'running', label: 'Reading' };
-            if (this.ocrSetupDownload()) return { kind: 'running', label: 'Setting up' };
-            if (!ocr.model.downloaded) {
-                return this.ocrModelDownload()
-                    ? { kind: 'running', label: 'Downloading' }
-                    : { kind: 'setup', label: 'Needs setup' };
-            }
-            return { kind: 'ready', label: 'Ready' };
         },
 
         // Setup until the model is downloaded, and while Setup's download runs.
@@ -184,17 +209,7 @@ function nookOcrMethods() {
             return this.ocrBusy === 'model' || !!this.ocr?.download?.running;
         },
 
-        ocrDetectorChecked(detector) {
-            return this.ocrSettingUp() ? this.ocrSetupDetector === detector.size : this.ocr.model.detector === detector.size;
-        },
-
-        pickOcrDetector(detector) {
-            if (this.ocrSettingUp()) this.ocrSetupDetector = detector.size;
-            else this.chooseOcrDetector(detector);
-        },
-
         ocrDetectorState(detector) {
-            if (this.ocrSettingUp()) return detector.downloaded ? 'Downloaded' : `${detector.megabytes} MB`;
             if (this.ocrDownloading(detector.model_key)) return 'Downloading';
             if (this.ocr.model.detector === detector.size) return detector.downloaded ? 'In use' : 'Not downloaded';
             return detector.downloaded ? 'Downloaded' : `${detector.megabytes} MB`;
@@ -259,11 +274,6 @@ function nookOcrMethods() {
                 : `${name} · ${megabytes(download.done)} MB`;
         },
 
-        ocrSetupLabel() {
-            const progress = this.ocrSetupProgress();
-            return progress ? `Downloading · ${progress.done.toFixed(1)} of ${progress.total.toFixed(1)} MB` : '';
-        },
-
         async fetchOcrLanguages() {
             try {
                 const response = await fetch('/api/ocr/languages');
@@ -273,12 +283,11 @@ function nookOcrMethods() {
                 this.ocrError = error.message;
                 return;
             }
-            // Setup starts from the archive's own languages and the detector in use.
+            // Setup starts from the archive's own languages.
             if (!this.ocrSetupDrafted && this.ocr) {
                 const packs = this.ocrLanguages.filter(language => language.suggested && language.pack).map(language => language.pack);
                 packs.push(...this.ocr.packs.filter(pack => pack.downloaded).map(pack => pack.key));
                 this.ocrSetupPacks = [...new Set(packs)];
-                this.ocrSetupDetector = this.ocr.model.detector;
                 this.ocrSetupDrafted = true;
             }
         },
@@ -337,7 +346,7 @@ function nookOcrMethods() {
         },
 
         ocrSetupMegabytes() {
-            const detector = this.ocr.detectors.find(entry => entry.size === this.ocrSetupDetector);
+            const detector = this.ocr.detectors.find(entry => entry.size === this.ocr.model.detector);
             let total = detector && !detector.downloaded ? detector.megabytes : 0;
             for (const pack of this.ocr.packs) {
                 if (this.ocrSetupPacks.includes(pack.key) && !pack.downloaded) total += pack.megabytes;
@@ -365,7 +374,7 @@ function nookOcrMethods() {
             return progress?.total ? Math.min(100, Math.round((100 * progress.done) / progress.total)) : 0;
         },
 
-        // Downloads the detector and the ticked languages; the next sync reads with them.
+        // Downloads the detector in use and the ticked languages; the next sync reads with them.
         async startOcrSetup() {
             this.ocrBusy = 'setup';
             this.ocrError = '';
@@ -373,7 +382,7 @@ function nookOcrMethods() {
                 const response = await fetch('/api/ocr/setup', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ detector: this.ocrSetupDetector, packs: this.ocrSetupPacks }),
+                    body: JSON.stringify({ detector: this.ocr.model.detector, packs: this.ocrSetupPacks }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not start the download'));

@@ -1,7 +1,7 @@
-                                    <!-- Connecting an AI client to one MCP server (features/mcp-setup.js); the includer sets mcpPage: search, tagging, setup or setupTagging. -->
-                                    <div class="nook-mcp setup-fit" x-data="{ confirming: '', client: 'claude' }">
+                                    <!-- Connecting an AI client to one MCP server (features/mcp-setup.js); the includer sets mcpPage: search or tagging. Setup's dialog doesn't scroll, so manual setup takes the page, its configuration scrolling on its own. -->
+                                    <div class="nook-mcp setup-fit" x-data="{ client: 'claude' }">
                                         <!-- The prompt is how most people connect, so it is the block's one full-width action. -->
-                                        <div class="nook-mcp-prompt" x-show="!mcpManualOnly(mcpPage)">
+                                        <div class="nook-mcp-prompt" x-show="!mcpManual[mcpPage]">
                                             <button type="button" class="nook-button is-lg is-primary is-block" :disabled="!mcpSetupPrompt(mcpPage)" @click="copyMcpText(mcpPage, 'prompt', mcpSetupPrompt(mcpPage))">
                                                 <svg x-show="accessCopied !== mcpPage + ':prompt'" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 2C20.88 2 22 3.12 22 4.5v11c0 1.21-.86 2.22-2 2.45V4.5c0-.28-.22-.5-.5-.5H6.05c.23-1.14 1.24-2 2.45-2zm-4 4C16.88 6 18 7.12 18 8.5v11c0 1.38-1.12 2.5-2.5 2.5h-11C3.12 22 2 20.88 2 19.5v-11C2 7.12 3.12 6 4.5 6zM4 19.5c0 .28.22.5.5.5h11c.28 0 .5-.22.5-.5v-11c0-.28-.22-.5-.5-.5h-11c-.28 0-.5.22-.5.5z"/></svg>
                                                 <svg x-show="accessCopied === mcpPage + ':prompt'" x-cloak viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 18.95 3.7 13l1.41-1.41 4.53 4.53L18.89 6.88l1.41 1.41z"/></svg>
@@ -10,27 +10,7 @@
                                             <p class="nook-setting-help">Paste it into your agent. It includes the app password.</p>
                                         </div>
 
-                                        <div class="nook-access-actions nook-mcp-row" x-show="!mcpInSetup(mcpPage)">
-                                            <div class="nook-config-copy">
-                                                <span class="nook-config-label" x-text="mcpPasswordLabel(mcpPage)"></span>
-                                                <span class="nook-setting-help">Included in the setup prompt and manual setup.</span>
-                                            </div>
-                                            <span class="nook-mcp-password-actions" x-show="!confirming">
-                                                <button type="button" class="nook-button is-text" x-ref="generate" :disabled="!!accessBusy"
-                                                        @click="confirming = 'Regenerate'; $nextTick(() => $refs.generateCancel.focus())"
-                                                        x-text="accessBusy === 'mcp:' + mcpPage ? 'Saving…' : 'Regenerate'"></button>
-                                                <button type="button" class="nook-button is-sm nook-copy-button" @click="copyMcpText(mcpPage, 'password', mcpPassword(mcpPage))"><span :class="{ 'is-hidden': accessCopied === mcpPage + ':password' }">Copy</span><span :class="{ 'is-hidden': accessCopied !== mcpPage + ':password' }">Copied</span></button>
-                                            </span>
-                                        </div>
-                                        <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm app password change" @keydown.escape.stop="confirming = ''; $nextTick(() => $refs.generate?.focus())">
-                                            <span>Clients and scripts using the current one stop working.</span>
-                                            <span class="nook-config-confirm-actions">
-                                                <button type="button" class="nook-button is-text" x-ref="generateCancel" @click="confirming = ''; $nextTick(() => $refs.generate?.focus())">Cancel</button>
-                                                <button type="button" class="nook-button is-danger" @click="regenerateMcpPassword(mcpPage); confirming = ''">Regenerate</button>
-                                            </span>
-                                        </div>
-
-                                        <div class="nook-access-actions nook-mcp-row" :class="{ 'is-first': mcpManualOnly(mcpPage) }">
+                                        <div class="nook-access-actions nook-mcp-row" :class="{ 'is-first': mcpManual[mcpPage] }">
                                             <div class="nook-config-copy">
                                                 <span class="nook-config-label">Manual setup</span>
                                                 <span class="nook-setting-help">Configuration for Claude Code, Codex, Claude Desktop and others.</span>
@@ -58,7 +38,7 @@
                                         </div>
 
                                         <!-- Last, because where the addresses work holds for the prompt and every configuration alike. -->
-                                        <p class="nook-mcp-note" x-show="!mcpManualOnly(mcpPage) && mcpAddressNote(mcpPage)">
+                                        <p class="nook-mcp-note" x-show="!mcpManual[mcpPage] && mcpAddressNote(mcpPage)">
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16m1 7v6h-2v-6zm0-4v2h-2V7z"/></svg>
                                             <span><span x-text="mcpAddressNote(mcpPage)"></span> <code x-show="mcpLocalAddress() && mcpNetworkEndpoint(mcpPage)" x-text="mcpNetworkEndpoint(mcpPage)"></code></span>
                                         </p>

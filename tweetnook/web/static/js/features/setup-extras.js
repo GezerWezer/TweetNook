@@ -1,8 +1,9 @@
 /**
- * Setup's extras: after step 4, an uncounted page offers the optional features before the
- * completion page. Each row opens a short setup of its own in the dialog, which returns to the
- * list when it's done. Settings has the same features afterwards in Add-ons, except automated
- * tagging, which needs a package installed and a Gemini key first.
+ * Setup's extras: a short setup for each add-on. After step 4, an uncounted page lists them before
+ * the completion page, and each returns to the list when it's done. Settings > Add-ons opens one on
+ * its own, over Settings, for an add-on that isn't set up yet (`setupAddon`), and shows the add-on's
+ * page once it's done. Automated tagging is only set up there: it needs a package installed and a
+ * Gemini key first.
  *
  * OCR uses the Add-ons page's methods (nookOcrMethods): Setup asks only for the languages,
  * downloads the model with them, and leaves the reading to the next sync. The two agent pages
@@ -21,14 +22,18 @@ function setupExtrasMethods() {
         setupOcrDownloading: false,
         // Agent tagging's page, in NOOK_SETUP_TAGGING_STEPS.
         setupTaggingStep: 'intro',
+        // Automated tagging's key, until it's saved.
+        setupGeminiKey: '',
+        setupGeminiBusy: false,
+        setupGeminiError: '',
 
-        // Also returns to the list once a download started from OCR's page finishes there.
+        // Also finishes OCR's page once a download started from it does.
         async refreshOcr() {
             await ocr.refreshOcr.call(this);
             const downloading = !!this.ocrSetupDownload();
             const finished = this.setupOcrDownloading && !downloading && this.ocr?.model.downloaded;
             this.setupOcrDownloading = downloading;
-            if (finished && this.setupExtra === 'ocr') this.closeSetupExtra();
+            if (finished && this.setupExtra === 'ocr') this.finishSetupExtra();
         },
 
         ocrVisible() {
@@ -43,7 +48,13 @@ function setupExtrasMethods() {
         openSetupExtra(key) {
             this.setupDirection = 'forward';
             this.setupExtra = key;
-            if (key === 'tagging') this.setupTaggingStep = 'intro';
+            this.setupError = '';
+            this.mcpManual = {};
+            if (key === 'agent-tagging') this.setupTaggingStep = 'intro';
+            if (key === 'automated-tagging') {
+                this.setupGeminiKey = this.setupGeminiError = '';
+                this.fetchAutomatedTagging();
+            }
             if (key === 'ocr') {
                 // The import may have brought in more posts since the counts were fetched. A
                 // download under way keeps the languages it is fetching.
@@ -56,13 +67,13 @@ function setupExtrasMethods() {
             } else if (this.setupMcpPage()) {
                 this.openMcpAccess(this.setupMcpPage());
             }
-            const title = key === 'tagging' ? 'setup-extra-title-tagging-intro' : `setup-extra-title-${key}`;
+            const title = key === 'agent-tagging' ? 'setup-extra-title-agent-tagging-intro' : `setup-extra-title-${key}`;
             this.$nextTick?.(() => document.getElementById(title)?.focus({ preventScroll: true }));
         },
 
         // Whether agent tagging shows one of its explainer pages, which lead on with Next.
         setupTaggingExplainer() {
-            return this.setupExtra === 'tagging' && this.setupTaggingStep !== 'connect';
+            return this.setupExtra === 'agent-tagging' && this.setupTaggingStep !== 'connect';
         },
 
         nextSetupTagging() {
@@ -76,29 +87,99 @@ function setupExtrasMethods() {
         },
 
         setupTaggingFigurePlaying() {
-            return this.showSetupModal && this.setupExtrasVisible && this.setupExtra === 'tagging'
+            return this.showSetupModal && this.setupExtrasVisible && this.setupExtra === 'agent-tagging'
                 && this.setupTaggingStep === 'quirks' && this.setupTaggingFigureShown();
         },
 
         // Back steps through tagging's pages before the list; every other page returns to the list.
         backFromSetupExtra() {
             const index = NOOK_SETUP_TAGGING_STEPS.indexOf(this.setupTaggingStep);
-            if (this.setupExtra !== 'tagging' || index === 0) return this.closeSetupExtra();
+            if (this.setupExtra !== 'agent-tagging' || index === 0) return this.closeSetupExtra();
             this.showSetupTaggingStep(index - 1, 'back');
         },
 
         showSetupTaggingStep(index, direction) {
             this.setupDirection = direction;
             this.setupTaggingStep = NOOK_SETUP_TAGGING_STEPS[index];
-            const title = this.setupTaggingStep === 'connect' ? 'setup-extra-title-tagging' : `setup-extra-title-tagging-${this.setupTaggingStep}`;
+            const title = 'setup-extra-title-agent-tagging' + (this.setupTaggingStep === 'connect' ? '' : `-${this.setupTaggingStep}`);
             this.$nextTick?.(() => document.getElementById(title)?.focus({ preventScroll: true }));
         },
 
+        // The left button's label: back a page, or to the list. An add-on's setup has a close button
+        // instead, so there it only steps back.
+        setupExtraBackLabel() {
+            if (!this.setupExtra) return '';
+            if (this.setupAddon) return this.setupExtra === 'agent-tagging' && this.setupTaggingStep !== 'intro' ? 'Back' : '';
+            return this.setupExtra === 'ocr' && this.setupOcrChoosing() && !this.setupOcrDownloading ? 'Not now' : 'Back';
+        },
+
         closeSetupExtra() {
+            if (this.setupAddon) {
+                this.closeAddonSetup();
+                return;
+            }
             const key = this.setupExtra;
             this.setupDirection = 'back';
             this.setupExtra = '';
             this.$nextTick?.(() => document.querySelector(`[data-setup-extra="${key}"]`)?.focus({ preventScroll: true }));
+        },
+
+        // An extra is set up: back to the list, or on to its page in Settings.
+        finishSetupExtra() {
+            if (this.setupAddon) this.closeAddonSetup(true);
+            else this.closeSetupExtra();
+        },
+
+        // Done on an agent's page. The server can't tell whether an agent was connected, so it
+        // records that this was finished.
+        async finishSetupAgent() {
+            const key = this.setupExtra;
+            const failed = 'Could not save this. Try again.';
+            this.setupError = '';
+            try {
+                const response = await fetch(`/api/setup/addons/${key}/done`, { method: 'POST' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, failed));
+                this.setupData = { ...this.setupData, addons: data.addons };
+            } catch (error) {
+                if (this.setupExtra === key) this.setupError = error.message || failed;
+                return;
+            }
+            // Closing the page while it saved already left it.
+            if (this.setupExtra === key) this.finishSetupExtra();
+        },
+
+        // After installing automated tagging's package and restarting the server.
+        async checkSetupGemini() {
+            this.setupGeminiBusy = true;
+            this.setupGeminiError = '';
+            await this.fetchAutomatedTagging();
+            this.setupGeminiBusy = false;
+            if (!this.automatedTaggingInstalled) this.setupGeminiError = 'It isn’t installed yet. Restart TweetNook after adding the package.';
+        },
+
+        async finishSetupGemini() {
+            const key = this.setupGeminiKey.trim();
+            if (!key || this.setupGeminiBusy) return;
+            this.setupGeminiBusy = true;
+            this.setupGeminiError = '';
+            try {
+                const response = await fetch('/api/automated-tagging', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ values: { enabled: true, api_key: key } }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not turn on automated tagging'));
+                this.setupGeminiKey = '';
+                await this.fetchAutomatedTagging();
+            } catch (error) {
+                this.setupGeminiError = error.message;
+                return;
+            } finally {
+                this.setupGeminiBusy = false;
+            }
+            if (this.setupExtra === 'automated-tagging') this.finishSetupExtra();
         },
 
         // The first time through, the extras page is the walkthrough's last step and can't be
@@ -134,13 +215,12 @@ function setupExtrasMethods() {
                 if (this.ocrSetupFailure()) return 'Download failed';
                 return this.ocr?.model.downloaded ? 'Set up' : '';
             }
-            if (this.setupMcpPage(key)) return this.mcpCopied[this.setupMcpPage(key)] ? 'Set up' : '';
-            return '';
+            return this.setupData?.addons?.includes(key) ? 'Set up' : '';
         },
 
-        // The connection page an agent extra shows, by default the open one's; '' for OCR.
-        setupMcpPage(key = this.setupExtra) {
-            return { agent: 'setup', tagging: 'setupTagging' }[key] || '';
+        // The server the open extra connects an agent to; '' for the others.
+        setupMcpPage() {
+            return { 'agent-search': 'search', 'agent-tagging': 'tagging' }[this.setupExtra] || '';
         },
 
         setupExtraDone(key) {
@@ -168,12 +248,12 @@ function setupExtrasMethods() {
             return megabytes ? `PP-OCRv6 · ${megabytes} MB` : 'PP-OCRv6';
         },
 
-        // The model downloads with the languages; once it's in, the page returns to the list.
+        // The model downloads with the languages; once it's in, the page is done.
         async startSetupOcr() {
             await this.startOcrSetup();
             if (this.ocrError) return;
             this.setupOcrDownloading = !!this.ocrSetupDownload();
-            if (this.ocr?.model.downloaded && !this.setupOcrDownloading) this.closeSetupExtra();
+            if (this.setupExtra === 'ocr' && this.ocr?.model.downloaded && !this.setupOcrDownloading) this.finishSetupExtra();
         },
     };
 }

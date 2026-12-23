@@ -40,8 +40,10 @@ function setupDialog() {
 
         init() {
             nookSetupWatch(this);
-            this.$watch('setupExtrasVisible', visible => { if (visible) this.loadSetupExtras(); });
-            if (this.setupExtrasVisible) this.loadSetupExtras();
+            // Settings opens one extra on its own, naming it before this dialog may be mounted.
+            const show = () => (this.setupAddon ? this.openSetupExtra(this.setupAddon) : this.loadSetupExtras());
+            this.$watch('setupExtrasVisible', visible => { if (visible) show(); });
+            if (this.setupExtrasVisible) show();
         },
 
         // Changes whenever a completion stage changes state, so Nook can follow the jobs.
@@ -85,7 +87,7 @@ function setupDialog() {
                 this.setupConfirm.resolve(false);
                 return;
             }
-            // An extra's page has no close button; Escape returns to the list like Back.
+            // Escape leaves an extra's page for the list, like Back, or for Settings.
             if (this.setupExtra) {
                 this.closeSetupExtra();
                 return;

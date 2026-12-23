@@ -1,7 +1,7 @@
 'use strict';
 
 // Setup's extras page (features/setup-extras.js): the last, uncounted step after Finish, and
-// the OCR and agent pages it opens.
+// the pages it opens, which Settings > Add-ons opens too.
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -162,7 +162,6 @@ test('a failed Continue keeps the extras page open with the error', async () => 
 
 test('each extra opens from the list and returns to it showing its state, then Continue completes', async () => {
     const context = browserContext();
-    context.navigator = { ...context.navigator, clipboard: { writeText: async () => {} } };
     const requests = [];
     let ocr = {
         model: { name: 'PP-OCRv6', downloaded: false, detector: 'tiny' },
@@ -196,17 +195,24 @@ test('each extra opens from the list and returns to it showing its state, then C
             access = { ...access, app_password: access.app_password || 'tn_editor_secret' };
             return reply(access);
         }
+        const done = url.match(/^\/api\/setup\/addons\/(.+)\/done$/);
+        if (done) {
+            addons = [...addons, done[1]];
+            return reply({ addons });
+        }
         throw new Error(`unexpected ${url}`);
     };
+    let addons = [];
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    app.setupData = { completed: true, required: false, extras_pending: false, addons: [] };
     app.showSetupExtras();
     await app.loadSetupExtras();
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(app.showSetupModal, true);
     assert.equal(app.setupStepsVisible, false);
     assert.equal(app.setupWelcomeVisible, false);
-    assert.deepEqual(['ocr', 'agent', 'tagging'].map(key => app.setupExtraState(key)), ['', '', '']);
+    assert.deepEqual(['ocr', 'agent-search', 'agent-tagging'].map(key => app.setupExtraState(key)), ['', '', '']);
 
     // OCR: one page of languages, ticked from the archive's; Continue downloads them with the model.
     app.openSetupExtra('ocr');
@@ -242,24 +248,24 @@ test('each extra opens from the list and returns to it showing its state, then C
 
     // Agent: opening it makes the read-only app password, which the prompt and every client's
     // configuration carry.
-    app.openSetupExtra('agent');
+    app.openSetupExtra('agent-search');
     await new Promise(resolve => setTimeout(resolve, 0));
-    assert.equal(app.mcpPassword('setup'), 'tn_app_secret');
-    assert.match(app.mcpSetupPrompt('setup'), /The app password is tn_app_secret\./);
-    assert.match(app.mcpSnippets('setup').find(snippet => snippet.key === 'claude').text,
+    assert.equal(app.mcpPassword('search'), 'tn_app_secret');
+    assert.match(app.mcpSetupPrompt('search'), /The app password is tn_app_secret\./);
+    assert.match(app.mcpSnippets('search').find(snippet => snippet.key === 'claude').text,
         / tweetnook-archive http:\/\/localhost\/mcp\/archive .*Bearer tn_app_secret/);
+    assert.equal(app.setupExtraBackLabel(), 'Back');
     app.closeSetupExtra();
-    assert.equal(app.setupExtraState('agent'), '', 'opening it is not setting it up');
-    app.openSetupExtra('agent');
-    await new Promise(resolve => setTimeout(resolve, 0));
-    await app.copyMcpText('setup', 'prompt', app.mcpSetupPrompt('setup'));
-    app.closeSetupExtra();
-    assert.equal(app.setupExtraState('agent'), 'Set up', 'copying the prompt sets it up');
-    assert.equal(app.setupExtraState('tagging'), '', 'the read-only password sets up search only');
+    assert.equal(app.setupExtraState('agent-search'), '', 'opening it is not setting it up');
+    app.openSetupExtra('agent-search');
+    await app.finishSetupAgent();
+    assert.equal(app.setupExtra, '', 'Done returns to the list');
+    assert.equal(app.setupExtraState('agent-search'), 'Set up');
+    assert.equal(app.setupExtraState('agent-tagging'), '', 'each agent is set up on its own');
 
     // Agent tagging: two explainer pages, then the tagging server's connection, with the
     // read-and-edit app password. Back steps through the pages in reverse.
-    app.openSetupExtra('tagging');
+    app.openSetupExtra('agent-tagging');
     await new Promise(resolve => setTimeout(resolve, 0));
     const page = () => [app.setupTaggingStep, app.setupTaggingExplainer()];
     assert.deepEqual(page(), ['intro', true]);
@@ -281,28 +287,27 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.deepEqual(page(), ['connect', false]);
     assert.equal(app.setupTaggingFigurePlaying(), false);
     app.backFromSetupExtra();
-    assert.deepEqual([app.setupExtra, ...page(), app.setupDirection], ['tagging', 'quirks', true, 'back']);
+    assert.deepEqual([app.setupExtra, ...page(), app.setupDirection], ['agent-tagging', 'quirks', true, 'back']);
     app.nextSetupTagging();
-    assert.equal(app.setupMcpPage(), 'setupTagging');
-    assert.equal(app.mcpPassword('setupTagging'), 'tn_editor_secret');
-    assert.equal(app.mcpPassword('setup'), 'tn_app_secret', 'opening it again keeps the first one');
-    assert.match(app.mcpSnippets('setupTagging').find(snippet => snippet.key === 'claude').text,
+    assert.equal(app.setupMcpPage(), 'tagging');
+    assert.equal(app.mcpPassword('tagging'), 'tn_editor_secret');
+    assert.equal(app.mcpPassword('search'), 'tn_app_secret', 'opening it again keeps the first one');
+    assert.match(app.mcpSnippets('tagging').find(snippet => snippet.key === 'claude').text,
         / tweetnook-tagging http:\/\/localhost\/mcp\/tagging .*Bearer tn_editor_secret/);
-    await app.copyMcpText('setupTagging', 'claude', app.mcpSnippets('setupTagging')[0].text);
-    app.closeSetupExtra();
-    assert.equal(app.setupExtraState('tagging'), 'Set up', 'copying a configuration sets it up');
+    await app.finishSetupAgent();
+    assert.equal(app.setupExtraState('agent-tagging'), 'Set up');
     assert.deepEqual(requests.filter(request => request.includes('/api/access')), [
         'POST /api/access/app-password?read_only=true',
         'POST /api/access/app-password?read_only=true',
         'POST /api/access/app-password?read_only=false',
     ], 'only opening a page touches the passwords');
-    app.openSetupExtra('tagging');
+    app.openSetupExtra('agent-tagging');
     assert.deepEqual(page(), ['intro', true], 'opening it again starts at the first explainer');
     app.backFromSetupExtra();
     assert.equal(app.setupExtra, '', 'Back from the explainer returns to the list');
 
     // Escape inside an extra goes back to the list rather than closing Setup.
-    app.openSetupExtra('agent');
+    app.openSetupExtra('agent-search');
     app.closeSetup();
     assert.equal(app.setupExtra, '');
     assert.equal(app.showSetupModal, true);
@@ -313,6 +318,97 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupCompletionVisible, true);
     assert.equal(app.ocrVisible(), false, 'OCR stops polling once Setup moves on');
     assert.ok(requests.includes('POST /api/ocr/setup'));
+});
+
+// Settings > Add-ons opening one extra on its own, as the dialog does once it's shown.
+function addonSetup(key, fetch) {
+    const context = browserContext();
+    const requests = [];
+    context.fetch = async (url, options = {}) => {
+        requests.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+        const [status, body] = await fetch(url, options) || [200, {}];
+        return { ok: status < 400, status, json: async () => body };
+    };
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    Object.assign(app, { setupData: { completed: true, required: false, extras_pending: false, addons: [] }, showSettingsModal: true, settingsTab: 'addons', nookAddon: '' });
+    app.openAddonSetup(key);
+    app.openSetupExtra(app.setupAddon);
+    const at = () => [app.showSetupModal, app.setupExtra, app.nookAddon];
+    return { app, requests, at };
+}
+
+test('an add-on\'s setup closes back to Settings, and finishing it opens the add-on\'s page', async () => {
+    const { app, requests, at } = addonSetup('agent-tagging', url => (url.endsWith('/done') ? [200, { addons: ['agent-tagging'] }] : null));
+    assert.deepEqual(at(), [true, 'agent-tagging', '']);
+    // The dialog's close button leaves, so Back only steps through its pages.
+    assert.equal(app.setupExtraBackLabel(), '');
+    app.nextSetupTagging();
+    assert.equal(app.setupExtraBackLabel(), 'Back');
+    app.closeSetup();
+    assert.deepEqual(at(), [false, '', ''], 'closing it leaves the list as it was');
+    assert.equal(app.showSettingsModal, true);
+    assert.ok(!requests.some(request => request.url.endsWith('/done')));
+
+    app.openAddonSetup('agent-tagging');
+    app.openSetupExtra(app.setupAddon);
+    assert.equal(app.setupTaggingStep, 'intro', 'it starts over');
+    await app.finishSetupAgent();
+    assert.deepEqual(at(), [false, '', 'agent-tagging']);
+    assert.deepEqual([...app.setupData.addons], ['agent-tagging']);
+    assert.equal(requests.at(-1).method, 'POST');
+
+    // Setup opened the ordinary way afterwards is its own again.
+    app.openSetup();
+    assert.equal(app.setupAddon, '');
+});
+
+test('Done that can\'t be saved says so and stays, and one closed meanwhile stays closed', async () => {
+    const failed = addonSetup('agent-search', url => (url.endsWith('/done')
+        ? [503, { detail: { code: 'unavailable', message: 'Setup could not be saved.' } }] : null));
+    await failed.app.finishSetupAgent();
+    assert.equal(failed.app.setupError, 'Setup could not be saved.');
+    assert.deepEqual(failed.at(), [true, 'agent-search', '']);
+
+    const { app, at } = addonSetup('agent-search', url => (url.endsWith('/done') ? [200, { addons: ['agent-search'] }] : null));
+    const saving = app.finishSetupAgent();
+    app.closeSetup();
+    await saving;
+    assert.deepEqual(at(), [false, '', ''], 'its page does not open by itself');
+    assert.deepEqual([...app.setupData.addons], ['agent-search'], 'but it is set up');
+});
+
+test('automated tagging\'s setup waits for its package, then turns on with a Gemini key', async () => {
+    let installed = false, refuse = true;
+    const values = { enabled: false, api_key: '' };
+    const { app, requests, at } = addonSetup('automated-tagging', (url, options) => {
+        if (url !== '/api/automated-tagging') return null;
+        if (options.method !== 'PUT') return [200, { installed, values: { ...values } }];
+        if (refuse) return [422, { detail: { code: 'invalid', message: 'That key was refused.' } }];
+        Object.assign(values, JSON.parse(options.body).values);
+        return [200, { installed, values: { ...values } }];
+    });
+    await app.checkSetupGemini();
+    assert.equal(app.setupGeminiError, 'It isn’t installed yet. Restart TweetNook after adding the package.');
+    installed = true;
+    await app.checkSetupGemini();
+    assert.equal(app.setupGeminiError, '');
+    assert.equal(app.automatedTaggingInstalled, true);
+
+    const puts = () => requests.filter(request => request.method === 'PUT');
+    await app.finishSetupGemini();
+    assert.equal(puts().length, 0, 'there is no key to save yet');
+    app.setupGeminiKey = ' made-up-key ';
+    await app.finishSetupGemini();
+    assert.equal(app.setupGeminiError, 'That key was refused.');
+    assert.equal(app.setupGeminiKey, ' made-up-key ', 'the key stays to be corrected');
+    assert.deepEqual(at(), [true, 'automated-tagging', '']);
+
+    refuse = false;
+    await app.finishSetupGemini();
+    assert.deepEqual(puts().at(-1).body, { values: { enabled: true, api_key: 'made-up-key' } });
+    assert.equal(app.setupGeminiKey, '', 'the page does not keep it');
+    assert.deepEqual(at(), [false, '', 'automated-tagging']);
 });
 
 run();

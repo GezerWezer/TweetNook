@@ -1,6 +1,6 @@
         <!-- Setup Modal -->
         <div x-data="setupDialog()" x-show="showSetupModal"
-             @keydown.window.escape="closeSetup()"
+             @keydown.window.escape="if (showSetupModal) { $event.stopImmediatePropagation(); closeSetup() }"
              class="nook-backdrop settings-modal-backdrop fixed inset-0 z-[100] flex justify-center items-center"
              x-cloak
              @click.self="closeSetup()">
@@ -16,11 +16,11 @@
                 </div>
             </aside>
             <div class="nook-dialog is-fullscreen-mobile setup-modal-shell w-full h-full flex flex-col overflow-hidden relative"
-                 :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen }"
-                 @keydown.tab="if (setupCompletionVisible) nookTrapFocus($event, $event.currentTarget)">
+                 :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen, 'is-addon': setupAddon }"
+                 @keydown.tab="if (setupCompletionVisible || setupAddon) nookTrapFocus($event, $event.currentTarget)">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
                     <div class="setup-modal-header" x-show="showSetupModal">
-                        <button x-show="!setupForced && !setupExtrasLocked() && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
+                        <button x-show="setupAddon || !setupForced && !setupExtrasLocked() && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
                             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
                         </button>
                         <h1 id="setup-modal-title" class="setup-modal-heading">Setup</h1>
@@ -48,7 +48,7 @@
                             </div>
                         </template>
                         <template x-if="setupData && setupAuth">
-                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : setupExtra === 'tagging' && setupTaggingStep === 'quirks' || !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
+                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : setupExtra === 'agent-tagging' && setupTaggingStep === 'quirks' || !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
                                 <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
                                 <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
                                 <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
@@ -372,14 +372,14 @@
                                         <div class="setup-extras-list">
                                             <template x-for="extra in [
                                                 {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos.'},
-                                                {key: 'agent', title: 'Search with an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search your archive.'},
-                                                {key: 'tagging', title: 'Tag with an AI agent via MCP', detail: 'Let your own agent tag your posts, so you can find them by topic.'},
+                                                {key: 'agent-search', title: 'Search with an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search your archive.'},
+                                                {key: 'agent-tagging', title: 'Tag with an AI agent via MCP', detail: 'Let your own agent tag your posts, so you can find them by topic.'},
                                             ]" :key="extra.key">
                                                 <button type="button" class="setup-option-row setup-extra-row" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
                                                     <span class="setup-option-icon" aria-hidden="true">
                                                         <svg x-show="extra.key === 'ocr'" viewBox="0 0 24 24"><path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z" /><path d="M7 7h10v2h-4v8h-2V9H7z" /></svg>
-                                                        <svg x-show="extra.key === 'agent'" viewBox="0 0 24 24"><path d="M15 13h-2V9h2zm4 0h-2V9h2z" /><path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12" /><path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4" /></svg>
-                                                        <svg x-show="extra.key === 'tagging'" viewBox="0 0 24 24"><path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /><path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" /><path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" /></svg>
+                                                        <svg x-show="extra.key === 'agent-search'" viewBox="0 0 24 24"><path d="M15 13h-2V9h2zm4 0h-2V9h2z" /><path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12" /><path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4" /></svg>
+                                                        <svg x-show="extra.key === 'agent-tagging'" viewBox="0 0 24 24"><path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /><path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" /><path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" /></svg>
                                                     </span>
                                                     <span class="setup-option-copy"><strong x-text="extra.title"></strong><span x-text="extra.detail"></span></span>
                                                     <span class="setup-extra-state" x-show="setupExtraState(extra.key)" :class="{ 'is-done': setupExtraDone(extra.key) }">
@@ -447,20 +447,20 @@
                                 </div>
 
                                 <!-- ── Extra · AI agent: an app password and how to connect with it ── -->
-                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent-search'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-agent" class="setup-modal-title" tabindex="-1">Search with an AI agent via MCP</h2>
+                                                <h2 id="setup-extra-title-agent-search" class="setup-modal-title" tabindex="-1">Search with an AI agent via MCP</h2>
                                                 <p class="setup-modal-description">Let Claude Code, Codex or another AI agent search your archive, signing in with a read-only app password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                         <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
                                         <template x-if="accessData">
-                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'setup' }">
+                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'search' }">
                                                 <!-- include settings/mcp-connect.html -->
                                             </div>
                                         </template>
@@ -468,13 +468,13 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, first page: how it works, before the connection ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'intro'"
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'intro'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-tagging-intro" class="setup-modal-title" tabindex="-1">Tag with an AI agent via MCP</h2>
+                                                <h2 id="setup-extra-title-agent-tagging-intro" class="setup-modal-title" tabindex="-1">Tag with an AI agent via MCP</h2>
                                                 <p class="setup-modal-description">Your own agent, such as Claude Code or Codex, tags your posts by what they’re about, so you can find them by topic.</p>
                                             </div>
                                         </div>
@@ -505,13 +505,13 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, second page: how runs start and split up ── -->
-                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'quirks'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'quirks'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-tagging-quirks" class="setup-modal-title" tabindex="-1">Good to know</h2>
+                                                <h2 id="setup-extra-title-agent-tagging-quirks" class="setup-modal-title" tabindex="-1">Good to know</h2>
                                             </div>
                                         </div>
                                         <div class="setup-explainer-notes">
@@ -545,23 +545,59 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, last page: the read-and-edit app password and how to connect with it ── -->
-                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'tagging' && setupTaggingStep === 'connect'"
+                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'connect'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body setup-fit">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extra-title-tagging" class="setup-modal-title" tabindex="-1">Tag with an AI agent via MCP</h2>
+                                                <h2 id="setup-extra-title-agent-tagging" class="setup-modal-title" tabindex="-1">Tag with an AI agent via MCP</h2>
                                                 <p class="setup-modal-description">Let Claude Code, Codex or another AI agent tag your posts, signing in with a read-and-edit app password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                         <div x-show="!accessData && !accessError" class="setup-help">Loading…</div>
                                         <template x-if="accessData">
-                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'setupTagging' }">
+                                            <div class="nook-access setup-fit" x-data="{ mcpPage: 'tagging' }">
                                                 <!-- include settings/mcp-connect.html -->
                                             </div>
                                         </template>
+                                    </div>
+                                </div>
+
+                                <!-- ── Automated tagging: opened from Settings only. The package it needs, then the Gemini key ── -->
+                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'automated-tagging'"
+                                     :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
+                                     x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
+                                    <div class="setup-step-body">
+                                        <div class="setup-step-header">
+                                            <div class="flex-1 min-w-0">
+                                                <h2 id="setup-extra-title-automated-tagging" class="setup-modal-title" tabindex="-1">Tag with Gemini</h2>
+                                                <p class="setup-modal-description">Google’s Gemini tags your posts by what they’re about, so you can find them by topic. The posts it tags are sent to Google.</p>
+                                            </div>
+                                        </div>
+                                        <template x-if="!automatedTaggingInstalled">
+                                            <div>
+                                                <p class="setup-help">Add the automated tagging package to TweetNook’s environment, then restart TweetNook.</p>
+                                                <pre class="setup-command">python -m pip install 'tweetnook[automated-tagging]'</pre>
+                                            </div>
+                                        </template>
+                                        <template x-if="automatedTaggingInstalled">
+                                            <form id="setup-gemini-form" class="setup-gemini" @submit.prevent="finishSetupGemini()">
+                                                <div class="nook-field" x-data="{ shown: false }">
+                                                    <div class="nook-field-body">
+                                                        <label class="nook-field-label" for="setup-gemini-key">Gemini API key</label>
+                                                        <input id="setup-gemini-key" :type="shown ? 'text' : 'password'" x-model="setupGeminiKey" data-nook-secret autocomplete="off" spellcheck="false">
+                                                    </div>
+                                                    <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide key' : 'Show key'" :aria-pressed="shown" @click="shown = !shown">
+                                                        <svg x-show="!shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5" /><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0" /></svg>
+                                                        <svg x-show="shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10" /></svg>
+                                                    </button>
+                                                </div>
+                                                <p class="setup-help">Starts on free usage. You can switch to paid and choose the model next.</p>
+                                            </form>
+                                        </template>
+                                        <p class="setup-field-error setup-step-error" x-show="setupGeminiError" x-text="setupGeminiError" role="alert"></p>
                                     </div>
                                 </div>
 
@@ -626,19 +662,20 @@
                                 :disabled="!setupCanFinish || setupSealing" x-text="setupFinishing || setupSealing ? 'Saving…' : 'Continue'"></button>
                     </div>
 
-                    <!-- Extras: the list finishes Setup with the completion page; each extra goes back to the list -->
-                    <div class="setup-modal-footer" x-show="setupExtrasVisible">
-                        <button type="button" class="nook-button" x-show="setupExtra" @click="backFromSetupExtra()"
-                                x-text="setupExtra === 'ocr' && setupOcrChoosing() && !setupOcrDownloading ? 'Not now' : 'Back'"></button>
+                    <!-- Extras: the list finishes Setup with the completion page; each extra goes back to the list, or to its Settings page -->
+                    <div class="setup-modal-footer setup-extras-footer" x-show="setupExtrasVisible">
+                        <button type="button" class="nook-button" x-show="setupExtraBackLabel()" @click="backFromSetupExtra()" x-text="setupExtraBackLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Finish setup</button>
                         <!-- Set up downloads; while it runs the button counts the download and Nook spins -->
                         <span class="setup-ocr-footer-note" x-show="setupExtra === 'ocr' && setupOcrChoosing()" x-text="setupOcrFooterNote()"></span>
                         <button type="button" class="nook-button is-primary setup-ocr-continue" x-show="setupExtra === 'ocr' && setupOcrChoosing()"
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"
                                 x-text="setupOcrButtonLabel()"></button>
-                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="finishSetupExtra()">Done</button>
                         <button type="button" class="nook-button is-primary" x-show="setupTaggingExplainer()" @click="nextSetupTagging()">Next</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !setupTaggingExplainer()" @click="closeSetupExtra()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !setupTaggingExplainer()" :disabled="!accessData" @click="finishSetupAgent()">Done</button>
+                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'automated-tagging' && !automatedTaggingInstalled" :disabled="setupGeminiBusy" @click="checkSetupGemini()" x-text="setupGeminiBusy ? 'Checking…' : 'Check again'"></button>
+                        <button type="submit" form="setup-gemini-form" class="nook-button is-primary" x-show="setupExtra === 'automated-tagging' && automatedTaggingInstalled" :disabled="setupGeminiBusy || !setupGeminiKey.trim()" x-text="setupGeminiBusy ? 'Saving…' : 'Turn on'"></button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

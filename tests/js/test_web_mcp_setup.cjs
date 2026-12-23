@@ -1,7 +1,7 @@
 'use strict';
 
-// Connecting an AI client to an MCP server (features/mcp-setup.js): the archive's on Add-ons >
-// Agent search via MCP, tagging's on Add-ons > Agent tagging, and each on its page in Setup.
+// Connecting an AI client to an MCP server (features/mcp-setup.js): the archive's and tagging's,
+// each on its page in Setup, with its app password on the add-on's page in Settings.
 
 const assert = require('node:assert/strict');
 const { pageHtml } = require('./page_scripts.cjs');
@@ -37,14 +37,11 @@ test('each page connects to its own server with its own app password', () => {
     const { app } = mcpApp();
 
     assert.equal(app.mcpEndpoint('search'), 'http://nook.lan:8000/mcp/archive');
-    assert.equal(app.mcpEndpoint('setup'), 'http://nook.lan:8000/mcp/archive');
     assert.equal(app.mcpEndpoint('tagging'), 'http://nook.lan:8000/mcp/tagging');
-    assert.equal(app.mcpEndpoint('setupTagging'), 'http://nook.lan:8000/mcp/tagging');
     assert.equal(app.mcpPasswordLabel('search'), 'Read-only app password');
     assert.equal(app.mcpPassword('search'), 'tn_reader');
-    assert.equal(app.mcpPassword('setup'), 'tn_reader');
     assert.equal(app.mcpPasswordLabel('tagging'), 'Read-and-edit app password');
-    assert.equal(app.mcpPassword('setupTagging'), 'tn_editor');
+    assert.equal(app.mcpPassword('tagging'), 'tn_editor');
 });
 
 test('opening a page makes its server\'s password, and regenerating replaces only that one', async () => {
@@ -55,7 +52,6 @@ test('opening a page makes its server\'s password, and regenerating replaces onl
             [200, { ...ACCESS, read_only_app_password: null }],
             [200, { ...ACCESS }],
             [200, { ...ACCESS, read_only_app_password: 'tn_reader_2' }],
-            [200, { ...ACCESS }],
         ],
     });
     app.accessData = null;
@@ -63,20 +59,17 @@ test('opening a page makes its server\'s password, and regenerating replaces onl
     await app.openMcpAccess('tagging');
     assert.equal(app.mcpPassword('tagging'), 'tn_editor');
     assert.equal(app.mcpPassword('search'), '');
-    await app.openMcpAccess('setup');
+    await app.openMcpAccess('search');
     assert.equal(app.mcpPassword('search'), 'tn_reader');
     await app.regenerateMcpPassword('search');
     assert.equal(app.mcpPassword('search'), 'tn_reader_2');
     assert.equal(app.mcpPassword('tagging'), 'tn_editor');
     assert.equal(app.accessBusy, '');
-    // The add-ons list reads the states without making anything.
-    await app.loadMcpAccess();
 
     assert.deepEqual(requests, [
         'POST /api/access/app-password?read_only=false',
         'POST /api/access/app-password?read_only=true',
         'POST /api/access/app-password?read_only=true&replace=true',
-        'GET /api/access',
     ]);
 });
 
@@ -90,7 +83,7 @@ test('the setup prompt points to the guide and always carries the password', () 
         'Endpoint: http://nook.lan:8000/mcp/tagging\nSetup guide: http://nook.lan:8000/setup/mcp-tagging.md',
         "The app password is tn_editor. Don't repeat it back to me.",
     ].join('\n\n'));
-    assert.match(app.mcpSetupPrompt('setup'), /The app password is tn_reader\./);
+    assert.match(app.mcpSetupPrompt('search'), /The app password is tn_reader\./);
 
     // Manual setup is each client's configuration; the prompt has its own button.
     assert.deepEqual(Array.from(app.mcpSnippets('tagging'), snippet => snippet.key), ['claude', 'codex', 'desktop', 'json']);
@@ -157,41 +150,18 @@ test('a localhost page offers the network address, and plain HTTP is called out 
     assert.equal(mcpApp({ origin: 'https://nook.example.com' }).app.mcpPlainHttp(), false);
 });
 
-test('Agent search via MCP is an add-on beside Agent tagging, listed as set up once it has a password', () => {
+test('Setup has each connection once, and each add-on\'s page its app password', () => {
     const html = pageHtml();
-    const search = html.indexOf('data-addon="agent-search"');
-    assert.ok(search > 0 && search < html.indexOf('data-addon="agent-tagging"'));
-    assert.match(html, /<template x-if="nookAddon === 'agent-search'">/);
-
-    const context = browserContext();
-    const { nookAddonsPage, nookAddonTitle } = loadScripts(context, ['features/addons.js'], '({nookAddonsPage, nookAddonTitle})');
-    assert.equal(nookAddonTitle('agent-search'), 'Agent search via MCP');
-    context.nookOcrMethods = context.nookAgentTagging = () => ({});
-    const page = nookAddonsPage();
-    assert.deepEqual({ ...page.searchState.call({ accessData: null }) }, { kind: 'loading', label: 'Loading…' });
-    assert.deepEqual({ ...page.searchState.call({ accessData: { read_only_app_password: null } }) }, { kind: 'off', label: 'Not set up' });
-    assert.deepEqual({ ...page.searchState.call({ accessData: { read_only_app_password: 'tn_reader' } }) },
-        { kind: 'ready', label: 'Set up' });
-});
-
-test('each page includes the connection once, and Setup\'s pages fit their dialog', () => {
-    const html = pageHtml();
-    for (const page of ['search', 'tagging', 'setup', 'setupTagging']) {
-        assert.equal((html.match(new RegExp(`x-data="\\{ mcpPage: '${page}' \\}"`, 'g')) || []).length, 1, page);
+    const count = pattern => (html.match(pattern) || []).length;
+    for (const page of ['search', 'tagging']) {
+        assert.equal(count(new RegExp(`x-data="\\{ mcpPage: '${page}' \\}"`, 'g')), 2, `${page}: Setup's page and the add-on's`);
     }
-    assert.equal((html.match(/<div class="nook-mcp setup-fit" x-data=/g) || []).length, 4);
+    assert.equal(count(/<div class="nook-mcp setup-fit" x-data=/g), 2);
+    assert.equal(count(/x-text="mcpPasswordLabel\(mcpPage\)"/g), 2);
+    assert.equal(count(/regenerateMcpPassword\(mcpPage\)/g), 2);
     // Nothing is shown once, so nothing has to be forgotten.
     assert.doesNotMatch(html, /mcpForget|mcpNewPassword|YOUR_APP_PASSWORD/);
-
-    // Setup's dialog doesn't scroll: its pages leave out the password row, and manual setup
-    // takes the page there, its configuration scrolling on its own.
-    const { app } = mcpApp();
-    assert.deepEqual(['search', 'tagging', 'setup', 'setupTagging'].map(page => app.mcpInSetup(page)), [false, false, true, true]);
-    assert.match(html, /<div class="nook-access-actions nook-mcp-row" x-show="!mcpInSetup\(mcpPage\)">\s*<div class="nook-config-copy">\s*<span class="nook-config-label" x-text="mcpPasswordLabel\(mcpPage\)">/);
-    app.mcpManual = { search: true, setup: true };
-    assert.equal(app.mcpManualOnly('search'), false, 'Settings shows manual setup below the rows');
-    assert.equal(app.mcpManualOnly('setup'), true);
-    assert.equal(app.mcpManualOnly('setupTagging'), false);
+    // Setup's dialog doesn't scroll: manual setup takes the page, its configuration scrolling on its own.
     assert.match(html, /<pre class="setup-fit-scroll" x-text="snippet\.text">/);
 });
 
@@ -199,14 +169,14 @@ test('the block leads with the setup prompt and ends with where it works', () =>
     const html = pageHtml();
     const start = html.indexOf('<div class="nook-mcp setup-fit"');
     const block = html.slice(start, html.indexOf('<p class="nook-mcp-note"', start) + 200);
-    const order = ['Copy setup prompt', 'mcpPasswordLabel(mcpPage)', 'Manual setup', 'Server URL', 'nook-mcp-clients', 'class="nook-mcp-note"'];
+    const order = ['Copy setup prompt', 'Manual setup', 'Server URL', 'nook-mcp-clients', 'class="nook-mcp-note"'];
     const positions = order.map(text => block.indexOf(text));
     assert.ok(positions.every(position => position > 0), String(positions));
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'in this order');
     // The prompt is the block's one full-width action.
-    assert.match(block, /<div class="nook-mcp-prompt" x-show="!mcpManualOnly\(mcpPage\)">\s*<button type="button" class="nook-button is-lg is-primary is-block"[^>]*copyMcpText\(mcpPage, 'prompt'/);
+    assert.match(block, /<div class="nook-mcp-prompt" x-show="!mcpManual\[mcpPage\]">\s*<button type="button" class="nook-button is-lg is-primary is-block"[^>]*copyMcpText\(mcpPage, 'prompt'/);
     // The smaller copy buttons hold both labels, so switching to "Copied" keeps their width.
-    assert.equal((block.match(/<button[^>]*nook-copy-button[^>]*>\s*<span[^>]*>Copy<\/span><span[^>]*>Copied<\/span>/g) || []).length, 3);
+    assert.equal((block.match(/<button[^>]*nook-copy-button[^>]*>\s*<span[^>]*>Copy<\/span><span[^>]*>Copied<\/span>/g) || []).length, 2);
     // The address is copied only from inside manual setup.
     const manual = block.slice(block.indexOf('<div class="nook-mcp-manual'));
     assert.equal((block.match(/mcpEndpoint\(mcpPage\)\)"/g) || []).length, 1);
@@ -223,19 +193,6 @@ test('a copy that works clears the error a failed one left', async () => {
     assert.equal(await app.copyAccessText('search:prompt', 'the prompt'), true);
     assert.equal(app.accessError, '');
     assert.equal(app.accessCopied, 'search:prompt');
-});
-
-test('copying the prompt or a configuration marks the page as set up', async () => {
-    const { app } = mcpApp();
-    const copied = [];
-    let works = false;
-    app.copyAccessText = async (key, text) => { copied.push([key, text]); return works; };
-    await app.copyMcpText('setupTagging', 'prompt', 'the prompt');
-    assert.deepEqual({ ...app.mcpCopied }, {}, 'a failed copy sets nothing up');
-    works = true;
-    await app.copyMcpText('setupTagging', 'prompt', 'the prompt');
-    assert.deepEqual(copied, [['setupTagging:prompt', 'the prompt'], ['setupTagging:prompt', 'the prompt']]);
-    assert.deepEqual({ ...app.mcpCopied }, { setupTagging: true });
 });
 
 run();

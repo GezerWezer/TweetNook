@@ -18,8 +18,9 @@ Both always ask for their app password, even when the server has no web password
 ## Connecting an agent
 
 Set up the archive server in Settings > Add-ons > Agent search via MCP, and the tagging server in
-Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones. Each
-page makes the server's app password the first time you open it.
+Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones.
+Until you finish, each opens its setup, which makes the server's app password. After that it opens
+the add-on's own page, where **Set up again** connects another client.
 
 The quickest way to connect is **Copy setup prompt**: paste it into the agent you want to
 connect, and it configures its own client by following a setup guide your TweetNook server
@@ -110,9 +111,9 @@ The first time you tag an archive of more than 30 posts, the agent starts with a
 what you would change before it tags the rest.
 
 To say how you like posts tagged, such as topics to prefer, things to skip or the names you use,
-write it under Your preferences in Settings > Add-ons > Agent tagging, or tell the agent. It
-shows you the text and asks before saving it. Every agent gets your preferences after the
-built-in rules, which you can read there too.
+add it to Preferences in Settings > Add-ons > Agent tagging, or tell the agent. It shows you the
+text and asks before saving it. Every agent gets your preferences after TweetNook's built-in
+rules.
 
 When every post is tagged, the server points the agent to the passes that follow:
 
