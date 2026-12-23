@@ -75,6 +75,7 @@ class TaggingTools:
         self.archive = archive
         self.client = client
         self.views = views
+        self._open: bool | None = None
         self.server = Server(
             name="tweetnook-tagging",
             version=__version__,
@@ -103,6 +104,8 @@ class TaggingTools:
                 meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
                 listed=self._sample_open,
             ),
+            cards.pictures_tool(self.archive, self._sample_open),
+            cards.video_tool(self.archive, self._sample_open),
             Tool(
                 "rules",
                 "The tagging rules. Read them once before tagging.",
@@ -306,14 +309,16 @@ class TaggingTools:
     # The first run's sample ------------------------------------------------------------------
 
     async def _sample_open(self) -> bool:
-        """Whether show_sample is worth listing: its one use is over within the first session,
-        and every later one would carry it for nothing."""
+        """Whether show_sample and the tools its cards call are worth listing: their one use is
+        over within the first session, and every later one would carry them for nothing."""
         if not self.views:
             return False
-        try:
-            return (await self.archive.get(f"{API}/sample"))["open"]
-        except ToolError:
-            return False  # Setup isn't finished; the other tools say so when called.
+        if self._open is None:
+            try:
+                self._open = (await self.archive.get(f"{API}/sample"))["open"]
+            except ToolError:
+                self._open = False  # Setup isn't finished; the other tools say so when called.
+        return self._open
 
     async def show_sample(self) -> Result:
         sample = await self.archive.get(f"{API}/sample")
@@ -326,8 +331,7 @@ class TaggingTools:
         unsure = {post["post_id"]: post["unsure"] for post in sample["posts"]}
         base = str(self.archive.http.base_url).rstrip("/")
         shown = {
-            "posts": posts,
-            "images": await cards.thumbnails(self.archive, posts),
+            "posts": [cards.without_article_body(post) for post in posts],
             "post_url": base + "/post/{id}",
             "sample": True,
         }

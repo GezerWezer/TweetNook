@@ -117,11 +117,52 @@ def test_the_user_gets_cards_and_the_agent_the_same_posts_as_text(large, client)
     assert shown["post_url"] == "http://testserver/post/{id}"
     assert [post["tweet_id"] for post in shown["posts"]] == ["200", "100"]
     assert shown["posts"][0]["tags"]["tags"] == ["Cats", "Keyboards"]
-    # The thumbnail shows four pictures, small.
-    assert list(shown["images"]) == [f"/api/v1/tweets/200/media/p{n}" for n in range(1, 5)]
-    for uri in shown["images"].values():
+    # Two dozen posts' pictures would make too large a result, so the view asks for them.
+    assert "images" not in shown
+
+
+def test_the_view_loads_a_posts_pictures_and_videos(large, client) -> None:
+    large.post("200", photos=2, photo_size=(2000, 1000))
+    large.post("201", video="file")
+    session = _session(client, VIEWS)
+
+    pictures = call(client, TAGGING, "post_pictures", session=session, post_id="200")
+    images = pictures["_meta"][cards.META_KEY]["images"]
+    assert list(images) == [f"/api/v1/tweets/200/media/p{n}" for n in (1, 2)]
+    for uri in images.values():
         jpeg = base64.b64decode(uri.removeprefix("data:image/jpeg;base64,"))
-        assert Image.open(io.BytesIO(jpeg)).size == (320, 160)
+        assert Image.open(io.BytesIO(jpeg)).size == (640, 320)
+
+    played = call(client, TAGGING, "play_video", session=session, post_id="201", media_key="v")
+    assert played["_meta"][cards.VIDEO_META_KEY].startswith("data:video/mp4;base64,")
+
+    missing = call(client, TAGGING, "post_pictures", session=session, post_id="999")
+    assert missing["isError"] is True and "isn't in the archive" in texts(missing)
+
+
+def test_the_views_own_tools_are_listed_with_it_and_kept_from_the_model(large, client) -> None:
+    own = {"post_pictures", "play_video"}
+    assert not own & set(_tools(client, session=_session(client)))
+
+    session = _session(client, VIEWS)
+    listed = rpc(client, TAGGING, "tools/list", session=session).json()["result"]["tools"]
+    shown = {tool["name"]: tool.get("_meta") for tool in listed}
+    assert [shown[name] for name in own] == [{"ui": {"visibility": ["app"]}}] * 2
+
+    for number in range(SAMPLE_MOST + 1):
+        _tag(large, str(100 + number), ["Cats"])
+    assert not own & set(_tools(client, session=session))
+
+
+def test_an_articles_body_stays_behind() -> None:
+    article = {"title": "On cats", "content_text": "word " * 5000, "content_state": {"blocks": []}}
+    post = {"tweet_id": "1", "quoted_tweet": {"tweet_id": "2", "article": article}}
+
+    light = cards.without_article_body(post)["quoted_tweet"]["article"]
+
+    assert light["title"] == "On cats" and light["content_text"].startswith("word word")
+    assert len(light["content_text"]) < 1000 and "content_state" not in light
+    assert "content_state" in article, "the archive's own copy is left whole"
 
 
 def test_there_is_nothing_to_show_before_the_first_post_is_tagged(large, client) -> None:
@@ -137,4 +178,4 @@ def test_the_tool_names_the_same_view_as_the_archives_cards(large, client) -> No
     assert show["_meta"] == {"ui": {"resourceUri": cards.RESOURCE_URI}}
 
     read = rpc(client, TAGGING, "resources/read", {"uri": cards.RESOURCE_URI}).json()["result"]
-    assert "renderSampleCards" in read["contents"][0]["text"]
+    assert "showSample" in read["contents"][0]["text"]

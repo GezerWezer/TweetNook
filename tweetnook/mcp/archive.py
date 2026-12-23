@@ -260,22 +260,7 @@ class ArchiveTools:
                 self.show_posts,
                 meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
             ),
-            Tool(
-                "play_video",
-                "Used by the post cards to play a saved video when the user clicks it. "
-                "Returns no information about the post.",
-                {
-                    "type": "object",
-                    "properties": {
-                        "post_id": {"type": "string"},
-                        "media_key": {"type": "string"},
-                    },
-                    "required": ["post_id", "media_key"],
-                },
-                self.play_video,
-                # Only the cards call it; the model has nothing to learn from a video's bytes.
-                meta={"ui": {"visibility": ["app"]}},
-            ),
+            cards.video_tool(self.archive),
         ]
 
     def _resources(self) -> list[Resource]:
@@ -327,25 +312,6 @@ class ArchiveTools:
         }
         return Result(
             text("Shown to the user as a card:\n\n" + post_text(posts[0], brief=True)), meta
-        )
-
-    async def play_video(self, args: dict[str, Any]) -> Result:
-        tweet_id = _post_id(args)
-        key = str(args.get("media_key") or "").strip()
-        found = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
-        media = (
-            next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
-            if found
-            else None
-        )
-        if media is None or media.get("type") not in ("video", "animated_gif"):
-            raise ToolError(f"post {tweet_id} has no video {key!r}")
-        path = (media.get("download") or {}).get("path")
-        if not path:
-            raise ToolError("that video isn't saved in the archive")
-        return Result(
-            text("The video is playing in the user's card."),
-            {cards.VIDEO_META_KEY: await cards.video(self.archive, path)},
         )
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
@@ -416,7 +382,7 @@ class ArchiveTools:
         key = str(args.get("media_key") or "").strip()
         found = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
         media = (
-            next((item for item in _all_media(found[0]) if item.get("media_key") == key), None)
+            next((item for item in cards.all_media(found[0]) if item.get("media_key") == key), None)
             if found
             else None
         )
@@ -438,7 +404,7 @@ class ArchiveTools:
                 found = await self.archive.get(f"{API}/tweets/{tweet_id}/ocr")
             return tweet_id, found.get("text") or ""
 
-        ids = {_own_id(post) for post in posts if _all_media(post)}
+        ids = {_own_id(post) for post in posts if cards.all_media(post)}
         return dict(await asyncio.gather(*map(read, ids)))
 
     async def media_text(self, args: dict[str, Any]) -> Content:
@@ -563,16 +529,6 @@ def _media(item: dict[str, Any]) -> str:
         parts.append("not saved")
     described = f" ({item['alt_text']})" if item.get("alt_text") else ""
     return f"{' '.join(parts)} [media_key {item.get('media_key')}]{described}"
-
-
-def _all_media(post: dict[str, Any]) -> list[dict[str, Any]]:
-    """Media of the post, then of the post it reposts or quotes, since a reposted photo is
-    addressed through the repost too."""
-    found = list(post.get("media") or [])
-    for nested in ("retweeted_tweet", "quoted_tweet"):
-        if post.get(nested):
-            found += _all_media(post[nested])
-    return found
 
 
 def _expanded(body: str, links: list[dict[str, Any]]) -> str:

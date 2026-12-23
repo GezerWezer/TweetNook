@@ -202,49 +202,74 @@ test('the page has every player function its scripts call', () => {
     assert.deepEqual([...called].filter(name => !new RegExp(`(function|const) ${name}\\b`).test(source)), []);
 });
 
+// A first run's tagging sample (tweetnook/mcp/sample.js).
 const TAGGED = { tags: ['Cats', 'Keyboards'], description: 'A cat <asleep> on a keyboard.' };
-const sample = (posts, images = IMAGES) => chat().renderSampleCards(posts, images, 'http://nook.lan:8000/post/{id}');
+const rows = (posts, images = IMAGES) => posts.map((saved, index) => chat().renderSampleRow(saved, images, 'http://nook.lan:8000/post/{id}', index));
 
-test("a sample card is the post in brief, with the agent's description and tags", () => {
-    const [card] = sample([post('30', { text: 'look & see', media: [PHOTO], tags: TAGGED })]);
+test("a sample card is the app's card with the agent's description and tags below", () => {
+    const page = chat();
+    const saved = post('30', { media: [PHOTO], quoted_tweet: post('29', { text: 'the original' }), tags: TAGGED });
+    const { card, quotes } = page.renderSampleCard(saved, IMAGES);
 
-    assert.match(card, /<article class="sample-card hover-bg" data-thread-id="30">/);
-    assert.match(card, /class="sample-name">Ann</);
-    assert.match(card, /href="http:\/\/nook\.lan:8000\/post\/30"/);
-    assert.match(card, /class="sample-text">look &amp; see</);
-    assert.match(card, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
-    assert.match(card, /class="sample-description">A cat &lt;asleep&gt; on a keyboard\.</);
-    assert.match(card, /aria-label="Tags"><li dir="auto">Cats<\/li><li dir="auto">Keyboards<\/li><\/ul>/);
-    assert.doesNotMatch(card, /\/api\/|loading="lazy"/);
+    const [feedCard, notes] = card.split('<section class="sample-notes"');
+    assert.ok(feedCard.endsWith(page.renderChatCards([saved], IMAGES).cards[0]), 'the same card show_posts draws');
+    assert.match(notes, /class="sample-description">A cat &lt;asleep&gt; on a keyboard\.</);
+    assert.match(notes, /aria-label="Tags"><li dir="auto">Cats<\/li><li dir="auto">Keyboards<\/li><\/ul>/);
+    assert.deepEqual(Object.keys(quotes), ['29']);
 });
 
-test('a post the agent found no tags for says so, and text is never markup', () => {
-    const [untagged, hostile] = sample([
-        post('31', {}),
-        post('32', { text: '<b>x</b>', author: { ...AUTHOR, display_name: '<i>' }, tags: { tags: ['<script>'], description: null } }),
+test('a post the agent found no tags for says so, and tags are never markup', () => {
+    const page = chat();
+    const notes = tags => page.renderSampleCard(post('31', { tags }), IMAGES).card.split('sample-notes')[1];
+
+    assert.match(notes(null), /No tags/);
+    assert.doesNotMatch(notes(null), /sample-tags|sample-description/);
+    assert.match(notes({ tags: ['<script>'], description: null }), /<li dir="auto">&lt;script&gt;<\/li>/);
+});
+
+test("pictures still on their way are clear, not missing", () => {
+    const page = chat();
+    const saved = post('32', { media: [PHOTO] });
+
+    const pending = page.renderSampleCard(saved, vm.runInContext('PENDING_IMAGES', page)).card;
+    assert.match(pending, /<img[^>]* src="data:image\/gif;base64,/);
+    assert.doesNotMatch(pending, /Media not downloaded/);
+    assert.match(page.renderSampleCard(saved, {}).card, /Media not downloaded/);
+});
+
+test('a row in the list is the post in brief, with the same notes', () => {
+    const [row, hostile] = rows([
+        post('30', { text: 'look & see', media: [PHOTO], tags: TAGGED }),
+        post('33', { text: '<b>x</b>', author: { ...AUTHOR, display_name: '<i>' } }),
     ]);
 
-    assert.match(untagged, /No tags/);
-    assert.doesNotMatch(untagged, /sample-tags|sample-description|sample-media/);
-    assert.doesNotMatch(hostile, /<b>|<i>|<script>/);
-    assert.match(hostile, /<li dir="auto">&lt;script&gt;<\/li>/);
+    assert.match(row, /<article class="sample-row hover-bg" data-sample-row="0">/);
+    assert.match(row, /class="sample-name">Ann</);
+    assert.match(row, /href="http:\/\/nook\.lan:8000\/post\/30"/);
+    assert.match(row, /class="sample-text">look &amp; see</);
+    assert.match(row, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.match(row, /class="sample-description">A cat &lt;asleep&gt;/);
+    assert.match(row, /<li dir="auto">Cats</);
+    assert.doesNotMatch(row, /\/api\/|loading="lazy"/);
+    assert.doesNotMatch(hostile, /<b>|<i>/);
 });
 
-test("a sample card's thumbnail is the post's own media, else what it links to or quotes", () => {
+test("a row's thumbnail is the post's own media, else what it links to or quotes", () => {
     const video = {
         type: 'video', media_key: 'v', duration_millis: '4000',
         download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' },
     };
     const quoted = post('1', { text: 'the original', media: [PHOTO] });
-    const [played, quoting, both, linking, many] = sample([
+    const [played, quoting, both, linking, many, bare] = rows([
         post('33', { media: [video] }),
         post('34', { quoted_tweet: quoted }),
         post('35', { media: [video], quoted_tweet: quoted }),
         post('36', { card: { image: '/api/v1/tweets/1/media/p1' } }),
         post('37', { media: Array.from({ length: 6 }, () => PHOTO) }),
+        post('38', { media: [{ ...video, download: { path: '/api/v1/tweets/2/media/v' } }] }),
     ]);
 
-    // A still with its length: the tagging server has no tool to play it with.
+    // A still with its length: the row opens the card, which plays it.
     assert.match(played, /<img src="data:image\/jpeg;base64,UE9TVEVS"/);
     assert.match(played, />0:04</);
     assert.doesNotMatch(played, /<video/);
@@ -255,30 +280,122 @@ test("a sample card's thumbnail is the post's own media, else what it links to o
     assert.match(linking, /UEhPVE8=/);
     assert.equal(count(many, /<img /g), 4);
     assert.match(many, />\+2</);
+    assert.match(bare, /Media not downloaded/);
+    assert.doesNotMatch(bare, /<video/);
 });
 
-test('a video with no saved poster has a stand-in, never a player', () => {
-    const video = { type: 'video', media_key: 'v', download: { path: '/api/v1/tweets/2/media/v' } };
-    const [card] = sample([post('38', { media: [video] })]);
-
-    assert.match(card, /Media not downloaded/);
-    assert.doesNotMatch(card, /<video/);
-});
-
-test('a repost shows the post it shares, and an Article its title and cover', () => {
+test('a reposted post and an Article read as such in the list', () => {
     const cover = { type: 'photo', source: 'article_cover', download: { path: '/api/v1/tweets/1/media/p1' } };
     const shared = post('40', { author: { id: '7', username: 'bo', display_name: 'Bo' }, text: 'shared' });
-    const [repost, article] = sample([
+    const [repost, article] = rows([
         post('39', { retweeted_tweet: shared, tags: TAGGED }),
         post('41', { text: '', article: { title: 'On cats', content_text: 'First.', media: [cover] } }),
     ]);
 
     // The tags are the saved post's, and so is the link.
-    assert.match(repost, /data-thread-id="39"/);
+    assert.match(repost, /\/post\/39"/);
     assert.match(repost, /class="sample-name">Bo</);
     assert.match(repost, /<li dir="auto">Cats</);
     assert.match(article, /class="sample-text">On cats</);
     assert.match(article, /UEhPVE8=/);
+});
+
+// showSample over stand-ins for the elements it looks up. `answer(id, images)` settles the oldest
+// request for a post's pictures, with an error when it has none.
+function sampleView(posts) {
+    const element = dataset => ({
+        dataset, hidden: false, disabled: false, innerHTML: '', textContent: '', attributes: {}, click: null,
+        setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener(type, listener) { this[type] = listener; },
+        querySelectorAll: () => [],
+    });
+    const [previous, next] = [element({ sampleStep: '-1' }), element({ sampleStep: '1' })];
+    const [cards, list] = [element({ sampleView: 'cards' }), element({ sampleView: 'list' })];
+    const [body, counter] = [element({}), element({})];
+    const redrawn = [];
+    body.querySelector = selector => ({ set outerHTML(markup) { redrawn.push([selector, markup]); } });
+    const container = {
+        querySelector: selector => ({ '.sample-body': body, '.sample-count': counter })[selector],
+        querySelectorAll: selector => ({ '[data-sample-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
+    };
+    const asked = [];
+    const waiting = [];
+    const shownQuotes = [];
+    chat().showSample(container, {
+        posts,
+        postUrl: 'http://nook.lan:8000/post/{id}',
+        fetchPictures: id => new Promise((resolve, reject) => { asked.push(id); waiting.push({ id, resolve, reject }); }),
+        drawn: (_body, quotes) => shownQuotes.push(Object.keys(quotes)),
+    });
+    const answer = async (id, images) => {
+        const [request] = waiting.splice(waiting.findIndex(item => item.id === id), 1);
+        if (images) request.resolve(images); else request.reject(new Error('refused'));
+        await new Promise(resolve => setImmediate(resolve));
+    };
+    const openRow = index => body.click({ target: { closest: () => ({ dataset: { sampleRow: String(index) } }) } });
+    return { previous, next, cards, list, body, counter, redrawn, asked, answer, openRow, shownQuotes };
+}
+
+test('the sample opens on its first card and steps through the rest, a picture ahead', async () => {
+    const view = sampleView([
+        post('1', { media: [PHOTO] }),
+        post('2', { quoted_tweet: post('9', {}) }),
+        post('3', {}),
+    ]);
+
+    assert.equal(view.counter.textContent, '1 of 3');
+    assert.equal(view.cards.attributes['aria-pressed'], 'true');
+    assert.equal(view.previous.disabled, true);
+    assert.match(view.body.innerHTML, /data-thread-id="1"/);
+    assert.deepEqual(view.asked, ['1', '2']);
+    await view.answer('1', IMAGES);
+    assert.match(view.body.innerHTML, /UEhPVE8=/);
+
+    view.next.click();
+    assert.equal(view.counter.textContent, '2 of 3');
+    assert.equal(view.previous.disabled, false);
+    assert.deepEqual(view.shownQuotes.at(-1), ['9']);
+    view.next.click();
+    assert.equal(view.next.disabled, true);
+    // Pictures for a card no longer shown don't bring it back.
+    await view.answer('2', IMAGES);
+    assert.match(view.body.innerHTML, /data-thread-id="3"/);
+    assert.deepEqual(view.asked, ['1', '2', '3'], 'each asked for once');
+});
+
+test('the list shows every post, loads a few at a time, and opens a card from its row', async () => {
+    const view = sampleView(['1', '2', '3', '4', '5', '6'].map(id => post(id, { media: [PHOTO] })));
+    view.list.click();
+
+    assert.equal(view.counter.textContent, '6 posts');
+    assert.equal(view.next.hidden, true);
+    assert.equal(view.list.attributes['aria-pressed'], 'true');
+    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 6);
+    assert.deepEqual(view.asked, ['1', '2', '3']);
+    await view.answer('2', IMAGES);
+    assert.deepEqual(view.asked, ['1', '2', '3', '4']);
+    assert.equal(view.redrawn[0][0], '[data-sample-row="1"]');
+    assert.match(view.redrawn[0][1], /UEhPVE8=/);
+
+    view.openRow(4);
+    assert.equal(view.counter.textContent, '5 of 6');
+    assert.equal(view.next.hidden, false);
+    assert.match(view.body.innerHTML, /data-thread-id="5"/);
+    assert.deepEqual(view.asked.slice(4), ['5', '6']);
+    await view.answer('1', IMAGES);
+    assert.equal(view.asked.length, 6, 'the list stops loading once it is closed');
+});
+
+test("pictures that didn't come are asked for again when the post is next shown", async () => {
+    const view = sampleView([post('1', { media: [PHOTO] }), post('2', {})]);
+    await view.answer('1', null);
+    assert.match(view.body.innerHTML, /data:image\/gif/);
+
+    view.next.click();
+    view.previous.click();
+    assert.deepEqual(view.asked, ['1', '2', '1']);
+    await view.answer('1', IMAGES);
+    assert.match(view.body.innerHTML, /UEhPVE8=/);
 });
 
 test("the chat's scheme takes the app's Classic Dark and Light colors", () => {

@@ -41,9 +41,23 @@
         color: var(--accent-color);
         background: color-mix(in srgb, var(--accent-color) 12%, transparent);
     }
-    /* A first run's sample: the post, then what the agent wrote about it, beside its pictures. */
-    .sample-card { display: flex; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--border-color); cursor: pointer; font-size: 15px; line-height: 20px; }
-    .sample-card:last-child { border-bottom: 0; }
+    /* A first run's sample: a bar to step through its cards or list them, above the card with
+       what the agent wrote about it below, or the list. The bar stays put as the height under
+       it changes. */
+    .sample-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); }
+    .sample-pager { display: flex; align-items: center; gap: 2px; font-size: 14px; }
+    .sample-pager .nook-icon-button:disabled { opacity: .35; cursor: default; }
+    /* The list has nothing to step through; the button's own display would outrank hidden. */
+    .sample-pager .nook-icon-button[hidden] { display: none; }
+    .sample-count { min-width: 64px; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    [hidden] + .sample-count { margin-left: 4px; text-align: start; }
+    .sample-notes { padding: 12px 16px 16px; font-size: 15px; line-height: 20px; }
+    .sample-notes > :first-child { margin-top: 0; }
+    .sample-notes .sample-description { color: var(--text-primary); font-size: 15px; }
+    /* A quoted post opened over the card isn't the one the agent wrote about. */
+    .chat-quoted ~ .sample-notes { display: none; }
+    .sample-row { display: flex; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--border-color); cursor: pointer; font-size: 15px; line-height: 20px; }
+    .sample-row:last-child { border-bottom: 0; }
     .sample-words { flex: 1; min-width: 0; }
     .sample-byline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sample-name { font-weight: 700; }
@@ -146,6 +160,14 @@ const tweetNookSeekVideoText = () => {};
         return fetched.get(path);
     }
 
+    // A sample post's pictures, by archive path, as a show_posts result carries them.
+    async function fetchPictures(postId) {
+        const result = await request('tools/call', { name: 'post_pictures', arguments: { post_id: postId } });
+        const images = result?._meta?.['tweetnook/cards']?.images;
+        if (result?.isError || !images) throw new Error('no pictures');
+        return images;
+    }
+
     async function load(video) {
         const source = await fetchVideo(video.dataset.archiveSrc);
         if (video.getAttribute('src') === source) return;
@@ -167,8 +189,9 @@ const tweetNookSeekVideoText = () => {};
             tweetNookWatchVideoPoster(video);
             tweetNookInitVideoPlayer(video);
             // Fetched one at a time, in the order they're shown, so a click finds most
-            // videos ready; one clicked before its turn is fetched at once.
-            if (serverTools) preloads = preloads.then(() => load(video).catch(() => {}));
+            // videos ready; one clicked before its turn is fetched at once, and one whose card
+            // is gone by then isn't fetched.
+            if (serverTools) preloads = preloads.then(() => (video.isConnected ? load(video) : null)).catch(() => {});
         }
         for (const link of root.querySelectorAll('.tweet-actions a[href*="/status/"]')) {
             const id = link.getAttribute('href').match(/\/status\/(\d+)/)?.[1];
@@ -183,11 +206,19 @@ const tweetNookSeekVideoText = () => {};
         const cards = result?._meta?.['tweetnook/cards'];
         if (!cards) return;
         postUrl = cards.post_url || null;
-        const drawn = cards.sample
-            ? { cards: renderSampleCards(cards.posts || [], cards.images, postUrl), quotes: {} }
-            : renderChatCards(cards.posts || [], cards.images);
-        quotes = drawn.quotes;
         tweetNookDisposeGalleries(container);
+        if (cards.sample) {
+            showSample(container, {
+                posts: cards.posts,
+                postUrl,
+                fetchPictures: serverTools ? fetchPictures : null,
+                drawn: (body, found) => { quotes = found; setUp(body); },
+            });
+            container.hidden = false;
+            return;
+        }
+        const drawn = renderChatCards(cards.posts || [], cards.images);
+        quotes = drawn.quotes;
         container.innerHTML = drawn.cards.length
             ? drawn.cards.join('')
             : '<div class="chat-empty">No posts to show.</div>';
