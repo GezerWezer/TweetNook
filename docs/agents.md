@@ -104,6 +104,15 @@ comes back. An agent that can start subagents splits the work between up to thre
 They never get the same post, and a post a stopped agent was working on is handed out again
 after half an hour.
 
+The first time you tag an archive of more than 30 posts, the agent starts with a sample of about
+25, half of them recent and half from anywhere in the archive. It shows you the tags and asks
+what you would change before it tags the rest.
+
+To say how you like posts tagged, such as topics to prefer, things to skip or the names you use,
+write it under Tagging preferences in Settings > Add-ons > Agent tagging, or tell the agent. It
+shows you the text and asks before saving it. Every agent gets your preferences after the
+built-in rules, which you can read there too.
+
 When every post is tagged, the server points the agent to the passes that follow:
 
 - **Audit** takes a second look at posts that may have been tagged without enough research.

@@ -4,10 +4,12 @@ return."""
 from __future__ import annotations
 
 import io
+import tomllib
 
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
+from tweetnook.mcp.rules import RULES
 from tweetnook.web.deps import SESSION_COOKIE, create_session_token
 
 
@@ -63,6 +65,45 @@ def test_a_read_only_app_password_reads_but_cannot_tag(archive, client) -> None:
     response = client.post("/api/agent-tagging/batches", json={}, headers=READER)
     assert response.status_code == 403
     assert client.get("/api/agent-tagging/status").status_code == 401
+
+
+def test_preferences_are_saved_in_the_config_and_cleared(archive, client, paths) -> None:
+    url = "/api/agent-tagging/preferences"
+    assert client.get(url, headers=AGENT).json() == {"instructions": None, "default_rules": RULES}
+    assert client.get("/api/agent-tagging/status", headers=AGENT).json()["has_preferences"] is False
+
+    saved = client.put(url, json={"instructions": '  Use F1.\nNo "quotes".  '}, headers=AGENT)
+    assert saved.json() == {"instructions": 'Use F1.\nNo "quotes".'}
+    config = tomllib.loads(paths.config_file.read_text())
+    assert config["agent_tagging"] == {"instructions": 'Use F1.\nNo "quotes".'}
+    assert client.get(url, headers=AGENT).json()["instructions"] == 'Use F1.\nNo "quotes".'
+    assert client.get("/api/agent-tagging/status", headers=AGENT).json()["has_preferences"] is True
+
+    # Blank text clears them, and leaves no empty section behind.
+    assert _browser(client).put(url, json={"instructions": " \n "}).json() == {"instructions": None}
+    assert "agent_tagging" not in tomllib.loads(paths.config_file.read_text())
+
+
+def test_preferences_that_are_too_long_or_missing_are_refused(archive, client) -> None:
+    url = "/api/agent-tagging/preferences"
+    client.put(url, json={"instructions": "Keep me"}, headers=AGENT)
+
+    for body in ({"instructions": "x" * 4001}, {}, {"instructions": 5}):
+        assert client.put(url, json=body, headers=AGENT).status_code == 422
+    assert client.put(url, json={"instructions": "x"}, headers=READER).status_code == 403
+    assert client.get(url, headers=READER).json()["instructions"] == "Keep me"
+
+    longest = client.put(url, json={"instructions": f" {'x' * 4000} "}, headers=AGENT)
+    assert len(longest.json()["instructions"]) == 4000
+
+
+def test_a_batch_can_be_asked_for_at_random(archive, client) -> None:
+    archive.post("1")
+    url = "/api/agent-tagging/batches"
+
+    batch = client.post(url, json={"order": "random"}, headers=AGENT)
+    assert [post["id"] for post in batch.json()["posts"]] == ["1"]
+    assert client.post(url, json={"order": "oldest"}, headers=AGENT).status_code == 422
 
 
 def test_only_the_browser_session_applies_or_dismisses_a_plan(archive, client) -> None:

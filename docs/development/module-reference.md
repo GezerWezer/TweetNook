@@ -78,7 +78,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `tagging/sdk.py` | Optional dependency checks and model catalog. |
 | `tagging/accounting.py`, `tagging/pricing.py`, `tagging/rpd.py` | Local spend, Search usage and request allowances. |
 | `agent_tagging/passes.py` | Agent tagging's tag and audit batches, the results that come back, status and the next pass. |
-| `agent_tagging/picker.py` | The order the tag pass hands out posts in, and how parallel workers share weeks. |
+| `agent_tagging/picker.py` | The order the tag pass hands out posts in, how parallel workers share weeks, and random batches for a first run's sample. |
 | `agent_tagging/vocabulary.py`, `agent_tagging/results.py` | Loose matching of an agent's tag names to existing tags and hints from a post's words; checking a result and the warnings it gets. |
 | `agent_tagging/posts.py`, `agent_tagging/media.py` | Posts as an agent reads them, and the downscaled photos, contact sheets and video frame grids it looks at. |
 | `agent_tagging/audit.py`, `agent_tagging/backfill.py`, `agent_tagging/cleanup.py` | The follow-up passes: posts to audit, existing tags to backfill, and vocabulary cleanup plans with their aliases. |
@@ -101,7 +101,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
 | `mcp/protocol.py` | Answering MCP's JSON-RPC without the MCP SDK: tools, and resources for MCP Apps views. `web/routes/mcp.py` carries it over HTTP. |
 | `mcp/client.py` | The tools' requests to the server's own routes, made in-process with the agent's credentials. |
-| `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read. |
+| `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read, with the owner's preferences after them. |
 | `mcp/archive.py` | The archive MCP's tools over the public API, with posts written out as compact text. It only reads. |
 | `mcp/setup.py`, `mcp/guides/` | Each MCP server's connection name, path and app password, and the setup guides `routes/mcp_setup.py` serves. |
 | `mcp/cards.py`, `mcp/cards.js`, `mcp/cards.html` | `show_posts`'s MCP Apps view: the `ui://` page a client frames in its chat, carrying the web app's feed card renderers and video player (`cards.py` lists them), which `cards.js` draws posts with. A result carries one post and its pictures, inlined as data: URIs; saved videos come whole through the host from the app-only `play_video` tool, and a quoted post opens in place of the card that quotes it. Cards take the chat's background, text and border colors when the host sends them, and Classic Dark or Light otherwise. |

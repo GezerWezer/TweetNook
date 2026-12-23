@@ -16,14 +16,21 @@ Several workers often run at once. Workers sharing a week would tag its later po
 the tags from its earlier ones are saved, so a batch skips a week another batch is still
 working, and parallel workers spread across weeks. Only when every week left is busy does a
 batch share one, rather than tell a worker there is nothing left.
+
+A batch can instead come from anywhere in the archive, at random. The newest weeks may all be
+about one thing, so a first run's sample takes both, to show the owner tags from the range of
+what they save before the rest is tagged.
 """
 
 from __future__ import annotations
 
+import random
 from collections.abc import Collection
+from typing import Literal
 
 from tweetnook.storage import ArchiveStore
 
+Order = Literal["default", "random"]
 WEEK = 7 * 24 * 3600
 _MONDAY = 4 * 24 * 3600  # 1970-01-01 was a Thursday
 
@@ -45,6 +52,7 @@ def pick(
     count: int,
     claimed: Collection[str],
     busy: Collection[int],
+    order: Order = "default",
 ) -> list[str]:
     """Up to ``count`` posts to tag, each untagged quoted post just before its quoter.
 
@@ -53,9 +61,9 @@ def pick(
     """
     taken = set(claimed)
     picked: list[str] = []
-    order = _in_order(store, taken, set(busy))
+    posts = _at_random(store, taken) if order == "random" else _in_order(store, taken, set(busy))
     try:
-        for tweet_id in order:
+        for tweet_id in posts:
             if tweet_id in taken:
                 continue
             group = [tweet_id]
@@ -69,8 +77,14 @@ def pick(
             if len(picked) >= count:
                 break
     finally:
-        order.close()  # ends the archive read the stream holds open
+        posts.close()  # ends the archive read the stream holds open
     return picked
+
+
+def _at_random(store: ArchiveStore, claimed: set[str]):
+    ids = [tweet_id for tweet_id, _ts in store.agent_untagged_posts() if tweet_id not in claimed]
+    random.shuffle(ids)
+    yield from ids
 
 
 def _in_order(store: ArchiveStore, claimed: set[str], busy: set[int]):

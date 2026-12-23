@@ -185,6 +185,12 @@ Defaults are defined by `AppConfig` in `config.py`; the [documentation checks](t
 | `additional_instructions` | `unset` | Optional user preferences, at most 4000 characters. |
 | `max_media_size_mb` | `100` | Maximum tagging media size in MiB. |
 
+### agent_tagging
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `instructions` | `unset` | The owner's tagging preferences, at most 4000 characters, which agents get after the built-in rules. Settings > Add-ons > Agent tagging and the tagging MCP's `save_preferences` edit it. Separate from the Gemini tagger's `tagging.additional_instructions`. |
+
 ### replay
 
 | Field | Default | Meaning |

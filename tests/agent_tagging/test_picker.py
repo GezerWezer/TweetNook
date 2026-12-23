@@ -103,3 +103,62 @@ def test_expired_claims_are_handed_out_again(archive, tagging) -> None:
         archive.store.conn.execute("UPDATE agent_claims SET claimed_at = claimed_at - 3600")
 
     assert _ids(tagging.tag_batch(5)) == ["1"]
+
+
+def test_a_random_batch_samples_the_whole_archive(archive, tagging) -> None:
+    for week in range(60):
+        archive.post(str(100 + week), ts=MONDAY - week * WEEK)
+    claimed = _ids(tagging.tag_batch(5))
+    assert claimed == ["100", "101", "102", "103", "104"]
+
+    sampled = [tweet_id for _ in range(4) for tweet_id in _ids(tagging.tag_batch(5, "random"))]
+
+    assert len(set(sampled)) == 20 and not set(sampled) & set(claimed)
+    # Twenty posts of the 55 left: the odds of drawing exactly the newest are about 1 in 10^15.
+    assert set(sampled) != {str(100 + week) for week in range(5, 25)}
+
+
+def test_a_random_batch_keeps_a_quoted_post_before_its_quoter(archive, tagging) -> None:
+    for number in range(1, 6):
+        archive.post(str(10 + number), ts=MONDAY - number * WEEK, saved=False)
+        archive.post(str(20 + number), ts=MONDAY + number * WEEK, quotes=str(10 + number))
+
+    first = _ids(tagging.tag_batch(4, "random"))
+    second = _ids(tagging.tag_batch(5, "random"))
+
+    # Pairs aren't split, so the batch of five ends one short.
+    assert len(first) == len(second) == 4
+    for batch in (first, second):
+        assert [int(quoted) + 10 for quoted in batch[::2]] == [
+            int(quoter) for quoter in batch[1::2]
+        ]
+    assert not set(first) & set(second)
+
+
+def test_a_random_batch_names_no_nearby_tags(archive, tagging) -> None:
+    # Enough tags in wider use that this week's isn't among the common ones.
+    for tweet_id in ("90", "91"):
+        archive.post(tweet_id, ts=MONDAY - 300 * DAY)
+        for first in range(0, 30, 10):
+            archive.store.add_post_tags(tweet_id, [f"Topic {first + n}" for n in range(10)])
+    archive.post("92", ts=MONDAY)
+    archive.store.set_post_tags("92", ["This Week"])
+    archive.post("1", ts=MONDAY)
+    archive.post("2", ts=MONDAY)
+
+    assert tagging.tag_batch(1)["nearby_tags"] == [{"tag": "This Week", "count": 1}]
+    assert tagging.tag_batch(1, "random")["nearby_tags"] == []
+
+
+def test_only_a_large_untouched_archive_asks_for_a_sample_first(archive, tagging) -> None:
+    for number in range(30):
+        archive.post(str(100 + number))
+    assert tagging.status()["sample_first"] is False
+
+    archive.post("200")
+    assert tagging.status()["sample_first"] is True
+
+    archive.post("201")
+    tagging.save_results([_result("200")], "agent")
+    assert tagging.status()["left"] == 31
+    assert tagging.status()["sample_first"] is False

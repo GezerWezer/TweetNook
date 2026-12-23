@@ -62,6 +62,7 @@ CONFIG_SECTION_ORDER = (
     "activity",
     "database",
     "tagging",
+    "agent_tagging",
     "ocr",
     "replay",
 )
@@ -270,6 +271,26 @@ class TaggingConfig(BaseModel):
         return self
 
 
+MAX_AGENT_INSTRUCTIONS = 4000
+
+
+class AgentTaggingConfig(BaseModel):
+    """The owner's tagging preferences, which agents get after the built-in rules.
+
+    Kept apart from the Gemini tagger's ``tagging.additional_instructions``: those are written
+    for its prompt and output format, and would change what an agent does unasked.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    instructions: str | None = Field(default=None, max_length=MAX_AGENT_INSTRUCTIONS)
+
+    @field_validator("instructions", mode="before")
+    @classmethod
+    def normalize_instructions(cls, value: Any) -> Any:
+        return (value.strip() or None) if isinstance(value, str) else value
+
+
 OcrSize = Literal["tiny", "small", "medium"]
 
 
@@ -316,6 +337,7 @@ class AppConfig(BaseModel):
     activity: ActivityConfig = Field(default_factory=ActivityConfig)
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     tagging: TaggingConfig = Field(default_factory=TaggingConfig)
+    agent_tagging: AgentTaggingConfig = Field(default_factory=AgentTaggingConfig)
     ocr: OcrConfig = Field(default_factory=OcrConfig)
     replay: ReplayConfig = Field(default_factory=ReplayConfig)
 

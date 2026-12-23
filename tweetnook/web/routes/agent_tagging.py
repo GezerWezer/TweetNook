@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from tweetnook.agent_tagging import backfill, cleanup
 from tweetnook.agent_tagging.media import (
@@ -25,8 +25,10 @@ from tweetnook.agent_tagging.media import (
     video_frames,
 )
 from tweetnook.agent_tagging.passes import AgentTagging
+from tweetnook.agent_tagging.picker import Order
 from tweetnook.agent_tagging.posts import media_rows
-from tweetnook.config import XDGPaths
+from tweetnook.config import MAX_AGENT_INSTRUCTIONS, XDGPaths, load_config_at
+from tweetnook.mcp.rules import RULES
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.agent_tagging import AUDIT_PASS, TAG_PASS
 from tweetnook.web.deps import (
@@ -37,6 +39,7 @@ from tweetnook.web.deps import (
     verify_credentials,
 )
 from tweetnook.web.responses import json_response
+from tweetnook.web.runtime_config import save_server_config
 from tweetnook.web.schemas.common import PostId
 
 router = APIRouter(
@@ -60,6 +63,8 @@ class BatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pass_name: Pass = Field("tag", alias="pass")
     count: int = Field(5, ge=1, le=20)
+    # For the tag pass; an audit always goes oldest first.
+    order: Order = "default"
 
 
 class ResultsRequest(BaseModel):
@@ -70,6 +75,14 @@ class ResultsRequest(BaseModel):
     pass_name: Pass = Field("tag", alias="pass")
     client: Client = ""
     posts: list[Any] = Field(min_length=1, max_length=50)
+
+
+class PreferencesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instructions: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_AGENT_INSTRUCTIONS)]
+        | None
+    )
 
 
 class PlanRequest(BaseModel):
@@ -99,9 +112,28 @@ def _tagging(store: ArchiveStore) -> AgentTagging:
     return AgentTagging(store, _paths())
 
 
+def _preferences() -> str | None:
+    return load_config_at(_paths())[0].agent_tagging.instructions
+
+
 @router.get("/status")
 def agent_status(store: Store) -> Response:
-    return json_response(_tagging(store).status())
+    return json_response({**_tagging(store).status(), "has_preferences": bool(_preferences())})
+
+
+@router.get("/preferences")
+def agent_preferences() -> Response:
+    """The owner's tagging preferences, and the built-in rules they add to."""
+    return json_response({"instructions": _preferences(), "default_rules": RULES})
+
+
+@router.put("/preferences")
+def agent_save_preferences(req: PreferencesRequest) -> Response:
+    """Replace the preferences; none or blank clears them. The app password may, unlike a
+    cleanup plan's approval, so they can be tuned in the chat where the tags are discussed:
+    they steer later results, and Settings always shows them."""
+    config = save_server_config(_paths(), {"agent_tagging.instructions": req.instructions or None})
+    return json_response({"instructions": config.agent_tagging.instructions})
 
 
 @router.post("/batches")
@@ -110,7 +142,7 @@ def agent_batch(req: BatchRequest, store: Store) -> Response:
     tagging = _tagging(store)
     if req.pass_name == AUDIT_PASS:
         return json_response(tagging.audit_batch(req.count))
-    return json_response(tagging.tag_batch(req.count))
+    return json_response(tagging.tag_batch(req.count, req.order))
 
 
 @router.post("/results")

@@ -87,4 +87,78 @@ test('a refused decision is shown and leaves the plan in place', async () => {
     assert.deepEqual(plain(page.agentPlans.map(plan => plan.id)), [3]);
 });
 
+const PREFS = { instructions: 'Tag recipes by cuisine.', default_rules: 'Built-in rules' };
+const PREFS_URL = '/api/agent-tagging/preferences';
+
+test('preferences load with the built-in rules only on their own page', async () => {
+    const requests = [];
+    const page = agentPage([[200, STATUS], [200, { plans: [] }]], requests);
+    await page.refreshAgent();
+    assert.ok(!requests.some(request => request.url === PREFS_URL));
+
+    const opened = agentPage([[200, PREFS], [200, STATUS], [200, { plans: [] }]], requests);
+    opened.nookAddon = 'agent-tagging';
+    await opened.refreshAgent();
+    assert.equal(requests.filter(request => request.url === PREFS_URL).length, 1);
+    assert.deepEqual(plain(opened.agentPrefs), { instructions: 'Tag recipes by cuisine.', rules: 'Built-in rules' });
+    assert.equal(opened.agentPrefsDraft, 'Tag recipes by cuisine.');
+    assert.equal(opened.agentPrefsDirty(), false);
+});
+
+test('editing, saving and clearing preferences', async () => {
+    const requests = [];
+    const page = agentPage([
+        [200, { ...PREFS, instructions: null }],
+        [200, { instructions: 'Use F1.' }],
+        [200, { instructions: null }],
+    ], requests);
+    await page.loadAgentPreferences();
+    assert.equal(page.agentPrefsDraft, '');
+    await page.saveAgentPreferences();
+    assert.equal(requests.length, 1, 'nothing changed, so nothing is sent');
+
+    page.agentPrefsDraft = '  Use F1.\n';
+    assert.equal(page.agentPrefsState(), 'Unsaved changes');
+    await page.saveAgentPreferences();
+    assert.deepEqual(requests[1], { url: PREFS_URL, method: 'PUT', body: { instructions: 'Use F1.' } });
+    assert.equal(page.agentPrefsDraft, 'Use F1.');
+    assert.equal(page.agentPrefsState(), 'Saved');
+    assert.equal(page.agentPrefs.rules, 'Built-in rules');
+
+    // Clearing only empties the box, so it can be taken back until it is saved.
+    page.clearAgentPreferences();
+    assert.equal(page.agentPrefsDirty(), true);
+    page.resetAgentPreferences();
+    assert.equal(page.agentPrefsDraft, 'Use F1.');
+    page.clearAgentPreferences();
+    await page.saveAgentPreferences();
+    assert.deepEqual(requests[2].body, { instructions: null });
+    assert.equal(page.agentPrefs.instructions, '');
+});
+
+test('the built-in rules are shown without the line breaks they are sent with', async () => {
+    const page = agentPage([[200, { instructions: null, default_rules: 'One long\nparagraph.\n\nTag\n- An item\n  that goes on.\n- Another.\n' }]], []);
+    await page.loadAgentPreferences();
+    assert.equal(page.agentPrefs.rules, 'One long paragraph.\n\nTag\n- An item that goes on.\n- Another.');
+});
+
+test('an unsaved edit survives a reload and a refused save', async () => {
+    const page = agentPage([
+        [200, PREFS],
+        [200, { ...PREFS, instructions: 'Saved by an agent.' }],
+        [422, { detail: { code: 'invalid', message: 'Too long' } }],
+    ], []);
+    await page.loadAgentPreferences();
+    page.agentPrefsDraft = 'My edit';
+    await page.loadAgentPreferences();
+    assert.equal(page.agentPrefsDraft, 'My edit');
+    assert.equal(page.agentPrefs.instructions, 'Saved by an agent.');
+
+    await page.saveAgentPreferences();
+    assert.equal(page.agentPrefsError, 'Too long');
+    assert.equal(page.agentPrefsDraft, 'My edit');
+    assert.equal(page.agentPrefsBusy, false);
+    assert.equal(page.agentPrefs.instructions, 'Saved by an agent.');
+});
+
 run();

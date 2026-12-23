@@ -8,10 +8,17 @@ from functools import partial
 
 from PIL import Image
 
-from tests.agent_tagging.conftest import AGENT
+from tests.agent_tagging.conftest import AGENT, MONDAY
 from tests.mcp.conftest import TAGGING, call, images, rpc, texts
 from tweetnook.agent_tagging import cleanup
-from tweetnook.mcp.rules import AUDIT_RULES, CLEANUP_RULES
+from tweetnook.mcp.rules import (
+    AUDIT_RULES,
+    BACKFILL_RULES,
+    BATCH_RULES,
+    CLEANUP_RULES,
+    FIRST_RUN,
+    RULES,
+)
 
 
 def _agent(client, headers=AGENT):
@@ -274,3 +281,76 @@ def test_a_warning_on_the_last_post_leaves_a_way_on(archive, client) -> None:
 
     assert "Post 1: the description is too short" in answer
     assert answer.endswith("then call status for the next pass.")
+
+
+def test_saved_preferences_follow_every_passes_rules(archive, client) -> None:
+    store = archive.store
+    archive.post("1")
+    archive.post("2")
+    archive.post("3")
+    store.save_tagging_result("3", tags=["Potential Shoe Sale"], description="", tagger="agent")
+    archive.post("4", text="is the potential shoe sale real")
+    store.save_tagging_result("4", tags=[], description="A question.", tagger="agent")
+    tool = _agent(client)
+    addendum = (
+        "\n\nOwner preferences (override the defaults above where they conflict):\n"
+        "Tag recipes by cuisine.\n"
+    )
+    assert "Owner preferences" not in texts(tool("rules"))
+
+    saved = texts(tool("save_preferences", instructions=" Tag recipes by cuisine. "))
+    assert "\nTag recipes by cuisine.\n" in saved
+    assert "Settings > Add-ons > Agent tagging" in saved
+
+    # No reconnecting: the session that was open before the change gets it too.
+    assert texts(tool("rules")) == RULES.rstrip() + addendum
+    assert BATCH_RULES.rstrip() + addendum in texts(tool("next_posts", count=1))
+    assert texts(tool("audit_posts")).startswith(AUDIT_RULES.rstrip() + addendum)
+    assert texts(tool("backfill")).startswith(BACKFILL_RULES.rstrip() + addendum)
+    assert texts(tool("tag_table")).startswith(CLEANUP_RULES.rstrip() + addendum)
+    assert "The owner has set tagging preferences" in texts(tool("status"))
+    # The rules came with the worker's first batch; the next doesn't repeat them.
+    assert "Owner preferences" not in texts(tool("submit", posts=[_result("1", "Cats")], next=1))
+
+    assert texts(tool("save_preferences", instructions="")).startswith("Cleared")
+    assert texts(tool("rules")) == RULES
+
+
+def test_preferences_the_server_refuses_leave_the_saved_ones(archive, client) -> None:
+    tool = _agent(client)
+    tool("save_preferences", instructions="Keep me")
+
+    assert tool("save_preferences", instructions="x" * 4001)["isError"] is True
+    assert tool("save_preferences")["isError"] is True
+    assert "Keep me" in texts(tool("rules"))
+
+
+def test_a_first_run_starts_with_a_sample(archive, client) -> None:
+    for number in range(30):
+        archive.post(str(100 + number))
+    tool = _agent(client)
+    assert texts(tool("status")) == "Tagged by agents: 0. Left: 30."
+
+    archive.post("130")
+    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN}"
+
+    tool("next_posts", count=1, order="random")
+    tool("submit", posts=[_result("130", "Cats")], next=0)
+    archive.post("131")
+    assert FIRST_RUN not in texts(tool("status"))
+
+
+def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:
+    for number in range(3):
+        archive.post(str(100 + number), ts=MONDAY + number)
+    # Newest first, where the default order is oldest first inside a week.
+    monkeypatch.setattr(
+        "tweetnook.agent_tagging.picker.random.shuffle", lambda ids: ids.sort(reverse=True)
+    )
+    tool = _agent(client)
+
+    assert "Post 102 · " in texts(tool("next_posts", count=1, order="random"))
+    following = tool("submit", posts=[_result("102", "Cats")], next=1, order="random")
+    assert "Post 101 · " in texts(following)
+    following = tool("submit", posts=[_result("101", "Cats")], next=1)
+    assert "Post 100 · " in texts(following)

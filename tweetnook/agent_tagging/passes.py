@@ -17,7 +17,7 @@ from tweetnook.storage.agent_tagging import AUDIT_PASS, CLAIM_SECONDS, TAG_PASS
 
 from . import backfill, cleanup
 from .audit import audit_candidates
-from .picker import busy_weeks, pick
+from .picker import Order, busy_weeks, pick
 from .posts import PostReader
 from .results import Result, ResultError, parse_result, warnings
 from .vocabulary import Vocabulary, match_key
@@ -26,6 +26,9 @@ MAX_BATCH = 5
 COMMON_TAGS = 25
 NEARBY_TAGS = 20
 NEARBY_DAYS = 3
+# A first run on more posts than this starts with a sample for the owner to check: enough to
+# be worth correcting before the rest, and more than the sample itself.
+SAMPLE_ABOVE = 30
 _DAY = 24 * 3600
 
 
@@ -43,14 +46,14 @@ class AgentTagging:
 
     # Handing out posts ----------------------------------------------------------------------
 
-    def tag_batch(self, count: int) -> dict[str, Any]:
+    def tag_batch(self, count: int, order: Order = "default") -> dict[str, Any]:
         count = max(1, min(MAX_BATCH, count))
         batch_id = uuid.uuid4().hex
         with self.store.transaction():
             live = self.store.agent_live_claims(TAG_PASS)
             claimed = {tweet_id for tweet_id, _released in live}
             working = [tweet_id for tweet_id, released in live if not released]
-            ids = pick(self.store, count, claimed, busy_weeks(self.store, working))
+            ids = pick(self.store, count, claimed, busy_weeks(self.store, working), order)
             self.store.agent_claim(TAG_PASS, ids, batch_id)
         left = self.store.agent_untagged_count()
         batch: dict[str, Any] = {"pass": TAG_PASS, "batch_id": batch_id, "left": left}
@@ -60,6 +63,9 @@ class AgentTagging:
                 batch["next_pass"] = self.next_pass()
             return batch
         batch.update(self._context(ids), posts=PostReader(*self._reader()).views(ids))
+        if order == "random":
+            # Posts from years apart have no days nearby in common.
+            batch["nearby_tags"] = []
         return batch
 
     def audit_batch(self, count: int) -> dict[str, Any]:
@@ -212,9 +218,11 @@ class AgentTagging:
 
     def status(self) -> dict[str, Any]:
         left = self.store.agent_untagged_count()
+        tagged = self.store.agent_tagged_count()
         status = {
-            "tagged": self.store.agent_tagged_count(),
+            "tagged": tagged,
             "left": left,
+            "sample_first": not tagged and left > SAMPLE_ABOVE,
             "claimed": len(self.store.agent_live_claims(TAG_PASS)),
             "audited": self.store.agent_audit_count(),
             "new_tags_since_cleanup": cleanup.new_tags_since_cleanup(self.store, self.vocabulary),

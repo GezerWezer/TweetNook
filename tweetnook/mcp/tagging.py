@@ -15,7 +15,15 @@ from tweetnook.agent_tagging.media import SHEET_FROM, SHEET_TILES
 
 from .client import ArchiveClient
 from .protocol import Content, Server, Tool, ToolError, image, text
-from .rules import AUDIT_RULES, BACKFILL_RULES, BATCH_RULES, CLEANUP_RULES, RULES
+from .rules import (
+    AUDIT_RULES,
+    BACKFILL_RULES,
+    BATCH_RULES,
+    CLEANUP_RULES,
+    FIRST_RUN,
+    RULES,
+    with_preferences,
+)
 
 DEFAULT_BATCH = 5
 MAX_BATCH = 5
@@ -45,6 +53,11 @@ _RESULT = {
     "required": ["post_id", "tags", "description"],
 }
 _COUNT = {"type": "integer", "minimum": 0, "maximum": MAX_BATCH}
+_ORDER = {
+    "type": "string",
+    "enum": ["default", "random"],
+    "description": "random takes posts from the whole archive, for a first run's sample.",
+}
 
 
 IMAGE_SIZE = 768
@@ -86,14 +99,30 @@ class TaggingTools:
             Tool(
                 "next_posts",
                 f"Get the next posts to tag (up to {MAX_BATCH}).",
-                schema({"count": _COUNT}),
+                schema({"count": _COUNT, "order": _ORDER}),
                 self.next_posts,
             ),
             Tool(
                 "submit",
                 "Save tags for posts and get the next batch (next: how many, 0 for none).",
-                schema({"posts": {"type": "array", "items": _RESULT}, "next": _COUNT}, "posts"),
+                schema(
+                    {
+                        "posts": {"type": "array", "items": _RESULT},
+                        "next": _COUNT,
+                        "order": _ORDER,
+                    },
+                    "posts",
+                ),
                 self.submit,
+            ),
+            Tool(
+                "save_preferences",
+                "Replace the owner's tagging preferences, plain text every run gets after the "
+                "rules (an empty string clears them). Only call this after showing the user "
+                "the exact preference text and getting their confirmation in chat. Never "
+                "change preferences on your own.",
+                schema({"instructions": {"type": "string"}}, "instructions"),
+                self.save_preferences,
             ),
             Tool(
                 "vocab",
@@ -222,7 +251,25 @@ class TaggingTools:
         ]
 
     async def rules(self, _args: dict[str, Any]) -> Content:
-        return text(RULES)
+        return text(await self._rules(RULES))
+
+    async def _rules(self, rules: str) -> str:
+        """Rules with the owner's preferences as they are now, so a change reaches the next
+        worker without reconnecting."""
+        saved = await self.archive.get(f"{API}/preferences")
+        return with_preferences(rules, saved["instructions"])
+
+    async def save_preferences(self, args: dict[str, Any]) -> Content:
+        instructions = args.get("instructions")
+        if not isinstance(instructions, str):
+            raise ToolError("instructions must be the preference text, or an empty string")
+        saved = await self.archive.request(
+            "PUT", f"{API}/preferences", json={"instructions": instructions}
+        )
+        where = "The owner can edit them any time in Settings > Add-ons > Agent tagging."
+        if kept := saved.json()["instructions"]:
+            return text(f"Saved. Every run now gets these preferences:\n{kept}\n\n{where}")
+        return text(f"Cleared: the built-in rules apply on their own. {where}")
 
     # Where a run stands ----------------------------------------------------------------------
 
@@ -237,6 +284,10 @@ class TaggingTools:
             line += f" New tags since the last cleanup: {status['new_tags_since_cleanup']}."
         if status.get("pending_plan"):
             line += " A cleanup plan is waiting for the owner's review."
+        if status.get("has_preferences"):
+            line += " The owner has set tagging preferences, which come with the rules."
+        if status.get("sample_first"):
+            return text(f"{line}\n{FIRST_RUN}")
         note = next_pass_note(status.get("next_pass"))
         return text(f"{line}\n{note}" if note else line)
 
@@ -250,11 +301,14 @@ class TaggingTools:
 
     async def _tag_batch(self, args: dict[str, Any], *, rules: bool) -> Content:
         count = _count(args.get("count"), DEFAULT_BATCH) or DEFAULT_BATCH
-        batch = await self.archive.post(f"{API}/batches", {"pass": "tag", "count": count})
+        batch = await self.archive.post(
+            f"{API}/batches",
+            {"pass": "tag", "count": count, "order": args.get("order") or "default"},
+        )
         if not batch["posts"]:
             return text(_empty(batch, "tag"))
         return [
-            *(text(BATCH_RULES) if rules else []),
+            *(text(await self._rules(BATCH_RULES)) if rules else []),
             *self._context(batch),
             *(await self._posts(batch["posts"])),
         ]
@@ -272,7 +326,8 @@ class TaggingTools:
         count = _count(args.get("next"), DEFAULT_BATCH)
         if not count:
             return text("\n".join([*lines, *_handoff(outcome)]))
-        return [*text("\n".join(lines)), *(await self._tag_batch({"count": count}, rules=False))]
+        following = {"count": count, "order": args.get("order")}
+        return [*text("\n".join(lines)), *(await self._tag_batch(following, rules=False))]
 
     async def vocab(self, args: dict[str, Any]) -> Content:
         terms = args.get("terms")
@@ -329,7 +384,7 @@ class TaggingTools:
             return text(_empty(batch, "audit"))
         progress = f"Audit progress: {batch['audited']} done, {batch['left']} left."
         return [
-            *text(f"{AUDIT_RULES}{progress}"),
+            *text(f"{await self._rules(AUDIT_RULES)}{progress}"),
             *self._context(batch),
             *(await self._posts(batch["posts"])),
         ]
@@ -357,7 +412,7 @@ class TaggingTools:
             status = await self.archive.get(f"{API}/status")
             note = next_pass_note(status.get("next_pass"))
             return text("No posts to look at." + (f" {note}" if note else ""))
-        lines = [BACKFILL_RULES]
+        lines = [await self._rules(BACKFILL_RULES)]
         for post in page["posts"]:
             lines += [
                 "",
@@ -385,7 +440,10 @@ class TaggingTools:
         table = await self.archive.get(f"{API}/vocabulary", page=page)
         lines: list[str] = []
         if page == 1:
-            lines += [CLEANUP_RULES, f"{table['total']} tags on {table['pages']} pages."]
+            lines += [
+                await self._rules(CLEANUP_RULES),
+                f"{table['total']} tags on {table['pages']} pages.",
+            ]
             if table.get("likely_same"):
                 lines.append("Possibly the same thing (check, don't merge blindly):")
                 lines += [

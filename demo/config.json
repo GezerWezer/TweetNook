@@ -61,6 +61,7 @@
       "replay.placeholder_media",
       "replay.skip_quote_expansion",
       "replay.skip_link_previews",
+      "agent_tagging.instructions",
       "ocr.detector"
     ],
     "types": {
@@ -494,6 +495,9 @@
       "tagging_context": [],
       "additional_instructions": null,
       "max_media_size_mb": 100
+    },
+    "agent_tagging": {
+      "instructions": null
     },
     "ocr": {
       "detector": "tiny"
