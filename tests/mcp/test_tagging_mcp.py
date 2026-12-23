@@ -121,10 +121,22 @@ def test_a_workers_first_batch_carries_the_tagging_rules(archive, client) -> Non
     assert first.startswith("You tag posts from someone's archive")
     assert "Work in a loop: next_posts gives a batch of posts." in first
     assert "Start a new run by calling status." not in first
+    assert "sub-orchestrator" not in first
     assert "Post 1 · " in first
 
     following = texts(tool("submit", posts=[_result("1", "Cats")], next=1))
     assert "Post 2 · " in following and "Work in a loop" not in following
+
+
+def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(client) -> None:
+    rules = " ".join(texts(_agent(client)("rules")).split())
+
+    assert "warn the user that in one long session accuracy drops" in rules
+    # Without this line a sub-orchestrator that can't nest tags the whole wave by itself.
+    assert (
+        "If you do not have a tool to start subagents, do not tag posts yourself: return "
+        "immediately saying nesting isn't available."
+    ) in rules
 
 
 def test_vocab_and_closer_looks(archive, client) -> None:
@@ -263,6 +275,9 @@ def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive
     }
     tagged = tool("submit", posts=[_result("1", "Potential Shoe Sale"), unresearched], next=0)
     assert "Next pass: 1 post is queued for a second-look audit." in texts(tagged)
+    assert "15-20 posts each" in texts(tagged)
+    # An agent without subagents would otherwise audit on top of the posts it just tagged.
+    assert texts(tagged).endswith("ask the user to start a fresh chat for the audit.")
 
     audited = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
     assert "Next pass: backfill." in texts(audited)

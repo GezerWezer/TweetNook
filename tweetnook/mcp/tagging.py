@@ -647,8 +647,13 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
         posts = next_pass["posts"]
         return (
             f"Next pass: {posts} {'posts are' if posts != 1 else 'post is'} queued for a "
+            # Smaller slices than tagging's: an audited post takes two or three times the
+            # web searches.
             "second-look audit. Run audit_posts and submit_audit in fresh subagent(s) if you "
-            "can (about 25 posts each, at most 3 at a time) until no audit posts remain."
+            "can (15-20 posts each, at most 3 at a time) until no audit posts remain. If you "
+            "can't start subagents and this chat has already tagged a batch of posts, don't "
+            "audit here, where you would be checking your own work: pause and ask the user to "
+            "start a fresh chat for the audit."
         )
     if next_pass["pass"] == "backfill":
         return (
