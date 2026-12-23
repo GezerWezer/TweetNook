@@ -16,7 +16,7 @@ from importlib.resources import files
 from typing import Any
 
 from .client import ArchiveClient
-from .protocol import ToolError
+from .protocol import Resource, ToolError
 
 RESOURCE_URI = "ui://tweetnook/cards"
 MIME_TYPE = "text/html;profile=mcp-app"
@@ -30,6 +30,9 @@ VIDEO_META_KEY = "tweetnook/video"
 MAX_VIDEO_BYTES = 20 * 1024 * 1024
 MEDIA_SIZE = 640
 AVATAR_SIZE = 96
+# A sample card's thumbnail is about 130px wide and shows up to four pictures.
+THUMBNAIL_SIZE = 320
+THUMBNAIL_PICTURES = 4
 _FETCHES = 6
 
 _WEB = files("tweetnook.web")
@@ -98,6 +101,24 @@ async def images(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[st
     wanted: dict[str, int] = {}
     for post in posts:
         _collect(post, wanted)
+    return await _inlined(archive, wanted)
+
+
+async def thumbnails(archive: ArchiveClient, posts: list[dict[str, Any]]) -> dict[str, str]:
+    """The pictures the posts' sample cards show, by archive path, as small data: URIs. A
+    sample is a couple of dozen posts in one result, so what its thumbnails leave out stays
+    behind."""
+    wanted: dict[str, int] = {}
+    for post in posts:
+        pictures: dict[str, int] = {}
+        # A post's own pictures come before those it quotes, as the thumbnail takes them.
+        _collect(post, pictures)
+        paths = [path for path in pictures if not path.endswith("/avatar")]
+        wanted.update(dict.fromkeys(paths[:THUMBNAIL_PICTURES], THUMBNAIL_SIZE))
+    return await _inlined(archive, wanted)
+
+
+async def _inlined(archive: ArchiveClient, wanted: dict[str, int]) -> dict[str, str]:
     limit = asyncio.Semaphore(_FETCHES)
 
     async def fetch(path: str, size: int) -> tuple[str, str | None]:
@@ -153,3 +174,7 @@ def _downscaled(content: bytes, size: int) -> bytes | None:
     except (UnidentifiedImageError, OSError):
         return None
     return buffer.getvalue()
+
+
+# Last, since it names the page's function.
+RESOURCE = Resource(RESOURCE_URI, "Post cards", MIME_TYPE, page)

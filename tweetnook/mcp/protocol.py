@@ -41,6 +41,9 @@ class Tool:
     input_schema: dict[str, Any]
     call: Callable[[dict[str, Any]], Awaitable[Content | Result]]
     meta: dict[str, Any] | None = None
+    # For a tool only worth its place in the agent's context at times: whether to list it now.
+    # Unlisted, it still answers, since a client may have listed the tools a while ago.
+    listed: Callable[[], Awaitable[bool]] | None = None
 
 
 @dataclass(frozen=True)
@@ -89,7 +92,8 @@ class Server:
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {"tools": [_listed(tool) for tool in self.tools]}
+            shown = [tool for tool in self.tools if tool.listed is None or await tool.listed()]
+            return {"tools": [_listed(tool) for tool in shown]}
         if method == "tools/call":
             return await self.call(params.get("name"), params.get("arguments") or {})
         if method == "resources/list" and self.resources:
@@ -139,6 +143,13 @@ def client_name(params: dict[str, Any]) -> str:
     if not isinstance(info, dict):
         return ""
     return " ".join(str(info[key]) for key in ("name", "version") if info.get(key))
+
+
+def shows_views(params: dict[str, Any]) -> bool:
+    """Whether the client said in initialize that it shows MCP Apps views."""
+    capabilities = params.get("capabilities")
+    extensions = capabilities.get("extensions") if isinstance(capabilities, dict) else None
+    return isinstance(extensions, dict) and UI_EXTENSION in extensions
 
 
 def text(value: str) -> Content:

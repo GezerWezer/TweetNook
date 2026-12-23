@@ -136,21 +136,37 @@ BATCH_RULES = f"{_INTRO}\n{_TAGGING}"
 
 # What status says before a first run on an archive large enough to be worth a sample. Recent
 # posts alone may all be about one thing, so half the sample comes from anywhere.
-FIRST_RUN = """\
+_FIRST_RUN = """\
 First run: before tagging the rest, tag a sample the owner can check.
 1. Tag about 12 recent posts (next_posts), then about 12 from the whole archive (pass
    order="random" to next_posts and submit), ending each half with next=0. If you can start
-   subagents, give each half to one and have it report every post's link, subject, tags and
-   description.
-2. Show the user a compact table of the sample: post link (https://x.com/i/status/<post_id>),
-   subject, tags and description. Point out posts with no tags and ones you weren't sure of.
-   If the archive MCP's show_posts is connected, show a few of them as cards.
+   subagents, give each half to one and have it reply {reply}.
+2. {show}
+   Point out posts with no tags and ones you weren't sure of.
 3. Ask whether the tags match how they would search, and what they want tagged differently.
    Stop there until they answer.
 4. If they want changes, agree on the exact preference text, save it with save_preferences,
-   and offer to retag the sample posts it affects. Then tag the rest as the rules for a run
-   say.
+   and offer to retag the sample posts it affects{again}. Then tag
+   the rest as the rules for a run say.
 """
+# For an app that shows views, where the server draws the sample. show_sample answers with the
+# descriptions and tags as text too, so the subagents needn't report them.
+FIRST_RUN_CARDS = _FIRST_RUN.format(
+    reply="in one short line",
+    show="""\
+Call show_sample yourself, not from a subagent: the user sees each sample post as a card
+   with its description and tags, so don't list them again. If you don't have that tool, or
+   the user sees no cards, show a compact table instead: post link, subject, tags and
+   description.""",
+    again=" and show it again",
+)
+FIRST_RUN_TABLE = _FIRST_RUN.format(
+    reply="with every post's link, subject,\n   tags and description",
+    show="""\
+Show the user a compact table of the sample: post link (https://x.com/i/status/<post_id>),
+   subject, tags and description.""",
+    again="",
+)
 
 CLEANUP_RULES = """\
 You tidy the tag vocabulary of someone's archive of saved Twitter/X posts. Tags were written

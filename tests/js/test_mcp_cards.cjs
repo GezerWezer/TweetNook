@@ -22,7 +22,8 @@ function pageScripts() {
 }
 
 function chat() {
-    const context = vm.createContext({ console, URL, Intl });
+    // A chat app shows the page in a sandboxed frame, whose origin is opaque.
+    const context = vm.createContext({ console, URL, Intl, location: { origin: 'null' } });
     context.window = context;
     for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
     return context;
@@ -189,6 +190,85 @@ test('a post gone from X keeps its mark, and the view hides only the menu beside
     const styled = JSON.parse(`[${sheets.trim().replace(/,$/, '')}]`)
         .some(name => /\.tweet-missing-badge \{/.test(fs.readFileSync(path.join(ROOT, 'tweetnook', 'web', 'static', 'css', name), 'utf8')));
     assert.ok(styled);
+});
+
+const TAGGED = { tags: ['Cats', 'Keyboards'], description: 'A cat <asleep> on a keyboard.' };
+const sample = (posts, images = IMAGES) => chat().renderSampleCards(posts, images, 'http://nook.lan:8000/post/{id}');
+
+test("a sample card is the post in brief, with the agent's description and tags", () => {
+    const [card] = sample([post('30', { text: 'look & see', media: [PHOTO], tags: TAGGED })]);
+
+    assert.match(card, /<article class="sample-card hover-bg" data-thread-id="30">/);
+    assert.match(card, /class="sample-name">Ann</);
+    assert.match(card, /href="http:\/\/nook\.lan:8000\/post\/30"/);
+    assert.match(card, /class="sample-text">look &amp; see</);
+    assert.match(card, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.match(card, /class="sample-description">A cat &lt;asleep&gt; on a keyboard\.</);
+    assert.match(card, /aria-label="Tags"><li dir="auto">Cats<\/li><li dir="auto">Keyboards<\/li><\/ul>/);
+    assert.doesNotMatch(card, /\/api\/|loading="lazy"/);
+});
+
+test('a post the agent found no tags for says so, and text is never markup', () => {
+    const [untagged, hostile] = sample([
+        post('31', {}),
+        post('32', { text: '<b>x</b>', author: { ...AUTHOR, display_name: '<i>' }, tags: { tags: ['<script>'], description: null } }),
+    ]);
+
+    assert.match(untagged, /No tags/);
+    assert.doesNotMatch(untagged, /sample-tags|sample-description|sample-media/);
+    assert.doesNotMatch(hostile, /<b>|<i>|<script>/);
+    assert.match(hostile, /<li dir="auto">&lt;script&gt;<\/li>/);
+});
+
+test("a sample card's thumbnail is the post's own media, else what it links to or quotes", () => {
+    const video = {
+        type: 'video', media_key: 'v', duration_millis: '4000',
+        download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' },
+    };
+    const quoted = post('1', { text: 'the original', media: [PHOTO] });
+    const [played, quoting, both, linking, many] = sample([
+        post('33', { media: [video] }),
+        post('34', { quoted_tweet: quoted }),
+        post('35', { media: [video], quoted_tweet: quoted }),
+        post('36', { card: { image: '/api/v1/tweets/1/media/p1' } }),
+        post('37', { media: Array.from({ length: 6 }, () => PHOTO) }),
+    ]);
+
+    // A still with its length: the tagging server has no tool to play it with.
+    assert.match(played, /<img src="data:image\/jpeg;base64,UE9TVEVS"/);
+    assert.match(played, />0:04</);
+    assert.doesNotMatch(played, /<video/);
+    assert.match(quoting, /class="sample-quote"><span class="sample-detail">@ann<\/span> the original</);
+    assert.match(quoting, /UEhPVE8=/);
+    assert.equal(count(both, /<img /g), 1);
+    assert.match(both, /UE9TVEVS/);
+    assert.match(linking, /UEhPVE8=/);
+    assert.equal(count(many, /<img /g), 4);
+    assert.match(many, />\+2</);
+});
+
+test('a video with no saved poster has a stand-in, never a player', () => {
+    const video = { type: 'video', media_key: 'v', download: { path: '/api/v1/tweets/2/media/v' } };
+    const [card] = sample([post('38', { media: [video] })]);
+
+    assert.match(card, /Media not downloaded/);
+    assert.doesNotMatch(card, /<video/);
+});
+
+test('a repost shows the post it shares, and an Article its title and cover', () => {
+    const cover = { type: 'photo', source: 'article_cover', download: { path: '/api/v1/tweets/1/media/p1' } };
+    const shared = post('40', { author: { id: '7', username: 'bo', display_name: 'Bo' }, text: 'shared' });
+    const [repost, article] = sample([
+        post('39', { retweeted_tweet: shared, tags: TAGGED }),
+        post('41', { text: '', article: { title: 'On cats', content_text: 'First.', media: [cover] } }),
+    ]);
+
+    // The tags are the saved post's, and so is the link.
+    assert.match(repost, /data-thread-id="39"/);
+    assert.match(repost, /class="sample-name">Bo</);
+    assert.match(repost, /<li dir="auto">Cats</);
+    assert.match(article, /class="sample-text">On cats</);
+    assert.match(article, /UEhPVE8=/);
 });
 
 test("the chat's scheme takes the app's Classic Dark and Light colors", () => {

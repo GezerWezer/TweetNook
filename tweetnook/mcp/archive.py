@@ -279,7 +279,7 @@ class ArchiveTools:
         ]
 
     def _resources(self) -> list[Resource]:
-        return [Resource(cards.RESOURCE_URI, "Post cards", cards.MIME_TYPE, cards.page)]
+        return [cards.RESOURCE]
 
     async def search_posts(self, args: dict[str, Any]) -> Content:
         page = await self.archive.get(

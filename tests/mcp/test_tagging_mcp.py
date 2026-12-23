@@ -16,7 +16,7 @@ from tweetnook.mcp.rules import (
     BACKFILL_RULES,
     BATCH_RULES,
     CLEANUP_RULES,
-    FIRST_RUN,
+    FIRST_RUN_TABLE,
     RULES,
 )
 
@@ -358,12 +358,12 @@ def test_a_first_run_starts_with_a_sample(archive, client) -> None:
     assert texts(tool("status")) == "Tagged by agents: 0. Left: 30."
 
     archive.post("130")
-    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN}"
+    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN_TABLE}"
 
     tool("next_posts", count=1, order="random")
     tool("submit", posts=[_result("130", "Cats")], next=0)
     archive.post("131")
-    assert FIRST_RUN not in texts(tool("status"))
+    assert FIRST_RUN_TABLE not in texts(tool("status"))
 
 
 def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:

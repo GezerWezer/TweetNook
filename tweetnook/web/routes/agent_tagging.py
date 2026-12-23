@@ -122,6 +122,12 @@ def agent_status(store: Store) -> Response:
     return json_response({**_tagging(store).status(), "has_preferences": bool(_preferences())})
 
 
+@router.get("/sample")
+def agent_sample(store: Store) -> Response:
+    """The posts a first run's sample has tagged, while the run is still at it."""
+    return json_response(_tagging(store).sample())
+
+
 @router.get("/preferences")
 def agent_preferences() -> Response:
     """The owner's tagging preferences, which agents get after the built-in rules."""

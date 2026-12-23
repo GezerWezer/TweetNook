@@ -29,6 +29,9 @@ NEARBY_DAYS = 3
 # A first run on more posts than this starts with a sample for the owner to check: enough to
 # be worth correcting before the rest, and more than the sample itself.
 SAMPLE_ABOVE = 30
+# The first run is still at its sample up to this many tagged posts: the 24 or so it asks for,
+# the posts they quote, and a worker that took a batch more than it was told to.
+SAMPLE_MOST = 40
 _DAY = 24 * 3600
 
 
@@ -235,6 +238,20 @@ class AgentTagging:
         }
         status["next_pass"] = None if left else self.next_pass()
         return status
+
+    def sample(self) -> dict[str, Any]:
+        """The posts a first run has tagged so far, newest first, for the owner to check.
+        ``open`` is False once the run is past its sample, and for an archive too small to
+        start with one."""
+        tagged = self.store.agent_tagged_count()
+        # Counting what's left reads the whole archive, so only while the answer depends on it.
+        if tagged > SAMPLE_MOST or tagged + self.store.agent_untagged_count() <= SAMPLE_ABOVE:
+            return {"open": False, "posts": []}
+        posts = [
+            {"post_id": post["tweet_id"], "unsure": post["unsure"]}
+            for post in self.store.agent_tagged_posts()
+        ]
+        return {"open": True, "posts": posts[::-1]}
 
     def next_pass(self, *, after_audit: bool = False) -> dict[str, Any] | None:
         """The follow-up pass worth running once tagging is done: an audit of posts that

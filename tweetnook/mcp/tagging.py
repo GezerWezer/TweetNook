@@ -13,14 +13,16 @@ from typing import Any
 from tweetnook import __version__
 from tweetnook.agent_tagging.media import SHEET_FROM, SHEET_TILES
 
+from . import cards
 from .client import ArchiveClient
-from .protocol import Content, Server, Tool, ToolError, image, text
+from .protocol import Content, Result, Server, Tool, ToolError, image, text
 from .rules import (
     AUDIT_RULES,
     BACKFILL_RULES,
     BATCH_RULES,
     CLEANUP_RULES,
-    FIRST_RUN,
+    FIRST_RUN_CARDS,
+    FIRST_RUN_TABLE,
     RULES,
     with_preferences,
 )
@@ -67,16 +69,18 @@ ZOOM_IMAGE_SIZE = 1536
 
 class TaggingTools:
     """The tools for one MCP request. ``client`` names the agent's MCP client, which results
-    are saved under."""
+    are saved under, and ``views`` says whether it may show MCP Apps views."""
 
-    def __init__(self, archive: ArchiveClient, *, client: str = ""):
+    def __init__(self, archive: ArchiveClient, *, client: str = "", views: bool = False):
         self.archive = archive
         self.client = client
+        self.views = views
         self.server = Server(
             name="tweetnook-tagging",
             version=__version__,
             instructions=RULES,
             tools=self._tools(),
+            resources=[cards.RESOURCE],
         )
 
     def _tools(self) -> list[Tool]:
@@ -89,6 +93,15 @@ class TaggingTools:
                 "How many posts are tagged and left, and the pass to run next.",
                 schema({}),
                 lambda _args: self.status(),
+            ),
+            Tool(
+                "show_sample",
+                "First run only: show the user the sample's posts as cards with their "
+                "descriptions and tags.",
+                schema({}),
+                lambda _args: self.show_sample(),
+                meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
+                listed=self._sample_open,
             ),
             Tool(
                 "rules",
@@ -286,9 +299,41 @@ class TaggingTools:
         if status.get("has_preferences"):
             line += " The owner has set tagging preferences, which come with the rules."
         if status.get("sample_first"):
-            return text(f"{line}\n{FIRST_RUN}")
+            return text(f"{line}\n{FIRST_RUN_CARDS if self.views else FIRST_RUN_TABLE}")
         note = next_pass_note(status.get("next_pass"))
         return text(f"{line}\n{note}" if note else line)
+
+    # The first run's sample ------------------------------------------------------------------
+
+    async def _sample_open(self) -> bool:
+        """Whether show_sample is worth listing: its one use is over within the first session,
+        and every later one would carry it for nothing."""
+        if not self.views:
+            return False
+        try:
+            return (await self.archive.get(f"{API}/sample"))["open"]
+        except ToolError:
+            return False  # Setup isn't finished; the other tools say so when called.
+
+    async def show_sample(self) -> Result:
+        sample = await self.archive.get(f"{API}/sample")
+        if not sample["open"]:
+            raise ToolError("the first run is past its sample, so there is none to show")
+        if not sample["posts"]:
+            raise ToolError("no posts are tagged yet; tag the sample first")
+        ids = ",".join(post["post_id"] for post in sample["posts"])
+        posts = (await self.archive.get("/api/v1/tweets/lookup", ids=ids))["tweets"]
+        unsure = {post["post_id"]: post["unsure"] for post in sample["posts"]}
+        base = str(self.archive.http.base_url).rstrip("/")
+        shown = {
+            "posts": posts,
+            "images": await cards.thumbnails(self.archive, posts),
+            "post_url": base + "/post/{id}",
+            "sample": True,
+        }
+        lines = [f"Shown to the user as {len(posts)} card{'s' if len(posts) != 1 else ''}:"]
+        lines += [_sample_line(post, unsure.get(post["tweet_id"]) or []) for post in posts]
+        return Result(text("\n".join(lines)), {cards.META_KEY: shown})
 
     # Tagging ---------------------------------------------------------------------------------
 
@@ -642,6 +687,15 @@ class TaggingTools:
             return await self._jpeg(path, **params)
         except ToolError:
             return None
+
+
+def _sample_line(post: dict[str, Any], unsure: list[str]) -> str:
+    saved = post.get("tags") or {}
+    line = (
+        f"- https://x.com/i/status/{post['tweet_id']}: {saved.get('description') or '(none)'} "
+        f"Tags: {', '.join(saved.get('tags') or []) or '(none)'}."
+    )
+    return f"{line} Unsure: {'; '.join(unsure)}." if unsure else line
 
 
 def next_pass_note(next_pass: dict[str, Any] | None) -> str:

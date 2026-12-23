@@ -82,6 +82,48 @@ function renderChatCards(posts, images) {
     return { cards: posts.map(card), quotes };
 }
 
+// The pictures a sample card's thumbnail shows: the post's own, else its Article's cover, its
+// link's picture, or those of the post it quotes.
+function sampleMedia(tweet) {
+    if (!tweet) return [];
+    // Videos show as their posters: without a file, the thumbnail never makes a player.
+    const still = m => (isChatVideo(m) ? { ...m, download: { thumbnail_path: m.download?.thumbnail_path } } : m);
+    if (tweet.media?.length) return tweet.media.map(still);
+    const cover = (tweet.article?.media || []).find(m => m.source === 'article_cover');
+    if (cover) return [cover];
+    if (tweet.card?.image) return [{ type: 'photo', download: { path: tweet.card.image } }];
+    return sampleMedia(tweet.quoted_tweet);
+}
+
+// The first run's sample, as rows short enough to read a couple of dozen in one go: enough of
+// each post to judge its tags by, then its description and tags. Agent tagging's show_sample.
+function renderSampleCards(posts, images, postUrl) {
+    const app = chatCardRenderer(images || {});
+    return posts.map(post => {
+        const retweet = app.getRetweet(post);
+        const tweet = retweet ? app.formatRetweetToTweet(post, retweet) : post;
+        const quote = app.getQuoteTweet(tweet);
+        const text = app.formatText(tweet, true) || escapeHTML(app.articleForTweet(tweet)?.title);
+        const quoted = quote && !app.isPlaceholderTweet(quote)
+            ? html`<div dir="auto" class="sample-quote"><span class="sample-detail">${`@${quote.author?.username || 'unknown'}`}</span> ${quote.text || app.articleForTweet(quote)?.title || ''}</div>`
+            : '';
+        const thumbnail = app.renderQuoteThumbnail(sampleMedia(tweet)).replaceAll(' loading="lazy"', '');
+        const { tags = [], description = '' } = post.tags || {};
+        return String(html`${[
+            html`<article class="sample-card hover-bg" data-thread-id="${post.tweet_id}"><div class="sample-words">`,
+            html`<div class="sample-byline"><span class="sample-name">${tweet.author?.display_name || 'Unknown'}</span>`,
+            html` <a class="sample-detail" href="${httpURL(postUrl?.replace('{id}', post.tweet_id))}" title="Open in TweetNook">${rawHTML(app.dateLabel(tweet.created_at))}</a></div>`,
+            text ? html`<div dir="auto" class="sample-text">${rawHTML(text)}</div>` : '',
+            quoted,
+            description ? html`<p dir="auto" class="sample-description">${description}</p>` : '',
+            tags.length
+                ? html`<ul class="sample-tags" aria-label="Tags">${tags.map(tag => html`<li dir="auto">${tag}</li>`)}</ul>`
+                : html`<p class="sample-detail sample-untagged">No tags</p>`,
+            html`</div>${thumbnail ? html`<div class="sample-media">${rawHTML(thumbnail)}</div>` : ''}</article>`,
+        ]}`);
+    });
+}
+
 // The app's Classic Dark and Light themes' colors, for the chat's own scheme.
 function chatThemes() {
     const variables = theme => Object.fromEntries(Object.entries(theme).filter(([key]) => key.startsWith('--')));
