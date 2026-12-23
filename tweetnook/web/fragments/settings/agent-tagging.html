@@ -63,38 +63,24 @@
                                     </template>
                                 </section>
 
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-plans-title">
-                                    <h3 id="nook-agent-plans-title">Tag cleanup</h3>
-                                    <template x-if="agentOutcome">
-                                        <div class="nook-agent-outcome" role="status">
-                                            <span class="nook-config-label">Plan applied</span>
-                                            <template x-for="line in agentOutcome.lines" :key="line"><span class="nook-setting-help" x-text="line"></span></template>
-                                        </div>
-                                    </template>
-                                    <p class="nook-setting-help" x-show="!agentPlans.length">No plan to review. After a cleanup pass, an agent proposes merges, renames and drops here, and nothing changes until you apply them.</p>
-                                    <template x-for="plan in agentPlans" :key="plan.id">
-                                        <div class="nook-agent-plan">
-                                            <p class="nook-setting-help" x-text="agentPlanHeading(plan)"></p>
-                                            <template x-for="(change, index) in plan.changes" :key="index">
-                                                <label class="nook-agent-change">
-                                                    <span class="nook-checkbox"><input type="checkbox" :checked="agentIncluded(plan, index + 1)" :disabled="!!agentBusy" @change="agentToggle(plan, index + 1, $event.target.checked)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span>
+                                <section class="nook-setting-section" aria-labelledby="nook-agent-cleanups-title">
+                                    <h3 id="nook-agent-cleanups-title">Recent cleanups</h3>
+                                    <p class="nook-access-error" x-show="agentUndoError" x-text="agentUndoError" role="alert"></p>
+                                    <p class="nook-setting-help" x-show="!agentCleanups.length">No cleanups yet. After tagging new posts, an agent tidies newly added tags automatically. Established and hand-set tags are never changed.</p>
+                                    <template x-for="cleanup in agentCleanups" :key="cleanup.id">
+                                        <div class="nook-agent-cleanup">
+                                            <div class="nook-agent-cleanup-title">
+                                                <p class="nook-setting-help" x-text="agentCleanupHeading(cleanup)"></p>
+                                                <button type="button" class="nook-button is-text is-sm" x-show="agentCanUndoAll(cleanup)" :disabled="!!agentUndoBusy" @click="undoAgentCleanup(cleanup)" x-text="agentUndoBusy === agentUndoKey(cleanup) ? 'Undoing…' : 'Undo all'"></button>
+                                            </div>
+                                            <template x-for="change in cleanup.changes" :key="change.number">
+                                                <div class="nook-agent-change" :class="{ 'is-undone': change.undone }">
                                                     <span class="nook-config-copy">
                                                         <span class="nook-config-label" x-text="agentChangeText(change)"></span>
                                                         <span class="nook-setting-help" x-show="change.why" x-text="change.why"></span>
                                                     </span>
-                                                </label>
-                                            </template>
-                                            <div class="nook-agent-actions" x-show="agentConfirm?.plan !== plan.id">
-                                                <button type="button" class="nook-button is-text" :disabled="!!agentBusy" @click="agentConfirm = { plan: plan.id, decision: 'dismiss' }">Dismiss</button>
-                                                <button type="button" class="nook-button is-primary" :disabled="!!agentBusy || !agentApplyCount(plan)" @click="agentConfirm = { plan: plan.id, decision: 'apply' }" x-text="agentBusy === 'apply:' + plan.id ? 'Applying…' : `Apply ${agentApplyCount(plan)} of ${plan.changes.length}`"></button>
-                                            </div>
-                                            <template x-if="agentConfirm?.plan === plan.id">
-                                                <div class="nook-config-confirm" role="group" aria-label="Confirm the plan" @keydown.escape.stop="agentConfirm = null">
-                                                    <span x-text="agentConfirm.decision === 'apply' ? 'Change the tags on every post these changes touch?' : 'Dismiss the plan? Its tags count as reviewed.'"></span>
-                                                    <span class="nook-config-confirm-actions">
-                                                        <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="agentConfirm = null">Cancel</button>
-                                                        <button type="button" class="nook-button" :class="agentConfirm.decision === 'apply' ? 'is-primary' : 'is-danger'" @click="decideAgentPlan(plan, agentConfirm.decision)" x-text="agentConfirm.decision === 'apply' ? 'Apply' : 'Dismiss'"></button>
-                                                    </span>
+                                                    <button type="button" class="nook-button is-text is-sm" x-show="cleanup.undoable && !change.undone" :aria-label="`Undo: ${agentChangeText(change)}`" :disabled="!!agentUndoBusy" @click="undoAgentCleanup(cleanup, change.number)" x-text="agentUndoBusy === agentUndoKey(cleanup, change.number) ? 'Undoing…' : 'Undo'"></button>
+                                                    <span class="nook-setting-help nook-agent-undone" x-show="change.undone">Undone</span>
                                                 </div>
                                             </template>
                                         </div>

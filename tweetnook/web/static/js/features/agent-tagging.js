@@ -1,8 +1,8 @@
 /**
  * Settings > Add-ons > Agent tagging: how far an AI agent has tagged the archive, the prompt
- * that starts a run, the owner's preferences agents get after the built-in rules, and the cleanup
- * plans agents propose, which change nothing until the owner applies them here. Connecting an
- * agent is features/mcp-setup.js's.
+ * that starts a run, the owner's preferences agents get after the built-in rules, and what agents'
+ * cleanups did to the tags, which the owner can undo here. Connecting an agent is
+ * features/mcp-setup.js's.
  *
  * Its state and methods join the Add-ons page's component (features/addons.js), whose list
  * row shows the same status.
@@ -11,13 +11,11 @@
 function nookAgentTagging() {
     return {
         agent: null,
-        agentPlans: [],
         agentError: '',
-        agentBusy: '',
-        agentConfirm: null,
-        // Change numbers to leave out of each plan: { [planId]: [number, ...] }.
-        agentSkipped: {},
-        agentOutcome: null,
+        agentCleanups: [],
+        // The undo being saved: a cleanup's ID, and its change's number unless it is all of them.
+        agentUndoBusy: '',
+        agentUndoError: '',
         // The saved preferences and the built-in rules, and the text being edited.
         agentPrefs: null,
         agentPrefsDraft: '',
@@ -30,13 +28,13 @@ function nookAgentTagging() {
             // An agent can save preferences from its chat, so a page opened again reads them anew.
             if (this.nookAddon === 'agent-tagging') this.loadAgentPreferences();
             try {
-                const [status, plans] = await Promise.all([
+                const [status, cleanups] = await Promise.all([
                     fetch('/api/agent-tagging/status'),
-                    fetch('/api/agent-tagging/cleanup-plans'),
+                    fetch('/api/agent-tagging/cleanups'),
                 ]);
-                if (!status.ok || !plans.ok) throw new Error('Could not load agent tagging');
+                if (!status.ok || !cleanups.ok) throw new Error('Could not load agent tagging');
                 this.agent = await status.json();
-                this.agentPlans = (await plans.json()).plans.filter(plan => plan.state === 'pending');
+                this.agentCleanups = (await cleanups.json()).cleanups;
                 this.agentError = '';
             } catch (error) {
                 this.agentError = error.message;
@@ -46,7 +44,6 @@ function nookAgentTagging() {
         agentState() {
             const agent = this.agent;
             if (!agent) return { kind: 'loading', label: 'Loading…' };
-            if (agent.pending_plan) return { kind: 'setup', label: 'Plan to review' };
             if (agent.claimed) return { kind: 'running', label: 'Tagging' };
             if (!agent.tagged) return { kind: 'off', label: 'Not connected' };
             return { kind: 'ready', label: `${agent.tagged.toLocaleString()} tagged` };
@@ -137,58 +134,50 @@ function nookAgentTagging() {
             }
         },
 
-        agentPlanHeading(plan) {
-            const day = new Date(plan.created_at * 1000).toLocaleDateString();
-            const who = plan.client ? ` by ${plan.client}` : '';
-            return `Proposed${who} on ${day}: ${plan.changes.length} ${plan.changes.length === 1 ? 'change' : 'changes'}. Untick any to leave out.`;
+        agentCleanupHeading(cleanup) {
+            const day = new Date(cleanup.created_at * 1000).toLocaleDateString();
+            const who = cleanup.client ? ` by ${cleanup.client}` : '';
+            const count = cleanup.changes.length;
+            return `Cleaned${who} on ${day}: ${count.toLocaleString()} ${count === 1 ? 'change' : 'changes'}`;
         },
 
         agentChangeText(change) {
             const into = change.into ? ` → ${change.into}` : '';
-            const posts = `${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'}`;
-            return `${nookAgentAction(change.action)} ${change.tag}${into} (${posts})`;
+            // A cleanup recorded before its posts were counted has none.
+            const posts = change.posts === null ? ''
+                : ` (${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'})`;
+            return `${nookAgentAction(change.action)} ${change.tag}${into}${posts}`;
         },
 
-        agentIncluded(plan, number) {
-            return !(this.agentSkipped[plan.id] || []).includes(number);
+        // One change left to undo has its own button.
+        agentCanUndoAll(cleanup) {
+            return cleanup.undoable && cleanup.changes.filter(change => !change.undone).length > 1;
         },
 
-        agentToggle(plan, number, included) {
-            const skipped = new Set(this.agentSkipped[plan.id] || []);
-            if (included) skipped.delete(number);
-            else skipped.add(number);
-            this.agentSkipped = { ...this.agentSkipped, [plan.id]: [...skipped].sort((a, b) => a - b) };
+        agentUndoKey(cleanup, number = null) {
+            return `${cleanup.id}:${number ?? 'all'}`;
         },
 
-        agentApplyCount(plan) {
-            return plan.changes.length - (this.agentSkipped[plan.id] || []).length;
-        },
-
-        async decideAgentPlan(plan, decision) {
-            this.agentConfirm = null;
-            this.agentBusy = `${decision}:${plan.id}`;
-            this.agentError = '';
-            let failure = '';
+        async undoAgentCleanup(cleanup, number = null) {
+            if (this.agentUndoBusy) return;
+            this.agentUndoBusy = this.agentUndoKey(cleanup, number);
+            this.agentUndoError = '';
             try {
-                const apply = decision === 'apply';
-                const response = await fetch(`/api/agent-tagging/cleanup-plans/${plan.id}/${decision}`, {
+                const response = await fetch(`/api/agent-tagging/cleanups/${cleanup.id}/undo`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: apply ? JSON.stringify({ skip: this.agentSkipped[plan.id] || [] }) : undefined,
+                    body: JSON.stringify(number === null ? {} : { number }),
                 });
-                const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(apiErrorMessage(data, `Could not ${decision} the plan`));
-                this.agentOutcome = apply ? { plan: plan.id, lines: data.outcome } : null;
-                const { [plan.id]: _decided, ...skipped } = this.agentSkipped;
-                this.agentSkipped = skipped;
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not undo the cleanup'));
+                this.agentCleanups = this.agentCleanups.map(item => (item.id === data.id ? data : item));
             } catch (error) {
-                failure = error.message;
+                this.agentUndoError = error.message;
+                // It may have been undone in another tab, so show how it stands.
+                await this.refreshAgent();
             } finally {
-                this.agentBusy = '';
+                this.agentUndoBusy = '';
             }
-            await this.refreshAgent();
-            // After the refresh, which clears an earlier load error.
-            if (failure) this.agentError = failure;
         },
     };
 }

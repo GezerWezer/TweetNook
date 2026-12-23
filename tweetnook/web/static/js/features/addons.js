@@ -39,8 +39,7 @@ function nookAddonsPage() {
                     this.ocrLanguages = null;
                     this.fetchOcrLanguages();
                 }
-                this.agentConfirm = null;
-                this.agentOutcome = null;
+                this.agentUndoError = '';
                 // Its page can be opened from elsewhere in Settings, without the list.
                 if (this.nookAddon === 'agent-tagging') this.refreshAgent();
                 if (this.nookAddon === 'agent-search') this.openMcpAccess('search');

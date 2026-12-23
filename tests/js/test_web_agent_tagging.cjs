@@ -19,72 +19,90 @@ function agentPage(responses, requests) {
 // The scripts run in their own context, so compare their objects by value.
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const STATUS = { tagged: 30, left: 10, claimed: 0, audited: 4, new_tags_since_cleanup: 120, pending_plan: true };
-const PLAN = {
+const STATUS = { tagged: 30, left: 10, claimed: 0, audited: 4, new_tags_since_cleanup: 120 };
+const CLEANUP = {
     id: 3,
     created_at: 1_765_000_000,
     client: 'claude-code 2.1',
-    state: 'pending',
+    state: 'applied',
+    undoable: true,
     changes: [
-        { action: 'merge', tag: 'persona5', into: 'Persona 5', why: 'spelling', posts: 2 },
-        { action: 'drop', tag: 'Funny', into: '', why: 'a mood word', posts: 1 },
+        { number: 1, action: 'merge', tag: 'persona5', into: 'Persona 5', why: 'spelling', posts: 2, undone: false },
+        { number: 4, action: 'drop', tag: 'Funny', into: '', why: 'a mood word', posts: 1, undone: false },
     ],
+};
+const undone = (...numbers) => {
+    const changes = CLEANUP.changes.map(change => ({ ...change, undone: numbers.includes(change.number) }));
+    const left = changes.some(change => !change.undone);
+    return { ...CLEANUP, changes, undoable: left, state: left ? 'applied' : 'undone' };
 };
 
 test('the row and progress say where a run stands', async () => {
-    const page = agentPage([[200, STATUS], [200, { plans: [PLAN, { ...PLAN, id: 2, state: 'applied' }] }]], []);
+    const requests = [];
+    const page = agentPage([[200, STATUS], [200, { cleanups: [CLEANUP, { ...CLEANUP, id: 2 }] }]], requests);
     assert.deepEqual(plain(page.agentState()), { kind: 'loading', label: 'Loading…' });
     await page.refreshAgent();
 
-    assert.deepEqual(plain(page.agentState()), { kind: 'setup', label: 'Plan to review' });
+    assert.deepEqual(requests.map(request => request.url), ['/api/agent-tagging/status', '/api/agent-tagging/cleanups']);
+    assert.deepEqual(plain(page.agentState()), { kind: 'ready', label: '30 tagged' });
     assert.equal(page.agentSummary(), '30 of 40 posts tagged');
     assert.equal(page.agentPercent(), 75);
     assert.equal(page.agentDetail(), '4 audited · 120 new tags since the last cleanup');
-    assert.deepEqual(plain(page.agentPlans.map(plan => plan.id)), [3]);
+    assert.deepEqual(plain(page.agentCleanups.map(cleanup => cleanup.id)), [3, 2]);
 
-    page.agent = { ...STATUS, pending_plan: false, claimed: 5 };
+    page.agent = { ...STATUS, claimed: 5 };
     assert.deepEqual(plain(page.agentState()), { kind: 'running', label: 'Tagging' });
-    page.agent = { ...STATUS, pending_plan: false, tagged: 0 };
+    page.agent = { ...STATUS, tagged: 0 };
     assert.deepEqual(plain(page.agentState()), { kind: 'off', label: 'Not connected' });
 });
 
-test('changes read as what they do', () => {
+test('a cleanup and its changes read as what they did', () => {
     const page = agentPage([], []);
-    assert.equal(page.agentChangeText(PLAN.changes[0]), 'Merge persona5 → Persona 5 (2 posts)');
-    assert.equal(page.agentChangeText(PLAN.changes[1]), 'Drop Funny (1 post)');
+    const day = new Date(CLEANUP.created_at * 1000).toLocaleDateString();
+    assert.equal(page.agentCleanupHeading(CLEANUP), `Cleaned by claude-code 2.1 on ${day}: 2 changes`);
+    assert.equal(page.agentCleanupHeading({ ...CLEANUP, client: '', changes: [CLEANUP.changes[0]] }), `Cleaned on ${day}: 1 change`);
+    assert.equal(page.agentChangeText(CLEANUP.changes[0]), 'Merge persona5 → Persona 5 (2 posts)');
+    assert.equal(page.agentChangeText(CLEANUP.changes[1]), 'Drop Funny (1 post)');
+    assert.equal(page.agentChangeText({ ...CLEANUP.changes[1], posts: null }), 'Drop Funny');
 });
 
-test('applying sends the changes the owner unticked as skipped', async () => {
+test('undoing one change, then the rest, shows how the cleanup stands', async () => {
     const requests = [];
-    const page = agentPage([
-        [200, { outcome: ['1. skipped by the owner', '2. dropped Funny'] }],
-        [200, { ...STATUS, pending_plan: false }],
-        [200, { plans: [] }],
-    ], requests);
-    page.agentToggle(PLAN, 1, false);
-    assert.equal(page.agentIncluded(PLAN, 1), false);
-    assert.equal(page.agentApplyCount(PLAN), 1);
+    const page = agentPage([[200, undone(4)], [200, undone(1, 4)]], requests);
+    page.agentCleanups = [{ ...CLEANUP, id: 5 }, CLEANUP];
+    assert.equal(page.agentCanUndoAll(CLEANUP), true);
 
-    await page.decideAgentPlan(PLAN, 'apply');
+    const saving = page.undoAgentCleanup(CLEANUP, 4);
+    assert.equal(page.agentUndoBusy, page.agentUndoKey(CLEANUP, 4));
+    await page.undoAgentCleanup(CLEANUP);  // a second click while the first saves does nothing
+    await saving;
 
-    assert.deepEqual(requests[0], { url: '/api/agent-tagging/cleanup-plans/3/apply', method: 'POST', body: { skip: [1] } });
-    assert.deepEqual(plain(page.agentOutcome), { plan: 3, lines: ['1. skipped by the owner', '2. dropped Funny'] });
-    assert.deepEqual(plain(page.agentSkipped), {});
-    assert.equal(page.agentError, '');
+    assert.deepEqual(plain(requests), [{ url: '/api/agent-tagging/cleanups/3/undo', method: 'POST', body: { number: 4 } }]);
+    assert.deepEqual(plain(page.agentCleanups.map(cleanup => cleanup.changes.map(change => change.undone))), [[false, false], [false, true]]);
+    // The one change left has its own button.
+    assert.equal(page.agentCanUndoAll(page.agentCleanups[1]), false);
+    assert.equal(page.agentUndoBusy, '');
+
+    await page.undoAgentCleanup(page.agentCleanups[1]);
+    assert.deepEqual(plain(requests[1].body), {});
+    assert.equal(page.agentCleanups[1].state, 'undone');
+    assert.equal(page.agentCanUndoAll(page.agentCleanups[1]), false);
+    assert.equal(page.agentUndoError, '');
 });
 
-test('a refused decision is shown and leaves the plan in place', async () => {
+test('a refused undo is shown beside how the cleanup stands now', async () => {
     const page = agentPage([
-        [409, { detail: { code: 'conflict', message: 'the plan is already applied' } }],
+        [409, { detail: { code: 'conflict', message: 'Nothing left to undo: it may have been undone already.' } }],
         [200, STATUS],
-        [200, { plans: [PLAN] }],
+        [200, { cleanups: [undone(1, 4)] }],
     ], []);
+    page.agentCleanups = [CLEANUP];
 
-    await page.decideAgentPlan(PLAN, 'dismiss');
+    await page.undoAgentCleanup(CLEANUP, 1);
 
-    assert.equal(page.agentError, 'the plan is already applied');
-    assert.equal(page.agentOutcome, null);
-    assert.deepEqual(plain(page.agentPlans.map(plan => plan.id)), [3]);
+    assert.equal(page.agentUndoError, 'Nothing left to undo: it may have been undone already.');
+    assert.equal(page.agentCleanups[0].undoable, false);
+    assert.equal(page.agentUndoBusy, '');
 });
 
 const PREFS = { instructions: 'Tag recipes by cuisine.', default_rules: 'Built-in rules' };
@@ -92,11 +110,11 @@ const PREFS_URL = '/api/agent-tagging/preferences';
 
 test('preferences load with the built-in rules only on their own page', async () => {
     const requests = [];
-    const page = agentPage([[200, STATUS], [200, { plans: [] }]], requests);
+    const page = agentPage([[200, STATUS], [200, { cleanups: [] }]], requests);
     await page.refreshAgent();
     assert.ok(!requests.some(request => request.url === PREFS_URL));
 
-    const opened = agentPage([[200, PREFS], [200, STATUS], [200, { plans: [] }]], requests);
+    const opened = agentPage([[200, PREFS], [200, STATUS], [200, { cleanups: [] }]], requests);
     opened.nookAddon = 'agent-tagging';
     await opened.refreshAgent();
     assert.equal(requests.filter(request => request.url === PREFS_URL).length, 1);

@@ -44,8 +44,8 @@
 .nook-ocr-languages-empty { margin:0; padding:12px 16px; }
 .nook-ocr-setup .nook-ocr-row { align-items:center; }
 
-/* Agent tagging: the owner's preferences, then a cleanup plan's changes, each ticked to apply or
-   unticked to leave out. */
+/* Agent tagging: the owner's preferences, then what each cleanup changed, with undo at the
+   right. */
 .nook-agent-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-top:12px; }
 .nook-agent-prefs { margin-top:12px; }
 .nook-agent-prefs textarea { max-height:264px; overflow-y:auto; overflow-wrap:anywhere; }
@@ -54,10 +54,15 @@
 .nook-agent-rules summary { color:var(--text-primary); font-size:15px; line-height:20px; font-weight:700; cursor:pointer; }
 .nook-agent-rules pre { max-height:360px; margin:12px 0 0; padding:12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow:auto; color:var(--text-primary); font:inherit; font-size:14px; line-height:20px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nook-agent-run { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; }
-.nook-agent-plan + .nook-agent-plan { margin-top:20px; padding-top:20px; border-top:1px solid var(--border-color); }
-.nook-agent-change { display:flex; align-items:flex-start; gap:12px; padding:10px 0; cursor:pointer; }
+.nook-agent-cleanup + .nook-agent-cleanup { margin-top:20px; padding-top:20px; border-top:1px solid var(--border-color); }
+.nook-agent-cleanup-title,.nook-agent-change { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.nook-agent-cleanup-title { min-height:32px; }
+.nook-agent-cleanup-title .nook-setting-help { margin:0; }
+.nook-agent-cleanup .nook-button,.nook-agent-undone { flex-shrink:0; }
+.nook-agent-change { padding:10px 0; overflow-wrap:anywhere; }
 .nook-agent-change + .nook-agent-change { border-top:1px solid var(--border-color); }
-.nook-agent-change .nook-checkbox { flex-shrink:0; margin-top:1px; }
-.nook-agent-outcome { display:flex; flex-direction:column; gap:2px; margin-bottom:16px; }
+.nook-agent-change.is-undone .nook-config-label { color:var(--text-secondary); }
+/* Lines up with the Undo buttons' own words. */
+.nook-agent-change .nook-agent-undone { margin:0; padding:0 13px; }
 .nook-agent .nook-access-address { margin-top:12px; }
 .nook-agent .nook-access-address code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; overflow-wrap:anywhere; }

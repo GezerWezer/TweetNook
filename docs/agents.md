@@ -118,17 +118,17 @@ built-in rules, which you can read there too.
 When every post is tagged, the server points the agent to the passes that follow:
 
 - **Audit** takes a second look at posts that may have been tagged without enough research.
+- **Cleanup** reads every tag in the archive and merges, renames or drops new ones, once enough
+  of them have built up.
 - **Backfill** adds existing tags to posts whose own words name them.
-- **Cleanup** reads every tag in the archive and proposes merges, renames and drops, once
-  enough new tags have built up.
 
-With more than 500 posts to tag, the agent also runs these passes after about the first 500 and
-waits for you to review the cleanup, so its names carry over to the rest. Ask it to tag the whole
-archive unattended to skip that stop.
+With more than 500 posts to tag, the agent also runs these passes after about every 500, so the
+cleaned names carry over to the rest.
 
-A cleanup changes nothing by itself. The agent saves its plan for you to review in
-Settings > Add-ons > Agent tagging, which also shows how much of the archive is tagged. Untick
-any change to leave it out, then apply the plan or dismiss it. Once a plan merges a spelling
-into a tag, later results that use that spelling are saved under the tag.
+A cleanup only changes tags added since the last one, on posts agents tagged, and only fixes the
+spelling of a tag on more than 15 posts. Once it merges a tag into another, later results that use
+the old name are saved under the new one. Settings > Add-ons > Agent tagging lists recent cleanups
+and how much of the archive is tagged. Undo any change there, or a whole cleanup: the posts get
+their old tags back, and no later cleanup changes those tags again.
 
 Tags you set yourself are yours: an agent's later passes never change them.
