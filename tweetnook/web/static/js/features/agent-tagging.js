@@ -24,12 +24,6 @@ function nookAgentPrefLines(text) {
     return text.split(/\n+/).map(line => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
 }
 
-// The name an agent goes by, from what its client reports, such as "claude-code 2.1.0".
-function nookAgentName(client) {
-    const name = client.replace(/\s+v?\d\S*$/, '').replace(/-mcp-client$/, '');
-    return /^[a-z0-9-]+$/.test(name) ? name.replace(/(^|-)([a-z])/g, (_, gap, letter) => (gap && ' ') + letter.toUpperCase()) : name;
-}
-
 function nookAgentTagging() {
     return {
         agent: null,
@@ -73,7 +67,8 @@ function nookAgentTagging() {
             const agent = this.agent;
             if (!agent) return { kind: '', label: 'Loading…' };
             if (agent.claimed) return { kind: 'running', label: 'Tagging' };
-            return { kind: '', label: agent.tagged ? `${agent.tagged.toLocaleString()} tagged` : 'Set up' };
+            if (agent.tagged) return { kind: '', label: `${agent.tagged.toLocaleString()} tagged` };
+            return { kind: '', label: this.mcpConnected('tagging') ? 'Connected' : 'Set up' };
         },
 
         async loadAgentPreferences() {
@@ -242,7 +237,8 @@ function nookAgentTagging() {
             const count = cleanup.changes.length, undone = cleanup.changes.filter(change => change.undone).length;
             const tags = `${count.toLocaleString()} ${count === 1 ? 'tag' : 'tags'}`;
             const state = !undone ? '' : undone === count ? ' · Undone' : ` · ${undone.toLocaleString()} undone`;
-            return (cleanup.client ? `${nookAgentName(cleanup.client)} tidied ${tags}` : `Tidied ${tags}`) + state;
+            const agent = nookMcpClientName(cleanup.client);
+            return (agent ? `${agent} tidied ${tags}` : `Tidied ${tags}`) + state;
         },
 
         toggleAgentCleanup(cleanup) {

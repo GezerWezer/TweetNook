@@ -257,6 +257,11 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupExtraBackLabel(), 'Back');
     app.closeSetupExtra();
     assert.equal(app.setupExtraState('agent-search'), '', 'opening it is not setting it up');
+    const before = app.accessData;
+    app.accessData = { ...before, mcp: { ...before.mcp, archive: { ...before.mcp.archive, connected: { client: 'codex 1.0' } } } };
+    assert.equal(app.setupExtraState('agent-search'), 'Set up', 'an agent getting through is');
+    assert.equal(app.setupExtraState('agent-tagging'), '');
+    app.accessData = before;
     app.openSetupExtra('agent-search');
     await app.finishSetupAgent();
     assert.equal(app.setupExtra, '', 'Done returns to the list');
@@ -296,7 +301,7 @@ test('each extra opens from the list and returns to it showing its state, then C
         / tweetnook-tagging http:\/\/localhost\/mcp\/tagging .*Bearer tn_editor_secret/);
     await app.finishSetupAgent();
     assert.equal(app.setupExtraState('agent-tagging'), 'Set up');
-    assert.deepEqual(requests.filter(request => request.includes('/api/access')), [
+    assert.deepEqual(requests.filter(request => request.includes('/api/access/app-password')), [
         'POST /api/access/app-password?read_only=true',
         'POST /api/access/app-password?read_only=true',
         'POST /api/access/app-password?read_only=false',

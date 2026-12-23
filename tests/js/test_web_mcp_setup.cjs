@@ -16,6 +16,8 @@ const ACCESS = { password_set: true, app_password: 'tn_editor', read_only_app_pa
 
 function mcpApp({ origin = 'http://nook.lan:8000', responses = [], requests = [] } = {}) {
     const context = browserContext();
+    // The time's own wording is the Jobs panel's (header.js).
+    context.nookJobWhen = at => (at === 5_000_000 ? 'Yesterday' : `at ${at}`);
     const url = new URL(origin);
     Object.assign(context.location, { origin, hostname: url.hostname, protocol: url.protocol });
     context.fetch = async (path, options = {}) => {
@@ -24,7 +26,7 @@ function mcpApp({ origin = 'http://nook.lan:8000', responses = [], requests = []
         return { ok: status < 400, status, json: async () => body };
     };
     const scripts = loadScripts(context, ['core/http.js', 'features/access.js', 'features/mcp-setup.js'],
-        '({accessMethods, mcpSetupMethods, nookMcpSnippets, nookMcpLocalHost})');
+        '({accessMethods, mcpSetupMethods, nookMcpSnippets, nookMcpLocalHost, nookMcpClientName})');
     const app = Object.defineProperties({}, {
         ...Object.getOwnPropertyDescriptors(scripts.accessMethods()),
         ...Object.getOwnPropertyDescriptors(scripts.mcpSetupMethods()),
@@ -193,6 +195,84 @@ test('a copy that works clears the error a failed one left', async () => {
     assert.equal(await app.copyAccessText('search:prompt', 'the prompt'), true);
     assert.equal(app.accessError, '');
     assert.equal(app.accessCopied, 'search:prompt');
+});
+
+// /api/access as it reads once an agent has reached one of the servers.
+function connectedAccess(kind, connected, fields = {}) {
+    return { ...ACCESS, ...fields, mcp: { ...MCP, [kind]: { ...MCP[kind], connected } } };
+}
+
+test('an app goes by its name, and a client that gave none by nothing', () => {
+    const { scripts } = mcpApp();
+    const names = {
+        'claude-code 2.1.0': 'Claude Code', 'codex-mcp-client 0.9.1': 'Codex', 'Claude Desktop': 'Claude Desktop',
+        'Visual Studio Code 1.99': 'Visual Studio Code', 'mcp 0.1.0': '', '': '',
+    };
+    for (const [client, name] of Object.entries(names)) assert.equal(scripts.nookMcpClientName(client), name, client);
+    assert.equal(scripts.nookMcpClientName(undefined), '');
+});
+
+test('a connected agent brings the next step, then when it was last used', () => {
+    const { app } = mcpApp();
+    assert.equal(app.mcpConnected('tagging'), null);
+    assert.equal(app.mcpConnectedDetail('tagging'), '');
+
+    app.accessData = connectedAccess('tagging', { client: 'claude-code 2.1', connected_at: 1000, last_used_at: 5000 });
+    assert.equal(app.mcpConnectedTitle('tagging'), 'Claude Code connected');
+    assert.equal(app.mcpConnected('search'), null);
+    // Nothing is tagged however long ago it connected, so asking for it is still what's next.
+    assert.equal(app.mcpConnectedDetail('tagging'), 'Open a new session and say “tag my archive”.');
+    app.agent = { tagged: 12 };
+    assert.equal(app.mcpConnectedDetail('tagging'), 'Last used yesterday');
+
+    // The archive can't tell what an agent did, only whether it went on past its setup.
+    app.accessData = connectedAccess('archive', { client: '', connected_at: 1000, last_used_at: 1599 });
+    assert.equal(app.mcpConnectedTitle('search'), 'Connected');
+    assert.equal(app.mcpConnectedDetail('search'), 'Open a new session and ask about your archive.');
+    app.accessData = connectedAccess('archive', { client: '', connected_at: 1000, last_used_at: 1600 });
+    assert.equal(app.mcpConnectedDetail('search'), 'Last used at 1600000');
+});
+
+test('an open page shows an agent connecting, and an answer about an old password is dropped', async () => {
+    const connected = { client: 'codex 1.0', connected_at: 1, last_used_at: 1 };
+    const { app } = mcpApp({ responses: [
+        [200, connectedAccess('tagging', null)],
+        [500, {}],
+        [200, connectedAccess('tagging', connected)],
+        [200, connectedAccess('tagging', connected)],
+    ] });
+    const before = app.accessData;
+
+    await app.checkMcpConnection('tagging');
+    assert.equal(app.accessData, before, 'nothing to show yet');
+    await app.checkMcpConnection('tagging');
+    assert.equal(app.accessData, before);
+    assert.ok(!app.accessError, 'a failed check says nothing');
+
+    // The password is replaced while the check is out.
+    const check = app.checkMcpConnection('tagging');
+    app.accessData = { ...ACCESS, app_password: 'tn_new' };
+    await check;
+    assert.equal(app.mcpPassword('tagging'), 'tn_new');
+    assert.equal(app.mcpConnected('tagging'), null);
+
+    app.accessData = before;
+    await app.checkMcpConnection('tagging');
+    assert.equal(app.mcpConnectedTitle('tagging'), 'Codex connected');
+});
+
+test('the connections as they stand never undo a password made meanwhile', async () => {
+    const { app } = mcpApp({ responses: [[200, { ...ACCESS, app_password: null }], [200, ACCESS], [500, {}]] });
+    const load = app.loadMcpAccess();
+    app.accessData = { ...ACCESS, app_password: 'tn_new' };
+    await load;
+    assert.equal(app.mcpPassword('tagging'), 'tn_new');
+
+    await app.loadMcpAccess();
+    assert.equal(app.mcpPassword('tagging'), 'tn_editor');
+    await app.loadMcpAccess();
+    assert.ok(app.accessError);
+    assert.equal(app.mcpPassword('tagging'), 'tn_editor', 'a failed load leaves what was there');
 });
 
 run();

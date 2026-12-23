@@ -11,6 +11,19 @@
  */
 
 const NOOK_MCP_KIND = { search: 'archive', tagging: 'tagging' };
+// How often a page open without an agent asks whether one has connected.
+const NOOK_MCP_POLL_MS = 3000;
+// An agent last used this soon after it connected has only checked its setup.
+const NOOK_MCP_SETUP_SECONDS = 600;
+
+// An app's name from what its MCP client calls itself: "Claude Code" for "claude-code 2.1.0".
+// Empty for one that gave no name, or for a proxy's stand-in, "mcp".
+function nookMcpClientName(client) {
+    const name = String(client || '').replace(/\s+v?\d\S*$/, '').replace(/-mcp-client$/, '').trim();
+    if (name.toLowerCase() === 'mcp') return '';
+    if (!/^[a-z0-9-]+$/.test(name)) return name;
+    return name.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+}
 
 // Whether the page was opened by an address only this device can use.
 function nookMcpLocalHost(hostname) {
@@ -74,6 +87,18 @@ function mcpSetupMethods() {
         // The pages showing manual setup, which takes the place of the prompt.
         mcpManual: {},
 
+        // The connection details as they stand, for whether an agent is connected.
+        async loadMcpAccess() {
+            const before = this.accessData;
+            try {
+                const data = await this.accessRequest('/api/access');
+                // An answer from before a page made or replaced its app password would undo that.
+                if (this.accessData === before) this.accessData = data;
+            } catch (error) {
+                this.accessError = error.message;
+            }
+        },
+
         // Loads the connection details and app passwords, making the page's if there is none.
         async openMcpAccess(page) {
             const readOnly = NOOK_MCP_KIND[page] === 'archive';
@@ -87,6 +112,50 @@ function mcpSetupMethods() {
 
         mcpConnection(page) {
             return this.accessData?.mcp?.[NOOK_MCP_KIND[page]] || null;
+        },
+
+        // The agent that last got through to the page's server with its current password, or null.
+        mcpConnected(page) {
+            return this.mcpConnection(page)?.connected || null;
+        },
+
+        mcpConnectedTitle(page) {
+            const name = nookMcpClientName(this.mcpConnected(page)?.client);
+            return name ? `${name} connected` : 'Connected';
+        },
+
+        // What to do with a new connection, since setting it up starts nothing and most apps
+        // load a new server's tools only in a new session; later, when it was last used.
+        mcpConnectedDetail(page) {
+            const connected = this.mcpConnected(page);
+            if (!connected) return '';
+            if (NOOK_MCP_KIND[page] === 'tagging') {
+                if (!this.agent?.tagged) return 'Open a new session and say “tag my archive”.';
+            } else if (connected.last_used_at - connected.connected_at < NOOK_MCP_SETUP_SECONDS) {
+                return 'Open a new session and ask about your archive.';
+            }
+            return `Last used ${nookJobWhen(connected.last_used_at * 1000).replace('Yesterday', 'yesterday')}`;
+        },
+
+        // Shows an agent connecting while its page is open, for as long as `element` is there.
+        async watchMcpConnection(page, element) {
+            if (!element.isConnected) return;
+            // Nobody sees a hidden page, and one with an agent has nothing to wait for.
+            if (!document.hidden && element.offsetParent && !this.mcpConnected(page)) await this.checkMcpConnection(page);
+            setTimeout(() => this.watchMcpConnection(page, element), NOOK_MCP_POLL_MS);
+        },
+
+        async checkMcpConnection(page) {
+            const password = this.mcpPassword(page);
+            let data;
+            try {
+                data = await this.accessRequest('/api/access');
+            } catch {
+                return;  // The next check may get through.
+            }
+            // An answer from before the password was replaced would bring the old one back.
+            if (this.accessBusy || this.mcpPassword(page) !== password) return;
+            if (data.mcp[NOOK_MCP_KIND[page]].connected) this.accessData = data;
         },
 
         mcpEndpoint(page) {

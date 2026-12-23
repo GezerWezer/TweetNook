@@ -26,7 +26,9 @@ function nookAddonsPage() {
         init() {
             const refresh = () => {
                 this.refreshOcr();
-                if (this.ocrVisible()) this.refreshAgent();
+                if (!this.ocrVisible()) return;
+                this.refreshAgent();
+                this.loadMcpAccess();
             };
             this.$watch('showSettingsModal', refresh);
             this.$watch('settingsTab', refresh);
@@ -86,16 +88,17 @@ function nookAddonsPage() {
                 return this.automatedTaggingOriginal && this.automatedTaggingInstalled && !!this.automatedTaggingOriginal.api_key;
             }
             if (this.setupData?.addons?.includes(key)) return true;
-            // An agent that has tagged was connected, even if not through this setup.
+            // An agent that got through, or has tagged, is connected even if this setup wasn't finished.
+            if (this.mcpConnected(key === 'agent-tagging' ? 'tagging' : 'search')) return true;
             if (key === 'agent-tagging' && !this.agent) return null;
             if (key === 'agent-tagging' && (this.agent.tagged || this.agent.claimed)) return true;
-            return this.setupData ? false : null;
+            return this.setupData && (this.accessData || this.accessError) ? false : null;
         },
 
         async loadState(key) {
             if (key === 'ocr') return this.refreshOcr();
             if (key === 'automated-tagging') return this.fetchAutomatedTagging();
-            await Promise.all([this.setupData ? null : this.fetchSetup(), this.refreshAgent()]);
+            await Promise.all([this.setupData ? null : this.fetchSetup(), this.refreshAgent(), this.loadMcpAccess()]);
         },
 
         back() {
@@ -111,7 +114,7 @@ function nookAddonsPage() {
             if (!setUp) return { kind: '', label: 'Not set up' };
             if (key === 'automated-tagging') return { kind: '', label: this.automatedTaggingOriginal.enabled ? 'On' : 'Off' };
             if (key === 'agent-tagging') return this.agentState();
-            return { kind: '', label: 'Set up' };
+            return { kind: '', label: key === 'agent-search' && this.mcpConnected('search') ? 'Connected' : 'Set up' };
         },
     };
 }

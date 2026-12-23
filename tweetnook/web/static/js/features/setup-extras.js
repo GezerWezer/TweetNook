@@ -13,6 +13,8 @@
 
 // Agent tagging's pages in Setup: what it does, how its runs start and split up, then connecting.
 const NOOK_SETUP_TAGGING_STEPS = ['intro', 'quirks', 'connect'];
+// The MCP server each agent extra connects to, as mcp-setup.js names its pages.
+const NOOK_SETUP_MCP_PAGES = { 'agent-search': 'search', 'agent-tagging': 'tagging' };
 
 function setupExtrasMethods() {
     const ocr = nookOcrMethods();
@@ -43,6 +45,7 @@ function setupExtrasMethods() {
         // What each row shows, fetched when the page opens.
         loadSetupExtras() {
             this.refreshOcr();
+            this.loadMcpAccess();
         },
 
         openSetupExtra(key) {
@@ -130,8 +133,8 @@ function setupExtrasMethods() {
             else this.closeSetupExtra();
         },
 
-        // Done on an agent's page. The server can't tell whether an agent was connected, so it
-        // records that this was finished.
+        // Done on an agent's page. The agent may get through only later, in a new session, so the
+        // server records that this was finished.
         async finishSetupAgent() {
             const key = this.setupExtra;
             const failed = 'Could not save this. Try again.';
@@ -215,12 +218,12 @@ function setupExtrasMethods() {
                 if (this.ocrSetupFailure()) return 'Download failed';
                 return this.ocr?.model.downloaded ? 'Set up' : '';
             }
-            return this.setupData?.addons?.includes(key) ? 'Set up' : '';
+            return this.setupData?.addons?.includes(key) || this.mcpConnected(NOOK_SETUP_MCP_PAGES[key]) ? 'Set up' : '';
         },
 
         // The server the open extra connects an agent to; '' for the others.
         setupMcpPage() {
-            return { 'agent-search': 'search', 'agent-tagging': 'tagging' }[this.setupExtra] || '';
+            return NOOK_SETUP_MCP_PAGES[this.setupExtra] || '';
         },
 
         setupExtraDone(key) {

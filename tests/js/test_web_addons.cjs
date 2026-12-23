@@ -23,18 +23,21 @@ function addonsPage(state = {}) {
         showSettingsModal: true, showSetupModal: false, settingsTab: 'addons', nookAddon: '', nookAddonRequested: '', activity: null,
         setupData: null, automatedTaggingInstalled: false, automatedTaggingOriginal: null,
         openAddonSetup: key => opened.push(key), fetchAutomatedTagging: async () => {}, fetchSetup: async () => {},
+        // The connections are mcp-setup.js's; `connected` names the servers an agent has reached.
+        accessData: null, accessError: '', connected: [], loadMcpAccess: async () => {},
+        mcpConnected(server) { return this.accessData && this.connected.includes(server) ? { client: 'codex 1.0' } : null; },
         ...state,
     });
     return { page, opened };
 }
 
 const NOTHING_SET_UP = {
-    ocr: OCR, agent: AGENT, setupData: { addons: [] },
+    ocr: OCR, agent: AGENT, setupData: { addons: [] }, accessData: {},
     automatedTaggingInstalled: true, automatedTaggingOriginal: { enabled: false, api_key: '' },
 };
 const ALL_SET_UP = {
     ocr: { ...OCR, model: { downloaded: true, detector: 'tiny' } }, agent: AGENT,
-    setupData: { addons: ['agent-search', 'agent-tagging'] },
+    setupData: { addons: ['agent-search', 'agent-tagging'] }, accessData: {},
     automatedTaggingInstalled: true, automatedTaggingOriginal: { enabled: true, api_key: '********' },
 };
 
@@ -47,6 +50,7 @@ test('the four add-ons are listed, each with its state', () => {
     assert.deepEqual(labels({}), ['Loading…', 'Loading…', 'Loading…', 'Loading…']);
     assert.deepEqual(labels(NOTHING_SET_UP), ['Not set up', 'Not set up', 'Not set up', 'Not set up']);
     assert.deepEqual(labels(ALL_SET_UP), ['Set up', 'On', 'Set up', 'Set up']);
+    assert.deepEqual(labels({ ...ALL_SET_UP, connected: ['search', 'tagging'] }), ['Set up', 'On', 'Connected', 'Connected']);
 });
 
 test('work under way shows on its row', () => {
@@ -89,6 +93,13 @@ test('what counts as set up is what each add-on needs to work', () => {
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, tagged: 3 } }), true);
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, claimed: 3 } }), true);
     assert.equal(setUp('agent-search', { agent: { ...AGENT, tagged: 3 } }), false, 'tagging says nothing about search');
+    // One that got through is set up even if nobody pressed Done.
+    assert.equal(setUp('agent-search', { connected: ['search'] }), true);
+    assert.equal(setUp('agent-tagging', { connected: ['search'] }), false);
+    assert.equal(setUp('agent-tagging', { connected: ['tagging'] }), true);
+    // Until the connections are in, a row can't tell; without them, it goes by the rest.
+    assert.equal(setUp('agent-search', { accessData: null }), null);
+    assert.equal(setUp('agent-search', { accessData: null, accessError: 'Offline' }), false);
 });
 
 test('a row clicked before its state is in waits for it, and stays put if that fails', async () => {

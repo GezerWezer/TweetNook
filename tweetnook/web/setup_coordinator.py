@@ -44,7 +44,8 @@ class SetupState(BaseModel):
     # stays open there, across reloads, until the user moves past it.
     extras_pending: bool = False
     # The add-ons whose setup the user finished. Only the agent connections are recorded: OCR
-    # has its model and automated tagging its key, but nothing else says an agent was connected.
+    # has its model and automated tagging its key, but an agent may get through only later, in a
+    # new session.
     addons: list[str] = []
 
 

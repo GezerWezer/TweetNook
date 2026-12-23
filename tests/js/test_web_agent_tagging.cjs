@@ -14,8 +14,9 @@ function agentPage(responses, requests) {
         return { ok: status < 400, status, json: async () => body };
     };
     const { nookAgentTagging } = loadScripts(
-        context, ['core/http.js', 'features/agent-tagging.js'], '({nookAgentTagging})');
-    return { ...nookAgentTagging(), $nextTick: callback => callback() };
+        context, ['core/http.js', 'features/mcp-setup.js', 'features/agent-tagging.js'], '({nookAgentTagging})');
+    // The page's connection is mcp-setup.js's (test_web_mcp_setup.cjs).
+    return { ...nookAgentTagging(), mcpConnected: () => null, $nextTick: callback => callback() };
 }
 
 // The scripts run in their own context, so compare their objects by value.
@@ -54,6 +55,9 @@ test('the list row says where a run stands', async () => {
     assert.deepEqual(plain(page.agentState()), { kind: 'running', label: 'Tagging' });
     page.agent = { ...STATUS, tagged: 0 };
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Set up' });
+    // An agent that got through is connected before it tags anything.
+    page.mcpConnected = key => (key === 'tagging' ? { client: 'claude-code 2.1' } : null);
+    assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Connected' });
 });
 
 test('the page has its connection, the preferences and the cleanups, in that order', () => {
