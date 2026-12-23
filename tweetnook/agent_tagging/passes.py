@@ -151,14 +151,20 @@ class AgentTagging:
         return outcome
 
     def add_tags(self, posts: list[Any]) -> dict[str, Any]:
-        """Answer backfill suggestions. The answer that settles the last one carries the pass
-        that follows; until then the rest of the backfill is what's next."""
+        """Answer backfill suggestions. While some are left the rest of the backfill is what's
+        next, so only another pass is named."""
         outcome = backfill.add_tags(self.store, self.vocabulary, posts)
         self._vocabulary = None
         if not outcome["problems"]:
             next_pass = self.next_pass(after_audit=True)
             if next_pass is None or next_pass["pass"] != "backfill":
                 outcome["next_pass"] = next_pass
+        return outcome
+
+    def apply_cleanup(self, changes: list[Any], client: str) -> dict[str, Any]:
+        outcome = cleanup.apply_new(self.store, changes, client)
+        self._vocabulary = None
+        outcome["next_pass"] = self.next_pass(after_audit=True)
         return outcome
 
     def _save(self, posts: list[Any], client: str, pass_name: str) -> dict[str, Any]:
@@ -225,26 +231,26 @@ class AgentTagging:
             "sample_first": not tagged and left > SAMPLE_ABOVE,
             "claimed": len(self.store.agent_live_claims(TAG_PASS)),
             "audited": self.store.agent_audit_count(),
-            "new_tags_since_cleanup": cleanup.new_tags_since_cleanup(self.store, self.vocabulary),
-            "pending_plan": cleanup.pending_plan_id(self.store),
+            "new_tags_since_cleanup": len(cleanup.changeable_tags(self.store, self.vocabulary)),
         }
         status["next_pass"] = None if left else self.next_pass()
         return status
 
     def next_pass(self, *, after_audit: bool = False) -> dict[str, Any] | None:
         """The follow-up pass worth running once tagging is done: an audit of posts that
-        look under-researched, a backfill of tags posts' words name, or a cleanup once
-        enough new tags have piled up. None when none is."""
+        look under-researched, a cleanup once enough new tags have piled up, or a backfill of
+        tags posts' words name. None when none is. Cleanup comes before backfill, which then
+        suggests the names that were kept."""
         if not after_audit:
             audits = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
             if audits:
                 return {"pass": "audit", "posts": audits}
+        new_tags = len(cleanup.changeable_tags(self.store, self.vocabulary))
+        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS:
+            return {"pass": "cleanup", "new_tags": new_tags}
         found, _cursor = backfill.backfill_page(self.store, self.vocabulary, limit=1)
         if found:
             return {"pass": "backfill"}
-        new_tags = cleanup.new_tags_since_cleanup(self.store, self.vocabulary)
-        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS and not cleanup.pending_plan_id(self.store):
-            return {"pass": "cleanup", "new_tags": new_tags}
         return None
 
     # Helpers ---------------------------------------------------------------------------------

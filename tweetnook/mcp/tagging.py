@@ -224,9 +224,10 @@ class TaggingTools:
                 self.tag_table,
             ),
             Tool(
-                "propose_cleanup",
-                "Cleanup only: save merges, renames and drops for the owner to review (an "
-                "empty list if nothing needs changing). Nothing changes until they apply it.",
+                "cleanup_tags",
+                "Cleanup only: merge, rename or drop newly added tags marked [new] in tag_table "
+                "(pass an empty list if nothing needs changing). Applied immediately; "
+                "established and hand-set tags cannot be modified.",
                 schema(
                     {
                         "changes": {
@@ -246,7 +247,7 @@ class TaggingTools:
                     },
                     "changes",
                 ),
-                self.propose_cleanup,
+                self.cleanup_tags,
             ),
         ]
 
@@ -282,8 +283,6 @@ class TaggingTools:
             line += f" Audited: {status['audited']}."
         if status.get("new_tags_since_cleanup"):
             line += f" New tags since the last cleanup: {status['new_tags_since_cleanup']}."
-        if status.get("pending_plan"):
-            line += " A cleanup plan is waiting for the owner's review."
         if status.get("has_preferences"):
             line += " The owner has set tagging preferences, which come with the rules."
         if status.get("sample_first"):
@@ -442,7 +441,8 @@ class TaggingTools:
         if page == 1:
             lines += [
                 await self._rules(CLEANUP_RULES),
-                f"{table['total']} tags on {table['pages']} pages.",
+                f"{table['total']} tags on {table['pages']} pages, {table['eligible_new']} of "
+                "them marked [new].",
             ]
             if table.get("likely_same"):
                 lines.append("Possibly the same thing (check, don't merge blindly):")
@@ -454,6 +454,8 @@ class TaggingTools:
         lines.append(f"Page {page} of {table['pages']}:")
         for row in table["tags"]:
             line = f"{row['tag']} ({row['count']})"
+            if row.get("new"):
+                line += " [new]"
             if row.get("also"):
                 line += " also saved as " + ", ".join(row["also"])
             if row.get("sample"):
@@ -461,22 +463,24 @@ class TaggingTools:
             lines.append(line)
         return text("\n".join(lines))
 
-    async def propose_cleanup(self, args: dict[str, Any]) -> Content:
+    async def cleanup_tags(self, args: dict[str, Any]) -> Content:
         changes = args.get("changes")
         if not isinstance(changes, list):
             raise ToolError("changes must be a list of {action, tag, into, why}")
-        plan = await self.archive.post(
-            f"{API}/cleanup-plans", {"client": self.client, "changes": changes}
+        done = await self.archive.post(
+            f"{API}/cleanups", {"client": self.client, "changes": changes}
         )
-        if not changes:
-            return text("Recorded that the vocabulary needs no changes.")
-        counts = ", ".join(f"{plan[action]} {action}s" for action in ("merge", "rename", "drop"))
-        lines = [
-            f"Saved plan {plan['id']}: {counts}. The owner reviews it in TweetNook's "
-            "Settings > Add-ons; nothing changes until they apply it.",
-            *plan["problems"],
-        ]
-        return text("\n".join(lines))
+        if changes:
+            counts = ", ".join(
+                f"{done[action]} {action}{'s' if done[action] != 1 else ''}"
+                for action in ("merge", "rename", "drop")
+            )
+            lines = [f"Applied cleanup {done['id']}: {counts}."]
+        else:
+            lines = ["Recorded that the new tags need no changes."]
+        if done["problems"]:
+            lines += ["Skipped (send a corrected one again if it was a slip):", *done["problems"]]
+        return text("\n".join([*lines, *_handoff(done)]))
 
     # Posts -----------------------------------------------------------------------------------
 
@@ -663,8 +667,8 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
     if next_pass["pass"] == "cleanup":
         return (
             f"Next pass: {next_pass['new_tags']} new tags have been added since the last "
-            "cleanup; run tag_table and propose_cleanup (every page, no subagents) so the "
-            "owner has a plan to review."
+            "cleanup; run tag_table and cleanup_tags (every page, no subagents) to tidy the "
+            "new tags."
         )
     return ""
 

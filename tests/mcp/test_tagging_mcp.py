@@ -137,6 +137,8 @@ def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(clien
         "If you do not have a tool to start subagents, do not tag posts yourself: return "
         "immediately saying nesting isn't available."
     ) in rules
+    # The count the server suggests a cleanup at, which status only names once a run is over.
+    assert f"status counts {cleanup.SUGGEST_AFTER_NEW_TAGS} or more new tags" in rules
 
 
 def test_vocab_and_closer_looks(archive, client) -> None:
@@ -240,21 +242,25 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
     assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
 
     table = texts(tool("tag_table"))
-    assert table.startswith(CLEANUP_RULES)
-    assert table.endswith("Page 1 of 1:\nPotential Shoe Sale (2): A question.")
-    plan = tool(
-        "propose_cleanup",
-        changes=[
-            {
-                "action": "rename",
-                "tag": "Potential Shoe Sale",
-                "into": "Shoe Sale Rumor",
-                "why": "clearer",
-            }
-        ],
+    assert table.startswith(CLEANUP_RULES + "\n1 tags on 1 pages, 1 of them marked [new].")
+    assert table.endswith("Page 1 of 1:\nPotential Shoe Sale (2) [new]: A question.")
+    rename = {
+        "action": "rename",
+        "tag": "Potential Shoe Sale",
+        "into": "Shoe Sale Rumor",
+        "why": "clearer",
+    }
+    cleaned = tool("cleanup_tags", changes=[rename, {**rename, "tag": "Nope"}])
+    assert texts(cleaned) == (
+        "Applied cleanup 1: 0 merges, 1 rename, 0 drops.\n"
+        "Skipped (send a corrected one again if it was a slip):\n"
+        "Change 2: 'Nope' is not an existing tag"
     )
-    assert texts(plan).startswith("Saved plan 1: 0 merges, 1 renames, 0 drops.")
-    assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
+    assert store.saved_tags(["2"])["2"]["tags"] == ["Shoe Sale Rumor"]
+    # Judged once, so a later table doesn't offer it again.
+    assert texts(tool("tag_table")).endswith("Page 1 of 1:\nShoe Sale Rumor (2)")
+    assert tool("cleanup_tags", changes=[{**rename, "action": "drop"}])["isError"] is True
+    assert texts(tool("cleanup_tags", changes=[])) == "Recorded that the new tags need no changes."
 
 
 def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive, client) -> None:
@@ -262,7 +268,9 @@ def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive
     for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
         tweet_id = str(5000 + number)
         archive.post(tweet_id)
-        store.set_post_tags(tweet_id, [f"Topic {number}"])
+        store.save_tagging_result(
+            tweet_id, tags=[f"Topic {number}"], description="", tagger="agent"
+        )
     archive.post("1")
     archive.post("2", text="is the potential shoe sale real")
     tool = _agent(client)
@@ -280,12 +288,15 @@ def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive
     assert texts(tagged).endswith("ask the user to start a fresh chat for the audit.")
 
     audited = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
-    assert "Next pass: backfill." in texts(audited)
+    assert f"Next pass: {cleanup.SUGGEST_AFTER_NEW_TAGS + 1} new tags" in texts(audited)
+    assert "run tag_table and cleanup_tags" in texts(audited)
+
+    cleaned = texts(tool("cleanup_tags", changes=[]))
+    assert cleaned.startswith("Recorded that the new tags need no changes.\nNext pass: backfill.")
 
     assert texts(tool("backfill")).endswith("This is the last page.")
     answered = tool("add_tags", posts=[{"post_id": "2", "tags": []}])
-    assert f"Next pass: {cleanup.SUGGEST_AFTER_NEW_TAGS + 1} new tags" in texts(answered)
-    assert "propose_cleanup" in texts(answered)
+    assert texts(answered) == "Answered 1 posts; added 0 tags."
 
 
 def test_a_warning_on_the_last_post_leaves_a_way_on(archive, client) -> None:

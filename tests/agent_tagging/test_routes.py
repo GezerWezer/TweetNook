@@ -106,32 +106,55 @@ def test_a_batch_can_be_asked_for_at_random(archive, client) -> None:
     assert client.post(url, json={"order": "oldest"}, headers=AGENT).status_code == 422
 
 
-def test_only_the_browser_session_applies_or_dismisses_a_plan(archive, client) -> None:
+def test_an_agent_cleans_up_and_only_the_browser_session_undoes_it(archive, client) -> None:
+    url = "/api/agent-tagging/cleanups"
     archive.post("1")
-    archive.store.save_tagging_result("1", tags=["Funny"], description="", tagger="agent")
-    plan = client.post(
-        "/api/agent-tagging/cleanup-plans",
-        json={"client": "agent", "changes": [{"action": "drop", "tag": "Funny", "why": "mood"}]},
-        headers=AGENT,
+    archive.store.save_tagging_result("1", tags=["Funny", "Lol"], description="", tagger="agent")
+    drops = [{"action": "drop", "tag": tag, "why": "mood"} for tag in ("Funny", "Lol", "Nope")]
+    body = {"client": "claude-code", "changes": drops}
+
+    assert client.post(url, json=body, headers=READER).status_code == 403
+    done = client.post(url, json=body, headers=AGENT)
+    assert done.status_code == 201
+    assert done.json() == {
+        "id": 1,
+        "merge": 0,
+        "rename": 0,
+        "drop": 2,
+        "problems": ["Change 3: 'Nope' is not an existing tag"],
+        "next_pass": None,
+    }
+    assert archive.store.saved_tags(["1"]) == {}
+
+    [listed] = client.get(url, headers=AGENT).json()["cleanups"]
+    assert (listed["client"], listed["state"], listed["undoable"]) == (
+        "claude-code",
+        "applied",
+        True,
     )
-    assert plan.status_code == 201
-    plan_id = plan.json()["id"]
+    assert [change["tag"] for change in listed["changes"]] == ["Funny", "Lol"]
 
-    refused = client.post(
-        f"/api/agent-tagging/cleanup-plans/{plan_id}/apply", json={}, headers=AGENT
+    assert client.post(f"{url}/1/undo", json={}, headers=AGENT).status_code == 403
+    assert archive.store.saved_tags(["1"]) == {}
+
+    browser = _browser(client)
+    one = browser.post(f"{url}/1/undo", json={"number": 2}).json()
+    assert (one["state"], [change["undone"] for change in one["changes"]]) == (
+        "applied",
+        [False, True],
     )
-    assert refused.status_code == 403
-    assert archive.store.saved_tags(["1"])["1"]["tags"] == ["Funny"]
+    assert archive.store.saved_tags(["1"])["1"]["tags"] == ["Lol"]
+    assert browser.post(f"{url}/1/undo", json={"number": 2}).status_code == 409
+    assert browser.post(f"{url}/1/undo", json={"number": 3}).status_code == 404
+    assert browser.post(f"{url}/1/undo", json={}).json()["state"] == "undone"
+    assert archive.store.saved_tags(["1"])["1"]["tags"] == ["Funny", "Lol"]
+    assert browser.post(f"{url}/1/undo", json={}).status_code == 409
+    assert browser.post(f"{url}/99/undo", json={}).status_code == 404
 
-    applied = _browser(client).post(f"/api/agent-tagging/cleanup-plans/{plan_id}/apply", json={})
-    assert applied.json() == {"outcome": ["1. dropped Funny"]}
-    assert client.post(f"/api/agent-tagging/cleanup-plans/{plan_id}/dismiss").status_code == 409
-    assert client.post("/api/agent-tagging/cleanup-plans/99/apply", json={}).status_code == 404
 
-
-def test_a_proposal_with_nothing_valid_is_refused(archive, client) -> None:
+def test_a_cleanup_with_nothing_valid_is_refused(archive, client) -> None:
     response = client.post(
-        "/api/agent-tagging/cleanup-plans",
+        "/api/agent-tagging/cleanups",
         json={"changes": [{"action": "drop", "tag": "Nope"}]},
         headers=AGENT,
     )

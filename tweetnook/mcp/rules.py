@@ -29,10 +29,9 @@ Start a new run by calling status. If it asks for a sample, do that first. Then:
   not tag posts yourself: return immediately saying nesting isn't available." If nesting isn't
   available, run one wave of 300-500 posts yourself, then have the user paste the tagging
   prompt into a fresh chat to continue. Nothing is lost: every result is saved.
-- After the first wave, if status counts 100 or more new tags, start audit_posts and follow the
-  next-pass instructions through propose_cleanup. Then pause for the owner to review the plan
-  in Settings > Add-ons, so its names carry over to the rest. Skip this if the user asked for
-  the whole archive unattended.
+- After each wave, if status counts 50 or more new tags, run audit_posts and follow the
+  next-pass instructions through cleanup_tags and backfill before starting the next wave, so
+  cleaned names carry over.
 
 The owner's tagging preferences, when they have any, come with the rules. Change them with
 save_preferences only after showing the user the exact text and getting their yes in chat;
@@ -156,15 +155,20 @@ First run: before tagging the rest, tag a sample the owner can check.
 CLEANUP_RULES = """\
 You tidy the tag vocabulary of someone's archive of saved Twitter/X posts. Tags were written
 one post at a time, so one thing can sit under several names, and some tags are one-offs
-nobody would search for. You see every tag with the number of posts using it; a tag on one or
-two posts shows a sample description, and a tag saved under other spellings lists them. Read
-every page, then call propose_cleanup once (with an empty list if nothing needs changing).
+nobody would search for. You see every tag with the number of posts using it, and the other
+spellings it is saved under; tags added since the last cleanup are marked [new], with a sample
+description when only one or two posts use them. Read every page, then call cleanup_tags once
+(with an empty list if nothing needs changing).
 
-Propose
+Only tags marked [new] can be merged, renamed or dropped; you may merge a [new] tag into any
+existing tag. Changes apply immediately, and the owner can undo any of them in Settings >
+Add-ons.
+
+Change
 - merge: a tag into an existing tag for the same thing (spelling, synonym, acronym and full
   name, a bracket the naming rules don't need such as "(Meme)", a character under two works).
-  Keep the name people search for, usually the more used one. To settle a tag's other
-  spellings, merge it into the spelling to keep.
+  Between two [new] tags, keep the name people search for, usually the more used one. To
+  settle a tag's other spellings, merge it into the spelling to keep.
 - rename: a tag to a clearer name nobody uses yet: the name people use, or for a news event
   the place, what happened and the year.
 - drop: a tag nobody would search for: a caption or joke written as a phrase, a one-off slash
@@ -182,7 +186,7 @@ Keep
   keeps its bracket.
 - Leave a tag alone when you aren't sure. Fewer, certain changes beat many guesses.
 
-Each change has a short why. The owner reviews the plan in TweetNook before anything changes.
+Each change has a short why, which the owner sees beside it.
 """
 
 AUDIT_RULES = """\

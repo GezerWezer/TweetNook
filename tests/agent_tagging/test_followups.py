@@ -178,10 +178,14 @@ def test_a_finished_run_points_to_the_next_pass(archive, tagging) -> None:
     backfill.add_tags(store, Vocabulary.load(store), [{"post_id": "4", "tags": []}])
     assert _next_pass(tagging) is None
 
+    # The owner's tags are new to a cleanup too, but not its to change.
     for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
         tweet_id = str(100 + number)
         archive.post(tweet_id)
-        store.set_post_tags(tweet_id, [f"Topic {number}"])
+        store.set_post_tags(tweet_id, [f"Mine {number}"])
+    assert _next_pass(tagging) is None
+
+    _enough_new_tags(archive)
     assert _next_pass(tagging) == {
         "pass": "cleanup",
         "new_tags": cleanup.SUGGEST_AFTER_NEW_TAGS + 2,
@@ -189,11 +193,12 @@ def test_a_finished_run_points_to_the_next_pass(archive, tagging) -> None:
 
 
 def _enough_new_tags(archive) -> None:
-    """Tags for a cleanup to look at, on the owner's posts, which no agent pass touches."""
+    """Tags for a cleanup to look at, on posts already audited."""
     for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
         tweet_id = str(5000 + number)
         archive.post(tweet_id)
-        archive.store.set_post_tags(tweet_id, [f"Topic {number}"])
+        _tag(archive.store, tweet_id, [f"Topic {number}"])
+        archive.store.agent_mark_audited(tweet_id, changed=False)
 
 
 def test_a_warning_holds_back_the_next_pass_until_it_is_dealt_with(archive, tagging) -> None:
@@ -233,9 +238,31 @@ def test_the_last_audit_answer_carries_the_next_pass(archive, tagging) -> None:
     assert outcome["left"] == 0 and outcome["next_pass"] == {"pass": "backfill"}
 
 
-def test_the_last_backfill_answer_carries_the_next_pass(archive, tagging) -> None:
+def test_a_cleanup_runs_before_backfill_which_then_offers_the_kept_name(archive, tagging) -> None:
     store = archive.store
     _enough_new_tags(archive)
+    archive.post("1")
+    _tag(store, "1", ["Big Orange Kitties"])
+    archive.post("2", text="big orange cats")
+    _tag(store, "2", [])
+
+    audited = tagging.save_audits([{"post_id": "2", "keep": True}], "agent")
+    assert audited["next_pass"] == {
+        "pass": "cleanup",
+        "new_tags": cleanup.SUGGEST_AFTER_NEW_TAGS + 1,
+    }
+
+    rename = {"action": "rename", "tag": "Big Orange Kitties", "into": "Big Orange Cats"}
+    cleaned = tagging.apply_cleanup([rename], "agent")
+    assert cleaned["next_pass"] == {"pass": "backfill"}
+    [post], _cursor = backfill.backfill_page(store, tagging.vocabulary)
+    assert (post["post_id"], post["names"]) == ("2", ["Big Orange Cats"])
+
+    assert tagging.add_tags([{"post_id": "2", "tags": ["Big Orange Cats"]}])["next_pass"] is None
+
+
+def test_an_unfinished_backfill_names_no_other_pass(archive, tagging) -> None:
+    store = archive.store
     archive.post("1")
     _tag(store, "1", ["Big Orange Cats"])
     for tweet_id in ("2", "3"):
@@ -249,10 +276,7 @@ def test_the_last_backfill_answer_carries_the_next_pass(archive, tagging) -> Non
     assert refused["problems"] and "next_pass" not in refused
 
     done = tagging.add_tags([{"post_id": "3", "tags": ["Big Orange Cats"]}])
-    assert done["next_pass"] == {
-        "pass": "cleanup",
-        "new_tags": cleanup.SUGGEST_AFTER_NEW_TAGS + 1,
-    }
+    assert done["next_pass"] is None
 
 
 def _next_pass(tagging):

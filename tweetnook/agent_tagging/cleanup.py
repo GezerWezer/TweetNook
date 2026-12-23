@@ -1,11 +1,14 @@
-"""The cleanup pass: tidy the tag vocabulary as a whole.
+"""The cleanup pass: tidy the tags that tagging added.
 
 Tagging one post at a time can't see how a name is used across the archive: whether it
-comes up again, which of two spellings is established, or that a tag coined late fits
-posts tagged before it. A cleanup reads the whole tag table and proposes merges, renames
-and drops. Nothing changes until the owner reviews the plan and applies it, in the browser,
-so an agent can't approve its own plan. An applied merge or rename leaves an alias, so
-later results that use the old spelling save the kept one.
+comes up again, which of two spellings is established, or that a new tag names what an
+existing one already does. A cleanup reads the whole tag table and merges, renames and drops
+tags. It applies at once, so the server and not the agent's rules limits what it may touch:
+tags no cleanup has seen, on none of the owner's posts and on few posts. Each cleanup keeps the
+tags its posts had, so the owner can undo any part of it.
+
+A merge or rename leaves an alias, so later results that use the old spelling save the kept
+one.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from typing import Any
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.common import tag_key
 
+from .results import MAX_TAG_CHARS
 from .vocabulary import Vocabulary, base_name, match_key
 
 TABLE_PAGE = 300
@@ -25,8 +29,12 @@ SAMPLE_AT_MOST = 2
 SAMPLE_CHARS = 120
 MAX_GROUPS = 120
 MAX_CHANGES = 400
-# New tags since the last cleanup that make another worth running.
-SUGGEST_AFTER_NEW_TAGS = 100
+# New tags since the last cleanup that make another worth running: often enough to catch
+# duplicates early in a long run, seldom enough to be worth reading the whole tag table.
+SUGGEST_AFTER_NEW_TAGS = 50
+# A tag on more posts than this isn't a stray one, and in an archive's first cleanup every tag
+# an agent made is new. Settling how one name is spelled is safe on any number.
+AUTO_MAX_POSTS = 15
 ACTIONS = ("merge", "rename", "drop")
 
 
@@ -34,35 +42,57 @@ class PlanError(ValueError):
     pass
 
 
+def changeable_tags(store: ArchiveStore, vocabulary: Vocabulary) -> set[str]:
+    """The match keys of the tags a cleanup may change now."""
+    settled = store.agent_reviewed_tag_keys() | _owner_keys(store)
+    return {
+        key
+        for tag, count in vocabulary.tags
+        if (key := match_key(tag)) not in settled
+        and (count <= AUTO_MAX_POSTS or len(vocabulary.variants[key]) > 1)
+    }
+
+
 def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[str, Any]:
-    """One page of every tag by name, so spellings of one name sit together."""
+    """One page of every tag by name, so spellings of one name sit together. The ones a
+    cleanup may change are marked new; the rest are there to merge into."""
     tags = sorted(vocabulary.tags, key=lambda item: _name_order(item[0]))
     pages = max(1, -(-len(tags) // TABLE_PAGE))
     if not 1 <= page <= pages:
         raise PlanError(f"there are {pages} pages")
-    reviewed = store.agent_reviewed_tag_keys()
+    new = changeable_tags(store, vocabulary)
     rows = []
     for tag, count in tags[(page - 1) * TABLE_PAGE : page * TABLE_PAGE]:
+        key = match_key(tag)
         row: dict[str, Any] = {"tag": tag, "count": count}
         # Spellings that differ only in case, spaces or punctuation are one entry here but
         # separate tags in the archive, until a change merges them into one.
-        also = sorted(vocabulary.variants[match_key(tag)] - {tag})
+        also = sorted(vocabulary.variants[key] - {tag})
         if also:
             row["also"] = also
-        # A rare tag a cleanup already kept has been judged; its sample would repeat.
-        if count <= SAMPLE_AT_MOST and match_key(tag) not in reviewed:
-            sample = " ".join(
-                store.agent_sample_description(sorted(vocabulary.variants[match_key(tag)])).split()
-            )
-            if sample:
-                row["sample"] = sample[:SAMPLE_CHARS] + ("…" if len(sample) > SAMPLE_CHARS else "")
+        if key in new:
+            row["new"] = True
+            if count <= SAMPLE_AT_MOST:
+                sample = " ".join(
+                    store.agent_sample_description(sorted(vocabulary.variants[key])).split()
+                )
+                if sample:
+                    row["sample"] = sample[:SAMPLE_CHARS] + (
+                        "…" if len(sample) > SAMPLE_CHARS else ""
+                    )
         rows.append(row)
     result: dict[str, Any] = {"page": page, "pages": pages, "total": len(tags), "tags": rows}
     if page == 1:
         counts = dict(vocabulary.tags)
-        result["likely_same"] = [
-            [{"tag": tag, "count": counts[tag]} for tag in group]
+        # A group of settled tags was judged by an earlier cleanup and can't be changed.
+        groups = [
+            group
             for group in likely_same(tag for tag, _count in tags)
+            if any(match_key(tag) in new for tag in group)
+        ]
+        result["eligible_new"] = len(new)
+        result["likely_same"] = [
+            [{"tag": tag, "count": counts[tag]} for tag in group] for group in groups[:MAX_GROUPS]
         ]
     return result
 
@@ -84,122 +114,240 @@ def likely_same(tags: Iterable[str]) -> list[list[str]]:
         name = base_name(tag)
         if name.isupper() and 2 <= len(name) <= 6 and name.casefold() in by_initials:
             groups.append([tag, *by_initials[name.casefold()]])
-    return groups[:MAX_GROUPS]
+    return groups
 
 
-def propose(
-    store: ArchiveStore, vocabulary: Vocabulary, changes: list[Any], client: str
-) -> dict[str, Any]:
-    """Save a plan for the owner to review. An empty plan records that the vocabulary
-    needs nothing, so the tags seen count as reviewed."""
-    if not changes:
-        with store.transaction():
-            plan_id = store.agent_save_plan([], client, state="applied")
-            store.agent_mark_tags_reviewed([match_key(tag) for tag, _ in vocabulary.tags], plan_id)
-        return {"id": plan_id, "merge": 0, "rename": 0, "drop": 0, "problems": []}
-    valid: list[dict[str, str]] = []
-    problems: list[str] = []
-    for number, item in enumerate(changes[:MAX_CHANGES], start=1):
-        try:
-            valid.append(_change(item, vocabulary))
-        except PlanError as exc:
-            problems.append(f"Change {number}: {exc}")
-    if len(changes) > MAX_CHANGES:
-        problems.append(f"Only the first {MAX_CHANGES} changes were read.")
-    if not valid:
-        raise PlanError("no valid changes:\n" + "\n".join(problems))
+def apply_new(store: ArchiveStore, changes: list[Any], client: str) -> dict[str, Any]:
+    """Apply the changes that pass the checks, in order, and say why each of the others was
+    skipped. No changes at all records that the new tags need none.
+
+    Every tag left counts as reviewed, except one a skipped change named: the agent can send
+    that change again, corrected.
+    """
     with store.transaction():
-        plan_id = store.agent_save_plan(valid, client)
-    counts = {action: sum(change["action"] == action for change in valid) for action in ACTIONS}
-    return {"id": plan_id, **counts, "problems": problems}
+        tags = _TagEditor(store)
+        done: list[dict[str, Any]] = []
+        problems: list[str] = []
+        skipped = {match_key(_name(item, "tag")) for item in changes[MAX_CHANGES:]}
+        for number, item in enumerate(changes[:MAX_CHANGES], start=1):
+            try:
+                done.append({"number": number, **tags.change(item)})
+            except PlanError as exc:
+                problems.append(f"Change {number}: {exc}")
+                skipped.add(match_key(_name(item, "tag")))
+        if len(changes) > MAX_CHANGES:
+            problems.append(f"Only the first {MAX_CHANGES} changes were read.")
+        if changes and not done:
+            raise PlanError("no valid changes:\n" + "\n".join(problems))
+        cleanup_id = store.agent_save_cleanup(
+            client,
+            [{key: entry[key] for key in ("action", "tag", "into", "why")} for entry in done],
+            done,
+        )
+        _write_aliases(store, cleanup_id, done)
+        store.agent_mark_tags_reviewed([key for key in tags.kept if key not in skipped], cleanup_id)
+    counts = {action: sum(entry["action"] == action for entry in done) for action in ACTIONS}
+    return {"id": cleanup_id, **counts, "problems": problems}
 
 
-def plans(store: ArchiveStore, vocabulary: Vocabulary) -> list[dict[str, Any]]:
-    """Plans newest first; a pending plan's changes show how many posts each touches now."""
-    found = store.agent_plans()
-    for plan in found:
-        if plan["state"] != "pending":
-            continue
-        for change in plan["changes"]:
-            variants = vocabulary.variants.get(match_key(change["tag"]), set())
-            if change["into"] and match_key(change["into"]) == match_key(change["tag"]):
-                # Only posts spelling it another way change.
-                variants = {v for v in variants if tag_key(v) != tag_key(change["into"])}
-            change["posts"] = store.agent_posts_with_tags(sorted(variants))
-    return found
+def recent_cleanups(store: ArchiveStore, limit: int = 20) -> list[dict[str, Any]]:
+    """Cleanups that changed something, newest first."""
+    return [_public(cleanup) for cleanup in store.agent_recent_cleanups(limit)]
 
 
-def apply(store: ArchiveStore, vocabulary: Vocabulary, plan_id: int, skip: set[int]) -> list[str]:
-    """Apply a pending plan, leaving out the changes numbered in ``skip``; returns what each
-    change did. One transaction: a failure leaves the tags and the plan as they were."""
-    [plan] = store.agent_plans(plan_id) or [None]
-    if plan is None:
-        raise LookupError(f"no plan {plan_id}")
-    if plan["state"] != "pending":
-        raise PlanError(f"plan {plan_id} is already {plan['state']}")
-    # Spellings as the plan's earlier changes leave them, so a later change sees the result.
-    variants = {key: set(spellings) for key, spellings in vocabulary.variants.items()}
-    kept = {match_key(tag): tag for tag, _count in vocabulary.tags}
-    aliases = store.agent_alias_plans()
-    done: list[str] = []
+def undo(store: ArchiveStore, cleanup_id: int, number: int | None = None) -> dict[str, Any]:
+    """Take back one change of a cleanup, or all of them: each post gets the tags it would
+    have had without them, and keeps what was added or removed since.
+
+    An undone tag stays reviewed, so no later cleanup makes the same change again.
+    """
     with store.transaction():
-        for number, change in enumerate(plan["changes"], start=1):
-            if number in skip:
-                done.append(f"{number}. skipped by the owner")
-                continue
-            old_key = match_key(change["tag"])
-            spellings = sorted(variants.pop(old_key, ()))
-            kept.pop(old_key, None)
-            if not spellings:
-                done.append(f"{number}. skipped: {change['tag']} is no longer a tag")
-                continue
-            if change["action"] == "drop":
-                for spelling in spellings:
-                    store.delete_global_tag(spelling)
-                _retarget(aliases, old_key, None, plan_id)
-                done.append(f"{number}. dropped {change['tag']}")
-                continue
-            new_key = match_key(change["into"])
-            if new_key == old_key:
-                # One spelling of a tag chosen over the others: the one the change names.
-                into = next(
-                    (s for s in spellings if tag_key(s) == tag_key(change["into"])),
-                    change["into"],
+        cleanup = store.agent_cleanup(cleanup_id)
+        if cleanup is None:
+            raise LookupError(f"no cleanup {cleanup_id}")
+        entries = _entries(cleanup)
+        if entries is None:
+            raise PlanError("This cleanup can't be undone.")
+        if number is not None and all(entry["number"] != number for entry in entries):
+            raise LookupError(f"cleanup {cleanup_id} has no change {number}")
+        undoing = [e for e in entries if not e["undone"] and number in (None, e["number"])]
+        if not undoing:
+            raise PlanError("Nothing left to undo: it may have been undone already.")
+        # Changes can share a post: two synonyms on it merged into one tag, or a tag renamed
+        # and then merged. Replaying the changes that remain keeps what the others did.
+        first: dict[str, list[str]] = {}
+        for entry in entries:
+            for tweet_id, tags in entry["before"].items():
+                first.setdefault(tweet_id, tags)
+        was = {tweet_id: _replayed(tags, entries) for tweet_id, tags in first.items()}
+        for entry in undoing:
+            entry["undone"] = True
+        now = {tweet_id: _replayed(tags, entries) for tweet_id, tags in first.items()}
+        changed = [tweet_id for tweet_id in first if now[tweet_id] != was[tweet_id]]
+        saved = store.saved_tags(changed)
+        # Only the posts still in the archive: one may have been pruned since.
+        for tweet_id in store.agent_post_objects(changed):
+            tags = (saved.get(tweet_id) or {"tags": []})["tags"]
+            store.agent_rewrite_tags(tweet_id, _patched(tags, was[tweet_id], now[tweet_id]))
+        _write_aliases(store, cleanup_id, entries)
+        store.agent_mark_tags_reviewed([match_key(e["tag"]) for e in undoing], cleanup_id)
+        cleanup["state"] = "undone" if all(e["undone"] for e in entries) else "applied"
+        store.agent_update_cleanup(cleanup_id, cleanup["state"], entries)
+    return _public(cleanup)
+
+
+class _TagEditor:
+    """The archive's tags as a cleanup's changes leave them, so each change is checked against
+    what the ones before it did."""
+
+    def __init__(self, store: ArchiveStore):
+        vocabulary = Vocabulary.load(store)
+        self.store = store
+        self.spellings = {key: set(found) for key, found in vocabulary.variants.items()}
+        self.kept = {match_key(tag): tag for tag, _count in vocabulary.tags}
+        self.aliases = vocabulary.aliases
+        self.reviewed = store.agent_reviewed_tag_keys()
+        # A cleanup never touches the owner's posts, so this holds for all of its changes.
+        self.owned = _owner_keys(store)
+
+    def change(self, item: Any) -> dict[str, Any]:
+        """Check one change and apply it. Returns what it did, for the undo log."""
+        change = self._checked(item)
+        old_key, into = match_key(change["tag"]), change["into"]
+        spellings = self.spellings[old_key]
+        posts = self.store.agent_posts_with_tags(
+            [spelling for spelling in spellings if tag_key(spelling) != tag_key(into)]
+        )
+        if not posts:
+            raise PlanError(f"{change['tag']!r} is already spelled {into!r}")
+        saved = self.store.saved_tags(posts)
+        before = {tweet_id: saved[tweet_id]["tags"] for tweet_id in posts}
+        for tweet_id, tags in before.items():
+            self.store.agent_rewrite_tags(tweet_id, _changed(tags, change))
+        del self.spellings[old_key], self.kept[old_key]
+        if into:
+            self.kept[match_key(into)] = into
+            # Spellings that differ from the kept one only in case are the same saved tag.
+            same = {s for s in spellings if tag_key(s) == tag_key(into)}
+            self.spellings.setdefault(match_key(into), set()).update(same, {into})
+        return {**change, "posts": len(posts), "before": before, "undone": False}
+
+    def _checked(self, item: Any) -> dict[str, str]:
+        """The change with its names as they are saved, if it is one a cleanup may make."""
+        if not isinstance(item, dict):
+            raise PlanError("each change is an object with action, tag, into and why")
+        action = _name(item, "action").casefold()
+        tag, into = _name(item, "tag"), _name(item, "into")
+        if action not in ACTIONS:
+            raise PlanError(f"action must be one of {', '.join(ACTIONS)}")
+        old_key = match_key(tag)
+        if old_key not in self.kept:
+            raise PlanError(f"{tag!r} is not an existing tag")
+        spellings = self.spellings[old_key]
+        if tag not in spellings:
+            tag = self.kept[old_key]
+        if action == "drop":
+            into = ""
+        elif not match_key(into) or tag_key(into) == tag_key(tag):
+            raise PlanError(f"{action} needs an into that differs from the tag")
+        else:
+            into = self._saved_as(into, old_key)
+            if action == "merge" and match_key(into) not in self.kept:
+                raise PlanError(f"{into!r} is not an existing tag; use rename")
+            if len(into) > MAX_TAG_CHARS:
+                raise PlanError(f"into is longer than {MAX_TAG_CHARS} characters")
+        if old_key in self.reviewed:
+            raise PlanError(f"{tag!r} was already reviewed; a cleanup only changes new tags")
+        if old_key in self.owned:
+            raise PlanError(f"{tag!r} is on a post the owner tagged")
+        if not (action == "merge" and match_key(into) == old_key):
+            posts = len(self.store.agent_posts_with_tags(sorted(spellings)))
+            if posts > AUTO_MAX_POSTS:
+                raise PlanError(
+                    f"{tag!r} is on {posts} posts, above the {AUTO_MAX_POSTS}-post limit"
                 )
-                kept[new_key] = into
-            else:
-                # A merge into an existing tag keeps its most used spelling.
-                into = kept.setdefault(new_key, change["into"])
-            store.merge_global_tags(into, spellings)
-            variants.setdefault(new_key, set()).add(into)
-            _retarget(aliases, old_key, into, plan_id)
-            done.append(f"{number}. {change['action']}d {change['tag']} into {into}")
-        store.agent_replace_aliases(aliases)
-        store.agent_mark_tags_reviewed(list(kept), plan_id)
-        if not store.agent_decide_plan(plan_id, "applied", done):
-            raise PlanError(f"plan {plan_id} was decided meanwhile")
-    return done
+        return {"action": action, "tag": tag, "into": into, "why": _name(item, "why")[:200]}
+
+    def _saved_as(self, into: str, old_key: str) -> str:
+        """How the archive spells the tag a change names, or the name as given for a new one."""
+        key = match_key(into)
+        if key == old_key:
+            # One spelling of a tag chosen over the others: the one the change names.
+            return next((s for s in self.spellings[key] if tag_key(s) == tag_key(into)), into)
+        # A spelling an earlier cleanup retired stands for the tag it became.
+        return self.kept.get(key) or self.aliases.get(key, into)
 
 
-def dismiss(store: ArchiveStore, vocabulary: Vocabulary, plan_id: int) -> None:
-    """Set a plan aside unapplied. Its tags count as reviewed: the owner has seen a
-    cleanup of them, and the next one waits for new tags."""
-    with store.transaction():
-        if not store.agent_decide_plan(plan_id, "dismissed", None):
-            if not store.agent_plans(plan_id):
-                raise LookupError(f"no plan {plan_id}")
-            raise PlanError(f"plan {plan_id} is already decided")
-        store.agent_mark_tags_reviewed([match_key(tag) for tag, _ in vocabulary.tags], plan_id)
+def _changed(tags: list[str], change: dict[str, Any]) -> list[str]:
+    """A post's tags after a change: every spelling of its tag goes, and what it became joins
+    the end unless the post has it."""
+    old_key, into = match_key(change["tag"]), change["into"]
+    left = [t for t in tags if match_key(t) != old_key or tag_key(t) == tag_key(into)]
+    if into and len(left) < len(tags) and tag_key(into) not in map(tag_key, left):
+        left.append(into)
+    return left
 
 
-def new_tags_since_cleanup(store: ArchiveStore, vocabulary: Vocabulary) -> int:
-    reviewed = store.agent_reviewed_tag_keys()
-    return sum(1 for tag, _count in vocabulary.tags if match_key(tag) not in reviewed)
+def _replayed(tags: list[str], entries: list[dict[str, Any]]) -> list[str]:
+    for entry in entries:
+        if not entry["undone"]:
+            tags = _changed(tags, entry)
+    return tags
 
 
-def pending_plan_id(store: ArchiveStore) -> int | None:
-    pending = [plan["id"] for plan in store.agent_plans() if plan["state"] == "pending"]
-    return pending[0] if pending else None
+def _patched(tags: list[str], was: list[str], now: list[str]) -> list[str]:
+    """What a post's ``tags`` become when the changes left it ``now`` rather than ``was``: a tag
+    removed since stays off, and one added since comes after the others."""
+    current = {tag_key(tag): tag for tag in tags}
+    had, have = {tag_key(tag) for tag in was}, {tag_key(tag) for tag in now}
+    kept = [
+        current.get(tag_key(tag), tag)
+        for tag in now
+        if tag_key(tag) in current or tag_key(tag) not in had
+    ]
+    return kept + [tag for key, tag in current.items() if key not in had | have]
+
+
+def _entries(cleanup: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """What each change of a cleanup did, or None for one recorded without the detail an undo
+    needs."""
+    outcome = cleanup["outcome"]
+    if cleanup["state"] not in ("applied", "undone") or not isinstance(outcome, list):
+        return None
+    return outcome if all(isinstance(entry, dict) for entry in outcome) else None
+
+
+def _public(cleanup: dict[str, Any]) -> dict[str, Any]:
+    """A cleanup as Settings lists it, without the undo log's post tags."""
+    entries = _entries(cleanup)
+    if entries is None:
+        # An outcome line per change, which says when the owner left one out.
+        lines = enumerate(zip(cleanup["changes"], cleanup["outcome"] or [], strict=False), 1)
+        changes = [
+            {"number": number, **change, "posts": None, "undone": False}
+            for number, (change, line) in lines
+            if not str(line).startswith(f"{number}. skipped")
+        ]
+    else:
+        changes = [{k: v for k, v in entry.items() if k != "before"} for entry in entries]
+    return {
+        **{key: cleanup[key] for key in ("id", "created_at", "client", "state")},
+        "changes": changes,
+        "undoable": entries is not None and any(not entry["undone"] for entry in entries),
+    }
+
+
+def _write_aliases(store: ArchiveStore, cleanup_id: int, entries: list[dict[str, Any]]) -> None:
+    """Save the aliases a cleanup's changes leave, in place of the ones it left before."""
+    aliases = {
+        key: (tag, plan_id)
+        for key, (tag, plan_id) in store.agent_alias_plans().items()
+        if plan_id != cleanup_id
+    }
+    for entry in entries:
+        if not entry["undone"]:
+            _retarget(aliases, match_key(entry["tag"]), entry["into"] or None, cleanup_id)
+    store.agent_replace_aliases(aliases)
 
 
 def _retarget(
@@ -219,25 +367,13 @@ def _retarget(
         aliases[old_key] = (into, plan_id)
 
 
-def _change(item: Any, vocabulary: Vocabulary) -> dict[str, str]:
-    if not isinstance(item, dict):
-        raise PlanError("each change is an object with action, tag, into and why")
-    action = str(item.get("action") or "").strip().casefold()
-    tag = " ".join(str(item.get("tag") or "").split())
-    into = " ".join(str(item.get("into") or "").split())
-    why = " ".join(str(item.get("why") or "").split())[:200]
-    if action not in ACTIONS:
-        raise PlanError(f"action must be one of {', '.join(ACTIONS)}")
-    if not vocabulary.exists(tag):
-        raise PlanError(f"{tag!r} is not an existing tag")
-    if action == "drop":
-        return {"action": action, "tag": tag, "into": "", "why": why}
-    # Spellings of one entry that differ in the archive can be merged into one.
-    if not into or tag_key(into) == tag_key(tag):
-        raise PlanError(f"{action} needs an into that differs from the tag")
-    if action == "merge" and not vocabulary.exists(into):
-        raise PlanError(f"{into!r} is not an existing tag; use rename")
-    return {"action": action, "tag": tag, "into": into, "why": why}
+def _owner_keys(store: ArchiveStore) -> set[str]:
+    return {match_key(tag) for tag in store.agent_tags_on_owner_posts()}
+
+
+def _name(item: Any, field: str) -> str:
+    value = item.get(field) if isinstance(item, dict) else None
+    return " ".join(str(value or "").split())
 
 
 def _name_order(tag: str) -> tuple[str, str]:

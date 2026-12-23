@@ -1,5 +1,5 @@
-"""What agent tagging keeps between requests: claims on posts being worked, cleanup plans and
-the spellings they retired, and which posts the follow-up passes have already looked at.
+"""What agent tagging keeps between requests: claims on posts being worked, cleanups and the
+spellings they retired, and which posts the follow-up passes have already looked at.
 
 Agents connect through the tagging MCP, which talks to the web server, so several workers
 can run at once. Claims live in the archive so a pick and its claim happen in one
@@ -76,8 +76,9 @@ def create_agent_tables(conn: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS agent_tag_aliases (alias_key TEXT PRIMARY KEY, "
         "tag TEXT NOT NULL, plan_id INTEGER) WITHOUT ROWID"
     )
-    # changes is a JSON list of {action, tag, into, why}; outcome, once decided, a JSON list
-    # of what applying each change did. state is pending, applied or dismissed.
+    # What each cleanup did. changes is a JSON list of {action, tag, into, why}; outcome is
+    # one of what each change did, with the tags its posts had before, which undoing needs.
+    # state is applied, or undone once every change is.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS agent_cleanup_plans (id INTEGER PRIMARY KEY, "
         "created_at REAL NOT NULL, client TEXT, changes TEXT NOT NULL, "
@@ -275,15 +276,30 @@ class AgentTaggingMixin(TagsMixin):
         ).fetchone()
         return str(row[0]) if row else ""
 
-    def agent_posts_with_tags(self, spellings: list[str]) -> int:
+    def agent_posts_with_tags(self, spellings: list[str]) -> list[str]:
+        """The posts carrying any of these exact spellings."""
         if not spellings:
-            return 0
+            return []
         tags = clause_in("tag", spellings)
-        return int(
-            self.conn.execute(
-                f"SELECT COUNT(DISTINCT tweet_id) FROM post_tags WHERE {tags.sql}", tags.params
-            ).fetchone()[0]
-        )
+        return [
+            str(row[0])
+            for row in self.conn.execute(
+                f"SELECT DISTINCT tweet_id FROM post_tags WHERE {tags.sql} ORDER BY tweet_id",
+                tags.params,
+            )
+        ]
+
+    def agent_tags_on_owner_posts(self) -> set[str]:
+        """Every spelling on a post whose tags are the owner's: one without a tagger's record,
+        which an owner's edit removes (see set_post_tags)."""
+        return {
+            str(row[0])
+            for row in self.conn.execute(
+                "SELECT DISTINCT pt.tag FROM post_tags pt WHERE NOT EXISTS ("
+                "SELECT 1 FROM post_tagging pg WHERE pg.tweet_id = pt.tweet_id "
+                "AND pg.state = 'done')"
+            )
+        }
 
     # Claims ---------------------------------------------------------------------------------
 
@@ -389,7 +405,13 @@ class AgentTaggingMixin(TagsMixin):
             merged = self._replace_tags(tweet_id, [*saved["tags"], *tags])
         return merged[len(saved["tags"]) :]
 
-    # Cleanup plans and aliases --------------------------------------------------------------
+    def agent_rewrite_tags(self, tweet_id: str, tags: list[str]) -> None:
+        """Replace a post's tags for a cleanup, keeping its description and the tagger's
+        record, so the post still counts as tagged by an agent."""
+        with self.transaction():
+            self._replace_tags(tweet_id, tags)
+
+    # Cleanups and aliases -------------------------------------------------------------------
 
     def agent_aliases(self) -> dict[str, str]:
         return {
@@ -425,21 +447,31 @@ class AgentTaggingMixin(TagsMixin):
                 [(key, plan_id) for key in keys],
             )
 
-    def agent_save_plan(
-        self, changes: list[dict[str, Any]], client: str, *, state: str = "pending"
+    def agent_save_cleanup(
+        self, client: str, changes: list[dict[str, Any]], outcome: list[dict[str, Any]]
     ) -> int:
+        """Record an applied cleanup; returns its ID."""
         now = time.time()
         with self.transaction():
             cursor = self.conn.execute(
-                "INSERT INTO agent_cleanup_plans (created_at, client, changes, state, decided_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (now, client, json.dumps(changes), state, now if state != "pending" else None),
+                "INSERT INTO agent_cleanup_plans "
+                "(created_at, client, changes, state, decided_at, outcome) "
+                "VALUES (?, ?, ?, 'applied', ?, ?)",
+                (now, client, json.dumps(changes), now, json.dumps(outcome)),
             )
         return int(cursor.lastrowid or 0)
 
-    def agent_plans(self, plan_id: int | None = None) -> list[dict[str, Any]]:
-        """Cleanup plans, newest first, or the one plan asked for."""
-        where, params = ("WHERE id = ?", (plan_id,)) if plan_id is not None else ("", ())
+    def agent_cleanup(self, cleanup_id: int) -> dict[str, Any] | None:
+        found = self._agent_cleanups("id = ?", (cleanup_id,), 1)
+        return found[0] if found else None
+
+    def agent_recent_cleanups(self, limit: int) -> list[dict[str, Any]]:
+        """Cleanups that changed something, newest first."""
+        return self._agent_cleanups("state IN ('applied', 'undone') AND changes != '[]'", (), limit)
+
+    def _agent_cleanups(
+        self, where: str, params: tuple[Any, ...], limit: int
+    ) -> list[dict[str, Any]]:
         return [
             {
                 "id": int(row[0]),
@@ -447,25 +479,23 @@ class AgentTaggingMixin(TagsMixin):
                 "client": row[2],
                 "changes": json.loads(row[3]),
                 "state": row[4],
-                "decided_at": row[5],
-                "outcome": json.loads(row[6]) if row[6] else None,
+                "outcome": json.loads(row[5]) if row[5] else None,
             }
             for row in self.conn.execute(
-                "SELECT id, created_at, client, changes, state, decided_at, outcome "
-                f"FROM agent_cleanup_plans {where} ORDER BY id DESC",
-                params,
+                "SELECT id, created_at, client, changes, state, outcome "
+                f"FROM agent_cleanup_plans WHERE {where} ORDER BY id DESC LIMIT ?",
+                (*params, limit),
             )
         ]
 
-    def agent_decide_plan(self, plan_id: int, state: str, outcome: list[str] | None) -> bool:
-        """Record a pending plan as applied or dismissed; False if it wasn't pending."""
+    def agent_update_cleanup(
+        self, cleanup_id: int, state: str, outcome: list[dict[str, Any]]
+    ) -> None:
         with self.transaction():
-            cursor = self.conn.execute(
-                "UPDATE agent_cleanup_plans SET state = ?, decided_at = ?, outcome = ? "
-                "WHERE id = ? AND state = 'pending'",
-                (state, time.time(), json.dumps(outcome) if outcome is not None else None, plan_id),
+            self.conn.execute(
+                "UPDATE agent_cleanup_plans SET state = ?, outcome = ? WHERE id = ?",
+                (state, json.dumps(outcome), cleanup_id),
             )
-        return cursor.rowcount == 1
 
 
 def _json_strings(value: str | None) -> list[str]:

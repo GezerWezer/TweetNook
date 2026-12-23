@@ -1,10 +1,10 @@
-"""Internal routes the agent tagging MCP calls, and the Add-ons page's cleanup review.
+"""Internal routes the agent tagging MCP calls, and the Add-ons page's cleanup log.
 
 They aren't part of the public API: their shape follows the MCP's tools and may change with
 it. The MCP runs as a separate program, so these routes accept the app password as well as
-the browser session; a read-only app password can read but not tag. Applying or dismissing
-a cleanup plan takes the browser session, so an agent holding the app password can't
-approve its own plan.
+the browser session; a read-only app password can read but not tag. Undoing a cleanup takes
+the browser session: no cleanup changes an undone tag again, and only the owner settles a
+tag that way.
 """
 
 from __future__ import annotations
@@ -85,15 +85,17 @@ class PreferencesRequest(BaseModel):
     )
 
 
-class PlanRequest(BaseModel):
+class CleanupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client: Client = ""
     changes: list[Any] = Field(max_length=1000)
 
 
-class ApplyRequest(BaseModel):
+class UndoRequest(BaseModel):
+    """The change to undo, by its number in the cleanup; every one of them without it."""
+
     model_config = ConfigDict(extra="forbid")
-    skip: list[int] = Field(default_factory=list, max_length=1000)
+    number: int | None = None
 
 
 class AddTagsRequest(BaseModel):
@@ -129,9 +131,9 @@ def agent_preferences() -> Response:
 
 @router.put("/preferences")
 def agent_save_preferences(req: PreferencesRequest) -> Response:
-    """Replace the preferences; none or blank clears them. The app password may, unlike a
-    cleanup plan's approval, so they can be tuned in the chat where the tags are discussed:
-    they steer later results, and Settings always shows them."""
+    """Replace the preferences; none or blank clears them. The app password may, unlike
+    undoing a cleanup, so they can be tuned in the chat where the tags are discussed: they
+    steer later results, and Settings always shows them."""
     config = save_server_config(_paths(), {"agent_tagging.instructions": req.instructions or None})
     return json_response({"instructions": config.agent_tagging.instructions})
 
@@ -163,40 +165,28 @@ def agent_vocabulary(store: Store, page: Annotated[int, Query(ge=1)] = 1) -> Res
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@router.get("/cleanup-plans")
-def agent_plans(store: Store) -> Response:
-    return json_response({"plans": cleanup.plans(store, _tagging(store).vocabulary)})
+@router.get("/cleanups")
+def agent_cleanups(store: Store) -> Response:
+    return json_response({"cleanups": cleanup.recent_cleanups(store)})
 
 
-@router.post("/cleanup-plans", status_code=status.HTTP_201_CREATED)
-def agent_propose(req: PlanRequest, store: Store) -> Response:
+@router.post("/cleanups", status_code=status.HTTP_201_CREATED)
+def agent_clean_up(req: CleanupRequest, store: Store) -> Response:
     try:
-        plan = cleanup.propose(store, _tagging(store).vocabulary, req.changes, req.client)
+        done = _tagging(store).apply_cleanup(req.changes, req.client)
     except cleanup.PlanError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return json_response(plan, status_code=status.HTTP_201_CREATED)
+    return json_response(done, status_code=status.HTTP_201_CREATED)
 
 
-@owner_router.post("/cleanup-plans/{plan_id}/apply")
-def agent_apply_plan(plan_id: int, req: ApplyRequest, store: Store) -> Response:
+@owner_router.post("/cleanups/{cleanup_id}/undo")
+def agent_undo_cleanup(cleanup_id: int, req: UndoRequest, store: Store) -> Response:
     try:
-        done = cleanup.apply(store, _tagging(store).vocabulary, plan_id, set(req.skip))
+        return json_response(cleanup.undo(store, cleanup_id, req.number))
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except cleanup.PlanError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return json_response({"outcome": done})
-
-
-@owner_router.post("/cleanup-plans/{plan_id}/dismiss", status_code=204)
-def agent_dismiss_plan(plan_id: int, store: Store) -> Response:
-    try:
-        cleanup.dismiss(store, _tagging(store).vocabulary, plan_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except cleanup.PlanError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return Response(status_code=204)
 
 
 @router.get("/backfill")

@@ -1,176 +1,488 @@
-"""Cleanup plans: what an agent may propose, what applying one does to the tags, and the
-aliases that keep retired spellings from coming back."""
+"""Cleanups: which tags an agent may change, what a change does to the tags, how the owner
+takes one back, and the aliases that keep retired spellings from coming back."""
 
 from __future__ import annotations
 
 import pytest
 
 from tweetnook.agent_tagging import cleanup
-from tweetnook.agent_tagging.vocabulary import Vocabulary
+from tweetnook.agent_tagging.vocabulary import Vocabulary, match_key
 
 
 def _vocabulary(store) -> Vocabulary:
     return Vocabulary.load(store)
 
 
+def _new(store) -> set[str]:
+    return cleanup.changeable_tags(store, _vocabulary(store))
+
+
 def _tags(store, tweet_id: str) -> list[str]:
     return (store.saved_tags([tweet_id]).get(tweet_id) or {"tags": []})["tags"]
 
 
+def _tag(archive, posts: dict[str, list[str]]) -> None:
+    for tweet_id, tags in posts.items():
+        archive.post(tweet_id)
+        archive.store.save_tagging_result(tweet_id, tags=tags, description="", tagger="agent")
+
+
+def _change(action: str, tag: str, into: str = "", why: str = "because") -> dict[str, str]:
+    return {"action": action, "tag": tag, "into": into, "why": why}
+
+
+def _apply(store, *changes) -> dict:
+    return cleanup.apply_new(store, list(changes), "agent")
+
+
+def _reviewed(store, *tags: str) -> None:
+    """Tags an earlier cleanup kept."""
+    store.agent_mark_tags_reviewed([match_key(tag) for tag in tags], 0)
+
+
 @pytest.fixture
 def tagged(archive):
-    store = archive.store
-    for tweet_id, tags in {
-        "1": ["Persona 5", "Joker (Persona 5)"],
-        "2": ["persona5", "Funny"],
-        "3": ["P5", "Persona 5"],
-        "4": ["Funny"],
-    }.items():
-        archive.post(tweet_id)
-        store.save_tagging_result(tweet_id, tags=tags, description="", tagger="agent")
-    return store
+    _tag(
+        archive,
+        {
+            "1": ["Persona 5", "Joker (Persona 5)"],
+            "2": ["persona5", "Funny"],
+            "3": ["P5", "Persona 5"],
+            "4": ["Funny"],
+        },
+    )
+    return archive.store
 
 
-def test_a_proposal_keeps_valid_changes_and_reports_the_rest(tagged) -> None:
-    plan = cleanup.propose(
+# Applying --------------------------------------------------------------------------------
+
+
+def test_valid_changes_apply_at_once_and_the_rest_are_reported(tagged) -> None:
+    done = _apply(
         tagged,
-        _vocabulary(tagged),
-        [
-            {"action": "merge", "tag": "persona5", "into": "Persona 5", "why": "spelling"},
-            {"action": "drop", "tag": "Funny", "why": "a mood word"},
-            {"action": "merge", "tag": "P5", "into": "Persona Five", "why": "x"},
-            {"action": "rename", "tag": "Nope", "into": "Yes", "why": "x"},
-            {"action": "explode", "tag": "P5"},
-            {"action": "rename", "tag": "P5", "into": " p5 ", "why": "same name"},
-        ],
-        "agent",
+        _change("merge", "persona5", "persona 5"),
+        _change("drop", "Funny"),
+        _change("merge", "P5", "Persona Five"),
+        _change("rename", "Nope", "Yes"),
+        _change("explode", "P5"),
+        _change("rename", "P5", " p5 "),
+        _change("rename", "P5", "x" * 81),
+        "P5",
+        _change("rename", "Joker (Persona 5)", "Joker"),
     )
 
-    assert (plan["merge"], plan["rename"], plan["drop"]) == (1, 0, 1)
-    assert plan["problems"] == [
+    assert (done["merge"], done["rename"], done["drop"]) == (1, 1, 1)
+    assert done["problems"] == [
         "Change 3: 'Persona Five' is not an existing tag; use rename",
         "Change 4: 'Nope' is not an existing tag",
         "Change 5: action must be one of merge, rename, drop",
         "Change 6: rename needs an into that differs from the tag",
+        "Change 7: into is longer than 80 characters",
+        "Change 8: each change is an object with action, tag, into and why",
     ]
-    # Nothing changes until the owner applies it.
-    assert _tags(tagged, "2") == ["persona5", "Funny"]
-    [pending] = cleanup.plans(tagged, _vocabulary(tagged))
-    assert pending["state"] == "pending"
-    assert [change["posts"] for change in pending["changes"]] == [1, 2]
+    assert _tags(tagged, "1") == ["Persona 5", "Joker"]
+    assert _tags(tagged, "2") == ["Persona 5"]
+    assert _tags(tagged, "3") == ["P5", "Persona 5"]
+    assert _tags(tagged, "4") == []
+    # The tagger's record stays, so a post left without tags isn't tagged again.
+    assert tagged.agent_tagging_records(["4"])["4"]["state"] == "done"
 
 
-def test_a_proposal_with_no_valid_change_is_refused(tagged) -> None:
+def test_a_skipped_change_can_be_sent_again_corrected(tagged) -> None:
+    _apply(tagged, _change("drop", "Funny"), _change("merge", "P5", "Persona Five"))
+
+    # Every other tag has been judged; the one the slip named is still open.
+    assert _new(tagged) == {"p5"}
+    _apply(tagged, _change("merge", "P5", "Persona 5"))
+
+    assert _tags(tagged, "3") == ["Persona 5"]
+    assert _new(tagged) == set()
+
+
+def test_a_cleanup_with_no_valid_change_does_nothing(tagged) -> None:
+    before = _new(tagged)
+
     with pytest.raises(cleanup.PlanError, match="no valid changes"):
-        cleanup.propose(tagged, _vocabulary(tagged), [{"action": "drop", "tag": "Nope"}], "a")
+        _apply(tagged, _change("drop", "Nope"))
+
+    assert _new(tagged) == before
+    assert cleanup.recent_cleanups(tagged) == []
 
 
-def test_applying_merges_renames_and_drops_and_leaves_skipped_changes(tagged) -> None:
-    plan = cleanup.propose(
-        tagged,
-        _vocabulary(tagged),
-        [
-            {"action": "merge", "tag": "persona5", "into": "persona 5", "why": "spelling"},
-            {"action": "rename", "tag": "P5", "into": "Persona Five", "why": "the full name"},
-            {"action": "drop", "tag": "Funny", "why": "a mood word"},
-        ],
-        "agent",
+def test_an_empty_cleanup_records_the_tags_as_reviewed(tagged) -> None:
+    # "persona5" is a spelling of "Persona 5", so four tags.
+    assert len(_new(tagged)) == 4
+
+    done = _apply(tagged)
+
+    assert done["problems"] == [] and _new(tagged) == set()
+    assert cleanup.recent_cleanups(tagged) == []
+    with pytest.raises(cleanup.PlanError, match="Nothing left to undo"):
+        cleanup.undo(tagged, done["id"])
+
+
+def test_a_failure_partway_leaves_the_tags_as_they_were(tagged, monkeypatch) -> None:
+    rewrite, calls = tagged.agent_rewrite_tags, []
+
+    def fail_on_the_second_post(tweet_id, tags):
+        calls.append(tweet_id)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        rewrite(tweet_id, tags)
+
+    monkeypatch.setattr(tagged, "agent_rewrite_tags", fail_on_the_second_post)
+    with pytest.raises(OSError, match="disk full"):
+        _apply(tagged, _change("drop", "Funny"))
+
+    assert calls == ["2", "4"]
+    assert _tags(tagged, "2") == ["persona5", "Funny"]
+    assert cleanup.recent_cleanups(tagged) == []
+
+
+# What an agent may change ----------------------------------------------------------------
+
+
+def test_only_new_tags_change_though_they_may_join_any_tag(archive) -> None:
+    store = archive.store
+    _tag(archive, {"1": ["Grand Theft Auto VI"], "2": ["GTA 6"], "3": ["Rockstar"]})
+    _reviewed(store, "Grand Theft Auto VI", "Rockstar")
+
+    done = _apply(
+        store,
+        _change("drop", "Rockstar"),
+        _change("merge", "Rockstar", "GTA 6"),
+        _change("merge", "GTA 6", "Grand Theft Auto VI"),
     )
 
-    outcome = cleanup.apply(tagged, _vocabulary(tagged), plan["id"], skip={3})
-
-    assert outcome == [
-        "1. merged persona5 into Persona 5",
-        "2. renamed P5 into Persona Five",
-        "3. skipped by the owner",
+    assert done["problems"] == [
+        "Change 1: 'Rockstar' was already reviewed; a cleanup only changes new tags",
+        "Change 2: 'Rockstar' was already reviewed; a cleanup only changes new tags",
     ]
-    assert _tags(tagged, "2") == ["Funny", "Persona 5"]
-    assert _tags(tagged, "3") == ["Persona 5", "Persona Five"]
-    assert _tags(tagged, "4") == ["Funny"]
-    [applied] = tagged.agent_plans(plan["id"])
-    assert applied["state"] == "applied" and applied["outcome"] == outcome
-    # A merge keeps the tagger's record: the post isn't tagged again for it.
-    assert tagged.agent_tagging_records(["2"])["2"]["state"] == "done"
+    assert _tags(store, "2") == ["Grand Theft Auto VI"]
+    assert _tags(store, "3") == ["Rockstar"]
 
-    with pytest.raises(cleanup.PlanError, match="already applied"):
-        cleanup.apply(tagged, _vocabulary(tagged), plan["id"], skip=set())
+
+def test_a_tag_on_one_of_the_owners_posts_never_changes(archive) -> None:
+    store = archive.store
+    _tag(archive, {"1": ["Cats"], "2": ["Kitties"], "3": ["Felines"]})
+    archive.post("4")
+    store.set_post_tags("4", ["Cats"])
+    # An edit takes a post an agent tagged over, with every tag on it.
+    store.set_post_tags("3", ["Felines"])
+
+    assert _new(store) == {"kitties"}
+    done = _apply(
+        store,
+        _change("rename", "Cats", "Cat"),
+        _change("drop", "Felines"),
+        _change("merge", "Kitties", "Cats"),
+    )
+
+    assert done["problems"] == [
+        "Change 1: 'Cats' is on a post the owner tagged",
+        "Change 2: 'Felines' is on a post the owner tagged",
+    ]
+    assert [_tags(store, tweet_id) for tweet_id in "1234"] == [
+        ["Cats"],
+        ["Cats"],
+        ["Felines"],
+        ["Cats"],
+    ]
+
+
+def test_a_tag_on_many_posts_only_has_its_spelling_settled(archive) -> None:
+    store = archive.store
+    many = cleanup.AUTO_MAX_POSTS + 1
+    _tag(archive, {str(100 + n): ["Persona 5"] for n in range(many)})
+    _tag(archive, {str(200 + n): ["persona-5"] for n in range(many)})
+    _tag(archive, {str(300 + n): ["Zelda"] for n in range(many)})
+    _tag(archive, {str(400 + n): ["Mario"] for n in range(many - 1)})
+
+    # Zelda has one spelling and too many posts for anything else.
+    assert _new(store) == {"persona5", "mario"}
+    done = _apply(
+        store,
+        _change("merge", "Zelda", "Mario"),
+        _change("rename", "Persona 5", "Persona Five"),
+        _change("merge", "persona-5", "Persona 5"),
+        _change("rename", "Mario", "Super Mario"),
+    )
+
+    assert done["problems"] == [
+        "Change 1: 'Zelda' is on 16 posts, above the 15-post limit",
+        "Change 2: 'Persona 5' is on 32 posts, above the 15-post limit",
+    ]
+    assert dict(store.agent_tag_spellings()) == {
+        "Persona 5": 2 * many,
+        "Super Mario": many - 1,
+        "Zelda": many,
+    }
+
+
+def test_a_tag_an_earlier_change_grew_is_held_to_the_limit(archive) -> None:
+    store = archive.store
+    _tag(archive, {str(100 + n): ["Hyrule"] for n in range(10)})
+    _tag(archive, {str(200 + n): ["Zelda"] for n in range(10)})
+    _tag(archive, {"1": ["Nintendo"]})
+
+    done = _apply(store, _change("merge", "Hyrule", "Zelda"), _change("merge", "Zelda", "Nintendo"))
+
+    assert done["problems"] == ["Change 2: 'Zelda' is on 20 posts, above the 15-post limit"]
+    assert dict(store.agent_tag_spellings()) == {"Zelda": 20, "Nintendo": 1}
+
+
+# Aliases ---------------------------------------------------------------------------------
 
 
 def test_a_retired_spelling_saves_as_the_tag_it_became(tagged, archive, tagging) -> None:
-    plan = cleanup.propose(
-        tagged,
-        _vocabulary(tagged),
-        [{"action": "merge", "tag": "persona5", "into": "Persona 5", "why": "spelling"}],
-        "agent",
-    )
-    cleanup.apply(tagged, _vocabulary(tagged), plan["id"], skip=set())
+    _apply(tagged, _change("merge", "P5", "Persona 5"))
     archive.post("9")
 
     tagging.save_results(
-        [{"post_id": "9", "tags": ["PERSONA5"], "description": "Fan art of the game's cast."}],
-        "agent",
+        [{"post_id": "9", "tags": ["p5"], "description": "Fan art of the game's cast."}], "agent"
     )
 
     assert _tags(tagged, "9") == ["Persona 5"]
 
 
+def test_a_later_cleanup_reads_a_retired_name_as_the_tag_it_became(tagged, archive) -> None:
+    _apply(tagged, _change("merge", "P5", "Persona 5"))
+    _tag(archive, {"9": ["Phantom Thieves Game"]})
+
+    _apply(tagged, _change("rename", "Phantom Thieves Game", "P5"))
+
+    assert _tags(tagged, "9") == ["Persona 5"]
+    assert tagged.agent_aliases() == {"p5": "Persona 5", "phantomthievesgame": "Persona 5"}
+
+
 def test_chained_changes_keep_aliases_on_live_tags(tagged) -> None:
-    first = cleanup.propose(
+    _apply(
         tagged,
-        _vocabulary(tagged),
-        [{"action": "merge", "tag": "persona5", "into": "Persona 5", "why": "spelling"}],
-        "agent",
+        _change("merge", "P5", "Persona 5"),
+        _change("rename", "Persona 5", "Persona Five"),
+        _change("rename", "Joker (Persona 5)", "Joker"),
+        _change("drop", "Joker"),
     )
-    cleanup.apply(tagged, _vocabulary(tagged), first["id"], skip=set())
-    second = cleanup.propose(
-        tagged,
-        _vocabulary(tagged),
-        [{"action": "rename", "tag": "Persona 5", "into": "Persona Five", "why": "full name"}],
-        "agent",
-    )
-    cleanup.apply(tagged, _vocabulary(tagged), second["id"], skip=set())
 
-    assert tagged.agent_aliases() == {"persona5": "Persona Five"}
+    assert tagged.agent_aliases() == {"p5": "Persona Five", "persona5": "Persona Five"}
     assert _vocabulary(tagged).spelling("persona-5") == "Persona Five"
+    assert _tags(tagged, "1") == ["Persona Five"]
 
-    third = cleanup.propose(
-        tagged,
-        _vocabulary(tagged),
-        [{"action": "drop", "tag": "Persona Five", "why": "too broad"}],
-        "agent",
+
+# Undoing ---------------------------------------------------------------------------------
+
+
+def test_undoing_a_merge_leaves_the_kept_tag_where_it_already_was(archive) -> None:
+    store = archive.store
+    _tag(archive, {"1": ["GTA 6"], "2": ["GTA 6", "Trailers", "Grand Theft Auto VI"]})
+    done = _apply(store, _change("merge", "GTA 6", "Grand Theft Auto VI"))
+    assert _tags(store, "1") == ["Grand Theft Auto VI"]
+    assert _tags(store, "2") == ["Trailers", "Grand Theft Auto VI"]
+
+    undone = cleanup.undo(store, done["id"], 1)
+
+    assert (undone["state"], undone["undoable"]) == ("undone", False)
+    assert _tags(store, "1") == ["GTA 6"]
+    assert _tags(store, "2") == ["GTA 6", "Trailers", "Grand Theft Auto VI"]
+    assert store.agent_aliases() == {}
+    # The owner has settled it: the same merge can't come back.
+    with pytest.raises(cleanup.PlanError, match="'GTA 6' was already reviewed"):
+        _apply(store, _change("merge", "GTA 6", "Grand Theft Auto VI"))
+    with pytest.raises(cleanup.PlanError, match="Nothing left to undo"):
+        cleanup.undo(store, done["id"], 1)
+
+
+def test_undoing_a_drop_or_a_spelling_brings_back_each_exact_spelling(archive) -> None:
+    store = archive.store
+    before = {
+        "1": ["Memes", "LOL"],
+        "2": ["lol", "Memes"],
+        "3": ["L.O.L", "Persona 5"],
+        "4": ["persona-5"],
+    }
+    _tag(archive, before)
+    done = _apply(store, _change("drop", "LOL"), _change("merge", "persona-5", "Persona 5"))
+    assert [_tags(store, tweet_id) for tweet_id in "1234"] == [
+        ["Memes"],
+        ["Memes"],
+        ["Persona 5"],
+        ["Persona 5"],
+    ]
+    assert store.agent_aliases() == {"persona5": "Persona 5"}
+
+    cleanup.undo(store, done["id"])
+
+    assert {tweet_id: _tags(store, tweet_id) for tweet_id in before} == before
+    assert store.agent_aliases() == {}
+    # A dropped tag's key would otherwise be new again.
+    assert "lol" not in _new(store)
+
+
+def test_undoing_a_whole_cleanup_reverses_changes_that_build_on_each_other(archive) -> None:
+    store = archive.store
+    before = {
+        "1": ["Alpha", "Other"],
+        "2": ["Beta"],
+        "3": ["Gamma", "Alpha", "Beta"],
+        "4": ["Gamma"],
+    }
+    _tag(archive, before)
+    done = _apply(
+        store,
+        _change("merge", "Alpha", "Beta"),
+        _change("merge", "Beta", "Gamma"),
+        _change("rename", "Gamma", "Delta"),
+        _change("drop", "Other"),
     )
-    cleanup.apply(tagged, _vocabulary(tagged), third["id"], skip=set())
+    assert [_tags(store, tweet_id) for tweet_id in "1234"] == [["Delta"]] * 4
 
-    assert tagged.agent_aliases() == {}
+    undone = cleanup.undo(store, done["id"])
+
+    assert undone["state"] == "undone" and all(c["undone"] for c in undone["changes"])
+    assert {tweet_id: _tags(store, tweet_id) for tweet_id in before} == before
+    assert store.agent_aliases() == {}
 
 
-def test_a_dismissed_plan_changes_nothing_and_marks_its_tags_reviewed(tagged) -> None:
-    vocabulary = _vocabulary(tagged)
-    plan = cleanup.propose(
-        tagged, vocabulary, [{"action": "drop", "tag": "Funny", "why": "mood"}], "agent"
+def test_undoing_one_change_keeps_what_the_others_did_to_the_same_posts(archive) -> None:
+    store = archive.store
+    # Two names for one thing on a post, both merged into a third.
+    _tag(archive, {"1": ["GTA 6", "GTA VI"], "2": ["Grand Theft Auto VI"]})
+    done = _apply(
+        store,
+        _change("merge", "GTA 6", "Grand Theft Auto VI"),
+        _change("merge", "GTA VI", "Grand Theft Auto VI"),
     )
-    # "persona5" is a spelling of "Persona 5", so four entries.
-    assert cleanup.new_tags_since_cleanup(tagged, vocabulary) == 4
 
-    cleanup.dismiss(tagged, vocabulary, plan["id"])
+    undone = cleanup.undo(store, done["id"], 1)
 
-    assert _tags(tagged, "4") == ["Funny"]
-    assert cleanup.new_tags_since_cleanup(tagged, vocabulary) == 0
-    with pytest.raises(cleanup.PlanError):
-        cleanup.dismiss(tagged, vocabulary, plan["id"])
+    assert (undone["state"], undone["undoable"]) == ("applied", True)
+    assert [change["undone"] for change in undone["changes"]] == [True, False]
+    assert _tags(store, "1") == ["GTA 6", "Grand Theft Auto VI"]
+    assert store.agent_aliases() == {"gtavi": "Grand Theft Auto VI"}
+
+    assert cleanup.undo(store, done["id"])["state"] == "undone"
+    assert _tags(store, "1") == ["GTA 6", "GTA VI"]
+
+
+@pytest.mark.parametrize(
+    ("number", "tags", "aliases"),
+    [
+        # Alpha was never Beta, so Beta becoming Gamma doesn't concern its post.
+        (1, {"1": ["Alpha"], "2": ["Gamma"]}, {"beta": "Gamma"}),
+        # Alpha is Beta again, and so are the results that still say Alpha.
+        (2, {"1": ["Beta"], "2": ["Beta"]}, {"alpha": "Beta"}),
+    ],
+)
+def test_undoing_one_link_of_a_chain(archive, number, tags, aliases) -> None:
+    store = archive.store
+    _tag(archive, {"1": ["Alpha"], "2": ["Beta"]})
+    done = _apply(store, _change("merge", "Alpha", "Beta"), _change("rename", "Beta", "Gamma"))
+
+    cleanup.undo(store, done["id"], number)
+
+    assert {tweet_id: _tags(store, tweet_id) for tweet_id in tags} == tags
+    assert store.agent_aliases() == aliases
+
+
+def test_undoing_changes_one_by_one_restores_the_order_of_the_tags(archive) -> None:
+    store = archive.store
+    _tag(archive, {"1": ["Beta", "Other", "Gamma"]})
+    # The dropped name is free again, and comes back at the end of the post's tags.
+    done = _apply(store, _change("drop", "Beta"), _change("rename", "Gamma", "Beta"))
+    assert _tags(store, "1") == ["Other", "Beta"]
+
+    cleanup.undo(store, done["id"], 1)
+    cleanup.undo(store, done["id"], 2)
+
+    assert _tags(store, "1") == ["Beta", "Other", "Gamma"]
+
+
+def test_undoing_keeps_later_edits_and_skips_deleted_posts(archive) -> None:
+    store = archive.store
+    _tag(
+        archive,
+        {"1": ["GTA 6", "Trailers"], "2": ["GTA 6"], "3": ["GTA 6"], "4": ["Rockstar Games"]},
+    )
+    done = _apply(store, _change("rename", "GTA 6", "Grand Theft Auto VI"))
+    store.add_post_tags("1", ["Rockstar Games"])
+    store.set_post_tags("2", ["Grand Theft Auto VI", "Mine"])
+    store.conn.execute("DELETE FROM archive WHERE tweet_id = '3'")
+    store.conn.execute("DELETE FROM post_tags WHERE tweet_id = '3'")
+    store.conn.commit()
+
+    cleanup.undo(store, done["id"])
+
+    assert _tags(store, "1") == ["GTA 6", "Trailers", "Rockstar Games"]
+    assert _tags(store, "2") == ["GTA 6", "Mine"]
+    assert _tags(store, "3") == []
+    # Undoing doesn't hand a post the owner took over back to the agents.
+    assert store.agent_tagging_records(["2"]) == {}
+
+
+def test_undoing_what_is_not_there(tagged) -> None:
+    done = _apply(tagged, _change("drop", "Funny"))
+
     with pytest.raises(LookupError):
-        cleanup.dismiss(tagged, vocabulary, 999)
+        cleanup.undo(tagged, 999)
+    with pytest.raises(LookupError, match="no change 2"):
+        cleanup.undo(tagged, done["id"], 2)
 
 
-def test_an_empty_proposal_records_the_vocabulary_as_reviewed(tagged) -> None:
-    plan = cleanup.propose(tagged, _vocabulary(tagged), [], "agent")
-
-    assert tagged.agent_plans(plan["id"])[0]["state"] == "applied"
-    assert cleanup.new_tags_since_cleanup(tagged, _vocabulary(tagged)) == 0
+# What the owner and the agent read -------------------------------------------------------
 
 
-def test_the_tag_table_sorts_by_name_and_groups_likely_spellings(tagged) -> None:
-    tagged.set_post_tags("4", ["Funny"], description="A cat falls off a shelf")
+def test_recent_cleanups_list_what_changed_newest_first(tagged) -> None:
+    first = _apply(tagged, _change("merge", "P5", "Persona 5", "one game"), _change("drop", "Nope"))
+    _apply(tagged)
+    tagged.agent_mark_tags_reviewed(["p5"], 0)
+    # A cleanup recorded without its posts' tags can be read but not undone.
+    with tagged.transaction():
+        tagged.conn.execute(
+            "INSERT INTO agent_cleanup_plans (created_at, client, changes, state, outcome) "
+            "VALUES (1, 'old', ?, 'applied', ?)",
+            (
+                '[{"action": "drop", "tag": "A", "into": "", "why": "x"},'
+                ' {"action": "drop", "tag": "B", "into": "", "why": "y"}]',
+                '["1. skipped by the owner", "2. dropped B"]',
+            ),
+        )
+
+    old, newest = cleanup.recent_cleanups(tagged)
+
+    assert old["changes"] == [
+        {
+            "number": 2,
+            "action": "drop",
+            "tag": "B",
+            "into": "",
+            "why": "y",
+            "posts": None,
+            "undone": False,
+        }
+    ]
+    assert old["undoable"] is False
+    with pytest.raises(cleanup.PlanError, match="can't be undone"):
+        cleanup.undo(tagged, old["id"])
+    assert (newest["id"], newest["client"], newest["state"]) == (first["id"], "agent", "applied")
+    assert newest["undoable"] is True
+    assert newest["changes"] == [
+        {
+            "number": 1,
+            "action": "merge",
+            "tag": "P5",
+            "into": "Persona 5",
+            "why": "one game",
+            "posts": 1,
+            "undone": False,
+        }
+    ]
+    assert len(cleanup.recent_cleanups(tagged, limit=1)) == 1
+
+
+def test_the_tag_table_marks_new_tags_and_groups_likely_spellings(tagged) -> None:
+    tagged.save_tagging_result(
+        "4", tags=["Funny"], description="A cat falls off a shelf", tagger="agent"
+    )
 
     table = cleanup.tag_table(tagged, _vocabulary(tagged), 1)
 
@@ -181,6 +493,7 @@ def test_the_tag_table_sorts_by_name_and_groups_likely_spellings(tagged) -> None
         "P5",
         "Persona 5",
     ]
+    assert all(row["new"] for row in table["tags"]) and table["eligible_new"] == 4
     assert table["tags"][0]["sample"] == "A cat falls off a shelf"
     assert table["tags"][3]["also"] == ["persona5"]
     assert [[entry["tag"] for entry in group] for group in table["likely_same"]] == [
@@ -188,6 +501,27 @@ def test_the_tag_table_sorts_by_name_and_groups_likely_spellings(tagged) -> None
     ]
     with pytest.raises(cleanup.PlanError, match="1 pages"):
         cleanup.tag_table(tagged, _vocabulary(tagged), 2)
+
+
+def test_the_tag_table_lists_settled_tags_only_to_merge_into(archive) -> None:
+    store = archive.store
+    _tag(
+        archive,
+        {"1": ["Final Fantasy", "FF"], "2": ["Metal Gear", "MG"], "3": ["Link (Zelda)", "Mine"]},
+    )
+    _reviewed(store, "Final Fantasy", "FF", "Metal Gear")
+    archive.post("4")
+    store.set_post_tags("4", ["Mine"], description="The owner's own words")
+
+    table = cleanup.tag_table(store, _vocabulary(store), 1)
+
+    assert [row["tag"] for row in table["tags"] if row.get("new")] == ["Link (Zelda)", "MG"]
+    assert len(table["tags"]) == 6 and table["eligible_new"] == 2
+    assert not any("sample" in row for row in table["tags"] if not row.get("new"))
+    # Final Fantasy and FF were judged together before, and can't be changed now.
+    assert [[entry["tag"] for entry in group] for group in table["likely_same"]] == [
+        ["MG", "Metal Gear"]
+    ]
 
 
 def test_likely_same_finds_brackets_and_acronyms() -> None:
