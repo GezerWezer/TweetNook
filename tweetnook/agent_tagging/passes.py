@@ -15,9 +15,8 @@ from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.agent_tagging import AUDIT_PASS, CLAIM_SECONDS, TAG_PASS
 
-from . import cleanup
+from . import backfill, cleanup
 from .audit import audit_candidates
-from .backfill import backfill_page
 from .picker import busy_weeks, pick
 from .posts import PostReader
 from .results import Result, ResultError, parse_result, warnings
@@ -110,9 +109,9 @@ class AgentTagging:
         outcome = self._save(posts, client, TAG_PASS)
         del outcome["saved_ids"]
         if outcome["saved"] and not outcome["problems"]:
-            left = self.store.agent_untagged_count()
-            outcome["left"] = left
-            if not left:
+            outcome["left"] = self.store.agent_untagged_count()
+            # A warning is the agent's to act on first; pointing past it would bury it.
+            if not outcome["left"] and not outcome["warnings"]:
                 outcome["next_pass"] = self.next_pass()
         return outcome
 
@@ -139,6 +138,21 @@ class AgentTagging:
                 self.store.agent_mark_audited(tweet_id, changed=True)
         outcome["problems"] = [*problems, *outcome["problems"]]
         outcome["kept"] = len(kept)
+        if (kept or outcome["saved"]) and not outcome["problems"]:
+            outcome["left"] = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
+            if not outcome["left"] and not outcome["warnings"]:
+                outcome["next_pass"] = self.next_pass(after_audit=True)
+        return outcome
+
+    def add_tags(self, posts: list[Any]) -> dict[str, Any]:
+        """Answer backfill suggestions. The answer that settles the last one carries the pass
+        that follows; until then the rest of the backfill is what's next."""
+        outcome = backfill.add_tags(self.store, self.vocabulary, posts)
+        self._vocabulary = None
+        if not outcome["problems"]:
+            next_pass = self.next_pass(after_audit=True)
+            if next_pass is None or next_pass["pass"] != "backfill":
+                outcome["next_pass"] = next_pass
         return outcome
 
     def _save(self, posts: list[Any], client: str, pass_name: str) -> dict[str, Any]:
@@ -217,7 +231,7 @@ class AgentTagging:
             audits = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
             if audits:
                 return {"pass": "audit", "posts": audits}
-        found, _cursor = backfill_page(self.store, self.vocabulary, limit=1)
+        found, _cursor = backfill.backfill_page(self.store, self.vocabulary, limit=1)
         if found:
             return {"pass": "backfill"}
         new_tags = cleanup.new_tags_since_cleanup(self.store, self.vocabulary)

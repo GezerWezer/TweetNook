@@ -270,8 +270,7 @@ class TaggingTools:
             return text("\n".join(lines))
         count = _count(args.get("next"), DEFAULT_BATCH)
         if not count:
-            note = next_pass_note(outcome.get("next_pass"))
-            return text("\n".join([*lines, *([note] if note else [])]))
+            return text("\n".join([*lines, *_handoff(outcome)]))
         return [*text("\n".join(lines)), *(await self._tag_batch({"count": count}, rules=False))]
 
     async def vocab(self, args: dict[str, Any]) -> Content:
@@ -342,9 +341,11 @@ class TaggingTools:
             *outcome["problems"],
             *_warnings(outcome),
         ]
-        count = _count(args.get("next"), DEFAULT_BATCH)
-        if not (outcome["kept"] or outcome["saved"]) or not count:
+        if not (outcome["kept"] or outcome["saved"]):
             return text("\n".join(lines))
+        count = _count(args.get("next"), DEFAULT_BATCH)
+        if not count:
+            return text("\n".join([*lines, *_handoff(outcome)]))
         return [*text("\n".join(lines)), *(await self.audit_posts({"count": count}))]
 
     async def backfill(self, args: dict[str, Any]) -> Content:
@@ -374,7 +375,7 @@ class TaggingTools:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags}")
         outcome = await self.archive.post(f"{API}/backfill", {"posts": posts})
         lines = [f"Answered {outcome['posts']} posts; added {outcome['added']} tags."]
-        return text("\n".join([*lines, *outcome["problems"]]))
+        return text("\n".join([*lines, *outcome["problems"], *_handoff(outcome)]))
 
     async def tag_table(self, args: dict[str, Any]) -> Content:
         page = _count(args.get("page"), 1, None) or 1
@@ -597,6 +598,16 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
             "owner has a plan to review."
         )
     return ""
+
+
+def _handoff(outcome: dict[str, Any]) -> list[str]:
+    """What follows an answer that ended its pass, when the agent asked for no more posts."""
+    if outcome.get("left") == 0 and outcome.get("warnings"):
+        # The server holds the next pass back until the warnings are dealt with. An agent that
+        # finds none of them apply submits nothing more, so it needs its own way on.
+        return ["Resubmit any post a warning above fits, then call status for the next pass."]
+    note = next_pass_note(outcome.get("next_pass"))
+    return [note] if note else []
 
 
 def _empty(batch: dict[str, Any], pass_name: str) -> str:

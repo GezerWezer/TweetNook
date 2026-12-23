@@ -180,7 +180,7 @@ def agent_backfill(
 
 @router.post("/backfill")
 def agent_add_tags(req: AddTagsRequest, store: Store) -> Response:
-    return json_response(backfill.add_tags(store, _tagging(store).vocabulary, req.posts))
+    return json_response(_tagging(store).add_tags(req.posts))
 
 
 # Images ----------------------------------------------------------------------------------

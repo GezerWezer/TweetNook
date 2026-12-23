@@ -188,6 +188,73 @@ def test_a_finished_run_points_to_the_next_pass(archive, tagging) -> None:
     }
 
 
+def _enough_new_tags(archive) -> None:
+    """Tags for a cleanup to look at, on the owner's posts, which no agent pass touches."""
+    for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
+        tweet_id = str(5000 + number)
+        archive.post(tweet_id)
+        archive.store.set_post_tags(tweet_id, [f"Topic {number}"])
+
+
+def test_a_warning_holds_back_the_next_pass_until_it_is_dealt_with(archive, tagging) -> None:
+    archive.post("1")
+    archive.post("2")
+    _tag(archive.store, "2", [])
+    result = {"post_id": "1", "tags": ["Cats"], "description": "A cat."}
+
+    outcome = tagging.save_results([result], "agent")
+    assert outcome["warnings"] and outcome["left"] == 0
+    assert "next_pass" not in outcome
+
+    described = {**result, "description": "A cat asleep on a warm laptop keyboard."}
+    outcome = tagging.save_results([described], "agent")
+    assert outcome["warnings"] == []
+    assert outcome["next_pass"] == {"pass": "audit", "posts": 1}
+
+
+def test_the_last_audit_answer_carries_the_next_pass(archive, tagging) -> None:
+    store = archive.store
+    for tweet_id in ("1", "2"):
+        archive.post(tweet_id, text="big orange cats")
+        _tag(store, tweet_id, [])
+    archive.post("3")
+    _tag(store, "3", ["Big Orange Cats"])
+
+    outcome = tagging.save_audits([{"post_id": "1", "keep": True}], "agent")
+    assert outcome["left"] == 1 and "next_pass" not in outcome
+
+    rewrite = {"post_id": "2", "tags": ["Dogs"], "description": "Dogs."}
+    outcome = tagging.save_audits([rewrite], "agent")
+    assert outcome["warnings"] and outcome["left"] == 0
+    assert "next_pass" not in outcome
+
+    rewrite["description"] = "Two dogs wait by the door for their walk."
+    outcome = tagging.save_audits([rewrite], "agent")
+    assert outcome["left"] == 0 and outcome["next_pass"] == {"pass": "backfill"}
+
+
+def test_the_last_backfill_answer_carries_the_next_pass(archive, tagging) -> None:
+    store = archive.store
+    _enough_new_tags(archive)
+    archive.post("1")
+    _tag(store, "1", ["Big Orange Cats"])
+    for tweet_id in ("2", "3"):
+        archive.post(tweet_id, text="big orange cats")
+        _tag(store, tweet_id, [])
+
+    # Post 3's suggestion is still open, so backfill isn't over.
+    assert "next_pass" not in tagging.add_tags([{"post_id": "2", "tags": []}])
+
+    refused = tagging.add_tags([{"post_id": "3", "tags": ["Not A Tag"]}])
+    assert refused["problems"] and "next_pass" not in refused
+
+    done = tagging.add_tags([{"post_id": "3", "tags": ["Big Orange Cats"]}])
+    assert done["next_pass"] == {
+        "pass": "cleanup",
+        "new_tags": cleanup.SUGGEST_AFTER_NEW_TAGS + 1,
+    }
+
+
 def _next_pass(tagging):
     tagging._vocabulary = None
     return tagging.status()["next_pass"]

@@ -7,6 +7,7 @@ from functools import partial
 
 from tests.agent_tagging.conftest import AGENT
 from tests.mcp.conftest import TAGGING, call, images, rpc, texts
+from tweetnook.agent_tagging import cleanup
 from tweetnook.mcp.rules import AUDIT_RULES, CLEANUP_RULES
 
 
@@ -158,7 +159,7 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
     assert "Flagged because: no tags and no web research" in audit
     assert "Post 1 " not in audit
     kept = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
-    assert texts(kept) == "Kept 1, saved 0."
+    assert texts(kept).startswith("Kept 1, saved 0.\nNext pass: backfill.")
 
     page = texts(tool("backfill"))
     assert "Post 2: is the potential shoe sale real" in page
@@ -186,3 +187,41 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
     )
     assert texts(plan).startswith("Saved plan 1: 0 merges, 1 renames, 0 drops.")
     assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
+
+
+def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive, client) -> None:
+    store = archive.store
+    for number in range(cleanup.SUGGEST_AFTER_NEW_TAGS):
+        tweet_id = str(5000 + number)
+        archive.post(tweet_id)
+        store.set_post_tags(tweet_id, [f"Topic {number}"])
+    archive.post("1")
+    archive.post("2", text="is the potential shoe sale real")
+    tool = _agent(client)
+    tool("next_posts", count=5)
+
+    unresearched = {
+        "post_id": "2",
+        "description": "Someone asks whether a rumored event is actually happening.",
+        "tags": [],
+    }
+    tagged = tool("submit", posts=[_result("1", "Potential Shoe Sale"), unresearched], next=0)
+    assert "Next pass: 1 post is queued for a second-look audit." in texts(tagged)
+
+    audited = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
+    assert "Next pass: backfill." in texts(audited)
+
+    assert texts(tool("backfill")).endswith("This is the last page.")
+    answered = tool("add_tags", posts=[{"post_id": "2", "tags": []}])
+    assert f"Next pass: {cleanup.SUGGEST_AFTER_NEW_TAGS + 1} new tags" in texts(answered)
+    assert "propose_cleanup" in texts(answered)
+
+
+def test_a_warning_on_the_last_post_leaves_a_way_on(archive, client) -> None:
+    archive.post("1")
+    short = {**_result("1", "Cats"), "description": "A cat."}
+
+    answer = texts(_agent(client)("submit", posts=[short], next=0))
+
+    assert "Post 1: the description is too short" in answer
+    assert answer.endswith("then call status for the next pass.")
