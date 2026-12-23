@@ -140,12 +140,13 @@ class AgentTaggingMixin(TagsMixin):
         """The posts among these that are available and not looked at yet."""
         if not tweet_ids:
             return set()
-        ids = clause_in("o.tweet_id", tweet_ids)
+        # Not aliased o: _AVAILABLE_SQL's subquery is, and would compare the post to itself.
+        ids = clause_in("p.tweet_id", tweet_ids)
         rows = self.conn.execute(
-            f"SELECT DISTINCT o.tweet_id FROM archive o INDEXED BY idx_archive_tweet_id "
-            f"WHERE o.record_type = '{RecordType.TWEET_OBJECT}' AND {ids.sql} "
-            f"AND {_AVAILABLE_SQL.format(id='o.tweet_id')} "
-            f"AND NOT {_DONE_SQL.format(id='o.tweet_id')}",
+            f"SELECT DISTINCT p.tweet_id FROM archive p INDEXED BY idx_archive_tweet_id "
+            f"WHERE p.record_type = '{RecordType.TWEET_OBJECT}' AND {ids.sql} "
+            f"AND {_AVAILABLE_SQL.format(id='p.tweet_id')} "
+            f"AND NOT {_DONE_SQL.format(id='p.tweet_id')}",
             ids.params,
         )
         return {str(row[0]) for row in rows}

@@ -39,6 +39,13 @@ def test_an_untagged_quoted_post_comes_just_before_its_quoter(archive, tagging) 
     assert _ids(tagging.tag_batch(5)) == ["40"]
 
 
+def test_a_quoted_post_whose_content_was_never_captured_is_not_handed_out(archive, tagging) -> None:
+    archive.post("10", ts=MONDAY - DAY, saved=False, state="pending", text="")
+    archive.post("20", ts=MONDAY, quotes="10")
+
+    assert _ids(tagging.tag_batch(5)) == ["20"]
+
+
 def test_looked_at_and_unavailable_posts_are_left_out(archive, tagging) -> None:
     archive.post("1", ts=MONDAY + 1)
     archive.post("2", ts=MONDAY + 2)
