@@ -40,10 +40,6 @@ function nookMcpSetupPrompt(origin, connection, password, { local = false, netwo
     ].join('\n\n');
 }
 
-function nookMcpTaggingPrompt(connection) {
-    return `Tag my TweetNook archive with the ${connection.name} MCP server. Call its status tool first, then follow the instructions it gives.`;
-}
-
 // Configuration to paste for each kind of client; the guide explains the choices.
 function nookMcpSnippets(origin, mcp, kind, password) {
     const connection = mcp[kind];
@@ -179,11 +175,6 @@ function mcpSetupMethods() {
             const local = this.mcpLocalAddress();
             const networkOrigin = local ? this.accessData?.network_url || '' : '';
             return nookMcpSetupPrompt(location.origin, connection, password, { local, networkOrigin });
-        },
-
-        mcpTaggingPrompt() {
-            const connection = this.mcpConnection('tagging');
-            return connection ? nookMcpTaggingPrompt(connection) : '';
         },
 
         // Manual setup: configuration for each client to paste by hand.

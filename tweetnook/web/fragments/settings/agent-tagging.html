@@ -1,61 +1,12 @@
                         <!-- Agent tagging: an AI agent tags through the MCP server at /mcp/tagging; its state lives in features/agent-tagging.js, its connection's in features/mcp-setup.js -->
                         <template x-if="nookAddon === 'agent-tagging'">
-                            <div class="nook-ocr nook-agent">
-                                <p class="nook-setting-help nook-addons-intro">Tags posts with your own AI agent, such as Claude Code or Codex. The agent researches what it doesn't recognise; TweetNook hands out the posts and saves each result.</p>
-                                <p class="nook-access-error nook-ocr-error" x-show="agentError" x-text="agentError" role="alert"></p>
-
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-progress-title" x-show="agent">
-                                    <h3 id="nook-agent-progress-title">Progress</h3>
-                                    <div class="nook-config-copy">
-                                        <span class="nook-config-label" x-text="agentSummary()"></span>
-                                        <span class="nook-setting-help" x-show="agentDetail()" x-text="agentDetail()"></span>
-                                    </div>
-                                    <div class="nook-meter nook-ocr-coverage" x-show="agentTotal()" role="img" :aria-label="agentSummary()">
-                                        <span class="nook-meter-part is-done" x-show="agentPercent()" :style="`width:${agentPercent()}%`"></span>
-                                    </div>
-                                    <div class="nook-agent-run">
-                                        <div class="nook-config-copy">
-                                            <span class="nook-setting-help">To tag, paste the tagging prompt into a connected agent.</span>
-                                            <span class="nook-setting-help" x-show="agent?.sample_first">On a first run, the agent tags a small sample first so you can check its style and adjust preferences below.</span>
-                                        </div>
-                                        <button type="button" class="nook-button is-sm" :disabled="!mcpConnection('tagging')" @click="copyAccessText('tagging:run', mcpTaggingPrompt())" x-text="accessCopied === 'tagging:run' ? 'Copied' : 'Copy tagging prompt'"></button>
-                                    </div>
-                                </section>
-
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-prefs-title">
-                                    <div class="nook-section-title"><h3 id="nook-agent-prefs-title">Tagging preferences</h3><span x-show="agentPrefs?.instructions">Active</span></div>
-                                    <p class="nook-setting-help">Tell agents how you like posts tagged (topics to prefer, things to skip, names you use). Sent automatically with every run.</p>
-                                    <p class="nook-access-error" x-show="agentPrefsError" x-text="agentPrefsError" role="alert"></p>
-                                    <template x-if="agentPrefs">
-                                        <div>
-                                            <div class="nook-field nook-agent-prefs">
-                                                <div class="nook-field-body">
-                                                    <label class="nook-field-label" for="nook-agent-prefs">Your preferences</label>
-                                                    <textarea id="nook-agent-prefs" x-model="agentPrefsDraft" rows="3" maxlength="4000" :readonly="agentPrefsBusy"
-                                                              placeholder="Tag recipes by cuisine. Don't tag X screenshots as X. Use F1 instead of Formula 1."
-                                                              @input="agentPrefsSaved = false"
-                                                              x-effect="agentPrefsDraft; $nextTick(() => { $el.style.height = 'auto'; $el.style.height = $el.scrollHeight + 'px'; })"></textarea>
-                                                </div>
-                                            </div>
-                                            <div class="nook-agent-actions">
-                                                <span class="nook-setting-help nook-agent-prefs-state" role="status" x-text="agentPrefsState()"></span>
-                                                <button type="button" class="nook-button is-text" x-show="agentPrefsDirty()" :disabled="agentPrefsBusy" @click="resetAgentPreferences()">Discard</button>
-                                                <button type="button" class="nook-button is-text" x-show="agentPrefsDraft" :disabled="agentPrefsBusy" @click="clearAgentPreferences()">Clear</button>
-                                                <button type="button" class="nook-button is-primary" :disabled="agentPrefsBusy || !agentPrefsDirty()" @click="saveAgentPreferences()" x-text="agentPrefsBusy ? 'Saving…' : 'Save'"></button>
-                                            </div>
-                                            <details class="nook-agent-rules">
-                                                <summary>View built-in rules</summary>
-                                                <p class="nook-setting-help">What every agent is told already. Your preferences win where the two disagree.</p>
-                                                <pre tabindex="0" aria-label="Built-in tagging rules" x-text="agentPrefs.rules"></pre>
-                                            </details>
-                                        </div>
-                                    </template>
-                                </section>
+                            <div class="nook-agent">
+                                <p class="nook-access-error nook-agent-error" x-show="agentError" x-text="agentError" role="alert"></p>
 
                                 <section class="nook-setting-section nook-access" aria-labelledby="nook-agent-connect-title" x-data="{ mcpPage: 'tagging' }">
                                     <h3 id="nook-agent-connect-title">Connect an agent</h3>
-                                    <p class="nook-setting-help">Agents sign in with the read-and-edit app password, which also lets scripts edit posts through the API.</p>
-                                    <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
+                                    <p class="nook-setting-help">Connect your own AI agent, such as Claude Code or Codex, then ask it to tag your archive. Each result is saved as it goes.</p>
+                                    <p class="nook-access-error nook-agent-error" x-show="accessError" x-text="accessError" role="alert"></p>
                                     <template x-if="accessData">
                                         <div>
                                             <!-- include settings/mcp-connect.html -->
@@ -63,26 +14,58 @@
                                     </template>
                                 </section>
 
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-cleanups-title">
+                                <section class="nook-setting-section" :class="{ 'is-last': !agentCleanups.length }" aria-labelledby="nook-agent-prefs-title" x-data="{ rulesShown: false }">
+                                    <h3 id="nook-agent-prefs-title">Your preferences</h3>
+                                    <p class="nook-setting-help" id="nook-agent-prefs-help">Topics to prefer, things to skip, names you use. Agents follow these on every run.</p>
+                                    <p class="nook-access-error nook-agent-error" x-show="agentPrefsError" x-text="agentPrefsError" role="alert"></p>
+                                    <template x-if="agentPrefs">
+                                        <div>
+                                            <div class="nook-field nook-agent-prefs">
+                                                <textarea x-model="agentPrefsDraft" rows="3" maxlength="4000" :readonly="agentPrefsBusy"
+                                                          aria-labelledby="nook-agent-prefs-title" aria-describedby="nook-agent-prefs-help"
+                                                          placeholder="Tag recipes by cuisine. Don't tag X screenshots as X. Use F1 instead of Formula 1."
+                                                          @input="agentPrefsSaved = false"
+                                                          x-effect="agentPrefsDraft; $nextTick(() => { $el.style.height = 'auto'; $el.style.height = $el.scrollHeight + 'px'; })"></textarea>
+                                            </div>
+                                            <div class="nook-agent-save" x-show="agentPrefsState()">
+                                                <span class="nook-setting-help" role="status" x-text="agentPrefsState()"></span>
+                                                <button type="button" class="nook-button is-text" x-show="agentPrefsDirty()" :disabled="agentPrefsBusy" @click="resetAgentPreferences()">Discard</button>
+                                                <button type="button" class="nook-button is-primary" x-show="agentPrefsDirty()" :disabled="agentPrefsBusy" @click="saveAgentPreferences()" x-text="agentPrefsBusy ? 'Saving…' : 'Save'"></button>
+                                            </div>
+                                            <div class="nook-agent-row">
+                                                <div class="nook-config-copy">
+                                                    <span class="nook-config-label">Built-in rules</span>
+                                                    <span class="nook-setting-help">What agents are already told. Your preferences win where the two disagree.</span>
+                                                </div>
+                                                <button type="button" class="nook-button is-sm" aria-label="Built-in rules" :aria-expanded="rulesShown" aria-controls="nook-agent-rules" @click="rulesShown = !rulesShown" x-text="rulesShown ? 'Hide' : 'Show'"></button>
+                                            </div>
+                                            <pre id="nook-agent-rules" class="nook-agent-rules" tabindex="0" aria-label="Built-in tagging rules" x-show="rulesShown" x-cloak x-text="agentPrefs.rules"></pre>
+                                        </div>
+                                    </template>
+                                </section>
+
+                                <!-- Nothing to look back on until an agent has cleaned up. -->
+                                <section class="nook-setting-section" aria-labelledby="nook-agent-cleanups-title" x-show="agentCleanups.length">
                                     <h3 id="nook-agent-cleanups-title">Recent cleanups</h3>
-                                    <p class="nook-access-error" x-show="agentUndoError" x-text="agentUndoError" role="alert"></p>
-                                    <p class="nook-setting-help" x-show="!agentCleanups.length">No cleanups yet. After tagging new posts, an agent tidies newly added tags automatically. Established and hand-set tags are never changed.</p>
+                                    <p class="nook-setting-help">Agents tidy the tags they add. Tags you set yourself never change.</p>
+                                    <p class="nook-access-error nook-agent-error" x-show="agentUndoError" x-text="agentUndoError" role="alert"></p>
                                     <template x-for="cleanup in agentCleanups" :key="cleanup.id">
-                                        <div class="nook-agent-cleanup">
-                                            <div class="nook-agent-cleanup-title">
-                                                <p class="nook-setting-help" x-text="agentCleanupHeading(cleanup)"></p>
+                                        <div class="nook-agent-cleanup" role="group" :aria-label="agentCleanupHeading(cleanup)">
+                                            <div class="nook-agent-row">
+                                                <span class="nook-agent-cleanup-heading" x-text="agentCleanupHeading(cleanup)"></span>
                                                 <button type="button" class="nook-button is-text is-sm" x-show="agentCanUndoAll(cleanup)" :disabled="!!agentUndoBusy" @click="undoAgentCleanup(cleanup)" x-text="agentUndoBusy === agentUndoKey(cleanup) ? 'Undoing…' : 'Undo all'"></button>
                                             </div>
-                                            <template x-for="change in cleanup.changes" :key="change.number">
-                                                <div class="nook-agent-change" :class="{ 'is-undone': change.undone }">
-                                                    <span class="nook-config-copy">
-                                                        <span class="nook-config-label" x-text="agentChangeText(change)"></span>
-                                                        <span class="nook-setting-help" x-show="change.why" x-text="change.why"></span>
-                                                    </span>
-                                                    <button type="button" class="nook-button is-text is-sm" x-show="cleanup.undoable && !change.undone" :aria-label="`Undo: ${agentChangeText(change)}`" :disabled="!!agentUndoBusy" @click="undoAgentCleanup(cleanup, change.number)" x-text="agentUndoBusy === agentUndoKey(cleanup, change.number) ? 'Undoing…' : 'Undo'"></button>
+                                            <template x-for="change in agentShownChanges(cleanup)" :key="change.number">
+                                                <div class="nook-agent-row nook-agent-change" :class="{ 'is-undone': change.undone }">
+                                                    <div class="nook-config-copy">
+                                                        <span class="nook-config-label"><strong x-text="change.tag"></strong> <span x-text="agentChangeVerb(change)"></span> <strong x-show="change.into" x-text="change.into"></strong></span>
+                                                        <span class="nook-setting-help" x-show="agentChangeDetail(change)" x-text="agentChangeDetail(change)"></span>
+                                                    </div>
+                                                    <button type="button" class="nook-button is-text is-sm" x-show="change.canUndo" :aria-label="`Undo: ${agentChangeText(change)}`" :disabled="!!agentUndoBusy" @click="undoAgentCleanup(cleanup, change.number)" x-text="agentUndoBusy === agentUndoKey(cleanup, change.number) ? 'Undoing…' : 'Undo'"></button>
                                                     <span class="nook-setting-help nook-agent-undone" x-show="change.undone">Undone</span>
                                                 </div>
                                             </template>
+                                            <button type="button" class="nook-button is-text is-sm nook-agent-more" x-show="agentLongCleanup(cleanup)" @click="toggleAgentCleanup(cleanup)" x-text="agentOpenCleanups.includes(cleanup.id) ? 'Show fewer' : `Show all ${cleanup.changes.length.toLocaleString()} changes`"></button>
                                         </div>
                                     </template>
                                 </section>

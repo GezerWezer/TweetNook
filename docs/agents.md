@@ -95,8 +95,7 @@ the server public:
 
 ## Tagging with an agent
 
-Copy the tagging prompt from Settings > Add-ons > Agent tagging into a connected agent, or ask
-it to tag your archive. The tagging server gives it the tagging rules, then hands
+Ask a connected agent to tag your archive. The tagging server gives it the tagging rules, then hands
 out posts five at a time with their text, images, video frames and the posts they quote. With
 OCR on, videos and images too dense to read at the size sent also come with the text read
 from them. The agent researches what it doesn't recognise, and each result is saved as it
@@ -111,7 +110,7 @@ The first time you tag an archive of more than 30 posts, the agent starts with a
 what you would change before it tags the rest.
 
 To say how you like posts tagged, such as topics to prefer, things to skip or the names you use,
-write it under Tagging preferences in Settings > Add-ons > Agent tagging, or tell the agent. It
+write it under Your preferences in Settings > Add-ons > Agent tagging, or tell the agent. It
 shows you the text and asks before saving it. Every agent gets your preferences after the
 built-in rules, which you can read there too.
 
@@ -127,8 +126,8 @@ cleaned names carry over to the rest.
 
 A cleanup only changes tags added since the last one, on posts agents tagged, and only fixes the
 spelling of a tag on more than 15 posts. Once it merges a tag into another, later results that use
-the old name are saved under the new one. Settings > Add-ons > Agent tagging lists recent cleanups
-and how much of the archive is tagged. Undo any change there, or a whole cleanup: the posts get
-their old tags back, and no later cleanup changes those tags again.
+the old name are saved under the new one. Settings > Add-ons > Agent tagging lists recent
+cleanups. Undo any change there, or a whole cleanup: the posts get their old tags back, and no
+later cleanup changes those tags again.
 
 Tags you set yourself are yours: an agent's later passes never change them.

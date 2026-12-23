@@ -1,10 +1,13 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { pageHtml } = require('./page_scripts.cjs');
 const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
 
 function agentPage(responses, requests) {
     const context = browserContext();
+    // The date's own wording is the Jobs panel's (header.js).
+    context.nookJobWhen = at => `on ${new Date(at).toISOString().slice(0, 10)}`;
     context.fetch = async (url, options = {}) => {
         requests.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
         const [status, body] = responses.shift();
@@ -37,7 +40,7 @@ const undone = (...numbers) => {
     return { ...CLEANUP, changes, undoable: left, state: left ? 'applied' : 'undone' };
 };
 
-test('the row and progress say where a run stands', async () => {
+test('the list row says where a run stands', async () => {
     const requests = [];
     const page = agentPage([[200, STATUS], [200, { cleanups: [CLEANUP, { ...CLEANUP, id: 2 }] }]], requests);
     assert.deepEqual(plain(page.agentState()), { kind: 'loading', label: 'Loading…' });
@@ -45,9 +48,6 @@ test('the row and progress say where a run stands', async () => {
 
     assert.deepEqual(requests.map(request => request.url), ['/api/agent-tagging/status', '/api/agent-tagging/cleanups']);
     assert.deepEqual(plain(page.agentState()), { kind: 'ready', label: '30 tagged' });
-    assert.equal(page.agentSummary(), '30 of 40 posts tagged');
-    assert.equal(page.agentPercent(), 75);
-    assert.equal(page.agentDetail(), '4 audited · 120 new tags since the last cleanup');
     assert.deepEqual(plain(page.agentCleanups.map(cleanup => cleanup.id)), [3, 2]);
 
     page.agent = { ...STATUS, claimed: 5 };
@@ -58,12 +58,49 @@ test('the row and progress say where a run stands', async () => {
 
 test('a cleanup and its changes read as what they did', () => {
     const page = agentPage([], []);
-    const day = new Date(CLEANUP.created_at * 1000).toLocaleDateString();
-    assert.equal(page.agentCleanupHeading(CLEANUP), `Cleaned by claude-code 2.1 on ${day}: 2 changes`);
-    assert.equal(page.agentCleanupHeading({ ...CLEANUP, client: '', changes: [CLEANUP.changes[0]] }), `Cleaned on ${day}: 1 change`);
-    assert.equal(page.agentChangeText(CLEANUP.changes[0]), 'Merge persona5 → Persona 5 (2 posts)');
-    assert.equal(page.agentChangeText(CLEANUP.changes[1]), 'Drop Funny (1 post)');
-    assert.equal(page.agentChangeText({ ...CLEANUP.changes[1], posts: null }), 'Drop Funny');
+    const [merge, drop] = CLEANUP.changes;
+    assert.equal(page.agentCleanupHeading(CLEANUP), 'on 2025-12-06 by claude-code 2.1');
+    assert.equal(page.agentCleanupHeading({ ...CLEANUP, client: '' }), 'on 2025-12-06');
+    assert.equal(page.agentChangeText(merge), 'persona5 merged into Persona 5');
+    assert.equal(page.agentChangeText({ ...merge, action: 'rename' }), 'persona5 renamed to Persona 5');
+    assert.equal(page.agentChangeText(drop), 'Funny removed');
+    assert.equal(page.agentChangeDetail(merge), '2 posts · spelling');
+    assert.equal(page.agentChangeDetail(drop), '1 post · a mood word');
+    assert.equal(page.agentChangeDetail({ ...drop, posts: null }), 'a mood word');
+    assert.equal(page.agentChangeDetail({ ...drop, posts: null, why: '' }), '');
+});
+
+test('a long cleanup shows its first changes until asked for the rest', () => {
+    const page = agentPage([], []);
+    const changes = Array.from({ length: 7 }, (_, index) => ({ ...CLEANUP.changes[1], number: index + 1 }));
+    const long = { ...CLEANUP, id: 9, changes };
+    assert.deepEqual(plain(page.agentShownChanges(long).map(change => change.number)), [1, 2, 3, 4, 5]);
+    assert.equal(page.agentLongCleanup(long), true);
+    assert.equal(page.agentLongCleanup({ ...long, changes: changes.slice(0, 5) }), false);
+
+    page.toggleAgentCleanup(long);
+    assert.equal(page.agentShownChanges(long).length, 7);
+    assert.equal(page.agentShownChanges({ ...long, id: 8 }).length, 5, 'the others stay short');
+    page.toggleAgentCleanup(long);
+    assert.equal(page.agentShownChanges(long).length, 5);
+});
+
+test('the page connects an agent, takes preferences and lists cleanups, in that order', () => {
+    const html = pageHtml();
+    const start = html.indexOf(`<template x-if="nookAddon === 'agent-tagging'">`);
+    const page = html.slice(start, html.indexOf('<!-- OCR: text in images', start));
+    const headings = [...page.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map(match => match[1]);
+    assert.deepEqual(headings, ['Connect an agent', 'Your preferences', 'Recent cleanups']);
+});
+
+test('a change can be undone until it is, unless its cleanup kept no record', () => {
+    const page = agentPage([], []);
+    const canUndo = cleanup => plain(page.agentShownChanges(cleanup).map(change => change.canUndo));
+    assert.deepEqual(canUndo(CLEANUP), [true, true]);
+    assert.deepEqual(canUndo(undone(4)), [true, false]);
+    assert.deepEqual(canUndo({ ...CLEANUP, undoable: false }), [false, false]);
+    // The button reads its change alone, so an undo reaches it (see agentShownChanges).
+    assert.match(pageHtml(), /x-show="change\.canUndo"/);
 });
 
 test('undoing one change, then the rest, shows how the cleanup stands', async () => {
@@ -123,7 +160,7 @@ test('preferences load with the built-in rules only on their own page', async ()
     assert.equal(opened.agentPrefsDirty(), false);
 });
 
-test('editing, saving and clearing preferences', async () => {
+test('editing, discarding, saving and emptying preferences', async () => {
     const requests = [];
     const page = agentPage([
         [200, { ...PREFS, instructions: null }],
@@ -143,12 +180,12 @@ test('editing, saving and clearing preferences', async () => {
     assert.equal(page.agentPrefsState(), 'Saved');
     assert.equal(page.agentPrefs.rules, 'Built-in rules');
 
-    // Clearing only empties the box, so it can be taken back until it is saved.
-    page.clearAgentPreferences();
+    // An emptied box can be taken back until it is saved, which removes the preferences.
+    page.agentPrefsDraft = '';
     assert.equal(page.agentPrefsDirty(), true);
     page.resetAgentPreferences();
     assert.equal(page.agentPrefsDraft, 'Use F1.');
-    page.clearAgentPreferences();
+    page.agentPrefsDraft = '';
     await page.saveAgentPreferences();
     assert.deepEqual(requests[2].body, { instructions: null });
     assert.equal(page.agentPrefs.instructions, '');

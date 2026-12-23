@@ -27,8 +27,8 @@ Start a new run by calling status. If it asks for a sample, do that first. Then:
   own, give each wave to one sub-orchestrator, never two at a time, which runs workers as above
   and returns one line. Its brief must say: "If you do not have a tool to start subagents, do
   not tag posts yourself: return immediately saying nesting isn't available." If nesting isn't
-  available, run one wave of 300-500 posts yourself, then have the user paste the tagging
-  prompt into a fresh chat to continue. Nothing is lost: every result is saved.
+  available, run one wave of 300-500 posts yourself, then have the user ask for tagging again
+  in a fresh chat to continue. Nothing is lost: every result is saved.
 - After each wave, if status counts 50 or more new tags, run audit_posts and follow the
   next-pass instructions through cleanup_tags and backfill before starting the next wave, so
   cleaned names carry over.

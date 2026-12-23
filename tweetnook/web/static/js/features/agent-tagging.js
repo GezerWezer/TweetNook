@@ -1,18 +1,22 @@
 /**
- * Settings > Add-ons > Agent tagging: how far an AI agent has tagged the archive, the prompt
- * that starts a run, the owner's preferences agents get after the built-in rules, and what agents'
- * cleanups did to the tags, which the owner can undo here. Connecting an agent is
- * features/mcp-setup.js's.
+ * Settings > Add-ons > Agent tagging: the owner's preferences agents get after the built-in
+ * rules, and what agents' cleanups did to the tags, which the owner can undo here. Connecting an
+ * agent is features/mcp-setup.js's.
  *
  * Its state and methods join the Add-ons page's component (features/addons.js), whose list
- * row shows the same status.
+ * row shows how far tagging has come.
  */
+
+// A cleanup can make hundreds of changes; each shows this many until asked for the rest.
+const NOOK_AGENT_CHANGES_SHOWN = 5;
 
 function nookAgentTagging() {
     return {
         agent: null,
         agentError: '',
         agentCleanups: [],
+        // The IDs of the cleanups showing every change.
+        agentOpenCleanups: [],
         // The undo being saved: a cleanup's ID, and its change's number unless it is all of them.
         agentUndoBusy: '',
         agentUndoError: '',
@@ -49,33 +53,6 @@ function nookAgentTagging() {
             return { kind: 'ready', label: `${agent.tagged.toLocaleString()} tagged` };
         },
 
-        agentTotal() {
-            return this.agent ? this.agent.tagged + this.agent.left : 0;
-        },
-
-        agentSummary() {
-            if (!this.agent) return '';
-            if (!this.agentTotal()) return 'No posts to tag yet.';
-            return `${this.agent.tagged.toLocaleString()} of ${this.agentTotal().toLocaleString()} posts tagged`;
-        },
-
-        agentDetail() {
-            const agent = this.agent;
-            if (!agent) return '';
-            const parts = [];
-            if (agent.claimed) parts.push(`${agent.claimed.toLocaleString()} being tagged now`);
-            if (agent.audited) parts.push(`${agent.audited.toLocaleString()} audited`);
-            if (agent.new_tags_since_cleanup) {
-                parts.push(`${agent.new_tags_since_cleanup.toLocaleString()} new tags since the last cleanup`);
-            }
-            return parts.join(' · ');
-        },
-
-        agentPercent() {
-            const total = this.agentTotal();
-            return total ? (100 * this.agent.tagged) / total : 0;
-        },
-
         async loadAgentPreferences() {
             try {
                 const response = await fetch('/api/agent-tagging/preferences');
@@ -106,12 +83,6 @@ function nookAgentTagging() {
             this.agentPrefsError = '';
         },
 
-        // Empties the box only, so a slip can be discarded; saving it removes the preferences.
-        clearAgentPreferences() {
-            this.agentPrefsDraft = '';
-            this.agentPrefsSaved = false;
-        },
-
         async saveAgentPreferences() {
             if (this.agentPrefsBusy || !this.agentPrefsDirty()) return;
             this.agentPrefsBusy = true;
@@ -135,18 +106,42 @@ function nookAgentTagging() {
         },
 
         agentCleanupHeading(cleanup) {
-            const day = new Date(cleanup.created_at * 1000).toLocaleDateString();
-            const who = cleanup.client ? ` by ${cleanup.client}` : '';
-            const count = cleanup.changes.length;
-            return `Cleaned${who} on ${day}: ${count.toLocaleString()} ${count === 1 ? 'change' : 'changes'}`;
+            const when = nookJobWhen(cleanup.created_at * 1000);
+            return cleanup.client ? `${when} by ${cleanup.client}` : when;
         },
 
+        // Each change says itself whether it can be undone. An expression reading both the
+        // cleanup and the change would miss an undo: Alpine runs it once per flush, and the
+        // cleanup's new value reaches it before the change's.
+        agentShownChanges(cleanup) {
+            const shown = this.agentOpenCleanups.includes(cleanup.id)
+                ? cleanup.changes : cleanup.changes.slice(0, NOOK_AGENT_CHANGES_SHOWN);
+            return shown.map(change => ({ ...change, canUndo: cleanup.undoable && !change.undone }));
+        },
+
+        agentLongCleanup(cleanup) {
+            return cleanup.changes.length > NOOK_AGENT_CHANGES_SHOWN;
+        },
+
+        toggleAgentCleanup(cleanup) {
+            this.agentOpenCleanups = this.agentOpenCleanups.includes(cleanup.id)
+                ? this.agentOpenCleanups.filter(id => id !== cleanup.id) : [...this.agentOpenCleanups, cleanup.id];
+        },
+
+        agentChangeVerb(change) {
+            return { merge: 'merged into', rename: 'renamed to', drop: 'removed' }[change.action] || change.action;
+        },
+
+        // The change in one line, for its Undo button.
         agentChangeText(change) {
-            const into = change.into ? ` → ${change.into}` : '';
+            return [change.tag, this.agentChangeVerb(change), change.into].filter(Boolean).join(' ');
+        },
+
+        agentChangeDetail(change) {
             // A cleanup recorded before its posts were counted has none.
             const posts = change.posts === null ? ''
-                : ` (${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'})`;
-            return `${nookAgentAction(change.action)} ${change.tag}${into}${posts}`;
+                : `${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'}`;
+            return [posts, change.why].filter(Boolean).join(' · ');
         },
 
         // One change left to undo has its own button.
@@ -186,8 +181,4 @@ function nookAgentTagging() {
 // Joins each paragraph and list item back into one line for the page to wrap.
 function nookAgentRules(rules) {
     return rules.replace(/([^\n])\n(?!\n|- |\d+\. |$)\s*/g, '$1 ').trim();
-}
-
-function nookAgentAction(action) {
-    return { merge: 'Merge', rename: 'Rename', drop: 'Drop' }[action] || action;
 }

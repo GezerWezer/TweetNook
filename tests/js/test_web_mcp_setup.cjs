@@ -99,9 +99,6 @@ test('the setup prompt points to the guide and always carries the password', () 
     app.accessData = { ...ACCESS, app_password: null };
     assert.equal(app.mcpSetupPrompt('tagging'), '');
     assert.equal(app.mcpSnippets('tagging').length, 0);
-
-    assert.equal(app.mcpTaggingPrompt(),
-        'Tag my TweetNook archive with the tweetnook-tagging MCP server. Call its status tool first, then follow the instructions it gives.');
 });
 
 test('manual configuration names the connection, its endpoint and the pinned proxy', () => {
