@@ -941,9 +941,7 @@ def _saved_web(paths: XDGPaths) -> dict:
     return tomllib.loads(paths.config_file.read_text(encoding="utf-8")).get("web", {})
 
 
-def test_app_password_prints_a_new_one_once_and_saves_only_its_digest(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_app_password_prints_and_saves_a_new_one(monkeypatch, tmp_path: Path) -> None:
     config, paths = _configured(tmp_path)
     config.web.password_hash = "login-hash"
     monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
@@ -956,12 +954,10 @@ def test_app_password_prints_a_new_one_once_and_saves_only_its_digest(
     assert result.exit_code == 0
     printed = result.stdout.splitlines()[0]
     assert printed.startswith("tn_") and len(printed) == 43
-    digest = hashlib.sha256(printed.encode()).hexdigest()
     saved = _saved_web(paths)
-    assert saved["app_password_hash"].endswith(f"${digest}")
-    assert printed not in paths.config_file.read_text(encoding="utf-8")
+    assert saved["app_password"] == printed
     assert "password_hash" not in saved  # The login is untouched.
-    assert "only time it is shown" in result.stdout
+    assert "Settings > Add-ons shows it too" in " ".join(result.stdout.split())
     assert "Authorization: Bearer" in result.stdout
     assert "No web password" not in result.stdout
 
@@ -971,7 +967,7 @@ def test_app_password_asks_before_replacing_and_keeps_the_old_one_on_no(
 ) -> None:
     config, paths = _configured(tmp_path)
     config.web.password_hash = "login-hash"
-    config.web.app_password_hash = "sha256$1$" + "0" * 64
+    config.web.app_password = "tn_" + "0" * 40
     monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
     monkeypatch.setattr(
         cli_web, "update_config_values", lambda *_a: pytest.fail("declined must not save")
@@ -988,14 +984,14 @@ def test_app_password_asks_before_replacing_and_keeps_the_old_one_on_no(
 def test_app_password_replaces_on_yes(monkeypatch, tmp_path: Path, answer: list[str]) -> None:
     config, paths = _configured(tmp_path)
     config.web.password_hash = "login-hash"
-    config.web.app_password_hash = "sha256$1$" + "0" * 64
+    config.web.app_password = "tn_" + "0" * 40
     monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
 
     result = runner.invoke(cli.app, ["web", "app-password", *answer], input="y\n")
 
     assert result.exit_code == 0
     assert ("Replace the app password?" in result.stdout) is (not answer)
-    assert _saved_web(paths)["app_password_hash"] != config.web.app_password_hash
+    assert _saved_web(paths)["app_password"] != config.web.app_password
 
 
 def test_app_password_warns_that_an_open_server_does_not_check_it(
@@ -1008,7 +1004,7 @@ def test_app_password_warns_that_an_open_server_does_not_check_it(
 
     assert result.exit_code == 0
     assert "No web password is set" in result.stdout
-    assert "app_password_hash" in _saved_web(paths)
+    assert "app_password" in _saved_web(paths)
 
 
 def test_app_password_reports_save_failure(monkeypatch, tmp_path: Path) -> None:
@@ -1032,7 +1028,7 @@ def test_app_password_help_explains_use_and_yes() -> None:
 
     assert result.exit_code == 0
     text = " ".join(result.stdout.replace("│", " ").split())
-    assert "print it once" in text
+    assert "Make a new app password and print it" in text
     assert "Authorization: Bearer <app password>" in text
     assert "replaces only the selected app password" in text
     assert "leaves the web password and browser sessions alone" in text
@@ -1051,10 +1047,9 @@ def test_read_only_password_is_independent(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(cli_web, "load_config", lambda: load_config_at(paths))
     command = ["web", "app-password"]
     assert runner.invoke(cli.app, command).exit_code == 0
-    writer = _saved_web(paths)["app_password_hash"]
+    writer = _saved_web(paths)["app_password"]
     result = runner.invoke(cli.app, [*command, "--read-only"])
     assert result.exit_code == 0
-    digest = hashlib.sha256(result.stdout.splitlines()[0].encode()).hexdigest()
-    assert _saved_web(paths)["read_only_app_password_hash"].endswith("$" + digest)
+    assert _saved_web(paths)["read_only_app_password"] == result.stdout.splitlines()[0]
     assert runner.invoke(cli.app, [*command, "--read-only", "--revoke", "--yes"]).exit_code == 0
-    assert _saved_web(paths) == {"app_password_hash": writer}
+    assert _saved_web(paths) == {"app_password": writer}

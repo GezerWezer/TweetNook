@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import tomllib
 from pathlib import Path
 
@@ -59,16 +58,16 @@ def _login(password: str = "login") -> str:
     return password
 
 
-def test_access_reports_passwords_and_address_without_secrets(paths, client, monkeypatch) -> None:
+def test_access_reports_the_app_passwords_and_address(paths, client, monkeypatch) -> None:
     _login()
-    server_state["app_password_hash"] = "sha256$1800000000$" + "a" * 64
+    server_state["app_password"] = "tn_" + "a" * 40
     monkeypatch.setattr("tweetnook.web.address._discover_device_address", lambda _: "192.0.2.7")
 
     data = client.get("/api/access", auth=("", "login")).json()
 
     assert data == {
         "password_set": True,
-        "app_password": {"created_at": "2027-01-15T08:00:00Z"},
+        "app_password": "tn_" + "a" * 40,
         "host": "0.0.0.0",
         "port": 8000,
         "network_url": "http://192.0.2.7:8000",
@@ -79,41 +78,45 @@ def test_access_reports_passwords_and_address_without_secrets(paths, client, mon
                 "name": "tweetnook-archive",
                 "path": "/mcp/archive",
                 "guide": "/setup/mcp-archive.md",
-                "token_variable": "TWEETNOOK_ARCHIVE_TOKEN",
                 "read_only": True,
+                "connected": None,
             },
             "tagging": {
                 "name": "tweetnook-tagging",
                 "path": "/mcp/tagging",
                 "guide": "/setup/mcp-tagging.md",
-                "token_variable": "TWEETNOOK_TAGGING_TOKEN",
                 "read_only": False,
+                "connected": None,
             },
         },
     }
 
 
-def test_generated_app_password_is_returned_once_and_works_at_once(paths, client) -> None:
+def test_opening_makes_the_app_password_once_and_regenerating_replaces_it(paths, client) -> None:
     _login()
+    path = "/api/access/app-password"
 
-    first = client.post("/api/access/app-password", auth=("", "login"))
+    first = client.post(path, auth=("", "login"))
     assert first.status_code == 200
-    password = first.json()["new_app_password"]
-    digest = hashlib.sha256(password.encode()).hexdigest()
-    assert _saved_web(paths)["app_password_hash"].endswith(f"${digest}")
-    assert first.json()["app_password"]["created_at"]
+    password = first.json()["app_password"]
+    assert password.startswith("tn_")
+    assert _saved_web(paths)["app_password"] == password
+    assert first.json()["read_only_app_password"] is None
+    # Opening the page again keeps it, and reading access shows it.
+    assert client.post(path).json()["app_password"] == password
+    assert client.get("/api/access").json()["app_password"] == password
 
     client.cookies.clear()
     bearer = {"Authorization": f"Bearer {password}"}
     assert client.get("/api/v1/status", headers=bearer).status_code == 200
     assert client.get("/api/access", headers=bearer).status_code == 403
-    assert "new_app_password" not in client.get("/api/access", auth=("", "login")).json()
 
     # Regenerating replaces it; the login is untouched.
-    second = client.post("/api/access/app-password", auth=("", "login")).json()
+    second = client.post(path + "?replace=true", auth=("", "login")).json()["app_password"]
+    assert second != password
     client.cookies.clear()
     assert client.get("/api/v1/status", headers=bearer).status_code == 401
-    replaced = {"Authorization": f"Bearer {second['new_app_password']}"}
+    replaced = {"Authorization": f"Bearer {second}"}
     assert client.get("/api/v1/status", headers=replaced).status_code == 200
     assert "password_hash" not in _saved_web(paths)
 
@@ -122,11 +125,11 @@ def test_the_app_password_cannot_change_access(paths, client) -> None:
     _login()
     password = client.post("/api/access/app-password", auth=("", "login")).json()
     client.cookies.clear()
-    bearer = {"Authorization": f"Bearer {password['new_app_password']}"}
+    bearer = {"Authorization": f"Bearer {password['app_password']}"}
     saved = _saved_web(paths)
 
     refused = [
-        client.post("/api/access/app-password", headers=bearer),
+        client.post("/api/access/app-password?replace=true", headers=bearer),
         client.post(
             "/api/access/password",
             headers=bearer,
@@ -143,7 +146,7 @@ def test_changing_the_login_keeps_this_browser_and_signs_out_others(paths, clien
     _login("old")
     assert client.get("/api/access", auth=("", "old")).status_code == 200
     other_browser = client.cookies[SESSION_COOKIE]
-    app_password = client.post("/api/access/app-password").json()["new_app_password"]
+    app_password = client.post("/api/access/app-password").json()["app_password"]
 
     response = client.post(
         "/api/access/password", json={"password": "new", "confirm_password": "new"}
@@ -206,7 +209,7 @@ def test_setup_refuses_a_password_change_made_with_the_app_password(paths) -> No
 
     _login()
     token = "tn_" + "k" * 40
-    server_state["app_password_hash"] = "sha256$1$" + hashlib.sha256(token.encode()).hexdigest()
+    server_state["app_password"] = token
     app = FastAPI()
     install_error_handlers(app)
     app.include_router(setup_routes.router)
@@ -225,7 +228,7 @@ def test_signing_out_other_browsers_keeps_this_one_and_programs(paths, client) -
     _login()
     assert client.get("/api/access", auth=("", "login")).status_code == 200
     other_browser = client.cookies[SESSION_COOKIE]
-    app_password = client.post("/api/access/app-password").json()["new_app_password"]
+    app_password = client.post("/api/access/app-password").json()["app_password"]
     old_key = paths.web_session_key_file.read_bytes()
 
     response = client.post("/api/access/sign-out-others")
@@ -274,27 +277,27 @@ def test_an_open_server_has_no_sessions_to_sign_out(paths, client) -> None:
     assert client.post("/api/access/sign-out-others").status_code == 409
 
 
-def test_read_only_password_can_be_rotated_and_revoked_separately(paths, client):
+def test_read_only_password_is_made_and_rotated_separately(paths, client):
     _login()
     path = "/api/access/app-password"
-    edit = client.post(path, auth=("", "login")).json()["new_app_password"]
     reader = path + "?read_only=true"
-    first = client.post(reader).json()
-    assert first["read_only_app_password"]["created_at"]
-    assert first["app_password"]["created_at"]
+    first = client.post(reader, auth=("", "login")).json()
+    assert first["app_password"] is None
+    reading = first["read_only_app_password"]
+    edit = client.post(path).json()["app_password"]
 
     def status(password):
         return client.get(
             "/api/v1/status", headers={"Authorization": f"Bearer {password}"}
         ).status_code
 
-    assert status(first["new_app_password"]) == 200
-    second = client.post(reader).json()["new_app_password"]
-    assert status(first["new_app_password"]) == 401
-    assert status(second) == 200
-    assert client.delete(reader).json()["read_only_app_password"] is None
-    assert "read_only_app_password_hash" not in _saved_web(paths)
-    assert status(second) == 401
+    assert status(reading) == 200
+    second = client.post(reader + "&replace=true").json()
+    assert second["app_password"] == edit
+    assert status(reading) == 401
+    assert status(second["read_only_app_password"]) == 200
     assert status(edit) == 200
-    assert client.delete(path + "?read_only=false").json()["app_password"] is None
-    assert status(edit) == 401
+    assert _saved_web(paths) == {
+        "app_password": edit,
+        "read_only_app_password": second["read_only_app_password"],
+    }

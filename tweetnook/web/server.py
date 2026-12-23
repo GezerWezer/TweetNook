@@ -680,10 +680,8 @@ def run_server(
     server_state["config"] = config
     server_state["paths"] = paths
     server_state["password_hash"] = password_hash
-    server_state["app_password_hash"] = config.web.app_password_hash if config else None
-    server_state["read_only_app_password_hash"] = (
-        config.web.read_only_app_password_hash if config else None
-    )
+    server_state["app_password"] = config.web.app_password if config else None
+    server_state["read_only_app_password"] = config.web.read_only_app_password if config else None
     watch_saved_password(paths)
     identity = process_identity(os.getpid())
     if identity is None:

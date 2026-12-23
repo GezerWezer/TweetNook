@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import os
 import re
@@ -741,9 +740,9 @@ def test_every_public_operation_accepts_the_app_password() -> None:
         "scheme": "bearer",
         "bearerFormat": "tn_...",
         "description": (
-            "Bearer token from Settings > Access or `tweetnook web app-password` "
-            "(`--read-only` for read access). Leave blank on this page to use your browser "
-            "session with Try."
+            "Bearer token from Settings > Add-ons (Agent search for read access, Agent "
+            "tagging for read and edit) or `tweetnook web app-password` (`--read-only` for "
+            "read access). Leave blank on this page to use your browser session with Try."
         ),
     }
     for path, operations in document["paths"].items():
@@ -761,8 +760,8 @@ def test_program_permissions_apply_even_beside_a_browser_session(api, monkeypatc
     client.cookies.set(SESSION_COOKIE, create_session_token("login"))
     for read_only in (True, False):
         password = "tn_" + ("a" if read_only else "b") * 40
-        field = "read_only_app_password_hash" if read_only else "app_password_hash"
-        server_state[field] = "sha256$1$" + hashlib.sha256(password.encode()).hexdigest()
+        field = "read_only_app_password" if read_only else "app_password"
+        server_state[field] = password
         headers = {"Authorization": f"Bearer {password}"}
         for path in ["/api/v1/status", "/api/v1/openapi.json", "/api/v1/tweets", "/api/v1/tags"]:
             assert client.get(path, headers=headers).status_code == 200

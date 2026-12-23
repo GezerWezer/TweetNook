@@ -309,7 +309,7 @@ async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth
     password_hash = hashlib.sha256(b"secret").hexdigest()
     server_state["password_hash"] = password_hash
     app_password = b"tn_" + b"k" * 40
-    server_state["app_password_hash"] = "sha256$1$" + hashlib.sha256(app_password).hexdigest()
+    server_state["app_password"] = app_password.decode()
     server_state["setup_coordinator"] = SimpleNamespace(
         state=SimpleNamespace(completed=False, archive_init_run_id=None),
         archive_upgrade_error=None,
@@ -352,7 +352,7 @@ async def test_authenticated_stream_setup_gate_proxy_headers_and_disconnect(auth
                 assert b'"run":null' in message["body"]
                 break
         if auth == "revoked":
-            server_state["app_password_hash"] = None
+            server_state["app_password"] = None
             server_state["event_stream"]._publish("status", '{"private":true}')
             end = await asyncio.wait_for(sent.get(), 2)
             assert not end.get("body") and not end.get("more_body")

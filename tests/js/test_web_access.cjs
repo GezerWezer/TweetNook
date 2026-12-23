@@ -42,12 +42,12 @@ test('every setup snippet carries the bearer header and the server origin', () =
     assert.equal(JSON.parse(snippets[2].text).mcpServers.tweetnook.headers.Authorization, 'Bearer tn_secret');
 });
 
-test('a generated app password is shown until the page is opened again', async () => {
+test('a generated app password is shown until the page is opened again, then on request', async () => {
     const requests = [];
     const app = accessApp([
         [200, ACCESS],
-        [200, { ...ACCESS, app_password: { created_at: '2026-12-10T00:00:00Z' }, new_app_password: 'tn_once' }],
-        [200, { ...ACCESS, app_password: { created_at: '2026-12-10T00:00:00Z' } }],
+        [200, { ...ACCESS, app_password: 'tn_saved' }],
+        [200, { ...ACCESS, app_password: 'tn_saved' }],
     ], requests);
 
     await app.fetchAccess();
@@ -56,15 +56,17 @@ test('a generated app password is shown until the page is opened again', async (
     await app.generateAppPassword();
     assert.equal(app.accessPort, 8123, 'generating a password must preserve an unsaved address');
     assert.equal(app.accessServerChanged(), true);
-    assert.equal(app.accessNewAppPassword, 'tn_once');
-    assert.equal('new_app_password' in app.accessData, false, 'dismissing the reveal must leave no second copy');
+    assert.equal(app.accessShownAppPassword, 'tn_saved');
     assert.equal(app.accessSnippets().length, 4);
     await app.fetchAccess();
 
-    assert.equal(app.accessNewAppPassword, '');
+    assert.equal(app.accessShownAppPassword, '');
     assert.equal(app.accessSnippets().length, 0);
+    app.showAppPassword();
+    assert.equal(app.accessShownAppPassword, 'tn_saved');
+    assert.match(app.accessSnippets()[0].text, /mcp\/tagging .*Bearer tn_saved/);
     assert.deepEqual(requests.map(({ url, method }) => `${method} ${url}`),
-        ['GET /api/access', 'POST /api/access/app-password?read_only=false', 'GET /api/access']);
+        ['GET /api/access', 'POST /api/access/app-password?read_only=false&replace=true', 'GET /api/access']);
 });
 
 test('the login form checks the confirmation before sending and clears after saving', async () => {
@@ -113,18 +115,13 @@ test('the address saves through configuration and only when changed', async () =
     assert.match(app.accessServerMessage, /Restart/);
 });
 
-test('the app password row says when it was made and whether it is checked', () => {
+test('the app password row says when the API does not check it', () => {
     const app = accessApp([], []);
     assert.equal(app.accessAppPasswordHelp(), '');
     app.accessData = { ...ACCESS };
     assert.equal(app.accessAppPasswordHelp(), '');
     app.accessData = { ...ACCESS, password_set: false };
-    assert.equal(app.accessAppPasswordHelp(), 'Not checked until a web password is set');
-    app.accessReadOnly = false;
-    app.accessData = { ...ACCESS, app_password: { created_at: '2026-12-10T12:00:00Z' } };
-    assert.match(app.accessAppPasswordHelp(), /^Made .*2026$/);
-    app.accessData = { ...ACCESS, password_set: false, app_password: { created_at: '2026-12-10T12:00:00Z' } };
-    assert.match(app.accessAppPasswordHelp(), /^Made .*2026 · Not checked until a web password is set$/);
+    assert.match(app.accessAppPasswordHelp(), /until a web password is set$/);
 });
 
 test('Access is a Settings page with its own nav entry, hidden in the demo', () => {
@@ -139,23 +136,18 @@ test('Access is a Settings page with its own nav entry, hidden in the demo', () 
     assert.match(access, /Programs using the current one stop working/);
 });
 
-test('the default read-only credential rotates and revokes separately', async () => {
+test('regenerating replaces only the chosen app password', async () => {
     const requests = [];
-    const writer = {created_at: '2026-12-10T00:00:00Z'};
     const app = accessApp([
-        [200, {...ACCESS, app_password: writer, read_only_app_password: {created_at: '2025-12-10T00:00:00Z'}, new_app_password: 'tn_once'}],
-        [200, {...ACCESS, app_password: writer}],
+        [200, {...ACCESS, app_password: 'tn_writer', read_only_app_password: 'tn_reader_2'}],
     ], requests);
+    app.accessData = {...ACCESS, app_password: 'tn_writer', read_only_app_password: 'tn_reader_1'};
     await app.generateAppPassword();
-    assert.match(app.accessAppPasswordHelp(), /2025/);
-    app.accessNewAppPassword = '';
-    await app.generateAppPassword(true);
-    assert.equal(app.selectedAppPassword(), null);
+    assert.equal(app.accessShownAppPassword, 'tn_reader_2');
     app.accessReadOnly = false;
-    assert.equal(app.selectedAppPassword(), writer);
+    assert.equal(app.selectedAppPassword(), 'tn_writer');
     assert.deepEqual(requests.map(({url, method}) => [url, method]), [
-        ['/api/access/app-password?read_only=true', 'POST'],
-        ['/api/access/app-password?read_only=true', 'DELETE'],
+        ['/api/access/app-password?read_only=true&replace=true', 'POST'],
     ]);
 });
 

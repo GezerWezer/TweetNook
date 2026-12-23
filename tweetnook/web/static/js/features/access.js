@@ -14,13 +14,6 @@ function nookAccessSnippets(origin, mcp, password) {
     ];
 }
 
-// "10 December 2026", or '' for no date.
-function nookAccessDate(timestamp) {
-    const date = new Date(timestamp || '');
-    if (!timestamp || Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
 function accessMethods() {
     return {
         // Agent tagging refuses the read-only password, and the archive needs no more than it.
@@ -34,7 +27,7 @@ function accessMethods() {
         accessData: null,
         accessError: '',
         accessBusy: '',
-        accessNewAppPassword: '',
+        accessShownAppPassword: '',
         accessReadOnly: true,
         accessCopied: '',
         accessPassword: '',
@@ -48,8 +41,8 @@ function accessMethods() {
         accessSessionsMessage: '',
 
         async fetchAccess() {
-            // The new app password is shown once: leaving the page forgets it.
-            this.accessNewAppPassword = '';
+            // Opening the page again hides an app password left on screen.
+            this.accessShownAppPassword = '';
             this.accessCopied = '';
             this.accessError = '';
             try {
@@ -82,32 +75,32 @@ function accessMethods() {
                 && (this.accessHost !== this.accessData.host || Number(this.accessPort) !== this.accessData.port);
         },
 
-        // The app password's row: when it was made, and that a server without a web password
-        // lets everyone in, so the app password isn't checked yet.
         selectedAppPassword() {
             return this.accessReadOnly ? this.accessData?.read_only_app_password : this.accessData?.app_password;
         },
 
+        // The API lets everyone in without a web password; the MCP endpoints always check.
         accessAppPasswordHelp() {
-            if (!this.accessData) return '';
-            const made = nookAccessDate(this.selectedAppPassword()?.created_at);
-            const unchecked = this.accessData.password_set ? '' : 'Not checked until a web password is set';
-            return [made && `Made ${made}`, unchecked].filter(Boolean).join(' · ');
+            return !this.accessData || this.accessData.password_set ? '' : 'The API doesn’t check it until a web password is set';
+        },
+
+        showAppPassword() {
+            this.accessCopied = '';
+            this.accessShownAppPassword = this.selectedAppPassword();
         },
 
         accessSnippets() {
-            return this.accessNewAppPassword ? nookAccessSnippets(location.origin, this.accessMcpUrl, this.accessNewAppPassword) : [];
+            return this.accessShownAppPassword ? nookAccessSnippets(location.origin, this.accessMcpUrl, this.accessShownAppPassword) : [];
         },
 
-        async generateAppPassword(revoke = false) {
+        async generateAppPassword() {
             this.accessBusy = 'app-password';
             this.accessError = '';
             this.accessCopied = '';
             try {
-                const url = '/api/access/app-password?read_only=' + this.accessReadOnly;
-                const { new_app_password: password = '', ...data } = await this.accessRequest(url, { method: revoke ? 'DELETE' : 'POST' });
-                this.accessNewAppPassword = password;
-                this.accessData = data;
+                const url = `/api/access/app-password?read_only=${this.accessReadOnly}&replace=true`;
+                this.accessData = await this.accessRequest(url, { method: 'POST' });
+                this.showAppPassword();
             } catch (error) {
                 this.accessError = error.message;
             } finally {

@@ -296,7 +296,7 @@ YES_OPTION = typer.Option(
 @web_app.command(
     "app-password",
     help=(
-        "Make a new app password and print it once. Programs such as MCP clients and scripts "
+        "Make a new app password and print it. Programs such as MCP clients and scripts "
         "send it as 'Authorization: Bearer <app password>' instead of the web password. It "
         "replaces only the selected app password and leaves the web password and browser sessions "
         "alone. The default allows per-post edits. Use --read-only for a separate reader. "
@@ -321,7 +321,7 @@ def app_password(
 ) -> None:
     console = Console()
     config, paths = load_config()
-    field = "read_only_app_password_hash" if read_only else "app_password_hash"
+    field = "read_only_app_password" if read_only else "app_password"
     label = "read-only app password" if read_only else "app password"
     if getattr(config.web, field) and not yes:
         action = "Revoke" if revoke else "Replace"
@@ -329,9 +329,9 @@ def app_password(
             f"{action} the {label}? Every program using it stops working.",
             abort=True,
         )
-    password, saved = ("", None) if revoke else generate_app_password()
+    password = None if revoke else generate_app_password()
     try:
-        update_config_values(paths, {f"web.{field}": saved})
+        update_config_values(paths, {f"web.{field}": password})
     except OSError as exc:
         console.print(f"[red]Failed to save the app password: {exc}[/red]")
         raise typer.Exit(1) from exc
@@ -340,7 +340,7 @@ def app_password(
         return
     console.print(password, markup=False, highlight=False, soft_wrap=True)
     console.print(
-        "This is the only time it is shown. Send it as: Authorization: Bearer <app password>",
+        "Send it as: Authorization: Bearer <app password>. Settings > Add-ons shows it too.",
         markup=False,
     )
     if not config.web.password_hash:

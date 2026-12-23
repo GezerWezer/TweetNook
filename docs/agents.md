@@ -1,31 +1,107 @@
 # AI agents
 
-An AI agent such as Claude Code or Codex can use your archive through MCP, the protocol
-agents use to call tools. The TweetNook server offers two MCP servers:
+An AI agent such as Claude Code, Codex or Claude Desktop can use your archive through MCP, the
+protocol agents use to call tools. The TweetNook server offers two MCP servers, each with its
+own app password:
 
-- **Archive**, at `/mcp/archive`, lets an agent search your archive, read posts and their threads,
-  look at their images and count posts by month, author or tag. Ask it things like "find the
-  bookmarks about keyboard layouts I saved last spring".
+- **Archive**, at `/mcp/archive`, lets an agent search your archive, read posts and their
+  threads, look at their images and count posts by month, author or tag. Ask it things like
+  "find the bookmarks about keyboard layouts I saved last spring". It only reads, and it signs
+  in with the read-only app password.
 - **Tagging**, at `/mcp/tagging`, lets an agent tag your archive, as
   [Automated tagging](automated-tagging.md) does with Gemini, but with web research and the
-  agent's own judgment.
+  agent's own judgment. It signs in with the read-and-edit app password, which also lets
+  scripts change posts through the API.
 
-An agent signs in with an app password and can do only what that password allows.
+Both always ask for their app password, even when the server has no web password.
 
 ## Connecting an agent
 
-In Settings > Access, generate an app password. The archive server needs only the
-**Read only** password unless the agent should set tags; the tagging server needs
-**Read and edit**. While the new password is shown, Access gives ready-to-paste setup for
-Claude Code, Codex and other MCP clients: for the archive server with a read-only password,
-and for the tagging server with a read-and-edit one.
+Set up the archive server in Settings > Add-ons > Agent search, and the tagging server in
+Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones. Each
+page makes the server's app password the first time you open it.
 
-The agent connects to the server's address, so it must be able to reach it. Anyone holding
-the app password can use it the same way: keep it private, and use a trusted connection.
+The quickest way to connect is **Copy setup prompt**: paste it into the agent you want to
+connect, and it configures its own client by following a setup guide your TweetNook server
+provides. The prompt includes the app password, so it goes into your AI provider's chat history.
+**Manual setup** has ready-to-paste configuration for Claude Code, Codex, Claude Desktop and
+other MCP clients, and the server's address for apps that ask for it and the app password in a
+form.
+
+Once the agent gets through, the page says it is connected. Then ask it for what you want in a new
+session: most agents load a new server's tools only when one starts. An agent stays listed as
+connected until you regenerate the app password, because TweetNook isn't told when you remove it
+from the agent's own settings.
+
+Claude Desktop connects through [`mcp-proxy`](https://github.com/sparfenyuk/mcp-proxy), a small
+program it starts on your computer, which needs [uv](https://docs.astral.sh/uv/) installed.
+
+The agent connects to the server's address, so its computer must be able to reach it: an
+address such as `localhost` works only on the server's own computer. Over plain HTTP the app
+password crosses your network unencrypted, so use a network you trust. Anyone holding an app
+password can use it the same way: keep it private, and regenerate it if it leaks, which
+disconnects every client still using the old one.
+
+Updating TweetNook updates both servers' tools for every connected client. A client may need a
+reconnect or restart to see changed tools.
+
+### Web clients
+
+Web clients such as Claude.ai connect from their provider's servers, so they can reach only a
+server that is public on the internet over HTTPS on port 443, unless the provider offers a
+tunnel that a program on your computer opens to it. Agent tagging is for clients on your own
+computers only and must not be exposed.
+
+An agent you connect to the archive asks at the end of setup whether you also want to use it
+from another app. If you do, it looks up that app's current way to connect, makes only
+`/mcp/archive` reachable, and asks before installing anything. To set it up yourself by making
+the server public:
+
+1. Set a web password first under Settings > Access > Browser sign-in, so anything a
+   misconfigured route lets through still asks for a login.
+2. Expose only `/mcp/archive` (keeping the web UI, API and `/mcp/tagging` private), replacing
+   `127.0.0.1:8000` with the address and port TweetNook listens on:
+
+   - **Caddy** with a public certificate:
+
+     ```caddyfile
+     nook.example.com {
+         handle /mcp/archive {
+             reverse_proxy 127.0.0.1:8000
+         }
+         handle {
+             respond 404
+         }
+     }
+     ```
+
+   - **Tailscale Funnel**:
+
+     ```sh
+     tailscale funnel --bg --set-path /mcp/archive http://127.0.0.1:8000/mcp/archive
+     ```
+
+   - **Cloudflare Tunnel** (`config.yml`):
+
+     ```yaml
+     ingress:
+       - hostname: nook.example.com
+         path: ^/mcp/archive$
+         service: http://127.0.0.1:8000
+       - service: http_status:404
+     ```
+
+3. From outside your network, check that a POST to `https://<public host>/mcp/archive` without
+   the password returns `401`, and that `/`, `/api/v1/status` and `/mcp/tagging` do not reach
+   TweetNook.
+4. In Claude.ai, add a custom connector for `https://<public host>/mcp/archive`, choose API key
+   authentication, and paste the read-only app password. Other web clients need to support a
+   static bearer token (TweetNook does not implement OAuth).
 
 ## Tagging with an agent
 
-Ask the agent to tag your archive. The tagging server gives it the tagging rules, then hands
+Copy the tagging prompt from Settings > Add-ons > Agent tagging into a connected agent, or ask
+it to tag your archive. The tagging server gives it the tagging rules, then hands
 out posts five at a time with their text, images, video frames and the posts they quote. With
 OCR on, videos and images too dense to read at the size sent also come with the text read
 from them. The agent researches what it doesn't recognise, and each result is saved as it

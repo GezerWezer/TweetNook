@@ -41,19 +41,14 @@ def _media(tweet_id: str, media_key: str, local_path: str | None, **fields) -> d
     }
 
 
-def _saved(token: str) -> str:
-    """An app password's saved form, built without the code under test."""
-    return f"sha256$1800000000${hashlib.sha256(token.encode()).hexdigest()}"
-
-
 def _serve(paths: XDGPaths, store: ArchiveStore) -> None:
     server_state.update(
         {
             "paths": paths,
             "store": store,
             "password_hash": PASSWORD_HASH,
-            "app_password_hash": _saved(APP_TOKEN),
-            "read_only_app_password_hash": _saved(READER_TOKEN),
+            "app_password": APP_TOKEN,
+            "read_only_app_password": READER_TOKEN,
         }
     )
 

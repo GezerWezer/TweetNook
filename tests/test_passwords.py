@@ -81,21 +81,19 @@ def test_recent_check_skips_scrypt_only_for_the_same_correct_password_and_hash(m
     assert calls == ["secret"]
 
 
-def test_generated_app_password_is_prefixed_random_and_saved_as_a_dated_digest(monkeypatch):
-    monkeypatch.setattr(passwords.time, "time", lambda: 1_800_000_000.7)
-    first, saved = passwords.generate_app_password()
-    second, _ = passwords.generate_app_password()
+def test_generated_app_password_is_prefixed_random_and_verifies_only_itself():
+    first = passwords.generate_app_password()
+    second = passwords.generate_app_password()
 
     assert re.fullmatch(r"tn_[A-Za-z0-9_-]{40}", first)
     assert first != second
-    assert saved == f"sha256$1800000000${hashlib.sha256(first.encode()).hexdigest()}"
-    assert first not in saved
-    assert passwords.app_password_created(saved) == 1_800_000_000
-    assert passwords.verify_app_password(first, saved)
-    assert not passwords.verify_app_password(second, saved)
+    assert passwords.verify_app_password(first, first)
+    assert not passwords.verify_app_password(second, first)
+    assert not passwords.verify_app_password(first[:-1], first)
 
 
-@pytest.mark.parametrize("saved", [None, "", "sha256$12$abc", "scrypt$1$" + "0" * 64])
-def test_missing_or_damaged_app_password_has_no_date_and_verifies_nothing(saved):
-    assert passwords.app_password_created(saved) is None
+@pytest.mark.parametrize("saved", [None, "", "secret"])
+def test_missing_app_password_or_one_without_the_prefix_verifies_nothing(saved):
     assert not passwords.verify_app_password("tn_anything", saved)
+    # A saved value without the prefix is never an app password, even sent back verbatim.
+    assert not passwords.verify_app_password(saved or "", saved)
