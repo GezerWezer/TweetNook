@@ -41,6 +41,67 @@
         color: var(--accent-color);
         background: color-mix(in srgb, var(--accent-color) 12%, transparent);
     }
+    /* A first run's sample: a bar to step through its cards or list them, above the card with
+       what the agent wrote about it below, or the list. The bar stays put as the height under
+       it changes. */
+    .sample-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); }
+    .sample-pager { display: flex; align-items: center; gap: 2px; font-size: 14px; }
+    .sample-pager .nook-icon-button:disabled { opacity: .35; cursor: default; }
+    /* The list has nothing to step through; the button's own display would outrank hidden. */
+    .sample-pager .nook-icon-button[hidden] { display: none; }
+    .sample-count { min-width: 64px; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    [hidden] + .sample-count { margin-left: 4px; text-align: start; }
+    .sample-notes { padding: 12px 16px 16px; font-size: 15px; line-height: 20px; }
+    .sample-notes > :first-child { margin-top: 0; }
+    .sample-notes .sample-description { color: var(--text-primary); font-size: 15px; }
+    /* A quoted post opened over the card isn't the one the agent wrote about. */
+    .chat-quoted ~ .sample-notes { display: none; }
+    .sample-row { display: flex; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--border-color); cursor: pointer; font-size: 15px; line-height: 20px; }
+    .sample-row:last-child { border-bottom: 0; }
+    .sample-words { flex: 1; min-width: 0; }
+    .sample-byline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sample-name { font-weight: 700; }
+    .sample-detail { color: var(--text-secondary); }
+    a.sample-detail:hover { text-decoration: underline; }
+    .sample-text, .sample-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+    .sample-text { white-space: pre-line; }
+    .sample-quote { -webkit-line-clamp: 2; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--border-color); font-size: 14px; }
+    .sample-media { flex: none; width: 132px; }
+    .sample-media .quote-thumbnail { width: 100%; }
+    .sample-description { margin: 6px 0 0; color: var(--text-secondary); font-size: 14px; }
+    .sample-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+    .sample-tags li { max-width: 100%; }
+    .sample-tag {
+        display: flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 9999px; overflow-wrap: anywhere;
+        background: color-mix(in srgb, var(--accent-color) 12%, transparent); color: var(--accent-color);
+        font-size: 13px; line-height: 18px; font-weight: 600; text-align: start;
+    }
+    button.sample-tag { padding-inline-end: 7px; }
+    button.sample-tag:hover { background: color-mix(in srgb, var(--accent-color) 20%, transparent); }
+    button.sample-tag:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+    .sample-tag svg { flex: none; width: 14px; height: 14px; fill: currentColor; opacity: .75; }
+    /* Crossed out, its cross turns to a plus: another click puts the tag back. */
+    .sample-tag[aria-pressed="true"] { background: color-mix(in srgb, var(--text-secondary) 14%, transparent); color: var(--text-secondary); }
+    .sample-tag[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--text-secondary) 24%, transparent); }
+    .sample-tag[aria-pressed="true"] span { text-decoration: line-through; }
+    .sample-tag[aria-pressed="true"] svg { transform: rotate(45deg); }
+    /* The user's note on the card's post, part of the card; what sends every post's feedback is
+       set apart below it. */
+    .sample-note { padding: 0 16px 16px; }
+    .sample-note[hidden], .sample-body:has(.chat-quoted) ~ .sample-note { display: none; }
+    .sample-feedback { display: grid; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border-color); }
+    :is(.sample-note, .sample-feedback) .nook-field { min-height: 0; padding: 8px 12px; }
+    .sample-feedback .nook-field[hidden] { display: none; }
+    :is(.sample-note, .sample-feedback) textarea { flex: 1; min-height: 20px; max-height: 200px; field-sizing: content; resize: none; overflow-y: auto; overflow-wrap: anywhere; font-size: 15px; line-height: 20px; }
+    .sample-own-note { margin: 8px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+    .sample-send { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 18px; }
+    .sample-send .nook-button { flex: none; }
+    .sample-untagged { margin: 8px 0 0; font-size: 13px; }
+    @media (max-width: 480px) {
+        .sample-media { width: 96px; }
+        /* iOS zooms the page into a field with smaller text. */
+        :is(.sample-note, .sample-feedback) textarea { font-size: 16px; }
+    }
     .chat-empty { padding: 16px; color: var(--text-secondary); }
     .chat-video-loading .video-center-play { opacity: .5; cursor: progress; }
     /* A quoted post opens in place of the card that quotes it. */
@@ -73,6 +134,7 @@ const tweetNookSeekVideoText = () => {};
     let postUrl = null;
     let quotes = {};
     let serverTools = false;
+    let takesMessages = false;
 
     const send = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*');
     const request = (method, params) => new Promise((resolve, reject) => {
@@ -124,6 +186,20 @@ const tweetNookSeekVideoText = () => {};
         return fetched.get(path);
     }
 
+    // A sample post's pictures, by archive path, as a show_posts result carries them.
+    async function fetchPictures(postId) {
+        const result = await request('tools/call', { name: 'post_pictures', arguments: { post_id: postId } });
+        const images = result?._meta?.['tweetnook/cards']?.images;
+        if (result?.isError || !images) throw new Error('no pictures');
+        return images;
+    }
+
+    // Posts to the chat as the user, for the agent to act on.
+    async function sendMessage(text) {
+        const result = await request('ui/message', { role: 'user', content: [{ type: 'text', text }] });
+        if (result?.isError) throw new Error('not taken');
+    }
+
     async function load(video) {
         const source = await fetchVideo(video.dataset.archiveSrc);
         if (video.getAttribute('src') === source) return;
@@ -145,8 +221,9 @@ const tweetNookSeekVideoText = () => {};
             tweetNookWatchVideoPoster(video);
             tweetNookInitVideoPlayer(video);
             // Fetched one at a time, in the order they're shown, so a click finds most
-            // videos ready; one clicked before its turn is fetched at once.
-            if (serverTools) preloads = preloads.then(() => load(video).catch(() => {}));
+            // videos ready; one clicked before its turn is fetched at once, and one whose card
+            // is gone by then isn't fetched.
+            if (serverTools) preloads = preloads.then(() => (video.isConnected ? load(video) : null)).catch(() => {});
         }
         for (const link of root.querySelectorAll('.tweet-actions a[href*="/status/"]')) {
             const id = link.getAttribute('href').match(/\/status\/(\d+)/)?.[1];
@@ -161,9 +238,20 @@ const tweetNookSeekVideoText = () => {};
         const cards = result?._meta?.['tweetnook/cards'];
         if (!cards) return;
         postUrl = cards.post_url || null;
+        tweetNookDisposeGalleries(container);
+        if (cards.sample) {
+            showSample(container, {
+                posts: cards.posts,
+                postUrl,
+                fetchPictures: serverTools ? fetchPictures : null,
+                sendMessage: takesMessages ? sendMessage : null,
+                drawn: (body, found) => { quotes = found; setUp(body); },
+            });
+            container.hidden = false;
+            return;
+        }
         const drawn = renderChatCards(cards.posts || [], cards.images);
         quotes = drawn.quotes;
-        tweetNookDisposeGalleries(container);
         container.innerHTML = drawn.cards.length
             ? drawn.cards.join('')
             : '<div class="chat-empty">No posts to show.</div>';
@@ -292,7 +380,10 @@ const tweetNookSeekVideoText = () => {};
         appCapabilities: {},
         protocolVersion: '2026-01-26',
     }).then(result => {
-        serverTools = Boolean(result?.hostCapabilities?.serverTools);
+        const { serverTools: tools, message } = result?.hostCapabilities || {};
+        serverTools = Boolean(tools);
+        // A host may take messages without saying so, and refuses one if it doesn't.
+        takesMessages = !message || Boolean(message.text);
         applyContext(result?.hostContext);
         notify('ui/notifications/initialized', {});
     }).catch(() => {});

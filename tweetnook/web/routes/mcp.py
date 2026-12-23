@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, Response
 
 from tweetnook.mcp.archive import ArchiveTools
 from tweetnook.mcp.client import ArchiveClient
-from tweetnook.mcp.protocol import Server, client_name
+from tweetnook.mcp.protocol import Server, client_name, shows_views
 from tweetnook.mcp.tagging import TaggingTools
 from tweetnook.web.deps import verify_archive_mcp_credentials, verify_tagging_mcp_credentials
 
@@ -38,6 +38,8 @@ SESSION_HEADER = "Mcp-Session-Id"
 # Names the client behind a proxy such as mcp-proxy, which initializes with its MCP SDK's
 # default client name rather than the name of the app that started it.
 CLIENT_HEADER = "X-TweetNook-Client"
+# Ends the session ID of a client that shows MCP Apps views; a name's base64 has no dot.
+_VIEWS_MARK = ".views"
 _TOOL_TIMEOUT = 120
 _MAX_CLIENT_CHARS = 200
 
@@ -55,8 +57,10 @@ async def archive_mcp(request: Request) -> Response:
 
 @router.post("/tagging", dependencies=_TAGGING_AUTH)
 async def tagging_mcp(request: Request) -> Response:
+    views = _may_show_views(request)
     return await _serve(
-        request, lambda archive, client: TaggingTools(archive, client=client).server
+        request,
+        lambda archive, client: TaggingTools(archive, client=client, views=views).server,
     )
 
 
@@ -96,18 +100,20 @@ async def _serve(request: Request, build: Build) -> Response:
     )
     if initialize is not None:
         params = initialize.get("params")
+        params = params if isinstance(params, dict) else {}
         response.headers[SESSION_HEADER] = _session_id(
-            client_name(params if isinstance(params, dict) else {})
+            client_name(params), views=shows_views(params)
         )
     return response
 
 
-def _session_id(client: str) -> str:
-    """A session ID carrying the client's name, which results are saved under. It holds no
-    state on the server, so a session survives a restart; a client can name itself anything
-    in initialize anyway, so nothing is lost by letting it choose the name here too."""
+def _session_id(client: str, *, views: bool) -> str:
+    """A session ID carrying the client's name, which results are saved under, and whether it
+    shows MCP Apps views. It holds no state on the server, so a session survives a restart; a
+    client can say anything about itself in initialize anyway, so nothing is lost by letting
+    it choose these here too."""
     name = base64.urlsafe_b64encode(client[:_MAX_CLIENT_CHARS].encode()).decode().rstrip("=")
-    return f"{secrets.token_hex(8)}.{name}"
+    return f"{secrets.token_hex(8)}.{name}" + (_VIEWS_MARK if views else "")
 
 
 def _client(request: Request) -> str:
@@ -116,8 +122,16 @@ def _client(request: Request) -> str:
     return named[:_MAX_CLIENT_CHARS] or _session_client(request.headers.get(SESSION_HEADER))
 
 
+def _may_show_views(request: Request) -> bool:
+    """Whether the client can show MCP Apps views, as far as it can tell us. One behind a proxy
+    can't: the proxy initializes for itself, so what the app can show never arrives."""
+    if (request.headers.get(CLIENT_HEADER) or "").strip():
+        return True
+    return (request.headers.get(SESSION_HEADER) or "").endswith(_VIEWS_MARK)
+
+
 def _session_client(session: str | None) -> str:
-    _random, _, name = (session or "").partition(".")
+    _random, _, name = (session or "").removesuffix(_VIEWS_MARK).partition(".")
     try:
         decoded = base64.urlsafe_b64decode(name + "=" * (-len(name) % 4)).decode()
     except (binascii.Error, UnicodeDecodeError):

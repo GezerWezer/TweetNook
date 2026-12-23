@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { ROOT, test, run } = require('./web_harness.cjs');
+const { FakeElement, ROOT, test, run } = require('./web_harness.cjs');
 
 // The scripts in the order the chat page inlines them, read from cards.py's _SCRIPTS, so the
 // harness loads what the page does.
@@ -22,10 +22,54 @@ function pageScripts() {
 }
 
 function chat() {
-    const context = vm.createContext({ console, URL, Intl });
+    // A chat app shows the page in a sandboxed frame, whose origin is opaque.
+    const context = vm.createContext({ console, URL, Intl, location: { origin: 'null' } });
     context.window = context;
     for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
     return context;
+}
+
+// The page itself (cards.html) in a chat app's frame: its own scripts, which speak to the app
+// over postMessage. `sent` holds what the page asked or told the app, `reply` answers its latest
+// request for a method (or a tool), and `tell` sends it a notification.
+function openPage() {
+    const html = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
+    const [before, main] = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+    const container = new FakeElement('div');
+    container.connected = true;
+    const sent = [];
+    const listeners = {};
+    const app = { postMessage: message => sent.push(JSON.parse(JSON.stringify(message))) };
+    const context = vm.createContext({
+        console, URL, Intl, setTimeout, clearTimeout, location: { origin: 'null' }, parent: app,
+        requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
+        matchMedia: () => ({ matches: false }),
+        ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+        addEventListener: (type, listener) => { listeners[type] = listener; },
+        document: {
+            getElementById: id => (id === 'cards' ? container : null),
+            documentElement: new FakeElement('html'),
+            addEventListener() {},
+        },
+    });
+    context.window = context;
+    vm.runInContext(before, context);
+    for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
+    vm.runInContext(main, context, { filename: 'cards.html' });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const receive = async message => {
+        listeners.message({ source: app, data: { jsonrpc: '2.0', ...message } });
+        await settle();
+    };
+    return {
+        container, sent,
+        reply: (method, result) => {
+            const request = sent.findLast(message => message.method === method || message.params?.name === method);
+            assert.ok(request?.id, `the page never asked for ${method}`);
+            return receive({ id: request.id, result });
+        },
+        tell: (method, params) => receive({ method, params }),
+    };
 }
 
 const AUTHOR = { id: '9', username: 'ann', display_name: 'Ann' };
@@ -57,6 +101,41 @@ test("a saved video keeps its archive path for the view to fetch, with the feed'
     assert.match(card, /poster="data:image\/jpeg;base64,UE9TVEVS"/);
     assert.match(card, /data-video-controls/);
     assert.match(card, />0:04</);
+});
+
+// The keys below are written out: they are what the server puts in a result's _meta
+// (tests/mcp/test_cards_mcp.py), and the page has its own copy of them.
+test('the page draws a result, readies its video and shows the file the server sends', async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark' } });
+    const video = { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' } };
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { posts: [post('1', { media: [PHOTO] }), post('2', { media: [video] })], images: IMAGES, post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+
+    assert.equal(page.container.hidden, false);
+    assert.equal(page.container.querySelectorAll('.feed-card').length, 2);
+    const drawn = page.container.querySelector('video');
+    assert.equal(drawn.getAttribute('src'), null, 'the frame never loads the archive path');
+    assert.ok(drawn.hasAttribute('data-video-player'), "the feed's player has its controls on it");
+    assert.deepEqual(page.sent.at(-1).params, { name: 'play_video', arguments: { post_id: '2', media_key: 'v' } });
+
+    await page.reply('play_video', { _meta: { 'tweetnook/video': 'data:video/mp4;base64,Vg==' } });
+    assert.equal(drawn.src, 'data:video/mp4;base64,Vg==');
+});
+
+test("the page asks for a sample post's pictures and draws them on its card", async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} } });
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { sample: true, posts: [post('1', { media: [PHOTO], tags: TAGGED })], post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+    const pictures = () => page.container.querySelectorAll('img').map(image => image.getAttribute('src'));
+    assert.ok(!pictures().includes(IMAGES['/api/v1/tweets/1/media/p1']));
+    assert.deepEqual(page.sent.at(-1).params, { name: 'post_pictures', arguments: { post_id: '1' } });
+
+    await page.reply('post_pictures', { _meta: { 'tweetnook/cards': { images: IMAGES } } });
+    assert.ok(pictures().includes(IMAGES['/api/v1/tweets/1/media/p1']));
 });
 
 test("a video whose file isn't saved shows its poster as a still", () => {
@@ -194,11 +273,344 @@ test('a post gone from X keeps its mark, and the view hides only the menu beside
 test('the page has every player function its scripts call', () => {
     const page = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
     const source = [page, ...pageScripts().map(file => fs.readFileSync(file, 'utf8'))].join('\n');
-    const called = new Set([...source.matchAll(/(?<![.\w])(tweetNook[A-Z]\w*)\(/g)].map(match => match[1]));
+    // A declaration is no call.
+    const called = new Set([...source.matchAll(/(?<!function |[.\w])(tweetNook[A-Z]\w*)\(/g)].map(match => match[1]));
 
-    assert.ok(called.has('tweetNookInitVideoPlayer'));
+    assert.ok(called.size > 10, [...called].join());
     // One left out throws while a card is set up, and the chat shows nothing.
     assert.deepEqual([...called].filter(name => !new RegExp(`(function|const) ${name}\\b`).test(source)), []);
+});
+
+// A first run's tagging sample (tweetnook/mcp/sample.js).
+const TAGGED = { tags: ['Cats', 'Keyboards'], description: 'A cat <asleep> on a keyboard.' };
+const rows = (posts, images = IMAGES) => posts.map((saved, index) => chat().renderSampleRow(saved, images, 'http://nook.lan:8000/post/{id}', index));
+
+test("a sample card is the app's card with the agent's description and tags below", () => {
+    const page = chat();
+    const saved = post('30', { media: [PHOTO], quoted_tweet: post('29', { text: 'the original' }), tags: TAGGED });
+    const { card, quotes } = page.renderSampleCard(saved, IMAGES);
+
+    const [feedCard, notes] = card.split('<section class="sample-notes"');
+    assert.ok(feedCard.endsWith(page.renderChatCards([saved], IMAGES).cards[0]), 'the same card show_posts draws');
+    assert.match(notes, /class="sample-description">A cat &lt;asleep&gt; on a keyboard\.</);
+    assert.match(notes, /aria-label="Tags"><li dir="auto"><span class="sample-tag">Cats<\/span><\/li><li dir="auto"><span class="sample-tag">Keyboards<\/span><\/li><\/ul>/);
+    assert.deepEqual(Object.keys(quotes), ['29']);
+});
+
+test('a post the agent found no tags for says so, and tags are never markup', () => {
+    const page = chat();
+    const notes = tags => page.renderSampleCard(post('31', { tags }), IMAGES).card.split('sample-notes')[1];
+
+    assert.match(notes(null), /No tags/);
+    assert.doesNotMatch(notes(null), /sample-tags|sample-description/);
+    assert.match(notes({ tags: ['<script>'], description: null }), /<span class="sample-tag">&lt;script&gt;<\/span>/);
+});
+
+test("pictures still on their way are clear, not missing", () => {
+    const page = chat();
+    const saved = post('32', { media: [PHOTO] });
+
+    const pending = page.renderSampleCard(saved, vm.runInContext('PENDING_IMAGES', page)).card;
+    assert.match(pending, /<img[^>]* src="data:image\/gif;base64,/);
+    assert.doesNotMatch(pending, /Media not downloaded/);
+    assert.match(page.renderSampleCard(saved, {}).card, /Media not downloaded/);
+});
+
+test('a row in the list is the post in brief, with the same notes', () => {
+    const [row, hostile] = rows([
+        post('30', { text: 'look & see', media: [PHOTO], tags: TAGGED }),
+        post('33', { text: '<b>x</b>', author: { ...AUTHOR, display_name: '<i>' } }),
+    ]);
+
+    assert.match(row, /<article class="sample-row hover-bg" data-sample-row="0">/);
+    assert.match(row, /class="sample-name">Ann</);
+    assert.match(row, /href="http:\/\/nook\.lan:8000\/post\/30"/);
+    assert.match(row, /class="sample-text">look &amp; see</);
+    assert.match(row, /<img src="data:image\/jpeg;base64,UEhPVE8="/);
+    assert.match(row, /class="sample-description">A cat &lt;asleep&gt;/);
+    assert.match(row, /<span class="sample-tag">Cats</);
+    assert.doesNotMatch(row, /\/api\/|loading="lazy"/);
+    assert.doesNotMatch(hostile, /<b>|<i>/);
+});
+
+test("a row's thumbnail is the post's own media, else what it links to or quotes", () => {
+    const video = {
+        type: 'video', media_key: 'v', duration_millis: '4000',
+        download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' },
+    };
+    const quoted = post('1', { text: 'the original', media: [PHOTO] });
+    const [played, quoting, both, linking, many, bare] = rows([
+        post('33', { media: [video] }),
+        post('34', { quoted_tweet: quoted }),
+        post('35', { media: [video], quoted_tweet: quoted }),
+        post('36', { card: { image: '/api/v1/tweets/1/media/p1' } }),
+        post('37', { media: Array.from({ length: 6 }, () => PHOTO) }),
+        post('38', { media: [{ ...video, download: { path: '/api/v1/tweets/2/media/v' } }] }),
+    ]);
+
+    // A still with its length: the row opens the card, which plays it.
+    assert.match(played, /<img src="data:image\/jpeg;base64,UE9TVEVS"/);
+    assert.match(played, />0:04</);
+    assert.doesNotMatch(played, /<video/);
+    assert.match(quoting, /class="sample-quote"><span class="sample-detail">@ann<\/span> the original</);
+    assert.match(quoting, /UEhPVE8=/);
+    assert.equal(count(both, /<img /g), 1);
+    assert.match(both, /UE9TVEVS/);
+    assert.match(linking, /UEhPVE8=/);
+    assert.equal(count(many, /<img /g), 4);
+    assert.match(many, />\+2</);
+    assert.match(bare, /Media not downloaded/);
+    assert.doesNotMatch(bare, /<video/);
+});
+
+test('a reposted post and an Article read as such in the list', () => {
+    const cover = { type: 'photo', source: 'article_cover', download: { path: '/api/v1/tweets/1/media/p1' } };
+    const shared = post('40', { author: { id: '7', username: 'bo', display_name: 'Bo' }, text: 'shared' });
+    const [repost, article] = rows([
+        post('39', { retweeted_tweet: shared, tags: TAGGED }),
+        post('41', { text: '', article: { title: 'On cats', content_text: 'First.', media: [cover] } }),
+    ]);
+
+    // The tags are the saved post's, and so is the link.
+    assert.match(repost, /\/post\/39"/);
+    assert.match(repost, /class="sample-name">Bo</);
+    assert.match(repost, /<span class="sample-tag">Cats</);
+    assert.match(article, /class="sample-text">On cats</);
+    assert.match(article, /UEhPVE8=/);
+});
+
+// showSample over stand-ins for the elements it looks up. `answer(id, images)` settles the oldest
+// request for a post's pictures, with an error when it has none.
+function sampleView(posts, { sendMessage = null } = {}) {
+    const element = dataset => ({
+        dataset, hidden: false, disabled: false, innerHTML: '', textContent: '', value: '', attributes: {}, click: null,
+        setAttribute(name, value) { this.attributes[name] = value; },
+        addEventListener(type, listener) { this[type] = listener; },
+        querySelectorAll: () => [],
+    });
+    const [previous, next] = [element({ sampleStep: '-1' }), element({ sampleStep: '1' })];
+    const [cards, list] = [element({ sampleView: 'cards' }), element({ sampleView: 'list' })];
+    const [body, counter] = [element({}), element({})];
+    const redrawn = [];
+    let focused = null;
+    const refocused = [];
+    body.querySelector = selector => {
+        if (selector === '[data-sample-tag]:focus') return focused && { dataset: { sampleTag: focused } };
+        if (selector.startsWith('[data-sample-tag=')) return { focus: () => refocused.push(selector) };
+        return { set outerHTML(markup) { redrawn.push([selector, markup]); } };
+    };
+    const [note, noteBox, send, status, copy, copied] = [1, 2, 3, 4, 5, 6].map(() => element({}));
+    copy.querySelector = () => copied;
+    const container = {
+        querySelector: selector => ({
+            '.sample-body': body, '.sample-count': counter, '[data-sample-note]': note, '.sample-note': noteBox, '[data-sample-send]': send,
+            '.sample-feedback [role="status"]': status, '[data-sample-copy]': copy,
+        })[selector],
+        querySelectorAll: selector => ({ '[data-sample-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
+    };
+    const asked = [];
+    const waiting = [];
+    const shownQuotes = [];
+    chat().showSample(container, {
+        posts,
+        postUrl: 'http://nook.lan:8000/post/{id}',
+        fetchPictures: id => new Promise((resolve, reject) => { asked.push(id); waiting.push({ id, resolve, reject }); }),
+        sendMessage,
+        drawn: (_body, quotes) => shownQuotes.push(Object.keys(quotes)),
+    });
+    const answer = async (id, images) => {
+        const index = waiting.findIndex(item => item.id === id);
+        assert.ok(index >= 0, `nothing asked for post ${id}'s pictures`);
+        const [request] = waiting.splice(index, 1);
+        if (images) request.resolve(images); else request.reject(new Error('refused'));
+        await new Promise(resolve => setImmediate(resolve));
+    };
+    // Clicks what a selector would find around the target: a row, or a tag inside one.
+    const click = found => body.click({ target: { closest: selector => found[selector] || null } });
+    const openRow = index => click({ '[data-sample-row]': { dataset: { sampleRow: String(index) } } });
+    const cross = key => {
+        const tag = element({ sampleTag: key });
+        click({ '[data-sample-tag]': tag, '[data-sample-row]': { dataset: { sampleRow: '0' } } });
+        return tag.attributes['aria-pressed'];
+    };
+    const write = text => { note.value = text; note.input(); };
+    const focus = key => { focused = key; };
+    return {
+        previous, next, cards, list, body, counter, redrawn, asked, answer, openRow, shownQuotes,
+        container, cross, write, note, noteBox, send, status, copy, copied, focus, refocused,
+    };
+}
+
+test('the sample opens on its first card and steps through the rest, a picture ahead', async () => {
+    const view = sampleView([
+        post('1', { media: [PHOTO] }),
+        post('2', { quoted_tweet: post('9', {}) }),
+        post('3', {}),
+    ]);
+
+    assert.equal(view.counter.textContent, '1 of 3');
+    assert.equal(view.cards.attributes['aria-pressed'], 'true');
+    assert.equal(view.previous.disabled, true);
+    assert.match(view.body.innerHTML, /data-thread-id="1"/);
+    assert.deepEqual(view.asked, ['1', '2']);
+    await view.answer('1', IMAGES);
+    assert.match(view.body.innerHTML, /UEhPVE8=/);
+
+    view.next.click();
+    assert.equal(view.counter.textContent, '2 of 3');
+    assert.equal(view.previous.disabled, false);
+    assert.deepEqual(view.shownQuotes.at(-1), ['9']);
+    view.next.click();
+    assert.equal(view.next.disabled, true);
+    // Pictures for a card no longer shown don't bring it back.
+    await view.answer('2', IMAGES);
+    assert.match(view.body.innerHTML, /data-thread-id="3"/);
+    assert.deepEqual(view.asked, ['1', '2', '3'], 'each asked for once');
+});
+
+test('the list shows every post, loads a few at a time, and opens a card from its row', async () => {
+    const view = sampleView(['1', '2', '3', '4', '5', '6'].map(id => post(id, { media: [PHOTO] })));
+    view.list.click();
+
+    assert.equal(view.counter.textContent, '6 posts');
+    assert.equal(view.next.hidden, true);
+    assert.equal(view.list.attributes['aria-pressed'], 'true');
+    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 6);
+    assert.deepEqual(view.asked, ['1', '2', '3']);
+    await view.answer('2', IMAGES);
+    assert.deepEqual(view.asked, ['1', '2', '3', '4']);
+    assert.equal(view.redrawn[0][0], '[data-sample-row="1"]');
+    assert.match(view.redrawn[0][1], /UEhPVE8=/);
+
+    view.openRow(4);
+    assert.equal(view.counter.textContent, '5 of 6');
+    assert.equal(view.next.hidden, false);
+    assert.match(view.body.innerHTML, /data-thread-id="5"/);
+    assert.deepEqual(view.asked.slice(4), ['5', '6']);
+    await view.answer('1', IMAGES);
+    assert.equal(view.asked.length, 6, 'the list stops loading once it is closed');
+});
+
+test("pictures that didn't come are asked for again when the post is next shown", async () => {
+    const view = sampleView([post('1', { media: [PHOTO] }), post('2', {})]);
+    await view.answer('1', null);
+    assert.match(view.body.innerHTML, /data:image\/gif/);
+
+    view.next.click();
+    view.previous.click();
+    assert.deepEqual(view.asked, ['1', '2', '1']);
+    await view.answer('1', IMAGES);
+    assert.match(view.body.innerHTML, /UEhPVE8=/);
+});
+
+const SAMPLE = () => [
+    post('41', { tags: { tags: ['Esports', 'Twitch "live"'], description: 'A final.' } }),
+    post('42', { tags: { tags: ['Recipes', '<Food>'], description: 'A pie.' } }),
+    post('43', { tags: null }),
+];
+
+test('tags crossed out and a note on each post become one chat message', async () => {
+    const sent = [];
+    const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
+    assert.match(view.body.innerHTML, /<button type="button" class="sample-tag" data-sample-tag="0:0" aria-pressed="false" aria-label="Cross out Esports">/);
+
+    assert.equal(view.cross('0:1'), 'true');
+    assert.equal(view.status.textContent, 'Feedback on 1 post');
+    view.write('  Name the game.\nAnd the player. ');
+    view.next.click();
+    assert.equal(view.note.value, '', "the next post's note is its own");
+    assert.equal(view.cross('1:0'), 'true');
+    assert.equal(view.cross('1:1'), 'true');
+    assert.equal(view.cross('1:0'), 'false', 'a second click puts it back');
+    view.next.click();
+    view.write('This one is about <b>pie</b>.');
+    assert.equal(view.status.textContent, 'Feedback on 3 posts');
+    view.previous.click();
+    view.previous.click();
+    assert.equal(view.note.value, '  Name the game.\nAnd the player. ');
+
+    assert.deepEqual(sent, [], 'nothing leaves before Send');
+    await view.send.click();
+    assert.deepEqual(sent, [
+        'Feedback on the tagging sample:\n'
+        + '- https://x.com/i/status/41: remove "Twitch "live""; note: Name the game. And the player.\n'
+        + '- https://x.com/i/status/42: remove "<Food>"\n'
+        + '- https://x.com/i/status/43: note: This one is about <b>pie</b>.',
+    ]);
+    assert.match(view.status.textContent, /^Added to the chat/);
+    assert.equal(view.send.disabled, true, 'the same message is not sent twice');
+
+    view.write('Name the player.');
+    assert.equal(view.send.disabled, false);
+    assert.equal(view.status.textContent, 'Feedback on 3 posts');
+});
+
+test('the list shows what was crossed out and written, and a row opens the card to change it', () => {
+    const view = sampleView(SAMPLE(), { sendMessage: async () => {} });
+    view.cross('0:1');
+    view.write('Name the <game>.');
+    view.list.click();
+
+    assert.equal(view.noteBox.hidden, true, 'a note belongs to one post, and the list shows them all');
+    assert.match(view.body.innerHTML, /data-sample-tag="0:1" aria-pressed="true" aria-label="Cross out Twitch &quot;live&quot;"/);
+    assert.match(view.body.innerHTML, /data-sample-tag="1:0" aria-pressed="false"/);
+    assert.equal(count(view.body.innerHTML, /class="sample-own-note"/g), 1);
+    assert.match(view.body.innerHTML, /Your note:<\/span> Name the &lt;game&gt;\.</);
+    view.cross('1:0');
+    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 3, 'crossing out a tag never opens its row');
+
+    view.openRow(0);
+    assert.equal(view.noteBox.hidden, false);
+    assert.equal(view.note.value, 'Name the <game>.');
+});
+
+test('a note is enough to send, and spaces are not', async () => {
+    const sent = [];
+    const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
+    assert.equal(view.send.disabled, true, 'nothing to send yet');
+    view.write('   ');
+    assert.equal(view.send.disabled, true);
+    view.write('Fewer tags.');
+    await view.send.click();
+    assert.deepEqual(sent, ['Feedback on the tagging sample:\n- https://x.com/i/status/41: note: Fewer tags.']);
+});
+
+test('feedback the app refuses is there to copy, or to send again', async () => {
+    let takes = false;
+    const view = sampleView(SAMPLE(), { sendMessage: async () => { if (!takes) throw new Error('refused'); } });
+    assert.equal(view.copy.hidden, true);
+    view.cross('0:0');
+    const sending = view.send.click();
+    assert.equal(view.status.textContent, 'Sending…');
+    assert.equal(view.send.disabled, true);
+    await sending;
+
+    assert.match(view.status.textContent, /didn't take it/);
+    assert.equal(view.copy.hidden, false);
+    assert.equal(view.copied.value, 'Feedback on the tagging sample:\n- https://x.com/i/status/41: remove "Esports"');
+    assert.equal(view.send.disabled, false);
+
+    takes = true;
+    await view.send.click();
+    assert.equal(view.copy.hidden, true);
+    assert.match(view.status.textContent, /^Added to the chat/);
+});
+
+test("where the chat takes no messages, the tags are plain and there's no feedback box", () => {
+    const view = sampleView(SAMPLE());
+    assert.match(view.body.innerHTML, /<span class="sample-tag">Esports</);
+    assert.doesNotMatch(view.body.innerHTML, /data-sample-tag/);
+    assert.doesNotMatch(view.container.innerHTML, /sample-feedback|sample-note"/);
+    assert.match(sampleView(SAMPLE(), { sendMessage: async () => {} }).container.innerHTML, /sample-feedback/);
+});
+
+test('pictures arriving leave the keyboard on the tag it was on', async () => {
+    const view = sampleView(SAMPLE(), { sendMessage: async () => {} });
+    await view.answer('42', IMAGES);
+    assert.deepEqual(view.refocused, []);
+    view.focus('0:1');
+    await view.answer('41', IMAGES);
+    assert.deepEqual(view.refocused, ['[data-sample-tag="0:1"]']);
 });
 
 test("the chat's scheme takes the app's Classic Dark and Light colors", () => {

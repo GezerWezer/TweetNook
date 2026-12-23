@@ -4,7 +4,8 @@ A client that supports MCP Apps shows a tool's `ui://` resource in a sandboxed f
 the tool's result. The page carries the app's own card renderers, and `cards.js` draws the
 posts a result carries with them. That frame can't reach TweetNook, which may sit on a home
 network behind a login, so every picture a card shows arrives in the result too, inlined as
-a downscaled data: URI, and a video arrives whole when the view asks for it.
+a downscaled data: URI, and a video arrives whole when the view asks for it. A tagging sample
+has too many posts for one result to carry their pictures, so its view asks for those too.
 """
 
 from __future__ import annotations
@@ -12,11 +13,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+from collections.abc import Awaitable, Callable
 from importlib.resources import files
 from typing import Any
 
 from .client import ArchiveClient
-from .protocol import ToolError
+from .protocol import Resource, Result, Tool, ToolError, text
 
 RESOURCE_URI = "ui://tweetnook/cards"
 MIME_TYPE = "text/html;profile=mcp-app"
@@ -31,6 +33,13 @@ MAX_VIDEO_BYTES = 20 * 1024 * 1024
 MEDIA_SIZE = 640
 AVATAR_SIZE = 96
 _FETCHES = 6
+# Longer than the few lines of an X Article a card shows.
+_EXCERPT_CHARS = 600
+# A tool only the view calls, which the client keeps from the model: there is nothing for it
+# to learn from a picture's or a video's bytes.
+_APP_ONLY = {"ui": {"visibility": ["app"]}}
+
+Listed = Callable[[], Awaitable[bool]]
 
 _WEB = files("tweetnook.web")
 # The stylesheets a feed card is drawn with, in the page's cascade order. settings.css styles
@@ -58,6 +67,7 @@ _SCRIPTS = (
     _WEB / "static" / "js" / "articles.js",
     _WEB / "static" / "js" / "themes.js",
     files("tweetnook.mcp") / "cards.js",
+    files("tweetnook.mcp") / "sample.js",
 )
 
 
@@ -70,6 +80,99 @@ async def video(archive: ArchiveClient, path: str) -> str:
         raise ToolError("the video is too large to play in the chat")
     kind = response.headers.get("content-type", "video/mp4").split(";")[0].strip()
     return f"data:{kind};base64," + base64.b64encode(response.content).decode("ascii")
+
+
+def video_tool(archive: ArchiveClient, listed: Listed | None = None) -> Tool:
+    async def play_video(args: dict[str, Any]) -> Result:
+        post = await _post(archive, args)
+        key = str(args.get("media_key") or "").strip()
+        media = next((item for item in all_media(post) if item.get("media_key") == key), None)
+        if media is None or media.get("type") not in ("video", "animated_gif"):
+            raise ToolError(f"post {post['tweet_id']} has no video {key!r}")
+        path = (media.get("download") or {}).get("path")
+        if not path:
+            raise ToolError("that video isn't saved in the archive")
+        return Result(
+            text("The video is playing in the user's card."),
+            {VIDEO_META_KEY: await video(archive, path)},
+        )
+
+    return Tool(
+        "play_video",
+        "Used by the post cards to play a saved video when the user clicks it. "
+        "Returns no information about the post.",
+        {
+            "type": "object",
+            "properties": {
+                "post_id": {"type": "string"},
+                "media_key": {"type": "string"},
+            },
+            "required": ["post_id", "media_key"],
+        },
+        play_video,
+        meta=_APP_ONLY,
+        listed=listed,
+    )
+
+
+def pictures_tool(archive: ArchiveClient, listed: Listed | None = None) -> Tool:
+    async def post_pictures(args: dict[str, Any]) -> Result:
+        post = await _post(archive, args)
+        return Result(
+            text("The pictures are in the user's card."),
+            {META_KEY: {"images": await images(archive, [post])}},
+        )
+
+    return Tool(
+        "post_pictures",
+        "Used by the sample's cards to load a post's pictures. "
+        "Returns no information about the post.",
+        {
+            "type": "object",
+            "properties": {"post_id": {"type": "string"}},
+            "required": ["post_id"],
+        },
+        post_pictures,
+        meta=_APP_ONLY,
+        listed=listed,
+    )
+
+
+async def _post(archive: ArchiveClient, args: dict[str, Any]) -> dict[str, Any]:
+    tweet_id = str(args.get("post_id") or "").strip()
+    if not tweet_id.isdigit():
+        raise ToolError("post_id must be a post's numeric ID")
+    found = (await archive.get("/api/v1/tweets/lookup", ids=tweet_id))["tweets"]
+    if not found:
+        raise ToolError(f"post {tweet_id} isn't in the archive")
+    return found[0]
+
+
+def all_media(post: dict[str, Any]) -> list[dict[str, Any]]:
+    """Media of the post, then of the post it reposts or quotes, since a reposted photo is
+    addressed through the repost too."""
+    found = list(post.get("media") or [])
+    for nested in ("retweeted_tweet", "quoted_tweet"):
+        if post.get(nested):
+            found += all_media(post[nested])
+    return found
+
+
+def without_article_body(post: Any) -> Any:
+    """The post as a card needs it: an X Article shows as its title and first lines, and its
+    body can outweigh the rest of a sample."""
+    if not isinstance(post, dict):
+        return post
+    article = post.get("article")
+    if isinstance(article, dict):
+        article = {**article, "content_text": (article.get("content_text") or "")[:_EXCERPT_CHARS]}
+        article.pop("content_state", None)
+    return {
+        **post,
+        "article": article,
+        "retweeted_tweet": without_article_body(post.get("retweeted_tweet")),
+        "quoted_tweet": without_article_body(post.get("quoted_tweet")),
+    }
 
 
 async def page() -> str:
@@ -154,3 +257,7 @@ def _downscaled(content: bytes, size: int) -> bytes | None:
     except (UnidentifiedImageError, OSError):
         return None
     return buffer.getvalue()
+
+
+# Last, since it names the page's function.
+RESOURCE = Resource(RESOURCE_URI, "Post cards", MIME_TYPE, page)

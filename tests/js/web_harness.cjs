@@ -352,14 +352,15 @@ function splitSelector(source, separator) {
 
 function compoundMatcher(source) {
     const tests = [];
-    const pattern = /([a-zA-Z][\w-]*)|\.([\w-]+)|\[([^\]=]+)(?:="([^"]*)")?\]/g;
+    const pattern = /([a-zA-Z][\w-]*)|\.([\w-]+)|\[([^\]=]+)(?:="([^"]*)")?\]|(:focus)/g;
     let match;
     let consumed = '';
     while ((match = pattern.exec(source))) {
         consumed += match[0];
-        const [, tag, className, attribute, value] = match;
+        const [, tag, className, attribute, value, focus] = match;
         if (tag) tests.push(element => element.tagName === tag.toUpperCase());
         else if (className) tests.push(element => element.classList.contains(className));
+        else if (focus) tests.push(element => Boolean(element.focused));
         else if (value === undefined) tests.push(element => element.hasAttribute(attribute));
         else tests.push(element => element.getAttribute(attribute) === value);
     }
@@ -411,7 +412,13 @@ class FakeElement {
         for (const [name, value] of this.attributeMap) {
             if (name.startsWith('data-')) data[name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = value;
         }
-        return data;
+        return new Proxy(data, {
+            set: (target, key, value) => {
+                this.setAttribute(`data-${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`, value);
+                target[key] = String(value);
+                return true;
+            },
+        });
     }
     get classList() {
         const read = () => (this.getAttribute('class') || '').split(/\s+/).filter(Boolean);
