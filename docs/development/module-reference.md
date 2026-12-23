@@ -100,6 +100,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/availability.py`, `web/cards.py`, `web/articles.py`, `web/history.py` | Read presentation and observed history. |
 | `web/post_model.py`, `web/card_cache.py` | The post model every post payload carries, and the stored feed cards built from it. |
 | `web/avatar_cache.py`, `web/stats_cache.py`, `web/warmup.py` | Background caches and archive preparation. |
+| `web/agent_connections.py` | Which agent last reached each MCP server, saved in `agent-connections.json` with a fingerprint of the app password it used, so replacing the password disconnects it. `routes/mcp.py` records it and `/api/access` reports it. |
 | `mcp/protocol.py` | Answering MCP's JSON-RPC without the MCP SDK: tools, and resources for MCP Apps views. `web/routes/mcp.py` carries it over HTTP. |
 | `mcp/client.py` | The tools' requests to the server's own routes, made in-process with the agent's credentials. |
 | `mcp/tagging.py`, `mcp/rules.py` | The tagging MCP's tools over `routes/agent_tagging.py`, and the rules agents read, with the owner's preferences after them. |

@@ -22,12 +22,14 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from tweetnook.mcp.archive import ArchiveTools
 from tweetnook.mcp.client import ArchiveClient
 from tweetnook.mcp.protocol import Server, client_name, shows_views
 from tweetnook.mcp.tagging import TaggingTools
+from tweetnook.web.agent_connections import agent_connections
 from tweetnook.web.deps import verify_archive_mcp_credentials, verify_tagging_mcp_credentials
 
 router = APIRouter(prefix="/mcp", include_in_schema=False)
@@ -52,7 +54,7 @@ _TAGGING_AUTH = [Depends(verify_tagging_mcp_credentials)]
 
 @router.post("/archive", dependencies=_ARCHIVE_AUTH)
 async def archive_mcp(request: Request) -> Response:
-    return await _serve(request, lambda archive, _client: ArchiveTools(archive).server)
+    return await _serve(request, "archive", lambda archive, _client: ArchiveTools(archive).server)
 
 
 @router.post("/tagging", dependencies=_TAGGING_AUTH)
@@ -60,6 +62,7 @@ async def tagging_mcp(request: Request) -> Response:
     views = _may_show_views(request)
     return await _serve(
         request,
+        "tagging",
         lambda archive, client: TaggingTools(archive, client=client, views=views).server,
     )
 
@@ -71,7 +74,7 @@ async def mcp_stream() -> Response:
     return Response(status_code=405, headers={"Allow": "POST"})
 
 
-async def _serve(request: Request, build: Build) -> Response:
+async def _serve(request: Request, kind: str, build: Build) -> Response:
     try:
         message = json.loads(await request.body())
     except ValueError:
@@ -90,6 +93,7 @@ async def _serve(request: Request, build: Build) -> Response:
     if not answers:
         return Response(status_code=202)  # notifications get no answer
     response = JSONResponse(answers if isinstance(message, list) else answers[0])
+    client = _client(request)
     initialize = next(
         (
             item
@@ -101,9 +105,12 @@ async def _serve(request: Request, build: Build) -> Response:
     if initialize is not None:
         params = initialize.get("params")
         params = params if isinstance(params, dict) else {}
-        response.headers[SESSION_HEADER] = _session_id(
-            client_name(params), views=shows_views(params)
-        )
+        named = client_name(params)
+        response.headers[SESSION_HEADER] = _session_id(named, views=shows_views(params))
+        client = client or named
+    if any("result" in answer for answer in answers) and (connections := agent_connections()):
+        _scheme, _, password = headers["authorization"].partition(" ")
+        await run_in_threadpool(connections.record, kind, password.strip(), client)
     return response
 
 

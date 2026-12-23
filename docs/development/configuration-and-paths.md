@@ -26,7 +26,7 @@ A service installed with the manual service command can use `--config-home`, `--
 | Data | `archive.db`, managed `media/`, exports, lock/activity files and web session key. |
 | Data/Setup | `setup/archive.zip` and `setup/state.json`. |
 | Data/activity | Run records/logs and AI-usage history. |
-| Data | `schedule-state.json`, `notices.json`, `avatar-cache-state.json`, `core-avatar-state.json`. |
+| Data | `schedule-state.json`, `notices.json`, `agent-connections.json`, `avatar-cache-state.json`, `core-avatar-state.json`. |
 | Data/media | Downloaded avatar cache under `media/avatars/`, with core avatars saved by the media step in `media/avatars/core/`. |
 | Cache | Discovered query IDs. |
 

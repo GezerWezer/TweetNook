@@ -79,12 +79,14 @@ def test_access_reports_the_app_passwords_and_address(paths, client, monkeypatch
                 "path": "/mcp/archive",
                 "guide": "/setup/mcp-archive.md",
                 "read_only": True,
+                "connected": None,
             },
             "tagging": {
                 "name": "tweetnook-tagging",
                 "path": "/mcp/tagging",
                 "guide": "/setup/mcp-tagging.md",
                 "read_only": False,
+                "connected": None,
             },
         },
     }

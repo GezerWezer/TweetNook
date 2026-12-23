@@ -17,6 +17,7 @@ from tweetnook.config import config_error_message, config_lock, load_config
 from tweetnook.core.passwords import generate_app_password, hash_password
 from tweetnook.mcp.setup import CONNECTIONS, MCP_PROXY_VERSION
 from tweetnook.web.address import network_web_url
+from tweetnook.web.agent_connections import agent_connections
 from tweetnook.web.deps import (
     remember_web_session,
     rotate_session_key,
@@ -41,9 +42,23 @@ def _access() -> dict[str, object]:
         "network_url": network_web_url(config.web.host, config.web.port),
         "mcp": {
             "proxy_version": MCP_PROXY_VERSION,
-            **{kind: connection.public() for kind, connection in CONNECTIONS.items()},
+            **{
+                kind: {**connection.public(), "connected": _connected(kind)}
+                for kind, connection in CONNECTIONS.items()
+            },
         },
     }
+
+
+def _connected(kind: str) -> dict[str, object] | None:
+    """The agent that last reached an MCP server with an app password it still accepts."""
+    connections = agent_connections()
+    if connections is None:
+        return None
+    accepted = [server_state.get("app_password")]
+    if CONNECTIONS[kind].read_only:
+        accepted.append(server_state.get("read_only_app_password"))
+    return connections.get(kind, accepted)
 
 
 def _paths():

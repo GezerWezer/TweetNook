@@ -29,6 +29,11 @@ provides. The prompt includes the app password, so it goes into your AI provider
 other MCP clients, and the server's address for apps that ask for it and the app password in a
 form.
 
+Once the agent gets through, the page says it is connected. Then ask it for what you want in a new
+session: most agents load a new server's tools only when one starts. An agent stays listed as
+connected until you regenerate the app password, because TweetNook isn't told when you remove it
+from the agent's own settings.
+
 Claude Desktop connects through [`mcp-proxy`](https://github.com/sparfenyuk/mcp-proxy), a small
 program it starts on your computer, which needs [uv](https://docs.astral.sh/uv/) installed.
 
