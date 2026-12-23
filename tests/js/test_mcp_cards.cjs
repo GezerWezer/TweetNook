@@ -192,6 +192,16 @@ test('a post gone from X keeps its mark, and the view hides only the menu beside
     assert.ok(styled);
 });
 
+test('the page has every player function its scripts call', () => {
+    const page = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
+    const source = [page, ...pageScripts().map(file => fs.readFileSync(file, 'utf8'))].join('\n');
+    const called = new Set([...source.matchAll(/(?<![.\w])(tweetNook[A-Z]\w*)\(/g)].map(match => match[1]));
+
+    assert.ok(called.has('tweetNookInitVideoPlayer'));
+    // One left out throws while a card is set up, and the chat shows nothing.
+    assert.deepEqual([...called].filter(name => !new RegExp(`(function|const) ${name}\\b`).test(source)), []);
+});
+
 const TAGGED = { tags: ['Cats', 'Keyboards'], description: 'A cat <asleep> on a keyboard.' };
 const sample = (posts, images = IMAGES) => chat().renderSampleCards(posts, images, 'http://nook.lan:8000/post/{id}');
 
