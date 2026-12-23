@@ -27,8 +27,11 @@ function escapeHTML(value) {
 // The app's safeURL method returns the same URL escaped, for markup built without html``.
 function httpURL(value) {
     if (!value || value === '#') return '#';
+    // A chat app's sandbox gives the card page the origin "null", and a base that is no URL
+    // makes even an absolute address throw.
+    const origin = globalThis.location?.origin;
     try {
-        const parsed = new URL(value, globalThis.location?.origin || 'http://localhost');
+        const parsed = new URL(value, origin && origin !== 'null' ? origin : 'http://localhost');
         return ['http:', 'https:'].includes(parsed.protocol) ? parsed.href : '#';
     } catch (_) {
         return '#';
