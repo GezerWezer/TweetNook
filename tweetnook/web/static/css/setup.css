@@ -370,14 +370,6 @@
 .setup-tag-notes p,
 .setup-tag-next p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
 .setup-tag-next { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); }
-.setup-tag-footnote {
-    margin: 16px 0 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    font-size: 13px;
-    line-height: 18px;
-}
 /* Agent tagging's animation (features/setup-tagging-figure.js), at its full 440 x 212 aspect
    ratio. Explicit width + aspect-ratio avoids WebKit collapsing height: 100% SVGs in flex items. */
 .setup-agents { margin: 12px 0 0; }
