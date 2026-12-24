@@ -9,6 +9,7 @@ back, or after half an hour for a worker that stopped.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from typing import Any
 
 from tweetnook.config import XDGPaths
@@ -32,6 +33,8 @@ SAMPLE_ABOVE = 30
 # The first run is still at its sample up to this many tagged posts: the 24 or so it asks for,
 # the posts they quote, and a worker that took a batch more than it was told to.
 SAMPLE_MOST = 40
+# What follows a sample's last pass, in place of another pass.
+REVIEW = "review"
 _DAY = 24 * 3600
 
 
@@ -240,35 +243,57 @@ class AgentTagging:
         return status
 
     def sample(self) -> dict[str, Any]:
-        """The posts a first run has tagged so far, newest first, for the owner to check.
-        ``open`` is False once the run is past its sample, and for an archive too small to
-        start with one."""
+        """The posts a first run has tagged so far, newest first, for the owner to check, and
+        the pass they still need before that. ``open`` is False once the run is past its
+        sample, and for an archive too small to start with one."""
         tagged = self.store.agent_tagged_count()
         # Counting what's left reads the whole archive, so only while the answer depends on it.
         if tagged > SAMPLE_MOST or tagged + self.store.agent_untagged_count() <= SAMPLE_ABOVE:
-            return {"open": False, "posts": []}
+            return {"open": False, "posts": [], "next_pass": None}
         posts = [
             {"post_id": post["tweet_id"], "unsure": post["unsure"]}
             for post in self.store.agent_tagged_posts()
         ]
-        return {"open": True, "posts": posts[::-1]}
+        # An audit a stopped worker still holds would keep the sample from the owner for as
+        # long as its claim lasts.
+        held = {tweet_id for tweet_id, _ in self.store.agent_live_claims(AUDIT_PASS)}
+        next_pass = self.next_pass(skip=held) if posts else None
+        if next_pass and next_pass["pass"] == REVIEW:
+            next_pass = None
+        return {"open": True, "posts": posts[::-1], "next_pass": next_pass}
 
-    def next_pass(self, *, after_audit: bool = False) -> dict[str, Any] | None:
+    def _sampling(self) -> bool:
+        """Whether a first run is at its sample, with the rest of the archive still to tag."""
+        tagged = self.store.agent_tagged_count()
+        if not 0 < tagged <= SAMPLE_MOST:
+            return False
+        left = self.store.agent_untagged_count()
+        return left > 0 and tagged + left > SAMPLE_ABOVE
+
+    def next_pass(
+        self, *, after_audit: bool = False, skip: Collection[str] = ()
+    ) -> dict[str, Any] | None:
         """The follow-up pass worth running once tagging is done: an audit of posts that
-        look under-researched, a cleanup once enough new tags have piled up, or a backfill of
-        tags posts' words name. None when none is. Cleanup comes before backfill, which then
-        suggests the names that were kept."""
+        look under-researched (other than ``skip``), a cleanup once enough new tags have piled
+        up, or a backfill of tags posts' words name. None when none is. Cleanup comes before
+        backfill, which then suggests the names that were kept.
+
+        A first run's sample gets them all before the owner sees it, so they judge the tags a
+        finished run would leave: its cleanup doesn't wait for more tags, and once no pass is
+        left, what follows is the owner's review."""
+        sampling = self._sampling()
         if not after_audit:
-            audits = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
+            audits = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set(skip)))
             if audits:
-                return {"pass": "audit", "posts": audits}
+                found = {"pass": "audit", "posts": audits}
+                return {**found, "sample": True} if sampling else found
         new_tags = len(cleanup.changeable_tags(self.store, self.vocabulary))
-        if new_tags >= cleanup.SUGGEST_AFTER_NEW_TAGS:
+        if new_tags >= (1 if sampling else cleanup.SUGGEST_AFTER_NEW_TAGS):
             return {"pass": "cleanup", "new_tags": new_tags}
         found, _cursor = backfill.backfill_page(self.store, self.vocabulary, limit=1)
         if found:
             return {"pass": "backfill"}
-        return None
+        return {"pass": REVIEW} if sampling else None
 
     # Helpers ---------------------------------------------------------------------------------
 

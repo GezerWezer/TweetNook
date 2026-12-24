@@ -112,8 +112,9 @@ it suggests tagging about 20 posts at a time, each in a new chat. Progress is ke
 chats.
 
 The first time you tag an archive of more than 30 posts, the agent starts with a sample of about
-25, half of them recent and half from anywhere in the archive. It shows you each post with its
-description and tags, then asks what you would change before it tags the rest. Apps that support
+25, half of them recent and half from anywhere in the archive. It puts them through the passes
+below, so the tags you check are finished ones, and shows you each post with its description and
+tags. Then it asks what you would change before it tags the rest. Apps that support
 MCP Apps show the posts as cards, one at a time or all together as a list; others get a table.
 On the cards you can click a tag to cross it out and add a note, and **Send feedback** puts both
 in the chat as a message from you. The agent takes the crossed-out tags off those posts and

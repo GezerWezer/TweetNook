@@ -140,41 +140,40 @@ _FIRST_RUN = """\
 First run: before tagging the rest, tag a sample the owner can check.
 1. Tag about 12 recent posts (next_posts), then about 12 from the whole archive (pass
    order="random" to next_posts and submit), ending each half with next=0. If you can start
-   subagents, give each half to one and have it reply {reply}.
-2. {show}
+   subagents, give each half to one and have it reply in one short line.
+2. Finish the sample as a run would finish it, so the user checks final tags: run audit_posts,
+   then follow each next-pass instruction until one says the sample is ready. Don't show the
+   sample or ask about it before that.
+3. {show}
    Point out posts with no tags and ones you weren't sure of.
-3. Ask whether the tags match how they would search, and what they want tagged differently.
+4. Ask whether the tags match how they would search, and what they want tagged differently.
    {answer}Stop there until they answer.
-4. {fix}If they want changes, agree on the exact preference text, save it with save_preferences,
-   and offer to retag the sample posts it affects{again}. Then tag
-   the rest as the rules for a run say.
+5. {fix}If they want changes, agree on the exact preference text, save it with save_preferences,
+   and offer to retag the sample posts it affects and show the sample again (steps 2 and 3).
+   Then tag the rest as the rules for a run say.
 """
-# For an app that shows views, where the server draws the sample. show_sample answers with the
-# descriptions and tags as text too, so the subagents needn't report them.
+# For an app that shows views, where the server draws the sample.
 FIRST_RUN_CARDS = _FIRST_RUN.format(
-    reply="in one short line",
     show="""\
 Call show_sample yourself, not from a subagent: the user sees each sample post as a card
-   with its description and tags, so don't list them again. If you don't have that tool, or
-   the user sees no cards, show a compact table instead: post link, subject, tags and
-   description.""",
+   with its description and tags, so don't list them again. If the user sees no cards, show a
+   compact table of what it returns instead: post link, description and tags.""",
     answer="""\
-They may instead cross out tags on the cards, which sends you a message naming them.
+They may instead cross out tags and write notes on the cards, then send it all as one
+   message, which says what to change on each post or that nothing needs to.
    """,
     fix="""\
-Submit any post with a crossed-out tag again, without that tag. If the crossed-out tags
-   have something in common, suggest a preference for it.
+Submit each post they gave feedback on again, without its crossed-out tags and as its note
+   says; no later pass may put a crossed-out tag back. If the feedback has something in
+   common, suggest a preference for it.
    """,
-    again=" and show it again",
 )
 FIRST_RUN_TABLE = _FIRST_RUN.format(
-    reply="with every post's link, subject,\n   tags and description",
     show="""\
-Show the user a compact table of the sample: post link (https://x.com/i/status/<post_id>),
-   subject, tags and description.""",
+Call show_sample yourself, not from a subagent, and show the user a compact table of the
+   posts it returns: post link, description and tags.""",
     answer="",
     fix="",
-    again="",
 )
 
 CLEANUP_RULES = """\

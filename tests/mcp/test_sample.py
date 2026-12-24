@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import base64
 import io
+import re
+from functools import partial
 
 import pytest
 from PIL import Image
@@ -37,6 +39,17 @@ def _tag(archive, tweet_id: str, tags: list[str], unsure: list[str] | None = Non
         unsure=unsure or [],
         sources=[],
     )
+
+
+def _finish_passes(client, session: str) -> None:
+    """Every pass, with nothing to change."""
+    tool = partial(call, client, TAGGING, session=session)
+    while flagged := re.findall(r"^Post (\d+) · ", texts(tool("audit_posts")), re.M):
+        tool("submit_audit", posts=[{"post_id": post, "keep": True} for post in flagged], next=0)
+    tool("cleanup_tags", changes=[])
+    named = re.findall(r"^Post (\d+): ", texts(tool("backfill")), re.M)
+    if named:
+        tool("add_tags", posts=[{"post_id": post, "tags": []} for post in named])
 
 
 @pytest.fixture
@@ -75,17 +88,96 @@ def test_a_small_archive_never_lists_it(archive, client) -> None:
     assert "show_sample" in _tools(client, session=session)
 
 
-def test_only_an_app_that_may_show_cards_gets_it(large, client) -> None:
+def test_only_an_app_that_may_show_cards_gets_them(large, client) -> None:
+    def shows_cards(**sent) -> bool:
+        listed = rpc(client, TAGGING, "tools/list", **sent).json()["result"]["tools"]
+        [show] = [tool for tool in listed if tool["name"] == "show_sample"]
+        return "_meta" in show and "post_pictures" in [tool["name"] for tool in listed]
+
     plain = _session(client)
-    assert "show_sample" not in _tools(client, session=plain)
+    assert not shows_cards(session=plain)
     assert FIRST_RUN_TABLE in texts(call(client, TAGGING, "status", session=plain))
 
     drawing = _session(client, VIEWS)
+    assert shows_cards(session=drawing)
     assert FIRST_RUN_CARDS in texts(call(client, TAGGING, "status", session=drawing))
 
     # A proxy initializes for itself, so the app behind it may show cards without saying so.
     proxied = {**AGENT, "X-TweetNook-Client": "Claude Desktop"}
-    assert "show_sample" in _tools(client, headers=proxied, session=plain)
+    assert shows_cards(headers=proxied, session=plain)
+
+
+def test_an_app_without_cards_gets_the_sample_as_text(large, client) -> None:
+    _tag(large, "100", ["Cats"], unsure=["Maru?"])
+    session = _session(client)
+    _finish_passes(client, session)
+
+    result = call(client, TAGGING, "show_sample", session=session)
+
+    assert texts(result) == (
+        "Show the user these posts as a table:\n"
+        "- https://x.com/i/status/100: About 100. Tags: Cats. Unsure: Maru?."
+    )
+    assert "_meta" not in result
+
+
+def test_the_sample_waits_for_every_pass(large, client) -> None:
+    large.post("200", text="big orange cats on a keyboard")
+    _tag(large, "100", ["Big Orange Cats"])
+    _tag(large, "200", ["Keyboards"], unsure=["Which keyboard?"])
+    tool = partial(call, client, TAGGING, session=_session(client, VIEWS))
+
+    refused = tool("show_sample")
+    assert refused["isError"] is True and "_meta" not in refused
+    assert "1 of the sample's posts is queued for a second-look audit" in texts(refused)
+    # Waiting for a new chat would leave the user with no sample to look at.
+    assert "fresh chat" not in texts(refused)
+
+    audited = tool("submit_audit", posts=[{"post_id": "200", "keep": True}], next=0)
+    # Far fewer new tags than a cleanup later in the run waits for.
+    cleanup = "Next pass: 2 new tags have been added since the last cleanup"
+    assert cleanup in texts(audited) and cleanup in texts(tool("show_sample"))
+
+    rename = {"action": "rename", "tag": "Keyboards", "into": "Mechanical keyboards", "why": "is"}
+    cleaned = tool("cleanup_tags", changes=[rename])
+    assert "Next pass: backfill." in texts(cleaned)
+    assert "Next pass: backfill." in texts(tool("show_sample"))
+
+    answer = [{"post_id": "200", "tags": [{"tag": "Big Orange Cats", "why": "named"}]}]
+    assert "ready: call show_sample" in texts(tool("add_tags", posts=answer))
+    assert texts(tool("show_sample")) == (
+        "Shown to the user as 2 cards:\n"
+        "- https://x.com/i/status/200: About 200. Tags: Mechanical keyboards, Big Orange Cats. "
+        "Unsure: Which keyboard?.\n"
+        "- https://x.com/i/status/100: About 100. Tags: Big Orange Cats."
+    )
+
+
+def test_an_audit_a_stopped_worker_holds_does_not_keep_the_sample_back(large, client) -> None:
+    _tag(large, "100", ["Cats"], unsure=["Maru?"])
+    tool = partial(call, client, TAGGING, session=_session(client, VIEWS))
+    tool("audit_posts")
+    tool("cleanup_tags", changes=[])
+
+    assert "Shown to the user as 1 card:" in texts(tool("show_sample"))
+
+
+def test_a_post_retagged_after_the_review_goes_through_the_passes_again(large, client) -> None:
+    _tag(large, "100", ["Cats", "Dogs"])
+    session = _session(client, VIEWS)
+    tool = partial(call, client, TAGGING, session=session)
+    _finish_passes(client, session)
+    assert "isError" not in tool("show_sample")
+
+    without = {
+        "post_id": "100",
+        "description": "A cat sits on a keyboard while its owner tries to work.",
+        "tags": [{"tag": "Felines", "why": "shown"}],
+    }
+    tool("submit", posts=[without], next=0)
+    assert "Next pass: 1 new tag has been added" in texts(tool("show_sample"))
+    _finish_passes(client, session)
+    assert "Tags: Felines." in texts(tool("show_sample"))
 
 
 def test_the_session_still_names_the_client_that_shows_cards(large, client) -> None:
@@ -104,8 +196,10 @@ def test_the_user_gets_cards_and_the_agent_the_same_posts_as_text(large, client)
     large.post("200", text="look", photos=6, photo_size=(2000, 1000))
     _tag(large, "100", [])
     _tag(large, "200", ["Cats", "Keyboards"], unsure=["Maru?"])
+    session = _session(client, VIEWS)
+    _finish_passes(client, session)
 
-    result = call(client, TAGGING, "show_sample", session=_session(client, VIEWS))
+    result = call(client, TAGGING, "show_sample", session=session)
 
     assert texts(result) == (
         "Shown to the user as 2 cards:\n"

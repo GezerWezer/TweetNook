@@ -78,7 +78,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `tagging/prompts.py` | System prompts. |
 | `tagging/sdk.py` | Optional dependency checks and model catalog. |
 | `tagging/accounting.py`, `tagging/pricing.py`, `tagging/rpd.py` | Local spend, Search usage and request allowances. |
-| `agent_tagging/passes.py` | Agent tagging's tag and audit batches, the results that come back, status and the next pass. |
+| `agent_tagging/passes.py` | Agent tagging's tag and audit batches, the results that come back, status, a first run's sample and the next pass, which for a sample ends in the owner's review. |
 | `agent_tagging/picker.py` | The order the tag pass hands out posts in, how parallel workers share weeks, and random batches for a first run's sample. |
 | `agent_tagging/vocabulary.py`, `agent_tagging/results.py` | Loose matching of an agent's tag names to existing tags and hints from a post's words; checking a result and the warnings it gets. |
 | `agent_tagging/posts.py`, `agent_tagging/media.py` | Posts as an agent reads them, and the downscaled photos, contact sheets and video frame grids it looks at. |

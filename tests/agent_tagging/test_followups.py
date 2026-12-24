@@ -6,6 +6,7 @@ from __future__ import annotations
 from tests.agent_tagging.conftest import DAY, MONDAY
 from tweetnook.agent_tagging import backfill, cleanup
 from tweetnook.agent_tagging.audit import audit_candidates
+from tweetnook.agent_tagging.passes import SAMPLE_MOST
 from tweetnook.agent_tagging.vocabulary import Vocabulary
 
 
@@ -277,6 +278,44 @@ def test_an_unfinished_backfill_names_no_other_pass(archive, tagging) -> None:
 
     done = tagging.add_tags([{"post_id": "3", "tags": ["Big Orange Cats"]}])
     assert done["next_pass"] is None
+
+
+def test_a_samples_passes_end_in_the_owners_review(archive, tagging) -> None:
+    store = archive.store
+    for number in range(40):
+        archive.post(str(100 + number))
+    archive.post("1", text="big orange cats")
+    _tag(store, "1", [])
+    archive.post("2")
+    _tag(store, "2", ["Big Orange Cats"])
+    assert tagging.sample()["next_pass"] == {"pass": "audit", "posts": 1, "sample": True}
+
+    audited = tagging.save_audits([{"post_id": "1", "keep": True}], "agent")
+    assert audited["next_pass"] == {"pass": "cleanup", "new_tags": 1}
+    assert tagging.apply_cleanup([], "agent")["next_pass"] == {"pass": "backfill"}
+    answered = tagging.add_tags([{"post_id": "1", "tags": ["Big Orange Cats"]}])
+    assert answered["next_pass"] == {"pass": "review"}
+    assert tagging.sample()["next_pass"] is None
+
+    # Once the rest is under way, a cleanup waits for enough new tags again.
+    for number in range(SAMPLE_MOST):
+        _tag(store, str(100 + number), ["Dogs"])
+        store.agent_mark_audited(str(100 + number), changed=False)
+    archive.post("200")
+    assert Vocabulary.load(store).tags[0] == ("Dogs", SAMPLE_MOST)
+    assert tagging.apply_cleanup([], "agent")["next_pass"] is None
+
+
+def test_an_archive_barely_larger_than_a_sample_can_be_finished(archive, tagging) -> None:
+    """All of it is tagged before the run is past the size of a sample."""
+    for number in range(35):
+        archive.post(str(100 + number))
+        _tag(archive.store, str(100 + number), ["Dogs"])
+        archive.store.agent_mark_audited(str(100 + number), changed=False)
+
+    status = tagging.status()
+
+    assert (status["left"], status["next_pass"]) == (0, None)
 
 
 def _next_pass(tagging):

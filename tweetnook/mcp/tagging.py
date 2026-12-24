@@ -98,14 +98,17 @@ class TaggingTools:
             Tool(
                 "show_sample",
                 "First run only: show the user the sample's posts as cards with their "
-                "descriptions and tags.",
+                "descriptions and tags."
+                if self.views
+                else "First run only: the sample's posts with their descriptions and tags, to "
+                "show the user as a table.",
                 schema({}),
                 lambda _args: self.show_sample(),
-                meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
+                meta={"ui": {"resourceUri": cards.RESOURCE_URI}} if self.views else None,
                 listed=self._sample_open,
             ),
-            cards.pictures_tool(self.archive, self._sample_open),
-            cards.video_tool(self.archive, self._sample_open),
+            cards.pictures_tool(self.archive, self._cards_open),
+            cards.video_tool(self.archive, self._cards_open),
             Tool(
                 "rules",
                 "The tagging rules. Read them once before tagging.",
@@ -309,10 +312,8 @@ class TaggingTools:
     # The first run's sample ------------------------------------------------------------------
 
     async def _sample_open(self) -> bool:
-        """Whether show_sample and the tools its cards call are worth listing: their one use is
-        over within the first session, and every later one would carry them for nothing."""
-        if not self.views:
-            return False
+        """Whether show_sample is worth listing: its one use is over within the first session,
+        and every later one would carry it for nothing."""
         if self._open is None:
             try:
                 self._open = (await self.archive.get(f"{API}/sample"))["open"]
@@ -320,24 +321,35 @@ class TaggingTools:
                 self._open = False  # Setup isn't finished; the other tools say so when called.
         return self._open
 
-    async def show_sample(self) -> Result:
+    async def _cards_open(self) -> bool:
+        """The same for the tools the sample's cards call, which only a view uses."""
+        return self.views and await self._sample_open()
+
+    async def show_sample(self) -> Content | Result:
         sample = await self.archive.get(f"{API}/sample")
         if not sample["open"]:
             raise ToolError("the first run is past its sample, so there is none to show")
         if not sample["posts"]:
             raise ToolError("no posts are tagged yet; tag the sample first")
+        if sample["next_pass"]:
+            raise ToolError(
+                "the sample isn't ready for the user, who checks the tags its passes leave. "
+                + next_pass_note(sample["next_pass"])
+            )
         ids = ",".join(post["post_id"] for post in sample["posts"])
         posts = (await self.archive.get("/api/v1/tweets/lookup", ids=ids))["tweets"]
         unsure = {post["post_id"]: post["unsure"] for post in sample["posts"]}
+        lines = [_sample_line(post, unsure.get(post["tweet_id"]) or []) for post in posts]
+        if not self.views:
+            return text("\n".join(["Show the user these posts as a table:", *lines]))
         base = str(self.archive.http.base_url).rstrip("/")
         shown = {
             "posts": [cards.without_article_body(post) for post in posts],
             "post_url": base + "/post/{id}",
             "sample": True,
         }
-        lines = [f"Shown to the user as {len(posts)} card{'s' if len(posts) != 1 else ''}:"]
-        lines += [_sample_line(post, unsure.get(post["tweet_id"]) or []) for post in posts]
-        return Result(text("\n".join(lines)), {cards.META_KEY: shown})
+        heading = f"Shown to the user as {len(posts)} card{'s' if len(posts) != 1 else ''}:"
+        return Result(text("\n".join([heading, *lines])), {cards.META_KEY: shown})
 
     # Tagging ---------------------------------------------------------------------------------
 
@@ -707,6 +719,14 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
         return ""
     if next_pass["pass"] == "audit":
         posts = next_pass["posts"]
+        if next_pass.get("sample"):
+            # Few enough to audit where they were tagged, with the user waiting to see them.
+            return (
+                f"Next pass: {posts} of the sample's posts {'are' if posts != 1 else 'is'} "
+                "queued for a second-look audit. Run audit_posts and submit_audit in a fresh "
+                "subagent if you can. If you can't, do it here, and look up what each post "
+                "shows rather than approve your own work."
+            )
         return (
             f"Next pass: {posts} {'posts are' if posts != 1 else 'post is'} queued for a "
             # Smaller slices than tagging's: an audited post takes two or three times the
@@ -723,10 +743,16 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
             "each post with add_tags."
         )
     if next_pass["pass"] == "cleanup":
+        new = next_pass["new_tags"]
         return (
-            f"Next pass: {next_pass['new_tags']} new tags have been added since the last "
+            f"Next pass: {new} new tag{'s have' if new != 1 else ' has'} been added since the last "
             "cleanup; run tag_table and cleanup_tags (every page, no subagents) to tidy the "
             "new tags."
+        )
+    if next_pass["pass"] == "review":
+        return (
+            "The sample has been through every pass and is ready: call show_sample, then go on "
+            "with the first run's steps."
         )
     return ""
 
