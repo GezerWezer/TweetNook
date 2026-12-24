@@ -65,8 +65,9 @@ def new_tags(store: ArchiveStore, vocabulary: Vocabulary) -> set[str]:
 
 def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[str, Any]:
     """One page of every tag by name, so spellings of one name sit together. Unestablished
-    tags added since the last cleanup are marked new; established, owner-set and undone tags
-    are marked locked and can only be merged into."""
+    tags added since the last cleanup are marked new; established tags with multiple spellings
+    are marked locked and spellings_only; established single-spelling, owner-set and undone
+    tags are marked locked and can only be merged into."""
     tags = sorted(vocabulary.tags, key=lambda item: _name_order(item[0]))
     pages = max(1, -(-len(tags) // TABLE_PAGE))
     if not 1 <= page <= pages:
@@ -94,8 +95,12 @@ def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[st
                     row["sample"] = sample[:SAMPLE_CHARS] + (
                         "…" if len(sample) > SAMPLE_CHARS else ""
                     )
-        elif key not in changeable:
+        if key not in changeable:
             row["locked"] = True
+        elif count > AUTO_MAX_POSTS:
+            # Above the auto-cleanup threshold: only its own spellings may be merged.
+            row["locked"] = True
+            row["spellings_only"] = True
         rows.append(row)
     result: dict[str, Any] = {"page": page, "pages": pages, "total": len(tags), "tags": rows}
     if page == 1:
@@ -168,7 +173,7 @@ def likely_same(tags: Iterable[str]) -> list[list[str]]:
 
 def apply_new(store: ArchiveStore, changes: list[Any], client: str) -> dict[str, Any]:
     """Apply the changes that pass the checks, in order, and say why each of the others was
-    skipped. No changes at all records that the new tags need none.
+    skipped. No changes at all records that no cleanup changes are needed.
 
     Every tag left counts as reviewed, except one a skipped change named: the agent can send
     that change again, corrected.
@@ -264,8 +269,13 @@ class _TagEditor:
         change = self._checked(item)
         old_key, into = match_key(change["tag"]), change["into"]
         spellings = self.spellings[old_key]
+        same_tag = bool(into) and match_key(into) == old_key
         posts = self.store.agent_posts_with_tags(
-            [spelling for spelling in spellings if tag_key(spelling) != tag_key(into)]
+            [
+                spelling
+                for spelling in spellings
+                if (spelling != into if same_tag else tag_key(spelling) != tag_key(into))
+            ]
         )
         if not posts:
             raise PlanError(f"{change['tag']!r} is already spelled {into!r}")
@@ -276,9 +286,12 @@ class _TagEditor:
         del self.spellings[old_key], self.kept[old_key]
         if into:
             self.kept[match_key(into)] = into
-            # Spellings that differ from the kept one only in case are the same saved tag.
-            same = {s for s in spellings if tag_key(s) == tag_key(into)}
-            self.spellings.setdefault(match_key(into), set()).update(same, {into})
+            if same_tag:
+                self.spellings[old_key] = {into}
+            else:
+                # Spellings that differ from the kept one only in case are the same saved tag.
+                same = {s for s in spellings if tag_key(s) == tag_key(into)}
+                self.spellings.setdefault(match_key(into), set()).update(same, {into})
         return {**change, "posts": len(posts), "before": before, "undone": False}
 
     def _checked(self, item: Any) -> dict[str, str]:
@@ -297,10 +310,16 @@ class _TagEditor:
             tag = self.kept[old_key]
         if action == "drop":
             into = ""
-        elif not match_key(into) or tag_key(into) == tag_key(tag):
+        elif not match_key(into):
             raise PlanError(f"{action} needs an into that differs from the tag")
         else:
-            into = self._saved_as(into, old_key)
+            into = self._saved_as(into, old_key, action=action)
+            settling = action == "merge" and match_key(into) == old_key
+            if settling:
+                if not any(spelling != into for spelling in spellings):
+                    raise PlanError(f"{action} needs an into that differs from the tag")
+            elif into == tag or (action == "merge" and tag_key(into) == tag_key(tag)):
+                raise PlanError(f"{action} needs an into that differs from the tag")
             if action == "merge" and match_key(into) not in self.kept:
                 raise PlanError(f"{into!r} is not an existing tag; use rename")
             if len(into) > MAX_TAG_CHARS:
@@ -317,12 +336,19 @@ class _TagEditor:
                 )
         return {"action": action, "tag": tag, "into": into, "why": _name(item, "why")[:200]}
 
-    def _saved_as(self, into: str, old_key: str) -> str:
+    def _saved_as(self, into: str, old_key: str, *, action: str) -> str:
         """How the archive spells the tag a change names, or the name as given for a new one."""
         key = match_key(into)
         if key == old_key:
-            # One spelling of a tag chosen over the others: the one the change names.
-            return next((s for s in self.spellings[key] if tag_key(s) == tag_key(into)), into)
+            if action == "rename":
+                # Renaming a tag's casing or punctuation keeps the spelling given.
+                return into
+            # One spelling of a tag chosen over the others: exact match first, else case-folded.
+            if into in self.spellings[key]:
+                return into
+            return next(
+                (s for s in sorted(self.spellings[key]) if tag_key(s) == tag_key(into)), into
+            )
         # A spelling an earlier cleanup retired stands for the tag it became.
         return self.kept.get(key) or self.aliases.get(key, into)
 
@@ -331,6 +357,11 @@ def _changed(tags: list[str], change: dict[str, Any]) -> list[str]:
     """A post's tags after a change: every spelling of its tag goes, and what it became joins
     the end unless the post has it."""
     old_key, into = match_key(change["tag"]), change["into"]
+    if into and match_key(into) == old_key:
+        left = [t for t in tags if match_key(t) != old_key or t == into]
+        if len(left) < len(tags) and into not in left:
+            left.append(into)
+        return left
     left = [t for t in tags if match_key(t) != old_key or tag_key(t) == tag_key(into)]
     if into and len(left) < len(tags) and tag_key(into) not in map(tag_key, left):
         left.append(into)
@@ -348,13 +379,19 @@ def _patched(tags: list[str], was: list[str], now: list[str]) -> list[str]:
     """What a post's ``tags`` become when the changes left it ``now`` rather than ``was``: a tag
     removed since stays off, and one added since comes after the others."""
     current = {tag_key(tag): tag for tag in tags}
-    had, have = {tag_key(tag) for tag in was}, {tag_key(tag) for tag in now}
-    kept = [
-        current.get(tag_key(tag), tag)
-        for tag in now
-        if tag_key(tag) in current or tag_key(tag) not in had
-    ]
-    return kept + [tag for key, tag in current.items() if key not in had | have]
+    had = {tag_key(tag): tag for tag in was}
+    have = {tag_key(tag) for tag in now}
+    kept: list[str] = []
+    for tag in now:
+        key = tag_key(tag)
+        if key not in current and key in had:
+            continue
+        if key in current and current[key] == had.get(key) and tag != had.get(key):
+            # Restores a case-only spelling change unless the post was edited since.
+            kept.append(tag)
+        else:
+            kept.append(current.get(key, tag))
+    return kept + [tag for key, tag in current.items() if key not in had and key not in have]
 
 
 def _entries(cleanup: dict[str, Any]) -> list[dict[str, Any]] | None:

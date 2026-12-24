@@ -111,9 +111,11 @@ def warnings(
     *,
     same_description_as: str | None = None,
     quoted_tags: Collection[str] = (),
+    tool: str = "submit",
 ) -> list[str]:
     """What a saved result misses that the agent can fix by submitting it again."""
     found = []
+    retry = "submit it again" if tool == "submit" else f"resubmit it with {tool}"
     if same_description_as:
         found.append(
             f"the description is the same as post {same_description_as}'s; describe each post "
@@ -130,13 +132,13 @@ def warnings(
     if missed:
         found.append(
             f"the description names existing tags you didn't tag: {', '.join(missed)}. If they "
-            "fit, submit it again with them."
+            f"fit, {retry} with them."
         )
     cues = untagged_cue_names(result.description, [*result.tags, *quoted_tags, *missed])
     if cues:
         found.append(
             f"the description names a meme, format or emote you didn't tag ({', '.join(cues)}). "
-            "If it's a name people would search for, submit it again with it."
+            f"If it's a name people would search for, {retry} with it."
         )
     if result.unsure and not result.sources:
         # A guess left unresearched usually had an answer a search would have found.

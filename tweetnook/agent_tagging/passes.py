@@ -137,8 +137,14 @@ class AgentTagging:
             tweet_id = _post_id(item)
             if (known.get(tweet_id) or {}).get("state") != "done":
                 problems.append(f"Post {tweet_id!r}: not tagged by a tagger, so not audited")
-            elif isinstance(item, dict) and item.get("keep") and not item.get("tags"):
-                kept.append(tweet_id)
+            elif isinstance(item, dict) and item.get("keep"):
+                if item.get("tags") or item.get("description"):
+                    problems.append(
+                        f"Post {tweet_id!r}: pass either keep: true alone or a replacement "
+                        "result, not both"
+                    )
+                else:
+                    kept.append(tweet_id)
             else:
                 rewritten.append(item)
         with self.store.transaction():
@@ -212,6 +218,7 @@ class AgentTagging:
                     same_description_as=described.get(key) if key else None,
                     quoted_tags=(quoted_tags.get(quotes.get(result.post_id, "")) or {}).get("tags")
                     or [],
+                    tool="submit_audit" if pass_name == AUDIT_PASS else "submit",
                 )
                 if key:
                     described.setdefault(key, result.post_id)
@@ -289,7 +296,8 @@ class AgentTagging:
                 return {**found, "sample": True} if sampling else found
         new_tags = len(cleanup.new_tags(self.store, self.vocabulary))
         if new_tags >= (1 if sampling else cleanup.SUGGEST_AFTER_NEW_TAGS):
-            return {"pass": "cleanup", "new_tags": new_tags}
+            found = {"pass": "cleanup", "new_tags": new_tags}
+            return {**found, "sample": True} if sampling else found
         found, _cursor = backfill.backfill_page(self.store, self.vocabulary, limit=1)
         if found:
             return {"pass": "backfill"}

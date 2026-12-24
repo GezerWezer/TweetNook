@@ -2,7 +2,7 @@
 
 A tagging pass decides in one turn whether a post needs web research, so a borderline post
 often stops at broad tags where a search would have found the specific meme, event or
-reference. Once tagging and cleanup have settled the vocabulary, the audit hands out the
+reference. Once tagging has run, the audit hands out the
 posts that show the signs: a guess left unresolved, no tags at all, or only the archive's
 broadest tags on a post with image text, video or a description that names a format, all
 without a source.

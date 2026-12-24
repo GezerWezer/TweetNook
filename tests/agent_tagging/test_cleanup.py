@@ -69,7 +69,7 @@ def test_valid_changes_apply_at_once_and_the_rest_are_reported(tagged) -> None:
         _change("merge", "P5", "Persona Five"),
         _change("rename", "Nope", "Yes"),
         _change("explode", "P5"),
-        _change("rename", "P5", " p5 "),
+        _change("rename", "P5", " P5 "),
         _change("rename", "P5", "x" * 81),
         "P5",
         _change("rename", "Joker (Persona 5)", "Joker"),
@@ -188,6 +188,36 @@ def test_a_tag_on_one_of_the_owners_posts_never_changes(archive) -> None:
     ]
 
 
+def test_case_only_and_primary_name_spelling_merges_and_case_renames_work_and_undo(
+    archive,
+) -> None:
+    store = archive.store
+    before = {
+        "1": ["Foo Bar"],
+        "2": ["foo bar"],
+        "3": ["Persona 5"],
+        "4": ["persona-5"],
+        "5": ["iphone"],
+    }
+    _tag(archive, before)
+
+    # Settling case-only variants by either spelling, settling punctuation by the primary
+    # spelling, and renaming a single tag's casing all apply cleanly.
+    done = _apply(
+        store,
+        _change("merge", "Foo Bar", "Foo Bar"),
+        _change("merge", "Persona 5", "Persona 5"),
+        _change("rename", "iphone", "iPhone"),
+    )
+
+    assert done["problems"] == []
+    assert (done["merge"], done["rename"], done["drop"]) == (2, 1, 0)
+    assert dict(store.agent_tag_spellings()) == {"Foo Bar": 2, "Persona 5": 2, "iPhone": 1}
+
+    cleanup.undo(store, done["id"])
+    assert {tweet_id: _tags(store, tweet_id) for tweet_id in before} == before
+
+
 def test_a_tag_on_many_posts_only_has_its_spelling_settled(archive) -> None:
     store = archive.store
     many = cleanup.AUTO_MAX_POSTS + 1
@@ -196,13 +226,19 @@ def test_a_tag_on_many_posts_only_has_its_spelling_settled(archive) -> None:
     _tag(archive, {str(300 + n): ["Zelda"] for n in range(many)})
     _tag(archive, {str(400 + n): ["Mario"] for n in range(many - 1)})
 
+    table = cleanup.tag_table(store, _vocabulary(store), 1)
+    by_tag = {row["tag"]: row for row in table["tags"]}
+    assert by_tag["Persona 5"].get("locked") is True
+    assert by_tag["Persona 5"].get("spellings_only") is True
+    assert by_tag["Zelda"].get("locked") is True and not by_tag["Zelda"].get("spellings_only")
+
     # Zelda has one spelling and too many posts for anything else.
     assert _new(store) == {"persona5", "mario"}
     done = _apply(
         store,
         _change("merge", "Zelda", "Mario"),
         _change("rename", "Persona 5", "Persona Five"),
-        _change("merge", "persona-5", "Persona 5"),
+        _change("merge", "Persona 5", "Persona 5"),
         _change("rename", "Mario", "Super Mario"),
     )
 

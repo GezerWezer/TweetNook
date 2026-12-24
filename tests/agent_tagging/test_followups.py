@@ -82,6 +82,56 @@ def test_an_audit_keeps_or_replaces_results_and_records_both(archive, tagging) -
     assert tagging.audit_batch(5)["posts"] == []
 
 
+def test_audit_refuses_keep_combined_with_replacement_fields(archive, tagging) -> None:
+    store = archive.store
+    archive.post("1")
+    _tag(store, "1", ["Cats"], description="Original description.")
+
+    outcome = tagging.save_audits(
+        [{"post_id": "1", "keep": True, "tags": [{"tag": "Cats", "why": "shown"}]}],
+        "agent",
+    )
+
+    assert (outcome["kept"], outcome["saved"]) == (0, 0)
+    assert outcome["problems"] == [
+        "Post '1': pass either keep: true alone or a replacement result, not both"
+    ]
+    assert store.saved_tags(["1"])["1"] == {
+        "tags": ["Cats"],
+        "description": "Original description.",
+    }
+    assert store.agent_audit_count() == 0
+
+
+def test_audit_warnings_point_back_to_submit_audit(archive, tagging) -> None:
+    store = archive.store
+    archive.post("1")
+    store.set_post_tags("1", ["Potential Shoe Sale"])
+    archive.post("2")
+    _tag(store, "2", [], description="Empty.")
+
+    outcome = tagging.save_audits(
+        [
+            {
+                "post_id": "2",
+                "tags": [{"tag": "Shoes", "why": "shown"}],
+                "description": "A reaction to the potential shoe sale from yesterday.",
+            }
+        ],
+        "agent",
+    )
+
+    assert outcome["warnings"] == [
+        {
+            "post_id": "2",
+            "warnings": [
+                "the description names existing tags you didn't tag: Potential Shoe Sale. "
+                "If they fit, resubmit it with submit_audit with them."
+            ],
+        }
+    ]
+
+
 def test_backfill_suggests_tags_a_posts_words_name(archive) -> None:
     store = archive.store
     archive.post("1", ts=MONDAY)
@@ -291,7 +341,7 @@ def test_a_samples_passes_end_in_the_owners_review(archive, tagging) -> None:
     assert tagging.sample()["next_pass"] == {"pass": "audit", "posts": 1, "sample": True}
 
     audited = tagging.save_audits([{"post_id": "1", "keep": True}], "agent")
-    assert audited["next_pass"] == {"pass": "cleanup", "new_tags": 1}
+    assert audited["next_pass"] == {"pass": "cleanup", "new_tags": 1, "sample": True}
     assert tagging.apply_cleanup([], "agent")["next_pass"] == {"pass": "backfill"}
     answered = tagging.add_tags([{"post_id": "1", "tags": ["Big Orange Cats"]}])
     assert answered["next_pass"] == {"pass": "review"}

@@ -137,9 +137,11 @@ def test_the_sample_waits_for_every_pass(large, client) -> None:
     )
 
     audited = tool("submit_audit", posts=[{"post_id": "200", "keep": True}], next=0)
-    # Far fewer new tags than a cleanup later in the run waits for.
+    # Far fewer new tags than a cleanup later in the run waits for, and the Step 2 subagent
+    # runs cleanup itself rather than spawning another subagent.
     cleanup = "Next pass: 2 new tags have been added since the last cleanup"
     assert cleanup in texts(audited) and cleanup in texts(tool("show_sample"))
+    assert "one fresh subagent" not in texts(audited)
 
     rename = {"action": "rename", "tag": "Keyboards", "into": "Mechanical keyboards", "why": "is"}
     cleaned = tool("cleanup_tags", changes=[rename])
@@ -151,6 +153,10 @@ def test_the_sample_waits_for_every_pass(large, client) -> None:
     # The subagent that ran the passes reads this, and the cards must come from the lead agent.
     assert "ready. If you are a subagent, stop here" in ready
     assert "Otherwise call show_sample" in ready
+    # Calling backfill once no suggestions remain still points to review during a sample.
+    empty_backfill = texts(tool("backfill"))
+    assert empty_backfill.startswith("No posts to look at.")
+    assert "Otherwise call show_sample" in empty_backfill
     assert texts(tool("show_sample")) == (
         "Shown to the user as 2 cards:\n"
         "- https://x.com/i/status/200: About 200. Tags: Mechanical keyboards, Big Orange Cats. "

@@ -201,8 +201,14 @@ def agent_backfill(
 ) -> Response:
     """Tagged posts whose words name an existing tag they don't carry. A page has no side
     effects: suggestions are settled by answering them with POST."""
-    posts, cursor = backfill.backfill_page(store, _tagging(store).vocabulary, after)
-    return json_response({"posts": posts, "next_cursor": cursor})
+    tagging = _tagging(store)
+    posts, cursor = backfill.backfill_page(store, tagging.vocabulary, after)
+    result: dict[str, Any] = {"posts": posts, "next_cursor": cursor}
+    if not posts:
+        next_pass = tagging.next_pass(after_audit=True)
+        if next_pass is None or next_pass["pass"] != "backfill":
+            result["next_pass"] = next_pass
+    return json_response(result)
 
 
 @router.post("/backfill")
