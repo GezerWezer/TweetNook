@@ -355,24 +355,24 @@
 /* Agent tagging's explainer pages: calm open typography matching the rest of Setup, with
    monochrome icon rows on page 1 and plain notes above the animated figure on page 2. */
 .setup-modal-inner.is-compact { padding-bottom: 16px; }
-.setup-tag-panel .setup-step-header { margin-bottom: 20px; }
-.setup-tag-quirks .setup-step-header { margin-bottom: 8px; }
-.setup-tag-list { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.setup-tag-panel .setup-step-header { margin-bottom: 16px; }
+.setup-tag-quirks .setup-step-header { margin-bottom: 6px; }
+.setup-tag-list { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .setup-tag-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-items: start; }
 .setup-tag-icon { display: flex; padding-top: 1px; color: var(--text-secondary); }
 .setup-tag-icon svg { width: 20px; height: 20px; fill: currentColor; }
 .setup-tag-list h3,
 .setup-tag-notes h3,
 .setup-tag-next h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
-.setup-tag-notes h3 { margin-top: 12px; }
+.setup-tag-notes h3 { margin-top: 10px; }
 .setup-tag-notes h3:first-child { margin-top: 0; }
 .setup-tag-list p,
 .setup-tag-notes p,
 .setup-tag-next p { margin: 2px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 19px; }
 .setup-tag-next { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); }
 .setup-tag-footnote {
-    margin: 20px 0 0;
-    padding-top: 16px;
+    margin: 16px 0 0;
+    padding-top: 14px;
     border-top: 1px solid var(--border-color);
     color: var(--text-secondary);
     font-size: 13px;
@@ -380,7 +380,7 @@
 }
 /* Agent tagging's animation (features/setup-tagging-figure.js), at its full 440 x 212 aspect
    ratio. Explicit width + aspect-ratio avoids WebKit collapsing height: 100% SVGs in flex items. */
-.setup-agents { margin: 14px 0 0; }
+.setup-agents { margin: 12px 0 0; }
 .setup-agents svg {
     display: block;
     box-sizing: border-box;
