@@ -228,6 +228,8 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
 
     audit = texts(tool("audit_posts", count=5))
     assert audit.startswith(AUDIT_RULES + "Audit progress: 0 done, 1 left.")
+    # An auditing subagent may start without them, and the audit rules alone don't say how to tag.
+    assert "if you haven't been given those, call rules once" in " ".join(audit.split())
     assert "Flagged because: no tags and no web research" in audit
     assert "Post 1 " not in audit
     kept = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
@@ -375,8 +377,9 @@ def test_the_samples_passes_go_to_one_fresh_subagent(first_run) -> None:
     # The lead agent reads this and calls audit_posts itself unless it says otherwise: the
     # server's advice to use a subagent answers whoever tagged the last post.
     assert "give this whole step to one fresh subagent, never one that tagged" in steps
-    # The audit and backfill rules lean on the tagging rules, which that subagent never read.
-    assert "Its brief must say to call rules first" in steps
+    # The audit and backfill rules lean on the tagging rules, which many apps never show a
+    # subagent. One that has them shouldn't read them twice.
+    assert "call rules first if it hasn't been given the tagging rules" in steps
     assert "without calling show_sample" in steps
 
 

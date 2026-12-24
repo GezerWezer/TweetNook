@@ -144,8 +144,9 @@ First run: before tagging the rest, tag a sample the owner can check.
 2. Finish the sample as a run would finish it, so the user checks final tags: run audit_posts,
    then follow each next-pass instruction until one says the sample is ready. If you can start
    subagents, give this whole step to one fresh subagent, never one that tagged. Its brief must
-   say to call rules first, run every pass itself and reply in one short line, without calling
-   show_sample. Don't show the sample or ask about it before that.
+   say to call rules first if it hasn't been given the tagging rules, run every pass itself and
+   reply in one short line, without calling show_sample. Don't show the sample or ask about it
+   before that.
 3. {show}
    Point out posts with no tags and ones you weren't sure of.
 4. Ask whether the tags match how they would search, and what they want tagged differently.
@@ -220,11 +221,12 @@ AUDIT_RULES = """\
 Second-look audit: these posts were already tagged, mostly without web research, and may
 miss a specific meme, format, emote, event, character or reference. Each says why it was
 picked. Check its text, media, quote and the archive's tags above; search the web around the
-post's date when something isn't explained or confirmed.
+post's date when something isn't explained or confirmed. Results follow the tagging rules: if
+you haven't been given those, call rules once before you start.
 Call submit_audit(posts=[...], next=5) (next=0 to stop):
 - If a post's current result is already complete and accurate, pass {post_id, keep: true}.
 - Otherwise pass {post_id, description, tags: [{tag, why}], unsure, sources} with the full
-  corrected result, following the tagging rules. Don't add filler, guesses or generic tags.
+  corrected result. Don't add filler, guesses or generic tags.
 """
 
 BACKFILL_RULES = """\
