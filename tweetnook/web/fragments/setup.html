@@ -524,11 +524,11 @@
                                         </div>
                                         <div class="setup-tag-notes">
                                             <h3>Model &amp; web search</h3>
-                                            <p>Same-class models vary across providers — Gemini Helium on medium is a good baseline. Keep web search on so it can look up unfamiliar references.</p>
-                                            <h3>Turn on OCR</h3>
-                                            <p>TweetNook shrinks images to save usage, so OCR helps your agent read small text in screenshots and videos.</p>
-                                            <h3>Best with subagents</h3>
-                                            <p>Long chats lose accuracy and bloat usage. Agents with subagents tag ~25 posts per fresh context; without them, use small chats.</p>
+                                            <p>Same-class models vary across providers — Gemini Helium on medium is a good baseline. Keep web search on for lookups.</p>
+                                            <h3>OCR is recommended</h3>
+                                            <p>Images are shrunk to save usage, so OCR helps your agent read small text in screenshots and videos.</p>
+                                            <h3>Use an environment with subagents</h3>
+                                            <p>Subagent support (like Claude Code or Codex) matters most: each subagent tags ~25 posts in a fresh context, avoiding the accuracy drop and usage bloat of one long chat.</p>
                                         </div>
                                         <!-- Nook, the archive, deals posts through your agent to subagents on a belt; they tag them and
                                              the tags ride back. features/setup-tagging-figure.js draws each frame into the layers. -->
