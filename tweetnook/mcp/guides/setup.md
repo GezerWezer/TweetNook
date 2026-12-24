@@ -49,17 +49,6 @@ http_headers = { Authorization = "Bearer tn_..." }
 tool_timeout_sec = 120
 ```
 
-### Cursor
-
-Add or replace under `mcpServers` in `~/.cursor/mcp.json`:
-
-```json
-"{{NAME}}": {
-  "url": "{{ENDPOINT}}",
-  "headers": { "Authorization": "Bearer tn_..." }
-}
-```
-
 ### Antigravity
 
 Add or replace under `mcpServers` in `~/.gemini/config/mcp_config.json`, which its app, IDE and CLI share (not the older `~/.gemini/antigravity/mcp_config.json`):
