@@ -142,8 +142,10 @@ First run: before tagging the rest, tag a sample the owner can check.
    order="random" to next_posts and submit), ending each half with next=0. If you can start
    subagents, give each half to one and have it reply in one short line.
 2. Finish the sample as a run would finish it, so the user checks final tags: run audit_posts,
-   then follow each next-pass instruction until one says the sample is ready. Don't show the
-   sample or ask about it before that.
+   then follow each next-pass instruction until one says the sample is ready. If you can start
+   subagents, give this whole step to one fresh subagent, never one that tagged. Its brief must
+   say to call rules first, run every pass itself and reply in one short line, without calling
+   show_sample. Don't show the sample or ask about it before that.
 3. {show}
    Point out posts with no tags and ones you weren't sure of.
 4. Ask whether the tags match how they would search, and what they want tagged differently.
@@ -164,8 +166,9 @@ They may instead cross out tags and write notes on the cards, which sends you on
    """,
     fix="""\
 Submit each post they gave feedback on again, without its crossed-out tags and as its note
-   says; no later pass may put a crossed-out tag back. If the feedback has something in
-   common, suggest a preference for it.
+   says; no later pass may put a crossed-out tag back, so list those tags and their posts in
+   the brief of a subagent that runs step 2 again. If the feedback has something in common,
+   suggest a preference for it.
    """,
 )
 FIRST_RUN_TABLE = _FIRST_RUN.format(

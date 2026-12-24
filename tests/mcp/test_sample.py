@@ -132,6 +132,9 @@ def test_the_sample_waits_for_every_pass(large, client) -> None:
     assert "1 of the sample's posts is queued for a second-look audit" in texts(refused)
     # Waiting for a new chat would leave the user with no sample to look at.
     assert "fresh chat" not in texts(refused)
+    assert "Have one fresh subagent run audit_posts and submit_audit, then the passes" in texts(
+        refused
+    )
 
     audited = tool("submit_audit", posts=[{"post_id": "200", "keep": True}], next=0)
     # Far fewer new tags than a cleanup later in the run waits for.
@@ -144,7 +147,10 @@ def test_the_sample_waits_for_every_pass(large, client) -> None:
     assert "Next pass: backfill." in texts(tool("show_sample"))
 
     answer = [{"post_id": "200", "tags": [{"tag": "Big Orange Cats", "why": "named"}]}]
-    assert "ready: call show_sample" in texts(tool("add_tags", posts=answer))
+    ready = texts(tool("add_tags", posts=answer))
+    # The subagent that ran the passes reads this, and the cards must come from the lead agent.
+    assert "ready. If you are a subagent, stop here" in ready
+    assert "Otherwise call show_sample" in ready
     assert texts(tool("show_sample")) == (
         "Shown to the user as 2 cards:\n"
         "- https://x.com/i/status/200: About 200. Tags: Mechanical keyboards, Big Orange Cats. "

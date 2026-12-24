@@ -723,9 +723,9 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
             # Few enough to audit where they were tagged, with the user waiting to see them.
             return (
                 f"Next pass: {posts} of the sample's posts {'are' if posts != 1 else 'is'} "
-                "queued for a second-look audit. Run audit_posts and submit_audit in a fresh "
-                "subagent if you can. If you can't, do it here, and look up what each post "
-                "shows rather than approve your own work."
+                "queued for a second-look audit. Have one fresh subagent run audit_posts and "
+                "submit_audit, then the passes that follow, if you can. If you can't, do it "
+                "here, and look up what each post shows rather than approve your own work."
             )
         return (
             f"Next pass: {posts} {'posts are' if posts != 1 else 'post is'} queued for a "
@@ -751,8 +751,10 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
         )
     if next_pass["pass"] == "review":
         return (
-            "The sample has been through every pass and is ready: call show_sample, then go on "
-            "with the first run's steps."
+            # Whoever ran the last pass reads this, and only the lead agent talks to the user.
+            "The sample has been through every pass and is ready. If you are a subagent, stop "
+            "here and reply that it is ready. Otherwise call show_sample, then go on with the "
+            "first run's steps."
         )
     return ""
 

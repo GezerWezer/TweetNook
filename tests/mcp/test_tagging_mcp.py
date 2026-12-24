@@ -6,6 +6,7 @@ import base64
 import io
 from functools import partial
 
+import pytest
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, MONDAY
@@ -16,6 +17,7 @@ from tweetnook.mcp.rules import (
     BACKFILL_RULES,
     BATCH_RULES,
     CLEANUP_RULES,
+    FIRST_RUN_CARDS,
     FIRST_RUN_TABLE,
     RULES,
 )
@@ -364,6 +366,23 @@ def test_a_first_run_starts_with_a_sample(archive, client) -> None:
     tool("submit", posts=[_result("130", "Cats")], next=0)
     archive.post("131")
     assert FIRST_RUN_TABLE not in texts(tool("status"))
+
+
+@pytest.mark.parametrize("first_run", [FIRST_RUN_CARDS, FIRST_RUN_TABLE])
+def test_the_samples_passes_go_to_one_fresh_subagent(first_run) -> None:
+    steps = " ".join(first_run.split())
+
+    # The lead agent reads this and calls audit_posts itself unless it says otherwise: the
+    # server's advice to use a subagent answers whoever tagged the last post.
+    assert "give this whole step to one fresh subagent, never one that tagged" in steps
+    # The audit and backfill rules lean on the tagging rules, which that subagent never read.
+    assert "Its brief must say to call rules first" in steps
+    assert "without calling show_sample" in steps
+
+
+def test_a_subagent_is_told_which_tags_the_owner_crossed_out() -> None:
+    steps = " ".join(FIRST_RUN_CARDS.split())
+    assert "list those tags and their posts in the brief of a subagent" in steps
 
 
 def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:
