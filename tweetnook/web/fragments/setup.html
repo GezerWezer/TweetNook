@@ -48,7 +48,7 @@
                             </div>
                         </template>
                         <template x-if="setupData && setupAuth">
-                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : setupExtra === 'agent-tagging' && setupTaggingStep === 'quirks' || !setupTaggingExplainer() && mcpManual[setupMcpPage()]) }">
+                            <div class="setup-modal-inner" :class="{ 'is-fitted': setupExtrasVisible && (setupExtra === 'ocr' ? setupOcrChoosing() : !setupTaggingExplainer() && mcpManual[setupMcpPage()]), 'is-compact': setupExtrasVisible && setupTaggingExplainer() }">
                                 <!-- Nook: one SVG for the whole flow, so each step change is a pose blend, not a reload -->
                                 <div class="setup-nook" aria-hidden="true"><svg viewBox="0 -14 32 46" focusable="false" x-init="nookSetupMount($el, showSetupModal)"></svg></div>
                                 <!-- ── Welcome: a first run's opening page, before the counted steps ── -->
@@ -468,80 +468,128 @@
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, first page: quirks and how a run works ── -->
-                                <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'intro'"
+                                <div class="setup-step setup-flow-panel setup-tag-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'intro'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent-tagging-intro" class="setup-modal-title" tabindex="-1">How agent tagging works</h2>
-                                                <p class="setup-modal-description">Your own agent does the tagging over MCP — TweetNook doesn’t run it in the background.</p>
+                                                <p class="setup-modal-description">Your agent drives tagging over MCP — not TweetNook in the background.</p>
                                             </div>
                                         </div>
-                                        <ol class="setup-explainer" aria-label="How agent tagging works">
+                                        <ol class="setup-tag-flow" aria-label="How a tagging run progresses">
                                             <li>
-                                                <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.61 11.6c0-4.43-3.8-8.11-8.6-8.11S3.38 7.17 3.38 11.6v.03a5 5 0 0 0 .25 1.75l.27.83q.15.42.29.9c.17.66.28 1.39.15 2.25a7 7 0 0 1-.58 1.84c1.26.37 2.53.05 3.98-.6l.45-.2.43.24c1.06.59 1.9 1.07 3.37 1.07 4.8 0 8.61-3.68 8.61-8.1m1.98 0c0 5.62-4.8 10.09-10.59 10.09a7.6 7.6 0 0 1-3.9-1.08c-1.86.76-3.99 1.18-6.19-.08l-.87-.5.51-.86c.54-.9.77-1.57.84-2.1.08-.52.02-.97-.1-1.45q-.1-.36-.25-.77l-.3-.91a7 7 0 0 1-.33-2.37C1.42 5.98 6.2 1.52 12 1.52s10.58 4.47 10.58 10.1"/></svg></span>
-                                                <h3>You start it from your agent</h3>
-                                                <p>Connecting doesn’t kick off a run. Open a new session in your agent and ask it to tag your archive — or schedule it there to keep up after syncs.</p>
+                                                <span class="setup-tag-step" aria-hidden="true">1</span>
+                                                <strong>Ask</strong>
+                                                <span>New chat or schedule</span>
                                             </li>
+                                            <li class="setup-tag-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></li>
                                             <li>
-                                                <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 17h-4v-2h4zm-7.5-6.25a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3M18 13h-7v-2h7z"/><path d="M18.5 7a3.5 3.5 0 0 1 3.5 3.5v7a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17.5v-7A3.5 3.5 0 0 1 5.5 7zm-13 2C4.67 9 4 9.67 4 10.5v7c0 .83.67 1.5 1.5 1.5h13c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5z"/><path d="M17 3a2 2 0 0 1 2 2H5c0-1.1.9-2 2-2z"/></svg></span>
-                                                <h3>First run pauses on a sample</h3>
-                                                <p>On archives over 30 posts, it tags about 25 first and stops to show you the results. Fix anything off and save preferences before it tags the rest.</p>
+                                                <span class="setup-tag-step" aria-hidden="true">2</span>
+                                                <strong>~25 sample</strong>
+                                                <span>First run pauses</span>
                                             </li>
+                                            <li class="setup-tag-flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></li>
                                             <li>
-                                                <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.04 2a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34a5 5 0 0 0 0-7.08l-6.44-6.43A3.5 3.5 0 0 0 11.96 2zm4.92 2q.62.01 1.07.44l6.43 6.44a3 3 0 0 1 0 4.24l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4z"/></svg></span>
-                                                <h3>Saves live, wave by wave</h3>
-                                                <p>Stop anytime or hit a limit without losing work. Large archives run in waves of about 500 posts and pick up where they left off in a fresh chat.</p>
-                                            </li>
-                                            <li>
-                                                <span class="setup-explainer-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16m4.28 5.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/></svg></span>
-                                                <h3>Audits and tidies new tags</h3>
-                                                <p>Follow-up passes double-check under-researched posts and merge or prune unestablished tags. Hand-set and established tags stay untouched, and any cleanup can be undone in Settings.</p>
+                                                <span class="setup-tag-step" aria-hidden="true">3</span>
+                                                <strong>~500 waves</strong>
+                                                <span>Tag, audit &amp; tidy</span>
                                             </li>
                                         </ol>
-                                        <p class="setup-help setup-explainer-note">Runs on your agent’s own plan or API usage — a large, media-heavy archive can use a lot of it.</p>
+                                        <div class="setup-tag-grid">
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.61 11.6c0-4.43-3.8-8.11-8.6-8.11S3.38 7.17 3.38 11.6v.03a5 5 0 0 0 .25 1.75l.27.83q.15.42.29.9c.17.66.28 1.39.15 2.25a7 7 0 0 1-.58 1.84c1.26.37 2.53.05 3.98-.6l.45-.2.43.24c1.06.59 1.9 1.07 3.37 1.07 4.8 0 8.61-3.68 8.61-8.1m1.98 0c0 5.62-4.8 10.09-10.59 10.09a7.6 7.6 0 0 1-3.9-1.08c-1.86.76-3.99 1.18-6.19-.08l-.87-.5.51-.86c.54-.9.77-1.57.84-2.1.08-.52.02-.97-.1-1.45q-.1-.36-.25-.77l-.3-.91a7 7 0 0 1-.33-2.37C1.42 5.98 6.2 1.52 12 1.52s10.58 4.47 10.58 10.1"/></svg></span>
+                                                    <h3>You start it</h3>
+                                                </div>
+                                                <p>Connecting doesn’t begin a run. Ask in a new session, or schedule it in your agent after syncs.</p>
+                                            </article>
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 17h-4v-2h4zm-7.5-6.25a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3M18 13h-7v-2h7z"/><path d="M18.5 7a3.5 3.5 0 0 1 3.5 3.5v7a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 17.5v-7A3.5 3.5 0 0 1 5.5 7zm-13 2C4.67 9 4 9.67 4 10.5v7c0 .83.67 1.5 1.5 1.5h13c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5z"/><path d="M17 3a2 2 0 0 1 2 2H5c0-1.1.9-2 2-2z"/></svg></span>
+                                                    <h3>Sample check-in</h3>
+                                                </div>
+                                                <p>Over 30 posts, it tags ~25 first and pauses so you can fix misses and save preferences.</p>
+                                            </article>
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7.04 2a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34a5 5 0 0 0 0-7.08l-6.44-6.43A3.5 3.5 0 0 0 11.96 2zm4.92 2q.62.01 1.07.44l6.43 6.44a3 3 0 0 1 0 4.24l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4z"/></svg></span>
+                                                    <h3>Saves live</h3>
+                                                </div>
+                                                <p>Stop anytime or hit a limit. Large archives run in ~500-post waves and resume in a fresh chat.</p>
+                                            </article>
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16.2 9.7 11 14.92l-3.2-3.2 1.4-1.42 1.8 1.8 3.8-3.8z"/><path d="M12 2c2.15 0 4.27.54 5.82 1.05a25 25 0 0 1 2.61 1.05h.02l.55.28v7.64a9 9 0 0 1-3.49 7.3c-.86.64-1.82 1.29-2.74 1.78-.88.48-1.88.9-2.77.9s-1.89-.42-2.77-.9c-.92-.5-1.88-1.14-2.74-1.78A8.9 8.9 0 0 1 3 12.54V4.38l.57-.28a6 6 0 0 1 .72-.33q.7-.31 1.9-.72A19 19 0 0 1 12 2m0 2c-1.85 0-3.73.46-5.18.95q-1.1.38-1.74.66-.04 0-.08.03v6.38l.01.42a6.9 6.9 0 0 0 2.67 5.27c.82.61 1.7 1.2 2.5 1.63q1.27.68 1.82.66.55.02 1.82-.66c.8-.43 1.68-1.02 2.5-1.63a7 7 0 0 0 2.68-5.7V5.65q-.04 0-.08-.03-.64-.28-1.74-.66A17 17 0 0 0 12 4"/></svg></span>
+                                                    <h3>Safe to tidy</h3>
+                                                </div>
+                                                <p>Cleanup only touches new tags. Hand-set and established tags stay locked, with undo in Settings.</p>
+                                            </article>
+                                        </div>
+                                        <p class="setup-tag-note">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16m1 7v6h-2v-6zm0-4v2h-2V7z"/></svg>
+                                            <span>Runs on your agent’s own plan or API usage — a large, media-heavy archive can use a lot of it.</span>
+                                        </p>
                                     </div>
                                 </div>
 
                                 <!-- ── Extra · Agent tagging, second page: conditions for best results ── -->
-                                <div class="setup-step setup-flow-panel setup-fit-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'quirks'"
+                                <div class="setup-step setup-flow-panel setup-tag-panel" x-show="setupExtrasVisible && setupExtra === 'agent-tagging' && setupTaggingStep === 'quirks'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
-                                    <div class="setup-step-body setup-fit">
+                                    <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent-tagging-quirks" class="setup-modal-title" tabindex="-1">For best results</h2>
-                                                <p class="setup-modal-description">Accuracy and cost depend on what your agent can see and do.</p>
+                                                <p class="setup-modal-description">Quality and usage depend on what your agent can see, research and split up.</p>
                                             </div>
                                         </div>
-                                        <div class="setup-explainer-notes">
-                                            <h3>Use a strong model with web search</h3>
-                                            <p>Posts often hinge on memes, niche references or recent events. Let your agent search the web so it looks up what it doesn’t recognise instead of guessing.</p>
-                                            <h3>Let media download, and turn on OCR</h3>
-                                            <p>Photos are resized and videos arrive as six frames to save usage. OCR fills in small screenshot text and video captions those previews miss.</p>
-                                            <h3>Pick an agent with subagents</h3>
-                                            <p>One long chat bloats usage and loses accuracy. Agents like Claude Code or Codex tag about 25 posts per fresh subagent instead — without them, work in small, fresh chats.</p>
+                                        <div class="setup-tag-grid">
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 12c0-1.58-.46-3.05-1.25-4.29l-2.26.87 1.68 2.35.24.34-.44 2.6 1.58.78q.44-1.25.45-2.65M9.15 10.62l.43 2.16.02.1v2.88l.24.12.75-3.34.8-1.07-2.23-.9zm1.67-6.53A8 8 0 0 0 6 6.72L8.04 7.9l.6-1.6.13-.36.35-.18L10.63 5zM4 12a8 8 0 0 0 14.65 4.44L15.75 15l.55-3.24-2.95-4.12 4.04-1.55a8 8 0 0 0-4.52-2.04l-.48 2.3-2.02 1.02-.5 1.34 4.69 1.87-2.12 2.82-1.2 5.42L7.6 17v-3.93l-.47-2.33-.06-.28.1-.27.15-.4-2.46-1.4A8 8 0 0 0 4 12m18 0a10 10 0 1 1-20 0 10 10 0 0 1 20 0"/></svg></span>
+                                                    <h3>Model &amp; web search</h3>
+                                                </div>
+                                                <p>Posts hinge on memes, characters and recent events. Use a strong model with web search on.</p>
+                                            </article>
+                                            <article class="setup-tag-card">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z"/><path d="M7 7h10v2h-4v8h-2V9H7z"/></svg></span>
+                                                    <h3>Media &amp; OCR ready</h3>
+                                                </div>
+                                                <p>Photos resize and videos send six frames to cut usage. Turn on OCR for small text and captions.</p>
+                                            </article>
                                         </div>
-                                        <!-- Nook, the archive, deals posts through your agent to subagents on a belt; they tag them and
-                                             the tags ride back. features/setup-tagging-figure.js draws each frame into the layers. -->
-                                        <figure class="setup-agents" x-show="setupTaggingFigureShown()" role="img" aria-label="Your archive hands posts to your agent, which deals them to three subagents at a time. Each tags its post and sends the tag back, and fresh subagents take the next batch.">
-                                            <svg viewBox="0 0 440 212" aria-hidden="true" x-effect="playSetupTaggingFigure($el, setupTaggingFigurePlaying())">
-                                                <defs>
-                                                    <!-- Fades the belt out at its top and bottom, so subagents roll in and out of view. -->
-                                                    <linearGradient id="setup-agents-belt-ramp" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="184"><stop offset="0" stop-color="#000"/><stop offset=".16" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset=".96" stop-color="#000"/></linearGradient>
-                                                    <mask id="setup-agents-belt" maskUnits="userSpaceOnUse" x="316" y="0" width="108" height="184"><rect x="316" width="108" height="184" fill="url(#setup-agents-belt-ramp)"/></mask>
-                                                </defs>
-                                                <g data-layer="rails" fill="none" stroke-linecap="round" stroke-linejoin="round"></g>
-                                                <g data-layer="belt" mask="url(#setup-agents-belt)"></g>
-                                                <g data-layer="win"></g>
-                                                <g data-layer="under"></g>
-                                                <g data-layer="chars"></g>
-                                                <g data-layer="props"></g>
-                                                <g data-layer="fx"></g>
-                                                <g class="setup-agents-labels"><text x="54" y="199">Archive</text><text x="172" y="199">Orchestrator</text><text x="366" y="199">Subagents</text></g>
-                                            </svg>
-                                        </figure>
+                                        <section class="setup-agents-card" aria-labelledby="setup-agents-card-title">
+                                            <div class="setup-agents-card-copy">
+                                                <div class="setup-tag-card-head">
+                                                    <span class="setup-tag-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 13h-2V9h2zm4 0h-2V9h2z"/><path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12"/><path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4"/></svg></span>
+                                                    <h3 id="setup-agents-card-title">Use an agent with subagents</h3>
+                                                    <span class="setup-tag-pill">~25 / worker</span>
+                                                </div>
+                                                <p>Long chats bloat usage and lose accuracy. Claude Code or Codex run up to three fresh subagents at a time; otherwise use small chats.</p>
+                                            </div>
+                                            <!-- Nook, the archive, deals posts through your agent to subagents on a belt; they tag them and
+                                                 the tags ride back. features/setup-tagging-figure.js draws each frame into the layers. -->
+                                            <figure class="setup-agents" x-show="setupTaggingFigureShown()" role="img" aria-label="Your archive hands posts to your agent, which deals them to three subagents at a time. Each tags its post and sends the tag back, and fresh subagents take the next batch.">
+                                                <svg viewBox="0 0 440 212" aria-hidden="true" x-effect="playSetupTaggingFigure($el, setupTaggingFigurePlaying())">
+                                                    <defs>
+                                                        <!-- Fades the belt out at its top and bottom, so subagents roll in and out of view. -->
+                                                        <linearGradient id="setup-agents-belt-ramp" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="184"><stop offset="0" stop-color="#000"/><stop offset=".16" stop-color="#fff"/><stop offset=".8" stop-color="#fff"/><stop offset=".96" stop-color="#000"/></linearGradient>
+                                                        <mask id="setup-agents-belt" maskUnits="userSpaceOnUse" x="316" y="0" width="108" height="184"><rect x="316" width="108" height="184" fill="url(#setup-agents-belt-ramp)"/></mask>
+                                                    </defs>
+                                                    <g data-layer="rails" fill="none" stroke-linecap="round" stroke-linejoin="round"></g>
+                                                    <g data-layer="belt" mask="url(#setup-agents-belt)"></g>
+                                                    <g data-layer="win"></g>
+                                                    <g data-layer="under"></g>
+                                                    <g data-layer="chars"></g>
+                                                    <g data-layer="props"></g>
+                                                    <g data-layer="fx"></g>
+                                                    <g class="setup-agents-labels"><text x="54" y="199">Archive</text><text x="172" y="199">Orchestrator</text><text x="366" y="199">Subagents</text></g>
+                                                </svg>
+                                            </figure>
+                                        </section>
                                     </div>
                                 </div>
 
