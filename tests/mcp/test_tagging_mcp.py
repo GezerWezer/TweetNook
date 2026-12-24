@@ -246,7 +246,11 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
     assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
 
     table = texts(tool("tag_table"))
-    assert table.startswith(CLEANUP_RULES + "\n1 tags on 1 pages, 1 of them marked [new].")
+    assert table.startswith(
+        CLEANUP_RULES
+        + "\n1 tags on 1 pages, 1 of them marked [new] (tags marked [locked] are established, "
+        "owner-set or undone and can only be merged into)."
+    )
     assert table.endswith("Page 1 of 1:\nPotential Shoe Sale (2) [new]: A question.")
     rename = {
         "action": "rename",
@@ -293,7 +297,8 @@ def test_each_pass_hands_off_to_the_next_when_the_agent_asks_for_no_more(archive
 
     audited = tool("submit_audit", posts=[{"post_id": "2", "keep": True}], next=0)
     assert f"Next pass: {cleanup.SUGGEST_AFTER_NEW_TAGS + 1} new tags" in texts(audited)
-    assert "run tag_table and cleanup_tags" in texts(audited)
+    assert "one fresh subagent" in texts(audited)
+    assert "tag_table and call cleanup_tags" in texts(audited)
 
     cleaned = texts(tool("cleanup_tags", changes=[]))
     assert cleaned.startswith("Recorded that the new tags need no changes.\nNext pass: backfill.")

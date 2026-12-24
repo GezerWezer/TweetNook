@@ -188,17 +188,21 @@ spellings it is saved under; tags added since the last cleanup are marked [new],
 description when only one or two posts use them. Read every page, then call cleanup_tags once
 (with an empty list if nothing needs changing).
 
-Only tags marked [new] can be merged, renamed or dropped; you may merge a [new] tag into any
-existing tag. Changes apply immediately, and the owner can undo any of them in Settings >
-Add-ons.
+Any tag not marked [locked] can be merged, renamed or dropped; you may merge any editable tag
+into a [locked] tag (established, owner-set or undone). Changes apply immediately, and the
+owner can undo any of them in Settings > Add-ons.
 
 Change
-- merge: a tag into an existing tag for the same thing (spelling, synonym, acronym and full
-  name, a bracket the naming rules don't need such as "(Meme)", a character under two works).
-  Between two [new] tags, keep the name people search for, usually the more used one. To
-  settle a tag's other spellings, merge it into the spelling to keep.
-- rename: a tag to a clearer name nobody uses yet: the name people use, or for a news event
-  the place, what happened and the year.
+- merge: a tag into an existing tag for the same thing (spelling, casing, synonym, acronym and
+  full name, subsidiary or legal name into the common name, an edition or re-release into its
+  base work unless posts are about that edition's differences, a bracket the naming rules
+  don't need such as "(Meme)", a character under two works). Between two editable tags, keep
+  the name people search for, usually the more used one. To settle a tag's other spellings,
+  merge it into the spelling to keep.
+- rename: a tag to a clearer name nobody uses yet: the name people use, a news event as place,
+  what happened and year, an unbracketed character as "Name (Work)", an ambiguous common or
+  short word as "Name (what it is)", or dropping an unnecessary trailing " meme" suffix (keep
+  "(meme)" only when the name alone is an ambiguous common or short word).
 - drop: a tag nobody would search for: a caption or joke written as a phrase, a one-off slash
   command or plugin name on a post that already carries its parent tool, a form or mood word
   (Meme, Funny, Screenshot), or a generic stand-in (Fish, Fighter jet) on posts that already

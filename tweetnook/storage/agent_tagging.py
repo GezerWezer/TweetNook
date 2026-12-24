@@ -502,6 +502,39 @@ class AgentTaggingMixin(TagsMixin):
                 (state, json.dumps(outcome), cleanup_id),
             )
 
+    def agent_undone_tags(self) -> set[str]:
+        """Tags whose cleanup change the owner took back; never auto-changed again."""
+        undone: set[str] = set()
+        for (raw,) in self.conn.execute(
+            "SELECT outcome FROM agent_cleanup_plans "
+            "WHERE state IN ('applied', 'undone') AND outcome IS NOT NULL"
+        ):
+            try:
+                entries = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if isinstance(entry, dict) and entry.get("undone") and entry.get("tag"):
+                    undone.add(str(entry["tag"]))
+        return undone
+
+    def agent_tag_cooccurrences(self, min_shared: int = 2) -> list[tuple[str, str, int]]:
+        """Pairs of saved tag spellings that appear together on at least ``min_shared`` posts."""
+        return [
+            (str(first), str(second), int(shared))
+            for first, second, shared in self.conn.execute(
+                "SELECT a.tag, b.tag, COUNT(*) AS shared "
+                "FROM post_tags a "
+                "JOIN post_tags b ON b.tweet_id = a.tweet_id AND a.tag < b.tag "
+                "GROUP BY a.tag, b.tag "
+                "HAVING COUNT(*) >= ? "
+                "ORDER BY shared DESC, a.tag, b.tag",
+                (min_shared,),
+            )
+        ]
+
 
 def _json_strings(value: str | None) -> list[str]:
     if not value:

@@ -237,7 +237,7 @@ class AgentTagging:
             "sample_first": not tagged and left > SAMPLE_ABOVE,
             "claimed": len(self.store.agent_live_claims(TAG_PASS)),
             "audited": self.store.agent_audit_count(),
-            "new_tags_since_cleanup": len(cleanup.changeable_tags(self.store, self.vocabulary)),
+            "new_tags_since_cleanup": len(cleanup.new_tags(self.store, self.vocabulary)),
         }
         status["next_pass"] = None if left else self.next_pass()
         return status
@@ -287,7 +287,7 @@ class AgentTagging:
             if audits:
                 found = {"pass": "audit", "posts": audits}
                 return {**found, "sample": True} if sampling else found
-        new_tags = len(cleanup.changeable_tags(self.store, self.vocabulary))
+        new_tags = len(cleanup.new_tags(self.store, self.vocabulary))
         if new_tags >= (1 if sampling else cleanup.SUGGEST_AFTER_NEW_TAGS):
             return {"pass": "cleanup", "new_tags": new_tags}
         found, _cursor = backfill.backfill_page(self.store, self.vocabulary, limit=1)

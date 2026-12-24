@@ -244,9 +244,9 @@ class TaggingTools:
             ),
             Tool(
                 "cleanup_tags",
-                "Cleanup only: merge, rename or drop newly added tags marked [new] in tag_table "
-                "(pass an empty list if nothing needs changing). Applied immediately; "
-                "established and hand-set tags cannot be modified.",
+                "Cleanup only: merge, rename or drop unestablished tags (any tag not marked "
+                "[locked] in tag_table; pass an empty list if nothing needs changing). Applied "
+                "immediately; established, hand-set and undone tags cannot be modified.",
                 schema(
                     {
                         "changes": {
@@ -503,7 +503,8 @@ class TaggingTools:
             lines += [
                 await self._rules(CLEANUP_RULES),
                 f"{table['total']} tags on {table['pages']} pages, {table['eligible_new']} of "
-                "them marked [new].",
+                "them marked [new] (tags marked [locked] are established, owner-set or undone "
+                "and can only be merged into).",
             ]
             if table.get("likely_same"):
                 lines.append("Possibly the same thing (check, don't merge blindly):")
@@ -517,6 +518,8 @@ class TaggingTools:
             line = f"{row['tag']} ({row['count']})"
             if row.get("new"):
                 line += " [new]"
+            elif row.get("locked"):
+                line += " [locked]"
             if row.get("also"):
                 line += " also saved as " + ", ".join(row["also"])
             if row.get("sample"):
@@ -746,8 +749,8 @@ def next_pass_note(next_pass: dict[str, Any] | None) -> str:
         new = next_pass["new_tags"]
         return (
             f"Next pass: {new} new tag{'s have' if new != 1 else ' has'} been added since the last "
-            "cleanup; run tag_table and cleanup_tags (every page, no subagents) to tidy the "
-            "new tags."
+            "cleanup; have one fresh subagent (if you can, never several in parallel) read every "
+            "page of tag_table and call cleanup_tags once to tidy unestablished tags."
         )
     if next_pass["pass"] == "review":
         return (

@@ -14,6 +14,10 @@ def _vocabulary(store) -> Vocabulary:
 
 
 def _new(store) -> set[str]:
+    return cleanup.new_tags(store, _vocabulary(store))
+
+
+def _changeable(store) -> set[str]:
     return cleanup.changeable_tags(store, _vocabulary(store))
 
 
@@ -142,24 +146,18 @@ def test_a_failure_partway_leaves_the_tags_as_they_were(tagged, monkeypatch) -> 
 # What an agent may change ----------------------------------------------------------------
 
 
-def test_only_new_tags_change_though_they_may_join_any_tag(archive) -> None:
+def test_unestablished_reviewed_tags_can_still_change_later(archive) -> None:
     store = archive.store
-    _tag(archive, {"1": ["Grand Theft Auto VI"], "2": ["GTA 6"], "3": ["Rockstar"]})
-    _reviewed(store, "Grand Theft Auto VI", "Rockstar")
+    _tag(archive, {"1": ["Sony Interactive Entertainment"], "2": ["Sony"], "3": ["Sony"]})
+    _reviewed(store, "Sony Interactive Entertainment")
 
-    done = _apply(
-        store,
-        _change("drop", "Rockstar"),
-        _change("merge", "Rockstar", "GTA 6"),
-        _change("merge", "GTA 6", "Grand Theft Auto VI"),
-    )
+    # Reviewed once when alone, still unestablished (1 post), so a later cleanup can fold it in.
+    assert _new(store) == {"sony"}
+    assert _changeable(store) == {"sony", "sonyinteractiveentertainment"}
+    done = _apply(store, _change("merge", "Sony Interactive Entertainment", "Sony"))
 
-    assert done["problems"] == [
-        "Change 1: 'Rockstar' was already reviewed; a cleanup only changes new tags",
-        "Change 2: 'Rockstar' was already reviewed; a cleanup only changes new tags",
-    ]
-    assert _tags(store, "2") == ["Grand Theft Auto VI"]
-    assert _tags(store, "3") == ["Rockstar"]
+    assert done["problems"] == []
+    assert [_tags(store, tweet_id) for tweet_id in "123"] == [["Sony"], ["Sony"], ["Sony"]]
 
 
 def test_a_tag_on_one_of_the_owners_posts_never_changes(archive) -> None:
@@ -286,7 +284,8 @@ def test_undoing_a_merge_leaves_the_kept_tag_where_it_already_was(archive) -> No
     assert _tags(store, "2") == ["GTA 6", "Trailers", "Grand Theft Auto VI"]
     assert store.agent_aliases() == {}
     # The owner has settled it: the same merge can't come back.
-    with pytest.raises(cleanup.PlanError, match="'GTA 6' was already reviewed"):
+    assert "gta6" not in _changeable(store)
+    with pytest.raises(cleanup.PlanError, match="'GTA 6' was undone by the owner"):
         _apply(store, _change("merge", "GTA 6", "Grand Theft Auto VI"))
     with pytest.raises(cleanup.PlanError, match="Nothing left to undo"):
         cleanup.undo(store, done["id"], 1)
@@ -314,8 +313,9 @@ def test_undoing_a_drop_or_a_spelling_brings_back_each_exact_spelling(archive) -
 
     assert {tweet_id: _tags(store, tweet_id) for tweet_id in before} == before
     assert store.agent_aliases() == {}
-    # A dropped tag's key would otherwise be new again.
+    # A dropped tag's key would otherwise be new again, and an undone tag is locked.
     assert "lol" not in _new(store)
+    assert "lol" not in _changeable(store)
 
 
 def test_undoing_a_whole_cleanup_reverses_changes_that_build_on_each_other(archive) -> None:
@@ -503,30 +503,80 @@ def test_the_tag_table_marks_new_tags_and_groups_likely_spellings(tagged) -> Non
         cleanup.tag_table(tagged, _vocabulary(tagged), 2)
 
 
-def test_the_tag_table_lists_settled_tags_only_to_merge_into(archive) -> None:
+def test_the_tag_table_marks_locked_tags_and_groups_new_variants(archive) -> None:
     store = archive.store
+    many = cleanup.AUTO_MAX_POSTS + 1
     _tag(
         archive,
-        {"1": ["Final Fantasy", "FF"], "2": ["Metal Gear", "MG"], "3": ["Link (Zelda)", "Mine"]},
+        {
+            "1": ["Final Fantasy", "FF"],
+            "2": ["Metal Gear", "MG"],
+            "3": ["Link (Zelda)", "Mine"],
+            **{str(100 + n): ["Established"] for n in range(many)},
+        },
     )
-    _reviewed(store, "Final Fantasy", "FF", "Metal Gear")
+    _reviewed(store, "Final Fantasy", "FF", "Metal Gear", "Established")
     archive.post("4")
     store.set_post_tags("4", ["Mine"], description="The owner's own words")
 
     table = cleanup.tag_table(store, _vocabulary(store), 1)
+    by_tag = {row["tag"]: row for row in table["tags"]}
 
     assert [row["tag"] for row in table["tags"] if row.get("new")] == ["Link (Zelda)", "MG"]
-    assert len(table["tags"]) == 6 and table["eligible_new"] == 2
+    assert [row["tag"] for row in table["tags"] if row.get("locked")] == ["Established", "Mine"]
+    # Reviewed unestablished tags have neither [new] nor [locked]: still editable, no sample.
+    assert not by_tag["Metal Gear"].get("new") and not by_tag["Metal Gear"].get("locked")
+    assert len(table["tags"]) == 7 and table["eligible_new"] == 2
     assert not any("sample" in row for row in table["tags"] if not row.get("new"))
-    # Final Fantasy and FF were judged together before, and can't be changed now.
+    # Final Fantasy and FF were judged together before, so aren't repeated when neither is new.
     assert [[entry["tag"] for entry in group] for group in table["likely_same"]] == [
         ["MG", "Metal Gear"]
     ]
 
 
-def test_likely_same_finds_brackets_and_acronyms() -> None:
+def test_likely_same_finds_brackets_acronyms_and_prefix_variants() -> None:
     groups = cleanup.likely_same(
-        ["Link (Zelda)", "Link (Smash)", "Final Fantasy", "FF", "Cats", "FFX"]
+        [
+            "Link (Zelda)",
+            "Link (Smash)",
+            "Final Fantasy",
+            "FF",
+            "Cats",
+            "FFX",
+            "Persona 5",
+            "Persona 5 Royal",
+            "NVIDIA",
+            "Nvidia GeForce",
+            # A prefix with too many extensions is left out so broad franchises don't spam.
+            "Apex",
+            *(f"Apex Item {n}" for n in range(cleanup.MAX_PREFIX_EXTENSIONS + 1)),
+        ]
     )
 
-    assert groups == [["Link (Zelda)", "Link (Smash)"], ["FF", "Final Fantasy"]]
+    assert groups == [
+        ["Link (Zelda)", "Link (Smash)"],
+        ["FF", "Final Fantasy"],
+        ["Persona 5", "Persona 5 Royal"],
+        ["NVIDIA", "Nvidia GeForce"],
+    ]
+
+
+def test_tag_table_surfaces_cooccurring_synonyms_without_character_noise(archive) -> None:
+    store = archive.store
+    _tag(
+        archive,
+        {
+            "1": ["99% of Gamblers Quit", "Two Miners"],
+            "2": ["99% of Gamblers Quit", "Two Miners"],
+            "3": ["99% of Gamblers Quit"],
+            # Parent + bracketed character and sibling characters from one work must not match.
+            "4": ["Persona 5", "Ann (Persona 5)", "Shiho (Persona 5)"],
+            "5": ["Persona 5", "Ann (Persona 5)", "Shiho (Persona 5)"],
+        },
+    )
+
+    table = cleanup.tag_table(store, _vocabulary(store), 1)
+
+    assert [[entry["tag"] for entry in group] for group in table["likely_same"]] == [
+        ["99% of Gamblers Quit", "Two Miners"]
+    ]

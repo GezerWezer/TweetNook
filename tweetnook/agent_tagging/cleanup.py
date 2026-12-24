@@ -1,11 +1,11 @@
-"""The cleanup pass: tidy the tags that tagging added.
+"""The cleanup pass: tidy the archive's unestablished tags.
 
 Tagging one post at a time can't see how a name is used across the archive: whether it
-comes up again, which of two spellings is established, or that a new tag names what an
-existing one already does. A cleanup reads the whole tag table and merges, renames and drops
-tags. It applies at once, so the server and not the agent's rules limits what it may touch:
-tags no cleanup has seen, on none of the owner's posts and on few posts. Each cleanup keeps the
-tags its posts had, so the owner can undo any part of it.
+comes up again, which of two spellings is established, or that one tag names what another
+already does. A cleanup reads the whole tag table and merges, renames and drops tags. It
+applies at once, so the server and not the agent's rules limits what it may touch: tags that
+aren't established yet (few posts), on none of the owner's posts, and never undone by the
+owner. Each cleanup keeps the tags its posts had, so the owner can undo any part of it.
 
 A merge or rename leaves an alias, so later results that use the old spelling save the kept
 one.
@@ -32,9 +32,13 @@ MAX_CHANGES = 400
 # New tags since the last cleanup that make another worth running: often enough to catch
 # duplicates early in a long run, seldom enough to be worth reading the whole tag table.
 SUGGEST_AFTER_NEW_TAGS = 50
-# A tag on more posts than this isn't a stray one, and in an archive's first cleanup every tag
-# an agent made is new. Settling how one name is spelled is safe on any number.
+# A tag on more posts than this is established and locked from auto-cleanup (except settling
+# duplicate spellings of the same name).
 AUTO_MAX_POSTS = 15
+# Prefix extensions beyond this usually belong to a broad franchise rather than one duplicate.
+MAX_PREFIX_EXTENSIONS = 6
+COOCCUR_MIN_SHARED = 2
+COOCCUR_MIN_OVERLAP = 0.5
 ACTIONS = ("merge", "rename", "drop")
 
 
@@ -43,24 +47,34 @@ class PlanError(ValueError):
 
 
 def changeable_tags(store: ArchiveStore, vocabulary: Vocabulary) -> set[str]:
-    """The match keys of the tags a cleanup may change now."""
-    settled = store.agent_reviewed_tag_keys() | _owner_keys(store)
+    """The match keys of unestablished tags a cleanup may change now."""
+    locked = _owner_keys(store) | _undone_keys(store)
     return {
         key
         for tag, count in vocabulary.tags
-        if (key := match_key(tag)) not in settled
+        if (key := match_key(tag)) not in locked
         and (count <= AUTO_MAX_POSTS or len(vocabulary.variants[key]) > 1)
     }
 
 
+def new_tags(store: ArchiveStore, vocabulary: Vocabulary) -> set[str]:
+    """The match keys of changeable tags added since the last cleanup."""
+    reviewed = store.agent_reviewed_tag_keys()
+    return {key for key in changeable_tags(store, vocabulary) if key not in reviewed}
+
+
 def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[str, Any]:
-    """One page of every tag by name, so spellings of one name sit together. The ones a
-    cleanup may change are marked new; the rest are there to merge into."""
+    """One page of every tag by name, so spellings of one name sit together. Unestablished
+    tags added since the last cleanup are marked new; established, owner-set and undone tags
+    are marked locked and can only be merged into."""
     tags = sorted(vocabulary.tags, key=lambda item: _name_order(item[0]))
     pages = max(1, -(-len(tags) // TABLE_PAGE))
     if not 1 <= page <= pages:
         raise PlanError(f"there are {pages} pages")
-    new = changeable_tags(store, vocabulary)
+    changeable = changeable_tags(store, vocabulary)
+    reviewed = store.agent_reviewed_tag_keys()
+    new = {key for key in changeable if key not in reviewed}
+    unreviewed = {match_key(tag) for tag, _count in vocabulary.tags} - reviewed
     rows = []
     for tag, count in tags[(page - 1) * TABLE_PAGE : page * TABLE_PAGE]:
         key = match_key(tag)
@@ -80,16 +94,21 @@ def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[st
                     row["sample"] = sample[:SAMPLE_CHARS] + (
                         "…" if len(sample) > SAMPLE_CHARS else ""
                     )
+        elif key not in changeable:
+            row["locked"] = True
         rows.append(row)
     result: dict[str, Any] = {"page": page, "pages": pages, "total": len(tags), "tags": rows}
     if page == 1:
         counts = dict(vocabulary.tags)
-        # A group of settled tags was judged by an earlier cleanup and can't be changed.
+        # Groups need at least one tag seen for the first time (so settled pairs don't repeat)
+        # and at least one changeable tag (so locked pairs aren't offered).
         groups = [
             group
             for group in likely_same(tag for tag, _count in tags)
-            if any(match_key(tag) in new for tag in group)
+            if any(match_key(tag) in unreviewed for tag in group)
+            and any(match_key(tag) in changeable for tag in group)
         ]
+        groups.extend(_cooccurring_groups(store, vocabulary, changeable, unreviewed, groups))
         result["eligible_new"] = len(new)
         result["likely_same"] = [
             [{"tag": tag, "count": counts[tag]} for tag in group] for group in groups[:MAX_GROUPS]
@@ -98,10 +117,12 @@ def tag_table(store: ArchiveStore, vocabulary: Vocabulary, page: int) -> dict[st
 
 
 def likely_same(tags: Iterable[str]) -> list[list[str]]:
-    """Groups of tags that may name one thing: one name under different brackets, or an
-    acronym beside the name it abbreviates. Hints only; the agent decides."""
+    """Groups of tags that may name one thing: one name under different brackets, an acronym
+    beside the name it abbreviates, or a name beside a longer edition/product variant of it.
+    Hints only; the agent decides."""
     by_name: dict[str, list[str]] = {}
     by_initials: dict[str, list[str]] = {}
+    by_words: dict[tuple[str, ...], list[str]] = {}
     tags = list(tags)
     for tag in tags:
         name = base_name(tag)
@@ -109,11 +130,39 @@ def likely_same(tags: Iterable[str]) -> list[list[str]]:
         name_words = re.findall(r"[^\W_]+", name)
         if len(name_words) >= 2:
             by_initials.setdefault("".join(w[0] for w in name_words).casefold(), []).append(tag)
-    groups = [group for group in by_name.values() if len(group) > 1]
+        lowered = tuple(w.casefold() for w in name_words)
+        if lowered and len(name) >= 2:
+            by_words.setdefault(lowered, []).append(tag)
+    groups: list[list[str]] = []
+    seen_sets: set[frozenset[str]] = set()
+
+    def add(group: list[str]) -> None:
+        keys = frozenset(match_key(t) for t in group)
+        if len(keys) > 1 and keys not in seen_sets:
+            seen_sets.add(keys)
+            groups.append(group)
+
+    for group in by_name.values():
+        if len(group) > 1:
+            add(group)
     for tag in tags:
         name = base_name(tag)
         if name.isupper() and 2 <= len(name) <= 6 and name.casefold() in by_initials:
-            groups.append([tag, *by_initials[name.casefold()]])
+            add([tag, *by_initials[name.casefold()]])
+    extensions: dict[tuple[str, ...], list[str]] = {}
+    for tag in tags:
+        name = base_name(tag)
+        lowered = tuple(w.casefold() for w in re.findall(r"[^\W_]+", name))
+        for cut in range(1, len(lowered)):
+            prefix = lowered[:cut]
+            if prefix in by_words:
+                extensions.setdefault(prefix, []).append(tag)
+    for prefix, extended in extensions.items():
+        base_tags = by_words[prefix]
+        base_keys = {match_key(base_name(t)) for t in base_tags}
+        distinct = [t for t in extended if match_key(base_name(t)) not in base_keys]
+        if 1 <= len(distinct) <= MAX_PREFIX_EXTENSIONS:
+            add([*base_tags, *distinct])
     return groups
 
 
@@ -206,9 +255,9 @@ class _TagEditor:
         self.spellings = {key: set(found) for key, found in vocabulary.variants.items()}
         self.kept = {match_key(tag): tag for tag, _count in vocabulary.tags}
         self.aliases = vocabulary.aliases
-        self.reviewed = store.agent_reviewed_tag_keys()
-        # A cleanup never touches the owner's posts, so this holds for all of its changes.
+        # A cleanup never touches the owner's posts or a tag the owner took back.
         self.owned = _owner_keys(store)
+        self.undone = _undone_keys(store)
 
     def change(self, item: Any) -> dict[str, Any]:
         """Check one change and apply it. Returns what it did, for the undo log."""
@@ -256,10 +305,10 @@ class _TagEditor:
                 raise PlanError(f"{into!r} is not an existing tag; use rename")
             if len(into) > MAX_TAG_CHARS:
                 raise PlanError(f"into is longer than {MAX_TAG_CHARS} characters")
-        if old_key in self.reviewed:
-            raise PlanError(f"{tag!r} was already reviewed; a cleanup only changes new tags")
         if old_key in self.owned:
             raise PlanError(f"{tag!r} is on a post the owner tagged")
+        if old_key in self.undone:
+            raise PlanError(f"{tag!r} was undone by the owner and cannot be changed")
         if not (action == "merge" and match_key(into) == old_key):
             posts = len(self.store.agent_posts_with_tags(sorted(spellings)))
             if posts > AUTO_MAX_POSTS:
@@ -369,6 +418,62 @@ def _retarget(
 
 def _owner_keys(store: ArchiveStore) -> set[str]:
     return {match_key(tag) for tag in store.agent_tags_on_owner_posts()}
+
+
+def _undone_keys(store: ArchiveStore) -> set[str]:
+    return {match_key(tag) for tag in store.agent_undone_tags()}
+
+
+def _bracket_key(tag: str) -> str:
+    _, sep, rest = tag.partition(" (")
+    if not sep or not rest.endswith(")"):
+        return ""
+    return match_key(rest[:-1])
+
+
+def _cooccurring_groups(
+    store: ArchiveStore,
+    vocabulary: Vocabulary,
+    changeable: set[str],
+    unreviewed: set[str],
+    existing: list[list[str]],
+) -> list[list[str]]:
+    """Pairs of small tags that frequently sit on the same posts, surfacing cross-page
+    synonyms without repeating character-and-work or sibling-character pairs."""
+    counts = {match_key(tag): count for tag, count in vocabulary.tags}
+    canonical = {match_key(tag): tag for tag, _count in vocabulary.tags}
+    existing_sets = [frozenset(match_key(tag) for tag in group) for group in existing]
+    shared_by_pair: dict[tuple[str, str], int] = {}
+    for first, second, shared in store.agent_tag_cooccurrences(COOCCUR_MIN_SHARED):
+        k1, k2 = match_key(first), match_key(second)
+        if not k1 or not k2 or k1 == k2:
+            continue
+        pair = (k1, k2) if k1 < k2 else (k2, k1)
+        shared_by_pair[pair] = shared_by_pair.get(pair, 0) + shared
+    groups: list[list[str]] = []
+    for (k1, k2), shared in sorted(shared_by_pair.items(), key=lambda item: (-item[1], item[0])):
+        if shared < COOCCUR_MIN_SHARED:
+            continue
+        if k1 not in changeable or k2 not in changeable:
+            continue
+        if k1 not in unreviewed and k2 not in unreviewed:
+            continue
+        c1, c2 = counts.get(k1, 0), counts.get(k2, 0)
+        if not c1 or not c2 or c1 > AUTO_MAX_POSTS or c2 > AUTO_MAX_POSTS:
+            continue
+        if shared / min(c1, c2) < COOCCUR_MIN_OVERLAP:
+            continue
+        if any({k1, k2} <= seen for seen in existing_sets):
+            continue
+        t1, t2 = canonical[k1], canonical[k2]
+        b1, b2 = _bracket_key(t1), _bracket_key(t2)
+        if b1 and b1 == b2:
+            continue
+        if (b1 and b1 == match_key(base_name(t2))) or (b2 and b2 == match_key(base_name(t1))):
+            continue
+        existing_sets.append(frozenset((k1, k2)))
+        groups.append([t1, t2])
+    return groups
 
 
 def _name(item: Any, field: str) -> str:
