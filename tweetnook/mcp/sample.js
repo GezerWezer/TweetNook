@@ -2,8 +2,8 @@
 
 // A first run's tagging sample in an MCP client's chat (agent tagging's show_sample): one post
 // at a time as the app's card, with the description and tags the agent gave it below, or all of
-// them as a list to scan. The user can cross out tags and add a note, which go to the agent as a
-// chat message of theirs: nothing here changes a tag itself.
+// them as a list to scan. The user can cross out tags and write a note on each post. It all goes
+// to the agent at once, as a chat message of theirs: nothing here changes a tag itself.
 
 // A post's pictures arrive after the post, and until then each is a clear pixel: the app draws a
 // picture it has no source for as one that was never downloaded.
@@ -23,12 +23,15 @@ const SAMPLE_BAR = `<div class="sample-bar">
 </div>
 <div class="sample-body"></div>`;
 
-// A plain box, since a sandboxed frame may not submit a form.
-const SAMPLE_FEEDBACK = `<div class="sample-feedback">
-    <div class="nook-field"><textarea data-sample-note rows="2" maxlength="2000" aria-label="Feedback on the sample" placeholder="Anything to tag differently? Cross out tags that are wrong."></textarea></div>
+// The note belongs to the card above it, but sits outside the part that is redrawn, which would
+// lose the caret as pictures arrive. Plain fields, since a sandboxed frame may not submit a form.
+const SAMPLE_FEEDBACK = `<div class="sample-note">
+    <div class="nook-field"><textarea data-sample-note rows="1" maxlength="1000" aria-label="Your note on this post" placeholder="Anything to change on this post? Cross out tags that are wrong."></textarea></div>
+</div>
+<div class="sample-feedback">
     <div class="sample-send">
         <span class="sample-detail" role="status"></span>
-        <button type="button" class="nook-button is-primary" data-sample-send>Send feedback</button>
+        <button type="button" class="nook-button is-primary" data-sample-send>Send all feedback</button>
     </div>
     <div class="nook-field" data-sample-copy hidden><textarea readonly rows="4" aria-label="Feedback to copy"></textarea></div>
 </div>`;
@@ -36,10 +39,11 @@ const SAMPLE_FEEDBACK = `<div class="sample-feedback">
 // Names a tag of the sample: its post's place in it, and its own among the post's tags.
 const sampleTagKey = (index, at) => `${index}:${at}`;
 
-// What the agent wrote about a post. `crossed` holds the tags the user crossed out, or is null
-// where they can't.
-function renderSampleNotes(post, index, crossed) {
+// What the agent wrote about a post. `feedback` holds the user's: the tags they crossed out, by
+// key, and their notes, by the post's place in the sample. It is null where they can't give any.
+function renderSampleNotes(post, index, feedback) {
     const { tags = [], description = '' } = post.tags || {};
+    const crossed = feedback?.crossed;
     const capsule = (tag, at) => {
         if (!crossed) return html`<span class="sample-tag">${tag}</span>`;
         const key = sampleTagKey(index, at);
@@ -51,10 +55,10 @@ function renderSampleNotes(post, index, crossed) {
 }
 
 // A post's card with the notes below it, and the cards of the posts it quotes, by ID.
-function renderSampleCard(post, images, index = 0, crossed = null) {
+function renderSampleCard(post, images, index = 0, feedback = null) {
     const { cards: [card], quotes } = renderChatCards([post], images);
     return {
-        card: String(html`<div class="sample-post">${rawHTML(card)}<section class="sample-notes" aria-label="Description and tags">${renderSampleNotes(post, index, crossed)}</section></div>`),
+        card: String(html`<div class="sample-post">${rawHTML(card)}<section class="sample-notes" aria-label="Description and tags">${renderSampleNotes(post, index, feedback)}</section></div>`),
         quotes,
     };
 }
@@ -72,8 +76,9 @@ function sampleMedia(tweet) {
     return sampleMedia(tweet.quoted_tweet);
 }
 
-// A post in the list: enough of it to judge its tags by, then the notes.
-function renderSampleRow(post, images, postUrl, index, crossed = null) {
+// A post in the list: enough of it to judge its tags by, then the notes. The user's own is only
+// shown here: they write it on the card, which the row opens.
+function renderSampleRow(post, images, postUrl, index, feedback = null) {
     const app = chatCardRenderer(images);
     const retweet = app.getRetweet(post);
     const tweet = retweet ? app.formatRetweetToTweet(post, retweet) : post;
@@ -83,39 +88,51 @@ function renderSampleRow(post, images, postUrl, index, crossed = null) {
         ? html`<div dir="auto" class="sample-quote"><span class="sample-detail">${`@${quote.author?.username || 'unknown'}`}</span> ${quote.text || app.articleForTweet(quote)?.title || ''}</div>`
         : '';
     const thumbnail = app.renderQuoteThumbnail(sampleMedia(tweet)).replaceAll(' loading="lazy"', '');
+    const note = feedback?.notes.get(index)?.trim();
     return String(html`${[
         html`<article class="sample-row hover-bg" data-sample-row="${index}"><div class="sample-words">`,
         html`<div class="sample-byline"><span class="sample-name">${tweet.author?.display_name || 'Unknown'}</span>`,
         html` <a class="sample-detail" href="${httpURL(postUrl?.replace('{id}', post.tweet_id))}" title="Open in TweetNook">${rawHTML(app.dateLabel(tweet.created_at))}</a></div>`,
         text ? html`<div dir="auto" class="sample-text">${rawHTML(text)}</div>` : '',
         quoted,
-        renderSampleNotes(post, index, crossed),
+        renderSampleNotes(post, index, feedback),
+        note ? html`<p dir="auto" class="sample-own-note"><span class="sample-detail">Your note:</span> ${note}</p>` : '',
         html`</div>${thumbnail ? html`<div class="sample-media">${rawHTML(thumbnail)}</div>` : ''}</article>`,
     ]}`);
 }
 
-// The chat message for what the user crossed out and wrote, or '' for neither.
-function sampleFeedbackText(posts, crossed, note) {
-    const wrong = posts.flatMap((post, index) => {
+// A line of the chat message for each post the user crossed a tag out on or wrote a note for.
+function sampleFeedbackLines(posts, { crossed, notes }) {
+    return posts.flatMap((post, index) => {
         const tags = (post.tags?.tags || []).filter((_tag, at) => crossed.has(sampleTagKey(index, at)));
-        return tags.length ? [`- https://x.com/i/status/${post.tweet_id}: remove ${tags.map(tag => `"${tag}"`).join(', ')}`] : [];
+        const note = (notes.get(index) || '').trim().replace(/\s+/g, ' ');
+        const changes = [
+            tags.length ? `remove ${tags.map(tag => `"${tag}"`).join(', ')}` : '',
+            note ? `note: ${note}` : '',
+        ].filter(Boolean);
+        return changes.length ? [`- https://x.com/i/status/${post.tweet_id}: ${changes.join('; ')}`] : [];
     });
-    const parts = [wrong.join('\n'), note.trim()].filter(Boolean);
-    return parts.length ? `Feedback on the tagging sample:\n${parts.join('\n\n')}` : '';
 }
 
-// Runs the feedback box; the result is called when a tag is crossed out or put back.
-function runSampleFeedback(container, { posts, crossed, sendMessage }) {
+// Runs the note field and the button that sends everything. `changed` is called when a tag is
+// crossed out or put back, and `showNote` with the place of the post whose card is shown, or
+// null for none.
+function runSampleFeedback(container, { posts, feedback, sendMessage }) {
     const note = container.querySelector('[data-sample-note]');
+    const noteBox = container.querySelector('.sample-note');
     const send = container.querySelector('[data-sample-send]');
     const status = container.querySelector('.sample-feedback [role="status"]');
     const copy = container.querySelector('[data-sample-copy]');
+    let shown = null;
     let sending = false;
     let taken = null;
     let refused = null;
 
-    function update() {
-        const message = sampleFeedbackText(posts, crossed, note.value);
+    const compose = lines => (lines.length ? `Feedback on the tagging sample:\n${lines.join('\n')}` : '');
+
+    function changed() {
+        const lines = sampleFeedbackLines(posts, feedback);
+        const message = compose(lines);
         // A message already passed on isn't sent twice, and one refused is there to copy; either
         // way only until the feedback changes.
         const isTaken = message !== '' && message === taken;
@@ -127,13 +144,19 @@ function runSampleFeedback(container, { posts, crossed, sendMessage }) {
         // Some apps send the message, and others only put it in the message box.
         else if (isTaken) status.textContent = 'Added to the chat. If it is waiting in the message box, send it from there.';
         else if (isRefused) status.textContent = 'This app didn\'t take it. Try again, or copy it into the chat:';
-        else status.textContent = crossed.size ? `${crossed.size} ${crossed.size === 1 ? 'tag' : 'tags'} crossed out` : '';
+        else status.textContent = lines.length ? `Feedback on ${lines.length} ${lines.length === 1 ? 'post' : 'posts'}` : '';
+    }
+
+    function showNote(index) {
+        shown = index;
+        noteBox.hidden = index === null;
+        note.value = feedback.notes.get(index) || '';
     }
 
     send.addEventListener('click', async () => {
-        const message = sampleFeedbackText(posts, crossed, note.value);
+        const message = compose(sampleFeedbackLines(posts, feedback));
         sending = true;
-        update();
+        changed();
         try {
             await sendMessage(message);
             [taken, refused] = [message, null];
@@ -141,11 +164,14 @@ function runSampleFeedback(container, { posts, crossed, sendMessage }) {
             refused = message;
         }
         sending = false;
-        update();
+        changed();
     });
-    note.addEventListener('input', update);
-    update();
-    return update;
+    note.addEventListener('input', () => {
+        feedback.notes.set(shown, note.value);
+        changed();
+    });
+    changed();
+    return { changed, showNote };
 }
 
 // Runs the sample in `container`. `fetchPictures(postId)` gets a post's pictures from the server,
@@ -154,8 +180,8 @@ function runSampleFeedback(container, { posts, crossed, sendMessage }) {
 // drawn, as the page does for any card.
 function showSample(container, { posts, postUrl, fetchPictures, sendMessage, drawn }) {
     container.innerHTML = sendMessage ? SAMPLE_BAR + SAMPLE_FEEDBACK : SAMPLE_BAR;
-    const crossed = sendMessage ? new Set() : null;
-    const feedbackChanged = sendMessage ? runSampleFeedback(container, { posts, crossed, sendMessage }) : null;
+    const feedback = sendMessage ? { crossed: new Set(), notes: new Map() } : null;
+    const box = feedback ? runSampleFeedback(container, { posts, feedback, sendMessage }) : null;
     const body = container.querySelector('.sample-body');
     const count = container.querySelector('.sample-count');
     const steps = [...container.querySelectorAll('[data-sample-step]')];
@@ -166,7 +192,7 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
     let listing = false;
 
     const imagesOf = index => pictures.get(index) || PENDING_IMAGES;
-    const renderRow = index => renderSampleRow(posts[index], imagesOf(index), postUrl, index, crossed);
+    const renderRow = index => renderSampleRow(posts[index], imagesOf(index), postUrl, index, feedback);
 
     // Pictures arriving redraw what they belong to, and a tag there keeps the keyboard's focus.
     function keepingFocus(redraw) {
@@ -200,7 +226,7 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
     }
 
     function drawCard() {
-        const { card, quotes } = renderSampleCard(posts[at], imagesOf(at), at, crossed);
+        const { card, quotes } = renderSampleCard(posts[at], imagesOf(at), at, feedback);
         tweetNookDisposeGalleries(body);
         body.innerHTML = card;
         drawn(body, quotes);
@@ -213,6 +239,7 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
             step.disabled = !posts[at + Number(step.dataset.sampleStep)];
         }
         for (const view of views) view.setAttribute('aria-pressed', String((view.dataset.sampleView === 'list') === listing));
+        box?.showNote(listing ? null : at);
         if (!listing) {
             drawCard();
             // The next post's come early, so stepping to it shows them at once.
@@ -240,9 +267,9 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
         const tag = event.target.closest('[data-sample-tag]');
         if (tag) {
             const key = tag.dataset.sampleTag;
-            if (!crossed.delete(key)) crossed.add(key);
-            tag.setAttribute('aria-pressed', String(crossed.has(key)));
-            feedbackChanged();
+            if (!feedback.crossed.delete(key)) feedback.crossed.add(key);
+            tag.setAttribute('aria-pressed', String(feedback.crossed.has(key)));
+            box.changed();
             return;
         }
         const row = event.target.closest('[data-sample-row]');

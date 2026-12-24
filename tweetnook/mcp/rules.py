@@ -159,8 +159,8 @@ Call show_sample yourself, not from a subagent: the user sees each sample post a
    with its description and tags, so don't list them again. If the user sees no cards, show a
    compact table of what it returns instead: post link, description and tags.""",
     answer="""\
-They may instead cross out tags and write notes on the cards, then send it all as one
-   message, which says what to change on each post or that nothing needs to.
+They may instead cross out tags and write notes on the cards, which sends you one message
+   with what to change on each post.
    """,
     fix="""\
 Submit each post they gave feedback on again, without its crossed-out tags and as its note

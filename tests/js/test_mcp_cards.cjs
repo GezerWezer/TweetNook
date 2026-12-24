@@ -320,11 +320,11 @@ function sampleView(posts, { sendMessage = null } = {}) {
         if (selector.startsWith('[data-sample-tag=')) return { focus: () => refocused.push(selector) };
         return { set outerHTML(markup) { redrawn.push([selector, markup]); } };
     };
-    const [note, send, status, copy, copied] = [1, 2, 3, 4, 5].map(() => element({}));
+    const [note, noteBox, send, status, copy, copied] = [1, 2, 3, 4, 5, 6].map(() => element({}));
     copy.querySelector = () => copied;
     const container = {
         querySelector: selector => ({
-            '.sample-body': body, '.sample-count': counter, '[data-sample-note]': note, '[data-sample-send]': send,
+            '.sample-body': body, '.sample-count': counter, '[data-sample-note]': note, '.sample-note': noteBox, '[data-sample-send]': send,
             '.sample-feedback [role="status"]': status, '[data-sample-copy]': copy,
         })[selector],
         querySelectorAll: selector => ({ '[data-sample-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
@@ -356,7 +356,7 @@ function sampleView(posts, { sendMessage = null } = {}) {
     const focus = key => { focused = key; };
     return {
         previous, next, cards, list, body, counter, redrawn, asked, answer, openRow, shownQuotes,
-        container, cross, write, send, status, copy, copied, focus, refocused,
+        container, cross, write, note, noteBox, send, status, copy, copied, focus, refocused,
     };
 }
 
@@ -428,51 +428,70 @@ const SAMPLE = () => [
     post('43', { tags: null }),
 ];
 
-test('tags crossed out and a note become one chat message', async () => {
+test('tags crossed out and a note on each post become one chat message', async () => {
     const sent = [];
     const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
     assert.match(view.body.innerHTML, /<button type="button" class="sample-tag" data-sample-tag="0:0" aria-pressed="false" aria-label="Cross out Esports">/);
-    assert.equal(view.send.disabled, true, 'nothing to send yet');
 
     assert.equal(view.cross('0:1'), 'true');
-    assert.equal(view.status.textContent, '1 tag crossed out');
+    assert.equal(view.status.textContent, 'Feedback on 1 post');
+    view.write('  Name the game.\nAnd the player. ');
     view.next.click();
+    assert.equal(view.note.value, '', "the next post's note is its own");
     assert.equal(view.cross('1:0'), 'true');
     assert.equal(view.cross('1:1'), 'true');
     assert.equal(view.cross('1:0'), 'false', 'a second click puts it back');
-    assert.equal(view.status.textContent, '2 tags crossed out');
+    view.next.click();
+    view.write('This one is about <b>pie</b>.');
+    assert.equal(view.status.textContent, 'Feedback on 3 posts');
+    view.previous.click();
+    view.previous.click();
+    assert.equal(view.note.value, '  Name the game.\nAnd the player. ');
 
-    // A tag stays crossed out wherever its post is drawn again.
-    view.list.click();
-    assert.match(view.body.innerHTML, /data-sample-tag="0:1" aria-pressed="true" aria-label="Cross out Twitch &quot;live&quot;"/);
-    assert.match(view.body.innerHTML, /data-sample-tag="1:0" aria-pressed="false"/);
-    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 3, 'crossing out a tag never opens its row');
-
-    view.write('  Name the game.\n');
     assert.deepEqual(sent, [], 'nothing leaves before Send');
     await view.send.click();
     assert.deepEqual(sent, [
         'Feedback on the tagging sample:\n'
-        + '- https://x.com/i/status/41: remove "Twitch "live""\n'
-        + '- https://x.com/i/status/42: remove "<Food>"\n\n'
-        + 'Name the game.',
+        + '- https://x.com/i/status/41: remove "Twitch "live""; note: Name the game. And the player.\n'
+        + '- https://x.com/i/status/42: remove "<Food>"\n'
+        + '- https://x.com/i/status/43: note: This one is about <b>pie</b>.',
     ]);
     assert.match(view.status.textContent, /^Added to the chat/);
     assert.equal(view.send.disabled, true, 'the same message is not sent twice');
 
-    view.write('Name the game and the player.');
+    view.write('Name the player.');
     assert.equal(view.send.disabled, false);
-    assert.equal(view.status.textContent, '2 tags crossed out');
+    assert.equal(view.status.textContent, 'Feedback on 3 posts');
+});
+
+test('the list shows what was crossed out and written, and a row opens the card to change it', () => {
+    const view = sampleView(SAMPLE(), { sendMessage: async () => {} });
+    view.cross('0:1');
+    view.write('Name the <game>.');
+    view.list.click();
+
+    assert.equal(view.noteBox.hidden, true, 'a note belongs to one post, and the list shows them all');
+    assert.match(view.body.innerHTML, /data-sample-tag="0:1" aria-pressed="true" aria-label="Cross out Twitch &quot;live&quot;"/);
+    assert.match(view.body.innerHTML, /data-sample-tag="1:0" aria-pressed="false"/);
+    assert.equal(count(view.body.innerHTML, /class="sample-own-note"/g), 1);
+    assert.match(view.body.innerHTML, /Your note:<\/span> Name the &lt;game&gt;\.</);
+    view.cross('1:0');
+    assert.equal(count(view.body.innerHTML, /data-sample-row=/g), 3, 'crossing out a tag never opens its row');
+
+    view.openRow(0);
+    assert.equal(view.noteBox.hidden, false);
+    assert.equal(view.note.value, 'Name the <game>.');
 });
 
 test('a note is enough to send, and spaces are not', async () => {
     const sent = [];
     const view = sampleView(SAMPLE(), { sendMessage: async text => { sent.push(text); } });
+    assert.equal(view.send.disabled, true, 'nothing to send yet');
     view.write('   ');
     assert.equal(view.send.disabled, true);
     view.write('Fewer tags.');
     await view.send.click();
-    assert.deepEqual(sent, ['Feedback on the tagging sample:\nFewer tags.']);
+    assert.deepEqual(sent, ['Feedback on the tagging sample:\n- https://x.com/i/status/41: note: Fewer tags.']);
 });
 
 test('feedback the app refuses is there to copy, or to send again', async () => {
@@ -500,7 +519,7 @@ test("where the chat takes no messages, the tags are plain and there's no feedba
     const view = sampleView(SAMPLE());
     assert.match(view.body.innerHTML, /<span class="sample-tag">Esports</);
     assert.doesNotMatch(view.body.innerHTML, /data-sample-tag/);
-    assert.doesNotMatch(view.container.innerHTML, /sample-feedback/);
+    assert.doesNotMatch(view.container.innerHTML, /sample-feedback|sample-note"/);
     assert.match(sampleView(SAMPLE(), { sendMessage: async () => {} }).container.innerHTML, /sample-feedback/);
 });
 
