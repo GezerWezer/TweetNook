@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -65,6 +66,22 @@ def test_each_guide_ends_with_only_its_own_servers_instructions(client) -> None:
     assert "### If they want remote access" in archive
     assert "remote access" not in tagging
     assert "Never expose `/mcp/tagging` to the internet" in tagging
+
+
+@pytest.mark.parametrize("kind", ["archive", "tagging"])
+def test_antigravity_connects_directly(client, kind) -> None:
+    guide = client.get(f"/setup/mcp-{kind}.md").text
+    section = guide.split("### Antigravity\n")[1].split("\n### ")[0]
+    entry = re.search(r"```json\n(.*?)```", section, re.S)
+
+    # Its own field name: an agent left to adapt the generic example fell back to mcp-proxy.
+    assert json.loads(f"{{{entry[1]}}}") == {
+        f"tweetnook-{kind}": {
+            "serverUrl": f"http://nook.lan:8123/mcp/{kind}",
+            "headers": {"Authorization": "Bearer tn_..."},
+        }
+    }
+    assert "`~/.gemini/config/mcp_config.json`" in section
 
 
 def test_only_the_guides_are_served(client) -> None:

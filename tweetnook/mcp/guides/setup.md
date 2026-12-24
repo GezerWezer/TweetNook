@@ -60,6 +60,19 @@ Add or replace under `mcpServers` in `~/.cursor/mcp.json`:
 }
 ```
 
+### Antigravity
+
+Add or replace under `mcpServers` in `~/.gemini/config/mcp_config.json`, which its app, IDE and CLI share (not the older `~/.gemini/antigravity/mcp_config.json`):
+
+```json
+"{{NAME}}": {
+  "serverUrl": "{{ENDPOINT}}",
+  "headers": { "Authorization": "Bearer tn_..." }
+}
+```
+
+Then quit and reopen the app.
+
 ### Claude Desktop and other STDIO-only clients
 
 Claude Desktop's custom connectors connect from Anthropic's servers and can't reach the user's network, so connect through [`mcp-proxy`](https://github.com/sparfenyuk/mcp-proxy), which needs [`uv`](https://docs.astral.sh/uv/). macOS apps don't inherit the shell's `PATH`, so use the absolute path `which uvx` gives (Windows: `where uvx`). Add or replace under `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
