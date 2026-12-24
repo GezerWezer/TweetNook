@@ -16,7 +16,7 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
-from .common import clause_in
+from .common import clause_in, saved_post_text_sql
 from .record_types import RecordType
 from .tags import AVAILABLE_ENRICHMENT_STATES, TagsMixin
 
@@ -29,28 +29,33 @@ AGENT_POST_TABLES = ("agent_claims", "agent_audits", "agent_backfill_reviewed")
 
 _STATES = ", ".join(f"'{state}'" for state in AVAILABLE_ENRICHMENT_STATES)
 
-# A post agents can tag: its content was captured, or X no longer serves it but its text
-# or a media file is saved.
-_AVAILABLE_SQL = f"""EXISTS (
-    SELECT 1 FROM archive o INDEXED BY idx_archive_tweet_id
-    WHERE o.tweet_id = {{id}} AND o.record_type = '{RecordType.TWEET_OBJECT}'
-      AND (
-          o.enrichment_state IN ({_STATES})
-          OR (
-              o.enrichment_state = 'terminal_unavailable'
-              AND (
-                  COALESCE(TRIM(o.text), '') != ''
-                  OR EXISTS (
-                      SELECT 1 FROM archive m INDEXED BY idx_archive_tweet_id
-                      WHERE m.tweet_id = o.tweet_id AND m.record_type = '{RecordType.MEDIA}'
-                        AND COALESCE(m.source, '') != 'link_card'
-                        AND (COALESCE(m.local_path, '') != ''
-                             OR COALESCE(m.thumbnail_local_path, '') != '')
+
+def _available_sql(column: str) -> str:
+    """Whether agents can tag the post ID in ``column``: its content was captured, or X no
+    longer serves it but its text or a media file is saved. The notice X shows in a post's
+    place ("This Post is from a suspended account") can be saved as its text, and leaves
+    nothing to tag."""
+    return f"""EXISTS (
+        SELECT 1 FROM archive o INDEXED BY idx_archive_tweet_id
+        WHERE o.tweet_id = {column} AND o.record_type = '{RecordType.TWEET_OBJECT}'
+          AND (
+              o.enrichment_state IN ({_STATES})
+              OR (
+                  o.enrichment_state = 'terminal_unavailable'
+                  AND (
+                      {saved_post_text_sql("o.text")}
+                      OR EXISTS (
+                          SELECT 1 FROM archive m INDEXED BY idx_archive_tweet_id
+                          WHERE m.tweet_id = o.tweet_id AND m.record_type = '{RecordType.MEDIA}'
+                            AND COALESCE(m.source, '') != 'link_card'
+                            AND (COALESCE(m.local_path, '') != ''
+                                 OR COALESCE(m.thumbnail_local_path, '') != '')
+                      )
                   )
               )
           )
-      )
-)"""
+    )"""
+
 
 # Looked at: a tagger saved a result for it, with or without tags, or it carries tags from
 # anyone. A post with only a hand-written description is not, so tags can join it.
@@ -113,7 +118,7 @@ class AgentTaggingMixin(TagsMixin):
         cursor = self.conn.execute(
             "SELECT t.tweet_id, t.created_at_ts FROM archive t INDEXED BY idx_archive_record_page "
             f"WHERE t.record_type = '{RecordType.TWEET}' "
-            f"AND {_AVAILABLE_SQL.format(id='t.tweet_id')} "
+            f"AND {_available_sql('t.tweet_id')} "
             f"AND NOT {_DONE_SQL.format(id='t.tweet_id')} "
             # The page index's own order, so SQLite streams it without sorting; DESC puts
             # undated posts last.
@@ -132,7 +137,7 @@ class AgentTaggingMixin(TagsMixin):
         row = self.conn.execute(
             "SELECT COUNT(DISTINCT t.tweet_id) FROM archive t "
             f"WHERE t.record_type = '{RecordType.TWEET}' "
-            f"AND {_AVAILABLE_SQL.format(id='t.tweet_id')} "
+            f"AND {_available_sql('t.tweet_id')} "
             f"AND NOT {_DONE_SQL.format(id='t.tweet_id')}"
         ).fetchone()
         return int(row[0]) if row else 0
@@ -141,12 +146,12 @@ class AgentTaggingMixin(TagsMixin):
         """The posts among these that are available and not looked at yet."""
         if not tweet_ids:
             return set()
-        # Not aliased o: _AVAILABLE_SQL's subquery is, and would compare the post to itself.
+        # Not aliased o: _available_sql's subquery is, and would compare the post to itself.
         ids = clause_in("p.tweet_id", tweet_ids)
         rows = self.conn.execute(
             f"SELECT DISTINCT p.tweet_id FROM archive p INDEXED BY idx_archive_tweet_id "
             f"WHERE p.record_type = '{RecordType.TWEET_OBJECT}' AND {ids.sql} "
-            f"AND {_AVAILABLE_SQL.format(id='p.tweet_id')} "
+            f"AND {_available_sql('p.tweet_id')} "
             f"AND NOT {_DONE_SQL.format(id='p.tweet_id')}",
             ids.params,
         )

@@ -9,7 +9,11 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any, NamedTuple
 
-from tweetnook.core.unavailability import PERMANENT_REASONS
+from tweetnook.core.unavailability import (
+    PERMANENT_REASONS,
+    PLACEHOLDER_TEXT_MARKER,
+    PLACEHOLDER_TEXT_PREFIXES,
+)
 
 from .record_types import RecordType
 
@@ -157,6 +161,27 @@ HIDDEN_TWEET_IDS_SQL = (
     "SELECT hidden.tweet_id FROM archive AS hidden "
     f"WHERE hidden.record_type = '{RecordType.TWEET_HIDDEN}' AND hidden.tweet_id IS NOT NULL"
 )
+
+
+def saved_post_text_sql(value: str) -> str:
+    """SQL for non-empty text that is not X's placeholder, close to is_placeholder_text.
+
+    This runs in triggers, which must work for direct SQL writes, so it can't call Python. It
+    treats tab, newline, carriage return and no-break space as spaces, and curly apostrophes as
+    straight ones; LIKE ignores ASCII case. It doesn't collapse repeated spaces, other Unicode
+    spaces or non-ASCII case, so a placeholder written with those still counts as content.
+    """
+    spaced = f"COALESCE({value}, '')"
+    for code in (9, 10, 13, 160):
+        spaced = f"REPLACE({spaced}, char({code}), ' ')"
+    text = f"TRIM(REPLACE({spaced}, '\u2019', ''''))"
+    patterns = (f"%{PLACEHOLDER_TEXT_MARKER}%", *(f"{p}%" for p in PLACEHOLDER_TEXT_PREFIXES))
+    placeholder = " OR ".join(
+        f"{text} LIKE '{pattern.replace(chr(39), chr(39) * 2)}'" for pattern in patterns
+    )
+    return f"({text} != '' AND NOT ({placeholder}))"
+
+
 # A post is uncaptured when no copy holds its text or JSON and none of its secondary
 # content was saved either: an official archive or partial capture can store useful
 # media or an Article without post text/JSON. Uses indexed IDs and scalar columns, not

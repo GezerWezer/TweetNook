@@ -60,6 +60,26 @@ def test_looked_at_and_unavailable_posts_are_left_out(archive, tagging) -> None:
     assert tagging.status()["left"] == 3
 
 
+def test_a_post_whose_only_text_is_xs_notice_is_left_out(archive, tagging) -> None:
+    gone = {"state": "terminal_unavailable"}
+    suspended = "This Post is from a suspended account. {learnmore}"
+    protected = (
+        "You\u2019re unable to view this Post because this account owner limits who can view "
+        "their Posts"
+    )
+    archive.post("1", ts=MONDAY + 1, text=suspended, **gone)
+    archive.post("2", ts=MONDAY + 2, text=protected, **gone)
+    # Its picture was saved before it went.
+    archive.post("3", ts=MONDAY + 3, text=suspended, photos=1, **gone)
+    archive.post("4", ts=MONDAY + 4, text="This Post is my favourite", **gone)
+    archive.post("10", ts=MONDAY - DAY, saved=False, text=suspended, **gone)
+    archive.post("20", ts=MONDAY + 5, quotes="10")
+
+    assert tagging.status()["left"] == 3
+    assert _ids(tagging.tag_batch(5)) == ["3", "4", "20"]
+    assert _ids(tagging.tag_batch(5, "random")) == []
+
+
 def test_parallel_workers_take_different_weeks_until_a_batch_comes_back(archive, tagging) -> None:
     for offset, tweet_id in enumerate(["21", "22", "23"]):
         archive.post(tweet_id, ts=MONDAY + WEEK + offset)
