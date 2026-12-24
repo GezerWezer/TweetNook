@@ -119,16 +119,45 @@ def test_only_a_video_plays(archive, client) -> None:
     assert played["isError"] is True
 
 
-def test_the_tool_names_the_view_the_client_shows(client) -> None:
-    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
-    assert "io.modelcontextprotocol/ui" in initialized["capabilities"]["extensions"]
+VIEWS = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
 
-    tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+
+def test_the_tool_names_the_view_the_client_shows(client) -> None:
+    # A plain client gets neither show_posts nor card instructions.
+    plain_init = rpc(client, ARCHIVE, "initialize", headers=READER)
+    assert "io.modelcontextprotocol/ui" in plain_init.json()["result"]["capabilities"]["extensions"]
+    assert "show_posts" not in plain_init.json()["result"]["instructions"]
+    plain_tools = rpc(
+        client, ARCHIVE, "tools/list", headers=READER, session=plain_init.headers["mcp-session-id"]
+    ).json()["result"]["tools"]
+    assert {"show_posts", "play_video"}.isdisjoint({tool["name"] for tool in plain_tools})
+
+    # An MCP Apps client gets card instructions on initialize and both card tools in tools/list.
+    views_init = rpc(
+        client,
+        ARCHIVE,
+        "initialize",
+        {"clientInfo": {"name": "claude"}, "capabilities": VIEWS},
+        headers=READER,
+    )
+    assert "show_posts" in views_init.json()["result"]["instructions"]
+    session = views_init.headers["mcp-session-id"]
+
+    tools = rpc(client, ARCHIVE, "tools/list", headers=READER, session=session).json()["result"][
+        "tools"
+    ]
     [show] = [tool for tool in tools if tool["name"] == "show_posts"]
     assert show["_meta"] == {"ui": {"resourceUri": cards.RESOURCE_URI}}
     # Only the cards play videos; a host keeps the tool from the model.
     [play] = [tool for tool in tools if tool["name"] == "play_video"]
     assert play["_meta"] == {"ui": {"visibility": ["app"]}}
+
+    # Proxied desktop clients (mcp-proxy) also get card instructions and tools.
+    proxied = {**READER, "X-TweetNook-Client": "Claude Desktop"}
+    proxy_init = rpc(client, ARCHIVE, "initialize", headers=proxied)
+    assert "show_posts" in proxy_init.json()["result"]["instructions"]
+    proxy_tools = rpc(client, ARCHIVE, "tools/list", headers=proxied).json()["result"]["tools"]
+    assert {"show_posts", "play_video"} <= {tool["name"] for tool in proxy_tools}
 
     listed = rpc(client, ARCHIVE, "resources/list", headers=READER).json()["result"]
     assert [r["uri"] for r in listed["resources"]] == [cards.RESOURCE_URI]

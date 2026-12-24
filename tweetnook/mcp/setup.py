@@ -68,7 +68,8 @@ def _tool_names(connection: Connection) -> list[str]:
     # The servers are built per request around a client; listing their tools needs none.
     tools = ArchiveTools(None) if connection is ARCHIVE else TaggingTools(None)  # type: ignore[arg-type]
     # A tool only an MCP Apps view may call, such as play_video, is hidden from the agent, and
-    # one listed only at times, such as show_sample, may be missing from what it sees.
+    # one listed only at times or for MCP Apps clients, such as show_sample and show_posts,
+    # may be missing from what it sees.
     return [
         tool.name
         for tool in tools.server.tools

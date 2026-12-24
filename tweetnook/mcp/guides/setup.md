@@ -98,7 +98,7 @@ Adapt this to the client's format, or use the `mcp-proxy` setup if it can't send
 ## 3. Check the connection
 
 1. Reload or restart the client if it needs that to see a new server.
-2. List `{{NAME}}`'s tools and expect: {{TOOLS}}.
+2. List `{{NAME}}`'s tools and expect at least: {{TOOLS}}.
 3. Make the check call the last section names.
 4. Report the client, configuration file, entry name, the check's result, how the user gets the tools into a session (a new session, a restart or a reconnect), and anything else left for them.
 
@@ -113,5 +113,5 @@ curl -s -X POST {{ENDPOINT}} -H "Authorization: Bearer tn_..." \
 
 - `401`: the app password is missing, wrong or replaced. Regenerating it in {{SETTINGS}} replaces the old one.
 - `409` (`setup_required`): the user must finish TweetNook's first-run Setup in its web UI.
-- Connection refused or timeout: `localhost`, `127.0.0.1` and `[::1]` work only on TweetNook's computer; from another, use the network address shown in {{SETTINGS}}. If TweetNook listens only on `127.0.0.1`, the user must change Settings > Access > Network and restart it; otherwise check the firewall.
+- Connection refused or timeout: `localhost`, `127.0.0.1` and `[::1]` work only on TweetNook's computer; from another, use the network address shown in {{SETTINGS}} (under Set up again if already connected). If TweetNook listens only on `127.0.0.1`, the user must change Settings > Access > Network and restart it; otherwise check the firewall.
 - Claude Desktop can't start the server: check that `uv` is installed and the `uvx` path is absolute, then read Claude Desktop's MCP logs.

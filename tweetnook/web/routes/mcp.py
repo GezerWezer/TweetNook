@@ -45,7 +45,7 @@ _VIEWS_MARK = ".views"
 _TOOL_TIMEOUT = 120
 _MAX_CLIENT_CHARS = 200
 
-Build = Callable[[ArchiveClient, str], Server]
+Build = Callable[[ArchiveClient, str, bool], Server]
 
 
 _ARCHIVE_AUTH = [Depends(verify_archive_mcp_credentials)]
@@ -54,16 +54,19 @@ _TAGGING_AUTH = [Depends(verify_tagging_mcp_credentials)]
 
 @router.post("/archive", dependencies=_ARCHIVE_AUTH)
 async def archive_mcp(request: Request) -> Response:
-    return await _serve(request, "archive", lambda archive, _client: ArchiveTools(archive).server)
+    return await _serve(
+        request,
+        "archive",
+        lambda archive, _client, views: ArchiveTools(archive, views=views).server,
+    )
 
 
 @router.post("/tagging", dependencies=_TAGGING_AUTH)
 async def tagging_mcp(request: Request) -> Response:
-    views = _may_show_views(request)
     return await _serve(
         request,
         "tagging",
-        lambda archive, client: TaggingTools(archive, client=client, views=views).server,
+        lambda archive, client, views: TaggingTools(archive, client=client, views=views).server,
     )
 
 
@@ -82,13 +85,14 @@ async def _serve(request: Request, kind: str, build: Build) -> Response:
     # Only the app password goes on: the endpoints accept nothing else, so a browser's session
     # cookie sent alongside it must not widen what a tool may do.
     headers = {"authorization": request.headers["authorization"]}
+    # A batch is from an older revision of the transport; answering it costs nothing.
+    messages = message if isinstance(message, list) else [message]
+    views = _may_show_views(request, messages)
     transport = httpx.ASGITransport(app=request.app)
     async with httpx.AsyncClient(
         transport=transport, base_url=str(request.base_url), headers=headers, timeout=_TOOL_TIMEOUT
     ) as http:
-        server = build(ArchiveClient(http), _client(request))
-        # A batch is from an older revision of the transport; answering it costs nothing.
-        messages = message if isinstance(message, list) else [message]
+        server = build(ArchiveClient(http), _client(request), views)
         answers = [answer for item in messages if (answer := await server.respond(item))]
     if not answers:
         return Response(status_code=202)  # notifications get no answer
@@ -129,11 +133,16 @@ def _client(request: Request) -> str:
     return named[:_MAX_CLIENT_CHARS] or _session_client(request.headers.get(SESSION_HEADER))
 
 
-def _may_show_views(request: Request) -> bool:
-    """Whether the client can show MCP Apps views, as far as it can tell us. One behind a proxy
-    can't: the proxy initializes for itself, so what the app can show never arrives."""
+def _may_show_views(request: Request, messages: list[Any] = ()) -> bool:
+    """Whether the client can show MCP Apps views, as far as it can tell us. One behind a
+    proxy can't: the proxy initializes for itself, so what the app can show never arrives."""
     if (request.headers.get(CLIENT_HEADER) or "").strip():
         return True
+    for item in messages:
+        if isinstance(item, dict) and item.get("method") == "initialize":
+            params = item.get("params")
+            if isinstance(params, dict) and shows_views(params):
+                return True
     return (request.headers.get(SESSION_HEADER) or "").endswith(_VIEWS_MARK)
 
 

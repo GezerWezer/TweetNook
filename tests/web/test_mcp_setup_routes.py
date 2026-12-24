@@ -34,8 +34,9 @@ def test_each_guide_names_this_server_and_its_own_connection(client) -> None:
     assert "/mcp/archive" not in tagging.text
     assert f'"mcp-proxy=={MCP_PROXY_VERSION}"' in archive.text
     assert "`search_posts`" in archive.text and "`next_posts`" not in archive.text
-    # The agent can't see a tool only the chat's card calls, so it isn't told to expect one.
-    assert "`show_posts`" in archive.text and "`play_video`" not in archive.text
+    # Card tools are gated on MCP Apps support or app-only, so the baseline list omits them.
+    assert "`show_posts`" not in archive.text and "`play_video`" not in archive.text
+    assert "expect at least:" in archive.text and "expect at least:" in tagging.text
     assert "`next_posts`" in tagging.text and "`search_posts`" not in tagging.text
     assert "the read-only app password" in archive.text
     assert "the read-and-edit app password" in tagging.text
