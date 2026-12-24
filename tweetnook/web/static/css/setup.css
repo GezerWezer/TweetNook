@@ -356,14 +356,15 @@
    monochrome icon rows on page 1 and plain notes above the animated figure on page 2. */
 .setup-modal-inner.is-compact { padding-bottom: 16px; }
 .setup-tag-panel .setup-step-header { margin-bottom: 20px; }
-.setup-tag-list { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.setup-tag-quirks .setup-step-header { margin-bottom: 8px; }
+.setup-tag-list { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .setup-tag-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-items: start; }
 .setup-tag-icon { display: flex; padding-top: 1px; color: var(--text-secondary); }
 .setup-tag-icon svg { width: 20px; height: 20px; fill: currentColor; }
 .setup-tag-list h3,
 .setup-tag-notes h3,
 .setup-tag-next h3 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: 20px; font-weight: 700; }
-.setup-tag-notes h3 { margin-top: 14px; }
+.setup-tag-notes h3 { margin-top: 12px; }
 .setup-tag-notes h3:first-child { margin-top: 0; }
 .setup-tag-list p,
 .setup-tag-notes p,
@@ -379,7 +380,7 @@
 }
 /* Agent tagging's animation (features/setup-tagging-figure.js), at its full 440 x 212 aspect
    ratio. Explicit width + aspect-ratio avoids WebKit collapsing height: 100% SVGs in flex items. */
-.setup-agents { margin: 16px 0 0; }
+.setup-agents { margin: 14px 0 0; }
 .setup-agents svg {
     display: block;
     box-sizing: border-box;

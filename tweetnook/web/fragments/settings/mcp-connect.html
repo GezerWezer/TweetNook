@@ -14,7 +14,7 @@
                                                 <svg x-show="accessCopied === mcpPage + ':prompt'" x-cloak viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 18.95 3.7 13l1.41-1.41 4.53 4.53L18.89 6.88l1.41 1.41z"/></svg>
                                                 <span x-text="accessCopied === mcpPage + ':prompt' ? 'Copied' : 'Copy setup prompt'">Copy setup prompt</span>
                                             </button>
-                                            <p class="nook-setting-help">Paste it into your agent. It includes the app password.</p>
+                                            <p class="nook-setting-help" x-show="mcpPage !== 'tagging'">Paste it into your agent. It includes the app password.</p>
                                         </div>
 
                                         <div class="nook-access-actions nook-mcp-row" :class="{ 'is-first': mcpManual[mcpPage] }">
@@ -45,7 +45,7 @@
                                         </div>
 
                                         <!-- Last, because where the addresses work holds for the prompt and every configuration alike. -->
-                                        <p class="nook-mcp-note" x-show="!mcpManual[mcpPage] && mcpAddressNote(mcpPage)">
+                                        <p class="nook-mcp-note" x-show="!mcpManual[mcpPage] && mcpAddressNote(mcpPage) && !(mcpPage === 'tagging' && mcpPlainHttp())">
                                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16m1 7v6h-2v-6zm0-4v2h-2V7z"/></svg>
                                             <span><span x-text="mcpAddressNote(mcpPage)"></span> <code x-show="mcpLocalAddress() && mcpNetworkEndpoint(mcpPage)" x-text="mcpNetworkEndpoint(mcpPage)"></code></span>
                                         </p>
