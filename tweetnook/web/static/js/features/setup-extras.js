@@ -246,10 +246,10 @@ function setupExtrasMethods() {
         setupOcrButtonLabel() {
             const progress = this.ocrSetupProgress();
             if (progress) return `Downloading ${progress.done.toFixed(1)}/${progress.total.toFixed(1)} MB`;
-            return this.ocrBusy === 'setup' ? 'Starting…' : 'Set up';
+            return this.ocrBusy === 'setup' ? 'Starting…' : 'Download model';
         },
 
-        // What Set up commits to, beside it; while the download runs the button counts it instead.
+        // What Download model commits to, beside it; while the download runs the button counts it instead.
         setupOcrFooterNote() {
             const megabytes = this.ocr && !this.ocrSetupDownload() ? this.ocrSetupMegabytes() : 0;
             return megabytes ? `PP-OCRv6 · ${megabytes} MB` : 'PP-OCRv6';

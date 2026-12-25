@@ -684,7 +684,7 @@
                     <div class="setup-modal-footer setup-extras-footer" x-show="setupExtrasVisible">
                         <button type="button" class="nook-button" x-show="setupExtraBackLabel()" @click="backFromSetupExtra()" x-text="setupExtraBackLabel()"></button>
                         <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Finish setup</button>
-                        <!-- Set up downloads; while it runs the button counts the download and Nook spins -->
+                        <!-- While the download runs, the button counts it and Nook spins -->
                         <span class="setup-ocr-footer-note" x-show="setupExtra === 'ocr' && setupOcrChoosing()" x-text="setupOcrFooterNote()"></span>
                         <button type="button" class="nook-button is-primary setup-ocr-continue" x-show="setupExtra === 'ocr' && setupOcrChoosing()"
                                 :disabled="ocrModelBusy() || !ocrLanguages" @click="startSetupOcr()"

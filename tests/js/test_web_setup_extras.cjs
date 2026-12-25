@@ -222,7 +222,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.deepEqual([...app.ocrSetupPacks], ['korean']);
     assert.equal(app.ocrSetupMegabytes(), 36);  // 22 + 13.5, rounded
     assert.equal(app.setupOcrFooterNote(), 'PP-OCRv6 · 36 MB');
-    assert.equal(app.setupOcrButtonLabel(), 'Set up');
+    assert.equal(app.setupOcrButtonLabel(), 'Download model');
     await app.startSetupOcr();
     clearTimeout(app.ocrTimer);
     // The page stays while it downloads, counting the whole download: the model's 9 of 22 MB,
