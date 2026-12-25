@@ -250,7 +250,11 @@ const nookSetup = (() => {
                 state.ambient = null;
                 react('celebrating-proud', { from: 'start' });
             }
-            else if (stages.some(stage => stage.state === 'connection')) react('idle-head-cock', { after: () => ambient(null) });
+            else if (stages.some(stage => stage.state === 'connection')) {
+                // Waiting for an X connection: Nook looks around for it, then idles.
+                state.ambient = null;
+                react('idle-curious-scout');
+            }
             else ambient(null);
         };
         if (failed) {
