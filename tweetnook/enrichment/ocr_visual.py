@@ -227,6 +227,7 @@ class Timeline:
         self.recent: deque[tuple[int, np.ndarray]] = deque()
         self.live: list[Track] = []
         self.finished: list[tuple[int, int, OcrLine]] = []
+        self.following: dict[int, int] = {}  # each frame followed, to the time of the next one
         self.due = 100
         self.extra = float("inf")
         self.detected = -1000
@@ -259,6 +260,11 @@ class Timeline:
             track.backdate(self.recent)
             self.live.append(track)
 
+    def gone(self, track: Track) -> int:
+        """When a line that has left stopped showing: soon after the last frame followed with it,
+        or once that frame gave way to the next, if it was held for longer."""
+        return max(track.last + CHECK_MS, self.following.get(track.last, 0))
+
     def step(self, t: int, bgr: np.ndarray) -> None:
         grey = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         frame = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
@@ -269,7 +275,7 @@ class Timeline:
             if track.follow(t, grey, frame) or t - track.last < 170:
                 continue
             self.live.remove(track)
-            end = track.last + CHECK_MS
+            end = self.gone(track)
             duration = end - track.start
             height = track.rect[3] - track.rect[1]
             if duration >= MIN_MS or (duration >= 300 and height >= grey.shape[0] * 0.03):
@@ -296,7 +302,7 @@ class Timeline:
 
     def readings(self, width: int, height: int, last: int, end: int) -> list[OcrReading]:
         for track in self.live:
-            until = end if track.last == last else min(end, track.last + CHECK_MS)
+            until = end if track.last == last else min(end, self.gone(track))
             if until - track.start >= MIN_MS or (track.start == 0 and track.last == last):
                 self.finish(track, until)
         self.finished.sort(key=lambda item: item[0])
@@ -324,6 +330,8 @@ def read_video(reader: VisualReader, path: Path) -> tuple[list[OcrReading], int]
     for t, frame in ocr._frames(path):
         if previous is not None:
             step = max(1, t - previous)
+            if previous == last:
+                timeline.following[last] = t
         previous = t
         if t - last < CHECK_MS:
             continue

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 from PIL import Image
 from rapidocr.ch_ppocr_rec.typings import TextRecOutput, WordInfo, WordType
 
+from tweetnook.enrichment import ocr
 from tweetnook.enrichment.ocr import RapidOcrEngine, read_image, read_video
 from tweetnook.storage.ocr import OcrLine
 
@@ -231,6 +233,83 @@ def test_an_unsure_line_is_kept_only_if_read_again_it_says_the_same(
     if first[1] < 0.85:
         # The frame hadn't changed, so a box 2 px larger each way is read, within the picture.
         assert engine.boxes == [((8, 8), (159, 8), (159, 42), (8, 42))]
+
+
+def test_frames_are_timed_by_when_they_are_shown() -> None:
+    # Eight frames at these times, each 28 or so brighter than the one before, stored out of
+    # order as B-frames. At the file's average rate they would fall every 171 ms.
+    path = Path(__file__).parent / "fixtures" / "uneven_frames.mp4"
+    shown = [0, 40, 80, 1200, 1240, 1290, 2500, 2540]
+
+    frames = [(time_ms, frame.mean()) for time_ms, frame in ocr._frames(path)]
+
+    assert [time_ms for time_ms, _ in frames] == shown
+    assert [round((light - 5) / 32.6) for _, light in frames] == list(range(8))
+
+
+def test_evenly_spaced_frames_are_timed_by_the_frame_rate(tmp_path: Path) -> None:
+    path = _video(tmp_path / "clip.avi", [(0.2, RED)], fps=30)
+
+    assert [time_ms for time_ms, _ in ocr._frames(path)] == [0, 33, 67, 100, 133, 167]
+
+
+@pytest.mark.parametrize(
+    ("fps", "stamps", "times"),
+    [
+        (25, [0, 0, 0, 0], [0, 40, 80, 120]),  # none
+        (25, [0, 40, 0, 120], [0, 40, 80, 120]),  # one missing
+        (25, [0, 40, 40, 90], [0, 40, 80, 90]),  # one repeated
+        (25, [0, 100, 60, 200], [0, 100, 140, 200]),  # one going back
+        (25, [-20, 20, 60], [0, 20, 60]),  # starting before the video does
+        (0, [0, 50, 0], [0, 50, 83]),  # no frame rate either
+    ],
+)
+def test_frames_without_usable_timestamps_keep_the_usual_spacing(
+    fps: float, stamps: list[float], times: list[int]
+) -> None:
+    class Capture:
+        def __init__(self, _path: str) -> None:
+            self.index = -1
+
+        def isOpened(self) -> bool:
+            return True
+
+        def read(self) -> tuple[bool, object]:
+            self.index += 1
+            return self.index < len(stamps), None
+
+        def get(self, prop: int) -> float:
+            return fps if prop == cv2.CAP_PROP_FPS else stamps[self.index]
+
+        def release(self) -> None:
+            pass
+
+    with patch.object(cv2, "VideoCapture", Capture):
+        assert [time_ms for time_ms, _ in ocr._frames(Path("clip.mp4"))] == times
+
+
+def test_a_line_shows_until_the_next_frame_however_long_that_takes() -> None:
+    def frames(_path: Path):
+        # Red is drawn once and held for 0.9 s, blue moves on every 40 ms.
+        for time_ms, rgb in [(0, RED), *((t, BLUE) for t in range(900, 2100, 40))]:
+            yield time_ms, np.full((90, 160, 3), rgb[::-1], np.uint8)
+
+    with patch.object(ocr, "_frames", frames):
+        readings, _read = read_video(_ColourEngine(), Path("clip.mp4"))
+
+    assert [(line.text, line.span) for r in readings for line in r.lines] == [
+        ("Wrap the cable", (0, 900)),
+        ("Around the mountain base", (900, 2100)),
+    ]
+
+
+def test_a_clip_ending_on_two_frames_at_one_time_keeps_its_text() -> None:
+    red = np.full((90, 160, 3), RED[::-1], np.uint8)
+    frames = [(0, red), (40, red), (40, red)]
+    with patch.object(ocr, "_frames", return_value=iter(frames)):
+        readings, _read = read_video(_ColourEngine(), Path("clip.mp4"))
+
+    assert [line.span for r in readings for line in r.lines] == [(0, 73)]
 
 
 def test_an_unreadable_video_raises(tmp_path: Path) -> None:

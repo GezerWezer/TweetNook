@@ -24,6 +24,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -496,6 +497,10 @@ def read_image(engine: Engine, path: Path) -> OcrReading:
 def _frames(path: Path) -> Iterator[tuple[int, Any]]:
     """(time in ms, BGR frame) for every frame of a video, in order.
 
+    The time is when the frame is shown, from its own timestamp. Counting frames at the file's
+    frame rate drifts from what a player shows, since that rate is only an average and many
+    videos space their frames unevenly.
+
     Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
     and decodes forward from there anyway, and some files seek inaccurately.
     """
@@ -505,14 +510,17 @@ def _frames(path: Path) -> Iterator[tuple[int, Any]]:
     if not capture.isOpened():
         raise OSError(f"Can't open video {path}")
     try:
-        fps = capture.get(cv2.CAP_PROP_FPS) or 0.0
-        index = 0
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        usual_ms = 1000.0 / fps if fps > 0 else 33.0
+        time_ms = -usual_ms
         while True:
             ok, frame = capture.read()
             if not ok:
                 break
-            time_ms = index * 1000.0 / fps if fps > 0 else capture.get(cv2.CAP_PROP_POS_MSEC)
-            index += 1
+            # OpenCV gives 0 for a frame without a timestamp. One that doesn't move on from the
+            # frame before is taken to come at the usual spacing after it.
+            shown_ms = capture.get(cv2.CAP_PROP_POS_MSEC)
+            time_ms = shown_ms if shown_ms > max(time_ms, 0.0) else time_ms + usual_ms
             yield round(time_ms), frame
     finally:
         capture.release()
@@ -621,20 +629,14 @@ class _VideoReader:
         self.thumb: Any = None  # the last sample's thumbnail
         self.last_thumb: Any = None  # the last frame's
         self.motion = 0.0
-        self.first_ms: int | None = None
-        self.last_ms = 0
-        self.frame_ms = 0
+        self.times: list[int] = []  # every frame's
 
     def step(self, time_ms: int, frame: Any) -> bool:
         """Follow the lines into one frame and read it if it's due. False once the video has
         used its samples."""
         import cv2
 
-        if self.first_ms is None:
-            self.first_ms = time_ms
-        elif time_ms > self.last_ms:
-            self.frame_ms = time_ms - self.last_ms
-        self.last_ms = time_ms
+        self.times.append(time_ms)
         grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         thumb = cv2.resize(grey, (64, 36)).astype("int16")
         self.motion = 0.0 if self.last_thumb is None else _difference(thumb, self.last_thumb)
@@ -847,13 +849,17 @@ class _VideoReader:
     def readings(self) -> list[OcrReading]:
         """Each read that found lines, with the lines it found that stayed up long enough,
         after repeats, pieces and misreads of a line are merged into it."""
-        frame_ms = self.frame_ms or 33
+        until_ms = dict(pairwise(self.times))  # a frame shows until the next one
+        if self.times:
+            # Nothing says how long the last one shows, so it gets as long as the one before.
+            before_ms, last_ms = self.times[-2:] if len(self.times) > 1 else (0, self.times[-1])
+            until_ms[last_ms] = last_ms + ((last_ms - before_ms) or 33)
         by_read: dict[int, list[OcrLine]] = {}
         for track in [*self.ended, *self.tracks]:
             if track.confirm_at is not None:
                 continue  # the video ended before an unsure line was read again
-            until = track.seen + frame_ms
-            whole_clip = track.start == self.first_ms and track.seen == self.last_ms
+            until = until_ms[track.seen]
+            whole_clip = track.start == self.times[0] and track.seen == self.times[-1]
             if until - track.start < MIN_SHOWN_MS and not whole_clip:
                 continue
             line = replace(track.line, span=(track.start, until))

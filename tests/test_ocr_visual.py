@@ -101,6 +101,14 @@ class TestVisualReader(unittest.TestCase):
         self.assertEqual(samples, 1)
         self.assertEqual(rows[0].lines[0].span, (0, 33))
 
+    def test_a_line_on_a_held_frame_shows_until_the_next_one(self):
+        blank = np.zeros_like(picture())
+        # The line shows on two frames, the second held for 0.7 s.
+        frames = [(0, picture()), (100, picture()), *((t, blank) for t in range(800, 1600, 40))]
+        with patch.object(reader.ocr, "_frames", return_value=iter(frames)):
+            rows, _ = reader.read_video(FakeReader(), Path("slides.mp4"))
+        self.assertEqual([line.span for row in rows for line in row.lines], [(0, 800)])
+
     def test_only_clipped_boxes_lose_word_offsets(self):
         timeline = reader.Timeline(FakeReader())
         corners = ((-2, 38), (162, 38), (162, 62), (-2, 62))
