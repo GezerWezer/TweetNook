@@ -1,0 +1,9 @@
+/* Nook picked up out of Setup or About (features/nook-drag.js). The canvas is above the dialogs'
+   backdrops (100), so Nook can be carried out of them, and lets every click through. */
+.nook-flight { position: fixed; inset: 0; z-index: 101; width: 100vw; height: 100vh; pointer-events: none; }
+/* The page's own Nook while the canvas stands in for it. An avatar's frame stays. */
+svg.is-nook-out { cursor: default; }
+svg.is-nook-out > * { opacity: 0 !important; }
+/* The hand can be over anything while it holds Nook. */
+html.is-nook-grab, html.is-nook-grab * { cursor: grab !important; }
+html.is-nook-grabbing, html.is-nook-grabbing * { cursor: grabbing !important; }

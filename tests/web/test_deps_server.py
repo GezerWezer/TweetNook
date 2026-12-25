@@ -421,7 +421,7 @@ def test_document_versions_assets_and_revalidates_with_etag() -> None:
             root.text,
         )
         assert version is not None
-        assert [name for name, _ in packs] == ["core", "about", "shared", "setup", "sync"]
+        assert [name for name, _ in packs] == ["core", "drag", "shared", "setup", "sync"]
         current = client.get(f"/static/js/bundle.min.js?v={version.group(1)}")
         nook_current = [client.get(url) for _, url in packs]
         unversioned = client.get("/static/js/bundle.min.js")

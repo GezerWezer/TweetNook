@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { browserContext, loadScripts, nookIdleAnims, nookScripts, preloadNook, test, run } = require('./web_harness.cjs');
 
-const SPILLS = ['clicked-spill', 'clicked-spill-juggle', 'clicked-spill-vacuum', 'clicked-spill-bonk'];
 const ABOUT_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'tweetnook', 'web', 'fragments', 'settings', 'about.html'), 'utf8');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -37,8 +36,8 @@ function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}
     preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...nookIdleAnims(), ...SPILLS]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/about-nook.js'],
-        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookMotion, nookAboutMount, nookAboutActive, nookAboutPoke })',
+        [...nookScripts(nookIdleAnims()), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/nook-drag.js', 'features/about-nook.js'],
+        '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookMotion, nookAboutMount, nookAboutActive })',
     );
     const players = {};
     Object.assign(ctx.window, {
@@ -77,44 +76,22 @@ function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}
 test('About shows Nook as its avatar, live only while the About tab is open', () => {
     assert.match(ABOUT_HTML, /<svg class="nook-about-avatar"[^>]*x-init="nookAboutMount\(\$el\)"/);
     assert.match(ABOUT_HTML, /x-effect="nookAboutActive\(showSettingsModal && settingsTab === 'about'\)"/);
-    assert.match(ABOUT_HTML, /@click="nookAboutPoke\(\)"/);
 });
 
-test('a click spills sheets, ignores clicks until the spill ends, and never repeats a variant', async () => {
+test('Nook rests at first, then fidgets on the shared idle loop, one fidget after another', async () => {
     const view = makeAboutNook();
     view.nookAboutMount(view.svg);
     view.nookAboutActive(true);
     await flush();
-    assert.equal(view.playing(), null, 'Nook rests until the first fidget or click');
-
-    view.nookAboutPoke();
-    // random() is 0, so the first choice is the first spill.
-    assert.equal(view.playing(), 'clicked-spill');
-    view.step(1000);
-    view.nookAboutPoke();
-    assert.equal(view.playing(), 'clicked-spill', 'a click mid-spill does not restart it');
-
-    // clicked-spill runs 3700ms; play it out.
-    view.step(3000);
-    view.nookAboutPoke();
-    assert.equal(view.playing(), 'clicked-spill-juggle', 'the spill just played sits out the next pick');
-});
-
-test('Nook fidgets on the shared idle loop, after a spill and when nothing happens', async () => {
-    const view = makeAboutNook();
-    view.nookAboutMount(view.svg);
-    view.nookAboutActive(true);
-    await flush();
+    assert.equal(view.playing(), null, 'Nook rests until the first fidget');
     view.fireTimers();
-    assert.ok(nookIdleAnims().includes(view.playing()), `fidget was ${view.playing()}`);
+    const first = view.playing();
+    assert.ok(nookIdleAnims().includes(first), `fidget was ${first}`);
 
-    // A click cuts a fidget short, and the idle loop resumes once the spill is over.
-    view.step(200);
-    view.nookAboutPoke();
-    assert.equal(view.playing(), 'clicked-spill');
-    view.step(4000);
+    view.step(view.NOOK_ANIMS[first].duration + 500);
     view.fireTimers();
-    assert.ok(nookIdleAnims().includes(view.playing()), `fidget after the spill was ${view.playing()}`);
+    const next = view.playing();
+    assert.ok(nookIdleAnims().includes(next) && next !== first, `${first} was followed by ${next}`);
 });
 
 test('leaving About stops Nook, and reduced motion keeps it still but blinking', async () => {
@@ -122,7 +99,6 @@ test('leaving About stops Nook, and reduced motion keeps it still but blinking',
     view.nookAboutMount(view.svg);
     view.nookAboutActive(true);
     await flush();
-    view.nookAboutPoke();
     view.nookAboutActive(false);
     view.step(100);
     assert.equal(view.blinking(), null, 'a moving Nook never starts the blinks');
@@ -131,9 +107,8 @@ test('leaving About stops Nook, and reduced motion keeps it still but blinking',
     still.nookAboutMount(still.svg);
     still.nookAboutActive(true);
     await flush();
-    still.nookAboutPoke();
     still.fireTimers();
-    assert.equal(still.playing(), null, 'no spill and no fidget');
+    assert.equal(still.playing(), null, 'no fidget');
     assert.equal(still.blinking(), 'idle-snappy-blink');
 });
 
@@ -142,14 +117,13 @@ test('Appearance overrides reduced motion either way', async () => {
     animated.nookAboutMount(animated.svg);
     animated.nookAboutActive(true);
     await flush();
-    animated.nookAboutPoke();
-    assert.equal(animated.playing(), 'clicked-spill');
+    animated.fireTimers();
+    assert.ok(nookIdleAnims().includes(animated.playing()));
 
     const still = makeAboutNook({ motion: 'still' });
     still.nookAboutMount(still.svg);
     still.nookAboutActive(true);
     await flush();
-    still.nookAboutPoke();
     still.fireTimers();
     assert.equal(still.playing(), null);
     assert.equal(still.blinking(), 'idle-snappy-blink');
@@ -160,20 +134,18 @@ test('changing the choice while About is open stills Nook and brings it back', a
     view.nookAboutMount(view.svg);
     view.nookAboutActive(true);
     await flush();
-    view.nookAboutPoke();
+    view.fireTimers();
     view.step(200);
     view.nookMotion.set('still');
-    view.nookAboutPoke();
     view.fireTimers();
     assert.equal(view.blinking(), 'idle-snappy-blink', 'a still Nook blinks');
 
-    // The spill cut off by going still has ended by now; its end hands back to the idle loop.
+    // The fidget cut off by going still has ended by now; its end hands back to the idle loop.
+    view.step(20000);
     view.nookMotion.set('system');
     view.step(16);
     view.fireTimers();
     assert.ok(nookIdleAnims().includes(view.playing()), `fidget after motion returned was ${view.playing()}`);
-    view.nookAboutPoke();
-    assert.equal(view.playing(), 'clicked-spill-juggle', 'clicks spill again');
 });
 
 run();

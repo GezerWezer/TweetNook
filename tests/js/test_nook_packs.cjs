@@ -25,7 +25,7 @@ test('every Nook file is in exactly one pack', () => {
     once('engine', filesIn('.', '.js'));
     once('families', filesIn('anims/families', '.js'));
     once('anims', filesIn('anims', '.js'));
-    assert.deepEqual(Object.keys(packs).filter(name => packs[name].engine), ['core']);
+    assert.deepEqual(Object.keys(packs).filter(name => packs[name].engine), ['core', 'drag']);
 });
 
 test('each host loads core first and a family file before its members', () => {
@@ -63,7 +63,7 @@ test('each host loads every animation its code names', () => {
 
 test('the pack bundles leave out studio labels and draw every animation as recorded', () => {
     // A page loads core first, then shared before the setup and sync packs that use its families.
-    const order = ['core', 'shared', 'about', 'setup', 'sync'];
+    const order = ['core', 'drag', 'shared', 'setup', 'sync'];
     assert.deepEqual([...order].sort(), Object.keys(packs).sort());
     const context = vm.createContext({});
     for (const name of order) {
@@ -77,6 +77,8 @@ test('the pack bundles leave out studio labels and draw every animation as recor
         }
         vm.runInContext(bundle, context, { filename: `nook-${name}.min.js` });
     }
+    assert.equal(typeof context.NookPilot.Pilot, 'function');
+    assert.equal(typeof context.NookPilotDraw.draw, 'function');
     const { NookRig: rig, NookPlayer, NOOK_ANIMS: anims } = context;
     for (const anim of Object.values(anims)) {
         assert.deepEqual(['family', 'variant', 'order', 'description'].filter(label => label in anim), [], anim.id);

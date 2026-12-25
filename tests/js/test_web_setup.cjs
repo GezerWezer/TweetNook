@@ -826,17 +826,17 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
         return { appended, fetched };
     };
     const bundled = await testLoad(true);
-    assert.deepEqual(bundled.appended, ['core', 'shared', 'setup', 'sync'].map(name => `/static/js/nook-${name}.min.js?v=0123456789abcdef`));
+    assert.deepEqual(bundled.appended, ['core', 'drag', 'shared', 'setup', 'sync'].map(name => `/static/js/nook-${name}.min.js?v=0123456789abcdef`));
     assert.deepEqual(bundled.fetched, []);
     // Unbundled, each pack's engine, family files and modules load in order, from one manifest.
     const packs = JSON.parse(fs.readFileSync(path.join(JS_DIR, 'nook/packs.json'), 'utf8'));
     const sources = name => [
         ...(packs[name].engine || []).map(file => `/static/js/nook/${file}.js`),
-        ...packs[name].families.map(family => `/static/js/nook/anims/families/${family}.js`),
-        ...packs[name].anims.map(anim => `/static/js/nook/anims/${anim}.js`),
+        ...(packs[name].families || []).map(family => `/static/js/nook/anims/families/${family}.js`),
+        ...(packs[name].anims || []).map(anim => `/static/js/nook/anims/${anim}.js`),
     ];
     const unbundled = await testLoad(false);
-    assert.deepEqual(unbundled.appended, ['core', 'shared', 'setup', 'sync'].flatMap(sources));
+    assert.deepEqual(unbundled.appended, ['core', 'drag', 'shared', 'setup', 'sync'].flatMap(sources));
     assert.deepEqual(unbundled.fetched, ['/static/js/nook/packs.json']);
     assert.ok(unbundled.appended.indexOf('/static/js/nook/rig.js') < unbundled.appended.indexOf('/static/js/nook/anims/families/importing.js'));
 });
@@ -876,7 +876,7 @@ function makeNookContext(mobileMatches, ids = ['shy-wave-simple', 'setup-desktop
     preloadNook(ctx);
     const loaded = loadScripts(
         ctx,
-        [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/setup-nook.js'],
+        [...nookScripts([...new Set([...nookIdleAnims(), ...ids])]), 'features/nook-loader.js', 'features/nook-motion.js', 'features/nook-idle.js', 'features/nook-drag.js', 'features/setup-nook.js'],
         '({ NookRig, NookPlayer, NookSvg, NOOK_ANIMS, nookSetup, nookSetupMount, nookSetupMountDesktop, nookSetupCue })',
     );
     Object.assign(ctx.window, {
