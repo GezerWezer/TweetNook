@@ -774,7 +774,7 @@ async function main() {
     const notices = await request(activityStore, 'https://example.test/api/notices');
     assert.equal(notices.body.notices.filter(notice => !notice.dismissed).length, 1);
     // Each write answers with the inbox after it, as the server does.
-    const dismissed = await request(activityStore, `https://example.test/api/notices/${notices.body.notices[0].id}/dismiss`, {method: 'POST'});
+    const dismissed = await request(activityStore, 'https://example.test/api/notices/dismiss', {method: 'POST', body: JSON.stringify({ids: [notices.body.notices[0].id]})});
     assert.equal(dismissed.body.notices[0].dismissed, true);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body, dismissed.body);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, dismissed.body);

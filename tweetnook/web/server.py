@@ -151,8 +151,7 @@ def _record_schedule_skip(context: dict[str, Any]) -> None:
     notices.add(
         f"schedule-skipped-{identity}",
         "Scheduled sync skipped",
-        "TweetNook could not start the scheduled sync because another task was still "
-        "running. It will try again at the next scheduled time.",
+        "Another job was still running.",
         severity="warning",
         action="schedule",
     )
@@ -246,9 +245,7 @@ async def lifespan(app: FastAPI):
                     notices.add(
                         f"job-{run_id}",
                         run.get("title") or "Background job failed",
-                        f"The job did not finish successfully: {summary}"
-                        if summary
-                        else "The job did not finish successfully. Open its log for details.",
+                        summary or "Its log has the details.",
                         action=action,
                         run_id=run_id,
                     )
@@ -259,7 +256,7 @@ async def lifespan(app: FastAPI):
                 notices.add(
                     f"job-{run_id}",
                     title,
-                    f"This queued job could not start: {error}",
+                    f"It could not start: {error}",
                     run_id=run_id,
                 )
 

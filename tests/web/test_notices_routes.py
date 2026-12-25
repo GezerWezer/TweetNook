@@ -16,7 +16,7 @@ def test_notice_routes_list_and_persist_dismissal(tmp_path, make_web_client) -> 
     assert listing.json()["version"] == 2
 
     # A write answers with the inbox after it, carrying the version of its own change.
-    dismissed = client.post("/api/notices/one/dismiss")
+    dismissed = client.post("/api/notices/dismiss", json={"ids": ["one"]})
     assert dismissed.status_code == 200
     assert dismissed.json()["version"] == 3
     assert [(item["id"], item["dismissed"]) for item in dismissed.json()["notices"]] == [
@@ -25,12 +25,31 @@ def test_notice_routes_list_and_persist_dismissal(tmp_path, make_web_client) -> 
     ]
     assert client.get("/api/notices").json() == dismissed.json()
     # Every change moves the version the event stream sends; a no-op doesn't.
-    assert client.post("/api/notices/one/dismiss").json()["version"] == 3
-    assert client.post("/api/notices/unknown/dismiss").json()["version"] == 3
+    for ids in (["one"], ["unknown"], []):
+        again = client.post("/api/notices/dismiss", json={"ids": ids})
+        assert again.json()["version"] == 3
 
     restarted = NoticeStore(tmp_path / "notices.json")
     states = {item["id"]: item["dismissed"] for item in restarted.list()}
     assert states == {"two": False, "one": True}
+
+
+def test_repeats_of_a_problem_are_dismissed_as_one_change(tmp_path, make_web_client) -> None:
+    store = NoticeStore(tmp_path / "notices.json")
+    for notice_id in ("job-1", "job-2", "other", "job-3"):
+        store.add(notice_id, "tweetnook sync", "X rejected the session.")
+    server_state["notices"] = store
+    client = make_web_client(notices.router)
+
+    response = client.post("/api/notices/dismiss", json={"ids": ["job-3", "job-2", "job-1"]})
+    # Four adds, then one change for all three, so open pages refetch once.
+    assert response.json()["version"] == 5
+    assert [(item["id"], item["dismissed"]) for item in response.json()["notices"]] == [
+        ("job-3", True),
+        ("other", False),
+        ("job-2", True),
+        ("job-1", True),
+    ]
 
 
 def test_notice_routes_dismiss_all_and_clear_history(tmp_path, make_web_client) -> None:

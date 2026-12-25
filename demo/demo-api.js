@@ -993,10 +993,8 @@
                 runtime.notices = runtime.notices.filter(item => !item.dismissed);
                 return inbox();
             }
-            const dismissMatch = path.match(/\/api\/notices\/([^/]+)\/dismiss$/);
-            if (dismissMatch && method === 'POST') {
-                const notice = runtime.notices.find(item => item.id === decodeURIComponent(dismissMatch[1]));
-                if (notice) notice.dismissed = true;
+            if (path.endsWith('/api/notices/dismiss') && method === 'POST') {
+                runtime.notices.filter(item => body.ids.includes(item.id)).forEach(item => { item.dismissed = true; });
                 return inbox();
             }
 
