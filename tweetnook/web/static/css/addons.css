@@ -29,15 +29,10 @@
 .nook-ocr-tier-state.is-used { color:var(--accent-color); font-weight:700; }
 .nook-ocr-unused { margin-top:12px; }
 
-/* Languages: a searchable list of checkbox rows. It takes the height the rest of the page leaves
-   and scrolls within it, so a download's progress below it stays in view. A page too short for
-   two rows scrolls as a whole. */
-.nook-addons:has(> .nook-ocr) { display:flex; flex-direction:column; }
-.nook-ocr,.nook-ocr-language-section { display:flex; flex-direction:column; flex:1 0 auto; }
-.nook-ocr .nook-ocr-language-section { padding-bottom:0; }
+/* Languages: a searchable list of checkbox rows, scrolling within the page past a few. */
 .nook-ocr-languages-help { margin:0 0 12px; }
 .nook-ocr-language-search { margin-bottom:8px; }
-.nook-ocr-languages { display:flex; flex-direction:column; flex:1 0 96px; overflow-y:auto; margin:0 -16px; }
+.nook-ocr-languages { display:flex; flex-direction:column; max-height:360px; overflow-y:auto; margin:0 -16px; }
 .nook-ocr-language { min-height:48px; padding:8px 16px; }
 /* The model's own languages: ticked, but greyed, since they can't be turned off. */
 .nook-ocr-language.is-included .nook-checkbox { opacity:.45; }
