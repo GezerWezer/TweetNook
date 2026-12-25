@@ -986,6 +986,28 @@ test('Nook follows the completion stages without a stamp between them and spiral
     assert.equal(view.nookSetup.describe(), 'confused-spiral');
 });
 
+test('Nook looks around, then rests, when the first sync has no X connection to start with', async () => {
+    const stages = (...states) => ['import', 'media', 'sync'].map((key, i) => ({ key, state: states[i] }));
+    const view = makeNookContext(false, ['syncing-conveyor-loop']);
+    const frames = [];
+    view.ctx.requestAnimationFrame = fn => frames.push(fn);
+    view.nookSetupMount(view.mainSvg, true);
+    await flush();
+    view.nookSetupCue('stages', stages('done', 'active', 'connection'));
+    assert.equal(view.nookSetup.describe(), 'syncing-conveyor-loop (loop)');
+    view.nookSetupCue('stages', stages('done', 'done', 'connection'));
+    assert.equal(view.nookSetup.describe(), 'idle-curious-scout');
+    // Past its end Nook waits out one of the idle loop's pauses rather than fidgeting straight away.
+    const pauses = [];
+    view.ctx.setTimeout = (fn, ms) => pauses.push(ms);
+    for (const t of [20000, 20100, 20200]) {
+        view.ctx.performance.now = () => t;
+        frames.splice(0).forEach(fn => fn(t));
+    }
+    assert.equal(pauses.length, 1);
+    assert.ok(pauses[0] >= 5000 && pauses[0] <= 22000, `paused ${pauses[0]}ms`);
+});
+
 test('Nook celebrates when the last stage finishes and stays out of its loop afterwards', async () => {
     const stages = (...states) => ['import', 'media', 'sync'].map((key, i) => ({ key, state: states[i] }));
     const view = makeNookContext(false, ['syncing-pages-pile', 'celebrating-proud']);

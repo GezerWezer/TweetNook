@@ -2,7 +2,7 @@
     "core": {
         "engine": ["tracks", "icons", "eyes", "rig", "choreo", "player", "svg"],
         "families": [],
-        "anims": ["idle-curious-scout", "idle-double-take", "idle-happy-giggle", "idle-head-cock", "idle-sleepy-nod", "idle-snappy-blink"]
+        "anims": ["idle-curious-scout", "idle-snappy-blink"]
     },
     "about": {
         "families": ["spill"],

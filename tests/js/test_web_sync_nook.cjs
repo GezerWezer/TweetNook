@@ -488,15 +488,15 @@ test('the idle loop starts on a random idle, pauses at random and rests each idl
     ctx.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
     ctx.clearTimeout = () => {};
     const { nookIdleLoop, NOOK_IDLE_ANIMS } = loadScripts(ctx, ['features/nook-idle.js'], '({ nookIdleLoop, NOOK_IDLE_ANIMS })');
-    assert.deepEqual([...NOOK_IDLE_ANIMS].sort(), ['idle-curious-scout', 'idle-double-take', 'idle-happy-giggle', 'idle-head-cock', 'idle-sleepy-nod', 'idle-snappy-blink']);
+    assert.deepEqual([...NOOK_IDLE_ANIMS].sort(), ['idle-curious-scout', 'idle-snappy-blink']);
 
     // The first pick follows the random draw, not a fixed opener.
-    const firstPicks = [0, 0.5, 0.99].map(r => {
+    const firstPicks = [0, 0.49, 0.5, 0.99].map(r => {
         const picked = [];
         nookIdleLoop(id => { picked.push(id); }, { now: () => 0, random: () => r }).start();
         return picked[0];
     });
-    assert.deepEqual(firstPicks, [NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[3], NOOK_IDLE_ANIMS[5]]);
+    assert.deepEqual(firstPicks, [NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[1], NOOK_IDLE_ANIMS[1]]);
 
     // Gaps fall in 5-11s, or 14-22s for an occasional long still spell (a draw under 0.2).
     const gaps = [[0.5, 0.0, 5000], [0.5, 1.0, 11000], [0.1, 0.0, 14000], [0.1, 1.0, 22000]].map(([long, spread, want]) => {
@@ -512,16 +512,17 @@ test('the idle loop starts on a random idle, pauses at random and rests each idl
     let clock = 0;
     const played = [];
     const loop = nookIdleLoop(id => { played.push([clock, id]); }, { now: () => clock, random: () => 0 });
-    for (let i = 0; i < 6; i += 1) { loop.start(); clock += 5000; }
+    for (let i = 0; i < 2; i += 1) { loop.start(); clock += 5000; }
     assert.deepEqual(played.map(([, id]) => id), [...NOOK_IDLE_ANIMS]);
-    // At 30s the first idle (played at 0) is ready again, ahead of the rest.
+    // At 30s the first idle (played at 0) is ready again; the second (played at 5s) is not.
+    clock = 30000;
     loop.start();
     assert.equal(played.at(-1)[1], NOOK_IDLE_ANIMS[0]);
     // Fidgets faster than the cooldown allows fall back to whichever played longest ago.
     clock += 100;
     const before = played.length;
-    for (let i = 0; i < 5; i += 1) { loop.start(); clock += 100; }
-    assert.deepEqual(played.slice(before).map(([, id]) => id), [...NOOK_IDLE_ANIMS.slice(1)]);
+    for (let i = 0; i < 3; i += 1) { loop.start(); clock += 100; }
+    assert.deepEqual(played.slice(before).map(([, id]) => id), [NOOK_IDLE_ANIMS[1], NOOK_IDLE_ANIMS[0], NOOK_IDLE_ANIMS[1]]);
 
     // A turn the host declines (Nook busy) doesn't put that idle on cooldown.
     const offered = [];

@@ -178,15 +178,12 @@ test('layers and callbacks reach composeSvg in call order, with the pocket mask 
 
 // idle-snappy-blink's rows as beats: each channel keyed where its row keys it, with that row's mode.
 const BLINK_BEATS = t => {
-    t.at(55, { rise: 3.68 }).at(92, { rise: 2.8 }).at(122, { rise: -0.68 }, { mode: 'land' })
-        .at(192, { rise: -0.6 }, { mode: 'hold' }).at(305, { rise: 4.5 }, { mode: 'snap' }).at(485, { rise: 4 }, { mode: 'hold' });
-    t.at(58, { lift: -0.1, widthScale: 1.02 }).at(125, { lift: 0, widthScale: 1.05 })
-        .at(192, { lift: 0, widthScale: 1.05 }, { mode: 'hold' }).at(305, { lift: 0.25, widthScale: 0.96 })
-        .at(470, { lift: 0, widthScale: 1 }, { mode: 'hold' });
-    t.at(45, { hop: 0, stretch: 0 }, { mode: 'hold' }).at(150, { hop: -0.22, stretch: -0.028 })
-        .at(315, { hop: 0.22, stretch: 0.022 }).at(475, { hop: 0, stretch: 0 }, { mode: 'hold' });
-    t.at(30, { ear: 0 }, { mode: 'hold' }).at(182, { ear: -0.15 }).at(345, { ear: 0.45 }).at(485, { ear: 0 }, { mode: 'hold' });
-    t.at(205, { cheek: 0, smile: 0 }, { mode: 'hold' }).at(335, { cheek: 0.2, smile: 2 }).at(485, { cheek: 0, smile: 0 }, { mode: 'hold' });
+    t.at(48, { rise: 3.7 }).at(82, { rise: 2.7 }).at(112, { rise: -0.6 }, { mode: 'land' })
+        .at(165, { rise: -0.55 }, { mode: 'hold' }).at(262, { rise: 4.15 }, { mode: 'snap' }).at(380, { rise: 4 }, { mode: 'hold' });
+    t.at(112, { lift: -0.05, widthScale: 1.04 }).at(165, { lift: -0.05, widthScale: 1.04 }, { mode: 'hold' })
+        .at(265, { lift: 0.1, widthScale: 0.99 }).at(380, { lift: 0, widthScale: 1 }, { mode: 'hold' });
+    t.at(50, { brow: 0, ear: 0 }, { mode: 'hold' }).at(135, { brow: -0.14, ear: -0.05 }).at(175, { brow: -0.12, ear: -0.03 })
+        .at(290, { brow: 0.04, ear: 0.26 }).at(400, { brow: 0, ear: 0 }, { mode: 'hold' });
 };
 
 test('idle-snappy-blink rebuilt from its rows draws byte-identical frames', () => {
@@ -200,7 +197,7 @@ test('idle-snappy-blink rebuilt from its rows draws byte-identical frames', () =
             frames++;
         }
     }
-    assert.ok(frames > 3800);
+    assert.ok(frames > 3300);
     // And through the player, entering from another idle clip.
     const players = [{ ...snappyBlink }, rebuilt].map(anim => {
         const player = NookPlayer.create({ anims: { [anim.id]: anim, [curiousScout.id]: curiousScout } });

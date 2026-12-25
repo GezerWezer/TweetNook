@@ -336,130 +336,46 @@
   "all": "673a22f9f7df"
  },
  "idle-curious-scout|light": {
-  "all": "3036ccb11445"
+  "all": "a0e0b42cba07"
  },
  "idle-curious-scout|dim": {
-  "all": "50806b23299d"
+  "all": "21adde4e9db3"
  },
  "idle-curious-scout|remaining1": {
-  "all": "b11a23feebd4"
+  "all": "2a77f0c62bfc"
  },
  "idle-curious-scout|remaining5": {
-  "all": "b11a23feebd4"
+  "all": "2a77f0c62bfc"
  },
  "idle-curious-scout|transparent": {
-  "all": "b11a23feebd4"
+  "all": "2a77f0c62bfc"
  },
  "idle-curious-scout|icon": {
-  "all": "b11a23feebd4"
+  "all": "2a77f0c62bfc"
  },
  "idle-curious-scout|open": {
-  "all": "b11a23feebd4"
- },
- "idle-double-take|light": {
-  "all": "e5c3086ad7dd"
- },
- "idle-double-take|dim": {
-  "all": "146f7b546386"
- },
- "idle-double-take|remaining1": {
-  "all": "78431973df39"
- },
- "idle-double-take|remaining5": {
-  "all": "78431973df39"
- },
- "idle-double-take|transparent": {
-  "all": "78431973df39"
- },
- "idle-double-take|icon": {
-  "all": "78431973df39"
- },
- "idle-double-take|open": {
-  "all": "78431973df39"
- },
- "idle-happy-giggle|light": {
-  "all": "1d93402f1117"
- },
- "idle-happy-giggle|dim": {
-  "all": "0ba2a3521667"
- },
- "idle-happy-giggle|remaining1": {
-  "all": "db6300e06c1a"
- },
- "idle-happy-giggle|remaining5": {
-  "all": "db6300e06c1a"
- },
- "idle-happy-giggle|transparent": {
-  "all": "db6300e06c1a"
- },
- "idle-happy-giggle|icon": {
-  "all": "db6300e06c1a"
- },
- "idle-happy-giggle|open": {
-  "all": "db6300e06c1a"
- },
- "idle-head-cock|light": {
-  "all": "088362b411aa"
- },
- "idle-head-cock|dim": {
-  "all": "32e80e7a7b74"
- },
- "idle-head-cock|remaining1": {
-  "all": "16f844b7d1e6"
- },
- "idle-head-cock|remaining5": {
-  "all": "16f844b7d1e6"
- },
- "idle-head-cock|transparent": {
-  "all": "16f844b7d1e6"
- },
- "idle-head-cock|icon": {
-  "all": "16f844b7d1e6"
- },
- "idle-head-cock|open": {
-  "all": "16f844b7d1e6"
- },
- "idle-sleepy-nod|light": {
-  "all": "dac9e5242d04"
- },
- "idle-sleepy-nod|dim": {
-  "all": "61e5f74d485a"
- },
- "idle-sleepy-nod|remaining1": {
-  "all": "aad191d1aa28"
- },
- "idle-sleepy-nod|remaining5": {
-  "all": "aad191d1aa28"
- },
- "idle-sleepy-nod|transparent": {
-  "all": "aad191d1aa28"
- },
- "idle-sleepy-nod|icon": {
-  "all": "aad191d1aa28"
- },
- "idle-sleepy-nod|open": {
-  "all": "aad191d1aa28"
+  "all": "2a77f0c62bfc"
  },
  "idle-snappy-blink|light": {
-  "all": "5a7776aec891"
+  "all": "ff5776349da9"
  },
  "idle-snappy-blink|dim": {
-  "all": "9f15e0c17d2a"
+  "all": "e14e1b9b3b55"
  },
  "idle-snappy-blink|remaining1": {
-  "all": "c424a89fef25"
+  "all": "fa52a90bd20d"
  },
  "idle-snappy-blink|remaining5": {
-  "all": "c424a89fef25"
+  "all": "fa52a90bd20d"
  },
  "idle-snappy-blink|transparent": {
-  "all": "c424a89fef25"
+  "all": "fa52a90bd20d"
  },
  "idle-snappy-blink|icon": {
-  "all": "c424a89fef25"
+  "all": "fa52a90bd20d"
  },
  "idle-snappy-blink|open": {
-  "all": "c424a89fef25"
+  "all": "fa52a90bd20d"
  },
  "importing-corrupt|light": {
   "all": "b73b7fc35426"
@@ -1713,7 +1629,7 @@
   "all": "45a2012b612b"
  },
  "player|script": {
-  "all": "e801e9369866"
+  "all": "41fdfe85bd78"
  },
  "controller|pile": {
   "all": "5e478f6448f7"
