@@ -36,7 +36,7 @@ def _available_sql(column: str) -> str:
     place ("This Post is from a suspended account") can be saved as its text, and leaves
     nothing to tag."""
     return f"""EXISTS (
-        SELECT 1 FROM archive o INDEXED BY idx_archive_tweet_id
+        SELECT 1 FROM archive o INDEXED BY idx_archive_tweet_record
         WHERE o.tweet_id = {column} AND o.record_type = '{RecordType.TWEET_OBJECT}'
           AND (
               o.enrichment_state IN ({_STATES})
@@ -45,7 +45,7 @@ def _available_sql(column: str) -> str:
                   AND (
                       {saved_post_text_sql("o.text")}
                       OR EXISTS (
-                          SELECT 1 FROM archive m INDEXED BY idx_archive_tweet_id
+                          SELECT 1 FROM archive m INDEXED BY idx_archive_tweet_record
                           WHERE m.tweet_id = o.tweet_id AND m.record_type = '{RecordType.MEDIA}'
                             AND COALESCE(m.source, '') != 'link_card'
                             AND (COALESCE(m.local_path, '') != ''
