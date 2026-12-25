@@ -12,34 +12,6 @@
     // always readable; the ear drags behind by about 30ms.
     const { splineTrack } = rig;
 
-    // Nook stands on two things: the foot's round cap at (6, 25) and the bottom of the belly curl
-    // at (20, 25). Both touch the ground line at rest.
-    const FOOT_X = 6, BELLY_X = 20, GROUND = 27;
-    // How close (in tile units) the two contacts are to level while weight passes between them.
-    // It rounds the bottom of the sway from side to side, which would otherwise be a hard V.
-    const HANDOVER = 0.5;
-
-    // The body with its weight on the ground: a tilt left rolls onto the foot, a tilt right onto
-    // the belly, and the contact carrying the weight neither slides nor sinks. The rig tilts about
-    // the body's centre, which on its own drags the foot sideways and pushes it through the floor.
-    function plant({ stretch, lean, tilt }, cheek) {
-        const [a, b, c, d, e, f] = rig.bodyMatrix({ stretch, lean, tilt });
-        // A circle's lowest point under the body transform is hypot(b, d) radii below its centre;
-        // both radii include the 2-unit half stroke.
-        const drop = Math.hypot(b, d);
-        const foot = b * FOOT_X + d * 25 + f + 2 * drop;
-        const belly = b * BELLY_X + d * (19 - cheek) + f + 8 * drop;
-        const near = Math.max(HANDOVER - Math.abs(foot - belly), 0) / HANDOVER;
-        const lowest = Math.max(foot, belly) + (near * near - 1) * HANDOVER / 4;
-        const onFoot = rig.smoothstep(-HANDOVER, HANDOVER, foot - belly);
-        // A squash still splays both contacts evenly about the body's centre; only the tilt's drag
-        // is taken out.
-        const splay = 1 / Math.sqrt(1 + stretch);
-        const pinFoot = 16 + (FOOT_X - 16) * splay - (a * FOOT_X + c * 25 + e);
-        const pinBelly = 16 + (BELLY_X - 16) * splay - (a * BELLY_X + c * 25 + e);
-        return { hop: lowest - GROUND, shiftX: rig.lerp(pinBelly, pinFoot, onFoot), stretch, lean, tilt };
-    }
-
     // [lean, tilt]
     const SWAY = splineTrack([
         [0, 'hold', 0, 0],
@@ -161,7 +133,7 @@
             return rig.composeSvg({
                 colors,
                 pose: {
-                    body: plant({ stretch, lean, tilt }, cheek),
+                    body: rig.plant({ stretch, lean, tilt }, cheek),
                     face: { ear, earShift, brow, cheek, smile, footLift: 0 },
                     eye: [rise, gazeX, lift, slant, width],
                 },
