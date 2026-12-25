@@ -4,7 +4,7 @@
  * agent is Setup's (features/setup-extras.js) and features/mcp-setup.js's.
  *
  * Its state and methods join the Add-ons page's component (features/addons.js), whose list
- * row shows how far tagging has come.
+ * row shows whether an agent is connected or tagging.
  */
 
 // A cleanup can make hundreds of changes; each shows this many rows until asked for the rest.
@@ -71,7 +71,6 @@ function nookAgentTagging() {
             const agent = this.agent;
             if (!agent) return { kind: '', label: 'Loading…' };
             if (agent.claimed) return { kind: 'running', label: 'Tagging' };
-            if (agent.tagged) return { kind: '', label: `${agent.tagged.toLocaleString()} tagged` };
             return { kind: '', label: this.mcpConnected('tagging') ? 'Connected' : 'Set up' };
         },
 

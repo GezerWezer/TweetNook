@@ -41,20 +41,19 @@ const undone = (...numbers) => {
     return { ...CLEANUP, changes, undoable: left, state: left ? 'applied' : 'undone' };
 };
 
-test('the list row says where a run stands', async () => {
+test('the list row says whether an agent is connected or tagging', async () => {
     const requests = [];
     const page = agentPage([[200, PROGRESS], [200, { cleanups: [CLEANUP, { ...CLEANUP, id: 2 }] }]], requests);
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Loading…' });
     await page.refreshAgent();
 
     assert.deepEqual(requests.map(request => request.url), ['/api/agent-tagging/progress', '/api/agent-tagging/cleanups']);
-    assert.deepEqual(plain(page.agentState()), { kind: '', label: '30 tagged' });
+    assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Set up' });
     assert.deepEqual(plain(page.agentCleanups.map(cleanup => cleanup.id)), [3, 2]);
 
     page.agent = { ...PROGRESS, claimed: 5 };
     assert.deepEqual(plain(page.agentState()), { kind: 'running', label: 'Tagging' });
-    page.agent = { ...PROGRESS, tagged: 0 };
-    assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Set up' });
+    page.agent = PROGRESS;
     // An agent that got through is connected before it tags anything.
     page.mcpConnected = key => (key === 'tagging' ? { client: 'claude-code 2.1' } : null);
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Connected' });
