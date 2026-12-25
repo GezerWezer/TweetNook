@@ -193,7 +193,20 @@ class ModelFile:
     sha256: str
 
 
-def _catalog_file(task: Task, version: str, model_type: str, lang: str) -> ModelFile:
+def model_filenames(key: str) -> tuple[str, ...]:
+    """The names a model's or script pack's files are saved under, in model_files' order.
+
+    They are RapidOCR's own, written out here because reading its catalog imports OpenCV:
+    Settings asks what is downloaded, and would wait for that after every server start.
+    Raises KeyError for an unknown key.
+    """
+    model = model_from_key(key)
+    if model is not None:
+        return (f"PP-OCRv6_det_{model.detector}.onnx", f"PP-OCRv6_rec_{model.recognizer}.onnx")
+    return (f"{PACKS_BY_KEY[key].key}_PP-OCRv5_rec_mobile.onnx",)
+
+
+def _catalog_file(task: Task, filename: str, version: str, model_type: str, lang: str) -> ModelFile:
     from rapidocr.inference_engine.base import FileInfo, InferSession
     from rapidocr.utils.typings import EngineType, ModelType, OCRVersion, TaskType
 
@@ -206,8 +219,7 @@ def _catalog_file(task: Task, version: str, model_type: str, lang: str) -> Model
             model_type=ModelType(model_type),
         )
     )
-    url = str(info["model_dir"])
-    return ModelFile(task, url.rsplit("/", 1)[-1], url, str(info["SHA256"]))
+    return ModelFile(task, filename, str(info["model_dir"]), str(info["SHA256"]))
 
 
 def model_files(key: str) -> tuple[ModelFile, ...]:
@@ -215,14 +227,14 @@ def model_files(key: str) -> tuple[ModelFile, ...]:
 
     A model's are its detector, then its recogniser. Raises KeyError for an unknown key.
     """
+    names = model_filenames(key)
     model = model_from_key(key)
     if model is not None:
         return (
-            _catalog_file("det", "PP-OCRv6", model.detector, "ch"),
-            _catalog_file("rec", "PP-OCRv6", model.recognizer, "ch"),
+            _catalog_file("det", names[0], "PP-OCRv6", model.detector, "ch"),
+            _catalog_file("rec", names[1], "PP-OCRv6", model.recognizer, "ch"),
         )
-    PACKS_BY_KEY[key]
-    return (_catalog_file("rec", "PP-OCRv5", "mobile", key),)
+    return (_catalog_file("rec", names[0], "PP-OCRv5", "mobile", key),)
 
 
 def model_path(models_dir: Path, file: ModelFile) -> Path:
@@ -230,7 +242,7 @@ def model_path(models_dir: Path, file: ModelFile) -> Path:
 
 
 def downloaded(models_dir: Path, key: str) -> bool:
-    return all(model_path(models_dir, file).is_file() for file in model_files(key))
+    return all((models_dir / name).is_file() for name in model_filenames(key))
 
 
 def installed_packs(models_dir: Path) -> list[str]:
@@ -248,9 +260,9 @@ def missing_reason(models_dir: Path, model: OcrModel) -> str | None:
 def unused_model_files(models_dir: Path, model: OcrModel) -> list[Path]:
     """Downloaded detectors the model in use doesn't need."""
     every = {OcrModel(size).key for size in SIZES}
-    used = {model_path(models_dir, file) for file in model_files(model.key)}
-    paths = {model_path(models_dir, file) for key in every for file in model_files(key)}
-    return sorted(path for path in paths - used if path.is_file())
+    names = {name for key in every for name in model_filenames(key)}
+    unused = names - set(model_filenames(model.key))
+    return sorted(models_dir / name for name in unused if (models_dir / name).is_file())
 
 
 class ModelDownloadError(RuntimeError):
@@ -349,5 +361,5 @@ def remove_pack(models_dir: Path, key: str) -> None:
     """Delete a script pack's files. A model's can't be removed this way."""
     if key not in PACKS_BY_KEY:
         raise ValueError(f"{key} isn't a script pack")
-    for file in model_files(key):
-        model_path(models_dir, file).unlink(missing_ok=True)
+    for name in model_filenames(key):
+        (models_dir / name).unlink(missing_ok=True)

@@ -43,6 +43,9 @@ def models_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen) -> Path:
     directory = tmp_path / "ocr-models"
     directory.mkdir()
     monkeypatch.setattr(ocr_models, "model_files", _catalog)
+    monkeypatch.setattr(
+        ocr_models, "model_filenames", lambda key: tuple(file.filename for file in _catalog(key))
+    )
     monkeypatch.setitem(server_state, "paths", SimpleNamespace(ocr_models_dir=directory))
     monkeypatch.setattr(ocr_settings, "downloads", ocr_settings.ModelDownloads())
     return directory

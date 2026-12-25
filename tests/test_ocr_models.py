@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -52,9 +54,14 @@ def _catalog(key: str) -> tuple[ModelFile, ...]:
     return tuple(_file(name[:3], f"{name}.onnx", SIZE_BODIES[name]) for name in names)
 
 
+def _names(key: str) -> tuple[str, ...]:
+    return tuple(file.filename for file in _catalog(key))
+
+
 @pytest.fixture(autouse=True)
 def catalog(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ocr_models, "model_files", _catalog)
+    monkeypatch.setattr(ocr_models, "model_filenames", _names)
     monkeypatch.setattr(ocr_models, "_bundled", lambda _file: None)
 
 
@@ -184,3 +191,25 @@ def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
         assert file.task == "rec"
         assert file.filename == f"{key}_PP-OCRv5_rec_mobile.onnx"
         assert file.url.startswith("https://") and len(file.sha256) == 64
+    # The names written out in model_filenames are the ones RapidOCR publishes.
+    models = [ocr_models.model_files(detector.model.key) for detector in DETECTORS]
+    for file in (file for files in [*packs.values(), *models] for file in files):
+        assert file.url.rsplit("/", 1)[-1] == file.filename
+
+
+def test_checking_what_is_downloaded_does_not_import_rapidocr(tmp_path: Path):
+    script = """
+import sys
+from pathlib import Path
+from tweetnook.enrichment.ocr_models import (
+    DEFAULT_MODEL, downloaded, installed_packs, unused_model_files
+)
+models_dir = Path(sys.argv[1])
+assert not downloaded(models_dir, DEFAULT_MODEL.key)
+assert not installed_packs(models_dir) and not unused_model_files(models_dir, DEFAULT_MODEL)
+print(sorted({"cv2", "rapidocr"} & set(sys.modules)))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
