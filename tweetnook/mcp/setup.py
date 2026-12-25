@@ -52,7 +52,7 @@ ARCHIVE = Connection(
     name="tweetnook-archive",
     path="/mcp/archive",
     read_only=True,
-    settings_page="Settings > Add-ons > Agent search via MCP",
+    settings_page="Settings > Add-ons > Agent search",
 )
 TAGGING = Connection(
     kind="tagging",

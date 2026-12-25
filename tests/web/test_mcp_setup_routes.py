@@ -41,7 +41,7 @@ def test_each_guide_names_this_server_and_its_own_connection(client) -> None:
     assert "`next_posts`" in tagging.text and "`search_posts`" not in tagging.text
     assert "the read-only app password" in archive.text
     assert "the read-and-edit app password" in tagging.text
-    assert "Settings > Add-ons > Agent search via MCP" in archive.text
+    assert "Settings > Add-ons > Agent search" in archive.text
     assert "Settings > Add-ons > Agent tagging" in tagging.text
     for guide in (archive.text, tagging.text):
         assert re.search(r"\{\{[A-Z_]+\}\}", guide) is None

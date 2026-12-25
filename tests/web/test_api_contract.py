@@ -729,7 +729,7 @@ def test_every_public_operation_accepts_the_app_password() -> None:
         "scheme": "bearer",
         "bearerFormat": "tn_...",
         "description": (
-            "Bearer token from Settings > Add-ons (Agent search via MCP for read access, Agent "
+            "Bearer token from Settings > Add-ons (Agent search for read access, Agent "
             "tagging for read and edit) or `tweetnook web app-password` (`--read-only` for "
             "read access). Leave blank on this page to use your browser session with Try."
         ),

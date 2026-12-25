@@ -45,7 +45,7 @@ app_password_scheme = HTTPBearer(
     scheme_name="AppPassword",
     bearerFormat="tn_...",
     description=(
-        "Bearer token from Settings > Add-ons (Agent search via MCP for read access, Agent "
+        "Bearer token from Settings > Add-ons (Agent search for read access, Agent "
         "tagging for read and edit) or `tweetnook web app-password` (`--read-only` for read "
         "access). Leave blank on this page to use your browser session with Try."
     ),

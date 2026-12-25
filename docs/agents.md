@@ -17,7 +17,7 @@ Both always ask for their app password, even when the server has no web password
 
 ## Connecting an agent
 
-Set up the archive server in Settings > Add-ons > Agent search via MCP, and the tagging server in
+Set up the archive server in Settings > Add-ons > Agent search, and the tagging server in
 Settings > Add-ons > Agent tagging. You can set up either or both, in the same AI client or different ones.
 Until you finish, each opens its setup, which makes the server's app password. After that it opens
 the add-on's own page, where **Set up again** connects another client.

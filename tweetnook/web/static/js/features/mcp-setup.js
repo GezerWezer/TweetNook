@@ -1,6 +1,6 @@
 /**
  * Connecting an AI client to one of TweetNook's two MCP servers, each with its own app password:
- * the archive's, read only, for Agent search via MCP, and agent tagging's, read and edit. Setup
+ * the archive's, read only, for Agent search, and agent tagging's, read and edit. Setup
  * has a page to connect each (settings/mcp-connect.html), which Settings > Add-ons opens too, and
  * the add-on's own page has its app password (settings/mcp-password.html). Both name the server
  * in `mcpPage`: search or tagging.

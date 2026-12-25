@@ -1,7 +1,7 @@
 """Settings > Access: the login password and the app passwords programs use instead of it.
 
 Each app password belongs to one MCP server's setup, on its Add-ons page: the read-only one to
-the archive's (Agent search via MCP), and the read-and-edit one to agent tagging's. Opening
+the archive's (Agent search), and the read-and-edit one to agent tagging's. Opening
 either add-on's setup or page makes its password if there is none, so a setup prompt can always
 carry it.
 """
