@@ -113,6 +113,7 @@ function browserContext(pathname = '/') {
             },
             documentElement: {
                 dataset: {},
+                addEventListener() {},
                 style: {
                     setProperty(key, value) {
                         cssProperties.set(key, value);
@@ -130,6 +131,10 @@ function browserContext(pathname = '/') {
                     },
                     remove(value) {
                         rootClasses.delete(value);
+                    },
+                    toggle(value, on = !rootClasses.has(value)) {
+                        if (on) rootClasses.add(value);
+                        else rootClasses.delete(value);
                     },
                 },
             },

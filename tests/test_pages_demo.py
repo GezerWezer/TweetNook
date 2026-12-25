@@ -311,7 +311,7 @@ def test_static_builder_creates_subpath_safe_public_artifact(tmp_path: Path) -> 
     packs = re.findall(
         r'<meta name="nook-pack-(\w+)" content="(static/js/nook-\1\.min\.js)\?v=0\.0\.9">', html
     )
-    assert [name for name, _ in packs] == ["core", "about", "shared", "setup", "sync"]
+    assert [name for name, _ in packs] == ["core", "drag", "shared", "setup", "sync"]
     assert all((output / url).is_file() for _, url in packs)
     assert "fetch('/api/setup')" not in html.split('src="demo/demo-api.js?', 1)[0]
 

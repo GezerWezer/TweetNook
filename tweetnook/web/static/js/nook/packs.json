@@ -4,9 +4,8 @@
         "families": [],
         "anims": ["idle-curious-scout", "idle-snappy-blink"]
     },
-    "about": {
-        "families": ["spill"],
-        "anims": ["clicked-spill", "clicked-spill-bonk", "clicked-spill-juggle", "clicked-spill-vacuum"]
+    "drag": {
+        "engine": ["canopy", "pilot", "pilot-draw"]
     },
     "shared": {
         "families": ["conveyor", "detective", "importing"],

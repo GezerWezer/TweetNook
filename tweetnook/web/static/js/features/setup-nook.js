@@ -396,7 +396,7 @@ const nookSetup = (() => {
         const c = colors || (colors = readColors());
         // `open` lets an animation draw past the frame, such as the sprint's longer speed lines.
         const opts = unframed ? { open: true } : state.icon ? { icon: state.icon } : {};
-        let m = player.frameMix(t, c, opts);
+        let m = nookDrag.frame(player, t, c, opts);
         if (still()) m = blinks.mix(t, c);
         if (desktopOnly) {
             desktopRenderer ||= window.NookSvg.create(desktopSvgEl, {
@@ -461,6 +461,7 @@ const nookSetup = (() => {
 
     function stopLoop() {
         running = false;
+        nookDrag.unwatch('setup');
         if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
         rafId = 0;
         idle.cancel();
@@ -974,6 +975,7 @@ const nookSetup = (() => {
             }
             if (!(svgEl || desktopSvgEl) || !await load() || !desiredActive || running) return;
             running = true;
+            nookDrag.watch('setup', player);
             startThemeObserver();
             if (still()) blinks.start();
             if (isDesktopRequired() && state.ambient !== 'setup-desktop') {
@@ -991,32 +993,36 @@ const nookSetup = (() => {
                 return;
             }
             CUES[name]?.(detail);
+            nookDrag.stepAside(player);
         },
 
         // Plays a cue whose reaction the caller waits for (step 4's Continue waits for the padlock). Resolves
-        // at once when Nook isn't animating, and after `limit` ms whatever happens, so a reaction
-        // cut short by another can never hold up Setup.
+        // at once when Nook isn't animating or is out of its dock (nook-drag.js), and after `limit` ms
+        // whatever happens, so a reaction cut short by another can never hold up Setup.
         wait(name, limit = 3600) {
             return new Promise(resolve => {
-                if (!player || !running || still()) {
+                if (!player || !running || still() || nookDrag.isOut(player)) {
                     resolve();
                     return;
                 }
                 const timer = setTimeout(resolve, limit);
                 CUES[name]?.(() => { clearTimeout(timer); resolve(); });
+                nookDrag.stepAside(player);
             });
         },
 
         // Nook runs off the right edge of the dialog, then the first step opens (openStep) and
-        // Nook comes back. Without the animations, or with Nook still, the step just opens.
+        // Nook comes back. Without the animations, or with Nook still or out of its dock, the step
+        // just opens.
         leaveWelcome(openStep) {
             const dock = svgEl?.parentElement;
             const shell = dock?.closest('.setup-modal-shell');
-            if (!player || !running || still() || !dock?.animate || !shell) {
+            if (!player || !running || still() || nookDrag.isOut(player) || !dock?.animate || !shell) {
                 openStep();
                 return;
             }
             leaveWelcome(dock, shell, openStep).catch(error => console.warn(error));
+            nookDrag.stepAside(player);
         },
 
         // For the mock panel's readout.

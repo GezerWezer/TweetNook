@@ -2,12 +2,12 @@
 
 // Loads Nook on demand for the features that show it (Setup, the Jobs panel and About). Nook
 // comes in packs (static/js/nook/packs.json): core holds the engine and the idle animations
-// every host plays, and each host adds the packs for its own animations. While the bundles
-// are current the page advertises one minified script per pack (meta nook-pack-NAME); without
-// them each pack's sources load one by one. Each script loads once.
+// every host plays, drag what lets Nook be picked up, and each host adds the packs for its own
+// animations. While the bundles are current the page advertises one minified script per pack
+// (meta nook-pack-NAME); without them each pack's sources load one by one. Each script loads once.
 const NOOK_HOST_PACKS = {
-    about: ['core', 'about'],
-    setup: ['core', 'shared', 'setup'],
+    about: ['core', 'drag'],
+    setup: ['core', 'drag', 'shared', 'setup'],
     sync: ['core', 'shared', 'sync'],
 };
 const nookScriptLoads = new Map();

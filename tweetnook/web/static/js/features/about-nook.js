@@ -1,13 +1,10 @@
 'use strict';
 
 /**
- * Nook as the About page's avatar. It fidgets on the shared idle loop while About is open, and a
- * click spills archive sheets out of its slot: one of four variants, never the same twice in a
- * row. A still Nook (nookMotion) only blinks, and a click does nothing. The animations load the
- * first time About opens, like Setup's and the Jobs panel's.
+ * Nook as the About page's avatar. It fidgets on the shared idle loop while About is open, and can
+ * be picked up, thrown and poked (nook-drag.js). A still Nook (nookMotion) only blinks. The
+ * animations load the first time About opens, like Setup's and the Jobs panel's.
  */
-
-const NOOK_ABOUT_SPILLS = ['clicked-spill', 'clicked-spill-juggle', 'clicked-spill-vacuum', 'clicked-spill-bonk'];
 
 const nookAbout = (() => {
     let svgEl = null;
@@ -19,11 +16,7 @@ const nookAbout = (() => {
     let rafId = 0;
     let themeObserver = null;
     let watchingMotion = false;
-    // spilling: a click reaction is playing, which a click or a fidget doesn't interrupt.
-    // fidgeting: an idle is playing, which a click may cut short.
-    let spilling = false;
     let fidgeting = false;
-    let lastSpill = null;
     const now = () => performance.now();
     const still = () => nookMotion.still();
     const blinks = nookStillBlinks(() => render(), { clipId: 'nook-about-blink', now });
@@ -35,21 +28,17 @@ const nookAbout = (() => {
     }
 
     const idle = nookIdleLoop((id, { from = 'start', blend } = {}) => {
-        if (!running || spilling || fidgeting) return false;
+        if (!running || fidgeting) return false;
         fidgeting = true;
-        play(id, { from, blend, onEnd: () => { fidgeting = false; idle.schedule(); } });
-    }, { now });
-
-    function play(id, opts) {
-        player.play(id, { now: now(), ...opts });
+        player.play(id, { now: now(), from, blend, onEnd: () => { fidgeting = false; idle.schedule(); } });
         wake();
-    }
+    }, { now });
 
     function render() {
         if (!player || !svgEl) return;
         colors ||= readColors();
         renderer ||= window.NookSvg.create(svgEl, { rig: window.NookRig, sky: 0, idPrefix: 'nook-about' });
-        renderer.apply(still() ? blinks.mix(now(), colors) : player.frameMix(now(), colors), colors, false);
+        renderer.apply(still() ? blinks.mix(now(), colors) : nookDrag.frame(player, now(), colors), colors, false);
     }
 
     function tick() {
@@ -65,8 +54,8 @@ const nookAbout = (() => {
         else if (!rafId) rafId = requestAnimationFrame(tick);
     }
 
-    // A fidget or spill cut off by going still has ended by the time motion returns, so the
-    // next frame fires its onEnd and the idle loop carries on from there.
+    // A fidget cut off by going still has ended by the time motion returns, so the next frame
+    // fires its onEnd and the idle loop carries on from there.
     function applyMotion() {
         if (!running) return;
         if (still()) {
@@ -78,7 +67,7 @@ const nookAbout = (() => {
             return;
         }
         blinks.stop();
-        if (player.isIdle() && !spilling && !fidgeting) idle.schedule();
+        if (player.isIdle() && !fidgeting) idle.schedule();
         wake();
     }
 
@@ -108,6 +97,7 @@ const nookAbout = (() => {
 
     function stop() {
         running = false;
+        nookDrag.unwatch('about');
         idle.cancel();
         blinks.stop();
         if (rafId) cancelAnimationFrame(rafId);
@@ -133,18 +123,8 @@ const nookAbout = (() => {
             running = true;
             colors = readColors();
             watchTheme();
+            nookDrag.watch('about', player);
             applyMotion();
-        },
-
-        poke() {
-            if (!running || spilling || still()) return;
-            idle.cancel();
-            fidgeting = false;
-            spilling = true;
-            const choices = NOOK_ABOUT_SPILLS.filter(id => id !== lastSpill);
-            lastSpill = choices[Math.floor(Math.random() * choices.length)];
-            // The spill opens on its own slam, so it cuts in from the current pose.
-            play(lastSpill, { from: 'start', blend: 120, onEnd: () => { spilling = false; idle.schedule(); } });
         },
     };
 })();
@@ -155,8 +135,4 @@ function nookAboutMount(element) {
 
 function nookAboutActive(active) {
     nookAbout.setActive(active);
-}
-
-function nookAboutPoke() {
-    nookAbout.poke();
 }

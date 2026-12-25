@@ -4,8 +4,8 @@
                         <div class="nook-about-cover" :class="{ 'is-ready': aboutCollageReady, 'is-empty': aboutCollageEmpty }" aria-hidden="true" inert @load.capture="aboutCoverImage($event)" @error.capture="aboutCoverImage($event)" @loadedmetadata.capture="aboutCoverImage($event)"><div class="nook-about-rig" x-show="aboutCollage"><div class="nook-about-track" x-ref="aboutTrack" :style="aboutTrackStyle()" x-html="aboutCollage" x-effect="aboutCollage && $nextTick(() => aboutWhenLaidOut($el))"></div></div><div class="nook-about-edge"><i></i><i></i><i></i><i></i></div></div>
                         <div class="nook-about-identity">
                             <div class="nook-about-avatar-row">
-                                <!-- Nook, the tab icon come to life. It fidgets while About is open, and a click spills its sheets (about-nook.js). -->
-                                <svg class="nook-about-avatar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="TweetNook" x-init="nookAboutMount($el)" x-effect="nookAboutActive(showSettingsModal && settingsTab === 'about')" @click="nookAboutPoke()"></svg>
+                                <!-- Nook, the tab icon come to life. It fidgets while About is open (about-nook.js) and can be picked up and thrown (nook-drag.js). -->
+                                <svg class="nook-about-avatar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="TweetNook" x-init="nookAboutMount($el)" x-effect="nookAboutActive(showSettingsModal && settingsTab === 'about')"></svg>
                                 <a class="nook-button is-primary nook-about-star" href="https://github.com/gezerwezer/tweetnook" target="_blank" rel="noopener noreferrer">Star on GitHub<span class="sr-only"> (opens in a new tab)</span></a>
                             </div>
                             <h3>TweetNook</h3>
