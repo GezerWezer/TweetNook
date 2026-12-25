@@ -72,6 +72,7 @@
 </svg></button>
                         <h2 x-ref="nookSettingsHeading" tabindex="-1" x-text="settingsTab === 'logs' && nookLogRun ? nookRunTitle(nookLogRun.title) : settingsTab === 'addons' && nookAddon ? nookAddonTitle(nookAddon) : nookSettingsTitle(settingsTab)"></h2>
                         <div class="nook-detail-actions">
+                            <button type="button" class="nook-button" x-show="settingsTab === 'notifications' && noticeCount > 1" @click="dismissAllNotices()">Dismiss all</button>
                             <button type="button" id="save-schedule-btn" class="nook-button is-primary" x-show="settingsTab === 'schedule'" @click="saveScheduleSettings()" :disabled="scheduleSaving || !scheduleHasChanges() || !scheduleRandomWindowValid()" x-text="scheduleSaving ? 'Saving…' : scheduleSaved ? 'Saved' : 'Save'"></button>
                             <button type="button" id="save-automated-tagging-btn" class="nook-button is-primary" x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'" @click="saveAutomatedTagging()" :disabled="automatedTaggingSaving || !automatedTagging" x-text="automatedTaggingSaving ? 'Saving…' : 'Save'"></button>
                             <button type="button" id="save-config-btn" class="nook-button is-primary" x-show="settingsTab === 'config'" @click="nookSaveConfig($data)" :disabled="configSaving || !configData || !Object.keys(changedConfigValues()).length" x-text="configSaveLabel()"></button>

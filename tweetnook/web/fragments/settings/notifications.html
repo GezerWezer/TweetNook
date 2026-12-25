@@ -1,46 +1,32 @@
                     <!-- Persistent notifications -->
-                    <div class="nook-setting-body nook-original-body" x-show="settingsTab === 'notifications'">
-                        <p class="mb-5 text-sm text-[var(--text-secondary)]">Important background events and issues that may need your attention.</p>
-                        <div x-show="notices.length === 0" class="setup-card text-sm text-[var(--text-secondary)]">No notifications yet.</div>
+                    <div class="nook-setting-body" x-show="settingsTab === 'notifications'" x-data="{ dismissedOpen: false }">
+                        <div x-show="!noticeCount" class="nook-empty"><strong>Nothing needs your attention</strong><span>Failed jobs and skipped syncs appear here.</span></div>
+                        <template x-for="notice in noticeGroups(false)" :key="notice.id">
+                            <article class="nook-notice">
+                                <div class="nook-notice-line"><h3 x-text="noticeHeading(notice)"></h3><span class="nook-notice-time" x-text="nookNoticeWhen(notice)"></span></div>
+                                <p x-text="notice.message"></p>
+                                <div class="nook-notice-links">
+                                    <button type="button" class="nook-button is-text is-sm" @click="openNotice(notice)" x-text="noticeActionLabel(notice)"></button>
+                                    <button type="button" class="nook-button is-text is-sm" x-show="notice.action !== 'activity' && notice.run_id" @click="openNoticeLog(notice)">View log</button>
+                                    <button type="button" class="nook-button is-text is-sm" :aria-label="'Dismiss: ' + noticeHeading(notice)" @click="dismissNotices(notice.ids)">Dismiss</button>
+                                </div>
+                            </article>
+                        </template>
 
-                        <section x-show="notices.some(n => !n.dismissed)" aria-labelledby="unread-notifications-heading">
-                            <div class="notice-section-head">
-                                <h3 id="unread-notifications-heading" class="text-sm font-bold uppercase tracking-wide text-[var(--text-secondary)]">Unread</h3>
-                                <button type="button" class="nook-button" x-show="noticeCount > 1" @click="dismissAllNotices()">Dismiss all</button>
-                            </div>
-                            <div class="space-y-3">
-                                <template x-for="notice in notices.filter(n => !n.dismissed)" :key="notice.id">
-                                    <article class="setup-card notice-item">
-                                        <h4 class="font-bold" :class="notice.severity === 'error' ? 'text-[var(--destructive-color)]' : (notice.severity === 'warning' ? 'text-[var(--accent-color)]' : 'text-[var(--text-primary)]')" x-text="notice.title"></h4>
-                                        <p class="notice-time" x-show="nookNoticeWhen(notice)" x-text="nookNoticeWhen(notice)"></p>
-                                        <p class="mt-2 text-sm text-[var(--text-secondary)]" x-text="notice.message"></p>
-                                        <div class="mt-4 flex flex-wrap gap-3">
-                                            <button type="button" class="nook-button" @click="openNotice(notice)" x-text="notice.action === 'activity' && notice.run_id ? 'View log' : 'View details'"></button>
-                                            <button type="button" class="nook-button" x-show="notice.action !== 'activity' && notice.run_id" @click="openNoticeLog(notice)">View log</button>
-                                            <button type="button" class="nook-button" @click="dismissNotice(notice.id)">Dismiss</button>
+                        <section x-show="notices.some(n => n.dismissed)">
+                            <button type="button" class="nook-topic-trigger nook-notices-fold" :aria-expanded="String(dismissedOpen)" aria-controls="nook-dismissed-notices" @click="dismissedOpen = !dismissedOpen"><span>Dismissed <span class="nook-notices-total" x-text="noticeGroups(true).length"></span></span><span class="nook-topic-chevron" aria-hidden="true"></span></button>
+                            <div id="nook-dismissed-notices" x-show="dismissedOpen">
+                                <template x-for="notice in noticeGroups(true)" :key="notice.id">
+                                    <article class="nook-notice is-dismissed">
+                                        <div class="nook-notice-line"><h3 x-text="noticeHeading(notice)"></h3><span class="nook-notice-time" x-text="nookNoticeWhen(notice)"></span></div>
+                                        <p x-text="notice.message"></p>
+                                        <div class="nook-notice-links">
+                                            <button type="button" class="nook-button is-text is-sm" @click="openNotice(notice)" x-text="noticeActionLabel(notice)"></button>
+                                            <button type="button" class="nook-button is-text is-sm" x-show="notice.action !== 'activity' && notice.run_id" @click="openNoticeLog(notice)">View log</button>
                                         </div>
                                     </article>
                                 </template>
-                            </div>
-                        </section>
-
-                        <section x-show="notices.some(n => n.dismissed)" class="mt-7" aria-labelledby="recent-notifications-heading">
-                            <div class="notice-section-head">
-                                <h3 id="recent-notifications-heading" class="text-sm font-bold uppercase tracking-wide text-[var(--text-secondary)]">Recent / Dismissed</h3>
-                                <button type="button" class="nook-button" @click="clearDismissedNotices()">Clear history</button>
-                            </div>
-                            <div class="space-y-3">
-                                <template x-for="notice in notices.filter(n => n.dismissed)" :key="notice.id">
-                                    <article class="setup-card notice-item opacity-60">
-                                        <h4 class="font-bold text-[var(--text-primary)]" x-text="notice.title"></h4>
-                                        <p class="notice-time" x-show="nookNoticeWhen(notice)" x-text="nookNoticeWhen(notice)"></p>
-                                        <p class="mt-2 text-sm text-[var(--text-secondary)]" x-text="notice.message"></p>
-                                        <div class="mt-4 flex flex-wrap gap-3">
-                                            <button type="button" class="nook-button" @click="openNotice(notice)" x-text="notice.action === 'activity' && notice.run_id ? 'View log' : 'View details'"></button>
-                                            <button type="button" class="nook-button" x-show="notice.action !== 'activity' && notice.run_id" @click="openNoticeLog(notice)">View log</button>
-                                        </div>
-                                    </article>
-                                </template>
+                                <button type="button" class="nook-button nook-notices-clear" @click="clearDismissedNotices()">Clear dismissed</button>
                             </div>
                         </section>
                     </div>

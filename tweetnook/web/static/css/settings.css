@@ -68,12 +68,9 @@
 .nook-original-body .uppercase { text-transform:none; letter-spacing:normal; }
 .nook-original-body label:has(> input[role="switch"]) { min-height:44px; padding:12px 2px; border-radius:var(--radius-full); }
 .nook-original-body label:has(> input[role="switch"]):focus-within { outline:2px solid var(--accent-color); outline-offset:2px; }
-.nook-original-body .notice-item { border:0; border-radius:0; padding:16px 0; margin:0; border-bottom:1px solid var(--border-color); background:transparent; }
-.nook-original-body .setup-card[x-show="notices.length === 0"] { border:0; padding:4px 0; border-radius:0; background:transparent; }
 .nook-original-body .setup-card { border:0; border-radius:0; padding:0; background:transparent; }
-.nook-original-body .setup-card:not(.notice-item) + .setup-card { padding-top:20px; border-top:1px solid var(--border-color); }
+.nook-original-body .setup-card + .setup-card { padding-top:20px; border-top:1px solid var(--border-color); }
 .nook-original-body .setup-card > .border-t { border-color:var(--border-color); }
-.nook-original-body .notice-item { border-left:0; }
 .nook-setting-help { color:var(--text-secondary); font-size:13px; line-height:18px; margin:8px 0 0; }
 @media (max-width:799px) {
   .nook-settings-backdrop { padding:0; }
@@ -278,6 +275,21 @@
   .nook-detail-header.is-config { gap:4px; padding-left:8px; padding-right:8px; }
   .nook-config-confirm-actions { flex-wrap:wrap; justify-content:flex-end; }
 }
+
+/* ---- Notifications: one row per problem, dismissed ones folded below ---- */
+.nook-notice { margin:0 -16px; padding:14px 16px 6px; border-bottom:1px solid var(--border-color); }
+.nook-notice-line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.nook-notice h3 { min-width:0; margin:0; color:var(--text-primary); font-size:15px; line-height:20px; font-weight:700; }
+.nook-notice-time { flex:none; color:var(--text-secondary); font-size:14px; line-height:18px; font-variant-numeric:tabular-nums; }
+.nook-notice p { margin:4px 0 0; color:var(--text-secondary); font-size:15px; line-height:20px; overflow-wrap:anywhere; }
+/* Pulled left so the first label, not its padding, lines up with the message. */
+.nook-notice-links { display:flex; flex-wrap:wrap; margin:2px 0 0 -12px; }
+.nook-notice-links .nook-button:not(:first-child) { color:var(--text-secondary); font-weight:500; }
+.nook-notice-links .nook-button:not(:first-child):hover { color:var(--text-primary); }
+.nook-notice.is-dismissed h3 { font-weight:400; }
+.nook-notices-fold { justify-content:space-between; color:var(--text-primary); font-size:15px; line-height:20px; }
+.nook-notices-total { color:var(--text-secondary); }
+.nook-notices-clear { margin-top:16px; }
 
 /* ---- Logs: tabs, run list and log panel, theme colors only ---- */
 .nook-log-row { display:flex; align-items:center; gap:12px; width:calc(100% + 32px); min-height:64px; margin:0 -16px; padding:12px 8px 12px 16px; border:0; border-bottom:1px solid var(--border-color); background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }

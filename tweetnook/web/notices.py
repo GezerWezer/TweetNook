@@ -61,10 +61,10 @@ class NoticeStore:
         with self.lock:
             return [dict(item) for item in reversed(self.items)]
 
-    def dismiss(self, notice_id):
+    def dismiss(self, *notice_ids):
         with self.lock:
             changed = [
-                item for item in self.items if item["id"] == notice_id and not item["dismissed"]
+                item for item in self.items if item["id"] in notice_ids and not item["dismissed"]
             ]
             for item in changed:
                 item["dismissed"] = True

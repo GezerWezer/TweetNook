@@ -703,19 +703,3 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
 .feed-picker-trigger:focus-visible {
     outline: 2px solid var(--accent-color); outline-offset: -2px;
 }
-
-/* Persistent notifications reuse the Settings card and button styles. */
-.notice-item { margin: 0; }
-.notice-section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-.notice-time {
-    margin-top: 2px;
-    color: var(--text-secondary);
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-}

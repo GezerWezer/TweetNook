@@ -278,7 +278,7 @@ class SetupCoordinator:
             self.notices.add(
                 f"enrich-{run_id}",
                 "Enrichment could not start",
-                "Retry enrichment from Activity.",
+                "Run Enrich archive from Jobs to try again.",
             )
 
     def reconcile(self):
@@ -374,9 +374,8 @@ class SetupCoordinator:
                 if not run or run.get("status") != "stopped":
                     self.notices.add(
                         f"init-{self.state.archive_init_run_id}",
-                        "Archive setup needs attention",
-                        "Initialization did not finish. Open Setup to retry; "
-                        "already imported data is preserved.",
+                        "Archive setup failed",
+                        "Imported data is kept. Open Setup to try again.",
                         action="setup",
                         run_id=self.state.archive_init_run_id,
                     )
@@ -393,10 +392,10 @@ class SetupCoordinator:
                 if run.get("status") != "stopped":
                     self.notices.add(
                         f"import-followup-{self.state.archive_init_run_id}",
-                        "Archive preparation needs attention",
+                        "Archive preparation failed",
                         (run.get("snapshot") or {}).get("summary")
-                        or "Imported posts are saved. Open Activity to review the error, "
-                        "then run Sync now or Enrich archive to resume.",
+                        or "Imported posts are kept. Run Sync now or Enrich archive from Jobs "
+                        "to resume.",
                         run_id=self.state.archive_init_run_id,
                     )
             media_run = self._run(self.state.media_run_id)
@@ -409,9 +408,8 @@ class SetupCoordinator:
             ):
                 self.notices.add(
                     f"media-{self.state.media_run_id}",
-                    "Media download needs attention",
-                    "Media download did not finish. Downloaded files are kept; "
-                    "open Activity to run Download media again.",
+                    "Media download failed",
+                    "Downloaded files are kept. Run Download media again from Jobs.",
                     run_id=self.state.media_run_id,
                 )
             if import_ready and self.state.auto_enrich_requested:
@@ -442,10 +440,10 @@ class SetupCoordinator:
             ):
                 self.notices.add(
                     f"enrich-{self.state.auto_enrich_run_id}",
-                    "Enrichment task needs attention",
+                    "Enrichment failed",
                     ((enrich_run or {}).get("snapshot") or {}).get("summary")
-                    or "Enrichment or its automatic sync did not finish. "
-                    "Saved progress is preserved. Check disk space and open Activity to resume.",
+                    or "Saved progress is kept. Check disk space, then run Enrich archive from "
+                    "Jobs to resume.",
                     run_id=self.state.auto_enrich_run_id,
                 )
             elif enrich_run and enrich_run.get("status") in {"completed", "stopped"}:

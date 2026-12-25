@@ -667,6 +667,22 @@ def test_scheduled_skip_callback_writes_one_warning_per_blocking_run(first_run):
     assert items[1]["action"] == "schedule"
 
 
+def test_failed_job_notice_carries_the_runs_own_reason(first_run):
+    with TestClient(server.app):
+        jobs = server_state["job_supervisor"]
+        jobs.start(kind="sync", cli_args=["sync"], origin="web", title="tweetnook sync")
+        run_id = jobs.active_run_id
+        run_dir = first_run.activity_runs_dir / run_id
+        run = json.loads((run_dir / "metadata.json").read_text())
+        final = {**run, "running": False, "success": False, "completed_at": time.time()}
+        (run_dir / "final.json").write_text(json.dumps({**final, "summary": "X said no."}))
+        jobs.finish(1)
+        [notice] = server_state["notices"].list()
+    # The web app names the job from its command and adds that it failed.
+    assert (notice["title"], notice["message"]) == ("tweetnook sync", "X said no.")
+    assert (notice["action"], notice["run_id"]) == ("activity", run_id)
+
+
 def test_setup_can_finish_while_import_runs_and_scheduler_waits(first_run):
     with TestClient(server.app) as client:
         coord = server_state["setup_coordinator"]

@@ -479,18 +479,18 @@ test('activity run summary turns structured outcomes into analytics-style cards'
     assert.equal(plannedCards['media-saved'].subtitle, 'Available after this stage');
 });
 
-test('notification badge counts every unread item and actions use Settings destinations', async () => {
+test('notification badge counts unread problems and actions use Settings destinations', async () => {
     const context = browserContext();
     const requests = [];
     const inbox = [
-        {id: 'a', severity: 'error', dismissed: false, action: 'setup'},
-        {id: 'b', severity: 'warning', dismissed: false},
-        {id: 'c', severity: 'info', dismissed: false},
-        {id: 'd', severity: 'error', dismissed: true},
+        {id: 'a', title: 'Archive setup failed', severity: 'error', dismissed: false, action: 'setup'},
+        {id: 'b', title: 'Scheduled sync skipped', severity: 'warning', dismissed: false},
+        {id: 'c', title: 'Replay', severity: 'info', dismissed: false},
+        {id: 'd', title: 'Media download failed', severity: 'error', dismissed: true},
     ];
     // The server answers a dismissal with the inbox after it.
     context.fetch = async (url, options) => {
-        requests.push([url, options.method]);
+        requests.push([url, options.method, options.body]);
         const notices = inbox.map(n => n.id === 'a' ? {...n, dismissed: true} : n);
         return {ok: true, json: async () => ({notices, version: 5})};
     };
@@ -499,9 +499,9 @@ test('notification badge counts every unread item and actions use Settings desti
     app.notices = inbox;
     app.noticesVersion = 4;
     assert.equal(app.noticeCount, 3);
-    await app.dismissNotice('a');
+    await app.dismissNotices(['a']);
     assert.equal(app.noticeCount, 2);
-    assert.deepEqual(requests, [['/api/notices/a/dismiss', 'POST']]);
+    assert.deepEqual(requests, [['/api/notices/dismiss', 'POST', '{"ids":["a"]}']]);
     // It carries the version of its own change, so the event that follows fetches nothing.
     assert.equal(app.noticesVersion, 5);
     app.applyNoticesVersion(5);
@@ -520,9 +520,9 @@ test('notices link to their run log and support bulk dismiss and clearing histor
     const context = browserContext();
     const requests = [];
     let inbox = [
-        {id: 'a', dismissed: false, action: 'activity', run_id: 'run-a'},
-        {id: 'b', dismissed: false, action: 'setup', run_id: 'run-b'},
-        {id: 'c', dismissed: true, action: 'activity'},
+        {id: 'a', title: 'tweetnook sync', dismissed: false, action: 'activity', run_id: 'run-a'},
+        {id: 'b', title: 'Archive setup failed', dismissed: false, action: 'setup', run_id: 'run-b'},
+        {id: 'c', title: 'tweetnook media download', dismissed: true, action: 'activity'},
     ];
     let version = 3;
     context.fetch = async (url, options) => {
@@ -559,7 +559,7 @@ test('notices link to their run log and support bulk dismiss and clearing histor
     // fetched through its event) doesn't replace it.
     app.notices = [{id: 'new', dismissed: false}];
     app.noticesVersion = 9;
-    await app.dismissNotice('gone');
+    await app.dismissNotices(['gone']);
     assert.deepEqual(Array.from(app.notices, n => n.id), ['new']);
     assert.equal(app.noticesVersion, 9);
 
@@ -567,12 +567,46 @@ test('notices link to their run log and support bulk dismiss and clearing histor
     assert.match(nookNoticeWhen({created_at: new Date().toISOString()}), /^Today, /);
 });
 
-test('notification list shows times, run logs, and bulk actions', () => {
+test('repeats of a problem share one notification that says what failed', () => {
+    const { tweetApp } = loadScripts(browserContext(), appScriptsWith('settings.js'), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const failure = {title: 'tweetnook sync', message: 'X rejected the session.', action: 'activity', dismissed: false};
+    // Newest first, as the server lists them.
+    app.notices = [
+        {...failure, id: 'job-4', run_id: 'run-4'},
+        {id: 'skip', title: 'Scheduled sync skipped', message: 'Another job was still running.', action: 'schedule', dismissed: false},
+        {...failure, id: 'job-3', run_id: 'run-3'},
+        {...failure, id: 'job-2', run_id: 'run-2', message: 'The disk is full.'},
+        {...failure, id: 'job-1', run_id: 'run-1', dismissed: true},
+    ];
+    const shown = dismissed => app.noticeGroups(dismissed).map(n => [app.noticeHeading(n), n.message, n.run_id, [...n.ids]]);
+    // The latest run stands for its repeats; another reason, or a dismissed one, stays apart.
+    assert.deepEqual(JSON.parse(JSON.stringify(shown(false))), [
+        ['Archive sync failed 2 times', 'X rejected the session.', 'run-4', ['job-4', 'job-3']],
+        ['Scheduled sync skipped', 'Another job was still running.', null, ['skip']],
+        ['Archive sync failed', 'The disk is full.', 'run-2', ['job-2']],
+    ]);
+    assert.deepEqual(JSON.parse(JSON.stringify(shown(true))), [
+        ['Archive sync failed', 'X rejected the session.', 'run-1', ['job-1']],
+    ]);
+    assert.equal(app.noticeCount, 3);
+
+    const label = notice => app.noticeActionLabel(notice);
+    assert.equal(label({action: 'activity', run_id: 'run-4'}), 'View log');
+    assert.equal(label({action: 'activity'}), 'Open Jobs');
+    assert.equal(label({action: 'schedule'}), 'Open Schedule');
+    assert.equal(label({action: 'setup', run_id: 'run-4'}), 'Open Setup');
+});
+
+test('notification list shows times, run logs, bulk actions and folded history', () => {
     const html = pageHtml();
-    assert.match(html, /x-show="noticeCount > 1" @click="dismissAllNotices\(\)">Dismiss all</);
-    assert.match(html, /@click="clearDismissedNotices\(\)">Clear history</);
-    assert.match(html, /class="notice-time" x-show="nookNoticeWhen\(notice\)"/);
+    assert.match(html, /x-show="settingsTab === 'notifications' && noticeCount > 1" @click="dismissAllNotices\(\)">Dismiss all</);
+    assert.match(html, /@click="clearDismissedNotices\(\)">Clear dismissed</);
+    assert.match(html, /class="nook-notice-time" x-text="nookNoticeWhen\(notice\)"/);
     assert.match(html, /x-show="notice.action !== 'activity' && notice.run_id" @click="openNoticeLog\(notice\)">View log</);
+    assert.match(html, /x-data="\{ dismissedOpen: false \}"/);
+    assert.match(html, /:aria-expanded="String\(dismissedOpen\)" aria-controls="nook-dismissed-notices"/);
+    assert.match(html, /id="nook-dismissed-notices" x-show="dismissedOpen"/);
 });
 
 test('notifications live in Settings with unread counts', () => {

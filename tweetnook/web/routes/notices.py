@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
+from pydantic import BaseModel
 
 from tweetnook.web.deps import server_state, verify_credentials
 from tweetnook.web.notices import NoticeStore
@@ -44,8 +45,13 @@ def clear_dismissed_notices() -> Response:
     return _inbox(notices)
 
 
-@router.post("/{notice_id}/dismiss")
-def dismiss_notice(notice_id: str) -> Response:
+class DismissRequest(BaseModel):
+    ids: list[str]
+
+
+@router.post("/dismiss")
+def dismiss_notices(request: DismissRequest) -> Response:
+    """Dismiss these notices as one change: the app shows repeats of a problem as one entry."""
     if notices := server_state.get("notices"):
-        notices.dismiss(notice_id)
+        notices.dismiss(*request.ids)
     return _inbox(notices)

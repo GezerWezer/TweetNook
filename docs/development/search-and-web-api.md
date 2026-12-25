@@ -149,7 +149,7 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/notices` | `notices.py` |
 | POST | `/api/notices/dismiss-all` | `notices.py` |
 | DELETE | `/api/notices/dismissed` | `notices.py` |
-| POST | `/api/notices/{notice_id}/dismiss` | `notices.py` |
+| POST | `/api/notices/dismiss` | `notices.py` |
 | GET | `/api/activity/server-log` | `activity.py` |
 | GET | `/api/activity/schedule` | `activity.py` |
 | PUT | `/api/activity/schedule` | `activity.py` |

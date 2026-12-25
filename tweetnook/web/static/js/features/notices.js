@@ -7,8 +7,36 @@ function noticeMethods() {
         notices: [],
         noticesVersion: null,
 
+        // The badges count problems, as the list shows them, not every time one was reported.
         get noticeCount() {
-            return this.notices.filter(n => !n.dismissed).length;
+            return this.noticeGroups(false).length;
+        },
+
+        // A job that fails the same way on every run reports it each time. Those share one
+        // entry, which stands for the latest and carries the ids of all of them.
+        noticeGroups(dismissed) {
+            const groups = new Map();
+            for (const notice of this.notices) {
+                if (!!notice.dismissed !== dismissed) continue;
+                const key = JSON.stringify([notice.title, notice.message, notice.action]);
+                const group = groups.get(key);
+                if (group) group.ids.push(notice.id);
+                else groups.set(key, { ...notice, ids: [notice.id] });
+            }
+            return [...groups.values()];
+        },
+
+        // A failed run's notice is titled with its command, as run history is.
+        noticeHeading(notice) {
+            const title = String(notice.title || '');
+            const heading = title.startsWith('tweetnook ') ? `${nookRunTitle(title)} failed` : title;
+            return notice.ids.length > 1 ? `${heading} ${notice.ids.length} times` : heading;
+        },
+
+        // Names the place openNotice() goes to.
+        noticeActionLabel(notice) {
+            if (notice.action === 'activity') return notice.run_id ? 'View log' : 'Open Jobs';
+            return notice.action === 'schedule' ? 'Open Schedule' : 'Open Setup';
         },
 
         async fetchNotices() {
@@ -34,8 +62,12 @@ function noticeMethods() {
             if (version !== this.noticesVersion) this.fetchNotices();
         },
 
-        async dismissNotice(id) {
-            await this.applyNoticesResponse(await fetch(`/api/notices/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }), true);
+        async dismissNotices(ids) {
+            await this.applyNoticesResponse(await fetch('/api/notices/dismiss', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids }),
+            }), true);
         },
 
         async dismissAllNotices() {
