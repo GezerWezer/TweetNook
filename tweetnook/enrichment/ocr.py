@@ -19,16 +19,13 @@ import logging
 import os
 import re
 import time
-from collections import deque
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
-from difflib import SequenceMatcher
-from itertools import pairwise
+from copy import copy
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from tweetnook.enrichment.ocr_lines import compact, merge_video_lines, relation, same_place
 from tweetnook.enrichment.ocr_models import DEFAULT_MODEL, OcrModel, model_files, model_path
 from tweetnook.storage.ocr import (
     OcrIndex,
@@ -48,9 +45,9 @@ logger = logging.getLogger(__name__)
 # run reads it again only when asked (new_model), since choosing a model shouldn't reread a
 # whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
-_RULES = "4"
-# Rules 3 and 4 changed only how videos are read, so stills read by rules 2 are still current.
-_STILL_RULES = frozenset({"2", "3", _RULES})
+_RULES = "5"
+# Rules 3 to 5 changed only how videos are read, so stills read by rules 2 are still current.
+_STILL_RULES = frozenset({"2", "3", "4", _RULES})
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -64,44 +61,10 @@ MAX_SIDE = 1280
 # exhaust any machine's memory. Thinner pictures are padded to this ratio first.
 MAX_ASPECT = 8
 MIN_SCORE = 0.55
-# A video is read every two seconds, and each line found is followed between reads. Reading
-# every frame times captions exactly but cost 19 s of CPU a second of video in a sample of
-# archive clips, over 20 times what this does. A sample that looks like the one before is
-# skipped: most clips hold a caption over a picture that hardly changes.
-FRAME_STEP_MS = 2000
-FRAME_CHANGE = 6.0  # mean absolute difference, 0-255, between 64x36 greyscale thumbnails
-MAX_FRAMES = 150  # samples read per video, so a long recording can't take an hour
-# A line is on screen while its patch of the picture looks as it did. When the patch changes,
-# the recogniser reads that line alone again, which tells a moving background behind a caption
-# from the caption changing.
-LINE_CHANGE = 12.0  # mean absolute greyscale difference, 0-255, of a line's patch
-LINE_RECHECK_MS = 250  # a changed patch is read again at most this often
-# A read of other text this confident is a new caption and ends the line at once. A weaker or
-# empty read may be a blur or a hand passing over it, so the line ends only after LINE_MISSES
-# such checks in a row.
-NEW_TEXT_SCORE = 0.8
-LINE_MISSES = 2
-# Captions that change every second fall between samples. When a line leaves, or a check of it
-# fails, the band of the picture it was in is watched for a second, and read once it has held
-# still for WATCH_STILL_MS, which finds the caption that replaces it. Stillness is timed rather
-# than counted in frames, so a 60 fps screen recording mid-scroll doesn't settle between two
-# frames and read blurred text.
-WATCH_MS = 1000
-WATCH_STILL_MS = 170
-# A line read again this soon after it left, at its place, is the same line back from a blur.
-REOPEN_MS = 1000
-# A line first read under RETRY_BELOW is read again by itself this much later, and dropped
-# unless it says the same: a misread of moving text rarely survives a second look, and a
-# caption does. In a sample of clips, nearly all it dropped was garbage.
-CONFIRM_MS = 300
-# A due sample waits up to MOTION_WAIT_MS while the picture moves from frame to frame (the mean
-# absolute difference of 64x36 thumbnails), so it reads a still frame rather than a blurred one.
-MOTION = 2.5
-MOTION_WAIT_MS = 300
-# Reading during an animation, or text moving across the screen, gives misreads that last a
-# few frames, while a caption stays up long enough to read. Dropping lines shown for less than
-# this kept the share of misread lines at what two-second samples saved.
-MIN_SHOWN_MS = 500
+# A video is looked at this often, and at most this many times, so a long recording can't take
+# an hour (see ocr_video).
+SAMPLE_MS = 1500
+MAX_SAMPLES = 300
 
 # Lines made only of these words are platform buttons and watermarks in screenshots.
 _CHROME_WORDS = frozenset(
@@ -246,8 +209,12 @@ class Engine(Protocol):
         """Every line found in an RGB picture, with boxes in its pixels."""
         ...
 
-    def read_line(self, image: Any, box: tuple[tuple[int, int], ...]) -> tuple[str, float]:
-        """The text in one line's box of an RGB array, and the recogniser's confidence."""
+    def detect(self, image: Any) -> list[Any]:
+        """The corners of every line found in an RGB array, without reading them."""
+        ...
+
+    def read_crop(self, crop: Any, box: Any) -> OcrLine:
+        """The line in a picture cropped to its box, whose text is empty if none was read."""
         ...
 
 
@@ -381,6 +348,12 @@ class RapidOcrEngine:
             self._ocr._load_det_model()
             self._rec = self._ocr._load_rec_model()
             self._packs = [engine._load_rec_model() for engine in pack_engines]
+        # Video lines are found and read in separate steps. These copies share the loaded models
+        # and differ only in settings, which reading an image must not pick up.
+        self._detector = copy(self._ocr)
+        self._detector.use_rec = False
+        self._rec_crop = _crop_recogniser(self._rec)
+        self._pack_crops = [_crop_recogniser(pack) for pack in self._packs]
 
     def __call__(self, picture: Any) -> list[OcrLine]:
         import numpy as np
@@ -411,45 +384,68 @@ class RapidOcrEngine:
                 lines[i] = line
         return lines
 
-    def read_line(self, image: Any, box: tuple[tuple[int, int], ...]) -> tuple[str, float]:
-        import numpy as np
-        from rapidocr.ch_ppocr_rec import TextRecInput
-        from rapidocr.utils.process_img import get_rotate_crop_image
+    def detect(self, image: Any) -> list[Any]:
+        boxes = self._detector(_pad_thin(image)).boxes
+        return [] if boxes is None else list(boxes)
 
-        crop = get_rotate_crop_image(image, np.array(box, dtype=np.float32))
-        rec: Any = self._rec(TextRecInput(img=[crop]))
-        if not rec.txts:
-            return "", 0.0
-        line = _line(rec.txts[0], rec.scores[0], box, ())
-        if self._packs and line.score < RETRY_BELOW:
-            line = self._reread(image, [box], [line])[0]
-        return line.text, line.score
+    def read_crop(self, crop: Any, box: Any) -> OcrLine:
+        [line] = _recognise(self._rec_crop, [crop], [box])
+        if line.score < RETRY_BELOW:
+            for pack in self._pack_crops:
+                line = _better(line, _recognise(pack, [crop], [box])[0])
+        return line
 
     def _reread(self, image: Any, boxes: list[Any], lines: list[OcrLine]) -> list[OcrLine]:
         """The best reading of each line among the base recogniser's and every pack's."""
-        import numpy as np
-        from rapidocr.cal_rec_boxes import CalRecBoxes
-        from rapidocr.ch_ppocr_rec import TextRecInput
-        from rapidocr.utils.process_img import get_rotate_crop_image
+        crops = [crop_line(image, box) for box in boxes]
+        for pack in self._packs:
+            lines = list(map(_better, lines, _recognise(pack, crops, boxes)))
+        return lines
 
-        corners = np.array(boxes, dtype=np.float32)
-        crops = [get_rotate_crop_image(image, box.copy()) for box in corners]
-        best = list(lines)
-        for recognise in self._packs:
-            rec: Any = recognise(TextRecInput(img=crops, return_word_box=True))
-            if not rec.txts:
-                continue
-            # Places each word on the line in image pixels, as the full pipeline does.
-            rec = CalRecBoxes()(crops, corners, rec)
-            words: Any = rec.word_results or ()
-            if len(words) != len(rec.txts):
-                words = [()] * len(rec.txts)
-            for i, (text, score, box, placed) in enumerate(
-                zip(rec.txts, rec.scores, boxes, words, strict=False)
-            ):
-                if float(score) > best[i].score and str(text).strip():
-                    best[i] = _line(text, score, box, placed)
-        return best
+
+def crop_line(image: Any, box: Any) -> Any:
+    """The part of a picture inside a line's box, turned upright."""
+    import numpy as np
+    from rapidocr.utils.process_img import get_rotate_crop_image
+
+    # A copy, since RapidOCR may reorder the corners it is given.
+    return get_rotate_crop_image(image, np.array(box, dtype=np.float32, copy=True))
+
+
+def _crop_recogniser(recogniser: Any) -> Any:
+    """A recogniser set up for one line at a time, sharing the original's model.
+
+    RapidOCR pads every crop to at least 320 columns, even a single short word, and to its
+    batch's widest line. Less padding reads short labels better, and a batch of one keeps a
+    line's reading from depending on its neighbours.
+    """
+    single = copy(recogniser)
+    single.rec_image_shape = [3, 48, 160]
+    single.rec_batch_num = 1
+    return single
+
+
+def _recognise(recogniser: Any, crops: list[Any], boxes: list[Any]) -> list[OcrLine]:
+    """Each crop's line, with its words placed in image pixels as the full pipeline does."""
+    import numpy as np
+    from rapidocr.cal_rec_boxes import CalRecBoxes
+    from rapidocr.ch_ppocr_rec import TextRecInput
+
+    read: Any = recogniser(TextRecInput(img=crops, return_word_box=True))
+    if not any(str(text).strip() for text in read.txts or ()):
+        return [_line("", 0.0, box, ()) for box in boxes]
+    placed = CalRecBoxes()(crops, np.array(boxes, dtype=np.float32), read)
+    words: Any = placed.word_results or ()
+    if len(words) != len(read.txts):
+        words = [()] * len(read.txts)
+    return [
+        _line(text, score, box, at)
+        for text, score, box, at in zip(read.txts, read.scores, boxes, words, strict=True)
+    ]
+
+
+def _better(line: OcrLine, other: OcrLine) -> OcrLine:
+    return other if other.text and other.score > line.score else line
 
 
 def _pad_thin(image: Any) -> Any:
@@ -479,11 +475,11 @@ def _line(text: Any, score: Any, box: Any, words: Any) -> OcrLine:
     return OcrLine(text, float(score), corners, extents)
 
 
-def read_picture(engine: Engine, picture: Any, *, time_ms: int | None = None) -> OcrReading:
+def read_picture(engine: Engine, picture: Any) -> OcrReading:
     """The content lines of an RGB picture, in reading order."""
     width, height = picture.size
     kept = [line for line in engine(picture) if line.text and keep_line(line.text, line.score)]
-    return OcrReading(width, height, tuple(reading_order(kept)), time_ms)
+    return OcrReading(width, height, tuple(reading_order(kept)))
 
 
 def read_image(engine: Engine, path: Path) -> OcrReading:
@@ -492,403 +488,6 @@ def read_image(engine: Engine, path: Path) -> OcrReading:
     with Image.open(path) as image:
         picture = image.convert("RGB")
     return read_picture(engine, picture)
-
-
-def _frames(path: Path) -> Iterator[tuple[int, Any]]:
-    """(time in ms, BGR frame) for every frame of a video, in order.
-
-    The time is when the frame is shown, from its own timestamp. Counting frames at the file's
-    frame rate drifts from what a player shows, since that rate is only an average and many
-    videos space their frames unevenly.
-
-    Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
-    and decodes forward from there anyway, and some files seek inaccurately.
-    """
-    import cv2
-
-    capture = cv2.VideoCapture(str(path))
-    if not capture.isOpened():
-        raise OSError(f"Can't open video {path}")
-    try:
-        fps = capture.get(cv2.CAP_PROP_FPS)
-        usual_ms = 1000.0 / fps if fps > 0 else 33.0
-        time_ms = -usual_ms
-        while True:
-            ok, frame = capture.read()
-            if not ok:
-                break
-            # OpenCV gives 0 for a frame without a timestamp. One that doesn't move on from the
-            # frame before is taken to come at the usual spacing after it.
-            shown_ms = capture.get(cv2.CAP_PROP_POS_MSEC)
-            time_ms = shown_ms if shown_ms > max(time_ms, 0.0) else time_ms + usual_ms
-            yield round(time_ms), frame
-    finally:
-        capture.release()
-
-
-def _same_text(text: str, other: str) -> bool:
-    """Whether two readings of a line say the same thing, allowing a misread letter or two."""
-    a, b = (" ".join(word.group().casefold() for word in line_words(t)) for t in (text, other))
-    return bool(a) and (a == b or SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.8)
-
-
-Rect = tuple[int, int, int, int]  # x0, y0, x1, y1 in pixels
-
-
-def _rect(box: tuple[tuple[int, int], ...], shape: tuple[int, ...]) -> Rect:
-    height, width = shape[:2]
-    xs = [x for x, _ in box]
-    ys = [y for _, y in box]
-    return (
-        max(0, min(xs)),
-        max(0, min(ys)),
-        min(width, max(xs) + 1),
-        min(height, max(ys) + 1),
-    )
-
-
-def _patch(grey: Any, rect: Rect) -> Any:
-    import numpy as np
-
-    x0, y0, x1, y1 = rect
-    return grey[y0:y1, x0:x1].astype(np.int16)
-
-
-def _difference(patch: Any, other: Any) -> float:
-    import numpy as np
-
-    if patch.shape != other.shape or not patch.size:
-        return 255.0
-    return float(np.abs(patch - other).mean())
-
-
-@dataclass(slots=True)
-class _Track:
-    """A line on screen: when it came on, the last frame it was seen in, and its patch then."""
-
-    line: OcrLine
-    read: int  # which of the reader's reads found it
-    box: tuple[tuple[int, int], ...]
-    rect: Rect
-    patch: Any
-    start: int
-    seen: int
-    checked: int
-    misses: int = 0  # failed checks in a row
-    confirm_at: int | None = None  # when an unsure line is read again; None once confirmed
-
-
-@dataclass(slots=True)
-class _Watch:
-    """A band of the picture where a line left, until new text settles in it."""
-
-    rect: Rect
-    patch: Any
-    until: int
-    still_since: int
-    changed: bool = True
-
-
-def _reworded(line: OcrLine, text: str, score: float) -> OcrLine:
-    """A line with a better reading of its box, keeping its word positions while the words
-    number the same."""
-    same_count = len(line_words(text)) == len(line_words(line.text))
-    return replace(line, text=text, score=score, words=line.words if same_count else None)
-
-
-def _grown(
-    box: tuple[tuple[int, int], ...], shape: tuple[int, ...], by: int = 2
-) -> tuple[tuple[int, int], ...]:
-    """A box grown by a few pixels each way, within the picture."""
-    height, width = shape[:2]
-    cx = sum(x for x, _ in box) / len(box)
-    cy = sum(y for _, y in box) / len(box)
-    return tuple(
-        (
-            min(max(x + (by if x > cx else -by), 0), width - 1),
-            min(max(y + (by if y > cy else -by), 0), height - 1),
-        )
-        for x, y in box
-    )
-
-
-class _VideoReader:
-    """Reads one video's frames in order; see read_video."""
-
-    def __init__(self, engine: Engine) -> None:
-        self.engine = engine
-        self.reads: list[tuple[int, int, int]] = []  # (time_ms, width, height) that found lines
-        self.tracks: list[_Track] = []
-        self.ended: list[_Track] = []
-        self.watches: list[_Watch] = []
-        # Greyscale frames since about the last sample, to find when a line first showed.
-        self.recent: deque[tuple[int, Any]] = deque()
-        self.samples = 0
-        self.extra = 0
-        self.due_ms = 0.0
-        self.thumb: Any = None  # the last sample's thumbnail
-        self.last_thumb: Any = None  # the last frame's
-        self.motion = 0.0
-        self.times: list[int] = []  # every frame's
-
-    def step(self, time_ms: int, frame: Any) -> bool:
-        """Follow the lines into one frame and read it if it's due. False once the video has
-        used its samples."""
-        import cv2
-
-        self.times.append(time_ms)
-        grey = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        thumb = cv2.resize(grey, (64, 36)).astype("int16")
-        self.motion = 0.0 if self.last_thumb is None else _difference(thumb, self.last_thumb)
-        self.last_thumb = thumb
-        self._follow(time_ms, frame, grey)
-        sample = self._sample_due(time_ms, thumb)
-        if sample and self.samples >= MAX_FRAMES:
-            return False
-        settled = self._settled(time_ms, grey)
-        if sample:
-            self.samples += 1
-            self._read(time_ms, frame, grey)
-        elif settled and self.extra < MAX_FRAMES:
-            self.extra += 1
-            self._read(time_ms, frame, grey)
-        # One frame each ~30 ms is enough to date a line's start, and bounds the memory a 60 fps
-        # video takes.
-        if not self.recent or time_ms - self.recent[-1][0] >= 30:
-            self.recent.append((time_ms, grey))
-        while time_ms - self.recent[0][0] > FRAME_STEP_MS + 100:
-            self.recent.popleft()
-        return True
-
-    def _follow(self, time_ms: int, frame: Any, grey: Any) -> None:
-        import cv2
-
-        rgb = None
-        for track in list(self.tracks):
-            if track.confirm_at is not None and time_ms >= track.confirm_at:
-                if rgb is None:
-                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                if not self._confirm(track, rgb, grey, time_ms):
-                    continue
-            patch = _patch(grey, track.rect)
-            if _difference(patch, track.patch) < LINE_CHANGE:
-                track.seen, track.misses = time_ms, 0
-                continue
-            if time_ms - track.checked < LINE_RECHECK_MS:
-                continue
-            track.checked = time_ms
-            if rgb is None:
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            text, score = self.engine.read_line(rgb, track.box)
-            if score >= MIN_SCORE and _same_text(text, track.line.text):
-                track.patch, track.seen, track.misses = patch, time_ms, 0
-                if score > track.line.score + 0.02:  # a clearly better reading of the line
-                    track.line = _reworded(track.line, text, score)
-                continue
-            if score < NEW_TEXT_SCORE:
-                track.misses += 1
-                if track.misses < LINE_MISSES:
-                    # Its band is watched already: if new text is settling there, the read
-                    # that triggers ends this line in its place, without waiting another check.
-                    self._watch(track.rect, grey, time_ms)
-                    continue
-            self._end(track, grey, time_ms)
-
-    def _confirm(self, track: _Track, rgb: Any, grey: Any, time_ms: int) -> bool:
-        """Read an unsure line again, and drop it unless it says the same. False if dropped."""
-        import numpy as np
-
-        # An unchanged frame would give the recogniser the same crop and so the same misread.
-        # A slightly larger one, rather than a shifted one, doesn't cut off edge letters.
-        unchanged = np.array_equal(_patch(grey, track.rect), track.patch)
-        box = _grown(track.box, grey.shape) if unchanged else track.box
-        text, score = self.engine.read_line(rgb, box)
-        if score >= MIN_SCORE and _same_text(text, track.line.text):
-            if score > track.line.score:
-                track.line = _reworded(track.line, text, score)
-        elif score >= RETRY_BELOW and relation(text, track.line.text) in ("same", "whole"):
-            # A confident reading of the box as the line settles, after a fade or a scroll.
-            track.line = _reworded(track.line, text, score)
-        else:
-            self._end(track, grey, time_ms)
-            return False
-        track.confirm_at = None
-        return True
-
-    def _end(self, track: _Track, grey: Any, time_ms: int) -> None:
-        self.tracks.remove(track)
-        if track.confirm_at is not None:
-            return  # an unsure line that was never confirmed is dropped
-        self.ended.append(track)
-        self._watch(track.rect, grey, time_ms)
-
-    def _watch(self, rect: Rect, grey: Any, time_ms: int) -> None:
-        """Watch the band of the picture across a line's place.
-
-        A band that overlaps one watched already joins it, so lines leaving together, or one
-        line failing check after check, start one read when they settle, not one each.
-        """
-        x0, y0, x1, y1 = rect
-        half = (y1 - y0) // 2
-        band = _rect(((0, y0 - half), (grey.shape[1], y1 + half)), grey.shape)
-        for watch in self.watches:
-            if band[1] < watch.rect[3] and watch.rect[1] < band[3]:
-                band = (0, min(band[1], watch.rect[1]), band[2], max(band[3], watch.rect[3]))
-                watch.rect, watch.patch = band, _patch(grey, band)
-                watch.until = max(watch.until, time_ms + WATCH_MS)
-                watch.still_since, watch.changed = time_ms, True
-                return
-        self.watches.append(_Watch(band, _patch(grey, band), time_ms + WATCH_MS, time_ms))
-
-    def _sample_due(self, time_ms: int, thumb: Any) -> bool:
-        if time_ms + 0.5 < self.due_ms:
-            return False
-        if self.motion > MOTION and time_ms - self.due_ms < MOTION_WAIT_MS:
-            return False
-        self.due_ms = time_ms + FRAME_STEP_MS
-        if self.thumb is not None and _difference(thumb, self.thumb) < FRAME_CHANGE:
-            return False
-        self.thumb = thumb
-        return True
-
-    def _settled(self, time_ms: int, grey: Any) -> bool:
-        """Whether a watched band changed and has since held still for WATCH_STILL_MS."""
-        self.watches = [watch for watch in self.watches if time_ms <= watch.until]
-        settled = False
-        for watch in self.watches:
-            patch = _patch(grey, watch.rect)
-            if _difference(patch, watch.patch) >= LINE_CHANGE:
-                watch.still_since, watch.changed = time_ms, True
-            watch.patch = patch
-            if watch.changed and time_ms - watch.still_since >= WATCH_STILL_MS:
-                watch.changed = False
-                settled = True
-        return settled
-
-    def _at_place(
-        self, line: OcrLine, rect: Rect, grey: Any, time_ms: int
-    ) -> tuple[_Track | None, bool]:
-        """The live line a newly read one is at the place of, and whether it read only a piece
-        of it. A line at its place with other text has been replaced, and ends."""
-        for track in [t for t in self.tracks if same_place(t.rect, rect)]:
-            found = relation(line.text, track.line.text)
-            if found in ("same", "whole"):
-                return track, False
-            if found == "piece":
-                return track, True
-            self._end(track, grey, time_ms)
-        return None, False
-
-    def _read(self, time_ms: int, frame: Any, grey: Any) -> None:
-        import cv2
-        from PIL import Image
-
-        reading = read_picture(
-            self.engine, Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), time_ms=time_ms
-        )
-        found = False
-        for line in reading.lines:
-            rect = _rect(line.box, grey.shape)
-            patch = _patch(grey, rect)
-            same = next((t for t in self.tracks if _same_text(t.line.text, line.text)), None)
-            if same is None:
-                same, piece = self._at_place(line, rect, grey, time_ms)
-                if piece:
-                    continue
-            if same is not None:
-                same.box, same.rect, same.patch, same.seen = line.box, rect, patch, time_ms
-                same.misses = 0
-                if same.confirm_at is not None and _same_text(same.line.text, line.text):
-                    same.confirm_at = None  # a second full read agrees
-                if (
-                    len(compact(line.text)) > 1.15 * len(compact(same.line.text))
-                    or line.score > same.line.score
-                ):
-                    same.line = line
-                continue
-            back = next(
-                (
-                    t
-                    for t in reversed(self.ended)
-                    if time_ms - t.seen <= REOPEN_MS
-                    and same_place(t.rect, rect)
-                    and _same_text(t.line.text, line.text)
-                ),
-                None,
-            )
-            if back is not None:
-                self.ended.remove(back)
-                back.box, back.rect, back.patch, back.seen = line.box, rect, patch, time_ms
-                back.misses = 0
-                if line.score > back.line.score:
-                    back.line = line
-                self.tracks.append(back)
-                continue
-            # The line showed from the earliest recent frame its patch looks the same in, but
-            # not before the last line at its place left: until then that line was showing.
-            floor = max((t.seen for t in self.ended if same_place(t.rect, rect)), default=None)
-            start = time_ms
-            for then, old in reversed(self.recent):
-                if floor is not None and then <= floor:
-                    break
-                if _difference(_patch(old, rect), patch) >= LINE_CHANGE:
-                    break
-                start = then
-            confirm_at = time_ms + CONFIRM_MS if line.score < RETRY_BELOW else None
-            self.tracks.append(
-                _Track(
-                    line, len(self.reads), line.box, rect, patch, start, time_ms, time_ms,
-                    confirm_at=confirm_at,
-                )
-            )  # fmt: skip
-            found = True
-        if found:
-            self.reads.append((time_ms, reading.width, reading.height))
-            self.watches = []
-
-    def readings(self) -> list[OcrReading]:
-        """Each read that found lines, with the lines it found that stayed up long enough,
-        after repeats, pieces and misreads of a line are merged into it."""
-        until_ms = dict(pairwise(self.times))  # a frame shows until the next one
-        if self.times:
-            # Nothing says how long the last one shows, so it gets as long as the one before.
-            before_ms, last_ms = self.times[-2:] if len(self.times) > 1 else (0, self.times[-1])
-            until_ms[last_ms] = last_ms + ((last_ms - before_ms) or 33)
-        by_read: dict[int, list[OcrLine]] = {}
-        for track in [*self.ended, *self.tracks]:
-            if track.confirm_at is not None:
-                continue  # the video ended before an unsure line was read again
-            until = until_ms[track.seen]
-            whole_clip = track.start == self.times[0] and track.seen == self.times[-1]
-            if until - track.start < MIN_SHOWN_MS and not whole_clip:
-                continue
-            line = replace(track.line, span=(track.start, until))
-            by_read.setdefault(track.read, []).append(line)
-        shown = [(read, line) for read in sorted(by_read) for line in reading_order(by_read[read])]
-        lines: dict[int, list[OcrLine]] = {}
-        for index, line in merge_video_lines([line for _, line in shown]):
-            lines.setdefault(shown[index][0], []).append(line)
-        return [
-            OcrReading(width, height, tuple(reading_order(lines[index])), time_ms)
-            for index, (time_ms, width, height) in enumerate(self.reads)
-            if index in lines
-        ]
-
-
-def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
-    """The lines a video shows, each with when it is on screen, and how many frames were read.
-
-    A frame is read every FRAME_STEP_MS unless it looks like the last one read, waiting briefly
-    for the picture to hold still, and when the band a line left settles. Each line read is
-    followed through the frames until it leaves, and kept once each time it comes on screen, in
-    the reading of the frame it was first read in, if it stayed up for MIN_SHOWN_MS or the whole
-    clip. Lines that are one line read more than once are then merged (merge_video_lines).
-    """
-    reader = _VideoReader(engine)
-    for time_ms, frame in _frames(path):
-        if not reader.step(time_ms, frame):
-            break
-    return reader.readings(), reader.samples + reader.extra
 
 
 @dataclass(slots=True)
@@ -908,14 +507,6 @@ class OcrRunResult:
         return self.images + self.videos + self.failed
 
 
-@dataclass(frozen=True)
-class VideoReader:
-    """A video-only reader with its own rule version, separate from still images."""
-
-    name: str
-    read: Callable[[Path], tuple[list[OcrReading], int]]
-
-
 def pending_targets(
     targets: list[OcrTarget],
     read: PartStates,
@@ -925,7 +516,6 @@ def pending_targets(
     retry_failed: bool = False,
     languages: Collection[str] = (),
     reader: str = READER,
-    video_reader_name: str | None = None,
     new_model: bool = False,
 ) -> list[OcrTarget]:
     """The parts a run reads, stills first and then videos, each newest post first.
@@ -945,14 +535,11 @@ def pending_targets(
         state = read.get((target.tweet_id, target.media_key, str(target.part)))
         if state is not None:
             base, packs = reader_packs(state[0])
-            if target.part is OcrPart.FRAMES and video_reader_name is not None:
-                current = state[0] == video_reader_name
-            else:
-                current = (
-                    _current_rules(base, target.part)
-                    and (_model_of(base) == _model_of(reader) or not new_model)
-                    and packs.issuperset(languages)
-                )
+            current = (
+                _current_rules(base, target.part)
+                and (_model_of(base) == _model_of(reader) or not new_model)
+                and packs.issuperset(languages)
+            )
             if current and (state[1] is None or not retry_failed):
                 continue
         pending.append(target)
@@ -972,7 +559,7 @@ def sample_count(target: OcrTarget) -> int:
         return 1
     if target.duration_ms is None:
         return GIF_SAMPLES
-    return max(1, min(-(-target.duration_ms // FRAME_STEP_MS), MAX_FRAMES))
+    return max(1, min(-(-target.duration_ms // SAMPLE_MS), MAX_SAMPLES))
 
 
 class RemainingTime:
@@ -1012,7 +599,6 @@ def run_ocr(
     engine: Engine,
     *,
     reader: str = READER,
-    video_reader: VideoReader | None = None,
     progress: Callable[[OcrRunResult], None] | None = None,
 ) -> OcrRunResult:
     """Read each target and save it as it finishes, so a stopped run keeps its progress.
@@ -1024,7 +610,6 @@ def run_ocr(
     # A link card's image can be recorded under more than one media key; read its file once.
     by_file: dict[tuple[str, OcrPart, str], list[OcrReading]] = {}
     for target in targets:
-        video = video_reader if target.part is OcrPart.FRAMES else None
         file_key = (target.tweet_id, target.part, target.rel_path)
         readings = by_file.get(file_key)
         error = None
@@ -1032,8 +617,10 @@ def run_ocr(
         if readings is None:
             try:
                 if target.part is OcrPart.FRAMES:
-                    path = data_dir / target.rel_path
-                    readings, frames_read = video.read(path) if video else read_video(engine, path)
+                    # Here because it loads OpenCV, which importing this module shouldn't.
+                    from tweetnook.enrichment import ocr_video
+
+                    readings, frames_read = ocr_video.read_video(engine, data_dir / target.rel_path)
                     result.frames += frames_read
                 else:
                     readings = [read_image(engine, data_dir / target.rel_path)]
@@ -1044,7 +631,7 @@ def run_ocr(
                 readings = []
             else:
                 by_file[file_key] = readings
-        index.save(target, readings, reader=video.name if video else reader, error=error)
+        index.save(target, readings, reader=reader, error=error)
         if error is not None:
             result.failed += 1
         elif target.part is OcrPart.FRAMES:

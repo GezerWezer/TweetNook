@@ -1,36 +1,108 @@
-"""Experimental visual tracking for video frames with the balanced model."""
+"""Read the text in a video's frames, with when each line is on screen.
+
+Recognising text is most of the work, so a line isn't read when it is found. The video is
+looked at every second and a half, and sooner when a line leaves or new text seems to have
+appeared, and each line found is followed through the frames until it goes. Then it is read
+once, from its sharpest frame. That took about two thirds of the time reading lines as they
+were found did, and found more of the text.
+"""
 
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import cv2
 import numpy as np
-from rapidocr.cal_rec_boxes import CalRecBoxes
-from rapidocr.ch_ppocr_rec import TextRecInput
-from rapidocr.utils.process_img import get_rotate_crop_image
 
-from tweetnook.enrichment import ocr
+from tweetnook.enrichment.ocr import (
+    MAX_SAMPLES,
+    SAMPLE_MS,
+    Engine,
+    crop_line,
+    keep_line,
+    reading_order,
+)
 from tweetnook.enrichment.ocr_lines import merge_video_lines
-from tweetnook.storage.ocr import OcrLine, OcrReading
+from tweetnook.storage.ocr import OcrLine, OcrReading, line_words
 
 type Offset = tuple[int, int]
-type Rect = tuple[int, int, int, int]
+type Rect = tuple[int, int, int, int]  # x0, y0, x1, y1 in pixels
 
 CHECK_MS = 80
-SAMPLE_MS = 1500
-MIN_MS = 475
-MAX_SAMPLES = 2 * ocr.MAX_FRAMES
 # Looks that come early, because a line went or new text arrived, have their own allowance.
 # A video full of quick captions would otherwise use up the looks that carry it to its end.
 MAX_EARLY = MAX_SAMPLES
+# A look at a frame like the last one looked at is skipped: most clips hold a caption over a
+# picture that hardly changes. This is the mean absolute difference, 0-255, of their thumbnails.
+FRAME_CHANGE = 6.0
 # A line on screen for less than MIN_MS is usually a caption caught mid-animation, which
 # misreads. One the model is this sure of is a real caption that was only up briefly.
+MIN_MS = 475
 BRIEF_SCORE = 0.95
 # A line scoring less than this is read again from another crop, and dropped if they disagree.
 SURE_SCORE = 0.90
+
+
+def frames(path: Path) -> Iterator[tuple[int, np.ndarray]]:
+    """(time in ms, BGR frame) for every frame of a video, in order.
+
+    The time is when the frame is shown, from its own timestamp. Counting frames at the file's
+    frame rate drifts from what a player shows, since that rate is only an average and many
+    videos space their frames unevenly.
+
+    Frames are decoded in order rather than seeked to: a seek lands on the keyframe before
+    and decodes forward from there anyway, and some files seek inaccurately.
+    """
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        raise OSError(f"Can't open video {path}")
+    try:
+        fps = capture.get(cv2.CAP_PROP_FPS)
+        usual_ms = 1000.0 / fps if fps > 0 else 33.0
+        time_ms = -usual_ms
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+            # OpenCV gives 0 for a frame without a timestamp. One that doesn't move on from the
+            # frame before is taken to come at the usual spacing after it.
+            shown_ms = capture.get(cv2.CAP_PROP_POS_MSEC)
+            time_ms = shown_ms if shown_ms > max(time_ms, 0.0) else time_ms + usual_ms
+            yield round(time_ms), frame
+    finally:
+        capture.release()
+
+
+def _shown(path: Path) -> Iterator[tuple[int, int, np.ndarray]]:
+    """Every frame of a video with when it is shown from and until, which is the next frame."""
+    since, held, usual = 0, None, 33
+    for t, frame in frames(path):
+        if held is not None:
+            yield since, t, held
+            usual = (t - since) or usual
+        since, held = t, frame
+    if held is not None:
+        # Nothing says how long the last one shows, so it gets as long as the one before.
+        yield since, since + usual, held
+
+
+def _same_text(text: str, other: str) -> bool:
+    """Whether two readings of a line say the same thing, allowing a misread letter or two."""
+    a, b = (" ".join(word.group().casefold() for word in line_words(t)) for t in (text, other))
+    return bool(a) and (a == b or SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.8)
+
+
+def _rect(box: np.ndarray, shape: tuple[int, ...]) -> Rect:
+    """The upright rectangle around a line's corners, within the frame."""
+    height, width = shape[:2]
+    corners = np.rint(box).astype(int)
+    left, top = corners.min(axis=0).tolist()
+    right, bottom = corners.max(axis=0).tolist()
+    return max(0, left), max(0, top), min(width, right + 1), min(height, bottom + 1)
 
 
 def _delta(a: np.ndarray, b: np.ndarray) -> float:
@@ -120,10 +192,6 @@ class Crop:
     time_ms: int
 
 
-def _crop(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
-    return get_rotate_crop_image(frame, np.array(box, dtype=np.float32, copy=True))
-
-
 class Track:
     """Bounded evidence for one box, independent of how long it stays on screen."""
 
@@ -136,7 +204,7 @@ class Track:
         x, y, u, v = rect
         self.anchor = grey[y:v, x:u].copy()
         self.box = box
-        self.first = self.best = _crop(frame, box)
+        self.first = self.best = crop_line(frame, box)
         self.best_at = time_ms
         self.best_box = box
         self.quality = self._sharpness(self.anchor)
@@ -152,7 +220,7 @@ class Track:
         # A second view gives end letters more room and cuts down vertical padding.
         h = self.rect[3] - self.rect[1]
         corners = box + h * np.array([[-0.12, 0.06], [0.12, 0.06], [0.12, -0.06], [-0.12, -0.06]])
-        return Crop(_crop(frame, corners), corners, time_ms)
+        return Crop(crop_line(frame, corners), corners, time_ms)
 
     def backdate(self, recent: deque[tuple[int, np.ndarray]]) -> None:
         offset = (0, 0)
@@ -184,7 +252,7 @@ class Track:
         dx, dy = offset
         quality = self._sharpness(grey[y + dy : v + dy, x + dx : u + dx])
         if quality > self.quality or self.samples < 6:
-            image = _crop(frame, self.box + offset)
+            image = crop_line(frame, self.box + offset)
             if quality > self.quality:
                 self.best, self.quality = image, quality
                 self.best_at = time_ms
@@ -208,45 +276,6 @@ class Track:
         return Crop(image, self.best_box, self.best_at)
 
 
-class VisualReader:
-    """Use a dedicated RapidOCR instance. Detection mode and padding are mutable."""
-
-    def __init__(self, models_dir: Path):
-        self.engine = ocr.RapidOcrEngine(models_dir)
-        self.recognise = self.engine._rec
-        # The smallest input otherwise has 320 columns, even for a single short label.
-        # A separate batch per crop also decouples padding from neighbouring lines.
-        self.recognise.rec_image_shape = [3, 48, 160]
-        self.recognise.rec_batch_num = 1
-
-    def detect(self, frame: np.ndarray) -> list[np.ndarray]:
-        result = self.engine._ocr(ocr._pad_thin(frame), use_rec=False)
-        return list(result.boxes) if result.boxes is not None else []
-
-    def read(self, crop: Crop) -> OcrLine:
-        images = [crop.image]
-        result = self.recognise(TextRecInput(img=images, return_word_box=True))
-        if not result.txts or not result.txts[0].strip():
-            return ocr._line("", 0.0, crop.box, ())
-        placed = CalRecBoxes()(images, np.array([crop.box], np.float32), result)
-        return ocr._line(result.txts[0], result.scores[0], crop.box, placed.word_results[0])
-
-    def resolve(self, track: Track, brief: bool = False) -> tuple[int, OcrLine] | None:
-        crop = track.candidate()
-        line = self.read(crop)
-        if not ocr.keep_line(line.text, line.score):
-            return None
-        if line.score >= (BRIEF_SCORE if brief else SURE_SCORE):
-            return crop.time_ms, line
-        if brief:
-            return None
-        # Real text reads much the same from a slightly different crop; texture doesn't.
-        other = self.read(track.alternate)
-        if not ocr.keep_line(other.text, other.score) or not ocr._same_text(line.text, other.text):
-            return None
-        return max((crop.time_ms, line), (track.alternate.time_ms, other), key=lambda r: r[1].score)
-
-
 def _visible_line(line: OcrLine, width: int, height: int) -> OcrLine:
     # A retry can sample beyond the edge of the frame. Word offsets are fractions of
     # that padded box and can't be used to highlight individual words after clipping.
@@ -255,8 +284,10 @@ def _visible_line(line: OcrLine, width: int, height: int) -> OcrLine:
 
 
 class Timeline:
-    def __init__(self, reader: VisualReader):
-        self.reader = reader
+    """One video's lines, followed frame by frame; see read_video."""
+
+    def __init__(self, engine: Engine):
+        self.engine = engine
         self.recent: deque[tuple[int, np.ndarray]] = deque()
         self.live: list[Track] = []
         self.finished: list[tuple[int, int, OcrLine]] = []
@@ -268,8 +299,25 @@ class Timeline:
         self.previous = self.thumb = None
         self.arrivals = Arrivals()
 
+    def resolve(self, track: Track, brief: bool = False) -> tuple[int, OcrLine] | None:
+        """A line's text and when it was read, or None when it isn't content or can't be sure."""
+        crop = track.candidate()
+        line = self.engine.read_crop(crop.image, crop.box)
+        if not keep_line(line.text, line.score):
+            return None
+        if line.score >= (BRIEF_SCORE if brief else SURE_SCORE):
+            return crop.time_ms, line
+        if brief:
+            return None
+        # Real text reads much the same from a slightly different crop; texture doesn't.
+        crop_again = track.alternate
+        other = self.engine.read_crop(crop_again.image, crop_again.box)
+        if not keep_line(other.text, other.score) or not _same_text(line.text, other.text):
+            return None
+        return max((crop.time_ms, line), (crop_again.time_ms, other), key=lambda r: r[1].score)
+
     def finish(self, track: Track, end: int, brief: bool = False) -> None:
-        result = self.reader.resolve(track, brief)
+        result = self.resolve(track, brief)
         if result is not None:
             time_ms, line = result
             line = replace(line, span=(track.start, end))
@@ -280,8 +328,8 @@ class Timeline:
         self.early += t - self.detected < SAMPLE_MS
         self.detected = t
         self.arrivals.look()
-        for box in self.reader.detect(frame):
-            rect = ocr._rect(np.rint(box).astype(int).tolist(), grey.shape)
+        for box in self.engine.detect(frame):
+            rect = _rect(box, grey.shape)
             x, y, u, v = rect
             if u <= x + 2 or v <= y + 2:
                 continue
@@ -294,9 +342,12 @@ class Timeline:
     def gone(self, track: Track) -> int:
         """When a line that has left stopped showing: soon after the last frame followed with it,
         or once that frame gave way to the next, if it was held for longer."""
-        return max(track.last + CHECK_MS, self.following.get(track.last, 0))
+        return max(track.last + CHECK_MS, self.following[track.last])
 
-    def step(self, t: int, bgr: np.ndarray) -> None:
+    def step(self, t: int, until: int, bgr: np.ndarray) -> None:
+        """Follow the lines into the frame shown from t until until, and look for new ones if
+        it's time to."""
+        self.following[t] = until
         grey = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         frame = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
         small = cv2.resize(grey, (64, 36))
@@ -318,7 +369,9 @@ class Timeline:
 
         # Regular discovery waits for motion to subside. A disappearing line
         # schedules a closer look for its replacement, even on a static slide.
-        due = t >= self.due and (motion < 2.5 or t >= self.due + 250)
+        # A frame held as long as a caption, like a slideshow's, may be the only one with its text.
+        held = until - t >= MIN_MS
+        due = held or (t >= self.due and (motion < 2.5 or t >= self.due + 250))
         early = self.early < MAX_EARLY
         if due or (early and t >= self.extra and t - self.detected >= 420):
             forced = early and t >= self.extra
@@ -326,7 +379,7 @@ class Timeline:
                 self.due = t + SAMPLE_MS
             if forced:
                 self.extra = float("inf")
-            if forced or self.thumb is None or _delta(small, self.thumb) >= ocr.FRAME_CHANGE:
+            if forced or self.thumb is None or _delta(small, self.thumb) >= FRAME_CHANGE:
                 self.thumb = small
                 self.sample(t, grey, frame)
                 if forced and not any(a.detected == t for a in self.live):
@@ -351,40 +404,34 @@ class Timeline:
             OcrReading(
                 width,
                 height,
-                tuple(
-                    _visible_line(line, width, height) for line in ocr.reading_order(readings[t])
-                ),
+                tuple(_visible_line(line, width, height) for line in reading_order(readings[t])),
                 t,
             )
             for t in sorted(readings)
         ]
 
 
-def read_video(reader: VisualReader, path: Path) -> tuple[list[OcrReading], int]:
-    timeline = Timeline(reader)
-    last = -CHECK_MS
-    previous = None
-    step = 33
-    for t, frame in ocr._frames(path):
-        if previous is not None:
-            step = max(1, t - previous)
-            if previous == last:
-                timeline.following[last] = t
-        previous = t
+def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
+    """The lines a video shows, each with when it is on screen, and how many frames were looked at.
+
+    Each line is kept in the reading of the frame it was read from, once each time it comes on
+    screen. Lines that are one line read more than once are merged (merge_video_lines).
+    """
+    timeline = Timeline(engine)
+    last, frame = -CHECK_MS, None
+    for t, until, frame in _shown(path):
         if t - last < CHECK_MS:
             continue
         last = t
-        timeline.step(t, frame)
+        timeline.step(t, until, frame)
         if timeline.samples - timeline.early >= MAX_SAMPLES:
             break
-    if previous is None:
+    if frame is None:
         return [], 0
     if not timeline.samples:
         timeline.sample(
-            previous,
-            cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY),
-            cv2.cvtColor(frame, cv2.COLOR_BGR2RGB),
+            t, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         )
-        last = previous
+        last = t
     height, width = frame.shape[:2]
-    return timeline.readings(width, height, last, previous + step), timeline.samples
+    return timeline.readings(width, height, last, until), timeline.samples

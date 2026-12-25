@@ -22,25 +22,25 @@ def picture(shift: int = 0) -> np.ndarray:
     return frame
 
 
-class FakeReader(reader.VisualReader):
+class FakeEngine:
     def __init__(self):
         self.crops = []
 
     def detect(self, frame):
         return [np.array(BOX, dtype=np.float32)] if frame.any() else []
 
-    def read(self, crop):
+    def read_crop(self, crop, _box):
         self.crops.append(crop)
         return OcrLine("All aboard", 0.995, BOX)
 
 
-class TestVisualReader(unittest.TestCase):
+class TestVideoReader(unittest.TestCase):
     def test_reads_a_stable_caption_once_and_bounds_sample_history(self):
-        model = FakeReader()
+        model = FakeEngine()
         timeline = reader.Timeline(model)
         image = picture()
         for t in range(0, 6000, 100):
-            timeline.step(t, image)
+            timeline.step(t, t + 100, image)
         self.assertEqual(model.crops, [])
         self.assertEqual(len(timeline.live), 1)
         self.assertEqual(timeline.live[0].samples, 6)
@@ -50,40 +50,40 @@ class TestVisualReader(unittest.TestCase):
         self.assertEqual(result[0].lines[0].span, (0, 6000))
 
     def test_motion_is_measured_from_the_anchor_and_aligned_before_averaging(self):
-        model = FakeReader()
+        model = FakeEngine()
         timeline = reader.Timeline(model)
         for t in [0, 100, 200]:
-            timeline.step(t, picture())
+            timeline.step(t, t + 100, picture())
         for t in [300, 400, 500, 600]:
-            timeline.step(t, picture(14))
+            timeline.step(t, t + 100, picture(14))
         track = timeline.live[0]
         self.assertEqual(track.offset, (14, 0))
         self.assertEqual(track.samples, 6)
         np.testing.assert_array_equal(track.candidate().image, picture()[10:30, 15:115])
 
     def test_local_change_ends_a_track_even_when_most_of_the_row_is_static(self):
-        timeline = reader.Timeline(FakeReader())
+        timeline = reader.Timeline(FakeEngine())
         original = picture()
         changed = original.copy()
         changed[10:20, 105:115] = 160
         for t in range(0, 1900, 100):
-            timeline.step(t, original if t < 900 else changed)
+            timeline.step(t, t + 100, original if t < 900 else changed)
         self.assertEqual(len(timeline.finished), 1)
-        self.assertEqual(timeline.finished[0][-1].span, (0, 880))
+        self.assertEqual(timeline.finished[0][-1].span, (0, 900))
         self.assertEqual(len(timeline.live), 1)
         self.assertEqual(timeline.live[0].start, 900)
 
     def test_keeps_a_brief_line_only_when_the_model_is_sure_of_it(self):
         for score, kept in ((0.99, ["All aboard"]), (0.93, [])):
             with self.subTest(score=score):
-                model = FakeReader()
+                model = FakeEngine()
                 timeline = reader.Timeline(model)
                 with patch.object(
-                    model, "read", return_value=OcrLine("All aboard", score, BOX)
+                    model, "read_crop", return_value=OcrLine("All aboard", score, BOX)
                 ) as read:
                     for t in range(0, 1000, 100):
                         shown = t in {0, 100}
-                        timeline.step(t, picture() if shown else np.zeros_like(picture()))
+                        timeline.step(t, t + 100, picture() if shown else np.zeros_like(picture()))
                     rows = timeline.readings(160, 60, 900, 1000)
                 self.assertEqual([line.text for row in rows for line in row.lines], kept)
                 self.assertEqual(read.call_count, 1)
@@ -96,13 +96,13 @@ class TestVisualReader(unittest.TestCase):
         )
         for other, score, expected in cases:
             with self.subTest(other=other):
-                model = FakeReader()
+                model = FakeEngine()
                 timeline = reader.Timeline(model)
                 for t in range(0, 1000, 100):
-                    timeline.step(t, picture())
+                    timeline.step(t, t + 100, picture())
                 readings = [OcrLine("Mountain", 0.79, BOX), OcrLine(other, score, BOX)]
-                with patch.object(model, "read", side_effect=readings) as read:
-                    result = model.resolve(timeline.live[0])
+                with patch.object(model, "read_crop", side_effect=readings) as read:
+                    result = timeline.resolve(timeline.live[0])
                 self.assertEqual(result and result[1].text, expected)
                 self.assertEqual(read.call_count, 2)
 
@@ -111,16 +111,16 @@ class TestVisualReader(unittest.TestCase):
         subtitle = scene.copy()
         cv2.putText(subtitle, "All aboard", (200, 330), 0, 1.4, (255, 255, 255), 4)
         box = np.array([(195, 295), (445, 295), (445, 340), (195, 340)], np.float32)
-        model = FakeReader()
+        model = FakeEngine()
         timeline = reader.Timeline(model)
         # Up only between two regular looks, and too small to change the frame's average.
         with patch.object(
             model, "detect", side_effect=lambda f: [box] if f[295:340].max() > 200 else []
         ):
             for t in range(0, 1500, 100):
-                timeline.step(t, subtitle if 400 <= t < 1000 else scene)
+                timeline.step(t, t + 100, subtitle if 400 <= t < 1000 else scene)
         rows = timeline.readings(640, 360, 1400, 1500)
-        self.assertEqual([line.span for row in rows for line in row.lines], [(400, 980)])
+        self.assertEqual([line.span for row in rows for line in row.lines], [(400, 1000)])
 
     def test_quick_captions_do_not_use_up_the_looks_a_long_video_needs(self):
         times = range(0, 12000, 100)
@@ -139,11 +139,11 @@ class TestVisualReader(unittest.TestCase):
 
             # Twelve seconds have at most eight looks at the regular pace of one every 1.5 s.
             with (
-                patch.object(reader.ocr, "_frames", frames),
+                patch.object(reader, "frames", frames),
                 patch.object(reader, "MAX_SAMPLES", 9),
                 patch.object(reader, "MAX_EARLY", max_early),
             ):
-                _, samples = reader.read_video(FakeReader(), Path("captions.avi"))
+                _, samples = reader.read_video(FakeEngine(), Path("captions.avi"))
             return consumed[-1], samples
 
         for max_early in (0, 5):
@@ -173,8 +173,8 @@ class TestVisualReader(unittest.TestCase):
         self.assertIsNone(reader._match(anchor, picture()[:, :, 0], (15, 10, 115, 30), (0, 0)))
 
     def test_one_frame_is_still_read(self):
-        with patch.object(reader.ocr, "_frames", return_value=iter([(0, picture())])):
-            rows, samples = reader.read_video(FakeReader(), Path("short.avi"))
+        with patch.object(reader, "frames", return_value=iter([(0, picture())])):
+            rows, samples = reader.read_video(FakeEngine(), Path("short.avi"))
         self.assertEqual(samples, 1)
         self.assertEqual(rows[0].lines[0].span, (0, 33))
 
@@ -182,12 +182,12 @@ class TestVisualReader(unittest.TestCase):
         blank = np.zeros_like(picture())
         # The line shows on two frames, the second held for 0.7 s.
         frames = [(0, picture()), (100, picture()), *((t, blank) for t in range(800, 1600, 40))]
-        with patch.object(reader.ocr, "_frames", return_value=iter(frames)):
-            rows, _ = reader.read_video(FakeReader(), Path("slides.mp4"))
+        with patch.object(reader, "frames", return_value=iter(frames)):
+            rows, _ = reader.read_video(FakeEngine(), Path("slides.mp4"))
         self.assertEqual([line.span for row in rows for line in row.lines], [(0, 800)])
 
     def test_only_clipped_boxes_lose_word_offsets(self):
-        timeline = reader.Timeline(FakeReader())
+        timeline = reader.Timeline(FakeEngine())
         corners = ((-2, 38), (162, 38), (162, 62), (-2, 62))
         offsets = ((0.1, 0.8),)
         first = OcrLine("Mountain", 0.91, BOX, offsets, (0, 800))
