@@ -9,6 +9,7 @@ import tomllib
 from PIL import Image
 
 from tests.agent_tagging.conftest import AGENT, READER
+from tweetnook.mcp.rules import BATCH_RULES
 from tweetnook.web.deps import SESSION_COOKIE, create_session_token
 
 
@@ -90,7 +91,10 @@ def test_progress_counts_tagged_posts_and_live_claims_without_writing(archive, c
 
 def test_preferences_are_saved_in_the_config_and_cleared(archive, client, paths) -> None:
     url = "/api/agent-tagging/preferences"
-    assert client.get(url, headers=AGENT).json() == {"instructions": None}
+    assert client.get(url, headers=AGENT).json() == {
+        "instructions": None,
+        "built_in_rules": BATCH_RULES,
+    }
     assert client.get("/api/agent-tagging/status", headers=AGENT).json()["has_preferences"] is False
 
     saved = client.put(url, json={"instructions": '  Use F1.\nNo "quotes".  '}, headers=AGENT)

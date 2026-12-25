@@ -60,11 +60,20 @@ test('the list row says where a run stands', async () => {
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Connected' });
 });
 
-test('the page has its connection, the preferences and the cleanups, in that order', () => {
+test('the page has its connection, the tagging rules tabs and the cleanups, in that order', () => {
     const html = pageHtml();
     const start = html.indexOf(`<template x-if="nookAddon === 'agent-tagging'">`);
     const page = html.slice(start, html.indexOf('<!-- OCR: text in images', start));
-    const order = ['Set up again', 'mcpPasswordLabel(mcpPage)', '>Preferences</h3>', '>Cleanups</h3>'].map(text => page.indexOf(text));
+    const order = [
+        'Set up again',
+        'mcpPasswordLabel(mcpPage)',
+        '>Tagging rules</h3>',
+        'id="nook-agent-tab-prefs"',
+        'id="nook-agent-tab-rules"',
+        'class="nook-pref-ghosts"',
+        'id="nook-agent-panel-rules"',
+        '>Cleanups</h3>',
+    ].map(text => page.indexOf(text));
     assert.ok(order.every(position => position > 0), String(order));
     assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
@@ -176,63 +185,82 @@ const texts = page => plain(page.agentPrefs.map(pref => pref.text));
 // Leaving a line is a blur, whose field no longer has the focus.
 const leave = (page, pref) => page.leaveAgentPref(pref, {});
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-function prefsPage(instructions, saves = [], requests = []) {
-    const page = agentPage([[200, { instructions }], ...saves], requests);
+function prefsPage(instructions, saves = [], requests = [], builtInRules = 'Built-in rules text') {
+    const page = agentPage([[200, { instructions, built_in_rules: builtInRules }], ...saves], requests);
     // The notes beside the heading clear themselves on a timer nothing here waits for.
     const note = page.noteAgentPreferences;
     page.noteAgentPreferences = function (...args) { note.apply(this, args); clearTimeout(this.agentPrefsTimer); };
     return page;
 }
 
-test('preferences load only for their own page, a line each', async () => {
+test('preferences and built-in rules load only for their own page, a line each', async () => {
     const requests = [];
     const list = agentPage([[200, PROGRESS], [200, { cleanups: [] }]], requests);
     await list.refreshAgent();
     assert.ok(!requests.some(request => request.url === PREFS_URL));
 
-    const page = prefsPage('- Tag recipes by cuisine.\n\n2. Use F1, not Formula 1\nNo moods', [[200, PROGRESS], [200, { cleanups: [] }]], requests);
+    const page = prefsPage('- Tag recipes by cuisine.\n\n2. Use F1, not Formula 1\nNo moods', [[200, PROGRESS], [200, { cleanups: [] }]], requests, 'Rule text');
     page.nookAddon = 'agent-tagging';
     await page.refreshAgent();
     assert.equal(requests.filter(request => request.url === PREFS_URL).length, 1);
     assert.deepEqual(texts(page), ['Tag recipes by cuisine.', 'Use F1, not Formula 1', 'No moods'], 'list marks are the page\'s own');
+    assert.equal(page.agentBuiltInRules, 'Rule text');
+    assert.equal(page.agentPrefCount(), 3);
     assert.equal(page.agentPrefsChanged(), false, 'reading them changes nothing');
 
     const empty = prefsPage(null);
     await empty.loadAgentPreferences();
-    assert.deepEqual(texts(empty), [''], 'with none there is a line to type in');
+    assert.deepEqual(texts(empty), [], 'with none the list is empty so ghost examples show');
     assert.equal(empty.agentPrefsText(), '');
+    assert.equal(empty.agentPrefCount(), 0);
 });
 
-test('a line saves when it is left, and an emptied list removes the preferences', async () => {
+test('the draft composer adds preferences, edits save on blur, and an emptied list clears them', async () => {
     const requests = [];
     const page = prefsPage(null, [[200, {}], [200, {}], [200, {}]], requests);
     await page.loadAgentPreferences();
-    leave(page, page.agentPrefs[0]);
+    page.leaveAgentPrefDraft({});
     assert.equal(requests.length, 1, 'nothing was typed, so nothing is sent');
 
-    page.agentPrefs[0].text = '  Use F1. ';
-    leave(page, page.agentPrefs[0]);
+    page.agentPrefDraft = '  Use F1. ';
+    assert.equal(page.agentPrefsLength(), 7);
+    page.commitAgentPrefDraft();
     await settle();
     assert.deepEqual(plain(requests[1]), { url: PREFS_URL, method: 'PUT', body: { instructions: 'Use F1.' } });
+    assert.equal(page.agentPrefDraft, '');
     assert.equal(page.agentPrefsNote, 'Saved');
 
-    page.addAgentPref();
-    page.addAgentPref();
-    assert.deepEqual(texts(page), ['Use F1.', ''], 'Add goes to the empty line there is');
-    page.agentPrefs[1].text = 'No moods';
-    leave(page, page.agentPrefs[1]);
+    page.agentPrefDraft = 'No moods';
+    assert.equal(page.agentPrefsLength(), 'Use F1.\nNo moods'.length);
+    page.leaveAgentPrefDraft({});
     await settle();
     assert.equal(requests[2].body.instructions, 'Use F1.\nNo moods');
+    assert.deepEqual(texts(page), ['Use F1.', 'No moods']);
 
     page.agentPrefs[0].text = page.agentPrefs[1].text = '';
     leave(page, page.agentPrefs[1]);
     await settle();
     assert.equal(requests[3].body.instructions, null);
-    assert.deepEqual(texts(page), [''], 'an empty line goes unless it is the only one');
+    assert.deepEqual(texts(page), [''], 'only the left empty line is dropped until the other is left');
+    leave(page, page.agentPrefs[0]);
+    await settle();
+    assert.deepEqual(texts(page), [], 'leaving the last empty line empties the list');
+
+    // Hidden fields keep CSS height instead of locking to 0px, and stray newlines clear cleanly.
+    const hidden = { style: {}, scrollHeight: 0, value: '\n' };
+    page.fitAgentPref(hidden);
+    assert.equal(hidden.style.height, '');
+    page.agentPrefDraft = '\n';
+    page.commitAgentPrefDraft({ focus: false, element: hidden });
+    assert.equal(page.agentPrefDraft, '');
+    assert.equal(hidden.value, '');
+    page.agentPrefDraft = '   ';
+    page.leaveAgentPrefDraft(hidden);
+    assert.equal(page.agentPrefDraft, '');
 });
 
 test('Enter splits a line at the cursor, and a pasted list becomes a line each', async () => {
-    const page = prefsPage('Tag recipes by cuisine', [[200, {}]]);
+    const page = prefsPage('Tag recipes by cuisine', [[200, {}], [200, {}]]);
     await page.loadAgentPreferences();
     page.splitAgentPref(page.agentPrefs[0], 11);
     assert.deepEqual(texts(page), ['Tag recipes', 'by cuisine']);
@@ -248,6 +276,11 @@ test('Enter splits a line at the cursor, and a pasted list becomes a line each',
     page.pasteAgentPrefs(page.agentPrefs[0], paste('- No moods\n- Use F1\n'));
     assert.equal(prevented, 1);
     assert.deepEqual(texts(page), ['No moods', 'Use F1', 'Tag recipes', 'by cuisine']);
+    await settle();
+
+    page.pasteAgentPrefDraft(paste('1. Keep anime titles\n2. Skip politics'));
+    assert.equal(prevented, 2);
+    assert.deepEqual(texts(page), ['No moods', 'Use F1', 'Tag recipes', 'by cuisine', 'Keep anime titles', 'Skip politics']);
     await settle();
 });
 
@@ -280,8 +313,9 @@ test('an edit made while another saves goes out after it', async () => {
     assert.equal(page.agentPrefsChanged(), false);
 });
 
-test('an unsaved edit survives a reload and a refused save', async () => {
+test('an unsaved edit or draft survives a reload and a refused save', async () => {
     const page = prefsPage('Mine', [
+        [200, { instructions: 'Saved by an agent.' }],
         [200, { instructions: 'Saved by an agent.' }],
         [422, { detail: { code: 'invalid', message: 'Too long' } }],
         [200, { instructions: 'Saved by an agent.' }],
@@ -291,6 +325,13 @@ test('an unsaved edit survives a reload and a refused save', async () => {
     await page.loadAgentPreferences();
     assert.deepEqual(texts(page), ['My edit']);
 
+    page.agentPrefs[0].text = 'Mine';
+    page.agentPrefDraft = 'Typing a new rule';
+    await page.loadAgentPreferences();
+    assert.deepEqual(texts(page), ['Mine'], 'an active draft keeps a reload from clobbering the list');
+    page.agentPrefDraft = '';
+
+    page.agentPrefs[0].text = 'My edit';
     await page.saveAgentPreferences();
     assert.equal(page.agentPrefsError, 'Too long');
     assert.deepEqual(texts(page), ['My edit']);

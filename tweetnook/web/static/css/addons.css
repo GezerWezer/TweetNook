@@ -45,27 +45,62 @@
 .nook-agent .nook-setting-section.is-last { border-bottom:0; box-shadow:none; }
 .nook-agent-error { margin-top:8px; }
 
-/* Preferences: a plain bulleted note, edited where it stands. Delete buttons hold their place
-   while hidden, so starting to edit moves nothing. */
+/* Tagging rules: tabbed between the owner's inline bulleted preferences and the built-in rules. */
 .nook-agent .nook-section-title h3 { margin:0; }
-.nook-pref-actions { display:inline-flex; align-items:center; gap:4px; }
-.nook-pref-status { margin-right:8px; font-size:13px; white-space:nowrap; }
-.nook-prefs { margin:10px 0 -4px; padding:0; list-style:none; }
-.nook-pref { position:relative; display:flex; align-items:flex-start; margin:0 -8px; padding-left:26px; border-radius:var(--radius-lg); }
-.nook-pref::before { content:''; position:absolute; left:10px; top:14px; width:5px; height:5px; border-radius:50%; background:var(--text-primary); }
-.nook-pref.is-empty::before { background:var(--text-secondary); }
+.nook-pref-status { display:inline-flex; align-items:center; gap:8px; font-size:13px; white-space:nowrap; }
+.nook-pref-count { color:var(--destructive-color); font-weight:700; font-variant-numeric:tabular-nums; }
+.nook-agent-tabs { margin:12px -16px 0; border-bottom:1px solid var(--border-color); }
+.nook-agent-tabs .nook-tab-label { gap:6px; }
+.nook-agent-tab-count { font-size:12px; font-weight:700; color:var(--text-secondary); }
+.nook-pref-help { margin:14px 0 0; }
+.nook-prefs { margin:10px 0 0; padding:0; list-style:none; }
+.nook-pref { position:relative; display:flex; align-items:flex-start; gap:4px; margin:0 -10px; padding:2px 4px 2px 26px; border-radius:var(--radius-lg); transition:background-color 120ms ease; }
+.nook-pref::before { content:''; position:absolute; left:11px; top:16px; width:5px; height:5px; border-radius:50%; background:var(--text-primary); }
 .nook-pref:hover,.nook-pref:focus-within { background:var(--hover-bg); }
-.nook-pref textarea { flex:1; min-width:0; margin:0; padding:6px 0; border:0; background:none; color:var(--text-primary); font:inherit; font-size:15px; line-height:20px; resize:none; overflow:hidden; }
-/* The line's own background shows the focus. */
-.nook-settings-shell .nook-pref textarea:focus-visible { outline:none; }
-.nook-pref textarea::placeholder { color:var(--text-secondary); opacity:1; }
-.nook-pref-delete { margin-left:8px; opacity:0; visibility:hidden; transition:opacity 120ms ease; }
-.is-editing .nook-pref:not(.is-empty) .nook-pref-delete { opacity:1; visibility:visible; }
+.nook-pref textarea,.nook-pref-add textarea { flex:1; min-width:0; margin:0; padding:6px 0; border:0; background:none; color:var(--text-primary); font:inherit; font-size:15px; line-height:20px; resize:none; overflow:hidden; }
+/* The row's own background shows focus. */
+.nook-settings-shell :is(.nook-pref,.nook-pref-add) textarea:focus-visible { outline:none; }
+.nook-pref-add textarea::placeholder { color:var(--text-secondary); opacity:1; }
+.nook-pref-delete { margin-top:1px; opacity:0; transition:opacity 120ms ease; }
+.nook-pref:hover .nook-pref-delete,.nook-pref:focus-within .nook-pref-delete { opacity:1; }
+@media (hover:none) { .nook-pref-delete { opacity:.7; } }
+
+/* Bottom composer and passive ghost examples (hidden via :focus-within while typing). */
+.nook-pref-add { position:relative; display:flex; align-items:flex-start; gap:4px; margin:2px -10px 0; padding:2px 4px 2px 26px; border-radius:var(--radius-lg); transition:background-color 120ms ease; }
+.nook-pref-add.is-empty { margin-top:10px; }
+.nook-pref-add:hover,.nook-pref-add:focus-within { background:var(--hover-bg); }
+.nook-pref-add-icon { position:absolute; left:6px; top:9px; width:16px; height:16px; display:flex; align-items:center; justify-content:center; color:var(--text-secondary); pointer-events:none; transition:color 120ms ease; }
+.nook-pref-add-icon svg { width:15px; height:15px; }
+.nook-pref-add:focus-within .nook-pref-add-icon { color:var(--accent-color); }
+.nook-pref-add > .nook-button { margin-top:1px; }
+.nook-pref-ghosts { max-height:260px; margin-top:2px; overflow:hidden; opacity:1; pointer-events:none; user-select:none; transition:opacity 140ms ease,max-height 180ms ease,margin-top 180ms ease; }
+.nook-pref-composer:focus-within .nook-pref-ghosts { max-height:0; margin-top:0; opacity:0; }
+.nook-pref-ghost-list { margin:0; padding:0; list-style:none; }
+.nook-pref-ghost-list li { position:relative; margin:0 -10px; padding:6px 10px 6px 26px; color:var(--text-secondary); opacity:.56; font-size:15px; line-height:20px; }
+.nook-pref-ghost-list li::before { content:''; position:absolute; left:10.5px; top:13px; width:5.5px; height:5.5px; border:1.5px solid var(--text-secondary); border-radius:50%; background:transparent; box-sizing:border-box; }
+.nook-pref-undo { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 0; }
+
+/* Built-in rules: two-column definition grid with real tag examples, plus exact prompt view. */
+.nook-agent-rules { margin:4px 0 0; padding:0; list-style:none; }
+.nook-agent-rule-row { display:grid; grid-template-columns:108px minmax(0,1fr); column-gap:16px; row-gap:4px; padding:14px 0; border-top:1px solid var(--border-color); }
+.nook-agent-rule-row:first-child { border-top:0; }
+.nook-agent-rule-label { font-size:14px; line-height:20px; font-weight:700; color:var(--text-primary); }
+.nook-agent-rule-content { min-width:0; }
+.nook-agent-rule-points { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:7px; font-size:13.5px; line-height:19px; color:var(--text-secondary); }
+.nook-agent-rule-points strong { color:var(--text-primary); font-weight:600; }
+.nook-agent-rule-points code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; color:var(--text-primary); }
+.nook-agent-rule-tags { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:10px; }
+.nook-agent-rule-tags .nook-td-chip,.nook-agent-rule-tags .nook-cleanup-tag { min-height:24px; padding:0 9px; font-size:12.5px; cursor:default; }
+.nook-agent-rule-tags .nook-td-chip:hover { background:color-mix(in srgb,var(--accent-color) 10%,transparent); }
+.nook-cleanup-tag.is-skipped { text-decoration:line-through; opacity:.85; }
+.nook-agent-rules-raw { margin:12px 0 0; padding:12px 14px; border:1px solid var(--border-color); border-radius:var(--radius-lg); background:var(--bg-secondary); color:var(--text-primary); font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:440px; overflow-y:auto; }
+.nook-agent-rules-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:12px; border-top:1px solid var(--border-color); font-size:13px; line-height:18px; color:var(--text-secondary); }
+.nook-agent-rules-foot.is-raw { border-top:0; padding-top:10px; }
+
 /* iOS zooms the page when a smaller field takes focus. */
-@media (max-width:799px) { .nook-pref textarea { font-size:16px; } }
-/* Beside Undo there is no room for the word on a phone; screen readers still hear it. */
-@media (max-width:479px) { .nook-pref-removed { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }
-@media (prefers-reduced-motion:reduce) { .nook-pref-delete { transition:none; } }
+@media (max-width:799px) { .nook-pref textarea,.nook-pref-add textarea { font-size:16px; } }
+@media (max-width:599px) { .nook-agent-rule-row { grid-template-columns:minmax(0,1fr); gap:6px; padding:12px 0; } }
+@media (prefers-reduced-motion:reduce) { .nook-pref,.nook-pref-add,.nook-pref-add-icon,.nook-pref-delete,.nook-pref-ghosts { transition:none; } }
 
 /* Cleanups: what each tag was, and what it is now. */
 .nook-cleanup { border-bottom:1px solid var(--border-color); }

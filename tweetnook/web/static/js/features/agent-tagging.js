@@ -35,13 +35,17 @@ function nookAgentTagging() {
         // The undo being saved: a cleanup's ID, with its row's key unless it is all of them.
         agentUndoBusy: '',
         agentUndoError: '',
-        // The preferences' lines, and their text as saved; null until they load.
+        // The preferences' lines, their text as saved, and the built-in rules prompt; null until loaded.
         agentPrefs: null,
         agentPrefsSaved: '',
+        agentPrefDraft: '',
+        agentBuiltInRules: '',
+        agentRulesTab: 'prefs',
+        agentRulesRaw: false,
         agentPrefsSaving: false,
-        agentPrefsEditing: false,
+        agentPrefsFocused: false,
         agentPrefsError: '',
-        // What the heading says beside the buttons, and the deleted line its Undo puts back.
+        // Status beside the heading, and the deleted line offered by the inline Undo strip.
         agentPrefsNote: '',
         agentPrefRemoved: null,
         agentPrefsTimer: null,
@@ -76,8 +80,9 @@ function nookAgentTagging() {
                 const response = await fetch('/api/agent-tagging/preferences');
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load your tagging preferences'));
+                if (typeof data.built_in_rules === 'string') this.agentBuiltInRules = data.built_in_rules;
                 // Asked once they arrive: the owner may have been typing meanwhile.
-                if (!this.agentPrefs || (!this.agentPrefsEditing && !this.agentPrefsChanged())) {
+                if (!this.agentPrefs || (!this.agentPrefsFocused && !this.agentPrefDraft.trim() && !this.agentPrefsChanged())) {
                     this.showAgentPreferences(nookAgentPrefLines(data.instructions || ''));
                 }
                 this.agentPrefsError = '';
@@ -86,14 +91,24 @@ function nookAgentTagging() {
             }
         },
 
-        // An empty list has one empty line, to type the first preference in.
         showAgentPreferences(lines) {
-            this.agentPrefs = (lines.length ? lines : ['']).map(nookAgentPref);
+            this.agentPrefs = lines.map(nookAgentPref);
             this.agentPrefsSaved = this.agentPrefsText();
         },
 
         agentPrefsText() {
             return (this.agentPrefs || []).map(pref => pref.text.trim()).filter(Boolean).join('\n');
+        },
+
+        agentPrefCount() {
+            return (this.agentPrefs || []).filter(pref => pref.text.trim()).length;
+        },
+
+        // Combined saved lines plus the draft being typed, for the 4,000-character limit cue.
+        agentPrefsLength() {
+            const parts = (this.agentPrefs || []).map(pref => pref.text.trim()).filter(Boolean);
+            if (this.agentPrefDraft.trim()) parts.push(this.agentPrefDraft.trim());
+            return parts.join('\n').length;
         },
 
         agentPrefsChanged() {
@@ -135,23 +150,43 @@ function nookAgentTagging() {
             }, removed ? NOOK_AGENT_UNDO_MS : NOOK_AGENT_SAVED_MS);
         },
 
-        // Editing shows each line's delete button; clicking into a line starts it as well. On touch
-        // the cursor waits for a tap, so the keyboard doesn't cover the list.
-        editAgentPreferences() {
-            this.agentPrefsEditing = true;
-            if (window.matchMedia('(hover: hover)').matches) this.focusAgentPref(this.agentPrefs.at(-1));
+        commitAgentPrefDraft({ focus = true, element = null } = {}) {
+            const lines = nookAgentPrefLines(this.agentPrefDraft);
+            this.agentPrefDraft = '';
+            const field = element || this.$refs?.agentPrefDraft;
+            if (field) {
+                field.value = '';
+                this.fitAgentPref(field);
+            }
+            if (!lines.length) return;
+            if (!this.agentPrefs) this.agentPrefs = [];
+            this.agentPrefs.push(...lines.map(nookAgentPref));
+            this.agentPrefRemoved = null;
+            this.saveAgentPreferences();
+            if (focus) this.$nextTick(() => field?.focus());
         },
 
-        doneAgentPreferences() {
-            document.activeElement?.blur();
-            this.agentPrefsEditing = false;
+        leaveAgentPrefDraft(element) {
+            if (element === document.activeElement) return;
+            if (this.agentPrefDraft.trim()) this.commitAgentPrefDraft({ focus: false, element });
+            else if (this.agentPrefDraft) {
+                this.agentPrefDraft = '';
+                if (element) {
+                    element.value = '';
+                    this.fitAgentPref(element);
+                }
+            }
         },
 
-        // Goes to the empty line, or to a new one at the end.
-        addAgentPref() {
-            let empty = this.agentPrefs.find(pref => !pref.text);
-            if (!empty) this.agentPrefs.push(empty = nookAgentPref(''));
-            this.focusAgentPref(empty);
+        pasteAgentPrefDraft(event) {
+            const lines = nookAgentPrefLines(event.clipboardData.getData('text'));
+            if (lines.length < 2) return;
+            event.preventDefault();
+            if (!this.agentPrefs) this.agentPrefs = [];
+            this.agentPrefs.push(...lines.map(nookAgentPref));
+            this.agentPrefDraft = '';
+            this.agentPrefRemoved = null;
+            this.saveAgentPreferences();
         },
 
         // Enter works as in a note: the text after the cursor moves to a new line below.
@@ -174,14 +209,14 @@ function nookAgentTagging() {
             this.saveAgentPreferences();
         },
 
-        // Leaving a line saves it, and an empty one goes unless it's the only one. Removing the
-        // line being edited leaves it too, when it's already off the list; and switching to
-        // another window isn't leaving it, though the browser says so.
+        // Leaving a line saves it, and an empty one goes. Switching to another window isn't
+        // leaving it, though the browser says so.
         leaveAgentPref(pref, element) {
             if (element === document.activeElement) return;
+            this.agentPrefsFocused = false;
             pref.text = pref.text.trim();
             const index = this.agentPrefIndex(pref);
-            if (!pref.text && index >= 0 && this.agentPrefs.length > 1) this.agentPrefs.splice(index, 1);
+            if (!pref.text && index >= 0) this.agentPrefs.splice(index, 1);
             this.saveAgentPreferences();
         },
 
@@ -190,16 +225,15 @@ function nookAgentTagging() {
             if (index < 0) return;
             const next = this.agentPrefs[index - 1] || this.agentPrefs[index + 1];
             this.agentPrefs.splice(index, 1);
-            if (!this.agentPrefs.length) this.agentPrefs.push(nookAgentPref(''));
             if (pref.text) this.noteAgentPreferences('Removed', { pref, index });
             if (focus && next) this.focusAgentPref(next);
+            else if (focus) this.$nextTick(() => this.$refs?.agentPrefDraft?.focus());
             this.saveAgentPreferences();
         },
 
         restoreAgentPref() {
             const { pref, index } = this.agentPrefRemoved;
             this.agentPrefRemoved = null;
-            this.agentPrefs = this.agentPrefs.filter(other => other.text);
             this.agentPrefs.splice(index, 0, pref);
             this.saveAgentPreferences();
         },
@@ -217,10 +251,11 @@ function nookAgentTagging() {
             });
         },
 
-        // Grows a line's field with its text.
+        // Grows a line's field with its text; hidden fields report 0 and keep their CSS height.
         fitAgentPref(element) {
+            if (!element?.style) return;
             element.style.height = 'auto';
-            element.style.height = `${element.scrollHeight}px`;
+            element.style.height = element.scrollHeight ? `${element.scrollHeight}px` : '';
         },
 
         agentCleanupWhen(cleanup) {
