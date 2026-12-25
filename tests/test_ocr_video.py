@@ -9,7 +9,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from tweetnook.enrichment import ocr_visual as reader
+from tweetnook.enrichment import ocr_video as reader
 from tweetnook.storage.ocr import OcrLine
 
 BOX = ((15, 10), (115, 10), (115, 30), (15, 30))

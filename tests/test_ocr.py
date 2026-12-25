@@ -889,7 +889,7 @@ def test_visual_reader_is_opt_in_only_for_balanced_without_packs(paths: XDGPaths
 def test_visual_reader_only_replaces_frames_and_can_be_disabled(
     paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tweetnook.enrichment import ocr_visual
+    from tweetnook.enrichment import ocr_video
 
     with closing(ArchiveStore(paths.database_path, create=True)) as store:
         _seed(store)
@@ -897,9 +897,9 @@ def test_visual_reader_only_replaces_frames_and_can_be_disabled(
     _ready(monkeypatch, [])
     monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Still words"))
     monkeypatch.setattr(reader, "read_video", lambda _e, path: ([], 2))
-    monkeypatch.setattr(ocr_visual, "VisualReader", lambda models: object())
+    monkeypatch.setattr(ocr_video, "VisualReader", lambda models: object())
     monkeypatch.setattr(
-        ocr_visual, "read_video", lambda _e, path: ([_reading("Visual words", time_ms=10)], 4)
+        ocr_video, "read_video", lambda _e, path: ([_reading("Visual words", time_ms=10)], 4)
     )
 
     def run(*args: str) -> str:

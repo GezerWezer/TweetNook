@@ -108,10 +108,10 @@ def read_archive(
             video = None
             if visual and any(target.part is OcrPart.FRAMES for target in pending):
                 # Detection-only mode and narrower padding must never affect still images.
-                from tweetnook.enrichment import ocr_visual
+                from tweetnook.enrichment import ocr_video
 
-                tracker = ocr_visual.VisualReader(paths.ocr_models_dir)
-                video = ocr.VideoReader(visual, partial(ocr_visual.read_video, tracker))
+                tracker = ocr_video.VisualReader(paths.ocr_models_dir)
+                video = ocr.VideoReader(visual, partial(ocr_video.read_video, tracker))
                 detail += ", visual video tracking"
             OCR.declare(pipeline, total=len(pending), detail="with " + detail)
             pipeline.start_step(OCR.key, activity="Reading images and videos")
