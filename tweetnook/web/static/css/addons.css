@@ -53,7 +53,8 @@
 .nook-agent-tabs .nook-tab-label { gap:6px; }
 .nook-agent-tab-count { font-size:12px; font-weight:700; color:var(--text-secondary); }
 .nook-pref-help { margin:14px 0 0; }
-.nook-prefs { margin:10px 0 0; padding:0; list-style:none; }
+.nook-prefs { margin-top:10px; }
+.nook-pref-list { margin:0; padding:0; list-style:none; }
 .nook-pref { position:relative; display:flex; align-items:flex-start; gap:4px; margin:0 -10px; padding:2px 4px 2px 26px; border-radius:var(--radius-lg); transition:background-color 120ms ease; }
 .nook-pref::before { content:''; position:absolute; left:11px; top:16px; width:5px; height:5px; border-radius:50%; background:var(--text-primary); }
 .nook-pref:hover,.nook-pref:focus-within { background:var(--hover-bg); }
@@ -67,7 +68,6 @@
 
 /* Bottom composer and passive ghost examples (hidden via :focus-within while typing). */
 .nook-pref-add { position:relative; display:flex; align-items:flex-start; gap:4px; margin:2px -10px 0; padding:2px 4px 2px 26px; border-radius:var(--radius-lg); transition:background-color 120ms ease; }
-.nook-pref-add.is-empty { margin-top:10px; }
 .nook-pref-add:hover,.nook-pref-add:focus-within { background:var(--hover-bg); }
 .nook-pref-add-icon { position:absolute; left:6px; top:9px; width:16px; height:16px; display:flex; align-items:center; justify-content:center; color:var(--text-secondary); pointer-events:none; transition:color 120ms ease; }
 .nook-pref-add-icon svg { width:15px; height:15px; }
