@@ -122,6 +122,12 @@ def agent_status(store: Store) -> Response:
     return json_response({**_tagging(store).status(), "has_preferences": bool(_preferences())})
 
 
+@router.get("/progress")
+def agent_progress(store: Store) -> Response:
+    """How many posts are tagged and being tagged, for the Add-ons page."""
+    return json_response(_tagging(store).progress())
+
+
 @router.get("/sample")
 def agent_sample(store: Store) -> Response:
     """The posts a first run's sample has tagged, while the run is still at it."""

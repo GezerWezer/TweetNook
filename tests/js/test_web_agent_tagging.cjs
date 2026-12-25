@@ -22,7 +22,7 @@ function agentPage(responses, requests) {
 // The scripts run in their own context, so compare their objects by value.
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const STATUS = { tagged: 30, left: 10, claimed: 0, audited: 4, new_tags_since_cleanup: 120 };
+const PROGRESS = { tagged: 30, claimed: 0 };
 const CLEANUP = {
     id: 3,
     created_at: 1_765_000_000,
@@ -43,17 +43,17 @@ const undone = (...numbers) => {
 
 test('the list row says where a run stands', async () => {
     const requests = [];
-    const page = agentPage([[200, STATUS], [200, { cleanups: [CLEANUP, { ...CLEANUP, id: 2 }] }]], requests);
+    const page = agentPage([[200, PROGRESS], [200, { cleanups: [CLEANUP, { ...CLEANUP, id: 2 }] }]], requests);
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Loading…' });
     await page.refreshAgent();
 
-    assert.deepEqual(requests.map(request => request.url), ['/api/agent-tagging/status', '/api/agent-tagging/cleanups']);
+    assert.deepEqual(requests.map(request => request.url), ['/api/agent-tagging/progress', '/api/agent-tagging/cleanups']);
     assert.deepEqual(plain(page.agentState()), { kind: '', label: '30 tagged' });
     assert.deepEqual(plain(page.agentCleanups.map(cleanup => cleanup.id)), [3, 2]);
 
-    page.agent = { ...STATUS, claimed: 5 };
+    page.agent = { ...PROGRESS, claimed: 5 };
     assert.deepEqual(plain(page.agentState()), { kind: 'running', label: 'Tagging' });
-    page.agent = { ...STATUS, tagged: 0 };
+    page.agent = { ...PROGRESS, tagged: 0 };
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Set up' });
     // An agent that got through is connected before it tags anything.
     page.mcpConnected = key => (key === 'tagging' ? { client: 'claude-code 2.1' } : null);
@@ -159,7 +159,7 @@ test('undoing a row undoes each tag in it, and Undo all the whole cleanup', asyn
 test('a refused undo is shown beside how the cleanup stands now', async () => {
     const page = agentPage([
         [409, { detail: { code: 'conflict', message: 'Nothing left to undo: it may have been undone already.' } }],
-        [200, STATUS],
+        [200, PROGRESS],
         [200, { cleanups: [undone(1, 4, 5)] }],
     ], []);
     page.agentCleanups = [CLEANUP];
@@ -186,11 +186,11 @@ function prefsPage(instructions, saves = [], requests = []) {
 
 test('preferences load only for their own page, a line each', async () => {
     const requests = [];
-    const list = agentPage([[200, STATUS], [200, { cleanups: [] }]], requests);
+    const list = agentPage([[200, PROGRESS], [200, { cleanups: [] }]], requests);
     await list.refreshAgent();
     assert.ok(!requests.some(request => request.url === PREFS_URL));
 
-    const page = prefsPage('- Tag recipes by cuisine.\n\n2. Use F1, not Formula 1\nNo moods', [[200, STATUS], [200, { cleanups: [] }]], requests);
+    const page = prefsPage('- Tag recipes by cuisine.\n\n2. Use F1, not Formula 1\nNo moods', [[200, PROGRESS], [200, { cleanups: [] }]], requests);
     page.nookAddon = 'agent-tagging';
     await page.refreshAgent();
     assert.equal(requests.filter(request => request.url === PREFS_URL).length, 1);

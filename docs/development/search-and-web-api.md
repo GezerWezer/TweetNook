@@ -188,6 +188,7 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | DELETE | `/api/ocr/models/{key}` | `ocr_settings.py` |
 | DELETE | `/api/ocr/unused` | `ocr_settings.py` |
 | GET | `/api/agent-tagging/status` | `agent_tagging.py` |
+| GET | `/api/agent-tagging/progress` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/sample` | `agent_tagging.py` |
 | GET | `/api/agent-tagging/preferences` | `agent_tagging.py` |
 | PUT | `/api/agent-tagging/preferences` | `agent_tagging.py` |

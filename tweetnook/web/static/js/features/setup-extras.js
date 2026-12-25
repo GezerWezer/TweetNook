@@ -42,6 +42,10 @@ function setupExtrasMethods() {
             return this.showSetupModal && this.setupExtrasVisible;
         },
 
+        ocrPageOpen() {
+            return this.setupExtra === 'ocr';
+        },
+
         // What each row shows, fetched when the page opens.
         loadSetupExtras() {
             this.refreshOcr();

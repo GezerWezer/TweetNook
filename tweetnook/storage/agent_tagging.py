@@ -322,6 +322,16 @@ class AgentTaggingMixin(TagsMixin):
             )
         ]
 
+    def agent_live_claim_count(self, pass_name: str) -> int:
+        """How many unexpired claims a pass has, without writing: a page asking shouldn't wait
+        for a job that is."""
+        return int(
+            self.conn.execute(
+                "SELECT COUNT(*) FROM agent_claims WHERE pass = ? AND claimed_at >= ?",
+                (pass_name, time.time() - CLAIM_SECONDS),
+            ).fetchone()[0]
+        )
+
     def agent_claim(self, pass_name: str, tweet_ids: list[str], batch_id: str) -> None:
         now = time.time()
         with self.transaction():

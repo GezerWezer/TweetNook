@@ -65,6 +65,10 @@ function nookAddonsPage() {
             return this.showSettingsModal && this.settingsTab === 'addons' && !this.showSetupModal;
         },
 
+        ocrPageOpen() {
+            return this.nookAddon === 'ocr';
+        },
+
         async open(key) {
             // A row can be clicked before its state is in.
             if (this.setUp(key) === null) await this.loadState(key);
@@ -120,7 +124,9 @@ function nookAddonsPage() {
 }
 
 // OCR's state and actions, shared by its Add-ons page and its setup. The host defines
-// ocrVisible(): OCR fetches and polls only while it is true.
+// ocrVisible(): OCR fetches and polls only while it is true. It also defines ocrPageOpen(), whether
+// OCR's own page is showing: only that lists the languages, and counting their posts reads the
+// whole archive.
 function nookOcrMethods() {
     return {
         ocr: null,
@@ -144,7 +150,7 @@ function nookOcrMethods() {
                 if (!response.ok) throw new Error('Could not load OCR settings');
                 this.ocr = await response.json();
                 this.ocrError = '';
-                if (!this.ocrLanguages) this.fetchOcrLanguages();
+                if (!this.ocrLanguages && this.ocrPageOpen()) this.fetchOcrLanguages();
             } catch (error) {
                 this.ocrError = error.message;
             }

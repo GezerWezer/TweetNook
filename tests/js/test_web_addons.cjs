@@ -28,7 +28,7 @@ function addonsPage(state = {}) {
         mcpConnected(server) { return this.accessData && this.connected.includes(server) ? { client: 'codex 1.0' } : null; },
         ...state,
     });
-    return { page, opened };
+    return { page, opened, context };
 }
 
 const NOTHING_SET_UP = {
@@ -115,6 +115,20 @@ test('a row clicked before its state is in waits for it, and stays put if that f
     await offline.page.open('ocr');
     assert.equal(offline.page.nookAddon, '');
     assert.deepEqual(offline.opened, []);
+});
+
+test("the languages load for OCR's page, not for the list", async () => {
+    const requests = [];
+    const { page, context } = addonsPage(ALL_SET_UP);
+    context.fetch = async url => {
+        requests.push(url);
+        return { ok: true, json: async () => (url === '/api/ocr' ? ALL_SET_UP.ocr : { languages: [] }) };
+    };
+    await page.refreshOcr();
+    assert.deepEqual(requests, ['/api/ocr']);
+    page.nookAddon = 'ocr';
+    await page.refreshOcr();
+    assert.deepEqual(requests.slice(1), ['/api/ocr', '/api/ocr/languages']);
 });
 
 test('a link from elsewhere opens an add-on the way its row does, once', async () => {

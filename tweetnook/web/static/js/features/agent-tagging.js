@@ -50,12 +50,12 @@ function nookAgentTagging() {
             // An agent can save preferences from its chat, so a page opened again reads them anew.
             if (this.nookAddon === 'agent-tagging') this.loadAgentPreferences();
             try {
-                const [status, cleanups] = await Promise.all([
-                    fetch('/api/agent-tagging/status'),
+                const [progress, cleanups] = await Promise.all([
+                    fetch('/api/agent-tagging/progress'),
                     fetch('/api/agent-tagging/cleanups'),
                 ]);
-                if (!status.ok || !cleanups.ok) throw new Error('Could not load agent tagging');
-                this.agent = await status.json();
+                if (!progress.ok || !cleanups.ok) throw new Error('Could not load agent tagging');
+                this.agent = await progress.json();
                 this.agentCleanups = (await cleanups.json()).cleanups;
                 this.agentError = '';
             } catch (error) {
