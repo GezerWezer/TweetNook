@@ -881,7 +881,7 @@ def test_visual_reader_is_opt_in_only_for_balanced_without_packs(paths: XDGPaths
 
     assert visual_reader_name(paths, OcrModel(), []) is None
     (paths.config_dir / "visual-ocr.enabled").touch()
-    assert visual_reader_name(paths, OcrModel(), []) == "rapidocr-ppocrv6-tiny-small/visual-1"
+    assert visual_reader_name(paths, OcrModel(), []) == "rapidocr-ppocrv6-tiny-small/visual-2"
     assert visual_reader_name(paths, OcrModel("small"), []) is None
     assert visual_reader_name(paths, OcrModel(), ["korean"]) is None
 
@@ -915,7 +915,7 @@ def test_visual_reader_only_replaces_frames_and_can_be_disabled(
     with OcrIndex(paths.ocr_db_file) as index:
         states = {key[2]: value[0] for key, value in index.read_parts().items()}
     assert states == {
-        "frames": "rapidocr-ppocrv6-tiny-small/visual-1",
+        "frames": "rapidocr-ppocrv6-tiny-small/visual-2",
         "poster": READER,
         "image": READER,
     }

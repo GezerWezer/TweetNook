@@ -23,6 +23,14 @@ CHECK_MS = 80
 SAMPLE_MS = 1500
 MIN_MS = 475
 MAX_SAMPLES = 2 * ocr.MAX_FRAMES
+# Looks that come early, because a line went or new text arrived, have their own allowance.
+# A video full of quick captions would otherwise use up the looks that carry it to its end.
+MAX_EARLY = MAX_SAMPLES
+# A line on screen for less than MIN_MS is usually a caption caught mid-animation, which
+# misreads. One the model is this sure of is a real caption that was only up briefly.
+BRIEF_SCORE = 0.95
+# A line scoring less than this is read again from another crop, and dropped if they disagree.
+SURE_SCORE = 0.90
 
 
 def _delta(a: np.ndarray, b: np.ndarray) -> float:
@@ -61,6 +69,50 @@ def _match(anchor: np.ndarray, grey: np.ndarray, rect: Rect, offset: Offset) -> 
     return (left + col - x, top + row - y) if score >= 0.76 else None
 
 
+class Arrivals:
+    """Notices text appearing between looks, from how a small copy of the frame changes.
+
+    Overlaid text arrives as strong edges that then hold still, in one part of the frame. The
+    average over the whole frame barely moves when a subtitle appears, and moves all the time
+    when the camera does, so cells are compared on their own.
+    """
+
+    SIDE = 320
+    CELL = 20
+    CHANGED, STILL, EDGES, CELLS = 20, 4, 25, 2
+
+    def __init__(self) -> None:
+        self.looked: np.ndarray | None = None
+        self.previous: np.ndarray | None = None
+        self.current: np.ndarray | None = None
+
+    def add(self, grey: np.ndarray) -> None:
+        h, w = grey.shape
+        scale = self.SIDE / max(h, w)
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        self.previous = self.current
+        self.current = cv2.resize(grey, size, interpolation=cv2.INTER_AREA)
+
+    def _cells(self, values: np.ndarray) -> np.ndarray:
+        h, w = values.shape
+        size = (max(1, round(w / self.CELL)), max(1, round(h / self.CELL)))
+        return cv2.resize(values.astype(np.float32), size, interpolation=cv2.INTER_AREA)
+
+    def waiting(self) -> bool:
+        """Whether text seems to have appeared since the last look, and is holding still."""
+        if self.looked is None or self.previous is None or self.current is None:
+            return False
+        changed = self._cells(cv2.absdiff(self.current, self.looked)) > self.CHANGED
+        if np.count_nonzero(changed) < self.CELLS:
+            return False
+        still = self._cells(cv2.absdiff(self.current, self.previous)) < self.STILL
+        edges = self._cells(cv2.convertScaleAbs(cv2.Laplacian(self.current, cv2.CV_16S)))
+        return np.count_nonzero(changed & still & (edges > self.EDGES)) >= self.CELLS
+
+    def look(self) -> None:
+        self.looked = self.current
+
+
 @dataclass
 class Crop:
     image: np.ndarray
@@ -91,7 +143,6 @@ class Track:
         self.total = self.first.astype(np.float32)
         self.samples = 1
         self.alternate = self._alternate(frame, box, time_ms)
-        self.later: list[Crop] = []
 
     @staticmethod
     def _sharpness(patch: np.ndarray) -> float:
@@ -180,38 +231,20 @@ class VisualReader:
         placed = CalRecBoxes()(images, np.array([crop.box], np.float32), result)
         return ocr._line(result.txts[0], result.scores[0], crop.box, placed.word_results[0])
 
-    def resolve(self, track: Track) -> tuple[int, OcrLine] | None:
+    def resolve(self, track: Track, brief: bool = False) -> tuple[int, OcrLine] | None:
         crop = track.candidate()
         line = self.read(crop)
         if not ocr.keep_line(line.text, line.score):
-            # A partial first detection may clip a short word or its first letters.
-            if not track.later or not any(c.isalpha() for c in line.text):
-                return None
-            crop = track.later[-1]
-            line = self.read(crop)
-            if not ocr.keep_line(line.text, line.score):
-                return None
-        if line.score >= 0.97:
-            return crop.time_ms, line
-        other = self.read(track.alternate)
-        options = [(crop.time_ms, line), (track.alternate.time_ms, other)]
-        if min(line.score, other.score) < 0.965:
-            options.extend((c.time_ms, self.read(c)) for c in track.later if c is not crop)
-        good = [
-            (t, candidate)
-            for t, candidate in options
-            if ocr.keep_line(candidate.text, candidate.score)
-        ]
-        # Near a tie favour readings with word boundaries, which the search index needs.
-        t, best = max(
-            good, key=lambda pair: pair[1].score + 0.012 * min(2, pair[1].text.count(" "))
-        )
-        if best.score < 0.90 and not any(
-            candidate is not best and ocr._same_text(candidate.text, best.text)
-            for _, candidate in good
-        ):
             return None
-        return t, best
+        if line.score >= (BRIEF_SCORE if brief else SURE_SCORE):
+            return crop.time_ms, line
+        if brief:
+            return None
+        # Real text reads much the same from a slightly different crop; texture doesn't.
+        other = self.read(track.alternate)
+        if not ocr.keep_line(other.text, other.score) or not ocr._same_text(line.text, other.text):
+            return None
+        return max((crop.time_ms, line), (track.alternate.time_ms, other), key=lambda r: r[1].score)
 
 
 def _visible_line(line: OcrLine, width: int, height: int) -> OcrLine:
@@ -230,12 +263,13 @@ class Timeline:
         self.following: dict[int, int] = {}  # each frame followed, to the time of the next one
         self.due = 100
         self.extra = float("inf")
-        self.detected = -1000
-        self.samples = 0
+        self.detected = -SAMPLE_MS
+        self.samples = self.early = 0
         self.previous = self.thumb = None
+        self.arrivals = Arrivals()
 
-    def finish(self, track: Track, end: int) -> None:
-        result = self.reader.resolve(track)
+    def finish(self, track: Track, end: int, brief: bool = False) -> None:
+        result = self.reader.resolve(track, brief)
         if result is not None:
             time_ms, line = result
             line = replace(line, span=(track.start, end))
@@ -243,18 +277,15 @@ class Timeline:
 
     def sample(self, t: int, grey: np.ndarray, frame: np.ndarray) -> None:
         self.samples += 1
+        self.early += t - self.detected < SAMPLE_MS
         self.detected = t
+        self.arrivals.look()
         for box in self.reader.detect(frame):
             rect = ocr._rect(np.rint(box).astype(int).tolist(), grey.shape)
             x, y, u, v = rect
             if u <= x + 2 or v <= y + 2:
                 continue
-            old = next((a for a in self.live if a.last == t and a.covers(rect)), None)
-            if old is not None:
-                if t - old.detected > 350:
-                    if len(old.later) == 2:
-                        old.later.pop()
-                    old.later.append(Crop(_crop(frame, box), box, t))
+            if any(a.last == t and a.covers(rect) for a in self.live):
                 continue
             track = Track(t, grey, frame, box, rect)
             track.backdate(self.recent)
@@ -271,6 +302,7 @@ class Timeline:
         small = cv2.resize(grey, (64, 36))
         motion = _delta(self.previous, small) if self.previous is not None else 0
         self.previous = small
+        self.arrivals.add(grey)
         for track in self.live.copy():
             if track.follow(t, grey, frame) or t - track.last < 170:
                 continue
@@ -281,12 +313,15 @@ class Timeline:
             if duration >= MIN_MS or (duration >= 300 and height >= grey.shape[0] * 0.03):
                 self.finish(track, end)
                 self.extra = min(self.extra, track.last + 400)
+            else:
+                self.finish(track, end, brief=True)
 
         # Regular discovery waits for motion to subside. A disappearing line
         # schedules a closer look for its replacement, even on a static slide.
         due = t >= self.due and (motion < 2.5 or t >= self.due + 250)
-        if due or (t >= self.extra and t - self.detected >= 420):
-            forced = t >= self.extra
+        early = self.early < MAX_EARLY
+        if due or (early and t >= self.extra and t - self.detected >= 420):
+            forced = early and t >= self.extra
             if t >= self.due:
                 self.due = t + SAMPLE_MS
             if forced:
@@ -296,6 +331,9 @@ class Timeline:
                 self.sample(t, grey, frame)
                 if forced and not any(a.detected == t for a in self.live):
                     self.due = min(self.due, t + 260)
+        elif early and t - self.detected >= 240 and self.arrivals.waiting():
+            self.thumb = small
+            self.sample(t, grey, frame)
         self.recent.append((t, grey))
         while t - self.recent[0][0] > SAMPLE_MS + 350:
             self.recent.popleft()
@@ -303,8 +341,8 @@ class Timeline:
     def readings(self, width: int, height: int, last: int, end: int) -> list[OcrReading]:
         for track in self.live:
             until = end if track.last == last else min(end, self.gone(track))
-            if until - track.start >= MIN_MS or (track.start == 0 and track.last == last):
-                self.finish(track, until)
+            whole = until - track.start >= MIN_MS or (track.start == 0 and track.last == last)
+            self.finish(track, until, brief=not whole)
         self.finished.sort(key=lambda item: item[0])
         readings: dict[int, list[OcrLine]] = defaultdict(list)
         for index, line in merge_video_lines([candidate for _, _, candidate in self.finished]):
@@ -337,7 +375,7 @@ def read_video(reader: VisualReader, path: Path) -> tuple[list[OcrReading], int]
             continue
         last = t
         timeline.step(t, frame)
-        if timeline.samples >= MAX_SAMPLES:
+        if timeline.samples - timeline.early >= MAX_SAMPLES:
             break
     if previous is None:
         return [], 0

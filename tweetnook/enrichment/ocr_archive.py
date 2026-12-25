@@ -52,7 +52,7 @@ def visual_reader_name(paths: XDGPaths, model: OcrModel, packs: list[str]) -> st
     if not (paths.config_dir / "visual-ocr.enabled").is_file():
         return None
 
-    return model_reader(model).rpartition("/")[0] + "/visual-1"
+    return model_reader(model).rpartition("/")[0] + "/visual-2"
 
 
 def read_archive(
