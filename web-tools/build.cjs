@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const root = path.resolve(__dirname, '../../tweetnook/web/static');
+const root = path.resolve(__dirname, '../tweetnook/web/static');
 const vendor = path.join(root, 'vendor');
 fs.mkdirSync(vendor, { recursive: true });
 for (const [pkg, name] of [

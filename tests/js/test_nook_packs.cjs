@@ -85,7 +85,7 @@ test('the pack bundles leave out studio labels and draw every animation as recor
         assert.ok(Array.isArray(anim.keyTimes), `${anim.id} keeps keyTimes`);
     }
     const problems = compare(record({ rig, NookPlayer, anims }), JSON.parse(fs.readFileSync(FIXTURE, 'utf8')));
-    assert.deepEqual(problems, [], 'Rebuild the packs with: node dev/web/bundle.cjs PATH_TO_ESBUILD');
+    assert.deepEqual(problems, [], 'Rebuild the packs with: node web-tools/bundle.cjs PATH_TO_ESBUILD');
 });
 
 run();

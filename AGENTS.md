@@ -17,7 +17,7 @@ for f in tests/js/test_*.cjs; do node "$f"; done   # browser-asset harnesses
 - Run the app against throwaway data, never the user's archive: set `XDG_DATA_HOME`,
   `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` to a scratch directory, then `uv run tweetnook serve`
   (port 8000 by default; `--dev-tools` enables replay from another server).
-- After changing Tailwind input or vendored JS, rebuild with `npm run build` in `dev/web/`.
+- After changing Tailwind input or vendored JS, rebuild with `npm run build` in `web-tools/`.
 - `docs/development/testing.md` maps each area to its test files.
 
 ## Where things live

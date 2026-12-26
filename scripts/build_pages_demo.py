@@ -258,7 +258,7 @@ def _assemble_page() -> tuple[str, list[str]]:
     # /static/js/nook/ paths, which miss the Pages base path, so the packs must be current.
     _require(
         module.nook_packs_current(WEB_ROOT / "static"),
-        "static/js/nook-*.min.js are stale; run dev/web/bundle.cjs",
+        "static/js/nook-*.min.js are stale; run web-tools/bundle.cjs",
     )
     return module.assemble_page(WEB_ROOT)[0], list(module.nook_packs(WEB_ROOT / "static"))
 

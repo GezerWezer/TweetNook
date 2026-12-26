@@ -156,7 +156,7 @@ test('packaged page loads only same-origin runtime assets', () => {
 test('Tailwind scans every browser script, including nested modules', () => {
     // A script outside the content globs loses its utility classes on the next
     // asset build, while the shipped CSS still hides the loss.
-    const webDir = path.join(ROOT, 'dev/web');
+    const webDir = path.join(ROOT, 'web-tools');
     const { content } = require(path.join(webDir, 'tailwind.config.cjs'));
     const scripts = fs.readdirSync(JS_DIR, { recursive: true }).filter(file => file.endsWith('.js'));
     assert.ok(scripts.some(file => file.includes(path.sep)), 'expected nested script modules');

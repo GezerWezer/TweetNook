@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const web = path.resolve(__dirname, '../../tweetnook/web');
+const web = path.resolve(__dirname, '../tweetnook/web');
 const staticRoot = path.join(web, 'static');
 const esbuild = process.argv[2];
 if (!esbuild) throw new Error('usage: node bundle.cjs PATH_TO_ESBUILD');
