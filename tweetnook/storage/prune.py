@@ -11,6 +11,7 @@ from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
 
 from .agent_tagging import AGENT_POST_TABLES
 from .db import ConnectionMixin
+from .ocr import OCR_POST_TABLES
 from .record_types import RecordType
 
 # Rows owned by a single tweet, keyed by its tweet_id.
@@ -25,8 +26,15 @@ TWEET_RECORD_TYPES = (
 # Raw captures whose cursor_in is the tweet they fetched.
 TWEET_CAPTURE_OPERATIONS = (*DETAIL_CAPTURE_OPERATIONS, "FxTwitterStatus")
 EMBEDDED_RELATIONS = ("quote_of", "retweet_of")
-# A post's tags, description, tagging record and agent passes live beside the archive table.
-TAG_TABLES = ("post_tags", "post_descriptions", "post_tagging", *AGENT_POST_TABLES)
+# A post's tags, description, tagging record, agent passes and media text live beside the
+# archive table.
+POST_TABLES = (
+    "post_tags",
+    "post_descriptions",
+    "post_tagging",
+    *AGENT_POST_TABLES,
+    *OCR_POST_TABLES,
+)
 # The row count a plan gives for pruned posts that carry tags or a description.
 TAGGED_POSTS = "tagged_posts"
 
@@ -186,7 +194,7 @@ class PruneMixin(ConnectionMixin):
                 "DELETE FROM archive WHERE rowid IN (SELECT rid FROM temp.prune_rows)"
             )
             rows_deleted = cursor.rowcount
-            for table in TAG_TABLES:
+            for table in POST_TABLES:
                 self.conn.execute(
                     f"DELETE FROM {table} WHERE tweet_id IN (SELECT tweet_id FROM temp.prune_ids)"
                 )

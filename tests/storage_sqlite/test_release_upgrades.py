@@ -18,6 +18,7 @@ import pytest
 from tweetnook.core.exceptions import ArchiveUpgradeError
 from tweetnook.storage import schema as schema_module
 from tweetnook.storage.backend import ArchiveStore
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.storage.schema import SCHEMA_VERSION
 from tweetnook.storage.search_query import search_posts
 
@@ -153,6 +154,10 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
         assert not store.conn.execute(
             "SELECT 1 FROM archive WHERE record_type = 'media_tag'"
         ).fetchone()
+        line = OcrLine("Harbor closed", 0.9, ((0, 0), (90, 0), (90, 20), (0, 20)))
+        photo = OcrTarget("100", "3_1", 0, OcrPart.IMAGE, "media/100/1.jpg")
+        store.save_ocr(photo, [OcrReading(640, 480, (line,))], reader="test")
+        assert [row["tweet_id"] for row in search_posts(store, "harbor").rows] == ["100"]
     finally:
         store.close()
 

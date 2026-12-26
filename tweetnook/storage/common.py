@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sqlite3
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Any, NamedTuple
@@ -28,6 +29,31 @@ def archive_capture_id(archive_digest: str, operation: str, filename: str) -> st
 
 
 _NUMERIC_MEDIA_KEY = re.compile(r"\d+_(\d+)")
+
+
+def create_text_index(conn: sqlite3.Connection, name: str, *, table: str, column: str) -> None:
+    """Full-text index ``{name}_fts`` of one text column, kept current by triggers on its table.
+
+    Rows share the table row's rowid. The index keeps its own copy of the text, so the triggers
+    delete by rowid without the old text. Like the archive's other derived structures it is
+    rebuilt on upgrade; the triggers are recreated so a changed body reaches old archives.
+    """
+    index = f"{name}_fts"
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (index,)
+    ).fetchone()
+    conn.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {index} USING fts5({column})")
+    insert = f"INSERT INTO {index} (rowid, {column}) VALUES (new.rowid, new.{column})"
+    delete = f"DELETE FROM {index} WHERE rowid = old.rowid"
+    for suffix, event, body in (
+        ("ai", "INSERT", f"{insert};"),
+        ("au", f"UPDATE OF {column}", f"{delete}; {insert};"),
+        ("ad", "DELETE", f"{delete};"),
+    ):
+        conn.execute(f"DROP TRIGGER IF EXISTS {name}_{suffix}")
+        conn.execute(f"CREATE TRIGGER {name}_{suffix} AFTER {event} ON {table} BEGIN {body} END")
+    if not exists:
+        conn.execute(f"INSERT INTO {index} (rowid, {column}) SELECT rowid, {column} FROM {table}")
 
 
 def folder_key(folder_id: str | None) -> str:

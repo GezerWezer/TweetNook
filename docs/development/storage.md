@@ -38,7 +38,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `search_query.py` | Search query parsing, filter predicates, sorts and cursors, shared by CLI search and web feeds. |
 | `ordering.py` | Logical-post membership keys and shared chronological ordering for feeds and mixed search. |
 | `like_order.py` | Like order rebuilt from captured observations. |
-| `ocr.py` | The OCR sidecar beside the archive: text read from media, per-post merged text and its FTS index, and the core media OCR reads. Not part of `ArchiveStore`. |
+| `ocr.py` | Text read from media, each post's merged text and its FTS index, and which media OCR reads. |
 | `replay_reads.py` | Read-only queries a developer replay source answers from, outside `ArchiveStore`. |
 
 Put a new storage operation in the module for its concern, and add a mixin base only when it calls into another group. Bases follow the order in `ArchiveStore`'s header, which keeps Python's method resolution order consistent.
@@ -57,7 +57,7 @@ Random-search and legacy-export SQL callbacks register once at connection creati
 
 The schema maintains content and Community Note flags used by search, including uncaptured placeholders and note history. Migrations backfill derived data transactionally while preserving saved content. The content flag's placeholder check can't call Python, so `_saved_post_text` approximates `is_placeholder_text`: it handles tab, newline, carriage return, no-break space and curly apostrophes, but not repeated spaces, other Unicode spaces or non-ASCII case. A placeholder written with those counts as content in the flag.
 
-Schema migrations run when a writable store opens. `SCHEMA_VERSION` in `storage/schema.py` is the authoritative version. New databases receive the latest schema; migrations must preserve existing archive content and update derived structures as needed. The upgrade to schema 13 drops two manifest columns nothing read, which rewrites the table once, so the first open of a large archive afterward takes longer and needs room for the rewrite. The upgrade to schema 14 rebuilds the membership and attachment indexes with every column search reads, so search pages come from those small indexes instead of the large archive rows. The upgrade to schema 15 adds the tables the store derives for its own reads: one row per saved tag, each handle's latest saved row, the persisted like sequence and the stored feed cards. Each is built from the archive rows and kept current by triggers. Every writable open compares the feed card triggers with the ones the code defines and rebuilds them if they differ, so a change to them reaches archives already at schema 15 without a migration. The upgrade to schema 16 moves each post's tags, description and tagging record out of its `media_tag` archive row, and its `tagging_retry:` metadata row, into the tag tables below, checks the counts, deletes the old rows and drops the derived tag tables built from them.
+Schema migrations run when a writable store opens. `SCHEMA_VERSION` in `storage/schema.py` is the authoritative version. New databases receive the latest schema; migrations must preserve existing archive content and update derived structures as needed. The upgrade to schema 13 drops two manifest columns nothing read, which rewrites the table once, so the first open of a large archive afterward takes longer and needs room for the rewrite. The upgrade to schema 14 rebuilds the membership and attachment indexes with every column search reads, so search pages come from those small indexes instead of the large archive rows. The upgrade to schema 15 adds the tables the store derives for its own reads: one row per saved tag, each handle's latest saved row, the persisted like sequence and the stored feed cards. Each is built from the archive rows and kept current by triggers. Every writable open compares the feed card triggers with the ones the code defines and rebuilds them if they differ, so a change to them reaches archives already at schema 15 without a migration. The upgrade to schema 16 moves each post's tags, description and tagging record out of its `media_tag` archive row, and its `tagging_retry:` metadata row, into the tag tables below, checks the counts, deletes the old rows and drops the derived tag tables built from them. It also adds the OCR tables, which start empty because no earlier release saved media text.
 
 An upgrade first checks for free disk space of `MIGRATION_SPACE_FACTOR` times the database size (`DERIVED_MIGRATION_SPACE_FACTOR` from schema 13, whose upgrade rewrites only derived tables and indexes), then runs in one transaction. Any failure other than a locked database becomes `ArchiveUpgradeError`, and the archive stays on its old schema. The Web server then records the `ARCHIVE_UPGRADE_NOTICE` notice, reports the error through `/api/setup`, and doesn't try again until it restarts, because status polls reconcile and each attempt rewrites the archive. The notice stays until an archive opens, so the installer and `tweetnook update` read it to tell whether the upgrade worked, even behind a password.
 
@@ -120,6 +120,10 @@ Two tags are the same tag when their stripped, casefolded text matches (`tag_key
 
 Tagging coverage counts eligible saved posts and their direct quotes. Tag usage and the average tags per tagged post use the same archive-wide population, including manually tagged context and unavailable posts.
 
+### Text read from media
+
+Three tables in `storage/ocr.py` hold what OCR read, keyed by tweet ID. `ocr_parts` has a row per image, poster or video read, with the model and rules that read it, or its error. `ocr_readings` has the lines of each image or frame that had text, as JSON with their boxes. `ocr_text` is the post's lines merged into one text, refreshed with every part saved, and `ocr_text_fts` indexes it through triggers. The text could be read again from the media, but a large archive takes most of a day, so migrations keep these tables like any other saved data. Pruning a post removes its rows.
+
 ### Tags and descriptions
 
 Three tables in `storage/tag_schema.py` hold what tagging saves, keyed by tweet ID:
@@ -178,7 +182,7 @@ The shared connection is a `SerializedConnection` (`connection.py`), which runs 
 
 `archive_tweet_content` holds `has_content` and `has_note` for membership and context-object row keys. Insert/update/delete triggers maintain these indexed flags. When no membership or context object has captured content, the uncaptured filter also checks separate media and Article records by indexed tweet ID and scalar fields. Feeds and Community Note searches do not need to parse JSON on each read.
 
-`post_description_fts` is contentless FTS5 over `post_descriptions`, keyed by its rowid. Keep description matching separate from ordinary post-text clauses.
+`post_description_fts` indexes `post_descriptions` and `ocr_text_fts` indexes `ocr_text`, each keyed by its table's rowid and built by `create_text_index`. Ordinary text clauses also match media text; keep description matching separate from them.
 
 Creation and migration establish the scalar and full-text indexes. `rebuild_search_index` is the explicit rebuild path. Opening a current-schema archive does not repair missing indexes or run an integrity check.
 

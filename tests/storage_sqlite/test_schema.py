@@ -41,10 +41,10 @@ def test_schema_creates_fts_triggers_and_page_indexes(paths) -> None:
         ("index", "idx_archive_tweet_id"),
         ("index", "idx_archive_search_attachment"),
     } <= objects
-    tag_objects = {
+    post_objects = {
         (row["type"], row["name"])
         for row in store.conn.execute(
-            "SELECT type, name FROM sqlite_master WHERE name LIKE 'post_%'"
+            "SELECT type, name FROM sqlite_master WHERE name LIKE 'post_%' OR name LIKE 'ocr_%'"
         )
     }
     assert {
@@ -56,7 +56,15 @@ def test_schema_creates_fts_triggers_and_page_indexes(paths) -> None:
         ("trigger", "post_description_ai"),
         ("trigger", "post_description_au"),
         ("trigger", "post_description_ad"),
-    } <= tag_objects
+        ("table", "ocr_parts"),
+        ("table", "ocr_readings"),
+        ("index", "ocr_readings_part"),
+        ("table", "ocr_text"),
+        ("table", "ocr_text_fts"),
+        ("trigger", "ocr_text_ai"),
+        ("trigger", "ocr_text_au"),
+        ("trigger", "ocr_text_ad"),
+    } <= post_objects
     store.close()
 
 

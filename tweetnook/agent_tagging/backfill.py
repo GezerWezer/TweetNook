@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from tweetnook.storage import ArchiveStore
-from tweetnook.storage.ocr import ocr_post_texts
 
 from .posts import body, media_summary
 from .results import ResultError, tag_names
@@ -178,7 +177,7 @@ def _suggestions(
     saved = store.saved_tags([*ids, *quotes.values()])
     objects = store.agent_post_objects(ids)
     media = store.agent_post_media(ids)
-    image_text = ocr_post_texts(store.db_path, ids)
+    image_text = store.ocr_post_texts(ids)
     for tweet_id in ids:
         tweet = objects.get(tweet_id)
         if tweet is None:

@@ -19,6 +19,7 @@ from tweetnook.config import AppConfig
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment.prune import apply_prune, plan_prune
 from tweetnook.storage import ArchiveStore, open_archive_store
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 
 runner = CliRunner()
 
@@ -199,6 +200,28 @@ def test_apply_prune_deletes_rows_files_and_orphaned_urls(paths) -> None:
     assert not files["700"].exists()
     assert not files["700"].parent.exists()
     assert files["200"].exists()
+
+
+def test_prune_removes_a_posts_media_text_and_its_index_entry(paths) -> None:
+    _seed(paths)
+    line = OcrLine("Harbor sign", 0.9, ((0, 0), (90, 0), (90, 20), (0, 20)))
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+    try:
+        for tweet_id in ("200", "700"):  # quoted by a saved post, and out of scope
+            photo = OcrTarget(tweet_id, f"3_{tweet_id}", 0, OcrPart.IMAGE, "media/unused.jpg")
+            store.save_ocr(photo, [OcrReading(640, 480, (line,))], reader="test")
+
+        plan = plan_prune(store, paths.data_dir, max_linked_depth=50, reply_linked_depth=0)
+        apply_prune(store, plan, paths.data_dir, paths.database_path)
+
+        for table in ("ocr_parts", "ocr_readings", "ocr_text"):
+            rows = store.conn.execute(f"SELECT tweet_id FROM {table}").fetchall()
+            assert [row[0] for row in rows] == ["200"], table
+        indexed = "SELECT COUNT(*) FROM ocr_text_fts WHERE ocr_text_fts MATCH 'harbor'"
+        assert store.conn.execute(indexed).fetchone()[0] == 1
+    finally:
+        store.close()
 
 
 def _plan_is_empty(store: ArchiveStore, data_dir: Path) -> bool:

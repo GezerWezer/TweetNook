@@ -23,6 +23,7 @@ from .facets import FacetsMixin
 from .imports import ImportsMixin
 from .ingestion import IngestionMixin
 from .objects import ObjectsMixin
+from .ocr import OcrMixin
 from .presentation import PresentationMixin
 from .prune import PruneMixin
 from .reads import ReadsMixin
@@ -69,6 +70,7 @@ class ArchiveStore(
     ConversationsMixin,
     AgentTaggingMixin,
     TagsMixin,
+    OcrMixin,
     PruneMixin,
     WebCardsMixin,
     ConnectionMixin,

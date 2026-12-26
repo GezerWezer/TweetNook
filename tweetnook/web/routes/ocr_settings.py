@@ -234,9 +234,7 @@ def get_ocr_languages(
     store=Depends(require_store),  # noqa: B008
 ):
     """The languages OCR can read, with how many saved posts with media are in each."""
-    from tweetnook.storage.ocr import ocr_post_languages
-
-    counts = ocr_post_languages(store.conn)
+    counts = store.ocr_post_languages()
     total = sum(counts.values())
     rows = []
     for language in LANGUAGES:

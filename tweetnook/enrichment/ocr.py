@@ -18,17 +18,18 @@ from __future__ import annotations
 import logging
 import os
 import re
+import sqlite3
 import time
 from collections.abc import Callable, Collection, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import copy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from tweetnook.enrichment.ocr_models import DEFAULT_MODEL, OcrModel, model_files, model_path
+from tweetnook.storage.db import is_busy
 from tweetnook.storage.ocr import (
-    OcrIndex,
     OcrLine,
     OcrPart,
     OcrReading,
@@ -36,6 +37,9 @@ from tweetnook.storage.ocr import (
     PartStates,
     line_words,
 )
+
+if TYPE_CHECKING:
+    from tweetnook.storage.backend import ArchiveStore
 
 logger = logging.getLogger(__name__)
 
@@ -520,7 +524,7 @@ def pending_targets(
 ) -> list[OcrTarget]:
     """The parts a run reads, stills first and then videos, each newest post first.
 
-    read is what is saved (OcrIndex.read_parts), and reader the model in use
+    read is what is saved (ocr_part_states), and reader the model in use
     (model_reader). A part is pending until a model has read it by the current rules. One
     that failed stays done until retry_failed or force asks for it again. languages names
     script packs: a part read without one of them is read again. new_model reads again the
@@ -592,16 +596,71 @@ class RemainingTime:
         return (self._stills[-1] - stills) * per_still + (self._samples[-1] - samples) * per_sample
 
 
+# Every commit to the archive drops the Web server's cached search pages and counts, so a run
+# saves what it has read this often rather than after each file.
+SAVE_EVERY_S = 30.0
+# How long a finished run waits to save its last files while another job writes. Pruning a
+# large archive rewrites the whole database, which takes minutes.
+FINAL_SAVE_WAIT_S = 15 * 60.0
+
+_Save = Callable[[OcrTarget, list[OcrReading], str | None], None]
+
+
+@contextmanager
+def _batched_saves(store: ArchiveStore, reader: str) -> Iterator[_Save]:
+    """Save a run's files in batches, and the rest when the run ends or is stopped.
+
+    A run doesn't hold the archive lock, so another job can be writing when a batch is due.
+    The batch then waits for the next one while the run reads on.
+    """
+    unsaved: list[tuple[OcrTarget, list[OcrReading], str | None]] = []
+    saved_at = time.monotonic()
+
+    def flush() -> None:
+        with store.transaction():
+            for target, readings, error in unsaved:
+                store.save_ocr(target, readings, reader=reader, error=error)
+        unsaved.clear()
+
+    def save(target: OcrTarget, readings: list[OcrReading], error: str | None) -> None:
+        nonlocal saved_at
+        unsaved.append((target, readings, error))
+        now = time.monotonic()
+        if now - saved_at < SAVE_EVERY_S:
+            return
+        saved_at = now
+        try:
+            flush()
+        except sqlite3.OperationalError as exc:
+            if not is_busy(exc):
+                raise
+
+    try:
+        yield save
+    except BaseException:
+        # Stopping shouldn't wait for another job, nor should a failure here hide why it stopped.
+        with suppress(sqlite3.Error):
+            flush()
+        raise
+    deadline = time.monotonic() + FINAL_SAVE_WAIT_S
+    while unsaved:
+        try:
+            flush()  # waits a few seconds itself for the database
+        except sqlite3.OperationalError as exc:
+            if not is_busy(exc) or time.monotonic() >= deadline:
+                raise
+
+
 def run_ocr(
     targets: list[OcrTarget],
     data_dir: Path,
-    index: OcrIndex,
+    store: ArchiveStore,
     engine: Engine,
     *,
     reader: str = READER,
     progress: Callable[[OcrRunResult], None] | None = None,
 ) -> OcrRunResult:
-    """Read each target and save it as it finishes, so a stopped run keeps its progress.
+    """Read each target, saving as it goes so a stopped run keeps its progress.
 
     A file that can't be read is saved with its error rather than stopping the run.
     """
@@ -609,43 +668,46 @@ def run_ocr(
     started = time.monotonic()
     # A link card's image can be recorded under more than one media key; read its file once.
     by_file: dict[tuple[str, OcrPart, str], list[OcrReading]] = {}
-    for target in targets:
-        file_key = (target.tweet_id, target.part, target.rel_path)
-        readings = by_file.get(file_key)
-        error = None
-        target_started = time.monotonic()
-        if readings is None:
-            try:
-                if target.part is OcrPart.FRAMES:
-                    # Here because it loads OpenCV, which importing this module shouldn't.
-                    from tweetnook.enrichment import ocr_video
+    with _batched_saves(store, reader) as save:
+        for target in targets:
+            file_key = (target.tweet_id, target.part, target.rel_path)
+            readings = by_file.get(file_key)
+            error = None
+            target_started = time.monotonic()
+            if readings is None:
+                try:
+                    if target.part is OcrPart.FRAMES:
+                        # Here because it loads OpenCV, which importing this module shouldn't.
+                        from tweetnook.enrichment import ocr_video
 
-                    readings, frames_read = ocr_video.read_video(engine, data_dir / target.rel_path)
-                    result.frames += frames_read
+                        readings, frames_read = ocr_video.read_video(
+                            engine, data_dir / target.rel_path
+                        )
+                        result.frames += frames_read
+                    else:
+                        readings = [read_image(engine, data_dir / target.rel_path)]
+                except Exception as exc:
+                    # Decoders raise many kinds of error for a damaged or missing file.
+                    logger.warning("Couldn't read %s", target.rel_path, exc_info=True)
+                    error = f"{type(exc).__name__}: {exc}"[:500]
+                    readings = []
                 else:
-                    readings = [read_image(engine, data_dir / target.rel_path)]
-            except Exception as exc:
-                # Decoders raise many kinds of error for a damaged or missing file.
-                logger.warning("Couldn't read %s", target.rel_path, exc_info=True)
-                error = f"{type(exc).__name__}: {exc}"[:500]
-                readings = []
+                    by_file[file_key] = readings
+            save(target, readings, error)
+            if error is not None:
+                result.failed += 1
+            elif target.part is OcrPart.FRAMES:
+                result.videos += 1
             else:
-                by_file[file_key] = readings
-        index.save(target, readings, reader=reader, error=error)
-        if error is not None:
-            result.failed += 1
-        elif target.part is OcrPart.FRAMES:
-            result.videos += 1
-        else:
-            result.images += 1
-        result.with_text += any(reading.lines for reading in readings)
-        now = time.monotonic()
-        if target.part is OcrPart.FRAMES:
-            result.video_seconds += now - target_started
-        else:
-            result.still_seconds += now - target_started
-        result.seconds = now - started
-        if progress is not None:
-            progress(result)
+                result.images += 1
+            result.with_text += any(reading.lines for reading in readings)
+            now = time.monotonic()
+            if target.part is OcrPart.FRAMES:
+                result.video_seconds += now - target_started
+            else:
+                result.still_seconds += now - target_started
+            result.seconds = now - started
+            if progress is not None:
+                progress(result)
     result.seconds = time.monotonic() - started
     return result
