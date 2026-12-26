@@ -18,6 +18,10 @@ from tweetnook.config import XDGPaths
 
 IMAGE_SIZE = 768
 FRAME_COUNT = 6
+# A closer look at a video when an agent asks for frames: 3x3 at 512px matches image zoom's
+# 1536px width while covering more of the clip.
+ZOOM_FRAME_COUNT = 9
+ZOOM_FRAME_CELL = 512
 # A post with this many photos is sent as contact sheets of up to SHEET_TILES each.
 SHEET_FROM = 5
 SHEET_TILES = 9
@@ -95,8 +99,10 @@ def contact_sheet(tiles: list[tuple[str, Path]], cell: int = IMAGE_SIZE // 2) ->
     return _grid(images, cell)
 
 
-def video_frames(path: Path, cell: int = IMAGE_SIZE // 2) -> Frames:
-    """Six frames spread through a video, as one grid; one image costs far less than six."""
+def video_frames(
+    path: Path, *, frame_count: int = FRAME_COUNT, cell: int = IMAGE_SIZE // 2
+) -> Frames:
+    """Frames spread through a video, as one grid; one image costs far less than separate ones."""
     import cv2
     from PIL import Image
 
@@ -104,12 +110,15 @@ def video_frames(path: Path, cell: int = IMAGE_SIZE // 2) -> Frames:
     frames: list[tuple[str, Any]] = []
     seconds: list[float] = []
     try:
-        count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         fps = capture.get(cv2.CAP_PROP_FPS) or 0
         # Skip the first and last few percent, which are often fades.
-        step = 0.9 / (FRAME_COUNT - 1)
-        positions = sorted({int(count * (0.05 + step * i)) for i in range(FRAME_COUNT)})
-        for position in positions if count > 0 else []:
+        if frame_count <= 1:
+            positions = [total // 2] if total > 0 else []
+        else:
+            step = 0.9 / (frame_count - 1)
+            positions = sorted({int(total * (0.05 + step * i)) for i in range(frame_count)})
+        for position in positions if total > 0 else []:
             capture.set(cv2.CAP_PROP_POS_FRAMES, position)
             ok, frame = capture.read()
             if not ok:

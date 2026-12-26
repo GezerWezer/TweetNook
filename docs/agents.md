@@ -107,7 +107,7 @@ OCR on, videos and images too dense to read at the size sent also come with the 
 from them. The agent researches what it doesn't recognise, and each result is saved as it
 comes back. An agent that can start subagents splits the work between up to three of them.
 They never get the same post, and a post a stopped agent was working on is handed out again
-after half an hour. An agent that can't start them tags less accurately as its chat grows, so
+after ten minutes. An agent that can't start them tags less accurately as its chat grows, so
 it suggests tagging about 20 posts at a time, each in a new chat. Progress is kept between
 chats.
 
@@ -132,7 +132,7 @@ When every post is tagged, the server points the agent to the passes that follow
   of them have built up.
 - **Backfill** adds existing tags to posts whose own words name them.
 
-With more than 500 posts to tag, the agent also runs these passes after about every 500, so the
+With more than 1,000 posts to tag, the agent also runs these passes after about every 1,000, so the
 cleaned names carry over to the rest.
 
 A cleanup only changes tags added since the last one, on posts agents tagged, and only fixes the

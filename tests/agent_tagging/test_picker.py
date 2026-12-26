@@ -119,8 +119,10 @@ def test_an_empty_batch_says_whether_others_hold_the_rest(archive, tagging) -> N
 def test_expired_claims_are_handed_out_again(archive, tagging) -> None:
     archive.post("1")
     tagging.tag_batch(5)
+    still_claimed = tagging.tag_batch(5)
+    assert still_claimed["posts"] == [] and still_claimed["claim_minutes"] == 10
     with archive.store.transaction():
-        archive.store.conn.execute("UPDATE agent_claims SET claimed_at = claimed_at - 3600")
+        archive.store.conn.execute("UPDATE agent_claims SET claimed_at = claimed_at - 601")
 
     assert _ids(tagging.tag_batch(5)) == ["1"]
 

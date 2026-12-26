@@ -219,6 +219,13 @@ def test_a_video_comes_as_a_grid_of_frames_with_their_times(archive, client) -> 
     last = grid.crop((320, 140, 480, 240)).convert("L").getextrema()[1]
     assert first > last + 50
 
+    # Explicit closer frames return a larger 3x3 grid when requested.
+    closer = client.get("/api/agent-tagging/posts/1/media/1/frames?count=9&cell=512", headers=AGENT)
+    closer_grid = _jpeg(closer)
+    closer_seconds = [float(at) for at in closer.headers["x-frame-seconds"].split(",")]
+    assert len(closer_seconds) == 9 and closer_seconds == sorted(closer_seconds)
+    assert closer_grid.size == (3 * 160, 3 * 120)
+
     # Only the poster of the second video is saved: its still, but no frames.
     assert client.get("/api/agent-tagging/posts/2/media/1/frames", headers=AGENT).status_code == 404
     assert _jpeg(client.get("/api/agent-tagging/posts/2/media/1/image", headers=AGENT))

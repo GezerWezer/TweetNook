@@ -132,10 +132,53 @@ def test_audit_warnings_point_back_to_submit_audit(archive, tagging) -> None:
     ]
 
 
+def test_the_audit_flags_researched_meme_posts_with_only_work_and_character_tags(archive) -> None:
+    store = archive.store
+    archive.post("1", photos=1)
+    _tag(
+        store,
+        "1",
+        ["Arena", "Wraith (Arena)", "Venator (Arena)"],
+        description="Meme redrawing a lifting guy format with Wraith and Venator from Arena.",
+        sources=["https://example.com/arena-heroes"],
+    )
+    # Already carries an independent format tag beside the work and character: no audit needed.
+    archive.post("2", photos=1)
+    _tag(
+        store,
+        "2",
+        ["Arena", "Wraith (Arena)", "Lifting Guy"],
+        description="Meme redrawing the Lifting Guy format with Wraith from Arena.",
+        sources=["https://example.com/lifting-guy"],
+    )
+    # Researched post without a meme/parody/format cue stays skipped.
+    archive.post("3", photos=1)
+    _tag(
+        store,
+        "3",
+        ["Arena", "Wraith (Arena)"],
+        description="Fan art of Wraith from Arena standing on a rooftop.",
+        sources=["https://example.com/arena-heroes"],
+    )
+
+    assert _flagged(store) == {
+        "1": "description names a meme or format, but only works and characters are tagged",
+    }
+
+
 def test_backfill_suggests_tags_a_posts_words_name(archive) -> None:
     store = archive.store
     archive.post("1", ts=MONDAY)
-    _tag(store, "1", ["Potential Shoe Sale", "Doorman (Severance)", "Glimmerstone Festival"])
+    _tag(
+        store,
+        "1",
+        [
+            "Potential Shoe Sale",
+            "Doorman (Severance)",
+            "Glimmerstone Festival",
+            "Gamblers Quit Before They Hit Jackpot",
+        ],
+    )
     archive.post("2", ts=MONDAY + 2 * DAY)
     _tag(store, "2", ["Glimmerstone Festival"])
     archive.post("3", ts=MONDAY + DAY, text="Is the potential shoe sale real?")
@@ -144,13 +187,18 @@ def test_backfill_suggests_tags_a_posts_words_name(archive) -> None:
     _tag(store, "4", ["Shoes"])
     archive.post("5", ts=MONDAY + DAY)
     _tag(store, "5", ["Severance"], description="Doorman waves at the camera")
+    # One word of a two-word tag isn't enough, even on posts saved days apart.
     archive.post("6", ts=MONDAY + 3 * DAY, text="glimmerstone again!")
     _tag(store, "6", ["Music"])
-    archive.post("7", ts=MONDAY + 60 * DAY, text="glimmerstone again!")
-    _tag(store, "7", ["Music"])
+    # Stray common words ("before", "they", "hit", "quit") don't match a long tag.
+    archive.post("7", ts=MONDAY + DAY, text="They hit the button before we quit.")
+    _tag(store, "7", ["Gaming"])
+    # Matching only one distinctive word of a long tag isn't enough either.
+    archive.post("8", ts=MONDAY + DAY, text="Gamblers wait in line at the lobby.")
+    _tag(store, "8", ["Gaming"])
     # The owner's posts and posts already carrying a name get no suggestion.
-    archive.post("8", ts=MONDAY, text="Is the potential shoe sale real?")
-    store.set_post_tags("8", ["Shoes"])
+    archive.post("9", ts=MONDAY, text="Is the potential shoe sale real?")
+    store.set_post_tags("9", ["Shoes"])
 
     posts, cursor = backfill.backfill_page(store, Vocabulary.load(store))
 
@@ -158,7 +206,6 @@ def test_backfill_suggests_tags_a_posts_words_name(archive) -> None:
         "3": ["Potential Shoe Sale"],
         "4": ["Potential Shoe Sale"],
         "5": ["Doorman (Severance)"],
-        "6": ["Glimmerstone Festival"],
     }
     assert cursor is None
 
@@ -192,19 +239,22 @@ def test_answered_suggestions_are_not_offered_again(archive) -> None:
     assert backfill.backfill_page(store, Vocabulary.load(store)) == ([], None)
 
 
-def test_backfill_pages_continue_from_the_cursor(archive) -> None:
+def test_backfill_pages_continue_from_the_string_cursor(archive) -> None:
     store = archive.store
     archive.post("1")
     _tag(store, "1", ["Potential Shoe Sale"])
-    for tweet_id in ("10", "11", "12"):
+    # 19-digit Snowflake IDs stay exact strings so JSON numbers can't round them.
+    ids = ("2117197856243106041", "2117197856243106047", "2117197856243106049")
+    for tweet_id in ids:
         archive.post(tweet_id, text="the potential shoe sale")
         _tag(store, tweet_id, [])
 
     first, cursor = backfill.backfill_page(store, Vocabulary.load(store), limit=2)
     second, end = backfill.backfill_page(store, Vocabulary.load(store), after=cursor, limit=2)
 
-    assert [post["post_id"] for post in first] == ["10", "11"]
-    assert [post["post_id"] for post in second] == ["12"]
+    assert cursor == "2117197856243106047"
+    assert [post["post_id"] for post in first] == list(ids[:2])
+    assert [post["post_id"] for post in second] == [ids[2]]
     assert end is None
 
 

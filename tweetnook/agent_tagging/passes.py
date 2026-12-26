@@ -3,7 +3,7 @@ run stands.
 
 Workers claim the posts of a batch when it is handed out, in the same transaction as the
 pick, so two workers never get the same post. A claim ends when the post's result comes
-back, or after half an hour for a worker that stopped.
+back, or after ten minutes for a worker that stopped.
 """
 
 from __future__ import annotations

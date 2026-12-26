@@ -1,10 +1,10 @@
 """The backfill pass: existing tags that a tagged post's own words name but it doesn't carry.
 
 A tag coined late, or settled by a cleanup, fits posts tagged before it existed. Matching is
-loose on purpose (a whole name, two of its distinctive words, a character's name in the
-description, or a rare word from a tag used within the same few weeks), so the agent
-decides each suggestion with the post in front of it. A decision, adding the tag or not, is
-recorded, so a suggestion isn't offered twice.
+loose enough to catch allusions (a whole name, at least half of a multi-word tag's distinctive
+words, or a character's name in the description), so the agent decides each suggestion with
+the post in front of it. A decision, adding the tag or not, is recorded, so a suggestion isn't
+offered twice.
 """
 
 from __future__ import annotations
@@ -30,8 +30,6 @@ from .vocabulary import (
 )
 
 PAGE_SIZE = 30
-BURST_DAYS = 14
-_DAY = 24 * 3600
 _CHUNK = 200
 
 
@@ -42,12 +40,9 @@ class _Index:
     vocabulary: Vocabulary
     # "Name (Work)" tags whose name is one capitalized word: (tag, name, name's words).
     characters: list[tuple[str, str, str]]
-    # Two-word tags on two or more posts with a long word no other tag has.
-    burst_words: list[tuple[str, frozenset[str]]]
-    burst_dates: dict[str, list[int]]
 
     @classmethod
-    def build(cls, store: ArchiveStore, vocabulary: Vocabulary) -> _Index:
+    def build(cls, vocabulary: Vocabulary) -> _Index:
         characters = []
         for tag, _count in vocabulary.tags:
             name = base_name(tag).strip()
@@ -60,26 +55,9 @@ class _Index:
                 and name_words not in STOP_WORDS
             ):
                 characters.append((tag, name, name_words))
-        spread: dict[str, int] = {}
-        named = [(tag, count, distinctive_words(base_name(tag))) for tag, count in vocabulary.tags]
-        for _tag, _count, tag_word_set in named:
-            for word in tag_word_set:
-                spread[word] = spread.get(word, 0) + 1
-        burst_words = []
-        for tag, count, tag_word_set in named:
-            unique = frozenset(w for w in tag_word_set if len(w) >= 6 and spread[w] == 1)
-            if count >= 2 and len(tag_words(tag).split()) == 2 and unique:
-                burst_words.append((tag, unique))
-        wanted = {match_key(tag) for tag, _words in burst_words}
-        burst_dates: dict[str, list[int]] = {}
-        if wanted:
-            for tag, ts in store.agent_tag_dates():
-                key = match_key(tag)
-                if key in wanted:
-                    burst_dates.setdefault(key, []).append(ts)
-        return cls(vocabulary, characters, burst_words, burst_dates)
+        return cls(vocabulary, characters)
 
-    def names(self, words: str, description: str, ts: int | None, carried: list[str]):
+    def names(self, words: str, description: str, carried: list[str]):
         """Existing tags the words suggest that ``carried`` (the post's own and its quoted
         post's tags) doesn't cover."""
         names = left_out(self.vocabulary.named_in(words), carried)
@@ -94,9 +72,11 @@ class _Index:
 
         for tag, tag_word_set in self.vocabulary.multi_word_tags().items():
             overlap = tag_word_set & post_words
+            needed = max(2, (len(tag_word_set) + 1) // 2)
             # A matched word the carried tags don't explain, so "Series 1" doesn't suggest
-            # "Series 2".
-            if len(overlap) >= 2 and overlap - carried_distinct and not covered(tag):
+            # "Series 2", and at least half of a long tag's distinctive words so stray pairs
+            # don't fire on unrelated posts.
+            if len(overlap) >= needed and overlap - carried_distinct and not covered(tag):
                 seen.add(match_key(tag))
                 names.append(tag)
         for tag, name, name_words in self.characters:
@@ -105,39 +85,32 @@ class _Index:
             ):
                 seen.add(match_key(tag))
                 names.append(tag)
-        if ts:
-            window = BURST_DAYS * _DAY
-            for tag, unique in self.burst_words:
-                dates = self.burst_dates.get(match_key(tag), ())
-                if (
-                    unique & post_words
-                    and not covered(tag)
-                    and any(abs(ts - other) <= window for other in dates)
-                ):
-                    seen.add(match_key(tag))
-                    names.append(tag)
         return names
 
 
 def backfill_page(
-    store: ArchiveStore, vocabulary: Vocabulary, after: int = 0, limit: int = PAGE_SIZE
-) -> tuple[list[dict[str, Any]], int | None]:
+    store: ArchiveStore,
+    vocabulary: Vocabulary,
+    after: int | str = 0,
+    limit: int = PAGE_SIZE,
+) -> tuple[list[dict[str, Any]], str | None]:
     """Tagged posts after ``after`` with suggestions, and the cursor for the next page (None
     when the scan reached the end)."""
-    index = _Index.build(store, vocabulary)
+    after_id = int(after) if str(after).strip() else 0
+    index = _Index.build(vocabulary)
     reviewed = store.agent_backfill_reviewed()
     found: list[dict[str, Any]] = []
 
-    def fill(ids: list[str]) -> int | None:
+    def fill(ids: list[str]) -> str | None:
         """Adds the posts' suggestions; the last post's ID once the page is full."""
         for item in _suggestions(store, index, ids, reviewed):
             found.append(item)
             if len(found) >= limit:
-                return int(item["post_id"])
+                return str(item["post_id"])
         return None
 
     chunk: list[str] = []
-    for record in store.agent_tagged_posts(after):
+    for record in store.agent_tagged_posts(after_id):
         chunk.append(record["tweet_id"])
         if len(chunk) >= _CHUNK:
             cursor = fill(chunk)
@@ -185,7 +158,7 @@ def suggestions_for(
     store: ArchiveStore, vocabulary: Vocabulary, tweet_ids: list[str]
 ) -> dict[str, list[str]]:
     """The suggestions each of these posts has now, reviewed or not."""
-    index = _Index.build(store, vocabulary)
+    index = _Index.build(vocabulary)
     return {item["post_id"]: item["names"] for item in _suggestions(store, index, tweet_ids, set())}
 
 
@@ -212,7 +185,6 @@ def _suggestions(
             for name in index.names(
                 " ".join([text, image_text.get(tweet_id, ""), description]),
                 description,
-                tweet.get("created_at_ts"),
                 carried,
             )
             if (tweet_id, match_key(name)) not in reviewed

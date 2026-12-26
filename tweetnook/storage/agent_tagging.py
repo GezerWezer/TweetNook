@@ -22,7 +22,7 @@ from .tags import AVAILABLE_ENRICHMENT_STATES, TagsMixin
 
 TAG_PASS = "tag"
 AUDIT_PASS = "audit"
-CLAIM_SECONDS = 30 * 60
+CLAIM_SECONDS = 10 * 60
 
 # Rows keyed by post, which pruning a post removes along with its tags.
 AGENT_POST_TABLES = ("agent_claims", "agent_audits", "agent_backfill_reviewed")
@@ -246,19 +246,6 @@ class AgentTaggingMixin(TagsMixin):
             (start, end),
         )
         return [(str(tag), int(count)) for tag, count in rows]
-
-    def agent_tag_dates(self) -> Iterator[tuple[str, int]]:
-        """Every saved tag with the date of the post carrying it."""
-        cursor = self.conn.execute(
-            "SELECT pt.tag, o.created_at_ts FROM post_tags pt "
-            "JOIN archive o INDEXED BY idx_archive_tweet_id ON o.tweet_id = pt.tweet_id "
-            f"AND o.record_type = '{RecordType.TWEET_OBJECT}' WHERE o.created_at_ts IS NOT NULL"
-        )
-        try:
-            for tag, ts in cursor:
-                yield str(tag), int(ts)
-        finally:
-            cursor.close()
 
     def agent_tag_spellings(self) -> list[tuple[str, int]]:
         """Every saved spelling of every tag with its post count."""

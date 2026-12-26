@@ -22,14 +22,21 @@ _FORM_BRACKETS = frozenset({"meme", "format", "template"})
 MIN_HINT_CHARS = 4
 # A word in more tag names than this (a series name, "game") doesn't single one out.
 COMMON_WORD_TAGS = 10
-# Function words, and everyday words too common in posts to tie one to a name on their own.
+# Function words, and everyday words too common in posts or descriptions to tie one to a name
+# on their own.
 STOP_WORDS = frozenset(
-    "a an and are as at be but by for from has have in into is it its not of on or the "
-    "that this to was were with you your all any best better big call can day did do does "
-    "doing done get going good got great how just last let like little long look make man "
-    "more most much new next night now off old one only out over people real really right "
-    "same see some still stop take thing think time too two very want way what when who "
-    "why will work world year game games video".split()
+    "a about actually after again all also always an and another any are around as at away "
+    "back be because been before being best better between big both but by call came can come "
+    "could day did do does doing done down each even every everyone everything find first for "
+    "found from game games gave get give goes going good got great had has have her here him "
+    "his hit how in into is it its just keep know last let like little long look made make man "
+    "many may maybe might more most much must never new next night not nothing now off old on "
+    "one only or other our out over own people put quit real really right said same say says "
+    "see she should show showing shows since some someone something soon still stop such take "
+    "than that the their them then there these they thing think this those through time to too "
+    "try trying two under until use used using very video want was way well went were what "
+    "when where which while who why will with without work world would year yes yet you "
+    "your".split()
 )
 
 
@@ -190,7 +197,11 @@ class Vocabulary:
         for word in distinctive_words(text):
             for tag in self._word_tags.get(word, ()):
                 hits[tag] = hits.get(tag, 0) + 1
-        found = [tag for tag, count in hits.items() if count >= 2 and tag not in skip]
+        found = [
+            tag
+            for tag, count in hits.items()
+            if count >= max(2, (len(self._tag_word_sets[tag]) + 1) // 2) and tag not in skip
+        ]
         return sorted(found, key=self._rank.__getitem__)[:limit]
 
     def word_set(self, tag: str) -> frozenset[str]:

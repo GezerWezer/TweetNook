@@ -33,6 +33,8 @@ _FORMAT_CUE = re.compile(
     r"reference|clip|skit|screenshot)\b",
     re.I,
 )
+# Narrower cues that signal a named format even when the worker researched a character or work.
+_MEME_CUE = re.compile(r"\b(meme|parody|format|template|redraw)\b", re.I)
 
 
 def audit_candidates(
@@ -81,6 +83,13 @@ def _flagged(
             yield tweet_id, reason
 
 
+def _only_work_and_characters(tags: list[str]) -> bool:
+    """True when every tag is a bracketed entry ("Name (Work)") or one of those works, so no
+    independent meme, format or topic tag was saved beside them."""
+    works = {match_key(tag.split(" (", 1)[1].rstrip(")")) for tag in tags if " (" in tag}
+    return bool(works) and all(" (" in tag or match_key(tag) in works for tag in tags)
+
+
 def _reason(
     record: dict[str, Any],
     *,
@@ -93,21 +102,25 @@ def _reason(
 ) -> str | None:
     if record["unsure"]:
         return "unresolved guess in unsure"
-    if record["sources"]:
-        return None
     tags = saved["tags"]
+    description = saved.get("description") or ""
+    if record["sources"]:
+        if _only_work_and_characters(tags) and _MEME_CUE.search(description):
+            return "description names a meme or format, but only works and characters are tagged"
+        return None
     has_video = any((row.get("media_type") or "photo") != "photo" for row in media)
     if not tags:
         if quoted_tags and not media and len(text.split()) <= MAX_REACTION_WORDS:
             return None
         return "no tags and no web research"
-    description = saved.get("description") or ""
     if (
         len(tags) <= 2
         and all(match_key(tag) in broad for tag in tags)
         and (has_image_text or has_video or _FORMAT_CUE.search(description))
     ):
         return "only broad tags on a post with image text, video or a format named, unresearched"
+    if _only_work_and_characters(tags) and _MEME_CUE.search(description):
+        return "description names a meme or format, but only works and characters are tagged"
     if len(tags) == 1 and media and (has_image_text or has_video):
         return "a single tag on a post with image text or video, unresearched"
     return None

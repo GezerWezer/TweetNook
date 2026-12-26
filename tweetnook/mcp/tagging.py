@@ -11,7 +11,12 @@ import base64
 from typing import Any
 
 from tweetnook import __version__
-from tweetnook.agent_tagging.media import SHEET_FROM, SHEET_TILES
+from tweetnook.agent_tagging.media import (
+    SHEET_FROM,
+    SHEET_TILES,
+    ZOOM_FRAME_CELL,
+    ZOOM_FRAME_COUNT,
+)
 
 from . import cards
 from .client import ArchiveClient
@@ -178,9 +183,9 @@ class TaggingTools:
             Tool(
                 "video",
                 "Look closer at a video or GIF in a post (for a quoted post's video, pass the "
-                'quoted post\'s post_id): the MP4 file with sound (as="file") if you can watch '
-                "video, or 6 frames (default; posts already include these when the file is "
-                "saved).",
+                'quoted post\'s post_id): the MP4 file with sound (as="file") if your tools can '
+                f'open video files, or a larger {ZOOM_FRAME_COUNT}-frame grid (as="frames", '
+                "default).",
                 schema(
                     {
                         "post_id": {"type": "string"},
@@ -230,20 +235,22 @@ class TaggingTools:
             Tool(
                 "backfill",
                 "Backfill only: tagged posts whose own words name an existing tag they "
-                "don't carry, a page at a time (after: the cursor the last page gave).",
-                schema({"after": {"type": "integer", "minimum": 0}}),
+                "don't carry, a page at a time (after: the string cursor the last page gave).",
+                schema({"after": {"type": "string", "pattern": r"^\d+$"}}),
                 self.backfill,
             ),
             Tool(
                 "add_tags",
-                "Backfill only: answer suggested posts, adding the existing tags that fit "
+                "Backfill only: answer suggested posts, adding the existing tag names that fit "
                 "(tags: [] when none does).",
                 schema(
                     {
                         "posts": {
                             "type": "array",
                             "items": schema(
-                                {"post_id": {"type": "string"}, "tags": _TAGS}, "post_id", "tags"
+                                {"post_id": {"type": "string"}, "tags": _STRINGS},
+                                "post_id",
+                                "tags",
                             ),
                         }
                     },
@@ -460,7 +467,9 @@ class TaggingTools:
                 *text(f"Video file, {size // 1000} KB:"),
                 {"type": "resource", "resource": resource},
             ]
-        return await self._frames(base, f"video {number}")
+        return await self._frames(
+            base, f"video {number}", count=ZOOM_FRAME_COUNT, cell=ZOOM_FRAME_CELL
+        )
 
     # Follow-up passes ------------------------------------------------------------------------
 
@@ -498,12 +507,12 @@ class TaggingTools:
         return [*text("\n".join(lines)), *(await self._audit_batch({"count": count}, rules=False))]
 
     async def backfill(self, args: dict[str, Any]) -> Content:
-        after = _count(args.get("after"), 0, None)
+        after = _cursor(args.get("after"))
         page = await self.archive.get(f"{API}/backfill", after=after)
         if not page["posts"]:
             note = next_pass_note(page.get("next_pass"))
             return text("No posts to look at." + (f" {note}" if note else ""))
-        lines = [await self._rules(BACKFILL_RULES)] if after == 0 else []
+        lines = [await self._rules(BACKFILL_RULES)] if after == "0" else []
         for post in page["posts"]:
             if lines:
                 lines.append("")
@@ -518,7 +527,7 @@ class TaggingTools:
         if page["next_cursor"] is None:
             lines.append("This is the last page.")
         else:
-            lines.append(f"Then call backfill(after={page['next_cursor']}) for the next page.")
+            lines.append(f'Then call backfill(after="{page["next_cursor"]}") for the next page.')
         return text("\n".join(lines))
 
     async def add_tags(self, args: dict[str, Any]) -> Content:
@@ -719,8 +728,8 @@ class TaggingTools:
                 return [*text(f"{name} still:"), image(still)]
         return text(f"{name}: not saved")
 
-    async def _frames(self, base: str, name: str) -> Content:
-        response = await self.archive.request("GET", f"{base}/frames")
+    async def _frames(self, base: str, name: str, **params: Any) -> Content:
+        response = await self.archive.request("GET", f"{base}/frames", params=params or None)
         times = [f"{at}s" for at in response.headers.get("x-frame-seconds", "").split(",") if at]
         heading = (
             f"{name}: {len(times)} frames at {', '.join(times)}, left to right, top to bottom:"
@@ -880,3 +889,13 @@ def _post_id(args: dict[str, Any]) -> str:
     if not tweet_id.isdigit():
         raise ToolError("post_id must be a post's numeric ID")
     return tweet_id
+
+
+def _cursor(value: Any) -> str:
+    """Backfill cursor as a decimal string so 64-bit post IDs don't lose precision."""
+    if value is None:
+        return "0"
+    cursor = str(value).strip()
+    if not cursor.isdigit():
+        raise ToolError(f"expected a non-negative numeric cursor, got {value!r}")
+    return cursor

@@ -139,6 +139,8 @@ def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(clien
         "If you do not have a tool to start subagents, do not tag posts yourself: return "
         "immediately saying nesting isn't available."
     ) in rules
+    assert "more than ~1,000 posts are left" in rules
+    assert "don't launch tagging workers directly from here" in rules
     # The count the server suggests a cleanup at, which status only names once a run is over.
     assert f"status counts {cleanup.SUGGEST_AFTER_NEW_TAGS} or more new tags" in rules
 
@@ -159,8 +161,9 @@ def test_vocab_and_closer_looks(archive, client) -> None:
     assert (
         texts(frames)
         == (
-            # Twenty frames at 10 a second, spread from 5% to 95% of the clip.
-            "video 3: 6 frames at 0.1s, 0.4s, 0.8s, 1.1s, 1.5s, 1.9s, left to right, top to bottom:"
+            # Twenty frames at 10 a second: explicit video(as="frames") gives a 9-frame grid.
+            "video 3: 9 frames at 0.1s, 0.3s, 0.5s, 0.7s, 1s, 1.2s, 1.4s, 1.6s, 1.9s, "
+            "left to right, top to bottom:"
         )
         and images(frames) == 1
     )
@@ -240,7 +243,7 @@ def test_the_follow_up_passes_through_the_mcp(archive, client) -> None:
     assert "Names: Potential Shoe Sale" in page and page.endswith("This is the last page.")
     answered = tool(
         "add_tags",
-        posts=[{"post_id": "2", "tags": [{"tag": "potential shoe sale", "why": "named"}]}],
+        posts=[{"post_id": "2", "tags": ["potential shoe sale"]}],
     )
     assert texts(answered) == "Answered 1 posts; added 1 tags."
     assert store.saved_tags(["2"])["2"]["tags"] == ["Potential Shoe Sale"]
@@ -365,7 +368,7 @@ def test_rules_and_common_tags_are_sent_only_on_the_first_batch_or_page(archive,
         store.save_tagging_result(tweet_id, tags=["Shoes"], description="Shoes.", tagger="agent")
     page1 = texts(tool("backfill"))
     assert "Backfill:" in page1 and "Owner preferences" in page1
-    after = int(page1.rsplit("backfill(after=", 1)[1].split(")", 1)[0])
+    after = page1.rsplit('backfill(after="', 1)[1].split('")', 1)[0]
     page2 = texts(tool("backfill", after=after))
     assert "Backfill:" not in page2 and "Owner preferences" not in page2
     assert page2.startswith("Post ")
@@ -382,6 +385,11 @@ def test_tagging_tool_schemas_enforce_constraints_and_types(archive, client) -> 
     assert by_name["vocab"]["properties"]["terms"]["maxItems"] == 10
     assert by_name["image"]["properties"]["numbers"]["items"]["minimum"] == 1
     assert by_name["video"]["properties"]["number"]["minimum"] == 1
+    assert by_name["backfill"]["properties"]["after"] == {"type": "string", "pattern": r"^\d+$"}
+    assert by_name["add_tags"]["properties"]["posts"]["items"]["properties"]["tags"] == {
+        "type": "array",
+        "items": {"type": "string"},
+    }
     action = by_name["cleanup_tags"]["properties"]["changes"]["items"]["properties"]["action"]
     assert action == {"type": "string", "enum": ["merge", "rename", "drop"]}
 

@@ -38,7 +38,37 @@ _CAP_BEFORE_CUE = re.compile(
     r"(?<![A-Za-z0-9])([A-Z][A-Za-z0-9'-]*(?:\s+" + _CAP_PART + r"){1,6})\s+" + _CUE_WORDS + r"\b"
 )
 _SHORTCODE = re.compile(r":([a-z0-9_+-]{3,30}):", re.I)
-_LEADING_FILLER = frozenset({"a", "an", "the", "this", "that", "its", "his", "her", "their", "my"})
+_LEADING_FILLER = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "this",
+        "that",
+        "its",
+        "his",
+        "her",
+        "their",
+        "my",
+        "one",
+        "two",
+        "three",
+        "another",
+        "animated",
+        "classic",
+        "edited",
+        "fake",
+        "new",
+        "old",
+        "original",
+        "parody",
+        "reaction",
+        "real",
+        "short",
+        "viral",
+    }
+)
+_SENTENCE_BREAK = re.compile(r"[.!?]\s+\S")
 
 
 class ResultError(ValueError):
@@ -138,7 +168,8 @@ def warnings(
     if cues:
         found.append(
             f"the description names a meme, format or emote you didn't tag ({', '.join(cues)}). "
-            f"If it's a name people would search for, {retry} with it."
+            "If it's an established name people would search for (skip a post's own caption or "
+            f"reaction text), {retry} with it."
         )
     if result.unsure and not result.sources:
         # A guess left unresearched usually had an answer a search would have found.
@@ -175,6 +206,21 @@ def untagged_cue_names(description: str, covered: Collection[str]) -> list[str]:
                 return True
         return False
 
+    covered_single = {
+        word for given in covered_words for word in given.split() if len(given.split()) == 1
+    }
+
+    def is_quote_caption(phrase: str) -> bool:
+        words = phrase.split()
+        # A single lowercase word ("twin"), multi-sentence quote, or shouted ALL-CAPS caption
+        # (3+ words) is almost always quoted post text rather than a searchable format name.
+        if len(words) == 1 and phrase.islower():
+            return True
+        if _SENTENCE_BREAK.search(phrase):
+            return True
+        alpha = [w for w in words if any(c.isalpha() for c in w)]
+        return len(alpha) >= 3 and all(w.isupper() for w in alpha)
+
     def add(raw: str) -> None:
         phrase = raw.strip().strip("'\"\u2018\u2019\u201c\u201d")
         key = match_key(phrase)
@@ -184,12 +230,23 @@ def untagged_cue_names(description: str, covered: Collection[str]) -> list[str]:
 
     for pattern in (_QUOTE_BEFORE_CUE, _QUOTE_AFTER_CUE):
         for match in pattern.finditer(description):
-            add(match.group(1) or match.group(2) or "")
+            raw = (match.group(1) or match.group(2) or "").strip()
+            if raw and not is_quote_caption(raw):
+                add(raw)
     for match in _CAP_BEFORE_CUE.finditer(description):
         parts = match.group(1).strip().split()
         while parts and parts[0].casefold() in _LEADING_FILLER:
             parts.pop(0)
-        if sum(1 for part in parts if part[0].isupper()) >= 2:
+        # Skip capitalized phrases whose only extra words are an already-tagged work name
+        # ("Two Work meme", "Work HUD meme") or a single capitalized sentence starter.
+        novel_caps = [
+            part
+            for part in parts
+            if part[0].isupper()
+            and part.casefold() not in _LEADING_FILLER
+            and tag_words(part) not in covered_single
+        ]
+        if len(novel_caps) >= 2:
             add(" ".join(parts))
     for match in _SHORTCODE.finditer(description):
         add(match.group(1))

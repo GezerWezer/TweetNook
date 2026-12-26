@@ -107,7 +107,8 @@ def test_warnings_name_what_a_result_misses(archive, tagging) -> None:
         "the description names existing tags you didn't tag: Potential Shoe Sale. If they "
         "fit, submit it again with them.",
         "the description names a meme, format or emote you didn't tag (Big Feelings). If "
-        "it's a name people would search for, submit it again with it.",
+        "it's an established name people would search for (skip a post's own caption or "
+        "reaction text), submit it again with it.",
     ]
     assert found["4"][0] == (
         "the description is the same as post 3's; describe each post on its own."
@@ -117,6 +118,29 @@ def test_warnings_name_what_a_result_misses(archive, tagging) -> None:
     assert "5" not in found
     # Warnings don't hold a result back: each is saved, and submitting again replaces it.
     assert outcome["saved"] == 4
+
+
+def test_cue_warnings_ignore_covered_work_phrases_and_quoted_captions() -> None:
+    from tweetnook.agent_tagging.results import untagged_cue_names
+
+    # Genuine untagged formats and shortcodes still trigger.
+    assert untagged_cue_names(
+        "Fan art in the Distracted Boyfriend format with :party_parrot:.", ["Arena"]
+    ) == ["Distracted Boyfriend", "party_parrot"]
+    assert untagged_cue_names('Parody of the "paws at you" meme.', ["Arena"]) == ["paws at you"]
+
+    # Phrases built from an already-tagged work name + sentence starters or filler are ignored.
+    for description, covered in [
+        ("Two Arena meme images joking about teammates.", ["Arena"]),
+        ("Requests a Arena meme redrawing a hero.", ["Arena"]),
+        ("An edited Arena HUD meme showing chat messages.", ["Arena"]),
+        ("Animated VideoApp format comparing two characters.", ["VideoApp"]),
+        # Single lowercase words, multi-sentence quotes, and shouted 3+ word captions are skipped.
+        ('Recreates the quoted "twin" meme from the film.', ["Arena"]),
+        ('Shares the "OUT OF MY WAY" meme over a game clip.', ["Arena"]),
+        ('A reaction using the "It\'s old. But it still bark!!" meme.', ["Arena"]),
+    ]:
+        assert untagged_cue_names(description, covered) == [], description
 
 
 def test_a_tagger_never_replaces_the_owners_description(archive, tagging) -> None:

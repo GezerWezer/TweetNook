@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from tweetnook.agent_tagging import backfill, cleanup
 from tweetnook.agent_tagging.media import (
+    FRAME_COUNT,
+    IMAGE_SIZE,
     SHEET_TILES,
     MediaError,
     contact_sheet,
@@ -204,7 +206,9 @@ def agent_undo_cleanup(cleanup_id: int, req: UndoRequest, store: Store) -> Respo
 @router.get("/backfill")
 def agent_backfill(
     store: Store,
-    after: Annotated[int, Query(ge=0, description="next_cursor from the last page")] = 0,
+    after: Annotated[
+        str, Query(pattern=r"^\d+$", description="next_cursor from the last page")
+    ] = "0",
 ) -> Response:
     """Tagged posts whose words name an existing tag they don't carry. A page has no side
     effects: suggestions are settled by answering them with POST."""
@@ -299,15 +303,21 @@ def agent_video_file(tweet_id: PostId, number: int, store: Store) -> FileRespons
 
 
 @router.get("/posts/{tweet_id}/media/{number}/frames")
-def agent_frames(tweet_id: PostId, number: int, store: Store) -> Response:
-    """Six frames of a saved video or GIF in one grid; X-Frame-Seconds says where each
-    frame was taken."""
+def agent_frames(
+    tweet_id: PostId,
+    number: int,
+    store: Store,
+    count: Annotated[int, Query(ge=1, le=12)] = FRAME_COUNT,
+    cell: Annotated[int, Query(ge=128, le=768)] = IMAGE_SIZE // 2,
+) -> Response:
+    """Frames of a saved video or GIF in one grid; X-Frame-Seconds says where each frame was
+    taken."""
     item = _media_item(store, tweet_id, number)
     if (item.get("media_type") or "photo") == "photo":
         raise HTTPException(status_code=422, detail="That media is a photo.")
     path = _file(item.get("local_path"), "video")
     try:
-        frames = video_frames(path)
+        frames = video_frames(path, frame_count=count, cell=cell)
     except MediaError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     seconds = ",".join(f"{at:g}" for at in frames.seconds)
