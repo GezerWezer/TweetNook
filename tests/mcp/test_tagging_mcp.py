@@ -142,6 +142,7 @@ def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(clien
     ) in rules
     assert "more than ~1,000 posts are left" in rules
     assert "don't launch tagging workers directly from here" in rules
+    assert "Check once whether your tools can open MP4 video files with audio" in rules
     # The count the server suggests a cleanup at, which status only names once a run is over.
     assert f"status counts {cleanup.SUGGEST_AFTER_NEW_TAGS} or more new tags" in rules
 

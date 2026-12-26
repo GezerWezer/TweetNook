@@ -166,6 +166,99 @@ def test_the_audit_flags_researched_meme_posts_with_only_work_and_character_tags
     }
 
 
+def test_the_audit_flags_bracket_mismatches_and_missing_parent_works(archive) -> None:
+    store = archive.store
+    # Seed parent tags in the vocabulary.
+    archive.post("0")
+    store.set_post_tags("0", ["Fortress", "Chronicle"])
+    # 1: character bracket (Inklings) mismatches work tag (Inklings 3), even with sources.
+    archive.post("1", photos=1)
+    _tag(
+        store,
+        "1",
+        ["Inklings 3", "Buddy (Inklings)"],
+        description="Fan art of Buddy from Inklings 3.",
+        sources=["wiki.example"],
+    )
+    # 2: colon sub-game missing existing parent tag ("Fortress").
+    archive.post("2", photos=1)
+    _tag(
+        store,
+        "2",
+        ["Fortress: Side Mode", "Special Bow"],
+        description="Gameplay clip of the Special Bow in Fortress: Side Mode.",
+        sources=["wiki.example"],
+    )
+    # 3: numbered entry with a bracketed character tag missing its base series ("Runners").
+    archive.post("3", photos=1)
+    _tag(
+        store,
+        "3",
+        ["Left 4 Runners 2", "Alex (Left 4 Runners 2)"],
+        description="Mod showcase of Alex in Left 4 Runners 2.",
+        sources=["wiki.example"],
+    )
+    # 4 & 5: two colon entries sharing a prefix ("Duty") even before "Duty" exists as a tag.
+    archive.post("4", photos=1)
+    _tag(store, "4", ["Duty: Modern Ops", "Campaign"], sources=["wiki.example"])
+    archive.post("5", photos=1)
+    _tag(store, "5", ["Duty: Zombies", "Perk"], sources=["wiki.example"])
+    # 6: standalone titles with numbers/colons and lowercase disambiguators stay skipped.
+    archive.post("6", photos=1)
+    _tag(
+        store,
+        "6",
+        ["Neonpunk 2077", "Formula 1", "For sale: baby shoes, never worn", "Spray (bug spray)"],
+        description="Collage of unrelated references.",
+        sources=["wiki.example"],
+    )
+    # 7: already has both parent series and aligned character bracket -> no parent/bracket flag,
+    #    but meme cue still catches missing format tag!
+    archive.post("7", photos=1)
+    _tag(
+        store,
+        "7",
+        ["Chronicle", "Chronicle 5", "Hero (Chronicle 5)"],
+        description="Meme redraw featuring Hero from Chronicle 5.",
+        sources=["wiki.example"],
+    )
+
+    flagged = _flagged(store)
+    assert flagged == {
+        "1": (
+            "character bracket (Inklings) doesn't match specific work tag Inklings 3 — if the "
+            "post shows Inklings 3's version, use (Inklings 3) (and add Inklings only if it's "
+            "the parent series, not a publisher)"
+        ),
+        "2": "entry tag 'Fortress: Side Mode' is missing its parent series/work tag 'Fortress'",
+        "3": (
+            "entry tag 'Left 4 Runners 2' is missing its parent series/work tag 'Left 4 Runners'"
+        ),
+        "4": "entry tag 'Duty: Modern Ops' is missing its parent series/work tag 'Duty'",
+        "5": "entry tag 'Duty: Zombies' is missing its parent series/work tag 'Duty'",
+        "7": "description names a meme or format, but only works and characters are tagged",
+    }
+
+
+def test_backfill_suggests_existing_parent_works(archive) -> None:
+    store = archive.store
+    archive.post("1")
+    _tag(store, "1", ["Fortress", "Chronicle"])
+    archive.post("2", text="loving this mode")
+    _tag(store, "2", ["Fortress: Side Mode"])
+    archive.post("3", text="best sequel")
+    _tag(store, "3", ["Chronicle 5"])
+    archive.post("4", text="already has both")
+    _tag(store, "4", ["Chronicle", "Chronicle 5"])
+
+    posts, _cursor = backfill.backfill_page(store, Vocabulary.load(store))
+
+    assert {post["post_id"]: post["names"] for post in posts} == {
+        "2": ["Fortress"],
+        "3": ["Chronicle"],
+    }
+
+
 def test_backfill_suggests_tags_a_posts_words_name(archive) -> None:
     store = archive.store
     archive.post("1", ts=MONDAY)

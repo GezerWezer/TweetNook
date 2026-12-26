@@ -26,6 +26,7 @@ from .vocabulary import (
     distinctive_words,
     left_out,
     match_key,
+    missing_parent_works,
     tag_words,
 )
 
@@ -57,11 +58,17 @@ class _Index:
                 characters.append((tag, name, name_words))
         return cls(vocabulary, characters)
 
-    def names(self, words: str, description: str, carried: list[str]):
+    def names(
+        self, words: str, description: str, carried: list[str], own_tags: list[str] = ()
+    ) -> list[str]:
         """Existing tags the words suggest that ``carried`` (the post's own and its quoted
         post's tags) doesn't cover."""
         names = left_out(self.vocabulary.named_in(words), carried)
         seen = {match_key(tag) for tag in [*carried, *names]}
+        for _entry, parent in missing_parent_works(own_tags, self.vocabulary):
+            if self.vocabulary.exists(parent) and match_key(parent) not in seen:
+                seen.add(match_key(parent))
+                names.append(parent)
         carried_words = [f" {tag_words(tag)} " for tag in carried]
         carried_distinct = set().union(*(distinctive_words(base_name(t)) for t in carried))
         post_words = distinctive_words(words)
@@ -186,6 +193,7 @@ def _suggestions(
                 " ".join([text, image_text.get(tweet_id, ""), description]),
                 description,
                 carried,
+                own["tags"],
             )
             if (tweet_id, match_key(name)) not in reviewed
         ]

@@ -260,3 +260,31 @@ def test_a_batch_carries_the_archives_common_and_nearby_tags(archive, tagging) -
     assert {tag["tag"] for tag in batch["common_tags"]} == {"Old Story", "Fresh Story"}
     # Common tags aren't repeated as nearby ones.
     assert batch["nearby_tags"] == []
+
+
+def test_warnings_flag_bracket_mismatches_and_missing_parent_works(archive, tagging) -> None:
+    archive.post("1")
+    archive.store.set_post_tags("1", ["Fortress"])
+    archive.post("2")
+    archive.post("3")
+
+    outcome = tagging.save_results(
+        [
+            _post(
+                "2",
+                ["Inklings 3", "Buddy (Inklings)"],
+                "Fan art of Buddy standing beside a locker in Inklings 3.",
+            ),
+            _post(
+                "3",
+                ["Fortress: Side Mode"],
+                "Gameplay clip of a bow build in Fortress: Side Mode.",
+            ),
+        ],
+        "agent",
+    )
+
+    found = {note["post_id"]: note["warnings"] for note in outcome["warnings"]}
+    assert any("character bracket (Inklings)" in msg for msg in found["2"])
+    assert any("missing its parent series/work tag 'Inklings'" in msg for msg in found["2"])
+    assert any("missing its parent series/work tag 'Fortress'" in msg for msg in found["3"])

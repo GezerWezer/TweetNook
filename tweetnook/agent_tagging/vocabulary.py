@@ -16,6 +16,12 @@ from tweetnook.storage import ArchiveStore
 
 _WORD = re.compile(r"[^\W_]+")
 _NOT_WORD = re.compile(r"[\W_]")
+# A numbered series entry ("Series 3", "Series 5 Royal", "Left 4 Dead 2"); greedy base finds
+# the rightmost entry number so titles with internal digits stay intact.
+_NUMBERED_ENTRY = re.compile(
+    r"^(?P<base>.+)\s+(?P<num>0|[1-9]|1[0-5]|II|III|IV|V|VI|VII|VIII|IX|X)"
+    r"(?:\s+(?P<subtitle>[A-Z][A-Za-z0-9'&-]*))?$"
+)
 # A bracket that only names the tag's form, which a multi-word name doesn't need.
 _FORM_BRACKETS = frozenset({"meme", "format", "template"})
 # A tag whose name is shorter than this matches too many ordinary words to hint at.
@@ -113,6 +119,7 @@ class Vocabulary:
     _needle_lengths: list[int] = field(init=False)
     _word_tags: dict[str, list[str]] = field(init=False)
     _tag_word_sets: dict[str, frozenset[str]] = field(init=False)
+    _colon_prefix_counts: dict[str, int] = field(init=False)
 
     def __post_init__(self) -> None:
         self._spellings = {match_key(tag): tag for tag, _count in self.tags}
@@ -138,6 +145,12 @@ class Vocabulary:
                 self._tag_word_sets[tag] = kept
                 for word in kept:
                     self._word_tags.setdefault(word, []).append(tag)
+        self._colon_prefix_counts = {}
+        for tag, _count in self.tags:
+            if " (" not in tag and ": " in tag:
+                prefix = match_key(tag.split(": ", 1)[0])
+                if prefix:
+                    self._colon_prefix_counts[prefix] = self._colon_prefix_counts.get(prefix, 0) + 1
 
     @classmethod
     def load(cls, store: ArchiveStore) -> Vocabulary:
@@ -210,3 +223,67 @@ class Vocabulary:
 
     def multi_word_tags(self) -> dict[str, frozenset[str]]:
         return self._tag_word_sets
+
+    def colon_prefix_count(self, parent: str) -> int:
+        return self._colon_prefix_counts.get(match_key(parent), 0)
+
+
+def bracket_mismatches(tags: Collection[str]) -> list[tuple[str, str, str]]:
+    """``(bracketed_tag, bracket_parent, work_tag)`` where ``Name (Parent)`` names a parent
+    that isn't tagged on the post while a more specific ``Parent ...`` work tag is."""
+    tag_keys = {match_key(tag) for tag in tags}
+    works = [(tag, tag_words(tag)) for tag in tags if " (" not in tag]
+    mismatches: list[tuple[str, str, str]] = []
+    for tag in tags:
+        if " (" not in tag or not tag.endswith(")"):
+            continue
+        parent = tag.split(" (", 1)[1][:-1].strip()
+        if not parent or not parent[:1].isupper() or match_key(parent) in tag_keys:
+            continue
+        parent_words = tag_words(parent)
+        if not parent_words:
+            continue
+        for work, work_words in works:
+            if work_words.startswith(f"{parent_words} "):
+                mismatches.append((tag, parent, work))
+                break
+    return mismatches
+
+
+def missing_parent_works(tags: Collection[str], vocabulary: Vocabulary) -> list[tuple[str, str]]:
+    """``(entry_tag, parent_work)`` for sub-games or numbered series entries on a post whose
+    parent work/series tag is missing.
+
+    Requires vocabulary or character-bracket evidence so standalone titles containing colons
+    or numbers ("Cyberpunk 2077", "Formula 1", "For sale: ...") are left alone.
+    """
+    tag_keys = {match_key(tag) for tag in tags}
+    bracket_keys = {
+        match_key(tag.split(" (", 1)[1][:-1]) for tag in tags if " (" in tag and tag.endswith(")")
+    }
+    found: list[tuple[str, str]] = []
+    seen_parents: set[str] = set()
+    for tag in tags:
+        if " (" in tag:
+            continue
+        parent: str | None = None
+        if ": " in tag:
+            candidate = tag.split(": ", 1)[0].strip()
+            if len(candidate) >= MIN_HINT_CHARS and (
+                vocabulary.exists(candidate) or vocabulary.colon_prefix_count(candidate) >= 2
+            ):
+                parent = vocabulary.spelling(candidate) or candidate
+        elif matched := _NUMBERED_ENTRY.match(tag):
+            candidate = matched.group("base").strip()
+            if len(candidate) >= MIN_HINT_CHARS and (
+                vocabulary.exists(candidate)
+                or match_key(tag) in bracket_keys
+                or match_key(candidate) in bracket_keys
+            ):
+                parent = vocabulary.spelling(candidate) or candidate
+        if parent:
+            pkey = match_key(parent)
+            if pkey not in tag_keys and pkey not in seen_parents:
+                seen_parents.add(pkey)
+                found.append((tag, parent))
+    return found

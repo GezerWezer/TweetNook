@@ -14,7 +14,15 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
-from .vocabulary import Vocabulary, left_out, match_key, strip_redundant_bracket, tag_words
+from .vocabulary import (
+    Vocabulary,
+    bracket_mismatches,
+    left_out,
+    match_key,
+    missing_parent_works,
+    strip_redundant_bracket,
+    tag_words,
+)
 
 MAX_TAGS = 12
 MAX_TAG_CHARS = 80
@@ -180,6 +188,16 @@ def warnings(
             f"the description names a meme, format or emote you didn't tag ({', '.join(cues)}). "
             "If it's an established name people would search for (skip a post's own caption or "
             f"reaction text), {retry} with it."
+        )
+    for _tag, parent, work in bracket_mismatches(result.tags):
+        found.append(
+            f"character bracket ({parent}) doesn't match specific work tag {work}. If the post "
+            f"shows {work}'s version, use ({work}), and {retry}."
+        )
+    for entry, parent in missing_parent_works(result.tags, vocabulary):
+        found.append(
+            f"{entry!r} is missing its parent series/work tag {parent!r}. If it belongs to that "
+            f"series/work, {retry} with {parent!r}."
         )
     if result.unsure and not result.sources:
         # A guess left unresearched usually had an answer a search would have found.

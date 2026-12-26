@@ -17,7 +17,7 @@ from typing import Any
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.ocr import ocr_post_texts
 
-from .vocabulary import Vocabulary, match_key
+from .vocabulary import Vocabulary, bracket_mismatches, match_key, missing_parent_works, tag_words
 
 # A tag is broad when it is among the most used and on at least a share of tagged posts,
 # so an audit takes a similar share of a small or a large archive.
@@ -51,14 +51,14 @@ def audit_candidates(
             continue
         chunk.append(record)
         if len(chunk) >= _CHUNK:
-            yield from _flagged(store, chunk, broad)
+            yield from _flagged(store, chunk, broad, vocabulary)
             chunk = []
     if chunk:
-        yield from _flagged(store, chunk, broad)
+        yield from _flagged(store, chunk, broad, vocabulary)
 
 
 def _flagged(
-    store: ArchiveStore, records: list[dict[str, Any]], broad: set[str]
+    store: ArchiveStore, records: list[dict[str, Any]], broad: set[str], vocabulary: Vocabulary
 ) -> Iterator[tuple[str, str]]:
     ids = [record["tweet_id"] for record in records]
     quotes = store.tagging_quote_targets(ids)
@@ -78,16 +78,31 @@ def _flagged(
             media=media.get(tweet_id, []),
             has_image_text=bool(image_text.get(tweet_id)),
             broad=broad,
+            vocabulary=vocabulary,
         )
         if reason:
             yield tweet_id, reason
 
 
 def _only_work_and_characters(tags: list[str]) -> bool:
-    """True when every tag is a bracketed entry ("Name (Work)") or one of those works, so no
-    independent meme, format or topic tag was saved beside them."""
-    works = {match_key(tag.split(" (", 1)[1].rstrip(")")) for tag in tags if " (" in tag}
-    return bool(works) and all(" (" in tag or match_key(tag) in works for tag in tags)
+    """True when every tag is a bracketed entry ("Name (Work)"), one of those works, or a
+    parent series prefix of one, so no independent meme, format or topic tag was saved beside
+    them."""
+    bracket_works = [tag.split(" (", 1)[1].rstrip(")") for tag in tags if " (" in tag]
+    if not bracket_works:
+        return False
+    work_keys = {match_key(work) for work in bracket_works}
+    work_words = [tag_words(work) for work in bracket_works if tag_words(work)]
+
+    def is_work(tag: str) -> bool:
+        if " (" in tag or match_key(tag) in work_keys:
+            return True
+        words = tag_words(tag)
+        return bool(words) and any(
+            ww.startswith(f"{words} ") or words.startswith(f"{ww} ") for ww in work_words
+        )
+
+    return all(is_work(tag) for tag in tags)
 
 
 def _reason(
@@ -99,11 +114,22 @@ def _reason(
     media: list[dict[str, Any]],
     has_image_text: bool,
     broad: set[str],
+    vocabulary: Vocabulary,
 ) -> str | None:
     if record["unsure"]:
         return "unresolved guess in unsure"
     tags = saved["tags"]
     description = saved.get("description") or ""
+    if mismatches := bracket_mismatches(tags):
+        _tag, parent, work = mismatches[0]
+        return (
+            f"character bracket ({parent}) doesn't match specific work tag {work} — if the post "
+            f"shows {work}'s version, use ({work}) (and add {parent} only if it's the parent "
+            "series, not a publisher)"
+        )
+    if missing_parents := missing_parent_works(tags, vocabulary):
+        entry, parent = missing_parents[0]
+        return f"entry tag {entry!r} is missing its parent series/work tag {parent!r}"
     if record["sources"]:
         if _only_work_and_characters(tags) and _MEME_CUE.search(description):
             return "description names a meme or format, but only works and characters are tagged"

@@ -20,8 +20,11 @@ Start a new run by calling status. If another agent started you for a slice or p
 run rules: follow your brief and never start subagents or pause to ask the user. If status asks
 for a sample, do that first. Then:
 - If you can start subagents, run at most 3 at a time. Each tags about 25 posts, passes next=0
-  on its last batch and replies in one short line ("Tagged 25, 0 issues"). When they are done,
-  call status for the next pass.
+  on its last batch and replies in one short line ("Tagged 25, 0 issues"). Check once whether
+  your tools can open MP4 video files with audio, and state that in every tagging or audit
+  worker's brief (either that it can open MP4 files so it should use video(as="file") when the
+  video rules call for it, or that it cannot so it should use video(as="frames") instead). When
+  they are done, call status for the next pass.
 - If you cannot and more than ~25 posts are left, pause before tagging: warn the user that in
   one long session accuracy drops, and images make it slow and costly. Suggest a mode or tool
   that has subagents if their environment offers one, or else tagging about 20 posts here and
@@ -79,13 +82,13 @@ Tag
   store or game screen; or it comments on a recent event or date.
 - A video arrives as six silent frames, so you cannot hear speech, music, voiceovers or sound
   effects, and brief moments between frames are hidden. Before submitting a video, check
-  whether its silent frames leave audio or motion unchecked: call video(as="file") (if your
-  tools can read video/MP4 files) whenever the clip shows music, an instrument, singing,
-  dancing, speaking/commentary, gameplay with dialogue or sound cues, or a short/unexplained
-  clip whose post text doesn't name the joke or reference. Call video(as="frames") for GIFs
-  or when you can't open MP4 files and fast action or small text is missed between frames.
-  Skip video for straightforward visual clips (animals, product/cosplay demos, UI showcases)
-  where the six frames and post text already make the whole point clear.
+  whether its silent frames leave audio or motion unchecked: call video(as="file") whenever the
+  clip shows music, an instrument, singing, dancing, speaking/commentary, gameplay with
+  dialogue or sound cues, or a short/unexplained clip whose post text doesn't name the joke or
+  reference. Use video(as="frames") instead for GIFs, if your tools can't open MP4 files, or
+  when fast action or small text is missed between frames. Skip video for straightforward
+  visual clips (animals, product/cosplay demos, UI showcases) where the six frames and post text
+  already make the whole point clear.
 - A post with five or more images arrives as numbered contact sheets. Call image with the
   numbers to zoom in on a sheet's tiles, or on any photo whose text is too small to read (for
   a quoted post's media, pass the quoted post's post_id).
@@ -96,7 +99,7 @@ Don't tag
   watermark.
 - Parts of a work (abilities, items, skins, weapons, maps, patches), unless the post is about
   that part. A distinct standalone game mode or sub-game counts when the post is specifically
-  about it.
+  about it — tag it beside its parent work.
 - A caption, title, overlay or joke as a phrase unless it has an established name outside the
   post and its replies, or a one-off slash command, plugin or obscure font name nobody would
   search for (tag the parent tool or topic instead).
@@ -108,12 +111,15 @@ Names
   capitalise normal names and nouns (keep intentional lowercase like emotes or shortcodes).
   When that name alone is a common word or a single letter, add what it is in brackets,
   as in "Name (what it is)", so it can't be read as something else.
-- Characters are "Name (Work)", matching the work or series tag on the post (never an
-  expansion, season, mode, publisher or studio). Use the specific work when a character
+- Characters are "Name (Work)", matching a work or series tag on the post (never an
+  expansion, season, mode, publisher or studio). Use the specific entry when a character
   belongs to one entry or the post is specifically about that entry's version, and the series
-  when they span entries. Drop the bracket when the character's name is the work's name,
-  unless ambiguous (a common word or short name). Tag the work too: the specific game, show or
-  film, or the series when the entry is unclear, never both the entry and its series.
+  when the entry isn't specific. Drop the bracket when the character's name is the work's
+  name, unless ambiguous (a common word or short name).
+- Tag the work too. When a post is about a specific entry in a series or a standalone
+  sub-game/mode, tag both the specific entry and its parent series/work so searching the
+  series finds it (skip standalone titles that merely include a number or subtitle and have
+  no broader series).
 - If the work is clear but the character isn't, tag the work and put the guess in unsure.
 - For a device, app, operating system or vehicle, tag the product when the post is about it,
   and add its maker only when the product tag doesn't already include the maker's name (or no
@@ -244,9 +250,9 @@ Keep
 - A tag on several posts is real even if its name is unusual: fix its spelling, never drop it.
 - Different things stay apart: two characters, a game and its sequel, a series and one entry,
   a person and their company, a place and an event there.
-- Characters stay "Name (Work)": use the entry when a character belongs to one game or show,
-  and the series when they span entries, regardless of count; a common word or single letter
-  keeps its bracket.
+- Characters stay "Name (Work)": use the specific entry when a character belongs to one game
+  or show or a post is about that entry's version, and the series otherwise, regardless of
+  count; a common word or single letter keeps its bracket.
 - Leave a tag alone when you aren't sure. Fewer, certain changes beat many guesses.
 
 Pass changes as [{action, tag, into, why}] (omit into for drop); the owner sees why beside it.
