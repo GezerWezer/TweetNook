@@ -32,11 +32,19 @@ uv build
 uvx twine check dist/*
 ```
 
+## Tidy the history
+
+`dev` carries the working history and `main` only released commits. Tidying rewrites commits, so it happens on its own branch and `dev` is reset afterwards.
+
+- [ ] Cut a branch from `dev` and tidy the unreleased commits with an interactive rebase onto `main`. Combine commits with `fixup`, which keeps the first commit's author date; a soft reset and recommit loses it, and GitHub's contribution graph counts by author date.
+- [ ] Confirm the tidied branch has the same files: `git diff dev TIDIED --stat` prints nothing.
+
 ## Commit and tag
 
 - [ ] Review `git status -sb`, the release diff and validation evidence.
 - [ ] Stage only the release files by explicit path; inspect staged names and the full staged diff.
 - [ ] Commit the release unit and confirm version/changelog agreement at that commit.
+- [ ] Move `main` to the release commit with `git merge --ff-only`.
 - [ ] Create the intended `vVERSION` tag at the reviewed release commit. Confirm the tag target before pushing it.
 - [ ] Push the authorized branch/tag to the intended remote. A `v*` tag starts the release workflow.
 
@@ -46,6 +54,7 @@ uvx twine check dist/*
 - [ ] Verify the GitHub Release notes, version/title, distributions and attached installer.
 - [ ] Verify the published PyPI metadata and install the published package in a clean environment.
 - [ ] Verify GitHub Pages deployment and the public demo's base-path navigation, media and version.
+- [ ] Reset `dev` to `main` and push it with `--force-with-lease`, first checking that nobody has added commits to it since the tidy. Rebase unfinished branches cut from the old `dev` with `git rebase --onto dev OLD_DEV BRANCH`.
 - [ ] Report the release/tag URLs, published version and validation results to the maintainer.
 
 If a step fails after publication begins, inspect completed uploads before retrying. Follow the [release guide](development/release.md) and workflow rather than replacing already published artifacts blindly.
