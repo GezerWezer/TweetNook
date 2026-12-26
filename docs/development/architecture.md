@@ -63,7 +63,7 @@ See [storage](storage.md) and [search](search-and-web-api.md) for query behavior
 
 `command.lock` covers a reported command lifecycle; `sync.lock` covers archive writer/schema/maintenance work. They are POSIX file locks with different scopes. A timeline page's raw capture, normalized graph, memberships and cursor form an atomic persistence unit. The complete multi-page job is not a single transaction.
 
-Web tag/config edits and inline tagging previews can run alongside long jobs because they don't all acquire the process lock. Provider-budget decisions can also overlap. Multiple web processes sharing one data directory aren't a supported scheduler arrangement.
+Web tag/config edits and inline tagging previews can run alongside long jobs because they don't all acquire the process lock. An OCR run doesn't either: it lasts hours and saves in short transactions, so it takes `ocr.lock`, which only keeps a second OCR run out. Provider-budget decisions can also overlap. Multiple web processes sharing one data directory aren't a supported scheduler arrangement.
 
 ### File publication
 

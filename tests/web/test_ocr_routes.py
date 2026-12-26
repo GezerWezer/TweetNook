@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tests.search.conftest import _real_store, _row
-from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.web.routes import ocr, tweets
 
 BOX = ((4, 8), (90, 8), (90, 30), (4, 30))
@@ -12,27 +12,26 @@ WORDS = ((0.0, 0.2), (0.25, 0.4), (0.45, 0.7), (0.75, 1.0))
 
 def _seed(tmp_path):
     store = _real_store(tmp_path, [_row("1", "a meme"), _row("2", "a clip"), _row("3", "plain")])
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        index.save(
-            OcrTarget("1", "3_1", 0, OcrPart.IMAGE, "media/1/1.jpg"),
-            [
-                OcrReading(
-                    640,
-                    480,
-                    (OcrLine("When the build passes", 0.92, BOX, WORDS),),
-                )
-            ],
-            reader="test-reader",
-        )
-        clip = OcrTarget("2", "7_2", 0, OcrPart.FRAMES, "media/2/2.mp4")
-        index.save(
-            clip,
-            [
-                OcrReading(1280, 720, (OcrLine("Intro title", 0.8, BOX),), time_ms=0),
-                OcrReading(1280, 720, (OcrLine("the build is green", 0.88, BOX),), time_ms=6000),
-            ],
-            reader="test-reader",
-        )
+    store.save_ocr(
+        OcrTarget("1", "3_1", 0, OcrPart.IMAGE, "media/1/1.jpg"),
+        [
+            OcrReading(
+                640,
+                480,
+                (OcrLine("When the build passes", 0.92, BOX, WORDS),),
+            )
+        ],
+        reader="test-reader",
+    )
+    clip = OcrTarget("2", "7_2", 0, OcrPart.FRAMES, "media/2/2.mp4")
+    store.save_ocr(
+        clip,
+        [
+            OcrReading(1280, 720, (OcrLine("Intro title", 0.8, BOX),), time_ms=0),
+            OcrReading(1280, 720, (OcrLine("the build is green", 0.88, BOX),), time_ms=6000),
+        ],
+        reader="test-reader",
+    )
     return store
 
 

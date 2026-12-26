@@ -51,7 +51,8 @@ Invariants that must hold:
 - A timeline page's raw capture, normalized rows, memberships and cursor persist atomically.
 - Imports and restored quotes never create collection membership on their own.
 - Archive-changing work takes the process lock; the scheduler submits through the job
-  supervisor rather than starting its own write path.
+  supervisor rather than starting its own write path. An OCR run is the exception: it lasts
+  hours, so it saves in short transactions under its own lock.
 
 Put new code in the module, fragment or stylesheet for its feature rather than in `app.js` or
 the `index.html` shell. CI fails on files over 1,200 lines:

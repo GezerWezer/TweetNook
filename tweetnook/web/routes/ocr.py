@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, Depends
 
-from tweetnook.storage.ocr import ocr_post_text
 from tweetnook.web.deps import API_V1, require_known_tweet, require_store, verify_api_credentials
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import iso_time
@@ -30,7 +29,7 @@ def api_tweet_ocr(
     the posts they quote or link to, once their media is downloaded; `parts` is empty until it
     reaches this one."""
     require_known_tweet(store, tweet_id)
-    payload = ocr_post_text(store.db_path, tweet_id) or {
+    payload = store.ocr_post_text(tweet_id) or {
         "tweet_id": tweet_id,
         "text": "",
         "parts": [],

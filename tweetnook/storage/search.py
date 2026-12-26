@@ -17,7 +17,6 @@ from .common import (
     listed_tweet_sql,
 )
 from .like_order import LIKE_ORDER_TABLE, LIKE_SORTS
-from .ocr import ocr_text_matches
 from .ordering import (
     ADDED_SORTS,
     chronological_order,
@@ -763,25 +762,28 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     params.append(prepared)
                     params.extend(collection_expr.params)
                     # Text read from a post's images and videos matches as its own text does.
-                    media_matches = ocr_text_matches(self.db_path, prepared)
-                    if media_matches:
+                    # Most searches match none, and then need no second relation to merge.
+                    if self.conn.execute(
+                        "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
+                        (prepared,),
+                    ).fetchone():
                         media_where = id_where
                         if narrow_ids is not None:
                             media_where += (
                                 " AND archive.tweet_id IN "
                                 "(SELECT tweet_id FROM structured_candidates)"
                             )
-                        media_rank = "MIN(media.rank)" if sort == "relevance" else "0.0"
+                        media_rank = "MIN(ocr_text_fts.rank)" if sort == "relevance" else "0.0"
                         text_select = (
                             f"SELECT tweet_id, MIN(rank) FROM ({text_select} UNION ALL "
-                            f"SELECT archive.tweet_id, {media_rank} FROM (SELECT "
-                            "json_extract(value, '$[0]') AS tweet_id, "
-                            "json_extract(value, '$[1]') AS rank FROM json_each(?)) AS media "
+                            f"SELECT archive.tweet_id, {media_rank} FROM ocr_text_fts "
+                            "CROSS JOIN ocr_text ON ocr_text.rowid = ocr_text_fts.rowid "
                             "CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
-                            "ON archive.tweet_id = media.tweet_id "
-                            f"WHERE {media_where} GROUP BY archive.tweet_id) GROUP BY tweet_id"
+                            "ON archive.tweet_id = ocr_text.tweet_id "
+                            f"WHERE ocr_text_fts MATCH ? AND {media_where} "
+                            "GROUP BY archive.tweet_id) GROUP BY tweet_id"
                         )
-                        params.append(json.dumps(media_matches))
+                        params.append(prepared)
                         params.extend(collection_expr.params)
                     if compiled.get("tweet_id") is not None:
                         # A post ID or link also matches that post. Folding it into

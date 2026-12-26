@@ -1,4 +1,4 @@
-"""OCR's sidecar, line rules and run, with a stand-in for the model and the file readers."""
+"""OCR's saved text, line rules and run, with a stand-in for the model and the file readers."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from tests.conftest import patch_cli
 from tweetnook import cli
 from tweetnook.config import XDGPaths
+from tweetnook.core.locking import ProcessLock
 from tweetnook.enrichment import ocr as reader
 from tweetnook.enrichment import ocr_models, ocr_video
 from tweetnook.enrichment.ocr import (
@@ -27,20 +28,7 @@ from tweetnook.enrichment.ocr import (
 )
 from tweetnook.enrichment.ocr_models import OcrModel
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.storage.ocr import (
-    SCHEMA_VERSION,
-    OcrIndex,
-    OcrLine,
-    OcrPart,
-    OcrReading,
-    OcrTarget,
-    merge_lines,
-    ocr_matching_lines,
-    ocr_post_languages,
-    ocr_post_text,
-    ocr_targets,
-    ocr_text_matches,
-)
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget, merge_lines
 
 runner = CliRunner()
 
@@ -333,7 +321,7 @@ def _seed(store: ArchiveStore) -> None:
 def test_targets_are_core_posts_saved_files_newest_post_first(tmp_path: Path) -> None:
     with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
         _seed(store)
-        targets = ocr_targets(store.conn)
+        targets = store.ocr_targets()
 
     assert [(t.tweet_id, t.media_key, t.part, t.rel_path, t.duration_ms) for t in targets] == [
         ("20", "3_c", OcrPart.POSTER, "media/20/c_thumb.jpg", None),
@@ -374,31 +362,41 @@ def test_post_languages_count_core_posts_with_a_saved_file(tmp_path: Path) -> No
                 post("30", None),  # saved, but has no media
             ]
         )
-        counts = ocr_post_languages(store.conn)
+        counts = store.ocr_post_languages()
 
     assert counts == {"ja": 1, "ko": 2}
 
 
-# The sidecar
+# What is saved
+
+
+def _indexed(store: ArchiveStore, query: str) -> list[str]:
+    """The posts whose media text the full-text index matches."""
+    return [
+        row[0]
+        for row in store.conn.execute(
+            "SELECT tweet_id FROM ocr_text WHERE id IN "
+            "(SELECT rowid FROM ocr_text_fts WHERE ocr_text_fts MATCH ?) ORDER BY tweet_id",
+            (query,),
+        )
+    ]
 
 
 def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_path: Path) -> None:
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
         frames = _target("1", "3_v", OcrPart.FRAMES, position=0)
         photo = _target("1", "3_p", OcrPart.IMAGE, position=1)
-        index.save(
+        store.save_ocr(
             frames,
             [_reading("Caption one", time_ms=0), _reading("Caption two", time_ms=2000)],
             reader="old",
         )
-        index.save(photo, [_reading("Photo words here", "Caption one")], reader=READER)
+        store.save_ocr(photo, [_reading("Photo words here", "Caption one")], reader=READER)
         # Stills come first whatever their position, and a repeated line is kept once.
-        assert ocr_post_text(tmp_path / "archive.db", "1")["text"] == (
-            "Photo words here\nCaption one\nCaption two"
-        )
+        assert store.ocr_post_text("1")["text"] == ("Photo words here\nCaption one\nCaption two")
 
-        index.save(frames, [_reading("Replaced caption", time_ms=500)], reader=READER)
-        post = ocr_post_text(tmp_path / "archive.db", "1")
+        store.save_ocr(frames, [_reading("Replaced caption", time_ms=500)], reader=READER)
+        post = store.ocr_post_text("1")
         assert post["text"] == "Photo words here\nCaption one\nReplaced caption"
         assert [(r["media_key"], r["part"], r["time_ms"]) for r in post["readings"]] == [
             ("3_v", "frames", 500),
@@ -411,7 +409,7 @@ def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_pat
                 "box": [[0, 0], [100, 0], [100, 20], [0, 20]],
             }
         ]
-        assert index.read_parts() == {
+        assert store.ocr_part_states() == {
             ("1", "3_v", "frames"): (READER, None),
             ("1", "3_p", "image"): (READER, None),
         }
@@ -420,79 +418,80 @@ def test_saving_a_part_replaces_its_readings_and_refreshes_the_post_text(tmp_pat
 def test_a_video_whose_frames_found_text_leaves_its_poster_out_of_the_post_text(
     tmp_path: Path,
 ) -> None:
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        index.save(
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        store.save_ocr(
             _target("1", "3_v", OcrPart.POSTER), [_reading("Poster frame words")], reader=READER
         )
-        index.save(
+        store.save_ocr(
             _target("1", "3_v", OcrPart.FRAMES), [_reading("Caption one", time_ms=0)], reader=READER
         )
         # Another video's frames found nothing, so its poster is all the text it has.
-        index.save(_target("1", "4_v", OcrPart.POSTER, 1), [_reading("Title card")], reader=READER)
-        index.save(_target("1", "4_v", OcrPart.FRAMES, 1), [], reader=READER)
+        store.save_ocr(
+            _target("1", "4_v", OcrPart.POSTER, 1), [_reading("Title card")], reader=READER
+        )
+        store.save_ocr(_target("1", "4_v", OcrPart.FRAMES, 1), [], reader=READER)
+        post = store.ocr_post_text("1")
 
-    post = ocr_post_text(tmp_path / "archive.db", "1")
     assert post is not None and post["text"] == "Title card\nCaption one"
     # The poster's reading is still saved, for the Tags dialog and search highlights.
     assert ("3_v", "poster") in [(r["media_key"], r["part"]) for r in post["readings"]]
 
 
 def test_a_failed_part_is_recorded_and_its_old_text_removed(tmp_path: Path) -> None:
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
         photo = _target("1", "3_p", OcrPart.IMAGE)
-        index.save(photo, [_reading("Some caption text")], reader=READER)
-        assert ocr_text_matches(tmp_path / "archive.db", "caption") != []
+        store.save_ocr(photo, [_reading("Some caption text")], reader=READER)
+        assert _indexed(store, "caption") != []
 
-        index.save(photo, [], reader=READER, error="OSError: gone")
+        store.save_ocr(photo, [], reader=READER, error="OSError: gone")
 
-        assert index.read_parts()[("1", "3_p", "image")] == (READER, "OSError: gone")
-        assert ocr_text_matches(tmp_path / "archive.db", "caption") == []
-        post = ocr_post_text(tmp_path / "archive.db", "1")
+        assert store.ocr_part_states()[("1", "3_p", "image")] == (READER, "OSError: gone")
+        assert _indexed(store, "caption") == []
+        post = store.ocr_post_text("1")
         assert post["text"] == "" and post["readings"] == []
         assert post["parts"][0]["error"] == "OSError: gone"
 
 
-def test_a_sidecar_with_another_layout_is_discarded(tmp_path: Path) -> None:
-    path = tmp_path / "ocr_text.db"
-    with closing(sqlite3.connect(path)) as conn:
-        conn.execute("CREATE TABLE post_ocr (tweet_id TEXT, text TEXT)")
-        conn.execute("INSERT INTO post_ocr VALUES ('1', 'old')")
-        conn.execute("PRAGMA user_version = 0")
-        conn.commit()
-    # Reads ignore it rather than fail.
-    assert ocr_post_text(tmp_path / "archive.db", "1") is None
-
-    with OcrIndex(path) as index:
-        assert index.read_parts() == {}
-        tables = {row[0] for row in index.conn.execute("SELECT name FROM sqlite_master")}
-        assert "post_ocr" not in tables
-        assert index.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+def test_an_archive_ocr_has_not_read_has_no_media_text(tmp_path: Path) -> None:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        assert store.ocr_part_states() == {}
+        assert store.ocr_post_text("1") is None
+        assert store.ocr_post_texts(["1"]) == {}
+        assert store.ocr_matching_lines(["1"], ["anything"]) == {}
 
 
-def test_reads_without_a_sidecar_find_nothing(tmp_path: Path) -> None:
-    archive = tmp_path / "archive.db"
-    assert ocr_text_matches(archive, "anything") == []
-    assert ocr_post_text(archive, "1") is None
-    assert ocr_matching_lines(archive, ["1"], ["anything"]) == {}
-    assert not (tmp_path / "ocr_text.db").exists()
+def test_the_text_index_survives_a_rewrite_of_the_database(tmp_path: Path) -> None:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        for tweet_id in ("1", "2", "3"):
+            photo = _target(tweet_id, "3_p", OcrPart.IMAGE)
+            store.save_ocr(photo, [_reading(f"Caption number{tweet_id}")], reader=READER)
+        store.save_ocr(_target("1", "3_p", OcrPart.IMAGE), [], reader=READER)
+
+        store.optimize()  # VACUUM can renumber a table's rows, which the index refers to
+
+        assert _indexed(store, "number3") == ["3"]
+        assert _indexed(store, "caption") == ["2", "3"]
 
 
 def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        index.save(
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        store.save_ocr(
             _target("1", "3_p", OcrPart.IMAGE),
             [_reading("Le CAFÉ est fermé", "Gardening tips", "Unrelated line")],
             reader=READER,
         )
-        index.save(
+        store.save_ocr(
             _target("1", "3_v", OcrPart.FRAMES),
             [_reading("garden party", time_ms=0), _reading("the end", time_ms=4000)],
             reader=READER,
         )
-        index.save(_target("2", "3_q", OcrPart.IMAGE), [_reading("cafe menu")], reader=READER)
+        store.save_ocr(_target("2", "3_q", OcrPart.IMAGE), [_reading("cafe menu")], reader=READER)
 
-    archive = tmp_path / "archive.db"
-    matches = ocr_matching_lines(archive, ["1"], ["cafe", "garden*", "#cafe", '"the end"'])
+        matches = store.ocr_matching_lines(["1"], ["cafe", "garden*", "#cafe", '"the end"'])
+        # Hashtags aren't text, and a term matches whole words without `*`.
+        assert store.ocr_matching_lines(["1"], ["#cafe"]) == {}
+        assert store.ocr_matching_lines(["1"], ["gard"]) == {}
+        assert _indexed(store, "cafe") == ["1", "2"]
     assert [(m["media_key"], m["time_ms"]) for m in matches["1"]] == [
         ("3_p", None),
         ("3_v", 0),
@@ -505,24 +504,62 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
     assert [line["matched"] for line in matches["1"][2]["lines"]] == [[0, 1]]  # the phrase
     assert "span" not in matches["1"][0]["lines"][0]  # a still's lines have no time on screen
     assert set(matches) == {"1"}  # only the posts asked about
-    assert ocr_matching_lines(archive, ["1"], ["#cafe"]) == {}  # hashtags aren't text
-    assert ocr_matching_lines(archive, ["1"], ["gard"]) == {}  # whole words without `*`
-    assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(archive, "cafe")) == ["1", "2"]
+
+
+def _saved_words(tmp_path: Path, line: OcrLine, term: str) -> list[list[float]]:
+    """The places a search and the post's own text give a saved line's words."""
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        reading = OcrReading(640, 360, (line,))
+        store.save_ocr(_target("1", "3_p", OcrPart.IMAGE), [reading], reader=READER)
+        [match] = store.ocr_matching_lines(["1"], [term])["1"]
+        text = store.ocr_post_text("1")
+    assert text is not None
+    [found], [read] = match["lines"], text["readings"][0]["lines"]
+    assert found["words"] == read["words"]
+    return found["words"]
+
+
+def test_words_read_as_one_piece_are_told_apart_by_their_letters(tmp_path: Path) -> None:
+    # The recogniser places "one-two" as a whole. Six letters at 1 and a hyphen at 0.55 fill
+    # 0.2 to 0.855, a tenth of the line each.
+    line = OcrLine(
+        "so one-two go", 0.9, _box(0, 0), ((0, 0.1), (0.2, 0.855), (0.2, 0.855), (0.9, 1))
+    )
+    assert _saved_words(tmp_path, line, "two") == [
+        [0, 0.1],
+        pytest.approx([0.2, 0.5], abs=0.001),
+        pytest.approx([0.555, 0.855], abs=0.001),
+        [0.9, 1],
+    ]
+
+
+def test_marks_around_words_read_as_one_piece_take_up_room_too(tmp_path: Path) -> None:
+    # Two marks at 0.55, one between the words and one before them, and four letters at 1.
+    line = OcrLine("(no/on", 0.9, _box(0, 0), ((0, 1), (0, 1)))
+    assert _saved_words(tmp_path, line, "no") == [
+        pytest.approx([0.55 / 5.1, 2.55 / 5.1], abs=0.001),
+        pytest.approx([3.1 / 5.1, 1], abs=0.001),
+    ]
+
+
+def test_a_line_that_reads_downwards_keeps_the_places_it_was_saved_with(tmp_path: Path) -> None:
+    # Its words lie one under another, so the parts of its width would be wrong.
+    line = OcrLine("low-noise", 0.9, _box(0, 0, 20, 100), ((0, 1), (0, 1)))
+    assert _saved_words(tmp_path, line, "noise") == [[0, 1], [0, 1]]
 
 
 def test_a_video_line_keeps_when_it_is_on_screen(tmp_path: Path) -> None:
     line = OcrLine("garden party", 0.9, _box(0, 0), span=(1250, 2400))
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        index.save(
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        store.save_ocr(
             _target("1", "3_v", OcrPart.FRAMES),
             [OcrReading(640, 360, (line,), 1500)],
             reader=READER,
         )
+        [match] = store.ocr_matching_lines(["1"], ["garden"])["1"]
+        text = store.ocr_post_text("1")
 
-    archive = tmp_path / "archive.db"
-    [match] = ocr_matching_lines(archive, ["1"], ["garden"])["1"]
     assert (match["time_ms"], match["lines"][0]["span"]) == (1500, [1250, 2400])
-    text = ocr_post_text(archive, "1")
     assert text is not None and text["readings"][0]["lines"][0]["span"] == [1250, 2400]
 
 
@@ -537,15 +574,17 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         _target("1", "r", OcrPart.IMAGE),
         _target("1", "s", OcrPart.POSTER),
     ]
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        index.save(targets[2], [], reader=READER)  # done
-        index.save(targets[3], [], reader="older-reader/0")  # read by an older reader
-        index.save(targets[4], [], reader=READER, error="OSError: unreadable")
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        store.save_ocr(targets[2], [], reader=READER)  # done
+        store.save_ocr(targets[3], [], reader="older-reader/0")  # read by an older reader
+        store.save_ocr(targets[4], [], reader=READER, error="OSError: unreadable")
         # Read by the Accurate model: done, until a run asks for the model in use.
-        index.save(targets[1], [], reader=model_reader(OcrModel("small")))
+        store.save_ocr(targets[1], [], reader=model_reader(OcrModel("small")))
 
         def keys(**options) -> list[str]:
-            return [t.media_key for t in pending_targets(targets, index.read_parts(), **options)]
+            return [
+                t.media_key for t in pending_targets(targets, store.ocr_part_states(), **options)
+            ]
 
         assert keys() == ["r", "v"]
         assert keys(retry_failed=True) == ["r", "s", "v"]
@@ -558,22 +597,21 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         assert keys(new_model=True, reader=accurate) == ["q", "r", "s", "v"]
 
 
-def test_rules_that_changed_how_videos_are_read_reread_only_videos(tmp_path: Path) -> None:
+def test_parts_read_by_older_rules_are_read_again(tmp_path: Path) -> None:
     targets = [
         _target("1", "v", OcrPart.FRAMES),
         _target("1", "p", OcrPart.POSTER),
         _target("1", "i", OcrPart.IMAGE),
     ]
-    model = READER.rpartition("/")[0]
-    for index_name, before in enumerate((f"{model}/2", f"{model}/3", f"{model}/4")):
-        with OcrIndex(tmp_path / f"ocr_text{index_name}.db") as index:
-            for target in targets:
-                index.save(target, [], reader=before)
-            pending = pending_targets(targets, index.read_parts())
-            assert [t.media_key for t in pending] == ["v"]
-            # Stills read by the earlier rules are the same model's, not another's.
-            pending = pending_targets(targets, index.read_parts(), new_model=True)
-            assert [t.media_key for t in pending] == ["v"]
+    model, _, rules = READER.rpartition("/")
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        for target in targets:
+            store.save_ocr(target, [], reader=f"{model}/{int(rules) - 1}")
+        pending = pending_targets(targets, store.ocr_part_states())
+        assert [t.media_key for t in pending] == ["p", "i", "v"]
+        for target in targets:
+            store.save_ocr(target, [], reader=READER)
+        assert pending_targets(targets, store.ocr_part_states()) == []
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
@@ -602,11 +640,12 @@ def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
         OcrTarget("1", "clip", 3, OcrPart.FRAMES, "media/1/clip.mp4"),
     ]
     reports: list[int] = []
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
         result = run_ocr(
-            targets, tmp_path, index, engine=None, progress=lambda r: reports.append(r.done)
+            targets, tmp_path, store, engine=None, progress=lambda r: reports.append(r.done)
         )
-        parts = index.read_parts()
+        parts = store.ocr_part_states()
+        text = store.ocr_post_texts(["1"])
 
     assert opened == ["card.jpg", "broken.jpg", "clip.mp4"]
     assert (result.images, result.videos, result.frames, result.failed) == (2, 1, 12, 1)
@@ -614,7 +653,120 @@ def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(
     assert reports == [1, 2, 3, 4]
     assert parts[("1", "card_b", "image")] == (READER, None)
     assert parts[("1", "broken", "image")][1] == "OSError: cannot identify image file"
-    assert ocr_post_text(tmp_path / "archive.db", "1")["text"] == "Caption in card\nClip caption"
+    assert text == {"1": "Caption in card\nClip caption"}
+
+
+def _timed_run(monkeypatch: pytest.MonkeyPatch, seconds: float) -> list[float]:
+    """Make each still take ``seconds`` on a clock the test owns, which is returned."""
+    clock = [100.0]
+
+    def read_image(_engine: object, path: Path) -> OcrReading:
+        clock[0] += seconds
+        return _reading(f"Caption in {path.name}")
+
+    monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(reader, "read_image", read_image)
+    return clock
+
+
+def _saved_parts(db_path: Path) -> list[str]:
+    """The media keys another connection sees as read, so only what was committed."""
+    with closing(ArchiveStore(db_path, create=False, read_only=True)) as other:
+        return sorted(key for _tweet_id, key, _part in other.ocr_part_states())
+
+
+def test_a_run_saves_what_it_read_every_half_minute_and_at_its_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _timed_run(monkeypatch, 12.0)
+    db_path = tmp_path / "archive.db"
+    targets = [_target("1", key, OcrPart.IMAGE) for key in "abcde"]
+    saved: list[list[str]] = []
+    with closing(ArchiveStore(db_path, create=True)) as store:
+        run_ocr(
+            targets,
+            tmp_path,
+            store,
+            engine=None,
+            progress=lambda _: saved.append(_saved_parts(db_path)),
+        )
+
+    # The third file ends 36 s in; the last two wait for the end.
+    assert saved == [[], [], ["a", "b", "c"], ["a", "b", "c"], ["a", "b", "c"]]
+    assert _saved_parts(db_path) == ["a", "b", "c", "d", "e"]
+
+
+def test_a_stopped_run_keeps_what_it_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _timed_run(monkeypatch, 1.0)
+    targets = [_target("1", key, OcrPart.IMAGE) for key in "abc"]
+
+    def stop(result: reader.OcrRunResult) -> None:
+        if result.done == 2:
+            raise KeyboardInterrupt
+
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        with pytest.raises(KeyboardInterrupt):
+            run_ocr(targets, tmp_path, store, engine=None, progress=stop)
+
+    assert _saved_parts(tmp_path / "archive.db") == ["a", "b"]
+
+
+def test_a_run_reads_on_while_another_job_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _timed_run(monkeypatch, 31.0)  # so every file is due to be saved
+    db_path = tmp_path / "archive.db"
+    targets = [_target("1", key, OcrPart.IMAGE) for key in "abc"]
+    saved: list[list[str]] = []
+    with (
+        closing(ArchiveStore(db_path, create=True)) as store,
+        closing(sqlite3.connect(db_path, isolation_level=None)) as job,
+    ):
+        store.conn.execute("PRAGMA busy_timeout = 1")
+        job.execute("BEGIN IMMEDIATE")
+
+        def progress(result: reader.OcrRunResult) -> None:
+            saved.append(_saved_parts(db_path))
+            if result.done == 2:
+                job.execute("COMMIT")
+
+        result = run_ocr(targets, tmp_path, store, engine=None, progress=progress)
+
+    assert saved == [[], [], ["a", "b", "c"]]
+    assert (result.images, result.failed) == (3, 0)
+
+
+def test_a_finished_run_waits_for_another_job_before_its_last_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _timed_run(monkeypatch, 1.0)
+    db_path = tmp_path / "archive.db"
+    first, second = (_target("1", key, OcrPart.IMAGE) for key in "ab")
+    with (
+        closing(ArchiveStore(db_path, create=True)) as store,
+        closing(sqlite3.connect(db_path, isolation_level=None)) as job,
+    ):
+        store.conn.execute("PRAGMA busy_timeout = 1")
+        begin = store.transaction
+        attempts = [0]
+
+        def transaction(**options: bool):
+            attempts[0] += 1
+            if attempts[0] == 5:
+                job.execute("COMMIT")
+            return begin(**options)
+
+        monkeypatch.setattr(store, "transaction", transaction)
+        job.execute("BEGIN IMMEDIATE")
+        run_ocr([first], tmp_path, store, engine=None)
+        assert _saved_parts(db_path) == ["a"]
+
+        # One that never ends is an error once the wait is over, not a silent loss.
+        monkeypatch.setattr(store, "transaction", begin)
+        monkeypatch.setattr(reader, "FINAL_SAVE_WAIT_S", 0.0)
+        job.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            run_ocr([second], tmp_path, store, engine=None)
 
 
 def test_a_run_times_stills_and_videos_apart(
@@ -641,8 +793,8 @@ def test_a_run_times_stills_and_videos_apart(
         OcrTarget("1", "broken", 2, OcrPart.IMAGE, "media/1/broken.jpg"),
         OcrTarget("1", "clip", 3, OcrPart.FRAMES, "media/1/clip.mp4"),
     ]
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        result = run_ocr(targets, tmp_path, index, engine=None)
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        result = run_ocr(targets, tmp_path, store, engine=None)
 
     # A failed still's second counts with the stills.
     assert (result.still_seconds, result.video_seconds, result.seconds) == (2.0, 5.0, 7.0)
@@ -725,7 +877,7 @@ def _ready(monkeypatch: pytest.MonkeyPatch, packs: list[str]) -> list[tuple]:
     return built
 
 
-def test_ocr_run_reads_core_media_into_the_sidecar(
+def test_ocr_run_reads_core_media_into_the_archive(
     tmp_path: Path, paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with closing(ArchiveStore(paths.database_path, create=True)) as store:
@@ -744,12 +896,29 @@ def test_ocr_run_reads_core_media_into_the_sidecar(
     assert "ocr: 2 images, 0 videos" in second.output  # the other stills; the video waits
     assert "ocr: 0 images, 1 videos (3 frames)" in third.output
     assert built == [(paths.ocr_models_dir, [], OcrModel("tiny"))] * 3
-    assert sorted(tweet_id for tweet_id, _ in ocr_text_matches(paths.database_path, "saved")) == [
-        "10",
-        "20",
-        "5",
-    ]
+    with closing(ArchiveStore(paths.database_path, create=False)) as store:
+        assert _indexed(store, "saved") == ["10", "20", "5"]
     assert "nothing to read" in runner.invoke(cli.app, ["ocr", "run"]).output
+
+
+def test_ocr_run_leaves_the_archive_lock_to_other_jobs(
+    paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with closing(ArchiveStore(paths.database_path, create=True)) as store:
+        _seed(store)
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    _ready(monkeypatch, [])
+    monkeypatch.setattr(reader, "read_image", lambda _e, path: _reading("Saved words", path.stem))
+    sync = ProcessLock(paths.lock_file)
+    sync.acquire()
+    try:
+        result = runner.invoke(cli.app, ["ocr", "run", "--no-frames"])
+    finally:
+        sync.release()
+
+    assert result.exit_code == 0, result.output
+    with closing(ArchiveStore(paths.database_path, create=False)) as store:
+        assert _indexed(store, "saved") == ["10", "20", "5"]
 
 
 def test_ocr_run_rereads_for_new_languages_only_when_asked(
@@ -769,8 +938,8 @@ def test_ocr_run_rereads_for_new_languages_only_when_asked(
 
     assert "nothing to read" in unchanged.output
     assert "ocr: 4 images, 0 videos" in reread.output
-    with OcrIndex(paths.ocr_db_file) as index:
-        readers = {key[2]: state[0] for key, state in index.read_parts().items()}
+    with closing(ArchiveStore(paths.database_path, create=False)) as store:
+        readers = {key[2]: state[0] for key, state in store.ocr_part_states().items()}
     assert readers == {"image": f"{READER}+korean", "poster": f"{READER}+korean", "frames": READER}
 
 
@@ -792,8 +961,8 @@ def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
     assert "nothing to read" in unchanged.output
     assert "ocr: 4 images, 0 videos" in reread.output
     assert built[-1][2] == OcrModel("small")
-    with OcrIndex(paths.ocr_db_file) as index:
-        readers = {state[0] for state in index.read_parts().values()}
+    with closing(ArchiveStore(paths.database_path, create=False)) as store:
+        readers = {state[0] for state in store.ocr_part_states().values()}
     assert readers == {model_reader(OcrModel("small"))}
 
 

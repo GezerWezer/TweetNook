@@ -15,6 +15,16 @@ def connect_read_only(db_path: Path) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{quote(str(db_path))}?mode=ro", uri=True)
 
 
+def error_code(error: sqlite3.Error) -> int:
+    """SQLite's primary result code, without the extended code's detail."""
+    return (getattr(error, "sqlite_errorcode", 0) or 0) & 0xFF
+
+
+def is_busy(error: sqlite3.Error) -> bool:
+    """Whether another connection held the database for longer than this one waits."""
+    return error_code(error) in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+
+
 if TYPE_CHECKING:
     import threading
     from pathlib import Path
@@ -237,10 +247,8 @@ class ConnectionMixin:
         self.conn.execute("VACUUM")
         self.conn.execute("PRAGMA optimize=0x10002")
         with self.transaction():
-            self.conn.execute("INSERT INTO archive_fts(archive_fts) VALUES ('optimize')")
-            self.conn.execute(
-                "INSERT INTO post_description_fts(post_description_fts) VALUES ('optimize')"
-            )
+            for index in ("archive_fts", "post_description_fts", "ocr_text_fts"):
+                self.conn.execute(f"INSERT INTO {index}({index}) VALUES ('optimize')")
 
     def checkpoint(self) -> None:
         self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

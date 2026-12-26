@@ -16,7 +16,7 @@ from tests.mcp.conftest import ARCHIVE, call, images, rpc, texts
 from tweetnook.mcp import archive as archive_mcp
 from tweetnook.mcp.setup import setup_guide
 from tweetnook.storage import search_query
-from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget, ocr_db_beside
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 
 
 def _agent(client, headers=READER):
@@ -88,8 +88,7 @@ def _read_image(archive, tweet_id: str, *lines: str) -> None:
     box = ((0, 0), (10, 0), (10, 5), (0, 5))
     target = OcrTarget(tweet_id, "p1", 0, OcrPart.IMAGE, f"media/{tweet_id}-p1.png")
     reading = OcrReading(900, 600, tuple(OcrLine(line, 0.9, box) for line in lines))
-    with OcrIndex(ocr_db_beside(archive.store.db_path)) as index:
-        index.save(target, [reading], reader="test")
+    archive.store.save_ocr(target, [reading], reader="test")
 
 
 def test_search_shows_the_image_lines_that_matched(archive, client) -> None:

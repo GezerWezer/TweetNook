@@ -15,7 +15,6 @@ from collections.abc import Iterator
 from typing import Any
 
 from tweetnook.storage import ArchiveStore
-from tweetnook.storage.ocr import ocr_post_texts
 
 from .vocabulary import Vocabulary, bracket_mismatches, match_key, missing_parent_works, tag_words
 
@@ -65,7 +64,7 @@ def _flagged(
     saved = store.saved_tags([*ids, *quotes.values()])
     objects = store.agent_post_objects(ids)
     media = store.agent_post_media(ids)
-    image_text = ocr_post_texts(store.db_path, ids)
+    image_text = store.ocr_post_texts(ids)
     for record in records:
         tweet_id = record["tweet_id"]
         if tweet_id not in objects:

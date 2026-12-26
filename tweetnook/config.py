@@ -39,8 +39,6 @@ COMMAND_LOCK_FILENAME = "command.lock"
 WEB_PID_FILENAME = ".web.pid"
 SERVER_LOG_FILENAME = "server.log"
 DB_FILENAME = "archive.db"
-# Text read from archived images, kept beside the archive; see storage/ocr.py.
-OCR_DB_FILENAME = "ocr_text.db"
 OCR_LOCK_FILENAME = "ocr.lock"
 OCR_MODELS_DIRNAME = "ocr-models"
 DEFAULT_SQLITE_CACHE_SIZE_KB = 512 * 1024
@@ -418,10 +416,6 @@ class XDGPaths(BaseModel):
     @property
     def server_log_file(self) -> Path:
         return self.data_dir / "logs" / SERVER_LOG_FILENAME
-
-    @property
-    def ocr_db_file(self) -> Path:
-        return self.data_dir / OCR_DB_FILENAME
 
     @property
     def ocr_lock_file(self) -> Path:

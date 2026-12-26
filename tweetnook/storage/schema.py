@@ -16,7 +16,8 @@ from tweetnook.core.exceptions import ArchiveUpgradeError
 
 from .agent_tagging import create_agent_tables
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_text_sql
-from .db import ConnectionMixin, connect_read_only
+from .db import ConnectionMixin, connect_read_only, error_code, is_busy
+from .ocr import create_ocr_tables, create_ocr_text_index
 from .record_types import RecordType
 from .tag_schema import create_description_index, create_tag_tables, move_legacy_tag_rows
 
@@ -357,11 +358,10 @@ class SchemaMixin(ConnectionMixin):
         try:
             migrate(current_version)
         except sqlite3.OperationalError as error:
-            code = (getattr(error, "sqlite_errorcode", 0) or 0) & 0xFF
             # Another process holding the database says nothing about the upgrade itself.
-            if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+            if is_busy(error):
                 raise
-            if code == sqlite3.SQLITE_FULL:
+            if error_code(error) == sqlite3.SQLITE_FULL:
                 raise ArchiveUpgradeError(
                     "The disk filled up while upgrading the archive, which needs about "
                     f"{_gigabytes(required)} of free space. Your archive is unchanged. "
@@ -423,7 +423,7 @@ class SchemaMixin(ConnectionMixin):
         v11 computed those flags from an incomplete list of placeholder texts. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
         store's author, like-order and feed-card tables. v15 and older keep tags in archive
-        rows.
+        rows and lack the OCR tables.
         """
         with self.transaction():
             if current_version < 13:
@@ -573,6 +573,7 @@ class SchemaMixin(ConnectionMixin):
         """Saved data beside the archive table, which no rebuild of derived state may touch."""
         create_tag_tables(self.conn)
         create_agent_tables(self.conn)
+        create_ocr_tables(self.conn)
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "
@@ -714,6 +715,7 @@ class SchemaMixin(ConnectionMixin):
         self._create_tweet_facts()
         self._create_tweet_content()
         create_description_index(self.conn)
+        create_ocr_text_index(self.conn)
         self._create_cache_revisions()
 
     def _create_search_indexes(self) -> None:

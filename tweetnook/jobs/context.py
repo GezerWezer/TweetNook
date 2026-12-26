@@ -82,7 +82,8 @@ def archive_job(
 ) -> Iterator[LockedArchiveJob]:
     """Own one job's lock, open, body and close, and classify a full disk in any of them.
 
-    hold_lock is for read-only work that runs beside other jobs, such as a prune preview.
+    Without hold_lock the job runs beside others: read-only work such as a prune preview, and
+    OCR, which writes in short transactions and copes with another job holding the database.
     """
     try:
         config, paths = resolve_job_context(config=config, paths=paths)

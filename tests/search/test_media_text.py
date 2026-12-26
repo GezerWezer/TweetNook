@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tests.search.conftest import _real_store, _row
-from tweetnook.storage.ocr import OcrIndex, OcrLine, OcrPart, OcrReading, OcrTarget
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.storage.search_query import count_posts, search_posts
 
 
@@ -18,11 +18,10 @@ def _store_with_media_text(tmp_path):
         ],
     )
     box = ((0, 0), (10, 0), (10, 5), (0, 5))
-    with OcrIndex(tmp_path / "ocr_text.db") as index:
-        for tweet_id, text in (("2", "Coffee shop sign"), ("3", "fresh coffee beans")):
-            target = OcrTarget(tweet_id, "3_1", 0, OcrPart.IMAGE, f"media/{tweet_id}/1.jpg")
-            reading = OcrReading(100, 50, (OcrLine(text, 0.9, box),))
-            index.save(target, [reading], reader="test")
+    for tweet_id, text in (("2", "Coffee shop sign"), ("3", "fresh coffee beans")):
+        target = OcrTarget(tweet_id, "3_1", 0, OcrPart.IMAGE, f"media/{tweet_id}/1.jpg")
+        reading = OcrReading(100, 50, (OcrLine(text, 0.9, box),))
+        store.save_ocr(target, [reading], reader="test")
     return store
 
 
@@ -55,10 +54,34 @@ def test_an_author_narrowed_search_matches_media_text(tmp_path):
         store.close()
 
 
-def test_search_without_a_sidecar_matches_post_text_only(tmp_path):
+def test_media_text_of_a_post_nobody_saved_is_not_a_result(tmp_path):
+    store = _store_with_media_text(tmp_path)
+    try:
+        # A quoted post is read too, but search lists saved posts.
+        target = OcrTarget("99", "3_1", 0, OcrPart.IMAGE, "media/99/1.jpg")
+        line = OcrLine("coffee to go", 0.9, ((0, 0), (10, 0), (10, 5), (0, 5)))
+        store.save_ocr(target, [OcrReading(100, 50, (line,))], reader="test")
+        assert _ids(store, "coffee") == ["1", "2", "3"]
+        assert count_posts(store, "coffee") == 3
+    finally:
+        store.close()
+
+
+def test_a_search_finds_text_read_since_its_last_count(tmp_path):
+    store = _store_with_media_text(tmp_path)
+    try:
+        assert count_posts(store, "coffee") == 3  # counts are cached until the archive changes
+        target = OcrTarget("4", "3_1", 0, OcrPart.IMAGE, "media/4/1.jpg")
+        line = OcrLine("iced coffee", 0.9, ((0, 0), (10, 0), (10, 5), (0, 5)))
+        store.save_ocr(target, [OcrReading(100, 50, (line,))], reader="test")
+        assert count_posts(store, "coffee") == 4
+    finally:
+        store.close()
+
+
+def test_search_without_media_text_matches_post_text_only(tmp_path):
     store = _real_store(tmp_path, [_row("1", "morning coffee"), _row("2", "evening walk")])
     try:
         assert _ids(store, "coffee") == ["1"]
-        assert not (tmp_path / "ocr_text.db").exists()
     finally:
         store.close()

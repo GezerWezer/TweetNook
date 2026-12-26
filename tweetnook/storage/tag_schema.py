@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from .common import create_text_index
+
 # The pre-16 record type and retry rows; only the upgrade reads them.
 LEGACY_TAG_RECORD = "media_tag"
 LEGACY_RETRY_PREFIX = "tagging_retry:"
@@ -55,37 +57,7 @@ def create_tag_tables(conn: sqlite3.Connection) -> None:
 
 
 def create_description_index(conn: sqlite3.Connection) -> None:
-    """Full-text index of descriptions, kept current by triggers on post_descriptions.
-
-    Rows share the description row's rowid. The index keeps its own copy of the text, so the
-    triggers delete by rowid without the old text. Like the archive's other derived structures
-    it is rebuilt on upgrade; the triggers are recreated so a changed body reaches old archives.
-    """
-    exists = conn.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'post_description_fts'"
-    ).fetchone()
-    conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS post_description_fts USING fts5(description)")
-    for name in ("ai", "au", "ad"):
-        conn.execute(f"DROP TRIGGER IF EXISTS post_description_{name}")
-    insert = (
-        "INSERT INTO post_description_fts (rowid, description) VALUES (new.rowid, new.description)"
-    )
-    delete = "DELETE FROM post_description_fts WHERE rowid = old.rowid"
-    conn.execute(
-        f"CREATE TRIGGER post_description_ai AFTER INSERT ON post_descriptions BEGIN {insert}; END"
-    )
-    conn.execute(
-        "CREATE TRIGGER post_description_au AFTER UPDATE OF description ON post_descriptions "
-        f"BEGIN {delete}; {insert}; END"
-    )
-    conn.execute(
-        f"CREATE TRIGGER post_description_ad AFTER DELETE ON post_descriptions BEGIN {delete}; END"
-    )
-    if not exists:
-        conn.execute(
-            "INSERT INTO post_description_fts (rowid, description) "
-            "SELECT rowid, description FROM post_descriptions"
-        )
+    create_text_index(conn, "post_description", table="post_descriptions", column="description")
 
 
 def _json_text(raw: str, path: str) -> str:

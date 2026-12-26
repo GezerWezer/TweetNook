@@ -21,7 +21,8 @@ class OcrLine(ApiModel):
         description="Where each word of `text` lies along `box`, as `[start, end]` fractions of "
         "its length from the left edge (0) to the right edge (1); cut `box` at them for a word's "
         "box. Words are runs of letters and digits, as search splits text, so CJK text without "
-        "spaces is one word. Omitted when the reader couldn't place the words.",
+        "spaces is one word. Words with no space between them, as in `end-to-end`, are placed by "
+        "their letters' rough widths. Omitted when the reader couldn't place the words.",
     )
     span: list[int] | None = Field(
         None,

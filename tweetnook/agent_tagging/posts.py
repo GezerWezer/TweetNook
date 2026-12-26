@@ -19,7 +19,6 @@ from typing import Any
 
 from tweetnook.config import XDGPaths
 from tweetnook.storage import ArchiveStore
-from tweetnook.storage.ocr import ocr_post_texts
 
 from .media import SHEET_FROM, loses_small_text, saved_media_file
 from .vocabulary import Vocabulary
@@ -44,7 +43,7 @@ class PostReader:
         objects = self.store.agent_post_objects(related)
         media = self.store.agent_post_media(related)
         saved = self.store.saved_tags(related)
-        image_text = ocr_post_texts(self.store.db_path, related)
+        image_text = self.store.ocr_post_texts(related)
         views: list[dict[str, Any]] = []
         for index, tweet_id in enumerate(tweet_ids):
             tweet = objects.get(tweet_id)
