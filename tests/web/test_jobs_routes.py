@@ -262,7 +262,9 @@ def test_a_deferred_check_shows_as_waiting_and_can_be_skipped(tmp_path) -> None:
     assert manager._state["check_next_run_at"] == due + 86_400
 
 
-def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client) -> None:
+def test_jobs_endpoint_lists_state_last_and_next_runs(
+    monkeypatch, tmp_path, make_web_client
+) -> None:
     paths = _paths(tmp_path)
     server_state["paths"] = paths
     server_state["config"] = AppConfig()
@@ -291,6 +293,11 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(tmp_path, make_web_client)
         sync_deferred=lambda: False,
     )
     client = make_web_client(jobs.router)
+
+    # Automated tagging is offered only where its package is installed.
+    monkeypatch.setattr("tweetnook.web.jobs.automated_tagging_installed", lambda: False)
+    assert "tagging" not in {job["key"] for job in client.get("/api/jobs").json()["jobs"]}
+    monkeypatch.setattr("tweetnook.web.jobs.automated_tagging_installed", lambda: True)
 
     data = client.get("/api/jobs").json()
     by_key = {job["key"]: job for job in data["jobs"]}

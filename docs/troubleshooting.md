@@ -46,7 +46,7 @@ A running server uses the new password from its next request, so no restart is n
 
 ## X connection
 
-Sign in to x.com in your browser, copy fresh `auth_token` and `ct0` values, and update Settings > Setup. Check the numeric user ID too if likes or your own tweets aren't working. Cookie values need to be copied in full.
+Sign in to x.com in your browser, copy fresh `auth_token` and `ct0` values, and enter them under Settings > Access > X login. Check the numeric user ID too if likes or your own tweets aren't working. Cookie values need to be copied in full.
 
 ```bash
 tweetnook auth check

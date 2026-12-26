@@ -95,7 +95,7 @@ function nookSetupCompletion(app) {
             : 'Keep TweetNook running on its computer or server. You can close this tab; check Activity whenever you want to see progress.',
         schedule: needsConnection ? 'Scheduled syncs cannot run until you connect to X.' : scheduled
             ? `After this, scheduled syncs keep your ${savedItems} up to date.`
-            : 'Scheduled syncs are off. You can enable them in Settings → Schedule.',
+            : 'Scheduled syncs are off. You can enable them in Settings → Sync.',
     };
 }
 const SETUP_COMPLETION_ICONS = {

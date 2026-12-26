@@ -132,7 +132,7 @@
     line-height: 18px;
     letter-spacing: 0;
 }
-[data-edge="bevel"] :is(.nook-stats-heading > span, .setup-modal-step, .nook-switch-button.nook-config-advanced) {
+[data-edge="bevel"] :is(.nook-stats-heading > span, .setup-modal-step) {
     color: var(--caption-muted);
 }
 [data-edge="bevel"] :is(.stats-modal-header, .nook-td-head, .nook-sheet-header, .nook-settings-header) .nook-button {
@@ -186,14 +186,6 @@
 [data-edge="bevel"] .nook-sheet-body { padding-top: 12px; }
 [data-edge="bevel"] .nook-settings-shell { position: relative; }
 [data-edge="bevel"] .nook-master-header .nook-demo-badge { margin-left: 0; }
-[data-edge="bevel"] .nook-settings-header .nook-config-advanced { height: var(--caption-button); }
-@media (max-width: 599px) {
-    [data-edge="bevel"] .is-config .nook-config-advanced {
-        height: 36px;
-        padding: 0 6px;
-        border-top: 1px solid var(--caption-muted);
-    }
-}
 @media (min-width: 800px) {
     [data-edge="bevel"] .nook-settings-header { height: var(--caption-height); }
     [data-edge="bevel"] .nook-detail-header { padding-right: calc(var(--caption-button) + 12px); }
@@ -222,7 +214,7 @@
     [data-edge="bevel"] .nook-category-icon svg { width: 18px; height: 18px; }
 }
 [data-edge="bevel"] .nook-setting-section { padding: 14px 0; }
-[data-edge="bevel"] :is(.nook-setting-section h3, .nook-original-body h3, .nook-stats .stats-section-title) {
+[data-edge="bevel"] :is(.nook-setting-section h3, .nook-stats .stats-section-title) {
     margin-bottom: 10px;
     color: var(--heading-color);
     font-size: 16px;
@@ -234,8 +226,6 @@
 [data-edge="bevel"] .nook-stats .stats-section-title { margin: 0; }
 [data-edge="bevel"] .nook-section-title { margin-bottom: 12px; }
 [data-edge="bevel"] .nook-setting-section .nook-choice-row { min-height: 48px; padding: 6px 0; }
-/* These rows run to the edges of the page. */
-[data-edge="bevel"] .nook-setting-section .nook-about-link { padding-inline: 16px; }
 [data-edge="bevel"] .nook-tag-main { min-height: 48px; padding: 5px 0; }
 [data-edge="bevel"] .nook-tag-list { margin: 0; padding: 2px; }
 [data-edge="bevel"] .nook-tag-row.is-selected {

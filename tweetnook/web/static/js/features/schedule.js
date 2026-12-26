@@ -1,7 +1,33 @@
 /**
- * Settings → Schedule: the automatic sync's interval or day, time, time zone and random
- * delay window, and saving them.
+ * When syncs and checks run: the automatic sync's interval or day, time, time zone and random
+ * delay window. Settings → Sync saves each change as it's made; Setup's schedule step keeps
+ * its changes until Continue.
  */
+
+// The two schedules on Settings → Sync share their rows (fragments/settings/schedule-rows.html).
+// A plan is where those rows read a value and save a change.
+const NOOK_CADENCES = [
+    { value: 'hours', label: 'Hourly' }, { value: 'daily', label: 'Daily' },
+    { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' },
+];
+
+function nookSyncPlan(app) {
+    return {
+        cadences: NOOK_CADENCES,
+        get: key => app.scheduleForm?.[key],
+        set: values => app.changeSchedule(values),
+    };
+}
+
+function nookCheckPlan(app) {
+    return {
+        cadences: NOOK_CADENCES.filter(cadence => cadence.value !== 'hours'),
+        get: key => app.configData?.check?.[key],
+        set: values => app.changeConfig(Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [`check.${key}`, value]),
+        )),
+    };
+}
 
 function scheduleMethods() {
     return {
@@ -13,9 +39,7 @@ function scheduleMethods() {
                 const data = await response.json();
                 this.scheduleSettings = data;
                 this.scheduleForm = this.normalizeScheduleConfig(data.config);
-                this.syncScheduleTimePicker();
-                this.scheduleOriginal = JSON.parse(JSON.stringify(this.scheduleForm));
-                this.scheduleSaved = false;
+                this.scheduleOriginal = nookCopy(this.scheduleForm);
             } catch (error) {
                 this.scheduleError = error.message;
                 this.scheduleSettings = null;
@@ -63,30 +87,6 @@ function scheduleMethods() {
             return values;
         },
 
-        scheduleFieldChanged() {
-            this.scheduleSaved = false;
-            this.scheduleError = '';
-        },
-
-        syncScheduleTimePicker() {
-            const [hourValue, minuteValue] = (this.scheduleForm?.time || '03:00').split(':');
-            const hour24 = Number(hourValue);
-            this.scheduleTimeHour = String(hour24 % 12 || 12);
-            this.scheduleTimeMinute = String(Number(minuteValue || 0)).padStart(2, '0');
-            this.scheduleTimePeriod = hour24 >= 12 ? 'PM' : 'AM';
-        },
-
-        setScheduleTimePart(part, value) {
-            if (!this.scheduleForm) return;
-            if (part === 'hour') this.scheduleTimeHour = String(value);
-            if (part === 'minute') this.scheduleTimeMinute = String(value).padStart(2, '0');
-            if (part === 'period') this.scheduleTimePeriod = String(value);
-            let hour = Number(this.scheduleTimeHour) % 12;
-            if (this.scheduleTimePeriod === 'PM') hour += 12;
-            this.scheduleForm.time = `${String(hour).padStart(2, '0')}:${this.scheduleTimeMinute}`;
-            this.scheduleFieldChanged();
-        },
-
         scheduleRandomWindowValid() {
             if (
                 !this.scheduleForm?.randomize_time
@@ -108,28 +108,30 @@ function scheduleMethods() {
                 && JSON.stringify(this.scheduleForm) !== JSON.stringify(this.scheduleOriginal);
         },
 
+        // Saves the form, and anything changed in it while that was saving.
         async saveScheduleSettings() {
-            if (!this.scheduleForm || this.scheduleSaving || !this.scheduleRandomWindowValid()) return;
+            if (!this.scheduleForm || this.scheduleSaving) return;
             this.scheduleSaving = true;
-            this.scheduleSaved = false;
             this.scheduleError = '';
-            const values = this.normalizeScheduleConfig(this.scheduleForm);
             try {
-                const response = await fetch('/api/activity/schedule', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(values),
-                });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) {
-                    throw new Error(apiErrorMessage(data, 'Could not save schedule'));
+                while (this.scheduleHasChanges() && this.scheduleRandomWindowValid()) {
+                    const values = this.normalizeScheduleConfig(this.scheduleForm);
+                    const response = await fetch('/api/activity/schedule', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(values),
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        throw new Error(apiErrorMessage(data, 'Could not save schedule'));
+                    }
+                    this.scheduleSettings = data;
+                    this.activitySchedule = data;
+                    this.scheduleOriginal = this.normalizeScheduleConfig(data.config);
+                    for (const [key, saved] of Object.entries(this.scheduleOriginal)) {
+                        if (this.scheduleForm[key] === values[key]) this.scheduleForm[key] = saved;
+                    }
                 }
-                this.scheduleSettings = data;
-                this.activitySchedule = data;
-                this.scheduleForm = this.normalizeScheduleConfig(data.config);
-                this.syncScheduleTimePicker();
-                this.scheduleOriginal = JSON.parse(JSON.stringify(this.scheduleForm));
-                this.scheduleSaved = true;
             } catch (error) {
                 this.scheduleError = error.message;
             } finally {
@@ -137,14 +139,22 @@ function scheduleMethods() {
             }
         },
 
+        // One change on the Sync page. A delay window the wrong way round is kept on the page,
+        // with its error, until it's put right.
+        async changeSchedule(values) {
+            if (!this.scheduleForm) return;
+            Object.assign(this.scheduleForm, values);
+            this.scheduleError = '';
+            if (this.scheduleSaving || !this.scheduleRandomWindowValid()) return;
+            await this.saveScheduleSettings();
+            if (this.scheduleError) this.scheduleForm = nookCopy(this.scheduleOriginal);
+            else nookSettingsSaved(this);
+        },
+
         scheduleSettings: null,
         scheduleForm: null,
         scheduleOriginal: null,
         scheduleSaving: false,
-        scheduleSaved: false,
         scheduleError: '',
-        scheduleTimeHour: '3',
-        scheduleTimeMinute: '00',
-        scheduleTimePeriod: 'AM',
     };
 }

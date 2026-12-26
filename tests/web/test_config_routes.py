@@ -108,7 +108,8 @@ def test_get_schema_returns_ui_contract(make_web_client) -> None:
     assert response.status_code == 200
     schema = response.json()
     assert "tagging.api_key" in schema["blacklist"]
-    assert not any(path.startswith("tagging.") for path in schema["whitelist"])
+    grouped = [path for group in schema["groups"] for path in group["fields"]]
+    assert not set(grouped) & set(schema["blacklist"])
     assert "auth.auth_token" in schema["blacklist"]
     assert "web.password_hash" in schema["blacklist"]
     assert "web.read_only_app_password" in schema["blacklist"]

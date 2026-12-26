@@ -76,7 +76,7 @@ function setupMethods() {
             this.showSetupModal = false;
             if (done) this.nookAddon = key;
             const target = done ? '.nook-detail-header h2'
-                : this.nookAddon ? '[data-addon-setup]' : `.nook-addon-row[data-addon="${key}"]`;
+                : this.nookAddon ? '[data-addon-setup]' : `#nook-settings-detail [data-addon="${key}"]`;
             this.$nextTick?.(() => document.querySelector(target)?.focus());
         },
 
@@ -105,7 +105,6 @@ function setupMethods() {
                 const data = await response.json();
                 this.scheduleSettings = data;
                 this.scheduleForm = this.normalizeScheduleConfig(data.config);
-                this.syncScheduleTimePicker();
                 this.scheduleOriginal = JSON.parse(JSON.stringify(this.scheduleForm));
                 if (Array.isArray(data.collections) && data.collections.length) this.nookSyncCollections = data.collections;
             } catch (error) {
@@ -128,12 +127,13 @@ function setupMethods() {
             return !!this.setupData?.dev?.replay?.connected;
         },
 
-        rerunSetup() {
+        // Setup again, from its first step or the one named (2 connects X).
+        rerunSetup(step = 1) {
             if (this.isDemo) return;
-            this.setupFlowStep = 1;
+            this.setupFlowStep = step;
             this.setupDirection = 'forward';
             this.setupRerun = true;
-            this.settingsTab = 'setup';
+            this.settingsTab = 'access';
             this.openSetup();
         },
 

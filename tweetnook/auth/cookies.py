@@ -49,7 +49,7 @@ def resolve_auth_bundle(
         ]
         raise AuthResolutionError(
             f"Missing Twitter/X session cookies: {', '.join(missing)}. Set "
-            "TWEETNOOK_AUTH_TOKEN/TWEETNOOK_CT0 or add them in Settings → Setup."
+            "TWEETNOOK_AUTH_TOKEN/TWEETNOOK_CT0 or add them in Settings → Access."
         )
 
     return ResolvedAuthBundle(

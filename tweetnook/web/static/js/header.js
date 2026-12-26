@@ -101,7 +101,7 @@ function nookTabsInit(frame) {
 }
 
 // Sync panel. Runs inside the app scope, so activity, schedule, and actions are the app's own.
-// What to sync (sync.collections): one server setting shared by the sync panel and Settings → Schedule.
+// What to sync (sync.collections): one server setting shared by the sync panel and Settings → Sync.
 // Sync now and scheduled syncs both read it; at least one collection stays selected.
 const NOOK_COLLECTION_ORDER = ['bookmarks', 'likes', 'tweets'];
 const NOOK_COLLECTION_NAMES = { bookmarks: 'bookmarks', likes: 'likes', tweets: 'your tweets' };
@@ -121,6 +121,7 @@ async function nookToggleSyncCollection(app, key) {
   if (!picked.length) return;
   const next = NOOK_COLLECTION_ORDER.filter(item => picked.includes(item));
   app.nookSyncCollections = next;
+  app.configError = '';
   // During first-run Setup the config API is gated; the Schedule step saves this on Continue.
   if (app.showSetupModal && !app.setupData?.completed) return;
   try {
@@ -133,12 +134,12 @@ async function nookToggleSyncCollection(app, key) {
     const saved = await response.json();
     const collections = saved.values?.sync?.collections || next;
     app.nookSyncCollections = collections;
-    // Keep a loaded Configuration page in step without marking anything unsaved.
-    if (app.configData?.sync) app.configData.sync.collections = [...collections];
-    if (app.configOriginal?.sync) app.configOriginal.sync.collections = [...collections];
+    // Restoring the defaults resets whatever config.toml sets, which now includes this.
     if (Array.isArray(saved.explicit)) app.configExplicit = saved.explicit;
-  } catch (_) {
+    nookSettingsSaved(app);
+  } catch (error) {
     app.nookSyncCollections = previous;
+    app.configError = error.message;
   }
 }
 function nookSyncCollectionsLabel(app) {
@@ -988,7 +989,7 @@ function nookSyncPanel() {
     },
     // Desktop: arrows page through the step tabs when they overflow.
     scrollTabs(direction) { const nav = this.$refs.stepTabs; nav?.scrollBy({ left: direction * nav.clientWidth * 0.7, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
-    openScheduleSettings() { this.activityDrawerOpen = false; this.openSettings(); this.$nextTick(() => nookSettingsNavigate(this, 'schedule')); },
+    openScheduleSettings() { this.activityDrawerOpen = false; this.openSettings(); this.$nextTick(() => nookSettingsNavigate(this, 'sync')); },
     init() {
       this.mobileSheet = nookJobsSheet(this.$root, this);
       this.lastActiveStep = runSteps(this.activity).find(step => step.state === 'active')?.key || null;

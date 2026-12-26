@@ -1,8 +1,10 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { pageHtml } = require('./page_scripts.cjs');
-const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+const { ROOT, browserContext, loadScripts, test, run } = require('./web_harness.cjs');
 
 function accessApp(responses, requests) {
     const context = browserContext();
@@ -71,19 +73,19 @@ test('the address saves through configuration and only when changed', async () =
     assert.match(app.accessServerMessage, /Restart/);
 });
 
-test('Access is a Settings page with its own nav entry, hidden in the demo', () => {
+test('Access is a Settings page, and it and Add-ons, which need a server, are hidden in the demo', () => {
     const html = pageHtml();
     assert.match(html, /id="nook-nav-access"[^>]*x-show="!isDemo"/);
+    assert.match(html, /id="nook-nav-addons"[^>]*x-show="!isDemo"/);
     assert.match(html, /x-show="settingsTab === 'access'"/);
-    // Both MCP connections, with their app passwords, live in Add-ons; Access links to each.
-    // Automated tagging's page links to agent tagging too. Each opens the add-on's setup until it's done.
-    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-tagging'\)"/g) || []).length, 2);
-    assert.equal((html.match(/@click="nookOpenAddon\(\$data, 'agent-search'\)"/g) || []).length, 1);
-    const start = html.indexOf('<!-- Access:');
-    const end = html.indexOf('<!-- Activity Section -->') > start ? html.indexOf('<!-- Activity Section -->') : html.length;
-    const access = html.slice(start, end);
-    assert.doesNotMatch(access, /<select\b/);
-    assert.doesNotMatch(access.slice(0, access.indexOf('nook-access-login-title')), /mcpPage/);
+    // Both MCP connections, with their app passwords, live in Add-ons; Access links to each, which
+    // opens the add-on's setup until it's done.
+    const access = fs.readFileSync(path.join(ROOT, 'tweetnook/web/fragments/settings/access.html'), 'utf8');
+    for (const key of ['agent-search', 'agent-tagging']) assert.ok(access.includes(`@click="nookOpenAddon($data, '${key}')"`), key);
+    assert.doesNotMatch(access, /mcpPage/);
+    // What Setup had a page for: the X login, and going through it again.
+    assert.match(access, /@click="rerunSetup\(2\)"/);
+    assert.match(access, /@click="rerunSetup\(\)"/);
 });
 
 

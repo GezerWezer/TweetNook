@@ -107,7 +107,7 @@ class SyncConfig(BaseModel):
         return [collection for collection in SYNC_COLLECTION_ORDER if collection in value]
 
 
-# Saved only by their own commands and routes; Settings > Configuration never shows or edits them.
+# Saved only by their own commands and routes; Settings > Advanced never shows or edits them.
 WEB_CREDENTIAL_PATHS = frozenset(
     {"web.password_hash", "web.app_password", "web.read_only_app_password"}
 )

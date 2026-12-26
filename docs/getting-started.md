@@ -61,7 +61,7 @@ Open the address TweetNook prints, then:
 5. Create and confirm a web password, or explicitly choose to use TweetNook without one. A password is recommended when other devices can reach it.
 6. Optionally add extras: reading the text in images (OCR), and connecting your own AI agent to search your archive or tag your posts. Each can be set up later in Settings > Add-ons instead.
 
-An archive import fills in available post details and downloads media as it runs. Once it finishes and Setup is complete with X connected, TweetNook starts the first sync using your collection choices. You'll see progress in Jobs. You can return to Settings > Setup to update the connection or run Setup again.
+An archive import fills in available post details and downloads media as it runs. Once it finishes and Setup is complete with X connected, TweetNook starts the first sync using your collection choices. You'll see progress in Jobs. Settings > Access can update the connection or run Setup again.
 
 ## Connect X
 

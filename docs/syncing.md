@@ -1,12 +1,12 @@
 # Syncing
 
-Choose your collections and schedule in Settings > Schedule. Jobs lets you start a sync or run an individual follow-up task.
+Choose your collections and schedule in Settings > Sync. Jobs lets you start a sync or run an individual follow-up task.
 
 ## Collections
 
 A sync brings in new posts from your chosen collections and continues older history where there's more to fetch.
 
-In Settings > Schedule, select Bookmarks, Likes, Your tweets, or a combination. Bookmarks and likes are the default. Your numeric user ID is needed for likes and your own tweets; [Setup](getting-started.md#connect-x) shows where to find it.
+In Settings > Sync, select Bookmarks, Likes, Your tweets, or a combination. Bookmarks and likes are the default. Your numeric user ID is needed for likes and your own tweets; [Setup](getting-started.md#connect-x) shows where to find it.
 
 Choose Sync in Jobs to run now. The same choice is available from a terminal:
 
@@ -24,7 +24,7 @@ tweetnook sync tweets
 
 ## Scheduling
 
-Turn on Sync automatically in Settings > Schedule. Choose an hourly interval, a daily time, a weekday, or a day of the month, then save. Monthly schedules use the month's last day when your chosen day doesn't exist.
+Turn on Sync automatically in Settings > Sync. Choose an hourly interval, a daily time, a weekday, or a day of the month. Monthly schedules use the month's last day when your chosen day doesn't exist.
 
 For daily, weekly, and monthly syncs, you can add a random delay after the chosen time. For example, a 03:00 start with a zero-to-two-hour delay runs sometime between 03:00 and 05:00. The next run shown in Jobs reflects the scheduled time. Hourly schedules count from when you save, then from each scheduled launch attempt. Manual syncs don't reset the interval.
 
@@ -70,7 +70,7 @@ These jobs contact X, media hosts, or the external links in the archive. Use tru
 
 Expand conversations collects the saved post's replies, its author's thread, and quoted or linked posts within your chosen follow depth. The default allows up to 50 hops through quoted and linked posts, starting from saved posts and their authors' own threads. Each hop can lead to several posts. Set the depth to zero to turn off linked discovery.
 
-Links in other people's replies are off by default. You can allow one hop and set how many reply links a sync may follow in Settings > Configuration.
+Links in other people's replies are off by default. You can allow one hop and set how many reply links a sync may follow in Settings > Advanced > Linked posts.
 
 ```bash
 tweetnook threads expand --limit 50
@@ -137,7 +137,7 @@ Open Jobs and choose Availability check, or run:
 tweetnook check
 ```
 
-The check is off by default. In Settings > Configuration > Check, turn on Check automatically and choose Daily, Weekly (the default), or Monthly, then set the time and day. Saved changes take effect immediately while TweetNook is running.
+The check is off by default. In Settings > Sync > Check saved tweets, turn it on and choose Daily, Weekly (the default), or Monthly, then set the time and day. Changes take effect immediately while TweetNook is running. Settings > Advanced > Checks has the rest, such as checking quotes and threads too.
 
 The check looks at saved posts and their quotes, revisits unavailable posts, and can optionally work through conversation context over several runs. It also records changes to Community Notes that it observes.
 

@@ -5,7 +5,7 @@
 const AVATAR_URL_VERSION = 3;
 // Saving the avatar download setting changes avatar URLs, so placeholders the
 // browser kept while downloads were off are asked for again (see avatarUrl and
-// submitConfigChanges).
+// changeConfig).
 const AVATAR_REVISION_KEY = 'tweetnook.avatar-revision';
 let avatarRevision = '';
 try { avatarRevision = localStorage.getItem(AVATAR_REVISION_KEY) || ''; } catch (_) { /* Storage can be disabled. */ }
@@ -90,7 +90,7 @@ function tweetApp() {
 
         showSettingsModal: false,
         modalBodyOverflow: null,
-        settingsTab: 'appearance',
+        settingsTab: 'sync',
         nookSettingsDetail: false,
         nookSyncCollections: ['bookmarks', 'likes'],
         nookLogOpenRunId: null,
@@ -379,6 +379,8 @@ function tweetApp() {
 
         closeSettings() {
             const wasOpen = this.showSettingsModal;
+            // A field saves when it's left, which hiding it doesn't count as.
+            if (wasOpen) document.activeElement?.blur?.();
             this.showSettingsModal = false;
             if (wasOpen) this.$nextTick(() => nookSettingsRestoreFocus());
         },
@@ -430,6 +432,7 @@ function tweetApp() {
         tagMethods(),
         setupMethods(),
         noticeMethods(),
+        settingsPageState(),
         configMethods(),
         accessMethods(),
         mcpSetupMethods(),

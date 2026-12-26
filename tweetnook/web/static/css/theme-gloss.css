@@ -207,19 +207,6 @@
     background: var(--aero-face);
     box-shadow: 0 0 0 1px #42586a8f, inset 0 0 0 1px white;
 }
-[data-edge="gloss"] .nook-font-slider input::-webkit-slider-thumb {
-    width: 13px;
-    border: 1px solid var(--button-border);
-    border-radius: 3px;
-    background: var(--aero-face);
-}
-[data-edge="gloss"] .nook-font-slider input::-moz-range-thumb {
-    width: 11px;
-    height: 18px;
-    border: 1px solid var(--button-border);
-    border-radius: 3px;
-    background: var(--aero-face);
-}
 
 @media (forced-colors: active) {
     [data-edge="gloss"] .nook-switch { outline: 1px solid ButtonText; }
@@ -348,7 +335,7 @@
     border-top: 1px solid var(--border-color);
     background: var(--bg-secondary);
 }
-[data-edge="gloss"] :is(.nook-setting-section h3, .nook-original-body h3, .nook-stats .stats-section-title) {
+[data-edge="gloss"] :is(.nook-setting-section h3, .nook-stats .stats-section-title) {
     font-size: 17px;
     line-height: 22px;
     font-weight: 400;
@@ -418,12 +405,9 @@
 }
 @media (min-width: 800px) and (pointer: fine) {
     [data-edge="gloss"] :where(.nook-settings-navigation) .nook-settings-nav { min-height: 36px; }
-    [data-edge="gloss"] .nook-config-advanced { height: 30px; }
     [data-edge="gloss"] .nook-tag-search { min-height: 34px; }
-    [data-edge="gloss"] .nook-tag-controls .nook-button { min-height: 34px; }
 }
 [data-edge="gloss"] .nook-category-icon { color: #32628a; }
-[data-edge="gloss"] .nook-log-row:hover { background: var(--button-hover-bg); }
 [data-edge="gloss"] .nook-log-panel {
     border-color: var(--input-border);
     background: var(--field-bg);
@@ -435,17 +419,7 @@
     border-right: 1px solid var(--border-color);
 }
 @media (max-width: 440px) {
-    [data-edge="gloss"] .nook-log-copy .nook-log-meta { white-space: normal; }
     [data-edge="gloss"] .nook-log-line { padding-inline: 8px; }
-    [data-edge="gloss"] .nook-config-line:has(> :is(.nook-config-input, .nook-select)) {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 6px;
-    }
-    [data-edge="gloss"] .nook-config-line > :is(.nook-config-input, .nook-select.is-compact) {
-        width: 100%;
-        flex: auto;
-    }
 }
 [data-edge="gloss"] .nook-tag-list {
     margin-inline: 0;
@@ -455,13 +429,6 @@
 [data-edge="gloss"] .nook-tag-main { min-height: 48px; padding-block: 6px; }
 [data-edge="gloss"] .nook-tag-row.is-selected .nook-tag-name { color: var(--selected-text); }
 [data-edge="gloss"] .nook-tag-share { border-radius: 1px; height: 6px; }
-
-@media (max-width: 599px) {
-    [data-edge="gloss"] .is-config .nook-config-advanced {
-        padding: 0 8px;
-        color: var(--heading-color);
-    }
-}
 
 /* Tabs in the Jobs, Logs and browser help panels */
 [data-edge="gloss"] .nook-tab {
@@ -648,6 +615,7 @@
     [data-edge="gloss"] .nook-rank-name { flex-direction: column; align-items: stretch; gap: 0; }
     [data-edge="gloss"] .nook-rank-handle { line-height: 16px; }
 }
+[data-edge="gloss"] :is(a,button).nook-set-item:hover:not(:disabled),
 [data-edge="gloss"] .nook-stats .nook-rank-row:hover:not(:disabled) {
     background: var(--button-hover-bg);
 }

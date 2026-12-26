@@ -14,24 +14,6 @@
     :is([data-edge="bevel"], [data-edge="gloss"]) :where(.nook-settings-navigation) .nook-category-arrow { display: none; }
     :is([data-edge="bevel"], [data-edge="gloss"]) .nook-category-copy > span { font-size: 14px; }
 }
-/* Keep the label with the advanced switch when the title and Save
-   need the first row to themselves. */
-@media (max-width: 599px) {
-    :is([data-edge="bevel"], [data-edge="gloss"]) .nook-detail-header.is-config { flex-wrap: wrap; }
-    :is([data-edge="bevel"], [data-edge="gloss"]) .is-config .nook-detail-actions { display: contents; }
-    :is([data-edge="bevel"], [data-edge="gloss"]) .is-config .nook-config-advanced {
-        order: 1;
-        flex-basis: 100%;
-        margin: 0;
-        justify-content: space-between;
-    }
-    :is([data-edge="bevel"], [data-edge="gloss"]) .nook-config-advanced > span:first-child {
-        position: static;
-        width: auto;
-        height: auto;
-        clip-path: none;
-    }
-}
 
 /* Bevel: classic desktop controls. Light falls from the top left, so raised
    controls have a light top-left edge and sunken fields a dark one. Buttons
@@ -250,7 +232,7 @@
 
 /* The arrow is a separate raised button inside the combo box. Leave
    the entire field clickable and preserve the listbox's keyboard focus. */
-[data-edge="bevel"] :is(.nook-select, .nook-font) .nook-select-trigger {
+[data-edge="bevel"] .nook-select .nook-select-trigger {
     padding: 4px 2px 4px 9px;
     min-height: 48px;
     grid-template-columns: minmax(0, 1fr) 24px;
@@ -391,10 +373,10 @@
     color: var(--option-active-label);
 }
 [data-edge="bevel"] .nook-td-text-head .nook-td-badge { color: var(--option-active-text); }
-[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-font [role="listbox"], .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
-[data-edge="bevel"] :is(.nook-select-menu, .nook-font [role="listbox"], .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     background: var(--field-bg);
 }
 [data-edge="bevel"] .nook-select-menu ul { padding: 0; }
@@ -738,36 +720,6 @@
 @media (prefers-reduced-motion: reduce) {
     [data-edge="bevel"] .nook-meter-cell.is-sweep { animation: none; }
     [data-edge="bevel"] .nook-meter-cell.is-sweep:nth-of-type(-n + 12) { background: var(--accent-color); }
-}
-
-/* Sliders are a one-pixel light rail with an upright rectangular thumb. */
-[data-edge="bevel"] .nook-font-slider input::-webkit-slider-runnable-track {
-    height: 1px;
-    border-radius: 0;
-    background: var(--button-text);
-}
-[data-edge="bevel"] .nook-font-slider input::-webkit-slider-thumb {
-    width: 8px;
-    height: 16px;
-    margin-top: -7.5px;
-    border-radius: 0;
-    background: var(--button-text);
-}
-[data-edge="bevel"] .nook-font-slider input::-moz-range-track,
-[data-edge="bevel"] .nook-font-slider input::-moz-range-progress {
-    height: 1px;
-    border-radius: 0;
-    background: var(--button-text);
-}
-[data-edge="bevel"] .nook-font-slider input::-moz-range-thumb {
-    width: 8px;
-    height: 16px;
-    border-radius: 0;
-    background: var(--button-text);
-}
-[data-edge="bevel"] .nook-font-slider input:focus-visible {
-    outline: 1px var(--bevel-focus-style) var(--selected-text);
-    outline-offset: 2px;
 }
 
 /* Video badges and the desktop player are panels of the window rather than

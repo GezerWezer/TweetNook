@@ -305,7 +305,7 @@ def _probe_replay_source(url: str, password: str | None) -> dict[str, object]:
             status_code=422,
             detail=(
                 "That server is not serving a replay source. On it, turn on Settings > "
-                "Configuration > Developer > Serve as replay source."
+                "Advanced > Developer > Let a test install replay this archive."
             ),
         )
     try:

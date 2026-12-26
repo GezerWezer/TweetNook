@@ -3,20 +3,20 @@
  * the spending limit and its history, and a test run against one archived post.
  */
 
+// Turning Paid on needs a spend limit, so until one is typed these wait on the page.
+const NOOK_TAGGING_PAID = ['enabled', 'api_mode', 'google_search', 'daily_spend_limit_usd', 'unlimited_spend'];
+const NOOK_TAGGING_INSTRUCTIONS_MAX = 4000;
+
 function automatedTaggingMethods() {
+    // Changes waiting for the request in flight, or for a spend limit.
+    let waiting = {};
     return {
         automatedTaggingInstalled: false,
         automatedTagging: null,
         automatedTaggingOriginal: null,
-        automatedTaggingContext: '',
-        automatedTaggingContextItems: [],
         automatedTaggingContextInput: '',
-        automatedTaggingInstructionItems: [],
         automatedTaggingInstructionInput: '',
         automatedTaggingModels: [],
-        automatedTaggingModelCache: null,
-        automatedTaggingModelCacheKey: '',
-        automatedTaggingModelCacheExpiresAt: 0,
         automatedTaggingAccounting: null,
         automatedTaggingSaving: false,
         automatedTaggingLoadingModels: false,
@@ -26,9 +26,7 @@ function automatedTaggingMethods() {
         automatedTaggingSpendRange: '30d',
         automatedTaggingError: '',
         automatedTaggingTweetId: '',
-        automatedTaggingTweetLookingUp: false,
-        automatedTaggingTweetLookupError: '',
-        automatedTaggingSelectedTweet: null,
+        automatedTaggingTestTweet: null,
         automatedTaggingTesting: false,
         automatedTaggingTestResult: null,
         automatedTaggingTestError: '',
@@ -42,38 +40,33 @@ function automatedTaggingMethods() {
             }[period] || 1;
         },
 
-        syncAutomatedTaggingSpendState(resetPeriod = true) {
-            if (!this.automatedTagging) return;
-            if (resetPeriod || !this.automatedTaggingSpendPeriod) {
-                this.automatedTaggingSpendPeriod = 'day';
-            }
-            const daily = Number(this.automatedTagging.daily_spend_limit_usd);
-            this.automatedTaggingSpendAmount = Number.isFinite(daily) && daily > 0
-                ? Number((daily * this.automatedTaggingSpendPeriodDays(this.automatedTaggingSpendPeriod)).toFixed(6))
-                : null;
+        // The saved limit is a day's; the page shows it for the period picked, to the cent.
+        syncAutomatedTaggingSpendState() {
+            const daily = Number(this.automatedTagging?.daily_spend_limit_usd);
+            const amount = daily * this.automatedTaggingSpendPeriodDays(this.automatedTaggingSpendPeriod);
+            this.automatedTaggingSpendAmount = amount > 0 ? Number(amount.toFixed(amount < 0.01 ? 6 : 2)) : null;
         },
 
         setAutomatedTaggingSpendPeriod(period) {
-            if (!this.automatedTagging) return;
             this.automatedTaggingSpendPeriod = period;
-            const daily = Number(this.automatedTagging.daily_spend_limit_usd);
-            this.automatedTaggingSpendAmount = Number.isFinite(daily) && daily > 0
-                ? Number((daily * this.automatedTaggingSpendPeriodDays(period)).toFixed(6))
-                : null;
+            this.syncAutomatedTaggingSpendState();
         },
 
-        setAutomatedTaggingSpendAmount(rawAmount) {
-            if (!this.automatedTagging) return;
-            if (rawAmount === '') {
-                this.automatedTaggingSpendAmount = null;
-                this.automatedTagging.daily_spend_limit_usd = null;
+        setAutomatedTaggingSpendAmount(input) {
+            const amount = Number(input.value);
+            if (!input.checkValidity() || (!input.value && this.automatedTagging.unlimited_spend)) {
+                input.value = this.automatedTaggingSpendAmount ?? '';
                 return;
             }
-            const amount = Number(rawAmount);
-            this.automatedTaggingSpendAmount = Number.isFinite(amount) ? amount : null;
-            this.automatedTagging.daily_spend_limit_usd = Number.isFinite(amount) && amount > 0
-                ? Number((amount / this.automatedTaggingSpendPeriodDays(this.automatedTaggingSpendPeriod)).toFixed(6))
-                : null;
+            const daily = amount ? Number((amount / this.automatedTaggingSpendPeriodDays(this.automatedTaggingSpendPeriod)).toFixed(6)) : null;
+            this.automatedTaggingSpendAmount = amount || null;
+            // A limit does nothing while config.toml says spending is unlimited.
+            this.changeAutomatedTagging({ daily_spend_limit_usd: daily, unlimited_spend: false });
+        },
+
+        automatedTaggingNeedsLimit() {
+            const values = this.automatedTagging;
+            return !!values?.enabled && values.api_mode === 'paid' && !values.unlimited_spend && !values.daily_spend_limit_usd;
         },
 
         openAutomatedTaggingSpendHistory() {
@@ -238,70 +231,109 @@ function automatedTaggingMethods() {
             const dates = first === last ? first : `${first}–${last}`;
             return `${dates}: ${this.formatAutomatedTaggingUsd(item?.estimated_cost_usd)} across ${item?.requests || 0} requests`;
         },
-        
+
         async fetchAutomatedTagging() {
             try {
                 const response = await fetch('/api/automated-tagging');
                 if (!response.ok) return;
                 const data = await response.json();
+                if (!this.automatedTaggingSaving) waiting = {};
                 this.automatedTaggingInstalled = !!data.installed;
-                this.automatedTagging = JSON.parse(JSON.stringify(data.values));
-                this.automatedTaggingOriginal = JSON.parse(JSON.stringify(data.values));
-                this.syncAutomatedTaggingSpendState();
-                this.setAutomatedTaggingContextItems(data.values.tagging_context || []);
-                this.setAutomatedTaggingInstructionItems(data.values.additional_instructions || '');
-                if (this.automatedTagging.api_mode === 'free') {
-                    this.automatedTagging.google_search = false;
-                }
-                this.automatedTaggingAccounting = data.accounting;
-                if (!this.automatedTagging.api_key) {
-                    this.automatedTaggingModels = [];
-                    this.automatedTaggingModelCache = null;
-                    this.automatedTaggingModelCacheKey = '';
-                    this.automatedTaggingModelCacheExpiresAt = 0;
-                }
+                this.automatedTaggingError = '';
+                this.adoptAutomatedTagging(data);
             } catch (error) {
                 console.error('Error fetching automated tagging settings', error);
             }
         },
 
-        async loadAutomatedTaggingModels(forceRefresh = false) {
-            if (!this.automatedTagging || this.automatedTaggingLoadingModels) return;
-            const cacheKey = [
-                this.automatedTagging.api_key || '',
-                this.automatedTagging.api_mode,
-                this.automatedTagging.processing_tier,
-            ].join('|');
-            if (
-                !forceRefresh
-                && this.automatedTaggingModelCacheKey === cacheKey
-                && Date.now() < this.automatedTaggingModelCacheExpiresAt
-            ) {
-                this.automatedTaggingModels = [...(this.automatedTaggingModelCache || [])];
+        // Only values that differ are written: replacing them all would redraw every field,
+        // including one being typed in.
+        adoptAutomatedTagging({ values, accounting }) {
+            if (values.api_mode === 'free') values.google_search = false;
+            this.automatedTaggingOriginal = nookCopy(values);
+            if (accounting) this.automatedTaggingAccounting = accounting;
+            if (!this.automatedTagging) this.automatedTagging = nookCopy(values);
+            for (const [key, value] of Object.entries(values)) {
+                if (!(key in waiting) && !nookConfigSame(this.automatedTagging[key], value)) this.automatedTagging[key] = nookCopy(value);
+            }
+            this.syncAutomatedTaggingSpendState();
+        },
+
+        // Saves settings as they change, one request at a time.
+        async changeAutomatedTagging(changes) {
+            this.automatedTaggingError = '';
+            // The models on offer depend on the key and the plan.
+            if ('api_key' in changes || 'api_mode' in changes || 'processing_tier' in changes) this.automatedTaggingModels = [];
+            Object.assign(this.automatedTagging, changes);
+            Object.assign(waiting, changes);
+            if (this.automatedTaggingSaving) return;
+            this.automatedTaggingSaving = true;
+            for (;;) {
+                const held = this.automatedTaggingNeedsLimit() ? NOOK_TAGGING_PAID : [];
+                const sending = Object.fromEntries(Object.entries(waiting).filter(([key]) => !held.includes(key)));
+                if (!Object.keys(sending).length) break;
+                waiting = Object.fromEntries(Object.entries(waiting).filter(([key]) => held.includes(key)));
+                try {
+                    const response = await fetch('/api/automated-tagging', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ values: sending }),
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not save this setting'));
+                    this.adoptAutomatedTagging(data);
+                    nookSettingsSaved(this);
+                } catch (error) {
+                    for (const key of Object.keys(sending)) {
+                        if (!(key in waiting)) this.automatedTagging[key] = nookCopy(this.automatedTaggingOriginal[key] ?? null);
+                    }
+                    this.syncAutomatedTaggingSpendState();
+                    this.automatedTaggingError = error.message;
+                }
+            }
+            this.automatedTaggingSaving = false;
+        },
+
+        // A number is saved when its field is left. One that can't be used puts the saved one back.
+        changeAutomatedTaggingNumber(key, input) {
+            const saved = this.automatedTagging[key];
+            if (!input.value || !input.checkValidity() || Number(input.value) === saved) {
+                input.value = saved;
                 return;
             }
+            this.changeAutomatedTagging({ [key]: Number(input.value) });
+        },
+
+        setAutomatedTaggingApiMode(mode) {
+            this.changeAutomatedTagging({ api_mode: mode, google_search: mode === 'paid' });
+        },
+
+        // The model in use stays on the list even when Gemini doesn't offer it for this plan.
+        automatedTaggingModelOptions() {
+            const options = this.automatedTaggingModels.map(model => ({ value: model.id, label: model.name }));
+            const current = this.automatedTagging.model;
+            if (!options.some(option => option.value === current)) options.unshift({ value: current, label: current });
+            return [...options, { value: 'refresh', label: options.length > 1 ? 'Refresh the list…' : 'Load more models…' }];
+        },
+
+        chooseAutomatedTaggingModel(value) {
+            return value === 'refresh' ? this.loadAutomatedTaggingModels() : this.changeAutomatedTagging({ model: value });
+        },
+
+        async loadAutomatedTaggingModels() {
+            if (this.automatedTaggingLoadingModels) return;
             this.automatedTaggingLoadingModels = true;
             this.automatedTaggingError = '';
             try {
+                const { api_key, api_mode, processing_tier } = this.automatedTagging;
                 const response = await fetch('/api/automated-tagging/models', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        api_key: this.automatedTagging.api_key,
-                        api_mode: this.automatedTagging.api_mode,
-                        processing_tier: this.automatedTagging.processing_tier,
-                    }),
+                    body: JSON.stringify({ api_key, api_mode, processing_tier }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load Gemini models'));
                 this.automatedTaggingModels = data.models || [];
-                this.automatedTaggingModelCache = [...this.automatedTaggingModels];
-                this.automatedTaggingModelCacheKey = cacheKey;
-                this.automatedTaggingModelCacheExpiresAt = Date.now() + 15 * 60 * 1000;
-                const modelIds = this.automatedTaggingModels.map(model => model.id);
-                if (!modelIds.includes(this.automatedTagging.model) && modelIds.length) {
-                    this.automatedTagging.model = modelIds[0];
-                }
             } catch (error) {
                 this.automatedTaggingError = error.message;
             } finally {
@@ -309,187 +341,76 @@ function automatedTaggingMethods() {
             }
         },
 
-        async saveAutomatedTagging() {
-            if (!this.automatedTagging || this.automatedTaggingSaving) return;
-            this.addAutomatedTaggingContext();
-            this.addAutomatedTaggingInstruction();
-            this.automatedTaggingSaving = true;
-            this.automatedTaggingError = '';
-            const values = JSON.parse(JSON.stringify(this.automatedTagging));
-            values.tagging_context = [...this.automatedTaggingContextItems];
-            values.additional_instructions = this.automatedTaggingInstructionItems.join('\n') || null;
-            try {
-                const response = await fetch('/api/automated-tagging', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ values }),
-                });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not save settings'));
-                this.automatedTagging = JSON.parse(JSON.stringify(data.values));
-                this.automatedTaggingOriginal = JSON.parse(JSON.stringify(data.values));
-                this.syncAutomatedTaggingSpendState(false);
-                this.setAutomatedTaggingContextItems(data.values.tagging_context || []);
-                this.setAutomatedTaggingInstructionItems(data.values.additional_instructions || '');
-                if (data.accounting) this.automatedTaggingAccounting = data.accounting;
-            } catch (error) {
-                this.automatedTaggingError = error.message;
-            } finally {
-                this.automatedTaggingSaving = false;
-            }
-        },
-
-        setAutomatedTaggingContextItems(items) {
-            const seen = new Set();
-            this.automatedTaggingContextItems = (items || [])
-                .map(value => String(value).trim())
-                .filter(value => {
-                    const folded = value.toLowerCase();
-                    if (!value || seen.has(folded)) return false;
-                    seen.add(folded);
-                    return true;
-                });
-            this.automatedTaggingContext = this.automatedTaggingContextItems.join('\n');
-            if (this.automatedTagging) {
-                this.automatedTagging.tagging_context = [...this.automatedTaggingContextItems];
-            }
-        },
-
-        setAutomatedTaggingApiMode(mode) {
-            if (!this.automatedTagging) return;
-            this.automatedTagging.api_mode = mode;
-            this.automatedTagging.google_search = mode === 'paid';
-        },
-
         addAutomatedTaggingContext() {
-            const values = this.automatedTaggingContextInput
-                .split(/[,\n]/)
-                .map(value => value.trim())
-                .filter(Boolean);
-            if (!values.length) return;
-            this.setAutomatedTaggingContextItems([
-                ...this.automatedTaggingContextItems,
-                ...values,
-            ]);
+            const saved = this.automatedTagging.tagging_context;
+            const subjects = nookDistinctLines([...saved, ...this.automatedTaggingContextInput.split(/[,\n]/)]);
             this.automatedTaggingContextInput = '';
+            if (subjects.length > saved.length) this.changeAutomatedTagging({ tagging_context: subjects });
         },
 
         handleAutomatedTaggingContextKeydown(event) {
-            if (!event) return;
-            if (event.key === 'Enter' || event.key === ',') {
-                event.preventDefault();
-                this.addAutomatedTaggingContext();
-            } else if (event.key === 'Tab') {
-                // Commit before the browser moves focus to the next control.
-                this.addAutomatedTaggingContext();
-            }
+            if (event.key !== 'Enter' && event.key !== ',') return;
+            event.preventDefault();
+            this.addAutomatedTaggingContext();
         },
 
         removeAutomatedTaggingContext(item) {
-            this.setAutomatedTaggingContextItems(
-                this.automatedTaggingContextItems.filter(value => value !== item)
-            );
+            this.changeAutomatedTagging({ tagging_context: this.automatedTagging.tagging_context.filter(value => value !== item) });
         },
 
-        setAutomatedTaggingInstructionItems(value) {
-            const source = Array.isArray(value)
-                ? value
-                : String(value || '').split(/\r?\n/);
-            const seen = new Set();
-            this.automatedTaggingInstructionItems = source
-                .map(item => String(item).trim())
-                .filter(item => {
-                    const folded = item.toLowerCase();
-                    if (!item || seen.has(folded)) return false;
-                    seen.add(folded);
-                    return true;
-                });
-            if (this.automatedTagging) {
-                this.automatedTagging.additional_instructions = this.automatedTaggingInstructionItems.join('\n') || null;
+        // Saved as one text, an instruction to a line.
+        automatedTaggingInstructions() {
+            return nookDistinctLines((this.automatedTagging.additional_instructions || '').split('\n'));
+        },
+
+        // False when they don't fit, so that what was typed can stay in its field.
+        setAutomatedTaggingInstructions(lines) {
+            const text = nookDistinctLines(lines).join('\n');
+            if (text.length > NOOK_TAGGING_INSTRUCTIONS_MAX) {
+                this.automatedTaggingError = 'Instructions can’t be longer than 4,000 characters in all.';
+                return false;
             }
+            if (text !== (this.automatedTagging.additional_instructions || '')) this.changeAutomatedTagging({ additional_instructions: text || null });
+            return true;
         },
 
         addAutomatedTaggingInstruction() {
-            const values = this.automatedTaggingInstructionInput
-                .split(/\r?\n/)
-                .map(value => value.trim())
-                .filter(Boolean);
-            if (!values.length) return;
-            this.setAutomatedTaggingInstructionItems([
-                ...this.automatedTaggingInstructionItems,
-                ...values,
-            ]);
-            this.automatedTaggingInstructionInput = '';
+            const typed = this.automatedTaggingInstructionInput.split('\n');
+            if (this.setAutomatedTaggingInstructions([...this.automatedTaggingInstructions(), ...typed])) this.automatedTaggingInstructionInput = '';
         },
 
-        removeAutomatedTaggingInstruction(item) {
-            this.setAutomatedTaggingInstructionItems(
-                this.automatedTaggingInstructionItems.filter(value => value !== item)
-            );
-        },
-
-        async lookupAutomatedTaggingTweet() {
-            const tweetId = this.automatedTaggingTweetId.trim();
-            this.automatedTaggingSelectedTweet = null;
-            this.automatedTaggingTestResult = null;
-            this.automatedTaggingTweetLookupError = '';
-            if (!tweetId) {
-                return;
-            }
-            if (!/^\d+$/.test(tweetId)) {
-                this.automatedTaggingTweetLookupError = 'Enter a numeric archived tweet ID.';
-                return;
-            }
-            this.automatedTaggingTweetLookingUp = true;
-            try {
-                const response = await fetch(`/api/automated-tagging/tweets?q=${encodeURIComponent(tweetId)}`);
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load archived tweet'));
-                if (tweetId === this.automatedTaggingTweetId.trim()) {
-                    const tweet = Array.isArray(data.tweets) ? data.tweets[0] : null;
-                    if (tweet) {
-                        this.automatedTaggingSelectedTweet = tweet;
-                    } else {
-                        this.automatedTaggingTweetLookupError = 'No archived tweet was found with that ID.';
-                    }
-                }
-            } catch (error) {
-                if (tweetId === this.automatedTaggingTweetId.trim()) {
-                    this.automatedTaggingTweetLookupError = error.message;
-                }
-            } finally {
-                if (tweetId === this.automatedTaggingTweetId.trim()) {
-                    this.automatedTaggingTweetLookingUp = false;
-                }
-            }
+        // Emptying a line removes it.
+        editAutomatedTaggingInstruction(index, text) {
+            this.setAutomatedTaggingInstructions(this.automatedTaggingInstructions().flatMap((line, at) => at === index ? text.split('\n') : [line]));
         },
 
         async runAutomatedTaggingTest() {
-            if (!this.automatedTagging || !this.automatedTaggingSelectedTweet || this.automatedTaggingTesting) return;
-            this.addAutomatedTaggingContext();
-            this.addAutomatedTaggingInstruction();
-            this.automatedTaggingTesting = true;
+            if (this.automatedTaggingTesting) return;
+            const tweetId = this.automatedTaggingTweetId.trim();
+            this.automatedTaggingTestTweet = null;
             this.automatedTaggingTestResult = null;
             this.automatedTaggingTestError = '';
-            const values = JSON.parse(JSON.stringify(this.automatedTagging));
-            values.tagging_context = [...this.automatedTaggingContextItems];
-            values.additional_instructions = this.automatedTaggingInstructionItems.join('\n') || null;
+            if (!/^\d+$/.test(tweetId)) {
+                this.automatedTaggingTestError = 'Enter the numeric ID of an archived tweet.';
+                return;
+            }
+            this.automatedTaggingTesting = true;
             try {
+                const found = await fetch(`/api/automated-tagging/tweets?q=${tweetId}`);
+                const choices = await found.json().catch(() => ({}));
+                if (!found.ok) throw new Error(apiErrorMessage(choices, 'Could not load that tweet'));
+                this.automatedTaggingTestTweet = choices.tweets?.[0] || null;
+                if (!this.automatedTaggingTestTweet) throw new Error('No archived tweet has that ID.');
                 const response = await fetch('/api/automated-tagging/test', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        tweet_id: this.automatedTaggingSelectedTweet.tweet_id,
-                        values,
-                    }),
+                    body: JSON.stringify({ tweet_id: tweetId, values: this.automatedTagging }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Test run failed'));
-                this.automatedTaggingTestResult = data;
                 if (data.accounting) this.automatedTaggingAccounting = data.accounting;
-                if (!data.success) {
-                    this.automatedTaggingTestError = data.output || 'Gemini did not return a valid tagging result';
-                }
+                if (!data.success) throw new Error(data.output || 'Gemini did not return a valid tagging result');
+                this.automatedTaggingTestResult = data;
             } catch (error) {
                 this.automatedTaggingTestError = error.message;
             } finally {
@@ -497,4 +418,10 @@ function automatedTaggingMethods() {
             }
         },
     };
+}
+
+// Trimmed, without blanks or repeats in another case.
+function nookDistinctLines(lines) {
+    const seen = new Set();
+    return lines.map(line => line.trim()).filter(line => line && !seen.has(line.toLowerCase()) && seen.add(line.toLowerCase()));
 }

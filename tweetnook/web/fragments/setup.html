@@ -284,7 +284,7 @@
                                             <div>
                                                 <div class="nook-choice-row setup-sync-switch">
                                                     <span><strong id="setup-sync-label">Sync automatically</strong><span x-text="setupScheduleSummary"></span></span>
-                                                    <button type="button" role="switch" class="nook-switch-button" aria-labelledby="setup-sync-label" :aria-checked="scheduleForm.enabled" @click="scheduleForm.enabled = !scheduleForm.enabled; scheduleFieldChanged()"><span class="nook-switch"></span></button>
+                                                    <button type="button" role="switch" class="nook-switch-button" aria-labelledby="setup-sync-label" :aria-checked="scheduleForm.enabled" @click="scheduleForm.enabled = !scheduleForm.enabled; scheduleError = ''"><span class="nook-switch"></span></button>
                                                 </div>
                                                 <section class="setup-sync-section">
                                                     <h3 id="setup-sync-what-title">What to sync</h3>
@@ -298,7 +298,7 @@
                                                         </template>
                                                     </div>
                                                 </section>
-                                                <p class="setup-help">Change how often and when it syncs, and more, in Settings → Schedule.</p>
+                                                <p class="setup-help">Change how often and when it syncs, and more, in Settings → Sync.</p>
                                             </div>
                                         </template>
                                     </div>
@@ -434,7 +434,7 @@
                                                                     <span class="nook-config-label" x-text="language.name"></span>
                                                                     <span class="nook-setting-help" x-show="ocrLanguageNote(language)" x-text="ocrLanguageNote(language)"></span>
                                                                 </span>
-                                                                <span class="nook-ocr-tier-state" x-show="ocrLanguageState(language)" x-text="ocrLanguageState(language)"></span>
+                                                                <span class="nook-ocr-tier-state" x-show="!language.pack">Included</span>
                                                             </button>
                                                         </template>
                                                         <p class="nook-setting-help nook-ocr-languages-empty" x-show="ocrLanguages && !ocrLanguageRows().length">No language matches.</p>
@@ -583,7 +583,7 @@
                                     </div>
                                 </div>
 
-                                <!-- ── Automated tagging: opened from Settings only. The package it needs, then the Gemini key ── -->
+                                <!-- ── Automated tagging: opened from Settings only, for its Gemini key ── -->
                                 <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && setupExtra === 'automated-tagging'"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
@@ -594,27 +594,19 @@
                                                 <p class="setup-modal-description">Google’s Gemini tags your posts by what they’re about, so you can find them by topic. The posts it tags are sent to Google.</p>
                                             </div>
                                         </div>
-                                        <template x-if="!automatedTaggingInstalled">
-                                            <div>
-                                                <p class="setup-help">Add the automated tagging package to TweetNook’s environment, then restart TweetNook.</p>
-                                                <pre class="setup-command">python -m pip install 'tweetnook[automated-tagging]'</pre>
-                                            </div>
-                                        </template>
-                                        <template x-if="automatedTaggingInstalled">
-                                            <form id="setup-gemini-form" class="setup-gemini" @submit.prevent="finishSetupGemini()">
-                                                <div class="nook-field" x-data="{ shown: false }">
-                                                    <div class="nook-field-body">
-                                                        <label class="nook-field-label" for="setup-gemini-key">Gemini API key</label>
-                                                        <input id="setup-gemini-key" :type="shown ? 'text' : 'password'" x-model="setupGeminiKey" data-nook-secret autocomplete="off" spellcheck="false">
-                                                    </div>
-                                                    <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide key' : 'Show key'" :aria-pressed="shown" @click="shown = !shown">
-                                                        <svg x-show="!shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5" /><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0" /></svg>
-                                                        <svg x-show="shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10" /></svg>
-                                                    </button>
+                                        <form id="setup-gemini-form" class="setup-gemini" @submit.prevent="finishSetupGemini()">
+                                            <div class="nook-field" x-data="{ shown: false }">
+                                                <div class="nook-field-body">
+                                                    <label class="nook-field-label" for="setup-gemini-key">Gemini API key</label>
+                                                    <input id="setup-gemini-key" :type="shown ? 'text' : 'password'" x-model="setupGeminiKey" data-nook-secret autocomplete="off" spellcheck="false">
                                                 </div>
-                                                <p class="setup-help">Starts on free usage. You can switch to paid and choose the model next.</p>
-                                            </form>
-                                        </template>
+                                                <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide key' : 'Show key'" :aria-pressed="shown" @click="shown = !shown">
+                                                    <svg x-show="!shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5" /><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0" /></svg>
+                                                    <svg x-show="shown" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10" /></svg>
+                                                </button>
+                                            </div>
+                                            <p class="setup-help">Starts on free usage. You can switch to paid and choose the model next.</p>
+                                        </form>
                                         <p class="setup-field-error setup-step-error" x-show="setupGeminiError" x-text="setupGeminiError" role="alert"></p>
                                     </div>
                                 </div>
@@ -692,8 +684,7 @@
                         <button type="button" class="nook-button is-primary" x-show="setupExtra === 'ocr' && !setupOcrChoosing()" :disabled="!ocr" @click="finishSetupExtra()">Done</button>
                         <button type="button" class="nook-button is-primary" x-show="setupTaggingExplainer()" @click="nextSetupTagging()">Next</button>
                         <button type="button" class="nook-button is-primary" x-show="setupMcpPage() && !setupTaggingExplainer()" :disabled="!accessData" @click="finishSetupAgent()">Done</button>
-                        <button type="button" class="nook-button is-primary" x-show="setupExtra === 'automated-tagging' && !automatedTaggingInstalled" :disabled="setupGeminiBusy" @click="checkSetupGemini()" x-text="setupGeminiBusy ? 'Checking…' : 'Check again'"></button>
-                        <button type="submit" form="setup-gemini-form" class="nook-button is-primary" x-show="setupExtra === 'automated-tagging' && automatedTaggingInstalled" :disabled="setupGeminiBusy || !setupGeminiKey.trim()" x-text="setupGeminiBusy ? 'Saving…' : 'Turn on'"></button>
+                        <button type="submit" form="setup-gemini-form" class="nook-button is-primary" x-show="setupExtra === 'automated-tagging'" :disabled="setupGeminiBusy || !setupGeminiKey.trim()" x-text="setupGeminiBusy ? 'Saving…' : 'Turn on'"></button>
                     </div>
 
                     <div class="setup-modal-footer setup-completion-footer" x-show="setupCompletionVisible">

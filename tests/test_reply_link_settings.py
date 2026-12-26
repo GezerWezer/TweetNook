@@ -39,8 +39,8 @@ def test_reply_limit_defaults_validation_persistence_and_schema(paths):
     env["TWEETNOOK_REPLY_LINKED_LIMIT"] = "7"
     assert load_config(env)[0].sync.reply_linked_limit == 7
     schema = get_config_ui_schema()
-    assert "sync.reply_linked_depth" in schema["whitelist"]
-    assert "sync.reply_linked_limit" not in schema["whitelist"]
+    linked = next(group for group in schema["groups"] if group["title"] == "Linked posts")
+    assert linked["fields"][-2:] == ["sync.reply_linked_depth", "sync.reply_linked_limit"]
     assert schema["visible_when"]["sync.reply_linked_limit"] == ["sync.reply_linked_depth"]
 
 

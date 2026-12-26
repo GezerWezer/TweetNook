@@ -119,6 +119,9 @@ def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, mode
     assert list(by_key) == [pack.key for pack in ocr_models.PACKS]
     assert by_key["korean"]["downloaded"] and not by_key["th"]["downloaded"]
     assert by_key["korean"]["megabytes"] == 13.5
+    # What a pack reads, which its name says for Korean but not for Devanagari.
+    assert by_key["korean"]["languages"] == "Korean"
+    assert "Hindi" in by_key["devanagari"]["languages"]
     assert body["download"] is None
     assert "coverage" not in body
 

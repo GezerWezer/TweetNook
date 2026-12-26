@@ -1,119 +1,71 @@
-                    <!-- Add-ons: a row for each optional feature, opening its setup until that's done, then its page nested under the list -->
-                    <div class="nook-setting-body nook-addons" x-show="settingsTab === 'addons' && nookAddon !== 'automated-tagging'" x-data="nookAddonsPage()">
-                        <p class="nook-access-error nook-addons-error" x-show="ocrError || (!nookAddon && agentError)" x-text="ocrError || agentError" role="alert"></p>
+<!-- Add-ons: a row for each optional feature, opening its setup until that's done, then its page nested under the list. -->
+<div class="nook-setting-body nook-set-page nook-addons" data-settings-page="addons" x-show="settingsTab === 'addons' && nookAddon !== 'automated-tagging'" x-data="nookAddonsPage()">
+    <p class="nook-field-error" x-show="ocrError || (!nookAddon && agentError)" x-text="ocrError || agentError" role="alert"></p>
 
-                        <!-- Rows match the Settings categories: icon, name, then the add-on's state -->
-                        <div x-show="!nookAddon" class="nook-addon-list">
-                            <button type="button" class="nook-settings-nav nook-addon-row" data-addon="ocr" @click="open('ocr')" :aria-label="'OCR, ' + addonState('ocr').label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z" />
-  <path d="M7 7h10v2h-4v8h-2V9H7z" />
-</svg></span><span class="nook-category-copy"><span>OCR</span></span><span class="nook-addon-state" :class="'is-' + addonState('ocr').kind" x-text="addonState('ocr').label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
-</svg></span></button>
-                            <button type="button" class="nook-settings-nav nook-addon-row" data-addon="automated-tagging" @click="open('automated-tagging')" :aria-label="'Automated tagging, ' + addonState('automated-tagging').label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" />
-  <path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" />
-  <path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" />
-</svg></span><span class="nook-category-copy"><span>Automated tagging</span></span><span class="nook-addon-state" :class="'is-' + addonState('automated-tagging').kind" x-text="addonState('automated-tagging').label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
-</svg></span></button>
-                            <button type="button" class="nook-settings-nav nook-addon-row" data-addon="agent-search" @click="open('agent-search')" :aria-label="'Agent search, ' + addonState('agent-search').label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15 13h-2V9h2zm4 0h-2V9h2z" />
-  <path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12" />
-  <path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4" />
-</svg></span><span class="nook-category-copy"><span>Agent search</span></span><span class="nook-addon-state" :class="'is-' + addonState('agent-search').kind" x-text="addonState('agent-search').label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
-</svg></span></button>
-                            <button type="button" class="nook-settings-nav nook-addon-row" data-addon="agent-tagging" @click="open('agent-tagging')" :aria-label="'Agent tagging, ' + addonState('agent-tagging').label"><span class="nook-category-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" />
-  <path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" />
-  <path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" />
-</svg></span><span class="nook-category-copy"><span>Agent tagging</span></span><span class="nook-addon-state" :class="'is-' + addonState('agent-tagging').kind" x-text="addonState('agent-tagging').label"></span><span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
-</svg></span></button>
-                        </div>
+    <div x-show="!nookAddon" class="nook-set-list">
+        <button type="button" class="nook-set-item" data-addon="ocr" data-setting="OCR" data-setting-words="read text images videos" @click="open('ocr')"><span class="nook-set-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z" /><path d="M7 7h10v2h-4v8h-2V9H7z" /></svg></span><span class="nook-set-copy"><strong>OCR</strong></span><span class="nook-set-value" :class="'is-' + addonState('ocr').kind" x-text="addonState('ocr').label"></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+        <button type="button" class="nook-set-item" data-addon="automated-tagging" x-show="automatedTaggingInstalled" data-setting="Automated tagging" data-setting-words="gemini" @click="open('automated-tagging')"><span class="nook-set-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /><path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" /><path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" /></svg></span><span class="nook-set-copy"><strong>Automated tagging</strong></span><span class="nook-set-value" :class="'is-' + addonState('automated-tagging').kind" x-text="addonState('automated-tagging').label"></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+        <button type="button" class="nook-set-item" data-addon="agent-search" data-setting="Agent search" data-setting-words="mcp claude" @click="open('agent-search')"><span class="nook-set-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M15 13h-2V9h2zm4 0h-2V9h2z" /><path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12" /><path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4" /></svg></span><span class="nook-set-copy"><strong>Agent search</strong></span><span class="nook-set-value" :class="'is-' + addonState('agent-search').kind" x-text="addonState('agent-search').label"></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+        <button type="button" class="nook-set-item" data-addon="agent-tagging" data-setting="Agent tagging" data-setting-words="mcp claude" @click="open('agent-tagging')"><span class="nook-set-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /><path d="M12 2H7.04a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34A5 5 0 0 0 22.24 12h-2.07a3 3 0 0 1-.71 3.12l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4H12z" /><path d="M18.57 2c0 1.9 1.54 3.43 3.43 3.43v1.14A3.43 3.43 0 0 0 18.57 10h-1.14c0-1.9-1.54-3.43-3.43-3.43V5.43c1.9 0 3.43-1.54 3.43-3.43z" /></svg></span><span class="nook-set-copy"><strong>Agent tagging</strong></span><span class="nook-set-value" :class="'is-' + addonState('agent-tagging').kind" x-text="addonState('agent-tagging').label"></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+    </div>
 
-                        <!-- include settings/agent-search.html -->
+    <!-- include settings/agent-search.html -->
 
-                        <!-- include settings/agent-tagging.html -->
+    <!-- include settings/agent-tagging.html -->
 
-                        <!-- OCR: text in images and videos -->
-                        <template x-if="nookAddon === 'ocr' && ocr && !ocrSettingUp()">
-                            <div class="nook-ocr">
-                                <section class="nook-setting-section" aria-labelledby="nook-ocr-model-title">
-                                    <h3 id="nook-ocr-model-title">Model</h3>
-                                    <div class="nook-ocr-tiers" role="radiogroup" aria-labelledby="nook-ocr-model-title">
-                                        <template x-for="detector in ocr.detectors" :key="detector.size">
-                                            <button type="button" role="radio" class="nook-ocr-tier" :aria-checked="String(ocr.model.detector === detector.size)" :disabled="ocrModelBusy()" @click="chooseOcrDetector(detector)">
-                                                <span class="nook-ocr-radio" aria-hidden="true"></span>
-                                                <span class="nook-config-copy">
-                                                    <span class="nook-config-label" x-text="detector.label"></span>
-                                                    <span class="nook-setting-help" x-text="detector.note"></span>
-                                                </span>
-                                                <span class="nook-ocr-tier-state" :class="{ 'is-used': ocrDetectorState(detector) === 'In use' }"><span x-show="ocrDetectorState(detector) === 'In use'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span><span x-text="ocrDetectorState(detector)"></span></span>
-                                            </button>
-                                        </template>
-                                    </div>
-                                    <template x-if="ocrModelDownload()">
-                                        <div class="nook-ocr-progress">
-                                            <span class="nook-setting-help" x-text="ocrDownloadLabel()"></span>
-                                            <div class="nook-meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
-                                        </div>
-                                    </template>
-                                    <p class="nook-access-error nook-ocr-error" x-show="ocrModelFailure()" x-text="ocrModelFailure()" role="alert"></p>
-                                    <template x-if="ocr.unused_megabytes && ocrConfirm !== 'unused'">
-                                        <div class="nook-ocr-row nook-ocr-unused">
-                                            <span class="nook-setting-help" x-text="'Other detector sizes take ' + ocr.unused_megabytes + ' MB. Switching back to them needs no download.'"></span>
-                                            <button type="button" class="nook-button is-text is-sm" :disabled="ocrModelBusy()" @click="ocrConfirm = 'unused'">Remove</button>
-                                        </div>
-                                    </template>
-                                    <template x-if="ocrConfirm === 'unused'">
-                                        <div class="nook-config-confirm" role="group" aria-label="Confirm removing unused detector sizes" @keydown.escape.stop="ocrConfirm = ''">
-                                            <span>Remove the sizes not in use? Text they read stays searchable.</span>
-                                            <span class="nook-config-confirm-actions">
-                                                <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="ocrConfirm = ''">Cancel</button>
-                                                <button type="button" class="nook-button is-danger" @click="removeUnusedOcr()">Remove</button>
-                                            </span>
-                                        </div>
-                                    </template>
-                                </section>
-
-                                <section class="nook-setting-section" aria-labelledby="nook-ocr-languages-title">
-                                    <div class="nook-section-title">
-                                        <h3 id="nook-ocr-languages-title">Languages</h3>
-                                        <span x-show="ocrAddedLanguages()" x-text="ocrAddedLanguages() + ' added'"></span>
-                                    </div>
-                                    <p class="nook-setting-help nook-ocr-languages-help">Each language you add rereads the lines the model is unsure of, so it adds time to every image. Languages in the same script are added together.</p>
-                                    <div class="nook-search is-sm nook-ocr-language-search">
-                                        <span class="nook-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2m0 2a6 6 0 1 1 0 12 6 6 0 1 1 0-12"/></svg></span>
-                                        <input type="text" inputmode="search" aria-label="Search languages" placeholder="Search languages" autocomplete="off" x-model="ocrLanguageSearch" x-ref="ocrLanguageSearch"
-                                               @keydown.escape="if (ocrLanguageSearch) { $event.stopPropagation(); ocrLanguageSearch = '' }">
-                                        <button type="button" class="nook-search-clear" aria-label="Clear search" x-show="ocrLanguageSearch" @click="ocrLanguageSearch = ''; $refs.ocrLanguageSearch.focus()">
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z"/></svg>
-                                        </button>
-                                    </div>
-                                    <div class="nook-ocr-languages" role="group" aria-labelledby="nook-ocr-languages-title">
-                                        <template x-for="language in ocrLanguageRows()" :key="language.name">
-                                            <button type="button" role="checkbox" class="nook-ocr-tier nook-ocr-language" :class="{ 'is-included': !language.pack }" :aria-checked="String(ocrLanguageChecked(language))" :disabled="ocrLanguageLocked(language)" @click="toggleOcrLanguage(language)">
-                                                <span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span>
-                                                <span class="nook-config-copy">
-                                                    <span class="nook-config-label" x-text="language.name"></span>
-                                                    <span class="nook-setting-help" x-show="ocrLanguageNote(language)" x-text="ocrLanguageNote(language)"></span>
-                                                </span>
-                                                <span class="nook-ocr-tier-state" x-show="ocrLanguageState(language)" x-text="ocrLanguageState(language)"></span>
-                                            </button>
-                                        </template>
-                                        <p class="nook-setting-help nook-ocr-languages-empty" x-show="ocrLanguages && !ocrLanguageRows().length">No language matches.</p>
-                                        <p class="nook-setting-help nook-ocr-languages-empty" x-show="!ocrLanguages">Loading languages…</p>
-                                    </div>
-                                    <template x-if="ocrPackDownload()">
-                                        <div class="nook-ocr-progress">
-                                            <span class="nook-setting-help" x-text="ocrDownloadLabel(ocrPackLabel(ocrPackDownload().key))"></span>
-                                            <div class="nook-meter" role="progressbar" aria-label="Language download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
-                                        </div>
-                                    </template>
-                                    <p class="nook-access-error nook-ocr-error" x-show="ocrPackFailure()" x-text="ocrPackFailure()" role="alert"></p>
-                                </section>
-                            </div>
-                        </template>
+    <!-- OCR: text in images and videos -->
+    <template x-if="nookAddon === 'ocr' && ocr && !ocrSettingUp()">
+        <div data-settings-addon="ocr">
+            <section class="nook-setting-section" data-settings-section="Model">
+                <h3>Model</h3>
+                <div role="radiogroup" aria-label="Model">
+                    <template x-for="detector in ocr.detectors" :key="detector.size">
+                        <button type="button" role="radio" class="nook-set-row nook-set-choice" :aria-checked="String(ocr.model.detector === detector.size)" :disabled="ocrModelBusy()" @click="chooseOcrDetector(detector)">
+                            <span class="nook-set-copy"><span class="nook-set-label" x-text="detector.label"></span><span class="nook-set-help" x-text="detector.note + (detector.downloaded ? '' : ` ${detector.megabytes} MB download.`)"></span></span>
+                            <span class="nook-radio" aria-hidden="true"></span>
+                        </button>
+                    </template>
+                </div>
+                <template x-if="ocrModelDownload()">
+                    <div class="nook-ocr-progress">
+                        <span class="nook-set-help" x-text="ocrDownloadLabel()"></span>
+                        <div class="nook-meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
                     </div>
+                </template>
+                <p class="nook-field-error" x-show="ocrModelFailure()" x-text="ocrModelFailure()" role="alert"></p>
+                <div class="nook-set-row" x-show="ocr.unused_megabytes">
+                    <span class="nook-set-copy"><span class="nook-set-label">Unused sizes</span><span class="nook-set-help" x-text="ocr.unused_megabytes + ' MB'"></span></span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" x-ref="ocrUnused" :disabled="ocrModelBusy() || ocrConfirm" @click="ocrConfirm = true">Remove</button></span>
+                </div>
+                <template x-if="ocrConfirm && ocr.unused_megabytes">
+                    <div class="nook-config-confirm" role="group" aria-label="Confirm removing unused sizes" @keydown.escape.stop="ocrConfirm = false; $nextTick(() => $refs.ocrUnused.focus())">
+                        <span>Remove the sizes not in use? Text they read stays searchable.</span>
+                        <span class="nook-config-confirm-actions">
+                            <button type="button" class="nook-button is-text" x-init="$nextTick(() => $el.focus())" @click="ocrConfirm = false; $nextTick(() => $refs.ocrUnused.focus())">Cancel</button>
+                            <button type="button" class="nook-button is-danger" @click="removeUnusedOcr()">Remove</button>
+                        </span>
+                    </div>
+                </template>
+            </section>
+
+            <section class="nook-setting-section" data-settings-section="Languages">
+                <h3 class="has-info">Languages<span class="nook-info" x-html="nookInfo('Languages')"></span></h3>
+                <div role="group" aria-label="Languages">
+                    <template x-for="pack in ocr.packs" :key="pack.key">
+                        <button type="button" role="checkbox" class="nook-set-row nook-set-choice" :aria-checked="String(pack.downloaded || ocrDownloading(pack.key))" :disabled="ocrDownloading() || !!ocrBusy" @click="toggleOcrPack(pack)">
+                            <span class="nook-set-copy"><span class="nook-set-label" x-text="pack.label"></span><span class="nook-set-help" x-text="ocrPackNote(pack)" x-show="ocrPackNote(pack)"></span></span>
+                            <span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span>
+                        </button>
+                    </template>
+                </div>
+                <template x-if="ocrPackDownload()">
+                    <div class="nook-ocr-progress">
+                        <span class="nook-set-help" x-text="ocrDownloadLabel(ocrPackLabel(ocrPackDownload().key))"></span>
+                        <div class="nook-meter" role="progressbar" aria-label="Language download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                    </div>
+                </template>
+                <p class="nook-field-error" x-show="ocrPackFailure()" x-text="ocrPackFailure()" role="alert"></p>
+            </section>
+        </div>
+    </template>
+</div>

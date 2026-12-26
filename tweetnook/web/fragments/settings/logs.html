@@ -1,6 +1,6 @@
                     <!-- Logs -->
                     <!-- Activity lists runs, and a run opens its log in the detail pane; Server shows the Web server's own log -->
-                    <div class="nook-setting-body nook-logs-page" x-show="settingsTab === 'logs'" x-data="nookLogsPage()" @keydown.escape="if (nookLogRun) { $event.stopPropagation(); back(); }">
+                    <div class="nook-setting-body nook-logs-page" data-settings-page="logs" x-show="settingsTab === 'logs'" x-data="nookLogsPage()" @keydown.escape="if (nookLogRun) { $event.stopPropagation(); back(); }">
                         <div x-show="!nookLogRun">
                             <div class="nook-tabs is-fill nook-logs-tabs" role="tablist" aria-label="Logs">
                                 <button type="button" role="tab" class="nook-tab" id="nook-logs-tab-activity" aria-controls="nook-logs-activity" :aria-selected="logsView === 'activity'" :tabindex="logsView === 'activity' ? 0 : -1" @click="showView('activity')" @keydown="viewKey($event)"><span class="nook-tab-label">Activity</span></button>
@@ -9,17 +9,17 @@
                             <div id="nook-logs-activity" role="tabpanel" aria-labelledby="nook-logs-tab-activity" x-show="logsView === 'activity'">
                             <div x-show="activityRunsLoading && !activityRuns.length" class="nook-empty"><span>Loading logs…</span></div>
                             <div x-show="!activityRunsLoading && !activityRuns.length" class="nook-empty"><strong>No logs yet</strong><span>Runs appear here after your first sync or import.</span></div>
-                            <template x-for="run in activityRuns" :key="run.run_id">
-                                <button type="button" class="nook-log-row" :data-run="run.run_id" @click="open(run)" :aria-label="nookRunTitle(run.command) + ', ' + metaText(run)">
-                                    <span class="nook-log-copy">
-                                        <strong x-text="nookRunTitle(run.command)"></strong>
-                                        <span class="nook-log-meta"><span x-text="originLabel(run.origin)"></span> · <span class="nook-log-state" :class="'is-' + statusKind(run)" x-text="statusLabel(run)"></span> · <span x-text="whenLabel(run.started_at)"></span><span x-show="durationLabel(run)" x-text="' · ' + durationLabel(run)"></span></span>
-                                    </span>
-                                    <span class="nook-category-arrow"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z" />
-</svg></span>
-                                </button>
-                            </template>
+                            <div class="nook-set-list">
+                                <template x-for="run in activityRuns" :key="run.run_id">
+                                <button type="button" class="nook-set-item" :data-run="run.run_id" @click="open(run)" :aria-label="nookRunTitle(run.command) + ', ' + metaText(run)">
+                                        <span class="nook-set-copy">
+                                            <strong x-text="nookRunTitle(run.command)"></strong>
+                                            <span class="nook-set-help"><span x-text="originLabel(run.origin)"></span> · <span :class="'is-' + statusKind(run)" x-text="statusLabel(run)"></span> · <span x-text="whenLabel(run.started_at)"></span><span x-show="durationLabel(run)" x-text="' · ' + durationLabel(run)"></span></span>
+                                        </span>
+                                        <span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span>
+                                    </button>
+                                </template>
+                                </div>
                             </div>
                         </div>
 
@@ -32,7 +32,6 @@
                                         <p class="nook-log-meta"><span x-text="originLabel(nookLogRun.origin)"></span> · <span class="nook-log-state" :class="'is-' + statusKind(nookLogRun)" x-text="statusLabel(nookLogRun)"></span> · <span x-text="fullTime(nookLogRun.started_at)"></span><span x-show="durationLabel(nookLogRun)" x-text="' · ' + durationLabel(nookLogRun)"></span></p>
                                     </div>
                                 </template>
-                                <p class="nook-log-meta" x-show="!nookLogRun">What the server did outside a run: starting up, scheduling syncs, launching jobs, and errors.</p>
 
                                 <div class="nook-log-toolbar">
                                     <span class="nook-log-counts">
@@ -45,7 +44,7 @@
                                             <span>Verbose</span>
                                             <button type="button" role="switch" class="nook-switch-button" :aria-checked="String(verbose)" @click="toggleVerbose()"><span class="nook-switch"></span></button>
                                         </label>
-                                        <button type="button" class="nook-button" :disabled="!lines()?.length" @click="download()" :title="nookLogRun ? 'Saves the full log, as Verbose shows it' : 'Saves the whole server log, older files included'" x-text="downloadFailed ? 'Download failed' : 'Download'"></button>
+                                        <button type="button" class="nook-button is-sm" :disabled="!lines()?.length" @click="download()" :title="nookLogRun ? 'Saves the full log, as Verbose shows it' : 'Saves the whole server log, older files included'" x-text="downloadFailed ? 'Download failed' : 'Download'"></button>
                                     </span>
                                 </div>
 

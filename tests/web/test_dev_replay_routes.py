@@ -184,9 +184,8 @@ def test_config_refuses_enabling_replay_source_without_password(make_web_client)
     assert response.status_code == 400
     assert "Web password" in response.json()["detail"]["message"]
     schema = get_config_ui_schema()
-    assert "web.dev_replay_source" not in schema["whitelist"]
     assert "web.dev_replay_source" not in schema["blacklist"]
-    assert "web.dev_replay_source" in schema["descriptions"]
+    assert schema["descriptions"]["web.dev_replay_source"] == "Needs a web password."
     for field in ("replay.url", "replay.password", "replay.placeholder_media"):
         assert field in schema["blacklist"]
 
@@ -682,7 +681,7 @@ def test_replay_setup_reports_a_source_that_is_not_serving(
     response = client.put("/api/setup/replay", json={"url": "source.test", "password": PASSWORD})
 
     assert response.status_code == 422
-    assert "Serve as replay source" in response.json()["detail"]["message"]
+    assert "Let a test install replay this archive" in response.json()["detail"]["message"]
     assert config_module.load_config()[0].replay.url is None
 
 

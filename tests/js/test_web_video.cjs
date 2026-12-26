@@ -668,8 +668,7 @@ test('autoplay setting plays the topmost visible video muted and shares unmuting
     assert.equal(restoredPlayback(), 'autoplay');
 
     const html = pageHtml();
-    assert.match(html, /role="switch" aria-label="Autoplay videos" :aria-checked="videoPlayback === 'autoplay'" @click="setVideoPlayback\(videoPlayback === 'autoplay' \? 'paused' : 'autoplay'\)"/);
-    assert.match(html, /Play videos muted as they scroll into view\./);
+    assert.match(html, /role="switch" class="nook-switch-button" aria-label="Autoplay videos" :aria-checked="videoPlayback === 'autoplay'" @click="setVideoPlayback\(videoPlayback === 'autoplay' \? 'paused' : 'autoplay'\)"/);
 });
 
 test('carousel arrows advance one tile, clamp at the ends, and retain player keyboard controls', () => {

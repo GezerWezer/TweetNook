@@ -1,103 +1,116 @@
-                    <!-- Access: each action takes effect independently of Configuration's Save. -->
-                    <div class="nook-setting-body nook-access" x-show="settingsTab === 'access'">
-                        <div x-show="!accessData && !accessError" class="nook-empty"><span>Loading…</span></div>
-                        <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
-                        <template x-if="accessData && showSettingsModal && settingsTab === 'access'">
-                            <div>
-                                <section class="nook-setting-section" aria-labelledby="nook-access-app-title">
-                                    <div class="nook-section-title">
-                                        <h3 id="nook-access-app-title">Apps and scripts</h3>
-                                        <a href="/api/docs" target="_blank" rel="noopener">API reference
-                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-                                        </a>
-                                    </div>
-                                    <p class="nook-setting-help">AI agents and scripts sign in with an app password instead of your web password. The read-only one is in <button type="button" class="nook-text-link" @click="nookOpenAddon($data, 'agent-search')">Agent search</button>, and the read-and-edit one in <button type="button" class="nook-text-link" @click="nookOpenAddon($data, 'agent-tagging')">Agent tagging</button>.</p>
-                                </section>
-
-                                <section class="nook-setting-section" aria-labelledby="nook-access-login-title">
-                                    <h3 id="nook-access-login-title">Browser sign-in</h3>
-                                    <div x-data="{ editing: false }">
-                                        <div class="nook-access-actions">
-                                            <div class="nook-config-copy">
-                                                <span class="nook-config-label" x-text="accessData.password_set ? 'Web password required' : 'No web password'"></span>
-                                                <span class="nook-setting-help" x-text="accessData.password_set ? 'Changing your password signs out other browsers.' : 'Anyone who can reach this server can open your archive.'"></span>
-                                            </div>
-                                            <button type="button" class="nook-button is-sm" x-ref="loginEdit" :aria-expanded="editing" aria-controls="nook-login-form" :disabled="!!accessBusy"
-                                                    @click="editing = !editing; accessPassword = accessPasswordConfirm = accessPasswordError = accessPasswordMessage = ''; if (editing) $nextTick(() => document.getElementById('nook-access-password').focus())"
-                                                    x-text="editing ? 'Cancel' : accessData.password_set ? 'Change' : 'Set password'"></button>
-                                        </div>
-                                        <p class="nook-access-status" x-show="accessPasswordMessage" role="status" x-text="accessPasswordMessage"></p>
-                                        <form id="nook-login-form" class="nook-access-form" x-show="editing"
-                                              @submit.prevent="await changeLoginPassword(); if (accessPasswordMessage) { editing = false; $nextTick(() => $refs.loginEdit.focus()) }">
-                                            <div class="nook-access-passwords">
-                                                <div class="nook-field" x-data="{ shown: false }" x-effect="if (!editing) shown = false">
-                                                    <div class="nook-field-body">
-                                                        <label class="nook-field-label" for="nook-access-password">New web password</label>
-                                                        <input id="nook-access-password" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="accessPassword" @input="accessPasswordError = ''; accessPasswordMessage = ''">
-                                                    </div>
-                                                    <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide password' : 'Show password'" :aria-pressed="shown" @click="shown = !shown"><svg x-show="!shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5"/><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0"/></svg><svg x-show="shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10"/></svg></button>
-                                                </div>
-                                                <div class="nook-field" x-data="{ shown: false }" x-effect="if (!editing) shown = false">
-                                                    <div class="nook-field-body">
-                                                        <label class="nook-field-label" for="nook-access-password-confirm">Confirm password</label>
-                                                        <input id="nook-access-password-confirm" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="accessPasswordConfirm" @input="accessPasswordError = ''; accessPasswordMessage = ''">
-                                                    </div>
-                                                    <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide password' : 'Show password'" :aria-pressed="shown" @click="shown = !shown"><svg x-show="!shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5"/><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0"/></svg><svg x-show="shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10"/></svg></button>
-                                                </div>
-                                            </div>
-                                            <div class="nook-access-actions">
-                                                <p class="nook-access-error" x-show="accessPasswordError" x-text="accessPasswordError" role="alert"></p>
-                                                <button type="submit" class="nook-button is-primary" :disabled="!!accessBusy || !accessPassword" x-text="accessBusy === 'password' ? 'Saving…' : accessData.password_set ? 'Change password' : 'Set password'"></button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                    <div class="nook-access-sessions" x-show="accessData.password_set">
-                                        <div class="nook-config-line">
-                                            <div class="nook-config-copy">
-                                                <h4 class="nook-config-label">Sign out other browsers</h4>
-                                                <p class="nook-setting-help">Browsers that remember your password may stay signed in until closed. Connected programs keep working.</p>
-                                                <p class="nook-access-status" x-show="accessSessionsMessage" x-text="accessSessionsMessage" role="status"></p>
-                                            </div>
-                                            <button type="button" class="nook-button" :disabled="!!accessBusy" @click="signOutOtherBrowsers()" x-text="accessBusy === 'sessions' ? 'Signing out…' : 'Sign out'"></button>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                <section class="nook-setting-section" aria-labelledby="nook-access-server-title" x-data="{ editing: false }">
-                                    <h3 id="nook-access-server-title">Network</h3>
-                                    <div class="nook-access-actions">
-                                        <div class="nook-config-copy">
-                                            <span class="nook-config-label">Web server address</span>
-                                            <code x-text="accessServerAddress()"></code>
-                                        </div>
-                                        <button type="button" class="nook-button is-sm" x-ref="addressEdit" :aria-expanded="editing" aria-controls="nook-address-form" :disabled="!!accessBusy"
-                                                @click="editing = !editing; accessHost = accessData.host; accessPort = accessData.port; accessServerError = ''; if (editing) $nextTick(() => $refs.hostInput.focus())"
-                                                x-text="editing ? 'Cancel' : 'Edit'"></button>
-                                    </div>
-                                    <p class="nook-access-status" x-show="!editing && accessServerMessage" role="status" x-text="accessServerMessage"></p>
-                                    <form class="nook-access-form" id="nook-address-form" x-show="editing" @submit.prevent="await saveAccessServer(); if (accessServerMessage) { editing = false; $nextTick(() => $refs.addressEdit.focus()) }" @input="accessServerError = ''">
-                                        <p class="nook-setting-help">Use <code>127.0.0.1</code> for this device only or <code>0.0.0.0</code> for all network interfaces.</p>
-                                        <div class="nook-access-server">
-                                            <div class="nook-field">
-                                                <div class="nook-field-body">
-                                                    <label class="nook-field-label" for="nook-access-host">Host</label>
-                                                    <input id="nook-access-host" x-ref="hostInput" type="text" spellcheck="false" autocomplete="off" required x-model="accessHost">
-                                                </div>
-                                            </div>
-                                            <div class="nook-field">
-                                                <div class="nook-field-body">
-                                                    <label class="nook-field-label" for="nook-access-port">Port</label>
-                                                    <input id="nook-access-port" type="number" min="1" max="65535" inputmode="numeric" required x-model.number="accessPort">
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div class="nook-access-actions">
-                                            <p class="nook-access-error" x-show="accessServerError" x-text="accessServerError" role="alert"></p>
-                                            <p class="nook-access-status" x-show="!accessServerError">Restart TweetNook to apply changes.</p>
-                                            <button type="submit" class="nook-button is-primary" :disabled="!!accessBusy || !accessServerChanged()" x-text="accessBusy === 'server' ? 'Saving…' : 'Save address'"></button>
-                                        </div>
-                                    </form>
-                                </section>
+<!-- Access: who can open the archive, and how. Each action takes effect on its own. -->
+<div class="nook-setting-body nook-set-page nook-access" data-settings-page="access" x-show="settingsTab === 'access'">
+    <div x-show="!accessData && !accessError" class="nook-empty"><span>Loading…</span></div>
+    <p class="nook-access-error" x-show="accessError" x-text="accessError" role="alert"></p>
+    <template x-if="accessData && showSettingsModal && settingsTab === 'access'">
+        <div>
+            <section class="nook-setting-section" data-settings-section="Browser sign-in" x-data="{ editing: false }">
+                <h3>Browser sign-in</h3>
+                <div class="nook-set-row" data-setting="Web password">
+                    <span class="nook-set-copy">
+                        <span class="nook-set-label">Web password</span>
+                        <span class="nook-set-help" role="status" x-show="accessPasswordMessage" x-text="accessPasswordMessage"></span>
+                        <span class="nook-set-help" x-show="!accessData.password_set">Not set. Anyone who can reach this server can open your archive.</span>
+                    </span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" x-ref="loginEdit" :aria-expanded="editing" aria-controls="nook-login-form" :disabled="!!accessBusy"
+                            @click="editing = !editing; accessPassword = accessPasswordConfirm = accessPasswordError = accessPasswordMessage = ''; if (editing) $nextTick(() => document.getElementById('nook-access-password').focus())"
+                            x-text="editing ? 'Cancel' : accessData.password_set ? 'Change' : 'Set password'"></button></span>
+                </div>
+                <form id="nook-login-form" class="nook-access-form" x-show="editing"
+                      @submit.prevent="await changeLoginPassword(); if (accessPasswordMessage) { editing = false; $nextTick(() => $refs.loginEdit.focus()) }">
+                    <p class="nook-set-note" x-show="accessData.password_set">Signs out other browsers.</p>
+                    <div class="nook-access-passwords">
+                        <div class="nook-field" x-data="{ shown: false }" x-effect="if (!editing) shown = false">
+                            <div class="nook-field-body">
+                                <label class="nook-field-label" for="nook-access-password">New web password</label>
+                                <input id="nook-access-password" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="accessPassword" @input="accessPasswordError = ''; accessPasswordMessage = ''">
                             </div>
-                        </template>
+                            <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide password' : 'Show password'" :aria-pressed="shown" @click="shown = !shown"><svg x-show="!shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5"/><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0"/></svg><svg x-show="shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10"/></svg></button>
+                        </div>
+                        <div class="nook-field" x-data="{ shown: false }" x-effect="if (!editing) shown = false">
+                            <div class="nook-field-body">
+                                <label class="nook-field-label" for="nook-access-password-confirm">Confirm password</label>
+                                <input id="nook-access-password-confirm" :type="shown ? 'text' : 'password'" autocomplete="new-password" x-model="accessPasswordConfirm" @input="accessPasswordError = ''; accessPasswordMessage = ''">
+                            </div>
+                            <button type="button" class="nook-icon-button is-quiet" :aria-label="shown ? 'Hide password' : 'Show password'" :aria-pressed="shown" @click="shown = !shown"><svg x-show="!shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 7.37C18.68 5.25 15.92 3 12 3S5.32 5.25 3.6 7.37a18 18 0 0 0-2.5 4.17l-.02.07v.02l-.02.02-.13.35.13.35v.01l.02.03.03.07a11 11 0 0 0 .58 1.25c.41.8 1.04 1.86 1.9 2.92C5.33 18.75 8.09 21 12 21s6.68-2.25 8.4-4.37a18 18 0 0 0 2.5-4.17l.02-.07.01-.03.14-.36-.13-.35v-.01l-.02-.03-.03-.07a11 11 0 0 0-.58-1.25c-.41-.8-1.04-1.86-1.9-2.92M12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79c.37.7.93 1.64 1.7 2.58C6.67 17.25 8.91 19 12 19s5.32-1.75 6.85-3.63A16 16 0 0 0 20.9 12q-.12-.3-.37-.79a16 16 0 0 0-1.7-2.58C17.33 6.75 15.09 5 12 5"/><path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-2 0a2 2 0 1 0-4 0 2 2 0 0 0 4 0"/></svg><svg x-show="shown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" focusable="false"><path d="M20.4 16.63c1.14-1.4 2-2.96 2.67-4.63l-.02-.06q-.91-2.34-2.44-4.3l-1.43 1.42A16 16 0 0 1 20.91 12q-.12.3-.37.79c-.37.7-.93 1.64-1.7 2.58C17.33 17.25 15.09 19 12 19q-1.29-.01-2.38-.37l-1.55 1.54A10 10 0 0 0 12 21c3.92 0 6.68-2.25 8.4-4.37M2.7 22.7l20-20-1.4-1.4-3.57 3.55A10 10 0 0 0 12 3C8.08 3 5.32 5.25 3.6 7.37A17 17 0 0 0 .93 12a17 17 0 0 0 3.8 5.86L1.28 21.3zM12 5C8.92 5 6.68 6.75 5.15 8.63A16 16 0 0 0 3.08 12l.38.79a16 16 0 0 0 2.68 3.66l2.41-2.42a4 4 0 0 1 5.48-5.48L16.3 6.3A8 8 0 0 0 12 5m0 5a2 2 0 0 0-1.93 2.52l2.45-2.45A2 2 0 0 0 12 10"/></svg></button>
+                        </div>
                     </div>
+                    <div class="nook-access-actions">
+                        <p class="nook-access-error" x-show="accessPasswordError" x-text="accessPasswordError" role="alert"></p>
+                        <button type="submit" class="nook-button is-primary" :disabled="!!accessBusy || !accessPassword" x-text="accessBusy === 'password' ? 'Saving…' : accessData.password_set ? 'Change password' : 'Set password'"></button>
+                    </div>
+                </form>
+                <div class="nook-set-row" data-setting="Other browsers" x-show="accessData.password_set">
+                    <span class="nook-set-copy">
+                        <span class="nook-set-label">Other browsers</span>
+                        <span class="nook-set-help" role="status" x-show="accessSessionsMessage" x-text="accessSessionsMessage"></span>
+                    </span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" :disabled="!!accessBusy" @click="signOutOtherBrowsers()" x-text="accessBusy === 'sessions' ? 'Signing out…' : 'Sign out'"></button></span>
+                </div>
+            </section>
+
+            <section class="nook-setting-section" data-settings-section="X account">
+                <h3>X account</h3>
+                <div class="nook-set-row" data-setting="X login" data-setting-words="twitter cookies connect">
+                    <span class="nook-set-copy">
+                        <span class="nook-set-label">X login</span>
+                        <span class="nook-set-help" x-show="setupData" x-text="setupData?.auth?.verified ? 'Connected' : 'Not connected'"></span>
+                    </span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" :disabled="!setupData" @click="rerunSetup(2)" x-text="setupData?.auth?.verified ? 'Reconnect' : 'Connect'"></button></span>
+                </div>
+            </section>
+
+            <section class="nook-setting-section" data-settings-section="Apps and scripts">
+                <h3 class="has-info">Apps and scripts<span class="nook-info" x-html="nookInfo('Apps and scripts')"></span></h3>
+                <div class="nook-set-list">
+                    <button type="button" class="nook-set-item" data-setting="Read-only app password" @click="nookOpenAddon($data, 'agent-search')"><span class="nook-set-copy"><strong>Read-only app password</strong><span class="nook-set-help">In Agent search</span></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+                    <button type="button" class="nook-set-item" data-setting="Read-and-edit app password" @click="nookOpenAddon($data, 'agent-tagging')"><span class="nook-set-copy"><strong>Read-and-edit app password</strong><span class="nook-set-help">In Agent tagging</span></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.91 12 10 17.91 8.59 16.5l4.5-4.5-4.5-4.5L10 6.09z"/></svg></span></button>
+                    <a class="nook-set-item" data-setting="API documentation" href="/api/docs" target="_blank" rel="noopener"><span class="nook-set-copy"><strong>API documentation</strong></span><span class="nook-set-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 16.5h-2V9.41l-9 9L5.59 17l9-9H7.5V6H18z"/></svg></span><span class="sr-only">(opens in a new tab)</span></a>
+                </div>
+            </section>
+
+            <section class="nook-setting-section" data-settings-section="Network" x-data="{ editing: false }">
+                <h3>Network</h3>
+                <div class="nook-set-row" data-setting="Server address" data-setting-words="host port">
+                    <span class="nook-set-copy">
+                        <span class="nook-set-label">Server address</span>
+                        <span class="nook-set-help"><code x-text="accessServerAddress()"></code></span>
+                        <span class="nook-set-help" x-show="!editing && accessServerMessage" role="status" x-text="accessServerMessage"></span>
+                    </span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" x-ref="addressEdit" :aria-expanded="editing" aria-controls="nook-address-form" :disabled="!!accessBusy"
+                            @click="editing = !editing; accessHost = accessData.host; accessPort = accessData.port; accessServerError = ''; if (editing) $nextTick(() => $refs.hostInput.focus())"
+                            x-text="editing ? 'Cancel' : 'Edit'"></button></span>
+                </div>
+                <form class="nook-access-form" id="nook-address-form" x-show="editing" @submit.prevent="await saveAccessServer(); if (accessServerMessage) { editing = false; $nextTick(() => $refs.addressEdit.focus()) }" @input="accessServerError = ''">
+                    <p class="nook-set-note">Use <code>127.0.0.1</code> for this device only, or <code>0.0.0.0</code> for your whole network. Restart TweetNook to apply.</p>
+                    <div class="nook-access-server">
+                        <div class="nook-field">
+                            <div class="nook-field-body">
+                                <label class="nook-field-label" for="nook-access-host">Host</label>
+                                <input id="nook-access-host" x-ref="hostInput" type="text" spellcheck="false" autocomplete="off" required x-model="accessHost">
+                            </div>
+                        </div>
+                        <div class="nook-field">
+                            <div class="nook-field-body">
+                                <label class="nook-field-label" for="nook-access-port">Port</label>
+                                <input id="nook-access-port" type="number" min="1" max="65535" inputmode="numeric" required x-model.number="accessPort">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="nook-access-actions">
+                        <p class="nook-access-error" x-show="accessServerError" x-text="accessServerError" role="alert"></p>
+                        <button type="submit" class="nook-button is-primary" :disabled="!!accessBusy || !accessServerChanged()" x-text="accessBusy === 'server' ? 'Saving…' : 'Save address'"></button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="nook-setting-section" data-settings-section="Setup">
+                <h3>Setup</h3>
+                <div class="nook-set-row has-info" data-setting="Run setup again">
+                    <span class="nook-set-copy"><span class="nook-set-label">Run setup again<span class="nook-info" x-html="nookInfo('Run setup again')"></span></span></span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" @click="rerunSetup()">Open setup</button></span>
+                </div>
+            </section>
+        </div>
+    </template>
+</div>

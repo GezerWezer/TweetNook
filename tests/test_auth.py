@@ -47,7 +47,7 @@ def test_resolve_auth_bundle_uses_explicit_config_values() -> None:
 
 
 def test_resolve_auth_bundle_requires_explicit_session_values() -> None:
-    with pytest.raises(AuthResolutionError, match="Settings → Setup") as exc_info:
+    with pytest.raises(AuthResolutionError, match="Settings → Access") as exc_info:
         resolve_auth_bundle(AppConfig(), env={})
 
     assert "browser" not in str(exc_info.value).lower()

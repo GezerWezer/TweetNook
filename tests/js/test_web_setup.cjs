@@ -511,8 +511,8 @@ test('setup uses a dedicated responsive X-style modal shell', () => {
     const setupMarkup = html.slice(html.indexOf('<!-- Setup Modal -->'), html.indexOf('<!-- Automated Tagging Spend History Modal -->'));
 
     assert.match(settingsMarkup, /x-show="showSettingsModal"/);
-    assert.match(settingsMarkup, /@click="nookSettingsNavigate\(\$data, 'setup'\)"/);
-    assert.match(settingsJs, /if \(key === 'setup' && !app\.isDemo\) app\.fetchSetup\(\);/);
+    // Access and Sync show Setup's state: the X login, and imported posts still missing details.
+    assert.match(settingsJs, /if \(\['access', 'sync'\]\.includes\(key\) && !app\.isDemo\) app\.fetchSetup\(\);/);
     assert.match(settingsMarkup, /@click="rerunSetup\(\)"/);
     assert.match(setupMarkup, /x-show="showSetupModal"/);
     assert.match(setupMarkup, /class="setup-desktop-required" role="note"/);
@@ -581,7 +581,7 @@ test('first-run gating loads archive resources only after completion and preserv
     app.rerunSetup();
     assert.equal(app.setupFlowStep, 1);
     assert.equal(app.setupRerun, true);
-    assert.equal(app.settingsTab, 'setup');
+    assert.equal(app.settingsTab, 'access', 'closing Settings later reopens where Setup was started');
     assert.equal(app.showSettingsModal, false);
     assert.equal(app.showSetupModal, true);
     assert.equal(JSON.stringify(app.setupData), before);

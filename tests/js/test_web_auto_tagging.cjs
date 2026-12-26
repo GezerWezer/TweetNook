@@ -1,8 +1,11 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { appScripts, pageHtml } = require('./page_scripts.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { appScripts, appScriptsWith, pageHtml } = require('./page_scripts.cjs');
 const {
+    ROOT,
     browserContext,
     immediateComponent,
     loadScripts,
@@ -10,57 +13,84 @@ const {
     run,
 } = require('./web_harness.cjs');
 
-test('automated tagging is an add-on with its own page, and Setup says how to install it', () => {
+// The settings as the server keeps them: each request is recorded, and its changes come back saved.
+function taggingApp(saved = {}) {
+    const context = browserContext();
+    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    const server = {
+        values: {
+            enabled: true, api_key: '********', api_mode: 'free', model: 'gemini-3.6-flash', thinking_level: 'high',
+            google_search: false, processing_tier: 'standard', free_batch_size: 20, daily_spend_limit_usd: null,
+            unlimited_spend: false, tagging_context: [], additional_instructions: null, ...saved,
+        },
+        sent: [],
+        refuse: '',
+    };
+    const reply = (ok, body) => ({ ok, async json() { return JSON.parse(JSON.stringify(body)); } });
+    context.fetch = async (url, options = {}) => {
+        if (url !== '/api/automated-tagging') return reply(false, {});
+        if (options.method === 'PUT') {
+            const { values } = JSON.parse(options.body);
+            server.sent.push(values);
+            await server.answered;
+            if (server.refuse) return reply(false, { detail: { message: server.refuse } });
+            Object.assign(server.values, values);
+        }
+        return reply(true, { installed: true, values: server.values, accounting: {} });
+    };
+    return { app, server, context };
+}
+const immediate = () => new Promise(resolve => setImmediate(resolve));
+// Plain copies, since the page's own objects come from another realm.
+const plain = value => JSON.parse(JSON.stringify(value));
+const field = (value, valid = true) => ({ value, checkValidity: () => valid });
+
+test('automated tagging is an add-on with its own page, shown only where its package is installed', () => {
     const html = pageHtml();
-    assert.doesNotMatch(html, /id="nook-nav-automated-tagging"/);
-    assert.match(html, /data-addon="automated-tagging" @click="open\('automated-tagging'\)"/);
-    assert.match(html, /x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'"/);
-    assert.match(html, /<template x-if="!automatedTaggingInstalled">[\s\S]{0,400}pip install 'tweetnook\[automated-tagging\]'/);
-    assert.match(html, /automatedTaggingContextItems/);
-    assert.match(html, /handleAutomatedTaggingContextKeydown\(\$event\)/);
-    const automatedTaggingStart = html.indexOf('<!-- Optional direct-Gemini automated tagging -->');
-    const automatedTaggingEnd = html.indexOf('<!-- Config Section -->');
-    const automatedTaggingHtml = html.slice(automatedTaggingStart, automatedTaggingEnd);
-    assert.match(automatedTaggingHtml, /<fieldset[^>]*:disabled="!automatedTagging\.enabled"/);
-    assert.match(automatedTaggingHtml, /<input type="checkbox" role="switch" aria-label="Enable automated tagging" x-model="automatedTagging\.enabled"/);
-    assert.match(automatedTaggingHtml, /<input type="checkbox" x-model="automatedTagging\.google_search"/);
+    const page = fs.readFileSync(path.join(ROOT, 'tweetnook/web/fragments/settings/automated-tagging.html'), 'utf8');
+    assert.match(html, /data-addon="automated-tagging" x-show="automatedTaggingInstalled"/);
+    assert.doesNotMatch(html, /pip install 'tweetnook\[automated-tagging\]'/);
+    assert.match(page, /x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'"/);
     // Dropdowns are the shared listbox (nookSelect), never native selects.
-    assert.doesNotMatch(automatedTaggingHtml, /<select\b/);
-    assert.match(automatedTaggingHtml, /x-data="nookSelect\(\{ label: 'Gemini model', searchable: true, options: \(\) => automatedTaggingModels\.map\(model => \(\{ value: model\.id, label: model\.name \}\)\), value: \(\) => automatedTagging\.model, choose: value => \{ automatedTagging\.model = value \} \}\)"/);
-    assert.match(automatedTaggingHtml, /loadAutomatedTaggingModels\(true\)/);
-    assert.match(automatedTaggingHtml, /automatedTagging\.thinking_level = level\.key/);
-    assert.match(automatedTaggingHtml, /automatedTagging\.processing_tier = 'standard'/);
-    assert.match(automatedTaggingHtml, /automatedTagging\.processing_tier = 'flex'/);
-    assert.match(automatedTaggingHtml, /x-model="automatedTaggingSpendAmount"/);
-    assert.match(automatedTaggingHtml, /value: \(\) => automatedTaggingSpendPeriod, choose: value => \{ automatedTaggingSpendPeriod = value; setAutomatedTaggingSpendPeriod\(value\) \}/);
-    for (const period of ['day', 'week', 'month', 'year']) assert.ok(automatedTaggingHtml.includes(`{ value: '${period}', label: '`), period);
-    assert.match(html, /x-model\.number="automatedTagging\.free_batch_size"/);
-    assert.match(html, /x-model="automatedTaggingInstructionInput"/);
-    assert.match(html, /addAutomatedTaggingInstruction\(\)/);
-    assert.match(html, /removeAutomatedTaggingInstruction\(item\)/);
-    assert.match(html, /x-model="automatedTaggingTweetId"/);
-    assert.match(html, /lookupAutomatedTaggingTweet\(\)/);
-    assert.match(html, /@click="openAutomatedTaggingSpendHistory\(\)"/);
+    assert.doesNotMatch(page, /<select\b/);
+    // Every setting it had is still there.
+    for (const key of [
+        'enabled', 'api_key', 'model', 'thinking_level', 'processing_tier', 'google_search',
+        'free_batch_size', 'free_rpm', 'free_rpd', 'unknown_billing_policy', 'unknown_request_reserve_usd',
+        'max_unknown_requests_per_day', 'search_unknown_policy', 'max_unknown_search_requests',
+    ]) assert.ok(page.includes(`automatedTagging.${key}`), key);
+    assert.match(page, /setAutomatedTaggingApiMode\(/);
+    assert.match(page, /setAutomatedTaggingSpendAmount\(\$event\.target\)/);
+    assert.match(page, /@click="openAutomatedTaggingSpendHistory\(\)"/);
     assert.match(html, /automatedTaggingSpendChartData\(\)/);
     assert.match(html, /automatedTaggingSpendModels\(\)/);
 });
 
-test('automated tagging spend periods normalize to the stored daily limit', () => {
-    const context = browserContext();
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.automatedTagging = { daily_spend_limit_usd: 2 };
-
-    app.syncAutomatedTaggingSpendState();
+test('a spend limit is typed for a period and saved as a day\'s', async () => {
+    const { app, server } = taggingApp({ api_mode: 'paid', daily_spend_limit_usd: 2 });
+    await app.fetchAutomatedTagging();
     assert.equal(app.automatedTaggingSpendAmount, 2);
     app.setAutomatedTaggingSpendPeriod('week');
     assert.equal(app.automatedTaggingSpendAmount, 14);
+    assert.deepEqual(server.sent, [], 'the period only changes how the limit reads');
 
-    app.setAutomatedTaggingSpendAmount('21');
-    assert.equal(app.automatedTaggingSpendAmount, 21);
-    assert.equal(app.automatedTagging.daily_spend_limit_usd, 3);
+    app.setAutomatedTaggingSpendAmount(field('21'));
+    await immediate();
+    assert.deepEqual(server.sent, [{ daily_spend_limit_usd: 3, unlimited_spend: false }]);
     app.setAutomatedTaggingSpendPeriod('month');
     assert.equal(app.automatedTaggingSpendAmount, 90);
+
+    // 5 a week is 0.714286 a day, which mustn't come back as 5.000002.
+    app.setAutomatedTaggingSpendPeriod('week');
+    app.setAutomatedTaggingSpendAmount(field('5'));
+    await immediate();
+    assert.equal(app.automatedTaggingSpendAmount, 5);
+
+    const negative = field('-1', false);
+    app.setAutomatedTaggingSpendAmount(negative);
+    assert.equal(negative.value, 5);
+    assert.equal(server.sent.length, 2);
 });
 
 test('automated tagging spend history summarizes ranges, chart groups, and models', () => {
@@ -130,106 +160,169 @@ test('automated tagging spend history summarizes ranges, chart groups, and model
     assert.equal(buttonFocused, true);
 });
 
-test('automated tagging model refresh caches until forced', async () => {
-    const context = browserContext();
-    let requests = 0;
-    context.fetch = async () => {
-        requests += 1;
-        return {
-            ok: true,
-            async json() {
-                return { models: [{ id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' }] };
-            },
-        };
-    };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.automatedTagging = {
-        api_key: '********',
-        api_mode: 'free',
-        processing_tier: 'standard',
-        model: 'gemini-3.6-flash',
-    };
+test('settings save as they change, one request at a time and only what changed', async () => {
+    const { app, server } = taggingApp();
+    await app.fetchAutomatedTagging();
+    let answer;
+    server.answered = new Promise(resolve => { answer = resolve; });
 
-    await app.loadAutomatedTaggingModels();
-    await app.loadAutomatedTaggingModels();
-    assert.equal(requests, 1);
-    await app.loadAutomatedTaggingModels(true);
-    assert.equal(requests, 2);
+    app.changeAutomatedTagging({ thinking_level: 'low' });
+    app.changeAutomatedTagging({ free_batch_size: 5 });
+    app.changeAutomatedTagging({ free_batch_size: 8 });
+    await immediate();
+    assert.deepEqual(server.sent, [{ thinking_level: 'low' }]);
+    assert.equal(app.automatedTagging.free_batch_size, 8, 'the page shows the choice at once');
+    answer();
+    await immediate();
+    assert.deepEqual(server.sent, [{ thinking_level: 'low' }, { free_batch_size: 8 }]);
+    assert.equal(app.automatedTagging.free_batch_size, 8);
+    assert.equal(app.settingsSaved, true);
 });
 
-test('automated tagging context commits on Enter, comma, and Tab', () => {
-    const context = browserContext();
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.automatedTaggingContextInput = 'Deadlock';
-    let prevented = false;
-    app.handleAutomatedTaggingContextKeydown({
-        key: 'Enter',
-        preventDefault() {
-            prevented = true;
-        },
+test('a refused setting goes back to the saved one and says why', async () => {
+    const { app, server } = taggingApp();
+    await app.fetchAutomatedTagging();
+    server.refuse = 'The disk is full';
+    await app.changeAutomatedTagging({ thinking_level: 'low' });
+    assert.equal(app.automatedTagging.thinking_level, 'high');
+    assert.equal(app.automatedTaggingError, 'The disk is full');
+    assert.equal(app.automatedTaggingSaving, false);
+
+    server.refuse = '';
+    await app.changeAutomatedTagging({ thinking_level: 'medium' });
+    assert.equal(app.automatedTaggingError, '');
+    assert.equal(server.values.thinking_level, 'medium');
+});
+
+test('Paid waits for a spend limit while other settings still save', async () => {
+    const { app, server } = taggingApp();
+    await app.fetchAutomatedTagging();
+    app.setAutomatedTaggingApiMode('paid');
+    await immediate();
+    assert.equal(app.automatedTaggingNeedsLimit(), true);
+    assert.deepEqual(server.sent, [], 'the server refuses Paid without a limit');
+
+    await app.changeAutomatedTagging({ thinking_level: 'low' });
+    assert.deepEqual(server.sent, [{ thinking_level: 'low' }]);
+    assert.equal(app.automatedTagging.api_mode, 'paid', 'a save meanwhile leaves the choice on the page');
+
+    app.setAutomatedTaggingSpendAmount(field('5'));
+    await immediate();
+    assert.deepEqual(server.sent.at(-1), {
+        api_mode: 'paid', google_search: true, daily_spend_limit_usd: 5, unlimited_spend: false,
     });
-    assert.equal(prevented, true);
-    assert.deepEqual(Array.from(app.automatedTaggingContextItems), ['Deadlock']);
+    assert.equal(app.automatedTaggingNeedsLimit(), false);
+});
+
+test('an unusable number puts the saved one back', async () => {
+    const { app, server } = taggingApp();
+    await app.fetchAutomatedTagging();
+    for (const input of [field(''), field('99', false)]) {
+        app.changeAutomatedTaggingNumber('free_batch_size', input);
+        assert.equal(input.value, 20);
+    }
+    app.changeAutomatedTaggingNumber('free_batch_size', field('20'));
+    assert.deepEqual(server.sent, []);
+    app.changeAutomatedTaggingNumber('free_batch_size', field('12'));
+    assert.deepEqual(server.sent, [{ free_batch_size: 12 }]);
+});
+
+test('models load on request, and the one in use is never swapped for another', async () => {
+    const { app, server, context } = taggingApp({ model: 'gemini-old' });
+    await app.fetchAutomatedTagging();
+    assert.deepEqual(plain(app.automatedTaggingModelOptions()), [
+        { value: 'gemini-old', label: 'gemini-old' }, { value: 'refresh', label: 'Load more models…' },
+    ]);
+    const asked = [];
+    context.fetch = async (url, options) => {
+        asked.push([url, JSON.parse(options.body)]);
+        return { ok: true, async json() { return { models: [{ id: 'gemini-new', name: 'Gemini New' }] }; } };
+    };
+    await app.chooseAutomatedTaggingModel('refresh');
+    assert.deepEqual(asked, [['/api/automated-tagging/models', { api_key: '********', api_mode: 'free', processing_tier: 'standard' }]]);
+    assert.deepEqual(plain(app.automatedTaggingModelOptions()).map(option => option.value), ['gemini-old', 'gemini-new', 'refresh']);
+    assert.equal(app.automatedTagging.model, 'gemini-old');
+    assert.deepEqual(server.sent, []);
+});
+
+test('subjects are added on Enter or a comma, without repeats, and removed one at a time', async () => {
+    const { app, server } = taggingApp({ tagging_context: ['Deadlock'] });
+    await app.fetchAutomatedTagging();
+    const press = async (text, key) => {
+        let prevented = false;
+        app.automatedTaggingContextInput = text;
+        app.handleAutomatedTaggingContextKeydown({ key, preventDefault() { prevented = true; } });
+        await immediate();
+        return prevented;
+    };
+    assert.equal(await press('Guilty Gear', 'Enter'), true);
+    assert.equal(await press('Rust', ','), true);
     assert.equal(app.automatedTaggingContextInput, '');
+    assert.equal(await press('Rus', 't'), false);
+    assert.deepEqual(server.values.tagging_context, ['Deadlock', 'Guilty Gear', 'Rust']);
 
-    app.automatedTaggingContextInput = 'Guilty Gear';
-    prevented = false;
-    app.handleAutomatedTaggingContextKeydown({
-        key: ',',
-        preventDefault() {
-            prevented = true;
-        },
-    });
-    assert.equal(prevented, true);
-    assert.deepEqual(Array.from(app.automatedTaggingContextItems), ['Deadlock', 'Guilty Gear']);
-
-    app.automatedTaggingContextInput = 'Rust';
-    let tabPrevented = false;
-    app.handleAutomatedTaggingContextKeydown({
-        key: 'Tab',
-        preventDefault() {
-            tabPrevented = true;
-        },
-    });
-    assert.equal(tabPrevented, false);
-    assert.deepEqual(Array.from(app.automatedTaggingContextItems), ['Deadlock', 'Guilty Gear', 'Rust']);
+    await press('rust', 'Enter');
+    assert.equal(server.sent.length, 2, 'a repeat has nothing to save');
+    app.removeAutomatedTaggingContext('Deadlock');
+    await immediate();
+    assert.deepEqual(server.values.tagging_context, ['Guilty Gear', 'Rust']);
 });
 
-test('saving automated tagging includes a context hint still in the input', async () => {
-    const context = browserContext();
-    const requests = [];
-    context.fetch = async (url, options = {}) => {
-        requests.push([url, JSON.parse(options.body)]);
-        return {
-            ok: true,
-            async json() {
-                return {
-                    values: {
-                        enabled: false,
-                        api_key: '********',
-                        tagging_context: ['Deadlock'],
-                    },
-                };
-            },
-        };
+test('instructions are lines of one text: added, edited, and removed by emptying them', async () => {
+    const { app, server } = taggingApp({ additional_instructions: 'Tag the game' });
+    await app.fetchAutomatedTagging();
+    app.automatedTaggingInstructionInput = 'Skip memes';
+    app.addAutomatedTaggingInstruction();
+    await immediate();
+    assert.equal(server.values.additional_instructions, 'Tag the game\nSkip memes');
+    assert.equal(app.automatedTaggingInstructionInput, '');
+    app.editAutomatedTaggingInstruction(0, 'Tag the studio');
+    await immediate();
+    assert.equal(server.values.additional_instructions, 'Tag the studio\nSkip memes');
+    app.editAutomatedTaggingInstruction(0, '');
+    app.editAutomatedTaggingInstruction(0, '');
+    await immediate();
+    assert.equal(server.values.additional_instructions, null);
+
+    // The server takes 4,000 characters in all. What doesn't fit stays where it was typed.
+    const sent = server.sent.length;
+    app.automatedTaggingInstructionInput = 'x'.repeat(4001);
+    app.addAutomatedTaggingInstruction();
+    assert.equal(app.automatedTaggingInstructionInput.length, 4001);
+    assert.match(app.automatedTaggingError, /4,000 characters/);
+    assert.equal(server.sent.length, sent);
+});
+
+test('a test run looks the tweet up first and stops when it is not in the archive', async () => {
+    const { app, context } = taggingApp();
+    await app.fetchAutomatedTagging();
+    const asked = [];
+    let found = [];
+    context.fetch = async url => {
+        asked.push(url);
+        const body = url.includes('/tweets?') ? { tweets: found } : { success: true, result: { tags: ['maps'] } };
+        return { ok: true, async json() { return body; } };
     };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.automatedTagging = { enabled: false, api_key: '********', tagging_context: [] };
-    app.automatedTaggingContextInput = 'Deadlock';
+    app.automatedTaggingTweetId = 'abc';
+    await app.runAutomatedTaggingTest();
+    assert.match(app.automatedTaggingTestError, /numeric ID/);
+    assert.deepEqual(asked, []);
 
-    await app.saveAutomatedTagging();
+    app.automatedTaggingTweetId = ' 123 ';
+    await app.runAutomatedTaggingTest();
+    assert.match(app.automatedTaggingTestError, /No archived tweet/);
+    assert.deepEqual(asked, ['/api/automated-tagging/tweets?q=123']);
 
-    assert.equal(requests.length, 1);
-    assert.deepEqual(requests[0][1].values.tagging_context, ['Deadlock']);
-    assert.deepEqual(Array.from(app.automatedTaggingContextItems), ['Deadlock']);
+    found = [{ tweet_id: '123', text: 'A map' }];
+    await app.runAutomatedTaggingTest();
+    assert.equal(app.automatedTaggingTestError, '');
+    assert.equal(app.automatedTaggingTestTweet.tweet_id, '123');
+    assert.deepEqual(plain(app.automatedTaggingTestResult.result.tags), ['maps']);
 });
 
 test('loading tagging settings never discovers provider models implicitly', async () => {
     const context = browserContext();
-    const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
+    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({ tweetApp })');
     const component = immediateComponent(tweetApp());
     let requests = 0;
     context.fetch = async url => {
@@ -244,38 +337,6 @@ test('loading tagging settings never discovers provider models implicitly', asyn
     await component.fetchAutomatedTagging();
     assert.equal(requests, 1);
     assert.equal(modelRequests, 0);
-});
-
-test('automated tagging saves uncertainty policies and exposes their controls', async () => {
-    const context = browserContext();
-    const values = {
-        enabled: true, api_mode: 'paid', api_key: '********', tagging_context: [],
-        daily_spend_limit_usd: 0.1, unknown_billing_policy: 'stop',
-        unknown_request_reserve_usd: 0.03, max_unknown_requests_per_day: 2,
-        search_unknown_policy: 'reserve', max_unknown_search_requests: 4,
-    };
-    let submitted;
-    context.fetch = async (_url, options) => {
-        submitted = JSON.parse(options.body).values;
-        return {ok: true, async json() {return {values: submitted};}};
-    };
-    const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
-    const app = immediateComponent(tweetApp());
-    app.automatedTagging = {...values};
-    await app.saveAutomatedTagging();
-    const html = pageHtml();
-    for (const field of [
-        'unknown_billing_policy', 'unknown_request_reserve_usd',
-        'max_unknown_requests_per_day', 'search_unknown_policy', 'max_unknown_search_requests',
-    ]) {
-        assert.equal(submitted[field], values[field]);
-        assert.equal(app.automatedTagging[field], values[field]);
-        const bound = html.includes(`x-model.number="automatedTagging.${field}"`)
-            || (html.includes(`value: () => automatedTagging.${field},`) && html.includes(`{ automatedTagging.${field} = value }`));
-        assert.ok(bound, field);
-    }
-    assert.ok(html.includes('actual charges may differ'));
-    assert.ok(html.includes('Five is not a provider limit'));
 });
 
 run();

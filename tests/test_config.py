@@ -367,48 +367,19 @@ def test_check_rejects_invalid_schedule_and_cycle(changes) -> None:
 def test_config_ui_schema_only_references_real_fields_and_masks_secrets() -> None:
     schema = get_config_ui_schema()
     config_dump = AppConfig().model_dump()
-
-    def exists(path: str) -> bool:
-        section, field = path.split(".", 1)
-        return section in config_dump and field in config_dump[section]
-
-    basic = set(schema["whitelist"])
+    fields = {f"{section}.{field}" for section, values in config_dump.items() for field in values}
     blocked = set(schema["blacklist"])
-    editable = {
-        f"{section}.{field}" for section, fields in config_dump.items() for field in fields
-    } - blocked
-    advanced = editable - basic
 
-    assert basic
-    assert "sync.reply_linked_depth" in basic
-    assert basic.isdisjoint(blocked)
-    assert all(exists(path) for path in basic | blocked)
-    assert set(schema["full_width"]) <= editable
-    assert set(schema["types"]) <= editable
+    assert blocked <= fields
     assert all(f"tagging.{field}" in blocked for field in TaggingConfig.model_fields)
     assert {path for path in blocked if path.startswith("auth.")} == {
         "auth.auth_token",
         "auth.ct0",
         "auth.user_id",
     }
-    assert "web.password_hash" in blocked
-    assert all(path in schema["labels"] for path in editable)
-    assert all(path in schema["descriptions"] for path in editable)
-    assert {
-        "sync.page_delay",
-        "sync.detail_delay",
-        "sync.max_retries",
-        "sync.backoff_base",
-        "sync.detail_max_retries",
-        "sync.detail_backoff_base",
-        "sync.cooldown_threshold",
-        "sync.cooldown_duration",
-        "sync.timeout",
-        "sync.max_linked_depth",
-        "sync.reply_linked_limit",
-        "database.cache_size_kb",
-        "database.mmap_size_bytes",
-    } <= advanced
+    assert {"web.password_hash", "web.app_password", "web.read_only_app_password"} <= blocked
+    # Other pages edit these, so Advanced leaves them out.
+    assert {"web.host", "sync.collections", "schedule.time", "check.cadence"} <= blocked
 
 
 def test_sync_collections_default_order_and_validation(paths: XDGPaths) -> None:
@@ -437,13 +408,25 @@ def test_config_ui_schema_presentation_metadata_covers_the_editable_fields() -> 
         f"{section}.{field}" for section, fields in config_dump.items() for field in fields
     } - set(schema["blacklist"])
 
+    titles = [group["title"] for group in schema["groups"]]
     grouped = [path for group in schema["groups"] for path in group["fields"]]
+    assert all(titles) and len(titles) == len(set(titles))
     assert len(grouped) == len(set(grouped))
     assert set(grouped) == editable
-    assert all(group["title"] for group in schema["groups"])
-    assert set(schema["units"]) <= editable
-    assert set(schema["byte_units"]) <= editable
-    assert set(schema["controls"]) <= editable
+    # Every row has its own name; only one that would be misread also gets a sentence.
+    assert set(schema["labels"]) == editable
+    assert len(set(schema["labels"].values())) == len(editable)
+    assert set(schema["descriptions"]) < editable
+    assert schema["descriptions"]["sync.max_linked_depth"] == "0 turns this off."
+    for key in ("units", "scales", "controls", "requires", "visible_when", "number_constraints"):
+        assert set(schema[key]) <= editable, key
     assert all(set(needs) <= editable for needs in schema["requires"].values())
-    assert "sync.collections" in schema["blacklist"]
-    assert schema["descriptions"]["sync.backoff_base"].startswith("Wait before the first retry")
+    assert all(set(needs) <= editable for needs in schema["visible_when"].values())
+    # An info symbol sits on a section or on one of its rows.
+    assert set(schema["infos"]) <= editable | set(titles)
+    # Sizes are stored in KiB and bytes, and shown in MiB.
+    assert schema["scales"] == {
+        "database.cache_size_kb": 1024,
+        "database.mmap_size_bytes": 1_048_576,
+    }
+    assert {schema["units"][path] for path in schema["scales"]} == {"MiB"}

@@ -1,345 +1,181 @@
-                    <!-- Optional direct-Gemini automated tagging -->
-                    <div class="nook-setting-body nook-original-body" x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'">
-                        <template x-if="!automatedTagging">
-                            <div class="text-center p-8 text-[var(--text-secondary)]">Loading…</div>
-                        </template>
-                        <template x-if="automatedTagging">
-                            <div class="pb-10">
-                                <div x-show="automatedTaggingError" role="alert" class="rounded-xl border border-[var(--destructive-color)] p-4 text-sm text-[var(--destructive-color)]" x-text="automatedTaggingError"></div>
-
-                                <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-                                    <p class="text-sm text-[var(--text-secondary)]">Please read the <a href="https://github.com/gezerwezer/tweetnook/blob/main/docs/automated-tagging.md" target="_blank" rel="noopener noreferrer" class="font-bold text-[var(--accent-color)] hover:underline">automated tagging documentation</a> first.</p>
-                                    <p class="text-sm text-[var(--text-secondary)]">Tagging with your own AI agent instead? <button type="button" class="font-bold text-[var(--accent-color)] hover:underline" @click="nookOpenAddon($data, 'agent-tagging')">Connect an agent</button></p>
-                                    
-                                </div>
-
-                                <div class="mb-8">
-                                    <div class="flex items-start justify-between gap-4">
-                                        <div><h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Enable automated tagging</h3><p class="text-sm text-[var(--text-secondary)] mb-4">Generate tags for archived tweets automatically via a Gemini LLM. Manual tags remain available when this is off.</p></div>
-                                        <div class="flex shrink-0 items-center">
-                                            <label class="relative inline-flex cursor-pointer items-center rounded-lg">
-                                                <input type="checkbox" role="switch" aria-label="Enable automated tagging" x-model="automatedTagging.enabled" class="sr-only">
-                                                <span class="nook-switch"></span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                    <fieldset :disabled="!automatedTagging.enabled" :class="!automatedTagging.enabled ? 'opacity-50' : ''" class="mt-4 min-w-0">
-                                        <label class="nook-field">
-                                            <span class="nook-field-body"><span class="nook-field-label">Gemini API key</span>
-                                            <input type="password" autocomplete="off" aria-label="Demo API key" x-model="automatedTagging.api_key"></span>
-                                        </label>
-                                        <div class="mt-4">
-                                            <span class="text-sm font-bold text-[var(--text-secondary)]">API usage</span>
-                                            <div class="nook-segmented nook-segmented-full mt-2" role="group" aria-label="API usage">
-                                                <button type="button" @click="setAutomatedTaggingApiMode('free')"
-                                                        :aria-pressed="automatedTagging.api_mode === 'free'">Free</button>
-                                                <button type="button" @click="setAutomatedTaggingApiMode('paid')"
-                                                        :aria-pressed="automatedTagging.api_mode === 'paid'">Paid</button>
-                                            </div>
-                                            <p class="mt-2 text-sm text-[var(--text-secondary)]">Free batches multiple tweets without Google Search. Paid sends one tweet per Gemini request and can use Google Search. <a href="#" @click.prevent="null" class="font-bold text-[var(--accent-color)] hover:underline">Learn more</a></p>
-                                        </div>
-                                    </fieldset>
-                                </div>
-
-                                <fieldset :disabled="!automatedTagging.enabled" :class="!automatedTagging.enabled ? 'opacity-50' : ''" class="min-w-0 w-full">
-                                <div class="mb-8">
-                                    <div class="flex items-center justify-between gap-3">
-                                        <h3 class="text-lg font-bold text-[var(--text-primary)]">Model</h3>
-                                        <button @click="loadAutomatedTaggingModels(true)" :disabled="automatedTaggingLoadingModels" class="nook-button min-w-[9rem] shrink-0" x-text="automatedTaggingLoadingModels ? 'Loading…' : 'Refresh models'"></button>
-                                    </div>
-                                    <p class="mt-2 mb-4 text-sm text-[var(--text-secondary)]">Model refresh and test runs require internet access from the server. Choose a Gemini model for text and media tagging. Most models support this configuration, but capabilities vary. Check the <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer" class="font-bold text-[var(--accent-color)] hover:underline">model documentation</a> before choosing one.</p>
-                                    <div class="mt-2 w-full" role="group" aria-label="Gemini model">
-                                        <template x-if="!automatedTaggingModels.length">
-                                            <div class="rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] px-4 py-3 text-sm text-[var(--text-primary)]">
-                                                <div class="font-bold" x-text="automatedTagging.model"></div>
-                                                <div class="mt-1 text-xs text-[var(--text-secondary)]">Refresh models to choose from the live Gemini catalog.</div>
-                                            </div>
-                                        </template>
-                                        <template x-if="automatedTaggingModels.length">
-                                            <div class="nook-select is-wide" x-data="nookSelect({ label: 'Gemini model', searchable: true, options: () => automatedTaggingModels.map(model => ({ value: model.id, label: model.name })), value: () => automatedTagging.model, choose: value => { automatedTagging.model = value } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                <div class="nook-select-search" x-show="searchable">
-                    <label class="nook-search is-sm"><input type="search" x-ref="search" x-model="query" :placeholder="placeholder" role="combobox" aria-autocomplete="list" :aria-expanded="open"
-                           :aria-controls="uid + '-list'" :aria-activedescendant="filtered().length ? uid + '-' + active : null" @input="active = 0" autocomplete="off" spellcheck="false"></label>
+<!-- Automated tagging: Gemini tags new tweets. Changes are saved by changeAutomatedTagging (features/auto-tagging.js). -->
+<div class="nook-setting-body nook-set-page" data-settings-page="addons" data-settings-addon="automated-tagging" x-show="settingsTab === 'addons' && nookAddon === 'automated-tagging'">
+    <div x-show="!automatedTagging" class="nook-empty"><span>Loading…</span></div>
+    <template x-if="automatedTagging">
+        <div>
+            <section class="nook-setting-section">
+                <div class="nook-set-row" data-setting="Tag new tweets with Gemini" data-setting-words="automated tagging enable">
+                    <span class="nook-set-copy"><span class="nook-set-label">Tag new tweets with Gemini</span><span class="nook-set-help"><a href="https://github.com/gezerwezer/tweetnook/blob/main/docs/automated-tagging.md" target="_blank" rel="noopener noreferrer">Documentation</a></span></span>
+                    <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Tag new tweets with Gemini" :aria-checked="automatedTagging.enabled" @click="changeAutomatedTagging({ enabled: !automatedTagging.enabled })"><span class="nook-switch"></span></button></span>
                 </div>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div>
-                                        </template>
-                                    </div>
+            </section>
+            <template x-if="automatedTagging.enabled">
+                <div>
+                    <section class="nook-setting-section" data-settings-section="Gemini">
+                        <h3>Gemini</h3>
+                        <div class="nook-set-row is-stack" data-setting="API key" data-setting-words="gemini google secret">
+                            <span class="nook-set-copy"><span class="nook-set-label">API key</span></span>
+                            <span class="nook-set-control"><span class="nook-input is-long"><input type="password" autocomplete="off" aria-label="Gemini API key" :value="automatedTagging.api_key || ''" @focus="$el.select()" @change="changeAutomatedTagging({ api_key: $el.value.trim() || null })" @keydown.enter.prevent="$el.blur()"></span></span>
+                        </div>
+                        <div class="nook-set-row is-stack" data-setting="Plan" data-setting-words="free paid billing">
+                            <span class="nook-set-copy"><span class="nook-set-label">Plan</span><span class="nook-set-help" x-show="!(automatedTagging.api_mode === 'paid')">No Google Search.</span></span>
+                            <span class="nook-set-control"><span class="nook-segmented" role="radiogroup" aria-label="Plan"><button type="button" role="radio" :aria-checked="automatedTagging.api_mode === 'free'" @click="setAutomatedTaggingApiMode('free')">Free</button><button type="button" role="radio" :aria-checked="automatedTagging.api_mode === 'paid'" @click="setAutomatedTaggingApiMode('paid')">Paid</button></span></span>
+                        </div>
+                        <div class="nook-set-row is-stack" data-setting="Model">
+                            <span class="nook-set-copy"><span class="nook-set-label">Model</span><span class="nook-set-help" role="status" x-show="automatedTaggingLoadingModels">Loading models…</span></span>
+                            <span class="nook-set-control">
+                                <div class="nook-select is-compact is-long" x-data="nookSelect({ label: 'Gemini model', searchable: true, options: () => automatedTaggingModelOptions(), value: () => automatedTagging.model, choose: value => chooseAutomatedTaggingModel(value) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                    <!-- include settings/select-body.html -->
                                 </div>
-
-                                <div class="mb-8">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Thinking</h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Choose how much reasoning Gemini should use for each tag.</p>
-                                    <div class="nook-segmented nook-segmented-full" role="group" aria-label="Thinking level">
-                                        <template x-for="level in [
-                                            {key: 'none', label: 'None'},
-                                            {key: 'low', label: 'Low'},
-                                            {key: 'medium', label: 'Medium'},
-                                            {key: 'high', label: 'High'}
-                                        ]" :key="level.key">
-                                            <button type="button" @click="automatedTagging.thinking_level = level.key"
-                                                    :aria-pressed="automatedTagging.thinking_level === level.key" x-text="level.label"></button>
-                                        </template>
-                                    </div>
+                            </span>
+                        </div>
+                        <div class="nook-set-row is-stack has-info" data-setting="Thinking" data-setting-words="reasoning">
+                            <span class="nook-set-copy"><span class="nook-set-label">Thinking<span class="nook-info" x-html="nookInfo('Thinking')"></span></span></span>
+                            <span class="nook-set-control"><span class="nook-segmented" role="radiogroup" aria-label="Thinking"><button type="button" role="radio" :aria-checked="automatedTagging.thinking_level === 'none'" @click="changeAutomatedTagging({ thinking_level: 'none' })">None</button><button type="button" role="radio" :aria-checked="automatedTagging.thinking_level === 'low'" @click="changeAutomatedTagging({ thinking_level: 'low' })">Low</button><button type="button" role="radio" :aria-checked="automatedTagging.thinking_level === 'medium'" @click="changeAutomatedTagging({ thinking_level: 'medium' })">Medium</button><button type="button" role="radio" :aria-checked="automatedTagging.thinking_level === 'high'" @click="changeAutomatedTagging({ thinking_level: 'high' })">High</button></span></span>
+                        </div>
+                        <template x-if="automatedTagging.api_mode === 'paid'">
+                            <div>
+                                <div class="nook-set-row is-stack has-info" data-setting="Processing" data-setting-words="tier batch">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Processing<span class="nook-info" x-html="nookInfo('Processing')"></span></span></span>
+                                    <span class="nook-set-control"><span class="nook-segmented" role="radiogroup" aria-label="Processing"><button type="button" role="radio" :aria-checked="automatedTagging.processing_tier === 'standard'" @click="changeAutomatedTagging({ processing_tier: 'standard' })">Standard</button><button type="button" role="radio" :aria-checked="automatedTagging.processing_tier === 'flex'" @click="changeAutomatedTagging({ processing_tier: 'flex' })">Flex</button></span></span>
                                 </div>
-
-                                <div class="mb-8" x-show="automatedTagging.api_mode === 'free'">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Free quota limits</h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Keep Free requests within the configured Gemini quota.</p>
-                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                        <div><label class="nook-field"><span class="nook-field-body"><span class="nook-field-label">Batch size</span><input type="number" min="1" max="20" x-model.number="automatedTagging.free_batch_size"></span></label><p class="mt-1 text-xs text-[var(--text-secondary)]">Tweets per homogeneous request, up to 20.</p></div>
-                                        <div><label class="nook-field"><span class="nook-field-body"><span class="nook-field-label">Requests per minute</span><input type="number" min="1" x-model.number="automatedTagging.free_rpm"></span></label></div>
-                                        <div><label class="nook-field"><span class="nook-field-body"><span class="nook-field-label">Requests per day</span><input type="number" min="1" x-model.number="automatedTagging.free_rpd"></span></label></div>
-                                    </div>
+                                <div class="nook-set-row has-info" data-setting="Google Search">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Google Search<span class="nook-info" x-html="nookInfo('Google Search')"></span></span><span class="nook-set-help" x-text="`${(automatedTaggingAccounting?.search_queries_this_month || 0).toLocaleString()} of ${(automatedTaggingAccounting?.search_allowance || 5000).toLocaleString()} free searches used this month.`"></span></span>
+                                    <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Google Search" :aria-checked="automatedTagging.google_search" @click="changeAutomatedTagging({ google_search: !automatedTagging.google_search })"><span class="nook-switch"></span></button></span>
                                 </div>
-
-                                <div class="mb-8" x-show="automatedTagging.api_mode === 'paid'">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Processing</h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Choose the Gemini processing tier for Paid requests. <a href="https://ai.google.dev/gemini-api/docs/flex-inference#how-it-works" target="_blank" rel="noopener noreferrer" class="font-bold text-[var(--accent-color)] hover:underline">Learn more</a></p>
-                                    <div class="nook-segmented nook-segmented-full" role="group" aria-label="Processing tier">
-                                        <button type="button" @click="automatedTagging.processing_tier = 'standard'"
-                                                :aria-pressed="automatedTagging.processing_tier === 'standard'">Standard</button>
-                                        <button type="button" @click="automatedTagging.processing_tier = 'flex'"
-                                                :aria-pressed="automatedTagging.processing_tier === 'flex'">Flex</button>
-                                    </div>
-                                </div>
-
-                                <div class="mb-8" x-show="automatedTagging.api_mode === 'paid'">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Spend limit</h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Set the maximum amount you want to spend over the selected period.</p>
-                                    <div class="flex w-full max-w-md items-center gap-3" role="group" aria-label="Spend limit">
-                                        <label class="nook-input min-w-0 flex-1">
-                                            <span class="sr-only">Spend limit in USD</span>
-                                            <span class="nook-input-affix" aria-hidden="true">$</span>
-                                            <input type="number" min="0.01" step="0.01" x-model="automatedTaggingSpendAmount" @input="setAutomatedTaggingSpendAmount($event.target.value)">
-                                        </label>
-                                        <div class="nook-select is-compact" x-data="nookSelect({ label: 'Spend limit period', searchable: false, options: () => [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'year', label: 'Year' }], value: () => automatedTaggingSpendPeriod, choose: value => { automatedTaggingSpendPeriod = value; setAutomatedTaggingSpendPeriod(value) } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div>
-                                    </div>
-                                    <button type="button" x-ref="automatedTaggingSpendButton" @click="openAutomatedTaggingSpendHistory()" class="nook-button mt-4">View spend history</button>
-                                </div>
-
-                                <details class="mb-8" x-show="automatedTagging.api_mode === 'paid'">
-                                    <summary class="cursor-pointer text-sm font-bold text-[var(--text-primary)]">Missing usage limits</summary>
-                                    <div class="mt-3 space-y-3 text-sm text-[var(--text-secondary)]">
-                                        <p>When billing usage is missing, keep a local estimated reserve and continue within your daily budget, or stop immediately. Reserves are estimates; actual charges may differ.</p>
-                                        <div class="nook-select is-wide mt-1" x-data="nookSelect({ label: 'Missing billing usage', searchable: false, options: () => [{ value: 'reserve', label: 'Reserve and continue' }, { value: 'stop', label: 'Stop immediately' }], value: () => automatedTagging.unknown_billing_policy, choose: value => { automatedTagging.unknown_billing_policy = value } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div>
-                                        <label class="nook-field" x-show="automatedTagging.unknown_billing_policy === 'reserve'">
-                                            <span class="nook-field-body"><span class="nook-field-label">Minimum reserve per uncertain request (USD)</span><input type="number" min="0.001" step="0.001" x-model.number="automatedTagging.unknown_request_reserve_usd"></span>
-                                        </label>
-                                        <label class="nook-field" x-show="automatedTagging.unknown_billing_policy === 'reserve'">
-                                            <span class="nook-field-body"><span class="nook-field-label">Maximum uncertain billing requests per UTC day</span><input type="number" min="1" max="100" step="1" x-model.number="automatedTagging.max_unknown_requests_per_day"></span>
-                                        </label>
-                                        <p x-show="automatedTaggingAccounting?.today_unknown_cost_requests">Today: <span x-text="automatedTaggingAccounting.today_unknown_cost_requests"></span> uncertain requests; $<span x-text="automatedTaggingAccounting.today_unknown_reserved_cost_usd || '0'"></span> reserved.</p>
-                                        <div class="nook-select is-wide mt-1" x-data="nookSelect({ label: 'Missing Search usage', searchable: false, options: () => [{ value: 'reserve', label: 'Reserve and continue' }, { value: 'disable', label: 'Disable Search for the run' }], value: () => automatedTagging.search_unknown_policy, choose: value => { automatedTagging.search_unknown_policy = value } })"
-                 @click.outside="open && close(false)" @keydown="open && key($event)">
-                <button type="button" class="nook-select-trigger" x-ref="trigger" @click="toggle()" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(); }"
-                        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
-                    <span class="nook-select-label" x-text="label"></span>
-                    <span class="nook-select-value" x-text="currentLabel()"></span>
-                    <span class="nook-select-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" />
-</svg></span>
-                </button>
-                <div class="nook-popover nook-select-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
-                    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="!searchable && filtered().length ? uid + '-' + active : null">
-                        <template x-for="(option, index) in filtered()" :key="option.value">
-                            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="index === active" @click="pick(option)" @mousemove="active = index">
-                                <span class="nook-select-option" x-text="option.label"></span>
-                                <span class="nook-select-detail" x-show="option.detail" x-text="option.detail"></span>
-                                <span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span>
-                            </li>
-                        </template>
-                        <li class="nook-select-empty" x-show="!filtered().length" role="presentation">No matches</li>
-                    </ul>
-                </div>
-            </div>
-                                        <label class="nook-field" x-show="automatedTagging.search_unknown_policy === 'reserve'">
-                                            <span class="nook-field-body"><span class="nook-field-label">Maximum uncertain Search requests per run</span><input type="number" min="1" max="100" step="1" x-model.number="automatedTagging.max_unknown_search_requests"></span>
-                                        </label>
-                                        <p>Each uncertain Search request consumes an estimated five-query reserve. Five is not a provider limit. Search turns off when the uncertainty limit is reached.</p>
-                                    </div>
-                                </details>
-
-                                <div class="mb-8">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Google Search</h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Identification aid for uncertain entities and references.</p>
-                                    <label :class="automatedTagging.api_mode === 'free' ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'" class="flex items-center justify-between gap-4 rounded-lg">
-                                        <span class="text-sm font-bold text-[var(--text-secondary)]">Enable Google Search</span>
-                                        <span class="nook-checkbox"><input type="checkbox" x-model="automatedTagging.google_search" :disabled="automatedTagging.api_mode === 'free'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span>
-                                    </label>
-                                    <p x-show="automatedTagging.api_mode === 'free'" class="text-sm text-[var(--text-secondary)]">Google Search is unavailable in Free mode.</p>
-                                    <p x-show="automatedTagging.api_mode === 'paid'" class="text-sm text-[var(--text-secondary)]"><span class="font-bold text-[var(--text-primary)]" x-text="automatedTaggingAccounting?.search_queries_this_month || 0"></span> / <span x-text="automatedTaggingAccounting?.search_allowance || 5000"></span> locally observed searches this month. TweetNook stops before the free allowance using a safety reserve and resumes after the monthly rollover. This counter only knows about TweetNook requests; it cannot see searches made by another application sharing the same Google project.</p>
-                                </div>
-
-                                <div class="mb-8">
-                                    <div>
-                                        <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Tagging context <span class="font-normal text-[var(--text-secondary)]">(optional)</span></h3>
-                                        <p class="text-sm text-[var(--text-secondary)] mb-4">Add subjects you commonly archive. These remain weak hints and never override tweet or media evidence.</p>
-                                        <div class="nook-input is-block is-tokens mt-3" @mousedown="if (!$event.target.closest('button, input')) { $event.preventDefault(); $refs.automatedTaggingContextInput.focus(); }">
-                                            <template x-for="item in automatedTaggingContextItems" :key="item">
-                                                <div class="nook-token">
-                                                    <span :title="item" x-text="item"></span>
-                                                    <button type="button" @click="removeAutomatedTaggingContext(item)" :aria-label="`Remove ${item}`">
-                                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.7 7.7 13.42 12l4.3 4.3-1.42 1.4-4.3-4.28-4.3 4.3-1.4-1.42 4.28-4.3-4.3-4.3L7.7 6.3l4.3 4.28 4.3-4.3z" /></svg>
-                                                    </button>
-                                                </div>
-                                            </template>
-                                            <input x-ref="automatedTaggingContextInput" type="text" x-model="automatedTaggingContextInput" @keydown="handleAutomatedTaggingContextKeydown($event)" placeholder="Add a subject…" aria-label="Add a tagging subject">
-                                        </div>
-                                        <p class="mt-2 text-xs text-[var(--text-secondary)]">Press Enter, Tab, or comma to add a subject. No autocomplete is used here.</p>
-                                    </div>
-                                </div>
-
-                                <div class="mb-8">
-                                    <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Additional user instructions <span class="font-normal text-[var(--text-secondary)]">(optional)</span></h3>
-                                    <p class="text-sm text-[var(--text-secondary)] mb-4">Add rules for how you prefer supported subjects to be tagged. Built-in evidence, safety, output, isolation, and tag-count rules always take priority.</p>
-                                    <div class="flex items-stretch gap-2">
-                                        <label class="nook-input min-w-0 flex-1">
-                                            <span class="sr-only">New additional user instruction</span>
-                                            <input x-model="automatedTaggingInstructionInput" @keydown.enter.prevent="addAutomatedTaggingInstruction()" maxlength="1000" type="text" placeholder="For example: Prefer original-language film titles.">
-                                        </label>
-                                        <button type="button" @click="addAutomatedTaggingInstruction()" class="nook-button is-primary shrink-0">Add</button>
-                                    </div>
-                                    <div x-show="automatedTaggingInstructionItems.length" class="mt-3 space-y-2">
-                                        <template x-for="item in automatedTaggingInstructionItems" :key="item">
-                                            <div class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-3 py-2">
-                                                <span class="min-w-0 break-words text-sm text-[var(--text-primary)]" x-text="item"></span>
-                                                <button type="button" @click="removeAutomatedTaggingInstruction(item)" class="nook-icon-button is-xs is-quiet" :aria-label="`Remove ${item}`">
-                                                    <svg viewBox="0 0 24 24" aria-hidden="true" class="h-4 w-4 fill-current" fill="currentColor"><path d="M17.7 7.7 13.42 12l4.3 4.3-1.42 1.4-4.3-4.28-4.3 4.3-1.4-1.42 4.28-4.3-4.3-4.3L7.7 6.3l4.3 4.28 4.3-4.3z" /></svg>
-                                                </button>
-                                            </div>
-                                        </template>
-                                    </div>
-                                </div>
-
-                                <div id="automated-tagging-test" class="mb-8">
-                                    <div>
-                                        <h3 class="text-lg font-bold text-[var(--text-primary)]">Test run</h3>
-                                        <p class="mt-2 text-sm text-[var(--text-secondary)]">Enter an archived tweet ID to preview it using the settings currently shown above, including unsaved edits.</p>
-                                    </div>
-
-                                    <div>
-                                        <div class="nook-field"><div class="nook-field-body"><label for="automated-tagging-tweet-id" class="nook-field-label">Archived tweet ID</label>
-                                        <input id="automated-tagging-tweet-id" type="text" inputmode="numeric" autocomplete="off" x-model="automatedTaggingTweetId" @input.debounce.350ms="lookupAutomatedTaggingTweet()" @keydown.enter.prevent="lookupAutomatedTaggingTweet()" placeholder="Enter the numeric tweet ID"></div></div>
-                                        <p class="mt-2 text-xs text-[var(--text-secondary)]">The ID must belong to a tweet already in your archive.</p>
-                                        <p x-show="automatedTaggingTweetLookingUp" class="mt-2 text-sm text-[var(--text-secondary)]">Loading archived tweet…</p>
-                                        <p x-show="automatedTaggingTweetLookupError" role="alert" class="mt-2 text-sm text-[var(--destructive-color)]" x-text="automatedTaggingTweetLookupError"></p>
-                                    </div>
-
-                                    <div x-show="automatedTaggingSelectedTweet" class="rounded-xl border border-[var(--border-color)] bg-[var(--bg-primary)] p-4">
-                                        <div class="flex items-start justify-between gap-3">
-                                            <div class="min-w-0">
-                                                <p class="truncate text-sm font-bold text-[var(--text-primary)]"><span x-text="automatedTaggingSelectedTweet?.author_display_name || 'Unknown author'"></span> <span class="font-normal text-[var(--text-secondary)]" x-text="automatedTaggingSelectedTweet?.author_username ? `@${automatedTaggingSelectedTweet.author_username}` : ''"></span></p>
-                                                <p class="mt-1 text-sm text-[var(--text-primary)]" x-text="automatedTaggingSelectedTweet?.text || '(No tweet text)'"></p>
-                                                <p class="mt-1 text-xs text-[var(--text-secondary)]" x-text="`ID ${automatedTaggingSelectedTweet?.tweet_id || ''}`"></p>
-                                            </div>
-                                            <button type="button" @click="automatedTaggingTweetId = ''; automatedTaggingSelectedTweet = null; automatedTaggingTestResult = null; automatedTaggingTestError = ''; automatedTaggingTweetLookupError = ''" class="nook-button is-text shrink-0">Change</button>
-                                        </div>
-                                    </div>
-
-                                    <div class="mt-4 flex flex-col gap-3">
-                                        <p class="text-xs text-[var(--text-secondary)]"><span class="font-bold text-[var(--accent-color)]">Your settings, descriptions, and tags won't be changed.</span> The test sends one request at a time using your selected Free or Paid mode. Retries or Google Search may use additional quota, and any applicable paid spend and Search usage still count.</p>
-                                        <button id="run-automated-tagging-test-btn" type="button" @click="runAutomatedTaggingTest()" :disabled="!automatedTaggingSelectedTweet || automatedTaggingTesting" class="nook-button is-primary is-block" x-text="automatedTaggingTesting ? 'Running test…' : 'Run test'"></button>
-                                    </div>
-
-                                    <div x-show="automatedTaggingTestError" role="alert" class="rounded-xl border border-[var(--destructive-color)] p-4 text-sm text-[var(--destructive-color)] whitespace-pre-wrap" x-text="automatedTaggingTestError"></div>
-
-                                    <template x-if="automatedTaggingTestResult?.success">
-                                        <div class="rounded-xl border border-[var(--accent-color)] bg-[var(--bg-primary)] p-5 space-y-4">
-                                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                                <h5 class="font-bold text-[var(--text-primary)]">Generated preview</h5>
-                                                <span class="text-xs text-[var(--text-secondary)]" x-text="`${automatedTaggingTestResult.result.model} · ${automatedTaggingTestResult.result.content_type}`"></span>
-                                            </div>
-                                            <div x-show="automatedTaggingTestResult.result.description">
-                                                <p class="text-xs font-bold uppercase tracking-wide text-[var(--text-secondary)]">Description</p>
-                                                <p class="mt-1 text-sm leading-relaxed text-[var(--text-primary)]" x-text="automatedTaggingTestResult.result.description"></p>
-                                            </div>
-                                            <div>
-                                                <p class="text-xs font-bold uppercase tracking-wide text-[var(--text-secondary)]">Tags</p>
-                                                <div class="mt-2 flex flex-wrap gap-2">
-                                                    <template x-for="tag in automatedTaggingTestResult.result.tags" :key="tag"><span class="tag-capsule" x-text="tag"></span></template>
-                                                </div>
-                                            </div>
-                                            <details x-show="automatedTaggingTestResult.output" class="text-sm text-[var(--text-secondary)]">
-                                                <summary class="cursor-pointer font-bold">Run details</summary>
-                                                <pre class="mt-2 whitespace-pre-wrap break-words font-mono text-xs" x-text="automatedTaggingTestResult.output"></pre>
-                                            </details>
-                                        </div>
-                                    </template>
-                                </div>
-                                </fieldset>
                             </div>
                         </template>
-                    </div>
+                    </section>
+
+                    <section class="nook-setting-section" data-settings-section="Limits">
+                        <h3>Limits</h3>
+                        <template x-if="!(automatedTagging.api_mode === 'paid')">
+                            <div>
+                                <div class="nook-set-row" data-setting="Tweets per request" data-setting-words="batch size">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Tweets per request</span><span class="nook-set-help">Up to 20.</span></span>
+                                    <span class="nook-set-control"><span class="nook-input is-number"><input type="number" aria-label="Tweets per request" min="1" max="20" :value="automatedTagging.free_batch_size" @change="changeAutomatedTaggingNumber('free_batch_size', $event.target)" @keydown.enter.prevent="$event.target.blur()"></span></span>
+                                </div>
+                                <div class="nook-set-row" data-setting="Requests a minute" data-setting-words="quota rate">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Requests a minute</span></span>
+                                    <span class="nook-set-control"><span class="nook-input is-number"><input type="number" aria-label="Requests a minute" min="1" :value="automatedTagging.free_rpm" @change="changeAutomatedTaggingNumber('free_rpm', $event.target)" @keydown.enter.prevent="$event.target.blur()"></span></span>
+                                </div>
+                                <div class="nook-set-row" data-setting="Requests a day" data-setting-words="quota rate">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Requests a day</span></span>
+                                    <span class="nook-set-control"><span class="nook-input is-number"><input type="number" aria-label="Requests a day" min="1" :value="automatedTagging.free_rpd" @change="changeAutomatedTaggingNumber('free_rpd', $event.target)" @keydown.enter.prevent="$event.target.blur()"></span></span>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="automatedTagging.api_mode === 'paid'">
+                            <div>
+                                <div class="nook-set-row is-stack" data-setting="Spend at most" data-setting-words="budget cost money limit">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Spend at most</span><span class="nook-set-help" role="status" x-show="automatedTaggingNeedsLimit()">Paid starts once you set a limit.</span></span>
+                                    <span class="nook-set-control is-pair">
+                                        <span class="nook-input is-number"><span class="nook-input-affix">$</span><input type="number" min="0.01" step="0.01" aria-label="Spend limit in dollars" :placeholder="automatedTagging.unlimited_spend ? 'No limit' : ''" :value="automatedTaggingSpendAmount ?? ''" @change="setAutomatedTaggingSpendAmount($event.target)" @keydown.enter.prevent="$event.target.blur()"></span>
+                                        <div class="nook-select is-compact" x-data="nookSelect({ label: 'Spend limit period', options: () => [{ value: 'day', label: 'a day' }, { value: 'week', label: 'a week' }, { value: 'month', label: 'a month' }, { value: 'year', label: 'a year' }], value: () => automatedTaggingSpendPeriod, choose: value => setAutomatedTaggingSpendPeriod(value) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                            <!-- include settings/select-body.html -->
+                                        </div>
+                                    </span>
+                                </div>
+                                <div class="nook-set-row" data-setting="Spent this month" data-setting-words="cost money">
+                                    <span class="nook-set-copy"><span class="nook-set-label">Spent this month</span><span class="nook-set-help" x-text="formatAutomatedTaggingUsd(automatedTaggingAccounting?.month_estimated_cost_usd)"></span></span>
+                                    <span class="nook-set-control"><button type="button" x-ref="automatedTaggingSpendButton" class="nook-button is-sm" @click="openAutomatedTaggingSpendHistory()">Spend history</button></span>
+                                </div>
+                                <div class="nook-set-row is-stack has-info" data-setting="If the cost isn’t reported" data-setting-words="billing usage">
+                                    <span class="nook-set-copy"><span class="nook-set-label">If the cost isn’t reported<span class="nook-info" x-html="nookInfo('If the cost isn’t reported')"></span></span></span>
+                                    <span class="nook-set-control">
+                                        <div class="nook-select is-compact is-long" x-data="nookSelect({ label: 'If the cost isn’t reported', options: () => [{ value: 'reserve', label: 'Estimate and continue' }, { value: 'stop', label: 'Stop tagging' }], value: () => automatedTagging.unknown_billing_policy, choose: value => changeAutomatedTagging({ unknown_billing_policy: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                            <!-- include settings/select-body.html -->
+                                        </div>
+                                    </span>
+                                </div>
+                                <template x-if="automatedTagging.unknown_billing_policy === 'reserve'">
+                                    <div>
+                                        <div class="nook-set-row" data-setting="Estimate per request">
+                                            <span class="nook-set-copy"><span class="nook-set-label">Estimate per request</span></span>
+                                            <span class="nook-set-control"><span class="nook-input is-number"><span class="nook-input-affix">$</span><input type="number" aria-label="Estimate per request" min="0.001" step="any" :value="automatedTagging.unknown_request_reserve_usd" @change="changeAutomatedTaggingNumber('unknown_request_reserve_usd', $event.target)" @keydown.enter.prevent="$event.target.blur()"></span></span>
+                                        </div>
+                                        <div class="nook-set-row" data-setting="Unreported requests allowed">
+                                            <span class="nook-set-copy"><span class="nook-set-label">Unreported requests allowed</span><span class="nook-set-help" x-show="automatedTaggingAccounting?.today_unknown_cost_requests" x-text="`${automatedTaggingAccounting?.today_unknown_cost_requests} today, counted as ${formatAutomatedTaggingUsd(automatedTaggingAccounting?.today_unknown_reserved_cost_usd)}.`"></span></span>
+                                            <span class="nook-set-control"><span class="nook-input is-number"><input type="number" aria-label="Unreported requests allowed" min="1" max="100" :value="automatedTagging.max_unknown_requests_per_day" @change="changeAutomatedTaggingNumber('max_unknown_requests_per_day', $event.target)" @keydown.enter.prevent="$event.target.blur()"><span class="nook-input-affix">a day</span></span></span>
+                                        </div>
+                                    </div>
+                                </template>
+                                <template x-if="automatedTagging.google_search">
+                                    <div>
+                                        <div class="nook-set-row is-stack has-info" data-setting="If Search use isn’t reported">
+                                            <span class="nook-set-copy"><span class="nook-set-label">If Search use isn’t reported<span class="nook-info" x-html="nookInfo('If Search use isn’t reported')"></span></span></span>
+                                            <span class="nook-set-control">
+                                                <div class="nook-select is-compact is-long" x-data="nookSelect({ label: 'If Search use isn’t reported', options: () => [{ value: 'reserve', label: 'Estimate and continue' }, { value: 'disable', label: 'Turn Search off' }], value: () => automatedTagging.search_unknown_policy, choose: value => changeAutomatedTagging({ search_unknown_policy: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                                    <!-- include settings/select-body.html -->
+                                                </div>
+                                            </span>
+                                        </div>
+                                        <template x-if="automatedTagging.search_unknown_policy === 'reserve'">
+                                            <div>
+                                                <div class="nook-set-row" data-setting="Unreported searches allowed">
+                                                    <span class="nook-set-copy"><span class="nook-set-label">Unreported searches allowed</span></span>
+                                                    <span class="nook-set-control"><span class="nook-input is-number"><input type="number" aria-label="Unreported searches allowed" min="1" max="100" :value="automatedTagging.max_unknown_search_requests" @change="changeAutomatedTaggingNumber('max_unknown_search_requests', $event.target)" @keydown.enter.prevent="$event.target.blur()"><span class="nook-input-affix">a run</span></span></span>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </section>
+
+                    <section class="nook-setting-section" data-settings-section="Your guidance">
+                        <h3>Your guidance</h3>
+                        <div class="nook-set-block has-info" data-setting="Subjects you often save" data-setting-words="context hints">
+                            <span class="nook-set-label">Subjects you often save<span class="nook-info" x-html="nookInfo('Subjects you often save')"></span></span>
+                            <div class="nook-input is-block is-tokens" @mousedown="if (!$event.target.closest('button, input')) { $event.preventDefault(); $refs.automatedTaggingContextInput.focus(); }">
+                                <template x-for="item in automatedTagging.tagging_context" :key="item">
+                                    <div class="nook-token">
+                                        <span :title="item" x-text="item"></span>
+                                        <button type="button" @click="removeAutomatedTaggingContext(item)" :aria-label="`Remove ${item}`"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.7 7.7 13.42 12l4.3 4.3-1.42 1.4-4.3-4.28-4.3 4.3-1.4-1.42 4.28-4.3-4.3-4.3L7.7 6.3l4.3 4.28 4.3-4.3z" /></svg></button>
+                                    </div>
+                                </template>
+                                <input x-ref="automatedTaggingContextInput" type="text" x-model="automatedTaggingContextInput" @keydown="handleAutomatedTaggingContextKeydown($event)" @blur="addAutomatedTaggingContext()" placeholder="Add a subject…" aria-label="Add a subject">
+                            </div>
+                        </div>
+                        <div class="nook-set-block" data-setting="Instructions" data-setting-words="rules prompt">
+                            <span class="nook-set-label">Instructions</span>
+                            <ul class="nook-pref-list" aria-label="Instructions">
+                                <template x-for="(line, index) in automatedTaggingInstructions()" :key="line">
+                                    <li class="nook-pref">
+                                        <textarea rows="1" maxlength="4000" aria-label="Instruction" :value="line" x-effect="line; nookAddon; $nextTick(() => nookFitText($el))" @input="nookFitText($el)" @change="editAutomatedTaggingInstruction(index, $el.value)" @keydown.enter.prevent="$el.blur()"></textarea>
+                                        <button type="button" class="nook-icon-button is-sm is-danger nook-pref-delete" :aria-label="`Delete: ${line}`" @mousedown.prevent @click="editAutomatedTaggingInstruction(index, '')"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M11 17H9v-6h2zm4 0h-2v-6h2zM13.12 2a3.5 3.5 0 0 1 3.36 2.54L16.9 6H21v2h-1.07l-.77 10.75A3.5 3.5 0 0 1 15.67 22H8.33a3.5 3.5 0 0 1-3.5-3.25L4.08 8H3V6h4.1l.42-1.46A3.5 3.5 0 0 1 10.9 2zM6.07 8l.76 10.6c.06.8.71 1.4 1.5 1.4h7.34c.79 0 1.44-.6 1.5-1.4L17.93 8zm4.82-4a1.5 1.5 0 0 0-1.45 1.09L9.18 6h5.64l-.26-.91A1.5 1.5 0 0 0 13.12 4z"/></svg></button>
+                                    </li>
+                                </template>
+                            </ul>
+                            <div class="nook-pref-add">
+                                <span class="nook-pref-add-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 11V4h2v7h7v2h-7v7h-2v-7H4v-2z"/></svg></span>
+                                <textarea rows="1" maxlength="4000" aria-label="Add an instruction" placeholder="Add an instruction…" x-model="automatedTaggingInstructionInput" x-effect="automatedTaggingInstructionInput; $nextTick(() => nookFitText($el))" @keydown.enter.prevent="addAutomatedTaggingInstruction()" @blur="addAutomatedTaggingInstruction()"></textarea>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="nook-setting-section" data-settings-section="Test run">
+                        <h3 class="has-info">Test run<span class="nook-info" x-html="nookInfo('Test run')"></span></h3>
+                        <form class="nook-set-row is-stack" data-setting="Tweet ID" @submit.prevent="runAutomatedTaggingTest()">
+                            <label class="nook-set-copy" for="automated-tagging-tweet-id"><span class="nook-set-label">Tweet ID</span></label>
+                            <span class="nook-set-control is-pair">
+                                <span class="nook-input is-long"><input id="automated-tagging-tweet-id" type="text" inputmode="numeric" autocomplete="off" placeholder="An archived tweet" x-model="automatedTaggingTweetId"></span>
+                                <button type="submit" class="nook-button" :disabled="automatedTaggingTesting || !automatedTaggingTweetId.trim()" x-text="automatedTaggingTesting ? 'Running…' : 'Run'"></button>
+                            </span>
+                        </form>
+                        <p class="nook-field-error" role="alert" x-show="automatedTaggingTestError" x-text="automatedTaggingTestError"></p>
+                        <template x-if="automatedTaggingTestResult">
+                            <div class="nook-tagging-result" role="status">
+                                <p class="nook-set-help" x-text="`${automatedTaggingTestTweet.author_display_name || 'Unknown author'}: ${automatedTaggingTestTweet.text || 'No text'}`"></p>
+                                <p x-show="automatedTaggingTestResult.result.description" x-text="automatedTaggingTestResult.result.description"></p>
+                                <div class="nook-tagging-tags"><template x-for="tag in automatedTaggingTestResult.result.tags" :key="tag"><span class="nook-td-chip"><span x-text="tag"></span></span></template></div>
+                                <details x-show="automatedTaggingTestResult.output"><summary>Run details</summary><pre x-text="automatedTaggingTestResult.output"></pre></details>
+                            </div>
+                        </template>
+                    </section>
+                </div>
+            </template>
+        </div>
+    </template>
+</div>

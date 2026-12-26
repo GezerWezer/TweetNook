@@ -10,6 +10,7 @@ from tweetnook.config import OCR_MODELS_DIRNAME, AppConfig
 from tweetnook.enrichment.ocr_models import OcrModel, missing_reason
 from tweetnook.jobs.activity_history import list_runs, read_run
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_TITLE, option_defaults
+from tweetnook.tagging.sdk import automated_tagging_installed
 from tweetnook.web.runs import iso_time, run_state, saved_run_model
 
 
@@ -41,6 +42,8 @@ def jobs_payload(
 ) -> dict[str, Any]:
     """Every job with its state, last run and next run, for the Web jobs list.
 
+    Automated tagging is listed only where its package is installed.
+
     ``setup_queue`` holds jobs Setup starts on its own after the current one.
     """
 
@@ -59,6 +62,8 @@ def jobs_payload(
     queued = {item["kind"]: (index, item) for index, item in enumerate(queue)}
     jobs = []
     for job in JOBS:
+        if job.key == "tagging" and not automated_tagging_installed():
+            continue
         record = last.get(job.key)
         # An idle job shows how its last run ended, in the runs' own words.
         state = "never" if record is None else run_state(record)
