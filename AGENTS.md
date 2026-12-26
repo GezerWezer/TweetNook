@@ -92,7 +92,7 @@ the `index.html` shell. CI fails on files over 1,200 lines:
 - A failure-injection test must fail inside the code path it claims to cover (for example,
   after the first database write, not before the transaction starts).
 - Don't skip tests, loosen assertions or widen timeouts to get green. Find the cause.
-- Don't assume a failure is pre-existing; check it on a clean `main`.
+- Don't assume a failure is pre-existing; check it on a clean `dev`.
 - Use offline fixtures and temporary archives. Live X or Gemini calls need the user's request.
 - Node harnesses don't prove layout, gestures or video playback. Check those in a browser and
   say what was verified and what wasn't.
@@ -130,6 +130,8 @@ Never:
 
 ## Git
 
+- Work lands on `dev`. `main` holds released code and moves only at release, by fast-forward to
+  the tidied commits (`docs/PUBLISH.md`). Don't commit to it or merge into it.
 - Other sessions and the user may have uncommitted work here. Leave changes you didn't make
   alone, and stage files explicitly (never `git add -A` or `git commit -a`).
 - Commit each validated logical unit without waiting to be asked. Use conventional prefixes
