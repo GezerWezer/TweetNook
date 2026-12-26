@@ -191,7 +191,7 @@ class AgentTagging:
         ids = [result.post_id for result in results]
         known = self.store.agent_post_objects(ids)
         quotes = self.store.tagging_quote_targets(ids)
-        quoted_tags = self.store.saved_tags(list(quotes.values()))
+        quoted_tags = self.store.agent_saved_tags(list(quotes.values()))
         saved_ids: list[str] = []
         notes: list[dict[str, Any]] = []
         described: dict[str, str] = {}
@@ -235,12 +235,13 @@ class AgentTagging:
 
     # Where a run stands ---------------------------------------------------------------------
 
-    def progress(self) -> dict[str, int]:
-        """What the Add-ons page shows. Unlike ``status`` it reads no posts, which can
-        take seconds on a large archive that is all tagged."""
+    def progress(self) -> dict[str, Any]:
+        """What the Add-ons page shows. Unlike ``status`` it doesn't look for untagged posts,
+        which can take seconds on a large archive that is all tagged."""
         return {
             "tagged": self.store.agent_tagged_count(),
             "claimed": self.store.agent_live_claim_count(TAG_PASS),
+            "gemini": self.store.agent_gemini_posts(),
         }
 
     def status(self) -> dict[str, Any]:
@@ -255,6 +256,9 @@ class AgentTagging:
             "new_tags_since_cleanup": len(cleanup.new_tags(self.store, self.vocabulary)),
         }
         status["next_pass"] = None if left else self.next_pass()
+        if not left:
+            # Otherwise an archive Gemini tagged looks finished before an agent starts.
+            status["kept_from_gemini"] = self.store.agent_gemini_posts()["kept"]
         return status
 
     def sample(self) -> dict[str, Any]:

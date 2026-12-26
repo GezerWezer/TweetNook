@@ -19,6 +19,7 @@ from tweetnook.jobs.outcome import Outcome, finished_cleanly, recorded_outcome
 from tweetnook.jobs.steps import ARCHIVE_AUTH, ARCHIVE_ENRICH, MEDIA
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.storage import open_archive_store
+from tweetnook.web.notices import TAGGING_RETIRED_NOTICE
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,12 @@ class SetupState(BaseModel):
     # The first Finish leads to the extras page, the walkthrough's last, uncounted step. Setup
     # stays open there, across reloads, until the user moves past it.
     extras_pending: bool = False
+    # Whether the user has moved past the extras page, in the walkthrough or in the one-time
+    # update popup. An install that finished Setup before add-ons existed has neither.
+    addons_introduced: bool = False
+    # Whether the notification that automated tagging is being retired was raised, so one the
+    # user cleared doesn't come back at the next start.
+    tagging_retirement_announced: bool = False
     # The add-ons whose setup the user finished. Only the agent connections are recorded: OCR
     # has its model and automated tagging its key, but an agent may get through only later, in a
     # new session.
@@ -477,8 +484,27 @@ class SetupCoordinator:
 
     def leave_extras(self):
         with self.lock:
-            if self.state.extras_pending:
-                self._commit(extras_pending=False)
+            if self.state.extras_pending or not self.state.addons_introduced:
+                self._commit(extras_pending=False, addons_introduced=True)
+
+    def announce_tagging_retirement(self):
+        """Notify someone whose syncs still tag with Gemini, once, that it's being retired."""
+        with self.lock:
+            if not self.server["config"].tagging.active:
+                self.notices.remove(TAGGING_RETIRED_NOTICE)
+                return
+            if not self.state.completed or self.state.tagging_retirement_announced:
+                return
+            self.notices.add(
+                TAGGING_RETIRED_NOTICE,
+                "Automated tagging is being retired",
+                "Tagging with Gemini is no longer maintained and will be removed in a future "
+                "update. Use agent tagging instead, which gives better results.",
+                severity="warning",
+                action="agent-tagging",
+            )
+            self.state.tagging_retirement_announced = True
+            self._save_derived()
 
     def finish_addon(self, addon: str):
         with self.lock:
@@ -606,6 +632,9 @@ class SetupCoordinator:
                 "required": not self.state.completed,
                 "completed": self.state.completed,
                 "extras_pending": self.state.extras_pending,
+                "introduce_addons": self.state.completed
+                and not self.state.extras_pending
+                and not self.state.addons_introduced,
                 "addons": list(self.state.addons),
                 "web": {"password_configured": bool(self.server.get("password_hash"))},
                 "archive": {

@@ -147,6 +147,24 @@ def test_the_lead_agents_rules_cover_long_runs_and_going_without_subagents(clien
     assert f"status counts {cleanup.SUGGEST_AFTER_NEW_TAGS} or more new tags" in rules
 
 
+def test_status_names_the_setting_for_posts_gemini_tagged(archive, client) -> None:
+    archive.post("1")
+    archive.store.save_tagging_result(
+        "1", tags=["Cats", "Boxes"], description="", tagger="gemini-3.6-flash", state="gemini"
+    )
+    tool = _agent(client)
+    assert texts(tool("status")) == (
+        "Tagged by agents: 0. Left: 0. Carrying Gemini's tags: 1, which stay unless the owner "
+        "selects Retag in Settings > Add-ons > Agent tagging."
+    )
+    assert texts(tool("vocab", terms=["cats"])) == "cats: Cats (1)"
+
+    archive.store.agent_queue_gemini_posts()
+
+    assert texts(tool("status")) == "Tagged by agents: 0. Left: 1."
+    assert texts(tool("vocab", terms=["cats"])) == "cats: none"
+
+
 def test_vocab_and_closer_looks(archive, client) -> None:
     archive.post("1", photos=2, video="file")
     archive.store.set_post_tags("1", ["Persona 5", "Persona 4", "Cats"])

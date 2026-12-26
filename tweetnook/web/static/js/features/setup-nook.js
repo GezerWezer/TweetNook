@@ -958,7 +958,8 @@ const nookSetup = (() => {
             }
         },
 
-        // An add-on's setup, opened from Settings, also works on phones, with Nook in its corner.
+        // An add-on's setup also works on phones, and the update popup in a narrowed window, with
+        // Nook in their corner.
         setAddon(flag) {
             state.inAddon = flag;
         },
@@ -1062,9 +1063,11 @@ function nookSetupSecretMood(event, mismatch = false) {
 }
 
 function nookSetupWatch(dialog) {
-    nookSetup.setAddon(!!dialog.setupAddon);
+    // The pages that also work at a phone's width, where the walkthrough asks for a desktop.
+    const worksNarrow = () => !!(dialog.setupAddon || dialog.setupUpdate);
+    nookSetup.setAddon(worksNarrow());
     dialog.$watch('showSetupModal', open => {
-        nookSetup.setAddon(!!dialog.setupAddon);
+        nookSetup.setAddon(worksNarrow());
         nookSetup.setActive(open);
         if (open && !dialog.setupCompletionVisible) nookSetupCue('open');
     });

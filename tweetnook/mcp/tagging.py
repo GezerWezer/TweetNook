@@ -333,6 +333,11 @@ class TaggingTools:
             line += f" Audited: {status['audited']}."
         if status.get("new_tags_since_cleanup"):
             line += f" New tags since the last cleanup: {status['new_tags_since_cleanup']}."
+        if status.get("kept_from_gemini"):
+            line += (
+                f" Carrying Gemini's tags: {status['kept_from_gemini']}, which stay unless the "
+                "owner selects Retag in Settings > Add-ons > Agent tagging."
+            )
         if status.get("has_preferences"):
             line += " The owner has set tagging preferences, which come with the rules."
         if status.get("sample_first"):
@@ -427,7 +432,7 @@ class TaggingTools:
         terms = _list(terms, "terms must be a list of strings")
         lines = []
         for term in terms[:VOCAB_TERMS]:
-            found = (await self.archive.get("/api/v1/tags", q=str(term), limit=VOCAB_HITS))["tags"]
+            found = (await self.archive.get(f"{API}/tags", q=str(term), limit=VOCAB_HITS))["tags"]
             names = ", ".join(f"{tag['tag']} ({tag['count']})" for tag in found)
             lines.append(f"{term}: {names or 'none'}")
         return text("\n".join(lines))

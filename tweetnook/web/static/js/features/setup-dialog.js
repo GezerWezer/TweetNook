@@ -92,6 +92,10 @@ function setupDialog() {
                 this.closeSetupExtra();
                 return;
             }
+            if (this.setupUpdate) {
+                this.closeSetupUpdate();
+                return;
+            }
             if (this.setupForced || this.setupExtrasLocked()) return;
             this.setupRerun = false;
             this.setupCompletionVisible = false;

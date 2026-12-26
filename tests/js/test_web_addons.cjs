@@ -91,6 +91,8 @@ test('what counts as set up is what each add-on needs to work', () => {
     // An agent connected before its setup was recorded has tagged, or is tagging.
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, tagged: 3 } }), true);
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, claimed: 3 } }), true);
+    assert.equal(setUp('agent-tagging', { agent: { ...AGENT, gemini: { kept: 3, queued: 0 } } }), false,
+        'Gemini tagging posts sets up no agent');
     assert.equal(setUp('agent-search', { agent: { ...AGENT, tagged: 3 } }), false, 'tagging says nothing about search');
     // One that got through is set up even if nobody pressed Done.
     assert.equal(setUp('agent-search', { connected: ['search'] }), true);

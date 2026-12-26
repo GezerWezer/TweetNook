@@ -16,14 +16,14 @@
                 </div>
             </aside>
             <div class="nook-dialog is-fullscreen-mobile setup-modal-shell w-full h-full flex flex-col overflow-hidden relative"
-                 :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen, 'is-addon': setupAddon }"
-                 @keydown.tab="if (setupCompletionVisible || setupAddon) nookTrapFocus($event, $event.currentTarget)">
+                 :class="{ 'is-complete': setupCompletionVisible, 'is-welcome': setupWelcomeVisible, 'is-help': setupHelpOpen, 'is-addon': setupAddon || setupUpdate }"
+                 @keydown.tab="if (setupCompletionVisible || setupAddon || setupUpdate) nookTrapFocus($event, $event.currentTarget)">
                     <!-- Focused first-run setup in its own Twitter/X-style modal -->
                     <div class="setup-modal-header" x-show="showSetupModal">
                         <button x-show="setupAddon || !setupForced && !setupExtrasLocked() && !setupExtra" @click="closeSetup()" class="nook-icon-button setup-modal-close" aria-label="Close setup">
                             <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" /></svg>
                         </button>
-                        <h1 id="setup-modal-title" class="setup-modal-heading">Setup</h1>
+                        <h1 id="setup-modal-title" class="setup-modal-heading" x-text="setupUpdate ? 'What’s new' : 'Setup'"></h1>
                         <span x-show="setupReplayConnected" x-cloak class="nook-demo-badge setup-replay-badge">Replay mode</span>
                         <span class="setup-modal-step" x-show="setupStepsVisible" x-text="`Step ${setupFlowStep} of ${SETUP_STEP_COUNT}`"></span>
                     </div>
@@ -358,24 +358,31 @@
                                     </div>
                                 </div>
 
-                                <!-- ── Extras: after Finish, optional features before the completion page ── -->
+                                <!-- ── Extras: after Finish, optional features before the completion page. An install from before add-ons gets this page once, as a popup ── -->
                                 <div class="setup-step setup-flow-panel" x-show="setupExtrasVisible && !setupExtra"
                                      :class="setupDirection === 'back' ? 'slide-back' : 'slide-forward'"
                                      x-transition:enter="setup-flow-enter" x-transition:enter-start="setup-flow-enter-start" x-transition:enter-end="setup-flow-enter-end">
                                     <div class="setup-step-body">
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
-                                                <h2 id="setup-extras-title" class="setup-modal-title" tabindex="-1">Add extras</h2>
+                                                <h2 id="setup-extras-title" class="setup-modal-title" tabindex="-1" x-text="setupUpdate ? 'New add-ons' : 'Add extras'"></h2>
                                                 <p class="setup-modal-description">Optional. Set any of these up now, or later in Settings.</p>
                                             </div>
                                         </div>
+                                        <template x-if="setupTaggingRetired()">
+                                            <section class="setup-retired" aria-labelledby="setup-retired-title">
+                                                <h3 id="setup-retired-title">Automated tagging is being retired</h3>
+                                                <p>Tagging with Gemini is no longer maintained and will be removed in a future update. Use agent tagging instead: your own AI agent tags your posts, with better results.</p>
+                                                <button type="button" class="nook-button is-primary" data-setup-extra="agent-tagging" @click="openSetupExtra('agent-tagging')">Set up agent tagging</button>
+                                            </section>
+                                        </template>
                                         <div class="setup-extras-list">
                                             <template x-for="extra in [
                                                 {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos.'},
                                                 {key: 'agent-search', title: 'Search with an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search your archive.'},
                                                 {key: 'agent-tagging', title: 'Tag with an AI agent via MCP', detail: 'Let your own agent tag your posts, so you can find them by topic.'},
                                             ]" :key="extra.key">
-                                                <button type="button" class="setup-option-row setup-extra-row" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
+                                                <button type="button" class="setup-option-row setup-extra-row" x-show="extra.key !== 'agent-tagging' || !setupTaggingRetired()" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
                                                     <span class="setup-option-icon" aria-hidden="true">
                                                         <svg x-show="extra.key === 'ocr'" viewBox="0 0 24 24"><path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z" /><path d="M7 7h10v2h-4v8h-2V9H7z" /></svg>
                                                         <svg x-show="extra.key === 'agent-search'" viewBox="0 0 24 24"><path d="M15 13h-2V9h2zm4 0h-2V9h2z" /><path d="M15 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16m0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12" /><path d="M9 4Q7.63 5.03 6.67 6.47a6 6 0 0 0 0 11.06Q7.63 18.97 9 20A8 8 0 0 1 9 4" /></svg>
@@ -566,7 +573,7 @@
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent-tagging" class="setup-modal-title" tabindex="-1">Connect your agent</h2>
-                                                <p class="setup-modal-description">Paste the prompt below into your agent for setup.</p>
+                                                <p class="setup-modal-description">Paste the prompt below into your agent for setup.<span x-show="automatedTaggingOriginal?.enabled"> Selecting Done turns off tagging with Gemini.</span></p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
@@ -675,7 +682,7 @@
                     <!-- Extras: the list finishes Setup with the completion page; each extra goes back to the list, or to its Settings page -->
                     <div class="setup-modal-footer setup-extras-footer" x-show="setupExtrasVisible">
                         <button type="button" class="nook-button" x-show="setupExtraBackLabel()" @click="backFromSetupExtra()" x-text="setupExtraBackLabel()"></button>
-                        <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="continueFromExtras()">Finish setup</button>
+                        <button type="button" class="nook-button is-primary" x-show="!setupExtra" @click="setupUpdate ? closeSetup() : continueFromExtras()" x-text="setupUpdate ? 'Done' : 'Finish setup'"></button>
                         <!-- While the download runs, the button counts it and Nook spins -->
                         <span class="setup-ocr-footer-note" x-show="setupExtra === 'ocr' && setupOcrChoosing()" x-text="setupOcrFooterNote()"></span>
                         <button type="button" class="nook-button is-primary setup-ocr-continue" x-show="setupExtra === 'ocr' && setupOcrChoosing()"

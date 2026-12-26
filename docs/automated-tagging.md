@@ -1,5 +1,7 @@
 # Automated tagging
 
+> Automated tagging with Gemini is no longer maintained and will be removed in a future update. Use [agent tagging](agents.md#tagging-with-an-agent) instead, which gives better results. Finishing its setup turns automated tagging off, and its page can have your agent retag the posts Gemini tagged.
+
 Automated tagging adds suggested tags and short descriptions to saved posts. It can help you find an image or video by what it shows, even when the original post has little text.
 
 This is an optional add-on. It sends selected text, surrounding context, tagging hints, and media being tagged to Google's Gemini service, so decide whether you're comfortable with that before turning it on. Manual tags and the rest of TweetNook work without it.

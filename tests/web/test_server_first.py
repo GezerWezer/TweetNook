@@ -178,6 +178,8 @@ def test_the_first_finish_leaves_the_extras_page_pending_until_continue(first_ru
         finish = {"skip_auth": True, "no_password": True}
         assert client.post("/api/setup/complete", json=finish).status_code == 200
         assert client.get("/api/setup").json()["extras_pending"] is True
+        # They are seeing the add-ons now, so the update popup isn't for them.
+        assert client.get("/api/setup").json()["introduce_addons"] is False
         # Saved, so a reload or a restart returns to the extras page.
         assert json.loads(first_run.setup_state_file.read_text())["extras_pending"] is True
 
@@ -186,6 +188,7 @@ def test_the_first_finish_leaves_the_extras_page_pending_until_continue(first_ru
         assert response.status_code == 200
         assert client.get("/api/setup").json()["extras_pending"] is False
         assert json.loads(first_run.setup_state_file.read_text())["extras_pending"] is False
+        assert client.get("/api/setup").json()["introduce_addons"] is False
         # Rerunning Setup later shows the extras page as an ordinary, closable one.
         assert client.post("/api/setup/complete", json={"no_password": True}).status_code == 200
         assert client.get("/api/setup").json()["extras_pending"] is False

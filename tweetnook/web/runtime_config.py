@@ -15,6 +15,7 @@ from tweetnook.config import (
     load_config_at,
 )
 from tweetnook.web.deps import server_state
+from tweetnook.web.notices import TAGGING_RETIRED_NOTICE
 
 lifecycle_lock = threading.RLock()
 
@@ -39,6 +40,8 @@ def reload_server_config(
             supervisor.config = config
         if avatars := server_state.get("avatar_cache_manager"):
             avatars.reload(config)
+        if (notices := server_state.get("notices")) and not config.tagging.active:
+            notices.remove(TAGGING_RETIRED_NOTICE)
         if refresher := server_state.get("stats_refresher"):
             refresher.reload(config.web.analytics_refresh_time)
         if scheduler := server_state.get("schedule_manager"):

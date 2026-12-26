@@ -39,6 +39,8 @@ COMMAND_LOCK_FILENAME = "command.lock"
 WEB_PID_FILENAME = ".web.pid"
 SERVER_LOG_FILENAME = "server.log"
 DB_FILENAME = "archive.db"
+# Beside the archive: a log of every request to Gemini.
+AI_USAGE_SUBDIR = Path("activity") / "ai-usage"
 OCR_LOCK_FILENAME = "ocr.lock"
 OCR_MODELS_DIRNAME = "ocr-models"
 DEFAULT_SQLITE_CACHE_SIZE_KB = 512 * 1024
@@ -229,6 +231,11 @@ class TaggingConfig(BaseModel):
     tagging_context: list[str] = Field(default_factory=list, max_length=200)
     additional_instructions: str | None = Field(default=None, max_length=4000)
     max_media_size_mb: int = Field(default=100, ge=1)
+
+    @property
+    def active(self) -> bool:
+        """Whether syncs tag with Gemini, which takes both the switch and a key."""
+        return self.enabled and bool(self.api_key)
 
     @field_validator("tagging_context", mode="before")
     @classmethod
@@ -463,7 +470,7 @@ class XDGPaths(BaseModel):
 
     @property
     def ai_usage_dir(self) -> Path:
-        return self.data_dir / "activity" / "ai-usage"
+        return self.data_dir / AI_USAGE_SUBDIR
 
     @property
     def database_path(self) -> Path:

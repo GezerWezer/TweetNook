@@ -76,6 +76,12 @@ function setupExtrasMethods() {
             this.$nextTick?.(() => document.getElementById(title)?.focus({ preventScroll: true }));
         },
 
+        // Whether the update popup tells someone still tagging with Gemini to switch. The notice has
+        // the button for agent tagging's setup, so that row leaves the list meanwhile.
+        setupTaggingRetired() {
+            return this.setupUpdate && !!this.setupData?.automated_tagging?.active && !this.setupExtraDone('agent-tagging');
+        },
+
         // Whether agent tagging shows one of its explainer pages, which lead on with Next.
         setupTaggingExplainer() {
             return this.setupExtra === 'agent-tagging' && this.setupTaggingStep !== 'connect';
@@ -136,7 +142,7 @@ function setupExtrasMethods() {
         },
 
         // Done on an agent's page. The agent may get through only later, in a new session, so the
-        // server records that this was finished.
+        // server records that this was finished. For agent tagging it also turns Gemini off.
         async finishSetupAgent() {
             const key = this.setupExtra;
             const failed = 'Could not save this. Try again.';
@@ -145,7 +151,8 @@ function setupExtrasMethods() {
                 const response = await fetch(`/api/setup/addons/${key}/done`, { method: 'POST' });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, failed));
-                this.setupData = { ...this.setupData, addons: data.addons };
+                this.setupData = { ...this.setupData, ...data };
+                if (key === 'agent-tagging' && this.automatedTaggingOriginal?.enabled) this.fetchAutomatedTagging();
             } catch (error) {
                 if (this.setupExtra === key) this.setupError = error.message || failed;
                 return;

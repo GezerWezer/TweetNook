@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from tweetnook.config import AI_USAGE_SUBDIR
 from tweetnook.core.exceptions import ArchiveUpgradeError
 
 from .agent_tagging import create_agent_tables
@@ -19,7 +20,12 @@ from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_
 from .db import ConnectionMixin, connect_read_only, error_code, is_busy
 from .ocr import create_ocr_tables, create_ocr_text_index
 from .record_types import RecordType
-from .tag_schema import create_description_index, create_tag_tables, move_legacy_tag_rows
+from .tag_schema import (
+    create_description_index,
+    create_tag_tables,
+    mark_gemini_posts,
+    move_legacy_tag_rows,
+)
 
 
 @dataclass(slots=True)
@@ -398,6 +404,7 @@ class SchemaMixin(ConnectionMixin):
             self._merge_duplicate_media()
             self._create_canonical_tables()
             move_legacy_tag_rows(self.conn)
+            mark_gemini_posts(self.conn, self.db_path.parent / AI_USAGE_SUBDIR)
             self._rebuild_fts_schema()
             self._drop_redefined_indexes()
             self._create_derived_structures()
@@ -432,6 +439,7 @@ class SchemaMixin(ConnectionMixin):
             self._merge_duplicate_media()
             self._create_canonical_tables()
             move_legacy_tag_rows(self.conn)
+            mark_gemini_posts(self.conn, self.db_path.parent / AI_USAGE_SUBDIR)
             self._drop_redefined_indexes()
             self._create_derived_structures()
             expected = self.conn.execute(

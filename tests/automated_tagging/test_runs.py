@@ -233,7 +233,8 @@ async def test_failed_automated_tag_remains_retryable_until_success(monkeypatch,
     )
     assert second == tagging.TaggingRunResult(processed=1, tagged=1, batches=1)
     assert store.saved("1") is not None
-    assert store.tagging("1")["state"] == "done"
+    # Not "done", which is an agent's: the owner can have agents tag Gemini's posts again.
+    assert store.tagging("1")["state"] == "gemini"
 
 
 @pytest.mark.asyncio

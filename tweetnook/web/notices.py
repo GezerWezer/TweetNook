@@ -9,6 +9,8 @@ from pathlib import Path
 
 from tweetnook.core.fileio import atomic_write_json
 
+TAGGING_RETIRED_NOTICE = "automated-tagging-retired"
+
 
 class NoticeStore:
     def __init__(self, path: Path):

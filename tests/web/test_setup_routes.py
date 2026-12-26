@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import subprocess
 import tomllib
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from tweetnook import config as config_module
 from tweetnook.config import XDGPaths, ensure_paths
@@ -319,16 +322,155 @@ def test_a_finished_agent_setup_is_recorded_once_and_survives_a_restart(tmp_path
     assert client.get("/api/setup").json()["addons"] == []
 
     first = client.post("/api/setup/addons/agent-tagging/done")
-    assert first.json() == {"addons": ["agent-tagging"]}
+    assert first.json()["addons"] == ["agent-tagging"]
     client.post("/api/setup/addons/agent-search/done")
     again = client.post("/api/setup/addons/agent-tagging/done")
-    assert again.json() == {"addons": ["agent-tagging", "agent-search"]}
+    assert again.json()["addons"] == ["agent-tagging", "agent-search"]
     # The other add-ons are set up by what they need, so there is nothing to record.
     assert client.post("/api/setup/addons/ocr/done").status_code == 422
 
     # A new coordinator reads only what was saved, as after a restart.
     _install_coordinator(paths)
     assert client.get("/api/setup").json()["addons"] == ["agent-tagging", "agent-search"]
+
+
+@pytest.mark.parametrize("state_file", ["released", "missing"])
+def test_an_install_from_before_addons_is_shown_them_once(state_file, tmp_path, make_web_client):
+    paths = _paths(tmp_path)
+    paths.database_path.touch()
+    if state_file == "released":
+        # What 1.6.0 saved: Setup finished, and nothing about add-ons.
+        saved = {"version": 1, "completed": True, "initialization_mode": "import"}
+        paths.setup_state_file.parent.mkdir(parents=True, exist_ok=True)
+        paths.setup_state_file.write_text(json.dumps(saved), encoding="utf-8")
+    server_state["job_supervisor"] = SimpleNamespace(
+        active=False, active_run_id=None, active_kind=None, queue=()
+    )
+    _install_coordinator(paths)
+    client = make_web_client(setup.router)
+    assert client.get("/api/setup").json()["introduce_addons"] is True
+
+    # It stays until it's closed, across a restart too.
+    _install_coordinator(paths)
+    assert client.get("/api/setup").json()["introduce_addons"] is True
+    assert client.post("/api/setup/extras/done").status_code == 200
+    assert client.get("/api/setup").json()["introduce_addons"] is False
+
+    _install_coordinator(paths)
+    status = client.get("/api/setup").json()
+    assert status["introduce_addons"] is False
+    assert status["completed"] is True
+
+
+@pytest.mark.parametrize(
+    ("tagging", "active"),
+    [
+        ({"enabled": True, "api_key": "made-up-key"}, True),
+        # A sync tags only with both, so neither of these is using it.
+        ({"enabled": False, "api_key": "made-up-key"}, False),
+        ({"enabled": True}, False),
+        ({}, False),
+    ],
+)
+def test_setup_status_says_whether_syncs_tag_with_gemini(
+    tagging, active, monkeypatch, tmp_path, make_web_client
+):
+    paths = _paths(tmp_path)
+    config = config_module.AppConfig.model_validate({"tagging": tagging})
+    monkeypatch.setattr(setup, "load_config", lambda: (config, paths))
+    server_state.update({"paths": paths, "store": SetupStore()})
+    response = make_web_client(setup.router).get("/api/setup")
+
+    assert response.json()["automated_tagging"] == {"active": active}
+    assert "made-up-key" not in response.text
+
+
+def _start_tagging(paths, **tagging):
+    """Start up as the server does, with this tagging configuration."""
+    _install_coordinator(paths)
+    server_state["config"] = config_module.AppConfig.model_validate({"tagging": tagging})
+    coordinator = server_state["setup_coordinator"]
+    server_state["notices"] = coordinator.notices
+    coordinator.announce_tagging_retirement()
+    return coordinator.notices
+
+
+def test_tagging_with_gemini_raises_its_retirement_notice_once(tmp_path):
+    paths = _paths(tmp_path)
+    paths.database_path.touch()
+    gemini = {"enabled": True, "api_key": "made-up-key"}
+    assert _start_tagging(paths).list() == []
+    assert _start_tagging(paths, enabled=False, api_key="made-up-key").list() == []
+
+    notices = _start_tagging(paths, **gemini)
+    [notice] = notices.list()
+    assert (notice["title"], notice["action"], notice["dismissed"]) == (
+        "Automated tagging is being retired",
+        "agent-tagging",
+        False,
+    )
+    assert len(_start_tagging(paths, **gemini).list()) == 1
+
+    # Dismissed and cleared, it's gone for good, though tagging with Gemini is still on.
+    notices = _start_tagging(paths, **gemini)
+    notices.dismiss_all()
+    notices.clear_dismissed()
+    assert _start_tagging(paths, **gemini).list() == []
+
+
+def test_turning_gemini_tagging_off_withdraws_its_retirement_notice(monkeypatch, tmp_path):
+    from tweetnook.web import runtime_config
+
+    paths = _paths(tmp_path)
+    paths.database_path.touch()
+    notices = _start_tagging(paths, enabled=True, api_key="made-up-key")
+    notices.add("job-1", "Sync failed", "Its log has the details.")
+    still_on = config_module.AppConfig.model_validate(
+        {"tagging": {"enabled": True, "api_key": "another-key"}}
+    )
+    monkeypatch.setattr(runtime_config, "config_snapshot_is_current", lambda config: True)
+    runtime_config.reload_server_config(still_on)
+    assert len(notices.list()) == 2
+
+    runtime_config.reload_server_config(config_module.AppConfig())
+    assert [item["id"] for item in notices.list()] == ["job-1"]
+
+
+@pytest.mark.parametrize(("addon", "still_on"), [("agent-tagging", False), ("agent-search", True)])
+def test_setting_up_agent_tagging_turns_gemini_tagging_off(
+    addon, still_on, tmp_path, make_web_client
+):
+    paths = _paths(tmp_path)
+    paths.database_path.touch()
+    notices = _start_tagging(paths, enabled=True, api_key="made-up-key")
+    paths.config_file.write_text(
+        '[tagging]\nenabled = true\napi_key = "made-up-key"\nmodel = "gemini-test"\n',
+        encoding="utf-8",
+    )
+    response = make_web_client(setup.router).post(f"/api/setup/addons/{addon}/done")
+
+    assert response.json() == {"addons": [addon], "automated_tagging": {"active": still_on}}
+    # The rest of its settings stay, for someone who turns it back on.
+    saved = tomllib.loads(paths.config_file.read_text(encoding="utf-8"))["tagging"]
+    assert (saved["api_key"], saved["model"]) == ("made-up-key", "gemini-test")
+    assert server_state["config"].tagging.active is still_on
+    assert len(notices.list()) == (1 if still_on else 0)
+
+
+def test_gemini_tagging_that_could_not_be_turned_off_fails_the_setup(
+    monkeypatch, tmp_path, make_web_client
+):
+    paths = _paths(tmp_path)
+    _start_tagging(paths, enabled=True, api_key="made-up-key")
+
+    def disk_full(*_args, **_kwargs):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(setup, "save_server_config", disk_full)
+    response = make_web_client(setup.router).post("/api/setup/addons/agent-tagging/done")
+
+    assert response.status_code == 503
+    assert server_state["config"].tagging.active is True
 
 
 def test_archive_owner_prefills_and_persists_connection_id(monkeypatch, tmp_path, make_web_client):

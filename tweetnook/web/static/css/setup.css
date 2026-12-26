@@ -389,7 +389,8 @@
     .setup-modal-shell.is-complete .setup-desktop-required { display: none; }
     .setup-modal-shell.is-complete .setup-modal-content { display: block !important; }
     .setup-modal-shell.is-complete .setup-completion-footer { display: flex !important; }
-    /* An add-on's setup, opened from Settings, works on phones too. */
+    /* An add-on's setup, opened from Settings, works on phones too, and the update popup stays
+       usable in a desktop window made this narrow. */
     .setup-modal-shell.is-addon .setup-desktop-required { display: none; }
     .setup-modal-shell.is-addon .setup-modal-content { display: block !important; }
     .setup-modal-shell.is-addon .setup-extras-footer { display: flex !important; }
@@ -463,6 +464,10 @@
 .setup-option-row[aria-pressed="true"] .setup-option-check { visibility: visible; }
 /* Automated tagging's key. */
 .setup-gemini { margin-top: 24px; }
+/* The update popup's notice for someone still tagging with Gemini. */
+.setup-retired { margin-bottom: 12px; padding: 16px; border: 1px solid var(--accent-color); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--accent-color) 10%, transparent); color: var(--text-primary); }
+.setup-retired h3 { font-size: 20px; line-height: 24px; font-weight: 800; }
+.setup-retired p { margin: 6px 0 14px; font-size: 15px; line-height: 20px; }
 /* Extras: a row per optional feature, with its state beside the chevron once it's set up. */
 .setup-extras-list { display: flex; flex-direction: column; }
 .setup-extra-row .setup-option-icon { align-self: flex-start; padding-top: 1px; }
