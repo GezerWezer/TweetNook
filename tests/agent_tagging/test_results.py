@@ -57,6 +57,7 @@ def test_one_bad_result_is_reported_and_the_rest_are_saved(archive, tagging) -> 
             _post("999", ["Dogs"], "A post that isn't in the archive at all."),
             {"tags": ["No id"]},
             _post("1", "not a list", "x"),
+            _post("1", ['{tag: "Cats", why: "shown"}'], "A cat sits in a box."),
         ],
         "agent",
     )
@@ -65,6 +66,7 @@ def test_one_bad_result_is_reported_and_the_rest_are_saved(archive, tagging) -> 
     assert outcome["problems"] == [
         "a post has no post_id",
         "tags must be a list of {tag, why}",
+        "tags must be {tag, why} objects, not serialized strings",
         "unknown post_id '999'",
     ]
 

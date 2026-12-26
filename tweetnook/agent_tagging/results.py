@@ -69,6 +69,7 @@ _LEADING_FILLER = frozenset(
     }
 )
 _SENTENCE_BREAK = re.compile(r"[.!?]\s+\S")
+_STRINGIFIED_TAG = re.compile(r'^\s*\{.*["\']?tag["\']?\s*:', re.S)
 
 
 class ResultError(ValueError):
@@ -90,7 +91,16 @@ def tag_names(value: Any) -> list[str]:
         return []
     if not isinstance(value, list):
         raise ResultError("tags must be a list of {tag, why}")
-    return [str(item.get("tag") or "") if isinstance(item, dict) else str(item) for item in value]
+    names: list[str] = []
+    for item in value:
+        if isinstance(item, dict):
+            names.append(str(item.get("tag") or ""))
+            continue
+        raw = str(item)
+        if _STRINGIFIED_TAG.match(raw):
+            raise ResultError("tags must be {tag, why} objects, not serialized strings")
+        names.append(raw)
+    return names
 
 
 def parse_result(item: Any, vocabulary: Vocabulary) -> Result:
@@ -175,7 +185,7 @@ def warnings(
         # A guess left unresearched usually had an answer a search would have found.
         found.append(
             "unsure lists guesses but no sources. Search for them; tag what a source confirms "
-            "and list its URL."
+            "and note the source in sources."
         )
     return found
 

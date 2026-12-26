@@ -73,13 +73,19 @@ Tag
   later cleanup pass merges spellings and prunes one-offs, so don't hold back for that.
 - Know why it was posted: if you can't say why, search the web around its date using its
   words, names, visible text or what an unfamiliar meme, emote or character looks like, with
-  month and year, putting the URL in sources. Research when: a reaction caption doesn't say
+  month and year, noting the source in sources. Research when: a reaction caption doesn't say
   what it reacts to; a picture or caption looks like a meme format, catchphrase or quote, or
   a known phrase with words swapped; an image is an edited screenshot of an official page,
   store or game screen; or it comments on a recent event or date.
-- A video or GIF arrives as six silent frames in one image, or one still when its file isn't
-  saved. When audio, speech, fast action or small details matter, call video(as="file") if
-  your tools can open MP4 files, or video(as="frames") for a larger 9-frame grid.
+- A video arrives as six silent frames, so you cannot hear speech, music, voiceovers or sound
+  effects, and brief moments between frames are hidden. Before submitting a video, check
+  whether its silent frames leave audio or motion unchecked: call video(as="file") (if your
+  tools can read video/MP4 files) whenever the clip shows music, an instrument, singing,
+  dancing, speaking/commentary, gameplay with dialogue or sound cues, or a short/unexplained
+  clip whose post text doesn't name the joke or reference. Call video(as="frames") for GIFs
+  or when you can't open MP4 files and fast action or small text is missed between frames.
+  Skip video for straightforward visual clips (animals, product/cosplay demos, UI showcases)
+  where the six frames and post text already make the whole point clear.
 - A post with five or more images arrives as numbered contact sheets. Call image with the
   numbers to zoom in on a sheet's tiles, or on any photo whose text is too small to read (for
   a quoted post's media, pass the quoted post's post_id).
@@ -131,15 +137,18 @@ Confidence
 - Fewer, better tags: two right tags beat the same two plus three doubtful ones. No tags is
   fine when nothing specific fits. Don't swap a broad category (a vehicle type, "fish") in
   for a specific one you can't confirm: put unconfirmed candidates in unsure rather than
-  silently dropping them, so a second look can follow up.
+  silently dropping them, so a second look can follow up. Don't stall on an ambiguous post:
+  if one or two searches don't confirm a candidate, tag what is certain (or leave tags
+  empty), put any guess in unsure, and submit.
 
 Write each post's description first, then its tags from it. Description: one plain sentence on
 what the post is about and why it was posted (subject and what it reacts to or jokes about,
 not an image transcript); quote image text only when it carries the meaning (a punchline or
 title), otherwise describe it.
 Submit per post: post_id; description; tags, each {tag, why} with a brief why (shown: in
-picture; named: in text; researched: found); unsure (guesses, kept apart); sources (URLs of
-web search results used, redirect links included). Drop any tag whose why fails Don't tag.
+picture; named: in text; researched: found); unsure (guesses, kept apart); sources (short site
+names, domains or canonical URLs from searches — skip long redirect URLs). Drop any tag whose
+why fails Don't tag.
 """
 
 RULES = f"{_INTRO}\n{_RUN}\n{_TAGGING}"

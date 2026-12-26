@@ -58,7 +58,8 @@ def test_a_batch_shows_each_post_with_its_images(archive, client) -> None:
     assert "image 1:" in words
     # Six photos: one sheet of six, not six images.
     assert "images 1, 2, 3, 4, 5, 6 of 6 (contact sheet, call image to zoom in):" in words
-    assert "video 1, 4s: 6 frames at " in words
+    assert "video 1, 4s: 6 SILENT frames at " in words
+    assert 'call video(as="file")' in words
     assert "video 1, 4s still:" in words
     assert "Quotes post 1 by Ann (@ann), 2023-11-20, shown above in this batch." in words
     assert images(result) == 4

@@ -182,10 +182,10 @@ class TaggingTools:
             ),
             Tool(
                 "video",
-                "Look closer at a video or GIF in a post (for a quoted post's video, pass the "
-                'quoted post\'s post_id): the MP4 file with sound (as="file") if your tools can '
-                f'open video files, or a larger {ZOOM_FRAME_COUNT}-frame grid (as="frames", '
-                "default).",
+                "Fetch a video or GIF to inspect closer (for a quoted post's media, pass the "
+                'quoted post\'s post_id): as="file" returns the MP4 with audio (use whenever '
+                "your tools can open MP4 files and sound or full motion may matter); "
+                f'as="frames" (default) returns a larger {ZOOM_FRAME_COUNT}-frame grid.',
                 schema(
                     {
                         "post_id": {"type": "string"},
@@ -718,8 +718,15 @@ class TaggingTools:
         name = f"{label}{kind} {number}{length}"
         base = f"{API}/posts/{tweet_id}/media/{number}"
         if item["file"]:
+            is_gif = item["type"] == "animated_gif"
+            hint = (
+                'call video(as="frames") if fast action or small details are missed between frames'
+                if is_gif
+                else 'no audio heard; call video(as="file") if speech, music, dance, sound cues '
+                'or missing moments could matter, or video(as="frames") for a 9-frame grid'
+            )
             try:
-                return await self._frames(base, name)
+                return await self._frames(base, name, hint=hint, silent=not is_gif)
             except ToolError:
                 pass  # an unreadable file: its still may still show something
         if item.get("still"):
@@ -728,11 +735,22 @@ class TaggingTools:
                 return [*text(f"{name} still:"), image(still)]
         return text(f"{name}: not saved")
 
-    async def _frames(self, base: str, name: str, **params: Any) -> Content:
+    async def _frames(
+        self,
+        base: str,
+        name: str,
+        *,
+        hint: str = "",
+        silent: bool = False,
+        **params: Any,
+    ) -> Content:
         response = await self.archive.request("GET", f"{base}/frames", params=params or None)
         times = [f"{at}s" for at in response.headers.get("x-frame-seconds", "").split(",") if at]
+        frame_word = "SILENT frames" if silent else "frames"
+        suffix = f" — {hint}" if hint else ""
         heading = (
-            f"{name}: {len(times)} frames at {', '.join(times)}, left to right, top to bottom:"
+            f"{name}: {len(times)} {frame_word} at {', '.join(times)}, "
+            f"left to right, top to bottom{suffix}:"
         )
         return [*text(heading), image(response.content)]
 
