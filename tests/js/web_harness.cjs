@@ -13,7 +13,7 @@ const { appScripts, appScriptsWith, pageHtml, pageScripts, readScripts } = requi
 const ROOT = path.resolve(__dirname, '..', '..');
 const JS_DIR = path.join(ROOT, 'tweetnook', 'web', 'static', 'js');
 
-function browserContext(pathname = '/') {
+function browserContext(url = '/') {
     const stored = new Map();
     const sessionStored = new Map();
     const cssProperties = new Map();
@@ -29,7 +29,12 @@ function browserContext(pathname = '/') {
         content: '#000000',
         setAttribute(name, value) { this[name] = value; },
     };
-    const location = { origin: 'http://localhost', pathname };
+    const location = { origin: 'http://localhost' };
+    const visit = target => {
+        const { pathname, search } = new URL(target, location.origin);
+        Object.assign(location, { pathname, search });
+    };
+    visit(url);
     let historyState = null;
 
     const context = {
@@ -84,12 +89,12 @@ function browserContext(pathname = '/') {
             replaceState(...args) {
                 historyCalls.push(['replace', ...args]);
                 historyState = args[0];
-                if (args[2]) location.pathname = args[2];
+                if (args[2]) visit(args[2]);
             },
             pushState(...args) {
                 historyCalls.push(['push', ...args]);
                 historyState = args[0];
-                if (args[2]) location.pathname = args[2];
+                if (args[2]) visit(args[2]);
             },
             back() {
                 historyCalls.push(['back']);

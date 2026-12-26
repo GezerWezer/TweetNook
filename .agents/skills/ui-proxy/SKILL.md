@@ -41,7 +41,7 @@ no password, anyone who can reach the proxy can read the archive.
   `Cache-Control: no-store`; API and media responses come from the server unchanged.
 - Asset URLs carry a hash of the local file, so a reload picks up saved edits
   without a restart, even if the browser cached the server's own copies.
-- Deep links (`/post/<id>`, `/post/<id>/quotes`) also get the local page. If the
+- Deep links (`/search`, `/post/<id>`, `/post/<id>/quotes`) also get the local page. If the
   server gains another page route, add it to `PAGE_PATH` in the script.
 
 Then check the change at desktop width and on the phone. For video, autoplay or

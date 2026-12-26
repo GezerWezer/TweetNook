@@ -30,7 +30,7 @@ from tweetnook.web.page import assemble_page
 WEB_ROOT = Path(__file__).resolve().parents[4] / "tweetnook" / "web"
 STATIC_ROOT = WEB_ROOT / "static"
 # Paths the server answers with index.html; keep in sync with tweetnook/web/server.py.
-PAGE_PATH = re.compile(r"/(?:post/\d+(?:/quotes)?)?")
+PAGE_PATH = re.compile(r"/(?:search|post/\d+(?:/quotes)?)?")
 STATIC_REFERENCE = re.compile(r'((?:href|src)="/static/([^"?]+))(")')
 HOP_HEADERS = {
     b"connection",

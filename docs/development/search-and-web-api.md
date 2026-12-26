@@ -36,7 +36,7 @@ Cursors bind query context, ordering mode and position. Like-order cursors also 
 
 Detail routes collect saved parents, focal content, author-thread rows and other replies through indexed relationships. Quote pages, raw capture views, availability/history and Community Notes have separate resources. Use the shared availability/card/Article formatters so a quote and a focal tweet follow the same contract.
 
-List, detail and quote payloads carry posts in the post model below; X's own JSON is available through its own route. Direct browser document paths serve the app shell, including `/post/ID` and quote views, so refresh/back/forward remains usable.
+List, detail and quote payloads carry posts in the post model below; X's own JSON is available through its own route. Direct browser document paths serve the app shell, including `/search?q=…`, `/post/ID` and quote views, so refresh/back/forward remains usable. A search URL names its `collection` and `sort` only when they differ from every tweet in that collection's usual order.
 
 ## Post model
 

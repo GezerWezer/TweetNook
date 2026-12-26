@@ -78,7 +78,7 @@ from tweetnook.web.warmup import ArchiveWarmer
 
 _worker_timing_lock = threading.Lock()
 
-_DETAIL_DOCUMENT_PATH = re.compile(r"^/post/\d+(?:/quotes)?$")
+_DOCUMENT_PATH = re.compile(r"/(?:search|post/\d+(?:/quotes)?)?")
 _AVATAR_PATH = re.compile(r"/api/v1/authors/[^/]+/avatar")
 _RUN_STOP_PATH = re.compile(r"/api/activity/runs/[^/]+/stop")
 
@@ -304,8 +304,7 @@ install_error_handlers(app)
 
 def _open_before_setup(path: str) -> bool:
     return (
-        path == "/"
-        or _DETAIL_DOCUMENT_PATH.fullmatch(path) is not None
+        _DOCUMENT_PATH.fullmatch(path) is not None
         or path.startswith(("/static/", "/fonts/", "/setup/"))
         or path in {"/api/about", DOCS_PATH, OPENAPI_PATH}
         or path == "/api/setup"
@@ -466,7 +465,7 @@ def _compressible_path(path: str) -> bool:
     if path.startswith("/static/"):
         # Served precompressed (VersionedStaticFiles).
         return False
-    if path == "/" or path.startswith("/post/"):
+    if path in {"/", "/search"} or path.startswith("/post/"):
         # The assembled page is compressed once per build (_serve_web_app).
         return False
     return True
@@ -615,6 +614,11 @@ def _serve_web_app(request: Request) -> Response:
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def read_root(request: Request, _auth: Annotated[bool, Depends(verify_credentials)]):
+    return _serve_web_app(request)
+
+
+@app.get("/search", response_class=HTMLResponse, include_in_schema=False)
+def read_search(request: Request, _auth: Annotated[bool, Depends(verify_credentials)]):
     return _serve_web_app(request)
 
 

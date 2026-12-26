@@ -24,6 +24,13 @@ const FEED_EVICT_RETRY_MS = 2000;
 // decoded images; its players' sources are released, so none holds a decoder.
 const FEED_CARD_POOL_SIZE = 150;
 
+// contain-intrinsic-size sizes the content box of a card this tall.
+function feedCardContentHeight(card, height) {
+    const style = getComputedStyle(card);
+    return height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
+        .reduce((total, name) => total + (parseFloat(style[name]) || 0), 0);
+}
+
 function feedEvictionMethods() {
     let evictObserver = null;
     let restoreObserver = null;
@@ -86,13 +93,9 @@ function feedEvictionMethods() {
                 }
                 evictObserver.unobserve(card);
                 deferredCards.delete(card);
-                const style = getComputedStyle(card);
-                const height = rect.height;
                 evicted.push([card, {
-                    height,
-                    // contain-intrinsic-size sizes the content box.
-                    contentHeight: height - ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth']
-                        .reduce((total, name) => total + (parseFloat(style[name]) || 0), 0),
+                    height: rect.height,
+                    contentHeight: feedCardContentHeight(card, rect.height),
                     tracks: [...card.querySelectorAll('.media-carousel-track')].map(track => track.scrollLeft),
                     expandedGrids: [...card.querySelectorAll('.media-photo-grid.is-expanded')]
                         .map(grid => grid.dataset.lightboxMedia),

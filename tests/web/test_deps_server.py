@@ -346,12 +346,13 @@ def test_packaged_root_and_static_assets_are_served() -> None:
         root = client.get("/")
         post = client.get("/post/12345678901234567890")
         quotes = client.get("/post/12345678901234567890/quotes")
+        search = client.get("/search?q=from%3Aalice&collection=likes")
         static = client.get("/static/js/themes.js")
 
     assert root.status_code == 200
     assert "text/html" in root.headers["content-type"]
     assert "tweetnook" in root.text.lower()
-    for detail in (post, quotes):
+    for detail in (post, quotes, search):
         assert detail.status_code == 200
         assert detail.headers["content-type"] == root.headers["content-type"]
         assert detail.content == root.content
@@ -359,7 +360,7 @@ def test_packaged_root_and_static_assets_are_served() -> None:
     assert "javascript" in static.headers["content-type"]
 
 
-@pytest.mark.parametrize("path", ["/post/not-a-number", "/post/123/other"])
+@pytest.mark.parametrize("path", ["/post/not-a-number", "/post/123/other", "/search/other"])
 def test_malformed_document_routes_are_not_swallowed(path: str) -> None:
     with TestClient(server.app) as client:
         response = client.get(path)
@@ -371,12 +372,12 @@ def test_packaged_root_is_password_protected() -> None:
     server_state["password_hash"] = hashlib.sha256(b"secret").hexdigest()
 
     with TestClient(server.app) as client:
-        paths = ["/", "/post/123", "/post/123/quotes"]
+        paths = ["/", "/search", "/post/123", "/post/123/quotes"]
         unauthorized = [client.get(path) for path in paths]
         authorized = [client.get(path, auth=("tweetnook", "secret")) for path in paths]
 
-    assert [response.status_code for response in unauthorized] == [401, 401, 401]
-    assert [response.status_code for response in authorized] == [200, 200, 200]
+    assert [response.status_code for response in unauthorized] == [401] * 4
+    assert [response.status_code for response in authorized] == [200] * 4
 
 
 def test_run_server_sets_state_and_invokes_uvicorn(monkeypatch, tmp_path: Path) -> None:

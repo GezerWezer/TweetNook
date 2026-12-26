@@ -11,7 +11,13 @@
         if (window.TWEETNOOK_DEMO !== true && typeof fetch === 'function') {
             window.TWEETNOOK_STARTUP = {};
             const linked = /^\/post\/(\d+)$/.exec(location.pathname);
-            for (const url of ['/api/v1/tweets?collection=likes&sort=liked_latest&cursor=', '/api/v1/status', linked && `/api/v1/tweets/${linked[1]}/thread`]) {
+            const params = new URLSearchParams(location.pathname === '/search' ? location.search : '');
+            const query = (params.get('q') || '').trim();
+            const collection = query ? params.get('collection') || 'all' : 'likes';
+            const sort = query && params.get('sort') || (collection === 'likes' ? 'liked_latest' : 'newest');
+            const feed = `/api/v1/tweets?collection=${collection}&sort=${sort}${query && `&q=${encodeURIComponent(query)}`}&cursor=`;
+            // A random order needs the seed the app picks.
+            for (const url of [sort !== 'random' && feed, '/api/v1/status', linked && `/api/v1/tweets/${linked[1]}/thread`]) {
                 if (!url) continue;
                 window.TWEETNOOK_STARTUP[url] = fetch(url);
                 window.TWEETNOOK_STARTUP[url].catch(() => {});
