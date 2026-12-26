@@ -10,9 +10,9 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const root = path.resolve(__dirname, '../..');
+const root = path.resolve(__dirname, '..');
 const web = path.join(root, 'tweetnook/web');
-const { appScripts, pageHtml, readScripts } = require('../../tests/js/page_scripts.cjs');
+const { appScripts, pageHtml, readScripts } = require('../tests/js/page_scripts.cjs');
 const defaults = vm.runInNewContext(readScripts(appScripts()) + '\ntweetApp()', {window: {}});
 const tweets = Array.from({length: 12}, (_, i) => ({
     tweet_id: String(100 + i), text: `Safari scroll fixture ${i + 1}`,

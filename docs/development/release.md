@@ -6,7 +6,7 @@ Release work follows the [publishing checklist](../PUBLISH.md). Keep the package
 
 `pyproject.toml` uses Hatchling and defines the package, runtime dependencies, extras and source-distribution file list. `tweetnook/__init__.py` also carries the version. Wheels ship the Python application and bundled web assets; the source distribution includes maintained docs and the asset-build inputs.
 
-Node isn't a runtime dependency. If browser dependency sources changed, build `dev/web` before packaging and include the generated vendor/CSS files and licenses. Regenerate Setup help when the cookie guide changes.
+Node isn't a runtime dependency. If browser dependency sources changed, build `web-tools` before packaging and include the generated vendor/CSS files and licenses. Regenerate Setup help when the cookie guide changes.
 
 ## Validation
 

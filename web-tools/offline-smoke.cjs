@@ -6,8 +6,8 @@ const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
 const { chromium } = require('playwright');
-const { appScripts, pageHtml, readScripts } = require('../../tests/js/page_scripts.cjs');
-const web = path.resolve(__dirname, '../../tweetnook/web');
+const { appScripts, pageHtml, readScripts } = require('../tests/js/page_scripts.cjs');
+const web = path.resolve(__dirname, '../tweetnook/web');
 const defaults = vm.runInNewContext(readScripts(appScripts()) + '\ntweetApp()', { window: {} });
 const tweet = {
     tweet_id: '100', text: 'Offline archive fixture', created_at: '2026-09-05T00:00:00Z',

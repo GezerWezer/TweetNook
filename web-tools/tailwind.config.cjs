@@ -21,7 +21,7 @@ const spacing = (value, axis) => {
 module.exports = {
     content: {
         relative: true,
-        files: ['../../tweetnook/web/index.html', '../../tweetnook/web/fragments/**/*.html', '../../tweetnook/web/static/js/**/*.js'],
+        files: ['../tweetnook/web/index.html', '../tweetnook/web/fragments/**/*.html', '../tweetnook/web/static/js/**/*.js'],
     },
     corePlugins: { space: false },
     // Follow the theme's shape tokens (styles.css), so a square theme squares

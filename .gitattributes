@@ -1,4 +1,4 @@
-# Generated web bundles and compiled stylesheets (rebuilt via dev/web/)
+# Generated web bundles and compiled stylesheets (rebuilt via web-tools/)
 tweetnook/web/static/bundle.json linguist-generated
 tweetnook/web/static/js/*.min.js linguist-generated
 tweetnook/web/static/css/*.min.css linguist-generated

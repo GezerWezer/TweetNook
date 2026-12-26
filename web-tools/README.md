@@ -5,7 +5,7 @@ TweetNook ships the JavaScript dependencies and generated CSS it needs. Users do
 ## Build
 
 ```bash
-cd dev/web
+cd web-tools
 npm ci
 npm run build
 ```
@@ -30,12 +30,12 @@ Run the Python asset/setup-help tests and the relevant JavaScript harnesses from
 
 Diagnostic scripts in this directory help inspect playback, media handoff, loading and browser behavior. Read a script's arguments and target before running it against an installation. Keep generated reports and test archives outside the repository.
 
-See [testing](../../docs/development/testing.md) for the usual harness commands.
+See [testing](../docs/development/testing.md) for the usual harness commands.
 
 ### iOS Safari scroll regression
 
 With an iPhone simulator booted, start `safaridriver -p 4444` in another terminal,
-then run `node dev/web/safari-scroll-check.cjs` from the repository root. Use
+then run `node web-tools/safari-scroll-check.cjs` from the repository root. Use
 `SAFARI_DEVICE_UDID` to select a simulator when several are available. The script
 serves synthetic posts and public demo videos on localhost, scrolls both ways
 with audible autoplay, and asserts that decoder handoffs preserve scroll position

@@ -7,13 +7,13 @@ const vm = require('node:vm');
 // PLAYBACK_WEB_DIR can point to a saved pre-change copy of tweetnook/web (for example
 // `git worktree add` of the baseline commit); no archive is opened.
 const { chromium } = require('playwright');
-const root = path.resolve(__dirname, '../..');
+const root = path.resolve(__dirname, '..');
 const web = process.env.PLAYBACK_WEB_DIR ? path.resolve(process.env.PLAYBACK_WEB_DIR) : path.join(root,'tweetnook/web');
 const out = process.env.PLAYBACK_EVIDENCE_DIR || fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'tweetnook-playback-'));
 fs.mkdirSync(out, {recursive:true});
 const phase = process.argv[2] || 'after';
 // The page's scripts up to app.js, in page order, as tests/js/page_scripts.cjs reads them.
-const { pageHtml } = require('../../tests/js/page_scripts.cjs');
+const { pageHtml } = require('../tests/js/page_scripts.cjs');
 const pageScripts = [...pageHtml(web).matchAll(/<script\b[^>]*\bsrc="\/static\/js\/([^"?]+)"/g)].map(match=>match[1]);
 const defaults = vm.runInNewContext(pageScripts.slice(0,pageScripts.indexOf('app.js')+1).map(name=>fs.readFileSync(path.join(web,'static/js',name),'utf8')).join('\n')+'\ntweetApp()', {window:{}});
 let scenario;

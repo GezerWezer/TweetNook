@@ -61,7 +61,7 @@ The harnesses load the browser scripts in the order the assembled page lists the
 
 These are Node harnesses, not a substitute for opening the UI. For layout, navigation, fullscreen media, keyboard focus and touch gestures, verify the interaction in a browser and capture the relevant viewport/state.
 
-After changing bundled dependencies or Tailwind input, run the [asset build](../../dev/web/README.md) and review generated changes. Ordinary JS/CSS source edits don't all require reinstalling Node dependencies.
+After changing bundled dependencies or Tailwind input, run the [asset build](../../web-tools/README.md) and review generated changes. Ordinary JS/CSS source edits don't all require reinstalling Node dependencies.
 
 ## Documentation checks
 

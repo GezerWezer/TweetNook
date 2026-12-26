@@ -9,7 +9,7 @@ page is byte for byte what a single file holding the same markup would be.
 harnesses; ``tests/test_web_page.py`` checks that the two agree.
 
 The shell lists every script and stylesheet between ``<!-- bundle -->`` and
-``<!-- /bundle -->``. ``dev/web/bundle.cjs`` concatenates them into one minified
+``<!-- /bundle -->``. ``web-tools/bundle.cjs`` concatenates them into one minified
 script and one stylesheet and records a digest of their sources; ``bundle_assets``
 serves those two files instead of the list while the digest still matches, so an
 edited source is served as is until the bundle is rebuilt. It builds Nook's lazy-loaded
@@ -60,7 +60,7 @@ def assemble_page(web_root: Path) -> tuple[str, list[tuple[Path, int]]]:
 
 
 def sources_digest(static_root: Path, names: list[str]) -> str:
-    """Digest of the named static files, in order; ``dev/web/bundle.cjs`` computes the same."""
+    """Digest of the named static files, in order; ``web-tools/bundle.cjs`` computes the same."""
     digest = hashlib.sha256()
     for name in names:
         digest.update(name.encode() + b"\0" + (static_root / name).read_bytes() + b"\0")
@@ -74,7 +74,7 @@ def nook_packs(static_root: Path) -> dict[str, list[str]]:
     """Each Nook pack's source files in load order, from ``js/nook/packs.json``.
 
     A pack is what one ``js/nook-NAME.min.js`` holds: the engine (core only), its family
-    files and its animation modules. ``dev/web/bundle.cjs`` reads the same manifest, and
+    files and its animation modules. ``web-tools/bundle.cjs`` reads the same manifest, and
     ``features/nook-loader.js`` reads it when Nook loads unbundled.
     """
     try:

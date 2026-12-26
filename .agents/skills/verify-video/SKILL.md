@@ -37,7 +37,7 @@ For a bug fix, add a playback case that fails on the code before the fix.
 ## 2. Real Safari, synthetic posts
 
 Boot an iPhone simulator, run `safaridriver -p 4444`, then
-`node dev/web/safari-scroll-check.cjs` (see `dev/web/README.md`). It uses synthetic
+`node web-tools/safari-scroll-check.cjs` (see `web-tools/README.md`). It uses synthetic
 posts and public demo videos, never an archive.
 
 Limits: it enables Safari's autoplay test policy, so it doesn't prove gesture
@@ -45,7 +45,7 @@ permission, and WebDriver scrolling isn't native momentum.
 
 ## 3. Before/after in Chromium (optional)
 
-`dev/web/playback-comparison.cjs` runs the same scenarios against the current page or a
+`web-tools/playback-comparison.cjs` runs the same scenarios against the current page or a
 saved copy of `tweetnook/web` (`PLAYBACK_WEB_DIR`, for example from a worktree of the
 baseline commit). It needs Playwright and `CHROMIUM_EXECUTABLE_PATH`.
 Chromium timing doesn't establish Safari timing.
