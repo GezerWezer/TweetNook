@@ -335,7 +335,7 @@ test('direct detail Back and detail searches stay inside the archive route', asy
     app.viewMode = 'thread';
     app.searchQuery = 'from:alice';
     app.search();
-    assert.equal(context.window.location.pathname, '/');
+    assert.equal(context.window.location.pathname, '/search');
     assert.equal(app.viewMode, 'list');
 });
 
@@ -911,6 +911,22 @@ test('the page requests the first feed page, status and a linked conversation be
     assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
     assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status']);
     assert.deepEqual(run('/', true).requests, [], 'the static demo has no API');
+
+    // A search link asks for that search's first page, exactly as the app will.
+    for (const [link, collection, sort, q] of [
+        ['/search?q=from%3Aalice+%22night+sky%22', 'all', 'newest', 'from%3Aalice%20%22night%20sky%22'],
+        ['/search?q=cats&collection=likes', 'likes', 'liked_latest', 'cats'],
+        ['/search?q=cats&collection=bookmarks&sort=oldest', 'bookmarks', 'oldest', 'cats'],
+    ]) {
+        const search = run(link);
+        const url = `/api/v1/tweets?collection=${collection}&sort=${sort}&q=${q}&cursor=`;
+        assert.deepEqual(search.requests, [url, '/api/v1/status']);
+        const linked = immediateComponent(loadScripts(search.context, appScripts(), 'tweetApp')());
+        linked.setActiveList(linked.parseList(search.context.location));
+        assert.equal(`${linked.feedUrl()}&cursor=`, url);
+    }
+    assert.deepEqual(run('/search').requests, run('/').requests, 'a link without a search opens the default feed');
+    assert.deepEqual(run('/search?q=cats&sort=random').requests, ['/api/v1/status'], 'the app picks the random seed');
 
     // The app adopts each early request once instead of asking again.
     app.requestFeedPage(`${app.feedUrl(1)}&cursor=`, { speculative: true });

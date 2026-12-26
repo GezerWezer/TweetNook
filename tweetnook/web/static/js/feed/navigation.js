@@ -1,5 +1,5 @@
 /**
- * Navigation between the list, posts and quotes: routes and browser history, the post
+ * Navigation between lists, posts and quotes: routes and browser history, the post
  * layer on phones (its slide in and out and swipe back), the split panel on wide
  * screens, and opening and leaving a conversation.
  */
@@ -19,6 +19,9 @@ function navigationMethods() {
 
     return {
         activeRoute: { viewMode: 'list' },
+        // The submitted list on screen or beneath the open post. Every history entry
+        // records its own, so Back and Forward return to the search it showed.
+        activeList: { query: '', collection: 'likes', sort: 'liked_latest', seed: null },
         pendingRoute: null,
         pendingRouteState: null,
         navigationDepth: 0,
@@ -40,13 +43,15 @@ function navigationMethods() {
         panelQuotesLoading: false,
         panelQuotesLoadingMore: false,
 
-        parseRoute(pathname) {
-            let routePath = pathname;
+        appPath(pathname) {
             const basePath = this.demoBasePath();
-            if (this.isDemo && basePath !== '/' && routePath.startsWith(basePath)) {
-                routePath = '/' + routePath.slice(basePath.length);
-            }
-            if (routePath === '/' || routePath === '') return { viewMode: 'list' };
+            return this.isDemo && basePath !== '/' && pathname.startsWith(basePath)
+                ? '/' + pathname.slice(basePath.length) : pathname;
+        },
+
+        parseRoute(pathname) {
+            const routePath = this.appPath(pathname);
+            if (/^\/?(?:search\/?)?$/.test(routePath)) return { viewMode: 'list' };
             const match = routePath.match(/^\/post\/(\d+)(?:\/(quotes))?\/?$/);
             if (!match) return null;
             return match[2]
@@ -54,9 +59,56 @@ function navigationMethods() {
                 : { viewMode: 'thread', tweetId: match[1] };
         },
 
+        // The list a URL names: a search, or the default feed. A post's URL names none.
+        parseList({ pathname, search }) {
+            if (this.parseRoute(pathname)?.viewMode !== 'list') return null;
+            const params = new URLSearchParams(this.appPath(pathname).startsWith('/search') ? search : '');
+            const query = params.get('q')?.trim();
+            return this.feedListFor(query
+                ? { query, collection: params.get('collection') || 'all', sort: params.get('sort') } : {});
+        },
+
+        // A complete list from parts that may be missing or, in a link, unknown.
+        feedListFor({ query = '', collection, sort, seed }) {
+            const list = { query: String(query).trim(), collection, sort, seed: null };
+            const known = (kind, value) => this.feedOptions(kind, list).some(option => option.value === value);
+            if (!known('collection', collection)) list.collection = list.query ? 'all' : 'likes';
+            if (!known('sort', sort)) list.sort = defaultFeedSort(list.collection);
+            if (list.sort === 'random') {
+                list.seed = Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2147483648);
+            }
+            return list;
+        },
+
+        // Makes a list the one to load. Returns whether it was another list, in which case
+        // the search box shows its query; otherwise text being typed there stays.
+        setActiveList(list) {
+            const changed = Object.keys(list).some(key => list[key] !== this.activeList[key]);
+            if (changed) {
+                this.keepFeedList();
+                this.activeList = list;
+                if (this.searchQuery.trim() !== list.query) this.searchQuery = list.query;
+            }
+            this.collectionFilter = list.collection;
+            this.sortOrder = list.sort;
+            this.randomSeed = list.seed;
+            return changed;
+        },
+
+        // Search links leave out what they would default to: all tweets, in the
+        // collection's usual order.
+        listUrl({ query, collection, sort }) {
+            const basePath = this.demoBasePath();
+            if (!query) return basePath;
+            const params = new URLSearchParams({ q: query });
+            if (collection !== 'all') params.set('collection', collection);
+            if (sort !== defaultFeedSort(collection)) params.set('sort', sort);
+            return `${basePath}search?${params}`;
+        },
+
         routeUrl(route) {
             const basePath = this.demoBasePath();
-            if (route?.viewMode === 'list') return basePath;
+            if (route?.viewMode === 'list') return this.listUrl(this.activeList);
             if (route?.viewMode === 'thread' && typeof route.tweetId === 'string' && /^\d+$/.test(route.tweetId)) {
                 return `${basePath}post/${encodeURIComponent(route.tweetId)}`;
             }
@@ -85,7 +137,8 @@ function navigationMethods() {
         },
 
         historyStateForRoute(route, { depth = this.navigationDepth, scrollY } = {}) {
-            const state = { ...route, tweetNookDepth: depth };
+            // Copied: history can't store Alpine's proxy.
+            const state = { ...route, tweetNookDepth: depth, list: { ...this.activeList } };
             if (scrollY !== undefined) state.scrollY = scrollY;
             return state;
         },
@@ -140,13 +193,14 @@ function navigationMethods() {
         saveCurrentRouteState() {
             const route = this.currentRoute();
             if (route.viewMode === 'list') {
+                this.saveFeedPlace();
                 return this.replaceRoute(route, { scrollY: window.scrollY });
             }
             if (this.shouldUseSplitPanel()) this.savePanelSnapshot();
             return this.replaceRoute(route, { scrollY: this.detailScrollY() });
         },
 
-        async applyRoute(route, { fromPopState = false, state = null } = {}) {
+        async applyRoute(route, { fromPopState = false, state = null, list = null } = {}) {
             if (!route) return false;
             window.TweetNookArticles?.closeFocus?.({restoreFocus: false});
             const routeState = state || this.historyStateForRoute(route);
@@ -155,6 +209,7 @@ function navigationMethods() {
             } else if (fromPopState) {
                 this.navigationDepth = 0;
             }
+            const listChanged = Boolean(list) && this.setActiveList(list);
             this.activeRoute = { ...route };
             const previousDepth = shownDepth;
 
@@ -171,6 +226,9 @@ function navigationMethods() {
             const useLayer = this.usesDetailLayer();
             if (this.detailLayer && !useLayer) this.closeDetailLayer();
             this.detailLayer = useLayer;
+            // A post loads the list it was opened from too: the reader sees it beside or
+            // beneath the post, or returns to it.
+            const feed = listChanged ? this.fetchTweets(false, { restore: true }) : null;
             if (route.viewMode === 'list' && (this.detailLayerOpen || detailPop)) {
                 // The feed stayed laid out and scrolled beneath the post.
                 const pop = detailPop;
@@ -182,21 +240,16 @@ function navigationMethods() {
                 }
                 this.closePanel(false);
                 this.viewMode = 'list';
+                if (feed) await this.returnToFeedPlace(feed, routeState.scrollY);
                 return true;
             }
             if (route.viewMode === 'list') {
                 this.closePanel(false);
                 this.viewMode = 'list';
-                if (routeState?.scrollY !== undefined) {
-                    const scrollY = routeState.scrollY;
-                    window.scrollTo(0, scrollY);
-                    this.$nextTick(() => {
-                        window.scrollTo(0, scrollY);
-                        setTimeout(() => window.scrollTo(0, scrollY), 20);
-                    });
-                }
+                await this.returnToFeedPlace(feed, routeState.scrollY);
                 return true;
             }
+            if (feed) this.returnToFeedPlace(feed);
 
             if (this.shouldUseSplitPanel()) {
                 this.viewMode = 'list';
@@ -212,6 +265,25 @@ function navigationMethods() {
             if (route.viewMode === 'thread') await this.showFullThread(route.tweetId);
             else await this.showFullQuotes(route.quotesTweetId);
             return true;
+        },
+
+        // Scrolls the list to where the reader left it, once its posts are in.
+        async returnToFeedPlace(feed, scrollY) {
+            const list = this.activeList;
+            if (feed) await feed;
+            if (this.activeList !== list || this.pageView !== 'list') return;
+            const scroll = () => { if (scrollY !== undefined) window.scrollTo(0, scrollY); };
+            const settle = () => {
+                scroll();
+                this.restoreFeedPlace();
+            };
+            // A closing conversation leaves the feed collapsed until the next tick, so its
+            // cards can't be measured yet.
+            scroll();
+            this.$nextTick(() => {
+                settle();
+                setTimeout(settle, 20);
+            });
         },
 
         // Phones show a post on a layer pushed over the feed (see DETAIL_SPRING).
@@ -416,7 +488,9 @@ function navigationMethods() {
                 if (!detailPop) this.pauseAllVideos();
                 const route = this.routeFromHistoryState(event.state)
                     || this.parseRoute(window.location.pathname);
-                if (route) return this.applyRoute(route, { fromPopState: true, state: event.state });
+                const list = event.state?.list
+                    ? this.feedListFor(event.state.list) : this.parseList(window.location);
+                if (route) return this.applyRoute(route, { fromPopState: true, state: event.state, list });
             });
             window.addEventListener('resize', () => {
                 this.placeListMenu();

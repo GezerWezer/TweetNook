@@ -162,6 +162,8 @@ function tweetApp() {
 
             const initialRoute = this.parseRoute(window.location.pathname);
             if (initialRoute) {
+                const initialList = this.parseList(window.location);
+                if (initialList) this.setActiveList(initialList);
                 const initialState = this.historyStateForRoute(initialRoute, {
                     depth: 0,
                     scrollY: initialRoute.viewMode === 'list' ? window.scrollY : undefined,

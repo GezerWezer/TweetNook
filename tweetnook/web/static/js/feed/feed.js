@@ -31,12 +31,23 @@ const FEED_PAGE_TRAVEL_MS = 400;
 // stop for longer than the stale limit.
 const FEED_SPEED_SMOOTHING_MS = 50;
 const FEED_SPEED_STALE_MS = 120;
+// Lists the reader left that Back can restore whole (keepFeedList).
+const LEFT_FEED_LIMIT = 6;
 const DEFAULT_FEEDS = [['likes', 'liked_latest'], ['all', 'newest'], ['bookmarks', 'newest'], ['tweets', 'newest']];
+
+function defaultFeedSort(collection) {
+    return collection === 'likes' ? 'liked_latest' : 'newest';
+}
 
 function feedMethods() {
     // First pages by URL ({at, speculative, result, promise}) and the URL on screen.
     const feedPages = new Map();
     let feedListUrl = null;
+    // Lists left for another one, by first-page URL ({result, place}).
+    const leftFeeds = new Map();
+    // Where the reader last left the list: the first post on screen, its distance from the
+    // top, and every card's height ({tweetId, top, heights}).
+    let feedPlace = null;
     // The list element whose delegated listeners are bound.
     let boundFeedList = null;
     let panelCard = null;
@@ -71,7 +82,7 @@ function feedMethods() {
         feedMenu: null,
         feedMenuTrigger: null,
 
-        feedOptions(kind) {
+        feedOptions(kind, { query = this.searchQuery, collection = this.collectionFilter } = {}) {
             if (kind === 'collection') return [
                 { value: 'all', label: 'All tweets' },
                 { value: 'likes', label: 'Likes' },
@@ -79,8 +90,8 @@ function feedMethods() {
                 { value: 'tweets', label: 'Your tweets' },
             ];
             return [
-                ...(this.searchQuery.trim() ? [{ value: 'default', label: 'Relevance' }] : []),
-                ...(this.collectionFilter === 'likes' ? [
+                ...(query.trim() ? [{ value: 'default', label: 'Relevance' }] : []),
+                ...(collection === 'likes' ? [
                     { value: 'liked_latest', label: 'Recently liked' },
                     { value: 'liked_earliest', label: 'Earliest liked' },
                 ] : []),
@@ -125,7 +136,7 @@ function feedMethods() {
             const changed = value !== this.feedValue(kind);
             if (kind === 'collection') {
                 this.collectionFilter = value;
-                if (changed) this.sortOrder = value === 'likes' ? 'liked_latest' : 'newest';
+                if (changed) this.sortOrder = defaultFeedSort(value);
             } else {
                 this.sortOrder = value;
             }
@@ -133,8 +144,11 @@ function feedMethods() {
             if (changed) this.search();
         },
         searchQuery: '',
-        // The count, empty state and next cursor belong to the last submitted search.
-        feedQuery: '',
+        // The count, empty state and next cursor belong to the last submitted search,
+        // not to text still being typed.
+        get feedQuery() {
+            return this.activeList.query;
+        },
         searchHighlightTerms: [],
         // Lines read from each result's images and videos that match the search, by post ID.
         // Frozen, so Alpine leaves it unproxied: the lines reach the viewer and players as
@@ -193,7 +207,60 @@ function feedMethods() {
         // For changes to the archive, which cached first pages and conversations predate.
         discardCachedPages() {
             feedPages.clear();
+            leftFeeds.clear();
             this.threadCache.clear();
+        },
+
+        // Remembers a list the reader is leaving, with every page loaded and their place in
+        // it, so Back returns to the post they were on instead of the top of page one.
+        keepFeedList() {
+            if (!feedListUrl) return;
+            this.saveFeedPlace();
+            // A list still loading shows the previous one's posts, and one with updates
+            // waiting should come back with them.
+            if (this.loading || this.feedUpdateAvailable || !this.tweets.length) return;
+            leftFeeds.delete(feedListUrl);
+            leftFeeds.set(feedListUrl, {
+                place: feedPlace,
+                result: { ok: true, status: 200, data: {
+                    tweets: globalThis.Alpine?.raw ? Alpine.raw(this.tweets) : this.tweets,
+                    next_cursor: this.nextCursor,
+                    total: this.total,
+                    highlight_terms: this.searchHighlightTerms,
+                    ocr_matches: this.searchTextMatches,
+                } },
+            });
+            if (leftFeeds.size > LEFT_FEED_LIMIT) leftFeeds.delete(leftFeeds.keys().next().value);
+        },
+
+        // A full-page conversation collapses the feed, so the place saved as it opened stands.
+        saveFeedPlace() {
+            if (this.pageView !== 'list') return;
+            const cards = [...(this.feedListElement()?.children || [])];
+            const rects = cards.map(card => card.getBoundingClientRect());
+            const first = rects.findIndex(rect => rect.bottom > 0);
+            feedPlace = first < 0 ? null : {
+                tweetId: cards[first].dataset.tweetId,
+                top: rects[first].top,
+                heights: new Map(cards.map((card, index) => [card.dataset.tweetId, rects[index].height])),
+            };
+        },
+
+        // Cards rendered again stand at an estimated height until they paint. The height
+        // each one had keeps the cards above the reader from shifting as they do.
+        restoreFeedHeights() {
+            const cards = [...(this.feedListElement()?.children || [])]
+                .filter(card => feedPlace?.heights.has(card.dataset.tweetId));
+            const sizes = cards.map(card => feedCardContentHeight(card, feedPlace.heights.get(card.dataset.tweetId)));
+            cards.forEach((card, index) => { card.style.containIntrinsicSize = `auto ${sizes[index]}px`; });
+        },
+
+        // The same offset can hold another post, such as after the window was resized.
+        restoreFeedPlace() {
+            const card = feedPlace && this.feedCard(feedPlace.tweetId);
+            if (!card) return;
+            const moved = card.getBoundingClientRect().top - feedPlace.top;
+            if (Math.abs(moved) >= 1) window.scrollTo(0, window.scrollY + moved);
         },
 
         // Another collection's first page is fetched when the reader points at, focuses or
@@ -304,12 +371,11 @@ function feedMethods() {
             return Math.max(FEED_PAGE_SIZE, Math.min(FEED_PAGE_MAX, wanted));
         },
 
-        async fetchTweets(append = false) {
+        async fetchTweets(append = false, { restore = false } = {}) {
             if (this.archiveReady === false || this.setupForced) return;
             const contentRevision = this.feedContentRevision;
             const requestId = ++this.feedRequestId;
             const requestedAt = Date.now();
-            if (!append) this.feedQuery = this.searchQuery.trim();
             let url = this.feedUrl();
             if (!append) url += '&cursor=';
             else if (this.nextCursor !== null) url += `&cursor=${encodeURIComponent(this.nextCursor)}`;
@@ -328,7 +394,9 @@ function feedMethods() {
                 // Reloading the list already on screen (retry, repeated search) asks again.
                 if (url === feedListUrl) feedPages.delete(url);
                 feedListUrl = url;
-                entry = this.requestFeedPage(url);
+                const left = restore ? leftFeeds.get(url) : null;
+                feedPlace = left?.place || null;
+                entry = left || this.requestFeedPage(url);
                 // Keep the previous list visible (dimmed) until the new one arrives.
                 if (!entry?.result) this.loading = true;
             } else {
@@ -384,6 +452,7 @@ function feedMethods() {
                     this.searchHighlightTerms = data.highlight_terms || [];
                     this.searchTextMatches = Object.freeze({...data.ocr_matches});
                     this.renderFeedList(data.tweets);
+                    this.restoreFeedHeights();
                 }
                 if (!append || data.total !== null) this.total = data.total;
                 this.nextCursor = data.next_cursor || null;
@@ -663,15 +732,22 @@ function feedMethods() {
         },
 
         search() { 
-            if (this.collectionFilter !== 'likes' && this.sortOrder.startsWith('liked_')) this.sortOrder = 'newest';
-            if (!this.searchQuery.trim() && this.sortOrder === 'default') this.sortOrder = this.collectionFilter === 'likes' ? 'liked_latest' : 'newest';
-            this.randomSeed = this.sortOrder === 'random' ? Math.floor(Math.random() * 2147483648) : null;
+            const list = this.feedListFor({ query: this.searchQuery, collection: this.collectionFilter, sort: this.sortOrder });
             const route = { viewMode: 'list' };
-            if (this.activeRoute.viewMode !== 'list') this.replaceRoute(route, { scrollY: window.scrollY });
-            this.activeRoute = route;
+            // A new search, or one made from a post, gets its own history entry, so Back
+            // returns to what the reader was looking at. Another tab or order of the same
+            // search updates the entry.
+            if (list.query !== this.activeList.query || this.activeRoute.viewMode !== 'list') {
+                this.saveCurrentRouteState();
+                this.setActiveList(list);
+                this.pushRoute(route);
+            } else {
+                this.setActiveList(list);
+                this.replaceRoute(route, { scrollY: 0 });
+            }
             this.closePanel(false);
             this.viewMode = 'list';
-            this.fetchTweets();
+            return this.fetchTweets();
         },
         searchFrom(username) {
             if(!username) return;
@@ -692,6 +768,7 @@ function feedMethods() {
             };
 
             for (const tweet of this.tweets) assign(tweet);
+            for (const { result } of leftFeeds.values()) result.data.tweets.forEach(assign);
             this.dropPooledFeedCards(tweetId);
             for (const tweet of this.quotesList) assign(tweet);
             for (const tweet of this.panelQuotesList) assign(tweet);

@@ -41,13 +41,13 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     );
     const app = immediateComponent(tweetApp());
     app.collectionFilter = 'likes';
-    app.sortOrder = 'relevance';
+    app.sortOrder = 'default';
     app.searchQuery = 'from:alice night sky';
 
-    await app.fetchTweets();
+    await app.search();
     assert.equal(
         calls[0],
-        '/api/v1/tweets?collection=likes&sort=relevance&q=from%3Aalice%20night%20sky&cursor=',
+        '/api/v1/tweets?collection=likes&sort=default&q=from%3Aalice%20night%20sky&cursor=',
     );
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1']);
     assert.equal(app.total, 5);
@@ -63,7 +63,7 @@ test('tweet fetching encodes search state, hydrates pagination, appends, and rep
     app.searchQuery = '';
     assert.equal(app.resultCountLabel(), '3,482 Results');
     await app.fetchTweets(true);
-    assert.equal(calls[1], '/api/v1/tweets?collection=likes&sort=relevance&q=from%3Aalice%20night%20sky&cursor=c1');
+    assert.equal(calls[1], '/api/v1/tweets?collection=likes&sort=default&q=from%3Aalice%20night%20sky&cursor=c1');
     assert.equal(app.total, 3482, 'a continuation page leaves the total to the first');
     assert.deepEqual(Array.from(app.tweets, tweet => tweet.tweet_id), ['1', '2']);
     assert.equal(app.hasMore, false);
@@ -96,7 +96,7 @@ test('text counts arrive independently, survive append, and ignore an older sear
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.searchQuery = 'gif is:reply';
-    await app.fetchTweets();
+    await app.search();
     assert.equal(app.loading, false);
     assert.equal(app.tweets.length, 1);
     assert.equal(app.total, null);
@@ -110,7 +110,7 @@ test('text counts arrive independently, survive append, and ignore an older sear
 
     await app.fetchTweets();
     app.searchQuery = 'cats';
-    await app.fetchTweets();
+    await app.search();
     assert.equal(counts[1].options.signal.aborted, true);
     counts[2].resolve({ok: true, json: async () => ({total: 8})});
     counts[1].resolve({ok: true, json: async () => ({total: 99})});
@@ -135,7 +135,7 @@ test('a complete first text page supplies its own count, including zero', async 
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
     app.searchQuery = 'gif is:reply';
-    await app.fetchTweets();
+    await app.search();
     assert.equal(app.resultCountLabel(), '1 Result');
     tweets = [];
     await app.fetchTweets();

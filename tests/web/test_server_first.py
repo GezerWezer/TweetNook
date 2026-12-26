@@ -51,7 +51,7 @@ def test_fresh_server_empty_choice_password_and_live_attachment(first_run):
         status = client.get("/api/setup").json()
         assert status["required"] and not status["archive"]["ready"]
         root = client.get("/")
-        for path in ("/post/123", "/post/123/quotes"):
+        for path in ("/search?q=cats", "/post/123", "/post/123/quotes"):
             detail = client.get(path)
             assert detail.status_code == 200
             assert detail.content == root.content

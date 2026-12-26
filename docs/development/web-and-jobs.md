@@ -97,7 +97,7 @@ Avatar fetching uses a separate executor so remote image waits don't occupy feed
 
 `load_avatar` returns owned bytes, media type and an optional cache path for the HTTP route and demo preparation. Responses remain usable if cleanup evicts the file. If cache publication fails, the route serves the downloaded image without browser caching and logs the local failure instead of retrying other remote variants. Access touches are best-effort and do not wait for the cleanup lock.
 
-Browser caches and prefetch reuse feed and conversation results during navigation. Search suggestions discard stale responses. Activity updates preserve the visible feed and playback.
+Browser caches and prefetch reuse feed and conversation results during navigation. Every history entry records the list it shows, or that lies beneath its post, and recently left lists keep their loaded pages and scroll position for Back and Forward until the archive changes. Search suggestions discard stale responses. Activity updates preserve the visible feed and playback.
 
 Feed images load through `media/loading.js` rather than the browser's lazy loading. A browser opens at most six HTTP/1.1 connections to the server and the event stream holds one, so images left to the browser could fill the rest during a fast scroll and make the next feed page wait for seconds. The loader starts a few images at a time, nearest the viewport first, so a connection stays free for API requests. An image coming into view takes over the connection of a load far away, and images of cards already passed, including cards in the reuse pool, keep loading while nothing nearer waits.
 
