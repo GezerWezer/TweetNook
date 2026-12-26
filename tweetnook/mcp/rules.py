@@ -39,8 +39,9 @@ for a sample, do that first. Then:
   tagging again in a fresh chat to continue. Nothing is lost: every result is saved.
 - After each wave (including before handing off to a fresh chat), if status counts 50 or more
   new tags, run audit_posts (in fresh subagents of 15-20 posts, at most 3 at a time, if you
-  can) and follow the next-pass instructions through cleanup_tags and backfill before starting
-  the next wave, so cleaned names carry over.
+  can), then tag_table and cleanup_tags in one fresh subagent (never in parallel, and never in
+  the lead session after a wave if you can start subagents), then backfill before starting the
+  next wave, so cleaned names carry over.
 
 The owner's tagging preferences, when they have any, come with the rules. Only the lead agent
 may change them with save_preferences, and only after showing the user the exact text and
@@ -71,9 +72,11 @@ Tag
 - Name the specific thing: if a specific event, announcement, meme, emote, item, format,
   trend, story or quote is the point of the post, tag it beside its parent, even when the
   post only alludes to it and even if you aren't sure it has a wiki page yet. If your
-  description names it, tag it. Use the name it goes by where people talk about it; a news
-  event takes the name coverage gives it, usually the place, what happened and the year. A
-  later cleanup pass merges spellings and prunes one-offs, so don't hold back for that.
+  description names it, tag it. Use the short name people search where they talk about it (not
+  a wiki's long descriptive page title); a news event takes the name coverage gives it, usually
+  the place, what happened and the year (not an undated recurring label like a holiday or
+  election day). A later cleanup pass merges spellings and prunes one-offs, so don't hold back
+  for that.
 - Know why it was posted: if you can't say why, search the web around its date using its
   words, names, visible text or what an unfamiliar meme, emote or character looks like, with
   month and year, noting the source in sources. Research when: a reaction caption doesn't say
@@ -236,10 +239,11 @@ Change
   the naming rules don't need such as "(Meme)", a character under two works). Between two
   editable tags, keep the name people search for, usually the more used one. To settle a tag's
   other spellings, merge any of its spellings into the spelling to keep.
-- rename: a tag to a clearer name nobody uses yet: the name people use, a news event as place,
-  what happened and year, an unbracketed character as "Name (Work)", an ambiguous common or
-  short word as "Name (what it is)", or dropping an unnecessary trailing " meme" suffix (keep
-  "(meme)" only when the name alone is an ambiguous common or short word).
+- rename: a tag to a clearer name nobody uses yet: the short name people search, a news event
+  as place, what happened and year (replacing undated recurring labels), an unbracketed
+  character as "Name (Work)", an ambiguous common or short word as "Name (what it is)", or
+  dropping an unnecessary trailing " meme" suffix (keep "(meme)" only when the name alone is an
+  ambiguous common or short word).
 - drop: a tag nobody would search for: a caption or joke written as a phrase, a one-off slash
   command or plugin name on a post that already carries its parent tool, a form or mood word
   (Meme, Funny, Screenshot), or a generic stand-in (Fish, Fighter jet) on posts that already
@@ -267,7 +271,8 @@ you haven't been given those, call rules once before you start.
 Call submit_audit(posts=[...], next=5) (next=0 to stop):
 - If a post's current result is already complete and accurate, pass {post_id, keep: true}.
 - Otherwise pass {post_id, description, tags: [{tag, why}], unsure, sources} with the full
-  corrected result. Don't add filler, guesses or generic tags.
+  corrected result. Don't add filler, guesses or generic tags, or turn a post's own caption,
+  overlay or video title into a tag unless it's an established searchable format.
 """
 
 BACKFILL_RULES = """\
