@@ -35,6 +35,8 @@ function nookAgentTagging() {
         // The undo being saved: a cleanup's ID, with its row's key unless it is all of them.
         agentUndoBusy: '',
         agentUndoError: '',
+        agentRetagBusy: false,
+        agentRetagError: '',
         // The preferences' lines, their text as saved, and the built-in rules prompt; null until loaded.
         agentPrefs: null,
         agentPrefsSaved: '',
@@ -72,6 +74,42 @@ function nookAgentTagging() {
             if (!agent) return { kind: '', label: 'Loading…' };
             if (agent.claimed) return { kind: 'running', label: 'Tagging' };
             return { kind: '', label: this.mcpConnected('tagging') ? 'Connected' : 'Set up' };
+        },
+
+        // Posts that carry Gemini's tags, from before agents took over: the row that has agents
+        // retag them shows only while there are some.
+        agentGeminiPosts() {
+            const { queued = 0, kept = 0 } = this.agent?.gemini || {};
+            return queued || kept;
+        },
+
+        agentGeminiHelp() {
+            const posts = this.agentGeminiPosts(), count = posts.toLocaleString();
+            if (this.agent?.gemini?.queued) return `${count} left to retag. Ask your agent to tag your archive.`;
+            return posts === 1
+                ? '1 post. Retagging replaces its tags, including any you corrected.'
+                : `${count} posts. Retagging replaces their tags, including any you corrected.`;
+        },
+
+        // Nothing changes until an agent gets to a post, so neither way asks first.
+        async setAgentRetag(queued) {
+            if (this.agentRetagBusy) return;
+            this.agentRetagBusy = true;
+            this.agentRetagError = '';
+            try {
+                const response = await fetch('/api/agent-tagging/gemini-posts', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ queued }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not change this. Try again.'));
+                this.agent = data;
+            } catch (error) {
+                this.agentRetagError = error.message;
+            } finally {
+                this.agentRetagBusy = false;
+            }
         },
 
         async loadAgentPreferences() {

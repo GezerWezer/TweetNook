@@ -21,6 +21,9 @@ function setupMethods() {
         setupExtra: '',
         // The add-on whose setup Settings opened: that extra alone, over Settings.
         setupAddon: '',
+        // The extras list as a one-time popup, for an install that finished Setup before add-ons.
+        setupUpdate: false,
+        setupUpdateDismissed: false,
         setupFlowStep: 1,
         setupDirection: 'forward',
         setupFinishing: false,
@@ -38,6 +41,7 @@ function setupMethods() {
             this.setupExtrasVisible = false;
             this.setupExtra = '';
             this.setupAddon = '';
+            this.setupUpdate = false;
             if (this.setupData?.completed) this.setupRerun = true;
             this.showSetupModal = true;
             this.showSettingsModal = false;
@@ -55,6 +59,32 @@ function setupMethods() {
                 if (content) content.scrollTop = 0;
                 document.getElementById('setup-extras-title')?.focus({ preventScroll: true });
             });
+        },
+
+        // Only a desktop shows the popup, over nothing else. A phone or tablet leaves it unseen, so
+        // it still opens on the next visit from a desktop.
+        setupUpdateFits() {
+            return !this.setupUpdateDismissed && !this.showSetupModal && !this.showSettingsModal
+                && window.matchMedia('(min-width: 768px) and (pointer: fine)').matches;
+        },
+
+        showSetupUpdate() {
+            this.setupUpdate = true;
+            this.showSetupExtras();
+        },
+
+        // Closing the popup in any way is enough: the server records it, so it won't show again
+        // in any browser. If that can't be saved, it stays closed here until the next visit.
+        async closeSetupUpdate() {
+            this.setupUpdate = false;
+            this.setupUpdateDismissed = true;
+            this.setupExtrasVisible = false;
+            this.showSetupModal = false;
+            try {
+                await fetch('/api/setup/extras/done', { method: 'POST' });
+            } catch (error) {
+                console.warn('Could not record the update popup as seen', error);
+            }
         },
 
         // Settings > Add-ons opens an add-on that isn't set up on its own page here, and its
@@ -178,6 +208,7 @@ function setupMethods() {
                 if (data.completed && data.extras_pending && !this.setupExtrasVisible && !this.setupCompletionVisible) {
                     this.showSetupExtras();
                 }
+                if (data.introduce_addons && this.archiveReady && this.setupUpdateFits()) this.showSetupUpdate();
                 if (this.setupForced) {
                     this.showSetupModal = true;
                     this.showSettingsModal = false;

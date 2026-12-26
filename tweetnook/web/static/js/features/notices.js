@@ -36,6 +36,7 @@ function noticeMethods() {
         // Names the place openNotice() goes to.
         noticeActionLabel(notice) {
             if (notice.action === 'activity') return notice.run_id ? 'View log' : 'Open Jobs';
+            if (notice.action === 'agent-tagging') return 'Set up agent tagging';
             return notice.action === 'schedule' ? 'Open Sync' : 'Open Setup';
         },
 
@@ -88,6 +89,10 @@ function noticeMethods() {
             if (notice.action === 'activity') {
                 if (notice.run_id) this.openNoticeLog(notice);
                 else this.openActivityDrawer();
+                return;
+            }
+            if (notice.action === 'agent-tagging') {
+                nookOpenAddon(this, notice.action);
                 return;
             }
             if (notice.action !== 'schedule') {

@@ -32,9 +32,9 @@ if args[:1] == ['-I']:
 root = Path(sys.argv[0]).parent.parent
 if args[:1] == ['-c']:
     if 'find_spec' in args[1]:
-        extra = 'automated-tagging' if 'google.genai' in args[2:] else 'legacy-migration'
+        assert args[2:] == ['lancedb'], args
         extras = (root / 'extras').read_text().split(',') if (root / 'extras').exists() else []
-        sys.exit(0 if extra in extras else 1)
+        sys.exit(0 if 'legacy-migration' in extras else 1)
     elif 'importlib.metadata' in args[1]:
         state = root / 'installed-version'
         if not state.exists():
@@ -328,7 +328,6 @@ def test_help_is_available_without_python_or_root_permissions(installation):
     for flag in (
         "--service",
         "--no-service",
-        "--automated-tagging",
         "--legacy-migration",
         "--version",
         "--python",
@@ -352,6 +351,7 @@ def test_help_is_available_without_python_or_root_permissions(installation):
     ("args", "changes", "message"),
     [
         (["--unknown"], {}, "Unknown option"),
+        (["--automated-tagging"], {}, "Unknown option"),
         (["--version"], {}, "requires a value"),
         (["--version", "--service"], {}, "requires a value"),
         (["--version", "package @ https://example.org"], {}, "version number"),
@@ -412,17 +412,17 @@ def test_fresh_manual_install_rerun_and_launcher_preserve_data(installation):
     assert not (installation.runtime / ".install-lock").exists()
 
 
-@pytest.mark.parametrize("choice", ["\n\n\n\n", "1\n\n\n\n", "2\n\n\n\n"])
+@pytest.mark.parametrize("choice", ["\n\n\n", "1\n\n\n", "2\n\n\n"])
 def test_interactive_linux_startup_choice(installation, choice):
     code, output = installation.interactive(choice, TEST_OS="Linux", TEST_SYSTEMD="yes")
     assert code == 0, output
     assert "How should TweetNook run?" in output
     assert "Choose [1]" in output
     assert "1. Background service (recommended)" in output
-    assert "Add automated tagging?" in output
+    assert "tagging" not in output
     assert installation.pip_installs()[0][-1] == "tweetnook"
-    assert ("TweetNook is running" in output) == (choice != "2\n\n\n\n")
-    assert ("TweetNook is installed" in output) == (choice == "2\n\n\n\n")
+    assert ("TweetNook is running" in output) == (choice != "2\n\n\n")
+    assert ("TweetNook is installed" in output) == (choice == "2\n\n\n")
     assert output.count("Ready to install") == 1
 
 
@@ -476,7 +476,7 @@ def test_unattended_access_default_keeps_a_saved_host(installation, platform, ex
     ],
 )
 def test_interactive_access_page(installation, platform, first, answer, expected):
-    code, output = installation.interactive(f"\n{answer}\n\n\n", **platform)
+    code, output = installation.interactive(f"\n{answer}\n\n", **platform)
     assert code == 0, output
     assert "Who can access TweetNook?" in output
     assert first in output
@@ -489,7 +489,7 @@ def test_interactive_access_page(installation, platform, first, answer, expected
 
 def test_updates_keep_saved_access_unless_given(installation):
     assert installation.run("--no-service").returncode == 0
-    code, output = installation.interactive("\n\n\n")
+    code, output = installation.interactive("\n\n")
     assert code == 0, output
     assert "Who can access TweetNook?" not in output
     assert "Access:" not in output
@@ -524,18 +524,17 @@ def test_access_script_writes_host_and_keeps_a_saved_one(tmp_path):
 
 
 def test_interactive_invalid_choice_on_macos_reprompts(installation):
-    code, output = installation.interactive("2\n1\n\n\n\n")
+    code, output = installation.interactive("2\n1\n\n\n")
     assert code == 0, output
     assert "Choose 1, or q to cancel" in output
     assert "TweetNook is installed" in output
 
 
-def test_extras_exact_version_and_custom_directories(installation, tmp_path):
+def test_migration_addon_exact_version_and_custom_directories(installation, tmp_path):
     runtime = tmp_path / "custom runtime"
     binary = tmp_path / "custom bin"
     result = installation.run(
         "--no-service",
-        "--automated-tagging",
         "--legacy-migration",
         "--version",
         "1.2.3rc1",
@@ -547,9 +546,7 @@ def test_extras_exact_version_and_custom_directories(installation, tmp_path):
         str(binary),
     )
     assert result.returncode == 0, result.stderr
-    assert installation.pip_installs()[0][-1] == (
-        "tweetnook[automated-tagging,legacy-migration]==1.2.3rc1"
-    )
+    assert installation.pip_installs()[0][-1] == "tweetnook[legacy-migration]==1.2.3rc1"
     assert "/custom/python3.12" in installation.events()[0]
     assert (binary / "tweetnook").is_file()
 
@@ -640,20 +637,20 @@ def test_interrupted_install_does_not_switch_versions(installation):
 
 
 def test_rerun_update_keeps_installed_addons(installation):
-    assert installation.run("--no-service", "--automated-tagging").returncode == 0
+    assert installation.run("--no-service", "--legacy-migration").returncode == 0
     result = installation.run("--no-service", TEST_LATEST="9.9.0")
     assert result.returncode == 0, result.stderr
     assert "Ready to update" in result.stdout
-    assert "Add-on: Gemini automated tagging (installed)" in result.stdout
+    assert "Add-on: legacy archive migration (installed)" in result.stdout
     assert "Updated 9.8.7 \u2192 9.9.0" in result.stdout
     assert "\u2713 Update TweetNook" in result.stdout
-    assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook[automated-tagging]"]
+    assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook[legacy-migration]"]
 
 
 def test_reinstall_keeps_version_and_can_add_an_addon(installation):
     assert installation.run("--no-service").returncode == 0
     result = installation.run(
-        "--no-service", "--reinstall", "--automated-tagging", TEST_LATEST="9.9.0"
+        "--no-service", "--reinstall", "--legacy-migration", TEST_LATEST="9.9.0"
     )
     assert result.returncode == 0, result.stderr
     assert "Ready to reinstall" in result.stdout
@@ -661,7 +658,7 @@ def test_reinstall_keeps_version_and_can_add_an_addon(installation):
     assert "Reinstalled 9.8.7." in result.stdout
     repair, addon = installation.pip_installs()[-2:]
     assert repair[-3:] == ["--force-reinstall", "--no-deps", "tweetnook==9.8.7"]
-    assert addon[-1] == "tweetnook[automated-tagging]==9.8.7"
+    assert addon[-1] == "tweetnook[legacy-migration]==9.8.7"
     assert "--upgrade" not in addon
 
 
@@ -687,13 +684,8 @@ def test_reinstall_cannot_change_versions(installation):
     assert len(installation.pip_installs()) == 1
 
 
-@pytest.mark.parametrize(
-    ("answers", "reinstalled", "tagging"),
-    [("\n\n\n", False, False), ("2\n2\n\n", True, True)],
-)
-def test_interactive_rerun_offers_update_reinstall_and_addons(
-    installation, answers, reinstalled, tagging
-):
+@pytest.mark.parametrize(("answers", "reinstalled"), [("\n\n", False), ("2\n\n", True)])
+def test_interactive_rerun_offers_update_and_reinstall(installation, answers, reinstalled):
     assert installation.run("--no-service").returncode == 0
     code, output = installation.interactive(answers)
     assert code == 0, output
@@ -701,30 +693,20 @@ def test_interactive_rerun_offers_update_reinstall_and_addons(
     assert "1. Update to the latest version (recommended)" in output
     assert "2. Reinstall 9.8.7" in output
     assert "How should TweetNook run?" not in output
-    assert "Add automated tagging?" in output
+    assert "tagging" not in output
     assert ("Ready to reinstall" in output) == reinstalled
     assert ("Ready to update" in output) != reinstalled
-    assert ("[automated-tagging]" in installation.pip_installs()[-1][-1]) == tagging
-
-
-def test_interactive_rerun_skips_installed_addon_page(installation):
-    assert installation.run("--no-service", "--automated-tagging").returncode == 0
-    code, output = installation.interactive("\n\n")
-    assert code == 0, output
-    assert "Add automated tagging?" not in output
-    assert "Add-on: Gemini automated tagging (installed)" in output
-    assert "TweetNook is updated" in output
 
 
 @pytest.mark.parametrize("running", [True, False])
-def test_adding_extras_requires_stopped_processes_in_this_environment(installation, running):
+def test_adding_an_addon_requires_stopped_processes_in_this_environment(installation, running):
     assert installation.run("--no-service").returncode == 0
     python = (
         installation.runtime / "venv/bin/python" if running else Path("/another/env/bin/python")
     )
     result = installation.run(
         "--no-service",
-        "--automated-tagging",
+        "--legacy-migration",
         TEST_PROCESSES=f"1234 {python} -I -m tweetnook serve",
     )
     if running:
@@ -733,7 +715,7 @@ def test_adding_extras_requires_stopped_processes_in_this_environment(installati
         assert len(installation.pip_installs()) == 1
     else:
         assert result.returncode == 0, result.stderr
-        assert installation.pip_installs()[-1][-1] == "tweetnook[automated-tagging]"
+        assert installation.pip_installs()[-1][-1] == "tweetnook[legacy-migration]"
 
 
 def test_installer_lock_prevents_overlapping_runs(installation):
@@ -992,7 +974,7 @@ def test_uv_bootstrap_is_private_and_does_not_edit_profiles(installation, tmp_pa
     assert not (installation.launcher.parent.parent.parent / ".profile").exists()
 
 
-@pytest.mark.parametrize("answers", ["q\n", "\nq\n", "\n\nq\n", "\n\n\nn\n", "\n\n\nq\n", "\x04"])
+@pytest.mark.parametrize("answers", ["q\n", "\nq\n", "\n\nn\n", "\n\nq\n", "\x04"])
 def test_interactive_cancellation_makes_no_changes(installation, tmp_path, answers):
     code, output = installation.interactive(answers, TEST_OS="Linux", TEST_SYSTEMD="yes")
     assert code == 0, output
@@ -1005,7 +987,7 @@ def test_interactive_cancellation_makes_no_changes(installation, tmp_path, answe
 
 def test_interactive_invalid_choices_retry_and_review_once(installation):
     code, output = installation.interactive(
-        "7\n1\n3\n\n\nmaybe\ny\n", TEST_OS="Linux", TEST_SYSTEMD="yes"
+        "7\n1\n3\n\nmaybe\ny\n", TEST_OS="Linux", TEST_SYSTEMD="yes"
     )
     assert code == 0, output
     assert "Choose 1 or 2, or q to cancel" in output
@@ -1089,7 +1071,7 @@ def test_malformed_address_check_result_cannot_claim_success(installation):
 
 def test_ctrl_c_during_installation_preserves_log_and_releases_lock(installation, tmp_path):
     code, output = installation.interactive(
-        "\n\n\n\n",
+        "\n\n\n",
         interrupt_at="· Prepare Python environment",
         TEST_PAUSE_UV="1",
         TERM="xterm-256color",

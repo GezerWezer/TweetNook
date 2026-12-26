@@ -12,6 +12,7 @@ from typing import Any, Literal, TypedDict
 from .common import clause_in, tag_key, uncaptured_tweet_sql
 from .db import ConnectionMixin
 from .record_types import RecordType
+from .tag_schema import QUEUED_FOR_RETAG
 
 AVAILABLE_ENRICHMENT_STATES = ("done", "resurrected")
 # A description written in the app. A tagger never replaces it.
@@ -453,10 +454,23 @@ class TagsMixin(ConnectionMixin):
             self.conn.execute(f"DELETE FROM post_tags WHERE {merged.sql}", merged.params)
 
     def get_tag_counts(
-        self, query: str = "", limit: int = 50, *, after: tuple[int, str] | None = None
+        self,
+        query: str = "",
+        limit: int = 50,
+        *,
+        after: tuple[int, str] | None = None,
+        skip_queued: bool = False,
     ) -> list[dict[str, Any]]:
-        """Tags by use, most-used first; `after` continues past a (count, tag key) pair."""
+        """Tags by use, most-used first; `after` continues past a (count, tag key) pair.
+
+        `skip_queued` leaves out posts queued for retagging, whose tags agents don't reuse.
+        """
         sql = "SELECT MIN(tag) AS tag, count(*) AS count FROM post_tags WHERE 1"
+        if skip_queued:
+            sql += (
+                " AND tweet_id NOT IN (SELECT tweet_id FROM post_tagging "
+                f"WHERE state = '{QUEUED_FOR_RETAG}')"
+            )
         params: list[Any] = []
         # Each fragment must occur in the same tag; punctuation between them
         # does not prevent a match. instr keeps %, _ and other input literal.
@@ -586,10 +600,12 @@ class TagsMixin(ConnectionMixin):
         tags: list[str],
         description: str,
         tagger: str,
+        state: str = "done",
         unsure: list[str] | tuple[str, ...] = (),
         sources: list[str] | tuple[str, ...] = (),
     ) -> None:
-        """Save what a tagger made of a post, replacing its tags and its last result.
+        """Save what a tagger made of a post, replacing its tags and its last result. Gemini's
+        results are saved as TAGGED_BY_GEMINI, so agents can tell them from their own.
 
         A description the owner wrote stays, and so does one saved before descriptions
         recorded their author on a post without tags: that one was written by hand.
@@ -607,8 +623,8 @@ class TagsMixin(ConnectionMixin):
             self.conn.execute(
                 "INSERT OR REPLACE INTO post_tagging "
                 "(tweet_id, tagger, tagged_at, state, attempts, next_retry_at, unsure, sources) "
-                "VALUES (?, ?, ?, 'done', 0, NULL, ?, ?)",
-                (tweet_id, tagger, time.time(), _json_list(unsure), _json_list(sources)),
+                "VALUES (?, ?, ?, ?, 0, NULL, ?, ?)",
+                (tweet_id, tagger, time.time(), state, _json_list(unsure), _json_list(sources)),
             )
 
     def tagging_choice(self, tweet_id: str) -> dict[str, Any] | None:

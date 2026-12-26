@@ -3,6 +3,7 @@
     <div x-show="!automatedTagging" class="nook-empty"><span>Loading…</span></div>
     <template x-if="automatedTagging">
         <div>
+            <p class="nook-set-note">Automated tagging is no longer maintained and will be removed in a future update. Use <button type="button" class="nook-set-link" @click="nookOpenAddon($data, 'agent-tagging')">agent tagging</button> instead, which gives better results.</p>
             <section class="nook-setting-section">
                 <div class="nook-set-row" data-setting="Tag new tweets with Gemini" data-setting-words="automated tagging enable">
                     <span class="nook-set-copy"><span class="nook-set-label">Tag new tweets with Gemini</span><span class="nook-set-help"><a href="https://github.com/gezerwezer/tweetnook/blob/main/docs/automated-tagging.md" target="_blank" rel="noopener noreferrer">Documentation</a></span></span>

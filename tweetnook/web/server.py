@@ -273,6 +273,7 @@ async def lifespan(app: FastAPI):
             )
             server_state["setup_coordinator"] = coordinator
             coordinator.reconcile()
+            coordinator.announce_tagging_retirement()
         yield
     finally:
         server_state["shutting_down"] = True

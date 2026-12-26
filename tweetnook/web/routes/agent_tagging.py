@@ -4,7 +4,7 @@ They aren't part of the public API: their shape follows the MCP's tools and may 
 it. The MCP calls them as a client with its own sign-in, so they accept the app password as
 well as the browser session; a read-only app password can read but not tag. Undoing a cleanup takes
 the browser session: no cleanup changes an undone tag again, and only the owner settles a
-tag that way.
+tag that way. So does queueing Gemini's posts for retagging, which replaces their tags for good.
 """
 
 from __future__ import annotations
@@ -100,6 +100,11 @@ class UndoRequest(BaseModel):
     number: int | None = None
 
 
+class RetagRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    queued: bool
+
+
 class AddTagsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     posts: list[Any] = Field(min_length=1, max_length=100)
@@ -127,7 +132,19 @@ def agent_status(store: Store) -> Response:
 
 @router.get("/progress")
 def agent_progress(store: Store) -> Response:
-    """How many posts are tagged and being tagged, for the Add-ons page."""
+    """How many posts are tagged and being tagged, and how many carry Gemini's tags, for the
+    Add-ons page."""
+    return json_response(_tagging(store).progress())
+
+
+@owner_router.put("/gemini-posts")
+def agent_retag_gemini_posts(req: RetagRequest, store: Store) -> Response:
+    """Queue the posts that carry Gemini's tags for agents to tag again, or keep the tags of
+    those no agent has got to."""
+    if req.queued:
+        store.agent_queue_gemini_posts()
+    else:
+        store.agent_unqueue_gemini_posts()
     return json_response(_tagging(store).progress())
 
 
@@ -177,6 +194,14 @@ def agent_vocabulary(store: Store, page: Annotated[int, Query(ge=1)] = 1) -> Res
         return json_response(cleanup.tag_table(store, tagging.vocabulary, page))
     except cleanup.PlanError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/tags")
+def agent_tags(
+    store: Store, q: str = "", limit: Annotated[int, Query(ge=1, le=100)] = 20
+) -> Response:
+    """The tags an agent may reuse whose names contain every word of ``q``, most used first."""
+    return json_response({"tags": store.get_tag_counts(q, limit, skip_queued=True)})
 
 
 @router.get("/cleanups")

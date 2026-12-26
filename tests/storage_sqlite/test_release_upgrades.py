@@ -161,6 +161,91 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
     assert schema_of(db_path) == schema_of(fresh_path)
 
 
+# Each post's tag count, whether it has a description, and the usage log's requests for it as
+# (status, content type). The first three are Gemini's.
+GEMINI_CASES = {
+    "201": (2, True, [("success", "media")]),
+    "202": (5, False, [("success", "text")]),
+    "203": (3, True, [("failed", "media"), ("success", "media")]),
+    # Gemini always described a post with media, and always gave it two to five tags.
+    "204": (3, False, [("success", "media")]),
+    "205": (1, True, [("success", "media")]),
+    "206": (6, True, [("success", "media")]),
+    "207": (3, True, [("failed", "media")]),
+    "208": (3, True, [("billing_unknown", "media")]),
+    "209": (3, True, []),
+}
+
+
+def _gemini_tagged_archive(db_path: Path, version: int) -> None:
+    released_archive(db_path, version)
+    connection = sqlite3.connect(db_path)
+    try:
+        for tweet_id, (tags, described, _requests) in GEMINI_CASES.items():
+            payload = {
+                "description": "a harbor at dusk" if described else "",
+                "tags": [f"Tag {number}" for number in range(tags)],
+            }
+            connection.execute(
+                "INSERT INTO archive (row_key, record_type, tweet_id, enrichment_state, raw_json)"
+                " VALUES (?, 'media_tag', ?, 'done', ?)",
+                (f"media_tag:{tweet_id}", tweet_id, json.dumps(payload)),
+            )
+        # A later attempt at a tagged post failed, which kept its tags and left a retry row.
+        connection.execute(
+            "INSERT INTO archive (row_key, record_type, value) VALUES (?, 'metadata', ?)",
+            ("tagging_retry:201", json.dumps({"attempts": 2, "next_retry_at": 1_765_000_000})),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize("version", [5, 12, 15])
+def test_upgrade_marks_the_posts_geminis_usage_log_and_results_agree_on(
+    tmp_path: Path, version: int
+) -> None:
+    db_path = tmp_path / "archive.db"
+    _gemini_tagged_archive(db_path, version)
+    records = [
+        {"model": "gemini-3.6-flash", "content_type": kind, "status": status, "tweet_ids": [post]}
+        for post, (_tags, _described, requests) in GEMINI_CASES.items()
+        for status, kind in requests
+    ]
+    log = tmp_path / "activity" / "ai-usage"
+    log.mkdir(parents=True)
+    lines = [json.dumps(record) for record in records]
+    (log / "2026-10.jsonl").write_text("\n".join(lines[:3]) + "\n")
+    # A crash can leave a line half written.
+    damaged = [*lines[3:], "[]", '{"status": "success", "tweet_ids": 7}', '{"status": "succ']
+    (log / "2026-11.jsonl").write_text("\n".join(damaged))
+
+    store = ArchiveStore(db_path, create=False)
+    try:
+        rows = store.conn.execute("SELECT tweet_id, state, tagger, attempts FROM post_tagging")
+        saved = {row[0]: tuple(row)[1:] for row in rows}
+    finally:
+        store.close()
+
+    assert saved == {
+        "201": ("gemini", "gemini-3.6-flash", 2),
+        "202": ("gemini", "gemini-3.6-flash", 0),
+        "203": ("gemini", "gemini-3.6-flash", 0),
+    }
+
+
+def test_upgrade_without_a_usage_log_leaves_every_tag_to_the_owner(tmp_path: Path) -> None:
+    db_path = tmp_path / "archive.db"
+    _gemini_tagged_archive(db_path, 15)
+    store = ArchiveStore(db_path, create=False)
+    try:
+        rows = store.conn.execute("SELECT tweet_id, state FROM post_tagging ORDER BY tweet_id")
+        assert [tuple(row) for row in rows] == [("201", "failed")]
+        assert store.saved_tags(["201"])["201"]["tags"] == ["Tag 0", "Tag 1"]
+    finally:
+        store.close()
+
+
 def _save_stopped_followup_manifest(db_path: Path) -> None:
     connection = sqlite3.connect(db_path)
     try:

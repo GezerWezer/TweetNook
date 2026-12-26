@@ -69,10 +69,11 @@ def test_a_read_only_app_password_reads_but_cannot_tag(archive, client) -> None:
 
 def test_progress_counts_tagged_posts_and_live_claims_without_writing(archive, client) -> None:
     url = "/api/agent-tagging/progress"
+    none = {"kept": 0, "queued": 0}
     for tweet_id in ("1", "2", "3"):
         archive.post(tweet_id)
     assert client.get(url).status_code == 401
-    assert client.get(url, headers=READER).json() == {"tagged": 0, "claimed": 0}
+    assert client.get(url, headers=READER).json() == {"tagged": 0, "claimed": 0, "gemini": none}
 
     client.post("/api/agent-tagging/batches", json={"count": 3}, headers=AGENT)
     result = {"post_id": "1", "tags": [], "description": "A blank screenshot, nothing to tag."}
@@ -80,12 +81,12 @@ def test_progress_counts_tagged_posts_and_live_claims_without_writing(archive, c
         "/api/agent-tagging/results", json={"client": "codex", "posts": [result]}, headers=AGENT
     )
     assert saved.json()["saved"] == 1
-    assert client.get(url, headers=READER).json() == {"tagged": 1, "claimed": 2}
+    assert client.get(url, headers=READER).json() == {"tagged": 1, "claimed": 2, "gemini": none}
 
     conn = archive.store.conn
     conn.execute("UPDATE agent_claims SET claimed_at = claimed_at - 3600")
     before = conn.total_changes
-    assert client.get(url, headers=READER).json() == {"tagged": 1, "claimed": 0}
+    assert client.get(url, headers=READER).json() == {"tagged": 1, "claimed": 0, "gemini": none}
     assert conn.total_changes == before
 
 

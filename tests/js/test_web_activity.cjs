@@ -509,6 +509,11 @@ test('notification badge counts unread problems and actions use Settings destina
     assert.equal(app.settingsTab, 'sync');
     app.openNotice({action: 'activity'});
     assert.equal(app.activityDrawerOpen, true);
+    const retired = {action: 'agent-tagging', title: 'Automated tagging is being retired', ids: ['e']};
+    assert.equal(app.noticeActionLabel(retired), 'Set up agent tagging');
+    app.openNotice(retired);
+    assert.equal(app.settingsTab, 'addons');
+    assert.equal(app.nookAddonRequested, 'agent-tagging');
 });
 
 test('notices link to their run log and support bulk dismiss and clearing history', async () => {

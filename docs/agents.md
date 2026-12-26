@@ -142,3 +142,10 @@ cleanups. Undo any change there, or a whole cleanup: the posts get their old tag
 later cleanup changes those tags again.
 
 Tags you set yourself are yours: an agent's later passes never change them.
+
+Posts tagged by the older [automated tagging](automated-tagging.md) keep their tags too. To have
+your agent tag them again, select **Retag** beside Posts tagged by Gemini in Settings > Add-ons >
+Agent tagging, then ask it to tag your archive. Each post keeps its old tags until the new ones
+replace them, and **Stop** leaves the rest as they are. Tags you corrected by hand before updating
+from TweetNook 1.6.0 or older can't be told apart from Gemini's, so retagging replaces those as
+well. The row is there only while posts with Gemini's tags are left.

@@ -13,6 +13,7 @@ from rich.text import Text
 from tweetnook.config import XDGPaths
 from tweetnook.jobs.outcome import Outcome
 from tweetnook.storage.backend import ArchiveStore
+from tweetnook.storage.tag_schema import TAGGED_BY_GEMINI
 from tweetnook.tagging.accounting import AIUsageLedger
 from tweetnook.tagging.preparation import PreparedBatch, TweetTagContext
 from tweetnook.tagging.prompts import build_media_system_prompt, build_text_system_prompt
@@ -187,7 +188,11 @@ def persist(
                 _print_tag_preview(run, context, description=description, tags=tags)
                 continue
             run.store.save_tagging_result(
-                tweet_id, tags=tags, description=description or "", tagger=run.model_name
+                tweet_id,
+                tags=tags,
+                description=description or "",
+                tagger=run.model_name,
+                state=TAGGED_BY_GEMINI,
             )
 
     tagged_count = len(accepted)

@@ -42,7 +42,7 @@ class PostReader:
         related = list(dict.fromkeys([*tweet_ids, *quotes.values()]))
         objects = self.store.agent_post_objects(related)
         media = self.store.agent_post_media(related)
-        saved = self.store.saved_tags(related)
+        saved = self.store.agent_saved_tags(related)
         image_text = self.store.ocr_post_texts(related)
         views: list[dict[str, Any]] = []
         for index, tweet_id in enumerate(tweet_ids):

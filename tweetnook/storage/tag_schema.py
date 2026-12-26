@@ -10,9 +10,18 @@ tagger's record of having looked at a post doesn't hide inside the owner's tags.
 
 from __future__ import annotations
 
+import json
 import sqlite3
+from contextlib import suppress
+from pathlib import Path
 
 from .common import create_text_index
+
+# post_tagging states for a post that carries Gemini's tags. Agents leave the first alone like
+# the owner's tags. The owner has queued the second for agents to tag again; it keeps its tags
+# until they do.
+TAGGED_BY_GEMINI = "gemini"
+QUEUED_FOR_RETAG = "retag"
 
 # The pre-16 record type and retry rows; only the upgrade reads them.
 LEGACY_TAG_RECORD = "media_tag"
@@ -47,8 +56,9 @@ def create_tag_tables(conn: sqlite3.Connection) -> None:
         "tweet_id TEXT NOT NULL UNIQUE, description TEXT NOT NULL, written_by TEXT, "
         "updated_at REAL)"
     )
-    # A tagger looked at the post (state 'done'), or its last attempt failed ('failed') and
-    # it waits until next_retry_at. unsure and sources are JSON arrays from agent tagging.
+    # An agent looked at the post (state 'done'), Gemini tagged it (TAGGED_BY_GEMINI or
+    # QUEUED_FOR_RETAG), or Gemini's last attempt failed ('failed') and it waits until
+    # next_retry_at. unsure and sources are JSON arrays from agent tagging.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS post_tagging (tweet_id TEXT PRIMARY KEY, tagger TEXT, "
         "tagged_at REAL, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, "
@@ -135,6 +145,58 @@ def move_legacy_tag_rows(conn: sqlite3.Connection) -> None:
 
     conn.execute(f"DELETE FROM archive WHERE {legacy}")
     conn.execute(f"DELETE FROM archive WHERE record_type = 'metadata' AND {prefix}")
+
+
+def mark_gemini_posts(conn: sqlite3.Connection, usage_dir: Path) -> None:
+    """Record which moved posts carry Gemini's tags, so their owner can have agents retag them.
+
+    Runs in the upgrade's transaction after move_legacy_tag_rows. Releases before schema 16
+    saved Gemini's results and the owner's edits alike. Gemini's usage log names the posts in
+    every request it answered, and TweetNook only ever saved two to five of its tags, with a
+    description for a post with media. A post that doesn't fit all of that is the owner's, as
+    is every post where the log is gone: retagging replaces tags for good.
+    """
+    answered = _gemini_answers(usage_dir)
+    if not answered:
+        return
+    rows = conn.execute(
+        "SELECT pt.tweet_id, EXISTS ("
+        "SELECT 1 FROM post_descriptions pd WHERE pd.tweet_id = pt.tweet_id) FROM post_tags pt "
+        "GROUP BY pt.tweet_id HAVING COUNT(*) BETWEEN 2 AND 5"
+    ).fetchall()
+    marked = []
+    for tweet_id, described in rows:
+        model, content_type = answered.get(tweet_id, ("", ""))
+        if content_type and (described or content_type == "text"):
+            marked.append((tweet_id, model, TAGGED_BY_GEMINI))
+    # A post keeps its tags when a later attempt at it fails, so it can have a record already.
+    conn.executemany(
+        "INSERT INTO post_tagging (tweet_id, tagger, state) VALUES (?, ?, ?) "
+        "ON CONFLICT (tweet_id) DO UPDATE SET tagger = excluded.tagger, state = excluded.state",
+        marked,
+    )
+
+
+def _gemini_answers(usage_dir: Path) -> dict[str, tuple[str, str]]:
+    """Each post Gemini answered a request for, with the last one's model and content type.
+
+    Reads the records tagging.accounting appends, by the fields every release has written.
+    """
+    answers: dict[str, tuple[str, str]] = {}
+    for path in sorted(usage_dir.glob("????-??.jsonl")):
+        with suppress(OSError):
+            for line in path.read_bytes().split(b"\n"):
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(record, dict) or record.get("status") != "success":
+                    continue
+                tweet_ids = record.get("tweet_ids")
+                if isinstance(tweet_ids, list):
+                    answer = (str(record.get("model") or ""), str(record.get("content_type") or ""))
+                    answers.update((str(tweet_id), answer) for tweet_id in tweet_ids)
+    return answers
 
 
 def _check_moved(conn: sqlite3.Connection, table: str, expected: int) -> None:

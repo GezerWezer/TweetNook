@@ -22,7 +22,7 @@ function agentPage(responses, requests) {
 // The scripts run in their own context, so compare their objects by value.
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const PROGRESS = { tagged: 30, claimed: 0 };
+const PROGRESS = { tagged: 30, claimed: 0, gemini: { kept: 0, queued: 0 } };
 const CLEANUP = {
     id: 3,
     created_at: 1_765_000_000,
@@ -65,6 +65,7 @@ test('the page has its connection, the tagging rules tabs and the cleanups, in t
     const order = [
         'Set up again',
         'mcpPasswordLabel(mcpPage)',
+        'x-show="agentGeminiPosts()"',
         '>Tagging rules</h3>',
         'id="nook-agent-tab-prefs"',
         'id="nook-agent-tab-rules"',
@@ -74,6 +75,40 @@ test('the page has its connection, the tagging rules tabs and the cleanups, in t
     ].map(text => page.indexOf(text));
     assert.ok(order.every(position => position > 0), String(order));
     assert.deepEqual([...order].sort((a, b) => a - b), order);
+});
+
+test('the row for posts Gemini tagged shows while there are some, and says what Retag and Stop leave', async () => {
+    const requests = [];
+    const progress = gemini => ({ ...PROGRESS, gemini });
+    const page = agentPage([
+        [200, progress({ kept: 0, queued: 1240 })],
+        [200, progress({ kept: 812, queued: 0 })],
+        [503, { detail: { message: 'The archive is busy' } }],
+    ], requests);
+    assert.equal(page.agentGeminiPosts(), 0, 'nothing shows before the counts are in');
+    page.agent = PROGRESS;
+    assert.equal(page.agentGeminiPosts(), 0);
+
+    page.agent = progress({ kept: 1240, queued: 0 });
+    assert.equal(page.agentGeminiHelp(), '1,240 posts. Retagging replaces their tags, including any you corrected.');
+    const retag = page.setAgentRetag(true);
+    page.setAgentRetag(true);
+    await retag;
+    assert.deepEqual(plain(requests), [{ url: '/api/agent-tagging/gemini-posts', method: 'PUT', body: { queued: true } }],
+        'a second click while it saves does nothing');
+    assert.equal(page.agentGeminiHelp(), '1,240 left to retag. Ask your agent to tag your archive.');
+
+    await page.setAgentRetag(false);
+    assert.deepEqual(plain(requests[1].body), { queued: false });
+    assert.equal(page.agentGeminiPosts(), 812);
+
+    await page.setAgentRetag(true);
+    assert.equal(page.agentRetagError, 'The archive is busy');
+    assert.equal(page.agentGeminiPosts(), 812, 'a failed change leaves the row as it stands');
+    assert.equal(page.agentRetagBusy, false);
+
+    page.agent = progress({ kept: 1, queued: 0 });
+    assert.equal(page.agentGeminiHelp(), '1 post. Retagging replaces its tags, including any you corrected.');
 });
 
 test('a closed cleanup says when it ran, who ran it and how much of it stands', () => {

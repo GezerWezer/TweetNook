@@ -37,6 +37,7 @@ function nookAddonsPage() {
             this.$watch('nookAddon', () => {
                 this.ocrConfirm = false;
                 this.agentUndoError = '';
+                this.agentRetagError = '';
                 // Its page can be opened from elsewhere in Settings, without the list.
                 if (this.nookAddon === 'agent-tagging') this.refreshAgent();
                 if (this.nookAddon === 'agent-search') this.openMcpAccess('search');

@@ -61,7 +61,7 @@ def _flagged(
 ) -> Iterator[tuple[str, str]]:
     ids = [record["tweet_id"] for record in records]
     quotes = store.tagging_quote_targets(ids)
-    saved = store.saved_tags([*ids, *quotes.values()])
+    saved = store.agent_saved_tags([*ids, *quotes.values()])
     objects = store.agent_post_objects(ids)
     media = store.agent_post_media(ids)
     image_text = store.ocr_post_texts(ids)

@@ -15,20 +15,19 @@ Install TweetNook on macOS or Linux without changing system Python or shell prof
 Linux with running systemd defaults to a system-wide service (requests sudo).
 macOS and systems without systemd default to manual startup.
 These defaults also apply without a terminal. Use --no-service for manual startup.
-With a terminal, choose startup mode and add-ons interactively. Manual mode does not
-start a server. The recommended choice is always option 1; automated tagging defaults
-to no. Review it before installation begins.
+With a terminal, choose startup mode and access interactively. Manual mode does not
+start a server. The recommended choice is always option 1. Review your choices before
+installation begins.
 Explicit --service / --no-service flags skip all prompts.
 
-Run the installer again to update, reinstall, or add add-ons. An existing installation
-keeps its startup mode, paths, add-ons, archive, and settings; without a terminal it
-is updated. Stop manually started TweetNook processes first. A background service is
-stopped and restarted automatically.
+Run the installer again to update or reinstall. An existing installation keeps its
+startup mode, paths, add-ons, archive, and settings; without a terminal it is updated.
+Stop manually started TweetNook processes first. A background service is stopped and
+restarted automatically.
 
 Options:
   --service              Install and start the system-wide Linux service (default with systemd).
   --no-service           Install for manual startup; do not prompt or start a server.
-  --automated-tagging    Include the optional Gemini tagging dependencies.
   --legacy-migration     Include support for migrating older LanceDB archives.
   --access local|network Who can open the Web app: local (this computer only, 127.0.0.1)
                          or network (other devices on your network, 0.0.0.0).
@@ -101,7 +100,6 @@ mode_option=false
 install_dir_option=false
 bin_dir_option=false
 original_args=("$@")
-tagging=false
 migration=false
 access=
 access_option=false
@@ -119,7 +117,6 @@ while [[ $# -gt 0 ]]; do
             if [[ $1 == --service ]]; then mode=service; else mode=manual; fi
             mode_option=true
             shift ;;
-        --automated-tagging) tagging=true; shift ;;
         --legacy-migration) migration=true; shift ;;
         --reinstall) reinstall=true; shift ;;
         --details) details=true; shift ;;
@@ -155,13 +152,9 @@ installed_version_in() {
     [[ ! -L $1/venv && -f $1/venv/pyvenv.cfg && -x $1/venv/bin/python ]] || return 1
     "$1/venv/bin/python" -I -c 'from importlib.metadata import version; print(version("tweetnook"))' 2>/dev/null
 }
-has_modules() {
+has_module() {
     "$1" -I -c 'import importlib.util, sys
-try:
-    found = all(importlib.util.find_spec(name) for name in sys.argv[1:])
-except ModuleNotFoundError:
-    found = False
-sys.exit(0 if found else 1)' "${@:2}" 2>/dev/null
+sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)' "$2" 2>/dev/null
 }
 
 existing=
@@ -189,7 +182,6 @@ if [[ -z $existing && $(installer_marker "$install_dir") == tweetnook-installer-
     existing=manual
     existing_runtime=$install_dir
 fi
-existing_tagging=false
 existing_migration=false
 if [[ -n $existing ]]; then
     if $mode_option && [[ $mode != "$existing" ]]; then
@@ -199,9 +191,8 @@ if [[ -n $existing ]]; then
         die 'An existing personal installation was found. Rerun without --service to update it; moving it to a service must be done explicitly.'
     fi
     mode=$existing
-    # Updates must keep previously installed add-ons and refresh their dependencies.
-    if has_modules "$existing_runtime/venv/bin/python" google.genai PIL; then existing_tagging=true; fi
-    if has_modules "$existing_runtime/venv/bin/python" lancedb; then existing_migration=true; fi
+    # Updates must keep a previously installed migration add-on and refresh its dependencies.
+    if has_module "$existing_runtime/venv/bin/python" lancedb; then existing_migration=true; fi
     if $reinstall && [[ -n $version && $version != "$existing_version" ]]; then
         die "--reinstall keeps the installed version ($existing_version). Use --version without --reinstall to change versions."
     fi
@@ -228,7 +219,7 @@ if $prompt && [[ $action == update ]]; then
     say '   Keeps your archive, settings, and add-ons.'
     printf '\n'
     say "2. Reinstall $existing_version"
-    say '   Repairs this version. Use it to add an add-on without updating.'
+    say '   Repairs this version without updating.'
     printf '\n'
     ask 'Choose [1] (q to cancel):' 1 'Choose 1 or 2, or q to cancel.' 1 2
     if [[ $choice == 2 ]]; then action=reinstall; fi
@@ -287,18 +278,6 @@ if [[ -z $existing ]] && ! $access_option; then
         access_chosen=true
     fi
 fi
-if $prompt && ! $tagging && ! $existing_tagging; then
-    heading 'Add automated tagging?'
-    styled 1 '1. No'
-    say '   You can add it later by running the installer again.'
-    printf '\n'
-    say '2. Yes'
-    say '   Suggests tags and describes media with Google Gemini.'
-    say '   Requires a Gemini API key.'
-    printf '\n'
-    ask 'Choose [1] (q to cancel):' 1 'Choose 1 or 2, or q to cancel.' 1 2
-    if [[ $choice == 2 ]]; then tagging=true; fi
-fi
 needs_sudo=false
 if [[ $mode == service ]]; then
     $systemd || die '--service requires Linux with running systemd. Use --no-service for manual startup.'
@@ -350,8 +329,6 @@ if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then
         local) say 'Access: this computer only' ;;
         network) say 'Access: other devices on your network' ;;
     esac
-    if $existing_tagging; then say 'Add-on: Gemini automated tagging (installed)'
-    elif $tagging; then say 'Add-on: Gemini automated tagging'; fi
     if $existing_migration; then say 'Add-on: legacy archive migration (installed)'
     elif $migration; then say 'Add-on: legacy archive migration'; fi
     if $prompt; then
@@ -362,7 +339,6 @@ if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then
 fi
 if $needs_sudo; then
     $mode_option || original_args+=(--service)
-    if $tagging; then original_args+=(--automated-tagging); fi
     if $access_chosen; then original_args+=(--access "$access"); fi
     if [[ $action == reinstall ]]; then original_args+=(--reinstall); fi
     say 'Requesting administrator access...'
@@ -518,8 +494,7 @@ finish_step
 
 requirement=tweetnook
 extras=
-if $tagging || $existing_tagging; then extras=automated-tagging; fi
-if $migration || $existing_migration; then extras=${extras:+$extras,}legacy-migration; fi
+if $migration || $existing_migration; then extras=legacy-migration; fi
 if [[ -n $extras ]]; then requirement="${requirement}[$extras]"; fi
 package=$requirement
 if [[ -n $version ]]; then package="$package==$version"; fi
@@ -896,7 +871,7 @@ if $details; then
         say 'Restart:'; quote_command "$command_name" service restart
         say 'Update:'; quote_command "$command_name" update
     else
-        say 'To update or add add-ons, stop TweetNook and run this installer again.'
+        say 'To update, stop TweetNook and run this installer again.'
     fi
 fi
 printf '\n'

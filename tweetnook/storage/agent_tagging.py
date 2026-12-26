@@ -18,6 +18,7 @@ from typing import Any
 
 from .common import clause_in, saved_post_text_sql
 from .record_types import RecordType
+from .tag_schema import QUEUED_FOR_RETAG, TAGGED_BY_GEMINI
 from .tags import AVAILABLE_ENRICHMENT_STATES, TagsMixin
 
 TAG_PASS = "tag"
@@ -57,11 +58,22 @@ def _available_sql(column: str) -> str:
     )"""
 
 
-# Looked at: a tagger saved a result for it, with or without tags, or it carries tags from
-# anyone. A post with only a hand-written description is not, so tags can join it.
-_DONE_SQL = """(
-    EXISTS (SELECT 1 FROM post_tags pt WHERE pt.tweet_id = {id})
-    OR EXISTS (SELECT 1 FROM post_tagging pg WHERE pg.tweet_id = {id} AND pg.state = 'done')
+# Posts the owner queued for retagging. Until an agent saves its own result, everything here
+# treats their tags as gone: they aren't names to reuse, merge or leave alone.
+_QUEUED_SQL = f"(SELECT tweet_id FROM post_tagging WHERE state = '{QUEUED_FOR_RETAG}')"
+
+# Looked at: an agent saved a result for it, with or without tags, or it carries tags from
+# anyone and isn't queued for retagging. A post with only a hand-written description is not,
+# so tags can join it.
+_DONE_SQL = f"""(
+    EXISTS (SELECT 1 FROM post_tagging pg WHERE pg.tweet_id = {{id}} AND pg.state = 'done')
+    OR (
+        EXISTS (SELECT 1 FROM post_tags pt WHERE pt.tweet_id = {{id}})
+        AND NOT EXISTS (
+            SELECT 1 FROM post_tagging pg
+            WHERE pg.tweet_id = {{id}} AND pg.state = '{QUEUED_FOR_RETAG}'
+        )
+    )
 )"""
 
 
@@ -103,6 +115,16 @@ def create_agent_tables(conn: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS agent_backfill_reviewed (tweet_id TEXT NOT NULL, "
         "tag_key TEXT NOT NULL, reviewed_at REAL NOT NULL, PRIMARY KEY (tweet_id, tag_key)) "
         "WITHOUT ROWID"
+    )
+
+
+def _retaggable_sql(column: str) -> str:
+    """Whether the post ID in ``column`` is a saved post agents can tag, as
+    agent_untagged_posts hands them out."""
+    return (
+        "EXISTS (SELECT 1 FROM archive t INDEXED BY idx_archive_tweet_record "
+        f"WHERE t.tweet_id = {column} AND t.record_type = '{RecordType.TWEET}') "
+        f"AND {_available_sql(column)}"
     )
 
 
@@ -158,7 +180,7 @@ class AgentTaggingMixin(TagsMixin):
         return {str(row[0]) for row in rows}
 
     def agent_tagged_count(self) -> int:
-        """Posts a tagger (an agent or the Gemini tagger) saved a result for."""
+        """Posts an agent saved a result for."""
         return int(
             self.conn.execute("SELECT COUNT(*) FROM post_tagging WHERE state = 'done'").fetchone()[
                 0
@@ -166,9 +188,9 @@ class AgentTaggingMixin(TagsMixin):
         )
 
     def agent_tagged_posts(self, after: int = 0) -> Iterator[dict[str, Any]]:
-        """Posts a tagger looked at, oldest first by ID (X's IDs grow with time), after the
-        ID given, with the tagger's notes. The owner's own tags aren't here: an edit takes
-        the post over (see set_post_tags)."""
+        """Posts an agent looked at, oldest first by ID (X's IDs grow with time), after the
+        ID given, with the agent's notes. The owner's own tags aren't here: an edit takes
+        the post over (see set_post_tags). Nor are Gemini's."""
         cursor = self.conn.execute(
             "SELECT tweet_id, unsure, sources FROM post_tagging "
             "WHERE state = 'done' AND CAST(tweet_id AS INTEGER) > ? "
@@ -202,6 +224,62 @@ class AgentTaggingMixin(TagsMixin):
                 ids.params,
             )
         }
+
+    # Gemini's posts ------------------------------------------------------------------------
+
+    def agent_gemini_posts(self) -> dict[str, int]:
+        """How many saved posts agents could retag still carry Gemini's tags: ``kept`` as they
+        are, and ``queued`` for agents to tag again."""
+        counts = dict(
+            self.conn.execute(
+                "SELECT pg.state, COUNT(*) FROM post_tagging pg "
+                f"WHERE pg.state IN ('{TAGGED_BY_GEMINI}', '{QUEUED_FOR_RETAG}') "
+                f"AND {_retaggable_sql('pg.tweet_id')} GROUP BY pg.state"
+            )
+        )
+        return {
+            "kept": int(counts.get(TAGGED_BY_GEMINI, 0)),
+            "queued": int(counts.get(QUEUED_FOR_RETAG, 0)),
+        }
+
+    def agent_queue_gemini_posts(self) -> None:
+        """Hand every post that carries Gemini's tags back to agents. Each keeps its tags until
+        an agent's result replaces them."""
+        queue = (
+            f"UPDATE post_tagging SET state = '{QUEUED_FOR_RETAG}' "
+            f"WHERE state = '{TAGGED_BY_GEMINI}' AND "
+        )
+        with self.transaction():
+            self.conn.execute(queue + _retaggable_sql("post_tagging.tweet_id"))
+            # A post that is only quoted is handed out with the post quoting it, never alone,
+            # so it is queued only when that one is.
+            self.conn.execute(
+                f"{queue}{_available_sql('post_tagging.tweet_id')} AND EXISTS ("
+                "SELECT 1 FROM archive r INDEXED BY idx_archive_target_tweet_id "
+                "WHERE r.target_tweet_id = post_tagging.tweet_id "
+                f"AND r.record_type = '{RecordType.TWEET_RELATION}' "
+                f"AND r.relation_type = 'quote_of' AND r.tweet_id IN {_QUEUED_SQL})"
+            )
+
+    def agent_unqueue_gemini_posts(self) -> None:
+        """Keep Gemini's tags on the posts agents haven't retagged yet."""
+        with self.transaction():
+            self.conn.execute(
+                "UPDATE post_tagging SET state = ? WHERE state = ?",
+                (TAGGED_BY_GEMINI, QUEUED_FOR_RETAG),
+            )
+
+    def agent_saved_tags(self, tweet_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """``saved_tags`` without the posts queued for retagging."""
+        saved = self.saved_tags(tweet_ids)
+        if saved:
+            ids = clause_in("tweet_id", list(saved))
+            for (tweet_id,) in self.conn.execute(
+                f"SELECT tweet_id FROM post_tagging WHERE state = ? AND {ids.sql}",
+                (QUEUED_FOR_RETAG, *ids.params),
+            ):
+                del saved[str(tweet_id)]
+        return saved
 
     # Post content ---------------------------------------------------------------------------
 
@@ -242,7 +320,7 @@ class AgentTaggingMixin(TagsMixin):
             "WHERE pt.tweet_id IN (SELECT t.tweet_id FROM archive t "
             "INDEXED BY idx_archive_record_page "
             f"WHERE t.record_type = '{RecordType.TWEET}' AND t.created_at_ts BETWEEN ? AND ?) "
-            "GROUP BY pt.tag_key",
+            f"AND pt.tweet_id NOT IN {_QUEUED_SQL} GROUP BY pt.tag_key",
             (start, end),
         )
         return [(str(tag), int(count)) for tag, count in rows]
@@ -252,7 +330,8 @@ class AgentTaggingMixin(TagsMixin):
         return [
             (str(tag), int(count))
             for tag, count in self.conn.execute(
-                "SELECT tag, COUNT(*) FROM post_tags GROUP BY tag ORDER BY tag"
+                "SELECT tag, COUNT(*) FROM post_tags "
+                f"WHERE tweet_id NOT IN {_QUEUED_SQL} GROUP BY tag ORDER BY tag"
             )
         ]
 
@@ -263,7 +342,8 @@ class AgentTaggingMixin(TagsMixin):
         tags = clause_in("pt.tag", spellings)
         row = self.conn.execute(
             "SELECT pd.description FROM post_tags pt JOIN post_descriptions pd "
-            f"ON pd.tweet_id = pt.tweet_id WHERE {tags.sql} LIMIT 1",
+            f"ON pd.tweet_id = pt.tweet_id WHERE {tags.sql} "
+            f"AND pt.tweet_id NOT IN {_QUEUED_SQL} LIMIT 1",
             tags.params,
         ).fetchone()
         return str(row[0]) if row else ""
@@ -276,20 +356,22 @@ class AgentTaggingMixin(TagsMixin):
         return [
             str(row[0])
             for row in self.conn.execute(
-                f"SELECT DISTINCT tweet_id FROM post_tags WHERE {tags.sql} ORDER BY tweet_id",
+                f"SELECT DISTINCT tweet_id FROM post_tags WHERE {tags.sql} "
+                f"AND tweet_id NOT IN {_QUEUED_SQL} ORDER BY tweet_id",
                 tags.params,
             )
         ]
 
     def agent_tags_on_owner_posts(self) -> set[str]:
-        """Every spelling on a post whose tags are the owner's: one without a tagger's record,
-        which an owner's edit removes (see set_post_tags)."""
+        """Every spelling on a post whose tags are the owner's: one without an agent's record,
+        which an owner's edit removes (see set_post_tags). Gemini's tags count while the owner
+        keeps them."""
         return {
             str(row[0])
             for row in self.conn.execute(
                 "SELECT DISTINCT pt.tag FROM post_tags pt WHERE NOT EXISTS ("
                 "SELECT 1 FROM post_tagging pg WHERE pg.tweet_id = pt.tweet_id "
-                "AND pg.state = 'done')"
+                f"AND pg.state IN ('done', '{QUEUED_FOR_RETAG}'))"
             )
         }
 
@@ -515,6 +597,7 @@ class AgentTaggingMixin(TagsMixin):
                 "SELECT a.tag, b.tag, COUNT(*) AS shared "
                 "FROM post_tags a "
                 "JOIN post_tags b ON b.tweet_id = a.tweet_id AND a.tag < b.tag "
+                f"WHERE a.tweet_id NOT IN {_QUEUED_SQL} "
                 "GROUP BY a.tag, b.tag "
                 "HAVING COUNT(*) >= ? "
                 "ORDER BY shared DESC, a.tag, b.tag",

@@ -5,7 +5,7 @@
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { appScripts } = require('./page_scripts.cjs');
+const { appScripts, appScriptsWith } = require('./page_scripts.cjs');
 const {
     JS_DIR,
     browserContext,
@@ -405,7 +405,7 @@ function addonSetup(key, fetch) {
         const [status, body] = await fetch(url, options) || [200, {}];
         return { ok: status < 400, status, json: async () => body };
     };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
     Object.assign(app, { setupData: { completed: true, required: false, extras_pending: false, addons: [] }, showSettingsModal: true, settingsTab: 'addons', nookAddon: '' });
     app.openAddonSetup(key);
@@ -439,6 +439,116 @@ test('an add-on\'s setup closes back to Settings, and finishing it opens the add
     assert.equal(app.setupAddon, '');
 });
 
+// An install that finished Setup before add-ons existed, opening the page after updating.
+function updatedInstall({ saved = true, ...setup } = {}) {
+    const context = browserContext();
+    const requests = [];
+    const data = { completed: true, required: false, extras_pending: false, introduce_addons: true, addons: [],
+        automated_tagging: { active: false }, auth: { verified: true, values: {} }, archive: { ready: true }, ...setup };
+    context.fetch = async (url, options = {}) => {
+        requests.push(`${options.method || 'GET'} ${url}`);
+        if (url === '/api/setup/extras/done') {
+            if (!saved) return { ok: false, status: 503, json: async () => ({}) };
+            data.introduce_addons = false;
+        }
+        return { ok: true, json: async () => JSON.parse(JSON.stringify(data)) };
+    };
+    const screen = { width: 1280, pointer: 'fine' };
+    context.window.matchMedia = query => ({ matches: [...query.matchAll(/\(([\w-]+): (\w+)\)/g)].every(([, name, value]) => (
+        name === 'min-width' ? screen.width >= parseInt(value, 10) : name === 'pointer' && screen.pointer === value)) });
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    app.archiveResourcesLoaded = true;
+    const dismissals = () => requests.filter(request => request === 'POST /api/setup/extras/done').length;
+    return { app, data, dismissals, screen };
+}
+
+test('an updated install is shown the add-ons once, in a popup that any close dismisses', async () => {
+    const { app, dismissals } = updatedInstall();
+    await app.fetchSetup();
+    assert.equal(app.showSetupModal, true);
+    assert.equal(app.setupUpdate, true);
+    assert.equal(app.setupExtrasVisible, true);
+    assert.equal(app.setupStepsVisible, false, 'the walkthrough does not start again');
+    assert.equal(app.setupExtrasLocked(), false, 'it can be closed');
+
+    // Escape in an add-on's setup goes back to the popup, which is still not dismissed.
+    app.openSetupExtra('agent-search');
+    app.closeSetup();
+    assert.equal(app.setupExtra, '');
+    assert.equal(app.showSetupModal, true);
+    assert.equal(dismissals(), 0);
+
+    app.closeSetup();
+    assert.equal(app.showSetupModal, false);
+    assert.equal(app.setupUpdate, false);
+    assert.equal(app.setupCompletionVisible, false, 'it does not lead to the completion page');
+    assert.equal(dismissals(), 1);
+    await app.fetchSetup();
+    assert.equal(app.showSetupModal, false);
+
+    // Setup opened later is the ordinary one.
+    app.rerunSetup();
+    assert.equal(app.setupUpdate, false);
+    assert.equal(app.setupStepsVisible, true);
+});
+
+test('a dismissal the server could not save keeps the popup closed for this visit', async () => {
+    const { app, data, dismissals } = updatedInstall({ saved: false });
+    await app.fetchSetup();
+    app.closeSetup();
+    await app.fetchSetup();
+    assert.equal(data.introduce_addons, true);
+    assert.equal(dismissals(), 1);
+    assert.equal(app.showSetupModal, false);
+});
+
+test('the update popup waits for an archive that is still opening', async () => {
+    const { app, data } = updatedInstall({ archive: { ready: false } });
+    await app.fetchSetup();
+    assert.equal(app.showSetupModal, false);
+    data.archive.ready = true;
+    await app.fetchSetup();
+    assert.equal(app.setupUpdate, true);
+});
+
+test('the update popup leaves phones, tablets and open Settings alone, and still opens on a desktop', async () => {
+    const { app, dismissals, screen } = updatedInstall();
+    // Sideways, a phone is as wide as a small window, so its touch screen counts too.
+    for (const device of [{ width: 390, pointer: 'coarse' }, { width: 844, pointer: 'coarse' }, { width: 600, pointer: 'fine' }]) {
+        Object.assign(screen, device);
+        await app.fetchSetup();
+        assert.equal(app.showSetupModal, false, JSON.stringify(device));
+    }
+    assert.equal(dismissals(), 0, 'it is still unseen');
+    Object.assign(screen, { width: 1280, pointer: 'fine' });
+    app.showSettingsModal = true;
+    await app.fetchSetup();
+    assert.equal(app.showSettingsModal, true);
+    assert.equal(app.showSetupModal, false);
+    app.showSettingsModal = false;
+    await app.fetchSetup();
+    assert.equal(app.setupUpdate, true);
+});
+
+test('the update popup tells someone tagging with Gemini to switch, until agent tagging is set up', async () => {
+    const using = updatedInstall({ automated_tagging: { active: true } });
+    await using.app.fetchSetup();
+    assert.equal(using.app.setupTaggingRetired(), true);
+    using.app.setupData = { ...using.app.setupData, addons: ['agent-tagging'] };
+    assert.equal(using.app.setupTaggingRetired(), false);
+
+    const other = updatedInstall();
+    await other.app.fetchSetup();
+    assert.equal(other.app.setupTaggingRetired(), false);
+
+    // The walkthrough's own extras page never shows it.
+    const walkthrough = updatedInstall({ introduce_addons: false, extras_pending: true, automated_tagging: { active: true } });
+    await walkthrough.app.fetchSetup();
+    assert.equal(walkthrough.app.setupExtrasVisible, true);
+    assert.equal(walkthrough.app.setupTaggingRetired(), false);
+});
+
 test('Done that can\'t be saved says so and stays, and one closed meanwhile stays closed', async () => {
     const failed = addonSetup('agent-search', url => (url.endsWith('/done')
         ? [503, { detail: { code: 'unavailable', message: 'Setup could not be saved.' } }] : null));
@@ -452,6 +562,32 @@ test('Done that can\'t be saved says so and stays, and one closed meanwhile stay
     await saving;
     assert.deepEqual(at(), [false, '', ''], 'its page does not open by itself');
     assert.deepEqual([...app.setupData.addons], ['agent-search'], 'but it is set up');
+});
+
+test('setting up agent tagging shows that it turned Gemini off, and a failed save leaves it on', async () => {
+    const values = { enabled: true, api_key: '********' };
+    let saved = false;
+    const { app, requests, at } = addonSetup('agent-tagging', url => {
+        if (url === '/api/automated-tagging') return [200, { installed: true, values: { ...values } }];
+        if (!url.endsWith('/done')) return null;
+        if (!saved) return [503, { detail: 'Setup could not be saved.' }];
+        values.enabled = false;
+        return [200, { addons: ['agent-tagging'], automated_tagging: { active: false } }];
+    });
+    app.setupData = { ...app.setupData, automated_tagging: { active: true } };
+    await app.fetchAutomatedTagging();
+    await app.finishSetupAgent();
+    assert.deepEqual(at(), [true, 'agent-tagging', ''], 'the page stays to try again');
+    assert.equal(app.setupData.automated_tagging.active, true);
+
+    saved = true;
+    await app.finishSetupAgent();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(at(), [false, '', 'agent-tagging']);
+    assert.equal(app.setupData.automated_tagging.active, false);
+    assert.equal(app.automatedTaggingOriginal.enabled, false);
+    assert.equal(app.automatedTagging.enabled, false, 'its page shows the switch off');
+    assert.ok(!requests.some(request => request.method === 'PUT'), 'the server turned it off');
 });
 
 test('automated tagging\'s setup turns it on with a Gemini key, and keeps a refused key to correct', async () => {

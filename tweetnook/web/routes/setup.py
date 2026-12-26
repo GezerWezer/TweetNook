@@ -184,6 +184,8 @@ def get_setup(_auth: Annotated[bool, Depends(verify_credentials)]) -> dict[str, 
         "auth": auth,
         "dev": _dev_payload(config),
         "schedule": {"enabled": config.schedule.enabled, "collections": config.sync.collections},
+        # For the retirement notice in the update popup.
+        "automated_tagging": {"active": config.tagging.active},
     }
 
 
@@ -713,7 +715,7 @@ def complete_setup(
 
 @router.post("/extras/done")
 def leave_setup_extras(_auth: Annotated[bool, Depends(verify_credentials)]):
-    """Move past the extras page, after which Setup can be closed."""
+    """Move past the extras page, in the walkthrough or the one-time update popup."""
     coordinator = _coordinator()
     try:
         coordinator.leave_extras()
@@ -730,13 +732,23 @@ def finish_addon_setup(
     addon: Literal["agent-search", "agent-tagging"],
     _auth: Annotated[bool, Depends(verify_credentials)],
 ):
-    """Record that an agent connection was set up, so Settings opens its page from then on."""
+    """Record that an agent connection was set up, so Settings opens its page from then on.
+
+    Agent tagging also turns Gemini tagging off: agents skip a post that has tags, so syncs that
+    still tagged with Gemini would leave them no new posts.
+    """
     coordinator = _coordinator()
+    config = server_state["config"]
     try:
         coordinator.finish_addon(addon)
-    except OSError as exc:
+        if addon == "agent-tagging" and config.tagging.enabled:
+            config = save_server_config(coordinator.paths, {"tagging.enabled": False})
+    except (OSError, ValueError) as exc:
         raise HTTPException(
             status_code=503,
             detail="Setup could not be saved. Check available storage and retry.",
         ) from exc
-    return {"addons": coordinator.state.addons}
+    return {
+        "addons": coordinator.state.addons,
+        "automated_tagging": {"active": config.tagging.active},
+    }

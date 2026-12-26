@@ -5,6 +5,12 @@
 
                                 <section class="nook-setting-section" data-settings-section="Connection" aria-label="Connection" x-data="{ mcpPage: 'tagging' }">
                                     <!-- include settings/mcp-password.html -->
+                                    <!-- Without data-setting, so Settings' search doesn't offer it to someone who never used Gemini. -->
+                                    <div class="nook-set-row" x-show="agentGeminiPosts()">
+                                        <span class="nook-set-copy" role="status"><span class="nook-set-label">Posts tagged by Gemini</span><span class="nook-set-help" x-text="agentGeminiHelp()"></span></span>
+                                        <span class="nook-set-control"><button type="button" class="nook-button is-sm" :disabled="agentRetagBusy" @click="setAgentRetag(!agent.gemini.queued)" x-text="agent?.gemini?.queued ? 'Stop' : 'Retag'"></button></span>
+                                    </div>
+                                    <p class="nook-field-error" x-show="agentRetagError" x-text="agentRetagError" role="alert"></p>
                                 </section>
 
                                 <!-- Tagging rules: owner preferences (edited inline) and the built-in rules they override. -->
