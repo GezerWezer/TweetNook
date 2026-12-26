@@ -10,7 +10,6 @@
 :is([data-edge="bevel"], [data-edge="gloss"]) .nook-panel-header > .flex h2 { margin-left: 0; }
 :is([data-edge="bevel"], [data-edge="gloss"]) .nook-calendar-day { max-width: 100%; }
 :is([data-edge="bevel"], [data-edge="gloss"]) .nook-collection-go { opacity: 1; transform: none; }
-:is([data-edge="bevel"], [data-edge="gloss"]) .nook-tag-search input { min-width: 0; }
 @media (min-width: 800px) {
     :is([data-edge="bevel"], [data-edge="gloss"]) :where(.nook-settings-navigation) .nook-category-arrow { display: none; }
     :is([data-edge="bevel"], [data-edge="gloss"]) .nook-category-copy > span { font-size: 14px; }

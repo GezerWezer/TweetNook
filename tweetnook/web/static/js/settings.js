@@ -307,15 +307,14 @@ function nookTagsPage() {
       const tags = this.globalTags;
       if (source !== tags) {
         const counts = new Map();
-        let total = 0, max = 1;
+        let max = 1;
         for (const tag of tags) {
           const count = tag.count || 0;
           counts.set(tag.tag, count);
-          total += count;
           max = Math.max(max, count);
         }
         source = tags;
-        catalog = { counts, total, max };
+        catalog = { counts, max };
       }
       return catalog;
     },
@@ -343,12 +342,9 @@ function nookTagsPage() {
     changePage(step) {
       this.page = Math.max(1, Math.min(this.currentPage() + step, this.pageCount()));
       this.closeMenu(false);
-      this.$el.scrollTop = 0;
-      this.$nextTick(() => this.$refs.tagListHeading?.focus());
-    },
-    summary() {
-      const total = this.catalog().total;
-      return this.globalTags.length ? `${this.globalTags.length} tags · used ${total.toLocaleString()} times` : 'Tag a tweet from its menu to start.';
+      // $root is the scrolling page; $el would be the button that was pressed.
+      this.$root.scrollTop = 0;
+      this.$nextTick(() => this.$refs.tagList?.focus({ preventScroll: true }));
     },
     countLabel: nookCountLabel,
     countOf(name) { return this.catalog().counts.get(name) || 0; },
@@ -828,7 +824,7 @@ function nookZoneOptions(app) {
   return app.scheduleTimezoneOptions().map(zone => ({ value: zone.value, label: zone.label.replace(/_/g, ' '), detail: nookZoneOffset(zone.value) }));
 }
 function nookZoneNow(zone) {
-  if (!zone || zone === 'local') return 'Uses the time zone of the computer running TweetNook.';
+  if (!zone || zone === 'local') return '';
   try { return `It’s ${new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })} there now.`; }
   catch (_) { return ''; }
 }
@@ -836,30 +832,11 @@ function nookTimeLabel(time) {
   const [hour, minute] = String(time || '03:00').split(':').map(Number);
   return `${hour % 12 || 12}:${String(minute || 0).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
 }
-// details: false leaves out the random start window and time zone (used by Setup).
-function nookScheduleSentence(app, { details = true } = {}) {
+// How often and when only: the random delay and time zone are left out.
+function nookScheduleSentence(app) {
   const form = app.scheduleForm;
   if (!form) return '';
   if (form.cadence === 'hours') return nookEvery(Number(form.every_hours));
-  let sentence = form.cadence === 'daily' ? 'Every day' : form.cadence === 'weekly' ? `Every ${NOOK_WEEKDAYS[form.weekday] || 'week'}` : `On the ${nookOrdinal(Number(form.day_of_month))} of every month`;
-  sentence += ` at ${nookTimeLabel(form.time)}`;
-  if (!details) return sentence;
-  const earliest = Number(form.random_offset_min_hours), latest = Number(form.random_offset_max_hours);
-  if (form.randomize_time && app.scheduleRandomWindowValid() && latest > 0) {
-    sentence += earliest > 0 ? `, starting ${nookDelayLabel(earliest)} to ${nookDelayLabel(latest)} later` : `, starting up to ${nookDelayLabel(latest)} later`;
-  }
-  if (form.timezone && form.timezone !== 'local') sentence += ` (${form.timezone.replace(/_/g, ' ')})`;
-  return sentence;
-}
-function nookScheduleHeadline(app) {
-  if (!app.scheduleForm?.enabled) return 'Scheduled syncs are off';
-  const sentence = nookScheduleSentence(app);
-  return sentence ? 'Syncs ' + sentence[0].toLowerCase() + sentence.slice(1) : '';
-}
-function nookScheduleStatusLine(app) {
-  const form = app.scheduleForm, status = app.scheduleSettings;
-  if (app.scheduleHasChanges()) return form.enabled ? 'Not saved yet. Save to update the next sync.' : 'Not saved yet. Save to turn scheduled syncs off.';
-  if (!form.enabled) return 'Turn on automatic syncs to keep your archive current.';
-  if (status?.configured && status.date) return `Next sync ${status.date}${status.relative ? ` (${status.relative})` : ''}`;
-  return 'Save to schedule the next sync.';
+  const day = form.cadence === 'daily' ? 'Every day' : form.cadence === 'weekly' ? `Every ${NOOK_WEEKDAYS[form.weekday] || 'week'}` : `On the ${nookOrdinal(Number(form.day_of_month))} of every month`;
+  return `${day} at ${nookTimeLabel(form.time)}`;
 }

@@ -233,7 +233,6 @@ test('tag settings bound rendered rows and reuse archive-wide counts for large c
     assert.equal(page.share(20000), 100);
     assert.equal(page.share(1), 4);
     assert.equal(page.countOf('Tag 19999'), 20000);
-    assert.match(page.summary(), /200,010,000 times/);
     const warmedReads = reads;
     const seen = new Set();
     for (let index = 1; index <= page.pageCount(); index++) {
@@ -243,7 +242,6 @@ test('tag settings bound rendered rows and reuse archive-wide counts for large c
             page.share(index);
             page.countOf(tag.tag);
         }
-        page.summary();
     }
     assert.equal(seen.size, 20000);
     assert.equal(reads, warmedReads, 'paging and row bars must not rescan the catalog');
@@ -262,11 +260,12 @@ test('tag settings search all pages and preserve merge selection through paging 
     context.fetch = async (url, options) => { requests.push([url, options]); return { ok: true }; };
     const { nookTagsPage } = loadScripts(context, ['settings.js'], '({nookTagsPage})');
     const watchers = new Map();
+    let listFocused = 0;
     const page = Object.assign(nookTagsPage(), {
         globalTags: Array.from({ length: 205 }, (_, index) => ({ tag: `Tag ${String(index).padStart(3, '0')}`, count: index + 1 })),
         $watch: (key, callback) => watchers.set(key, callback),
-        $el: { scrollTop: 500 },
-        $refs: { tagListHeading: { focus() {} } },
+        $root: { scrollTop: 500 },
+        $refs: { tagList: { focus() { listFocused++; } } },
         $nextTick: callback => callback(),
     });
     page.init();
@@ -274,7 +273,8 @@ test('tag settings search all pages and preserve merge selection through paging 
     page.toggle('Tag 204');
     page.changePage(1);
     assert.equal(page.currentPage(), 2);
-    assert.equal(page.$el.scrollTop, 0);
+    assert.equal(page.$root.scrollTop, 0);
+    assert.equal(listFocused, 1);
     page.toggle(page.rows()[0].tag);
     page.changePage(1);
     assert.equal(page.rows().length, 5);
@@ -309,7 +309,7 @@ test('tag settings search all pages and preserve merge selection through paging 
     await page.deleteTag();
     assert.equal(page.rows().length, 0);
     assert.equal(page.countOf('Tag 204'), 0);
-    assert.match(page.summary(), /Tag a tweet/);
+    assert.equal(page.globalTags.length, 0);
 });
 
 test('tag settings only mount when open and expose accessible bounded page controls', () => {

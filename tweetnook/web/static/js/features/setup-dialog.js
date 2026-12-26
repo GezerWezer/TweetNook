@@ -130,7 +130,7 @@ function setupDialog() {
         // Setup's Schedule step shows only how often and when; Settings → Schedule has the rest.
         get setupScheduleSummary() {
             if (!this.scheduleForm) return '';
-            const sentence = nookScheduleSentence(this, { details: false });
+            const sentence = nookScheduleSentence(this);
             const when = sentence ? sentence[0].toLowerCase() + sentence.slice(1) : '';
             return this.scheduleForm.enabled ? `Syncs ${when}.` : `Off. When on, syncs ${when}.`;
         },

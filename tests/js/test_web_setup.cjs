@@ -297,8 +297,8 @@ test('setup schedule step saves through Setup before the scheduler starts', asyn
         }
         throw new Error(`unexpected request: ${url}`);
     };
-    const { tweetApp, nookToggleSyncCollection, nookScheduleHeadline } = loadScripts(
-        context, appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookToggleSyncCollection, nookScheduleHeadline})');
+    const { tweetApp, nookToggleSyncCollection } = loadScripts(
+        context, appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookToggleSyncCollection})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
     app.setupData = { completed: false, archive: {}, auth: { verified: false }, web: {} };
     app.showSetupModal = true;
@@ -317,7 +317,6 @@ test('setup schedule step saves through Setup before the scheduler starts', asyn
     app.scheduleForm.randomize_time = true;
     app.scheduleForm.random_offset_max_hours = 2;
     assert.equal(app.setupScheduleSummary, 'Syncs every day at 3:00 AM.');
-    assert.match(nookScheduleHeadline(app), /later/, 'Settings still describes the random start');
 
     await app.saveSetupSchedule();
     const saved = requests.at(-1);

@@ -586,7 +586,7 @@ test('gallery preference defaults to the post date and changes the already rende
     assert.equal(context.localStorage.getItem('tvx-media-gallery'), 'date');
     const html = pageHtml();
     assert.match(html, /class="nook-media-tiles" role="radiogroup" aria-label="Multi-media layout"/);
-    assert.match(html, /id="media-date-description">Grid for tweets posted before July 10, 2026; carousel from then on\.</);
+    assert.match(html, /id="media-date-description">By post date uses a grid for tweets from before July 10, 2026, and a carousel for newer ones\.</);
     assert.match(html, /role="radio" class="nook-theme-tile nook-media-tile" aria-label="Carousel" :aria-checked="mediaGallery === 'carousel'" @click="setMediaGallery\('carousel'\)"/);
     assert.match(html, /role="radio" class="nook-theme-tile nook-media-tile" aria-label="By post date" aria-describedby="media-date-description" :aria-checked="mediaGallery === 'date'" @click="setMediaGallery\('date'\)"/);
 });

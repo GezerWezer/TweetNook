@@ -1,7 +1,6 @@
                     <!-- Tags: one list for browsing, selecting, merging and deleting -->
                     <template x-if="showSettingsModal && settingsTab === 'tags'">
                     <div class="nook-setting-body nook-tags-page" x-data="nookTagsPage()" @keydown.escape="escape($event)" @scroll="menu && closeMenu(false)">
-                        <div class="nook-settings-intro" tabindex="-1" x-ref="tagListHeading"><p>Tags you've added to saved tweets.</p><span x-text="summary()"></span></div>
                         <div class="nook-tag-toolbar">
                             <label class="nook-search nook-tag-search">
                                 <span class="nook-search-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -23,7 +22,7 @@
                             <strong x-text="query ? 'No matching tags' : 'No tags yet'"></strong>
                             <span x-text="query ? 'Check the spelling or try a shorter search.' : 'Tags you add to tweets will appear here.'"></span>
                         </div>
-                        <ul class="nook-tag-list" :class="{ 'is-selecting': selecting }" :aria-label="selecting ? 'Select tags to merge' : 'Tags'">
+                        <ul class="nook-tag-list" tabindex="-1" x-ref="tagList" :class="{ 'is-selecting': selecting }" :aria-label="selecting ? 'Select tags to merge' : 'Tags'">
                             <template x-for="tag in rows()" :key="tag.tag">
                                 <li class="nook-tag-row" :class="{ 'is-selected': isSelected(tag.tag) }">
                                     <button type="button" class="nook-tag-main" @click="selecting ? toggle(tag.tag) : showTweets(tag.tag)"

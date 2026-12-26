@@ -33,7 +33,6 @@
                         </section>
                         <section class="nook-setting-section" x-show="THEMES[currentTheme]?._accents">
                             <h3>Accent color</h3>
-                            <p class="nook-setting-help nook-help-above" x-text="THEMES[currentTheme]?._name + ' comes in several accents.'"></p>
                             <div class="nook-accent-choices" role="radiogroup" aria-label="Accent color">
                                 <template x-for="a in THEMES[currentTheme]._accents || []" :key="currentTheme + a.color">
                                     <button type="button" role="radio" :aria-label="a.name" :aria-checked="currentAccent === a.color" @click="setAccent(a)" class="nook-accent-choice" :style="'--swatch:' + a.color + ';--swatch-text:' + a.text"><span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -92,7 +91,7 @@
                         </section>
                         <section class="nook-setting-section">
                             <h3>Media layout</h3>
-                            <p class="nook-setting-help nook-help-above">For tweets with multiple photos, videos, or GIFs. More than four always use a carousel.</p>
+                            <p class="nook-setting-help nook-help-above" id="media-date-description">By post date uses a grid for tweets from before July 10, 2026, and a carousel for newer ones.</p>
                             <div class="nook-media-tiles" role="radiogroup" aria-label="Multi-media layout">
                                 <button type="button" role="radio" class="nook-theme-tile nook-media-tile" aria-label="Grid" :aria-checked="mediaGallery === 'grid'" @click="setMediaGallery('grid')">
                                     <span class="nook-theme-sample nook-media-sample" aria-hidden="true"><span class="cms-media is-grid"><span></span><span></span><span></span><span></span></span></span>
@@ -111,7 +110,6 @@
                                     <span class="nook-theme-label"><span>By post date</span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
 </svg></span></span>
-                                    <span class="nook-media-tile-help" id="media-date-description">Grid for tweets posted before July 10, 2026; carousel from then on.</span>
                                 </button>
                             </div>
                         </section>

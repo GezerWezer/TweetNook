@@ -29,9 +29,6 @@
 .nook-detail-actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
 .nook-settings-back { display:none; }
 .nook-setting-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px 24px; font-size:var(--font-size-base); line-height:20px; }
-.nook-settings-intro { padding:16px 0; }
-.nook-settings-intro p { margin:0 0 4px; color:var(--text-primary); font-size:15px; line-height:20px; }
-.nook-settings-intro > span { color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-setting-section { padding:20px 0; border-bottom:1px solid var(--border-color); }
 .nook-setting-section:last-child { border-bottom:0; }
 .nook-setting-section h3 { margin:0 0 16px; color:var(--heading-color); font-size:20px; line-height:24px; font-weight:800; }
@@ -112,9 +109,12 @@
 
 /* ---- Tags ---- */
 .nook-tags-page { position:relative; padding-bottom:0; }
-.nook-tag-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:0 0 12px; }
+.nook-tag-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:8px 0 12px; }
+.nook-tag-search { flex:1 1 180px; min-width:0; }
+.nook-tag-search input { min-width:0; }
 .nook-tag-controls { display:flex; align-items:center; gap:8px; }
-.nook-tag-list { list-style:none; margin:0 -16px; padding:0; border-top:1px solid var(--border-color); }
+/* The list takes focus after a page change, so it needs no ring of its own. */
+.nook-tag-list { outline:none; list-style:none; margin:0 -16px; padding:0; border-top:1px solid var(--border-color); }
 .nook-tag-row { display:flex; align-items:center; gap:4px; padding:0 8px 0 16px; border-bottom:1px solid var(--border-color); }
 .nook-tag-row:hover { background:var(--hover-bg); }
 .nook-tag-row.is-selected { background:color-mix(in srgb,var(--accent-color) 8%,transparent); }
@@ -177,13 +177,10 @@
 .cms-media.is-carousel span { flex:0 0 72%; border-radius:var(--radius-md); }
 .cms-media.is-date { grid-template-columns:1fr 1fr; gap:6px; border-radius:0; }
 .cms-media.is-date .cms-media { background:none; }
-.nook-media-tile-help { padding:0 2px; color:var(--text-secondary); font-size:13px; line-height:16px; }
 @media (max-width:599px) {
   .nook-media-tiles { grid-template-columns:1fr; gap:16px; }
-  .nook-media-tile { display:grid; grid-template-columns:96px minmax(0,1fr); grid-template-rows:auto auto; align-content:center; column-gap:12px; row-gap:2px; }
-  .nook-media-tile .nook-theme-sample { grid-row:span 2; align-self:center; }
-  .nook-media-tile .nook-theme-label { align-self:end; font-size:15px; line-height:20px; }
-  .nook-media-tile .nook-theme-label:last-child { grid-row:span 2; align-self:center; }
+  .nook-media-tile { display:grid; grid-template-columns:96px minmax(0,1fr); align-items:center; column-gap:12px; }
+  .nook-media-tile .nook-theme-label { font-size:15px; line-height:20px; }
 }
 
 @media (max-width:799px) { .nook-tag-share { display:none; } }
@@ -194,13 +191,6 @@
 /* ---- Schedule ---- */
 .nook-schedule-page { padding-top:4px; }
 .nook-schedule-error { color:var(--destructive-color); }
-.nook-schedule-summary { display:flex; align-items:flex-start; gap:12px; margin:0; padding:8px 0 12px; color:var(--text-secondary); }
-.nook-schedule-icon { flex:0 0 20px; display:flex; padding-top:0; color:var(--text-secondary); }
-.nook-schedule-icon svg { width:20px; height:20px; }
-.nook-schedule-copy { min-width:0; }
-.nook-schedule-when { display:block; font-size:15px; line-height:20px; }
-.nook-schedule-next { display:block; margin-top:2px; font-size:13px; line-height:16px; }
-.nook-schedule-summary.is-dirty .nook-schedule-next { color:var(--text-primary); font-weight:700; }
 .nook-schedule-master { border-bottom:1px solid var(--border-color); padding:16px 0; }
 .nook-schedule-fields { min-width:0; margin:0; padding:0; border:0; transition:opacity 120ms ease; }
 .nook-schedule-fields:disabled { opacity:.5; }
@@ -336,6 +326,7 @@
 /* What to sync, mirrored from the sync panel: rows with X's trailing blue check. */
 .nook-sync-what { padding-top:16px; }
 .nook-sync-choice { min-height:56px; padding:8px 0; }
+.nook-sync-what .nook-sync-choice { min-height:44px; }
 .nook-sync-choice:focus-visible { outline:2px solid var(--accent-color); outline-offset:-2px; border-radius:4px; }
 
 /* Missing-tweet marker and the History dialog */

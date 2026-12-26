@@ -236,7 +236,6 @@
 [data-edge="bevel"] .nook-setting-section .nook-choice-row { min-height: 48px; padding: 6px 0; }
 /* These rows run to the edges of the page. */
 [data-edge="bevel"] .nook-setting-section .nook-about-link { padding-inline: 16px; }
-[data-edge="bevel"] .nook-tag-search { flex: 1 1 200px; min-width: 0; }
 [data-edge="bevel"] .nook-tag-main { min-height: 48px; padding: 5px 0; }
 [data-edge="bevel"] .nook-tag-list { margin: 0; padding: 2px; }
 [data-edge="bevel"] .nook-tag-row.is-selected {

@@ -447,10 +447,6 @@
         flex: auto;
     }
 }
-[data-edge="gloss"] .nook-tag-search {
-    flex: 1 1 180px;
-    min-width: 0;
-}
 [data-edge="gloss"] .nook-tag-list {
     margin-inline: 0;
     border: 1px solid var(--border-color);

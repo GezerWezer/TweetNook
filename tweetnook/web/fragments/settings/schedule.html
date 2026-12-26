@@ -1,38 +1,25 @@
                     <!-- Scheduled sync settings -->
-                    <!-- Schedule: summary, what to sync, cadence, time, and random delay -->
+                    <!-- Schedule: what to sync, cadence, time, and random delay -->
                     <div class="nook-setting-body nook-schedule-page" x-show="settingsTab === 'schedule'">
                         <div x-show="!scheduleForm && !scheduleError" class="nook-empty"><span>Loading schedule…</span></div>
                         <p x-show="scheduleError" role="alert" class="nook-inline-status nook-schedule-error" x-text="scheduleError"></p>
                         <template x-if="scheduleForm">
                             <div>
-                                <!-- Like X's "Will send on …" line: a quiet glyph-led summary, not a card. -->
-                                <p class="nook-schedule-summary" :class="{ 'is-dirty': scheduleHasChanges() }" aria-live="polite">
-                                    <span class="nook-schedule-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="m17.3 15.17 1.77 1.76-1.14 1.14-2.23-2.24V13h1.6z" />
-  <path d="M16.5 9a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13m0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9" />
-  <path d="M8 3.5h8V2h2v1.5h3.5V8h-2V5.5h-15V8H9v2H4.5v4.5c0 1.47.01 1.98.13 2.37a3 3 0 0 0 2 2c.39.12.9.13 2.37.13v2c-1.32 0-2.2.01-2.95-.21a5 5 0 0 1-3.34-3.34c-.22-.74-.21-1.63-.21-2.95v-11H6V2h2z" />
-</svg></span>
-                                    <span class="nook-schedule-copy">
-                                        <span class="nook-schedule-when" x-text="nookScheduleHeadline($data)"></span>
-                                        <span class="nook-schedule-next" x-text="nookScheduleStatusLine($data)"></span>
-                                    </span>
-                                </p>
-
                                 <div class="nook-choice-row nook-schedule-master">
-                                    <span><strong>Sync automatically</strong><span>Keeps your archive up to date. Needs internet access from the server; turn it off for local-only browsing.</span></span>
+                                    <span><strong>Sync automatically</strong></span>
                                     <button type="button" role="switch" class="nook-switch-button" aria-label="Sync automatically" :aria-checked="scheduleForm.enabled" @click="scheduleForm.enabled = !scheduleForm.enabled; scheduleFieldChanged()"><span class="nook-switch"></span></button>
                                 </div>
 
                                 <section class="nook-setting-section nook-sync-what">
                                     <h3 id="nook-sync-what-title">What to sync</h3>
                                     <div role="group" aria-labelledby="nook-sync-what-title">
-                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('bookmarks')" @click="nookToggleSyncCollection($data, 'bookmarks')"><span><strong>Bookmarks</strong><span>Posts you’ve bookmarked</span></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('bookmarks')" @click="nookToggleSyncCollection($data, 'bookmarks')"><span><strong>Bookmarks</strong></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
 </svg></span></button>
-                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('likes')" @click="nookToggleSyncCollection($data, 'likes')"><span><strong>Likes</strong><span>Posts you’ve liked</span></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('likes')" @click="nookToggleSyncCollection($data, 'likes')"><span><strong>Likes</strong></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
 </svg></span></button>
-                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('tweets')" @click="nookToggleSyncCollection($data, 'tweets')"><span><strong>Your tweets</strong><span>Posts you’ve written</span></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+                                        <button type="button" role="checkbox" class="nook-choice-row nook-sync-choice" :aria-checked="nookSyncCollections.includes('tweets')" @click="nookToggleSyncCollection($data, 'tweets')"><span><strong>Your tweets</strong></span><span class="nook-tick" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
 </svg></span></button>
                                     </div>
@@ -201,13 +188,13 @@
                     </ul>
                 </div>
             </div>
-                                            <p class="nook-setting-help" x-text="nookZoneNow(scheduleForm.timezone)"></p>
+                                            <p class="nook-setting-help" x-show="nookZoneNow(scheduleForm.timezone)" x-text="nookZoneNow(scheduleForm.timezone)"></p>
                                         </div>
                                     </section>
 
                                     <section class="nook-setting-section" x-show="scheduleForm.cadence !== 'hours'">
                                         <div class="nook-choice-row">
-                                            <span><strong>Vary the start time</strong><span>Each sync starts at a random moment after the time above, instead of the same minute every time.</span></span>
+                                            <span><strong>Vary the start time</strong><span>Adds a random delay to each sync.</span></span>
                                             <button type="button" role="switch" class="nook-switch-button" aria-label="Vary the start time" :aria-checked="scheduleForm.randomize_time" @click="scheduleForm.randomize_time = !scheduleForm.randomize_time; scheduleFieldChanged()"><span class="nook-switch"></span></button>
                                         </div>
                                         <div class="nook-delay-row" x-show="scheduleForm.randomize_time">
