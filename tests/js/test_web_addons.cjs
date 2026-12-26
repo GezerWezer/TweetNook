@@ -42,7 +42,7 @@ const ALL_SET_UP = {
 };
 
 test('the four add-ons are listed, each with its state', () => {
-    const rows = [...pageHtml().matchAll(/data-addon="([^"]+)" @click="open\('([^']+)'\)"/g)];
+    const rows = [...pageHtml().matchAll(/data-addon="([^"]+)"[^>]* @click="open\('([^']+)'\)"/g)];
     assert.deepEqual(rows.map(row => row[1]), KEYS);
     assert.deepEqual(rows.map(row => row[2]), KEYS);
 
@@ -88,7 +88,6 @@ test('what counts as set up is what each add-on needs to work', () => {
         'the languages are still downloading');
     const key = { enabled: true, api_key: '********' };
     assert.equal(setUp('automated-tagging', { automatedTaggingOriginal: key }), true);
-    assert.equal(setUp('automated-tagging', { automatedTaggingOriginal: key, automatedTaggingInstalled: false }), false);
     // An agent connected before its setup was recorded has tagged, or is tagging.
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, tagged: 3 } }), true);
     assert.equal(setUp('agent-tagging', { agent: { ...AGENT, claimed: 3 } }), true);
@@ -117,18 +116,21 @@ test('a row clicked before its state is in waits for it, and stays put if that f
     assert.deepEqual(offline.opened, []);
 });
 
-test("the languages load for OCR's page, not for the list", async () => {
+test('without its package, automated tagging opens nothing, even from an old link', async () => {
+    const { page, opened } = addonsPage({ ...ALL_SET_UP, automatedTaggingInstalled: false });
+    await page.open('automated-tagging');
+    assert.equal(page.nookAddon, '');
+    assert.deepEqual(opened, []);
+});
+
+test("OCR's page asks only for its models, and never counts the archive's languages", async () => {
     const requests = [];
     const { page, context } = addonsPage(ALL_SET_UP);
-    context.fetch = async url => {
-        requests.push(url);
-        return { ok: true, json: async () => (url === '/api/ocr' ? ALL_SET_UP.ocr : { languages: [] }) };
-    };
+    context.fetch = async url => { requests.push(url); return { ok: true, json: async () => ALL_SET_UP.ocr }; };
     await page.refreshOcr();
-    assert.deepEqual(requests, ['/api/ocr']);
     page.nookAddon = 'ocr';
     await page.refreshOcr();
-    assert.deepEqual(requests.slice(1), ['/api/ocr', '/api/ocr/languages']);
+    assert.deepEqual(requests, ['/api/ocr', '/api/ocr']);
 });
 
 test('a link from elsewhere opens an add-on the way its row does, once', async () => {

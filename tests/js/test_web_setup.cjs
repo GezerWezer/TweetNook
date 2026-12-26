@@ -297,8 +297,8 @@ test('setup schedule step saves through Setup before the scheduler starts', asyn
         }
         throw new Error(`unexpected request: ${url}`);
     };
-    const { tweetApp, nookToggleSyncCollection, nookScheduleHeadline } = loadScripts(
-        context, appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookToggleSyncCollection, nookScheduleHeadline})');
+    const { tweetApp, nookToggleSyncCollection } = loadScripts(
+        context, appScriptsWith('header.js', 'settings.js'), '({tweetApp, nookToggleSyncCollection})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
     app.setupData = { completed: false, archive: {}, auth: { verified: false }, web: {} };
     app.showSetupModal = true;
@@ -317,7 +317,6 @@ test('setup schedule step saves through Setup before the scheduler starts', asyn
     app.scheduleForm.randomize_time = true;
     app.scheduleForm.random_offset_max_hours = 2;
     assert.equal(app.setupScheduleSummary, 'Syncs every day at 3:00 AM.');
-    assert.match(nookScheduleHeadline(app), /later/, 'Settings still describes the random start');
 
     await app.saveSetupSchedule();
     const saved = requests.at(-1);
@@ -512,8 +511,8 @@ test('setup uses a dedicated responsive X-style modal shell', () => {
     const setupMarkup = html.slice(html.indexOf('<!-- Setup Modal -->'), html.indexOf('<!-- Automated Tagging Spend History Modal -->'));
 
     assert.match(settingsMarkup, /x-show="showSettingsModal"/);
-    assert.match(settingsMarkup, /@click="nookSettingsNavigate\(\$data, 'setup'\)"/);
-    assert.match(settingsJs, /if \(key === 'setup' && !app\.isDemo\) app\.fetchSetup\(\);/);
+    // Access and Sync show Setup's state: the X login, and imported posts still missing details.
+    assert.match(settingsJs, /if \(\['access', 'sync'\]\.includes\(key\) && !app\.isDemo\) app\.fetchSetup\(\);/);
     assert.match(settingsMarkup, /@click="rerunSetup\(\)"/);
     assert.match(setupMarkup, /x-show="showSetupModal"/);
     assert.match(setupMarkup, /class="setup-desktop-required" role="note"/);
@@ -582,7 +581,7 @@ test('first-run gating loads archive resources only after completion and preserv
     app.rerunSetup();
     assert.equal(app.setupFlowStep, 1);
     assert.equal(app.setupRerun, true);
-    assert.equal(app.settingsTab, 'setup');
+    assert.equal(app.settingsTab, 'access', 'closing Settings later reopens where Setup was started');
     assert.equal(app.showSettingsModal, false);
     assert.equal(app.showSetupModal, true);
     assert.equal(JSON.stringify(app.setupData), before);

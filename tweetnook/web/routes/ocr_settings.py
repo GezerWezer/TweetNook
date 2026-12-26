@@ -167,6 +167,7 @@ def get_ocr_settings(_auth: Annotated[bool, Depends(verify_credentials)]):
                 {
                     "key": pack.key,
                     "label": pack.label,
+                    "languages": pack.languages,
                     "megabytes": round(download_megabytes(models_dir, pack.key), 1),
                     "downloaded": pack.key in packs,
                 }

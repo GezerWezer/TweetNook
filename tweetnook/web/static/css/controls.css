@@ -143,8 +143,7 @@
 }
 
 /* Segmented control: a track of mutually exclusive options. The chosen one is
-   aria-checked in a radiogroup or aria-pressed in a button group.
-   .nook-segmented-full stretches it across the row with equal options. */
+   aria-checked in a radiogroup or aria-pressed in a button group. */
 .nook-segmented {
     display: inline-flex;
     gap: 4px;
@@ -176,15 +175,6 @@
 .nook-segmented button:focus-visible {
     outline: 2px solid var(--accent-color);
     outline-offset: 2px;
-}
-.nook-segmented-full {
-    display: flex;
-    width: 100%;
-}
-.nook-segmented-full button {
-    flex: 1 1 0;
-    min-width: 0;
-    padding: 0 4px;
 }
 .nook-segmented.is-disabled { opacity: .45; }
 .nook-segmented.is-disabled button { cursor: default; }
@@ -797,22 +787,17 @@ input:checked + .nook-radio::after {
 @media (prefers-reduced-motion: reduce) { .nook-meter-fill, .nook-meter-part { transition:none; } .nook-meter-part.is-indeterminate { animation:none; transform:translateX(116.666667%); } }
 
 /* Dropdown: the listbox trigger and menu that nookSelect (settings.js) drives.
-   The trigger is a labelled field showing the current value; .is-wide fills
-   the row, .is-compact is a one-line field without the label. Options are
-   .nook-option rows in a .nook-popover. */
+   The trigger shows the current value; .is-compact is a one-line field.
+   Options are .nook-option rows in a .nook-popover. */
 .nook-select { position:relative; min-width:0; }
-.nook-select.is-wide { width:100%; }
 .nook-select-trigger { display:grid; grid-template-columns:minmax(0,1fr) 20px; grid-template-rows:auto auto; align-items:center; column-gap:8px; width:100%; min-height:56px; padding:7px 12px; text-align:left; cursor:pointer; }
 .nook-select-trigger:focus-visible { outline:none!important; }
-.nook-select-label { grid-column:1; color:var(--text-secondary); font-size:13px; line-height:16px; }
-.nook-select-trigger[aria-expanded="true"] .nook-select-label { color:var(--accent-color); }
 .nook-select-value { grid-column:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:17px; line-height:24px; }
 .nook-select-chevron { grid-column:2; grid-row:1 / span 2; display:flex; color:var(--text-secondary); }
 .nook-select-chevron svg { width:20px; height:20px; transition:transform 120ms ease; }
 .nook-select-trigger[aria-expanded="true"] .nook-select-chevron svg { transform:rotate(180deg); }
 fieldset:disabled .nook-select-trigger { cursor:default; }
 .nook-select-menu { position:absolute; z-index:20; top:calc(100% + 4px); left:0; min-width:100%; width:max-content; max-width:min(360px,calc(100vw - 32px)); overflow:hidden; }
-.nook-select.is-wide .nook-select-menu { width:100%; max-width:none; }
 .nook-select-menu.is-up { top:auto; bottom:calc(100% + 4px); }
 .nook-select-search { padding:8px; border-bottom:1px solid var(--border-color); }
 .nook-select-menu ul { max-height:264px; overflow-y:auto; overscroll-behavior:contain; margin:0; padding:4px 0; list-style:none; outline:none; }
@@ -822,7 +807,6 @@ fieldset:disabled .nook-select-trigger { cursor:default; }
 .nook-select-empty { padding:12px 16px; color:var(--text-secondary); font-size:14px; }
 .nook-select.is-compact { flex:0 0 128px; }
 .nook-select.is-compact .nook-select-trigger { min-height:40px; padding:0 10px; grid-template-rows:auto; }
-.nook-select.is-compact .nook-select-label { display:none; }
 .nook-select.is-compact .nook-select-value { font-size:15px; line-height:20px; }
 .nook-select.is-compact .nook-select-chevron { grid-row:1; }
 .nook-select.is-compact .nook-select-chevron svg { width:18px; height:18px; }

@@ -219,25 +219,7 @@
                 day_of_month: 1,
                 timezone: 'local',
             },
-            automatedTagging: {
-                enabled: false,
-                api_key: 'demo-only',
-                api_mode: 'paid',
-                model: fixture.demo_metadata?.tagging?.model || 'gemini-3.6-flash',
-                thinking_level: 'low',
-                google_search: true,
-                free_batch_size: 6,
-                free_rpm: 10,
-                free_rpd: 20,
-                processing_tier: 'standard',
-                daily_spend_limit_usd: null,
-                unlimited_spend: false,
-                search_safety_reserve: 100,
-                tagging_context: ['local archives', 'software'],
-                additional_instructions: null,
-                max_media_size_mb: 100,
-            },
-            // Configuration page: the server's schema and defaults (demo/config.json), saved in this session.
+            // Settings: the server's schema and defaults (demo/config.json), saved in this session.
             config: options.config ? {
                 schema: clone(options.config.schema),
                 defaults: clone(options.config.defaults),
@@ -495,31 +477,6 @@
                 else explicit.add(path);
                 config.explicit = [...explicit].sort();
             }
-        }
-
-        function accounting() {
-            const tagged = fixture.demo_metadata?.tagging;
-            const recorded = tagged?.accounting;
-            const day = tagged?.completed_at?.slice(0, 10);
-            const today = new Date(nowSeconds() * 1000).toISOString().slice(0, 10);
-            const thisMonth = Boolean(day && day.slice(0, 7) === today.slice(0, 7));
-            const isToday = day === today;
-            const requests = recorded?.requests || 0;
-            const cost = recorded?.estimated_cost_usd || 0;
-            const history = day ? [{date: day, requests, estimated_cost_usd: cost}] : [];
-            return {
-                scope: 'Liked demo posts only. Batch token estimates include retries; Search charges and account-wide usage are unknown.',
-                pricing_note: 'This demo uses Gemini-reported tokens and official Gemini 3.6 Flash Batch rates: $0.375 per million input tokens and $1.875 per million output tokens, including thinking. Search cost is excluded because the provider did not report an authoritative call count. This is an estimate, not an invoice.',
-                requests, tweets: recorded?.unique_tagged_tweets || 0, estimated_cost_usd: cost,
-                today_requests: isToday ? requests : 0, today_estimated_cost_usd: isToday ? cost : 0,
-                month_requests: thisMonth ? requests : 0, month_estimated_cost_usd: thisMonth ? cost : 0,
-                lifetime_requests: requests, lifetime_estimated_cost_usd: cost,
-                search_queries_this_month: thisMonth ? recorded?.reported_search_queries || 0 : 0,
-                search_allowance: 5000, search_call_count_known: false,
-                spend_history: history.filter(row => (Date.parse(today) - Date.parse(row.date)) / 86400000 < 365),
-                lifetime_spend_history: history,
-                models: recorded?.models || {}, tweet_types: recorded?.tweet_types || {},
-            };
         }
 
         // The Highlights payload, following the server's rules: saved posts count once,
@@ -998,41 +955,9 @@
                 return inbox();
             }
 
+            // Like a new install, the demo has no Gemini tagging package, which hides the add-on.
             if (path.endsWith('/api/automated-tagging') && method === 'GET') {
-                return jsonResponse({installed: true, values: clone(runtime.automatedTagging), accounting: accounting()});
-            }
-            if (path.endsWith('/api/automated-tagging') && method === 'PUT') {
-                runtime.automatedTagging = {...runtime.automatedTagging, ...(body.values || {})};
-                return jsonResponse({installed: true, values: clone(runtime.automatedTagging), accounting: accounting()});
-            }
-            if (path.endsWith('/api/automated-tagging/models') && method === 'POST') {
-                return jsonResponse({models: [{id: 'gemini-demo', display_name: 'Gemini Demo', description: 'Deterministic browser-only model'}]});
-            }
-            if (path.endsWith('/api/automated-tagging/tweets') && method === 'GET') {
-                const query = (url.searchParams.get('q') || '').trim();
-                const tweets = currentTweets()
-                    .filter(tweet => !query || tweet.tweet_id === query || searchableText(tweet).includes(query.toLowerCase()))
-                    .slice(0, 8)
-                    .map(tweet => ({tweet_id: tweet.tweet_id, author_display_name: tweet.author.display_name, author_username: tweet.author.username, text: tweet.text, has_media: Boolean(tweet.media.length)}));
-                return jsonResponse({tweets});
-            }
-            if (path.endsWith('/api/automated-tagging/test') && method === 'POST') {
-                const tweet = hydrate(findSource(String(body.tweet_id || '')));
-                if (!tweet) return errorResponse('Tweet not found', 404);
-                const mediaType = tweet.media[0]?.type || 'text_only';
-                return jsonResponse({
-                    success: true,
-                    result: {
-                        tweet_id: tweet.tweet_id,
-                        model: 'gemini-demo',
-                        content_type: mediaType,
-                        description: 'A synthetic result describing local archive tooling.',
-                        tags: ['demo', 'archive', mediaType === 'text_only' ? 'tooling' : mediaType],
-                    },
-                    output: 'Browser-only demo result. No external model was called.',
-                    accounting: accounting(),
-                    notice: 'Settings and generated tags were not saved outside this browser session.',
-                });
+                return jsonResponse({installed: false, values: clone(runtime.config?.defaults.tagging || {enabled: false})});
             }
 
             return errorResponse(`The static demo does not implement ${method} ${path}`, 404);

@@ -1,4 +1,4 @@
-"""How the Settings > Configuration page presents config.toml."""
+"""How the Settings > Advanced page presents config.toml."""
 
 from __future__ import annotations
 
@@ -8,25 +8,14 @@ from tweetnook.config import AgentTaggingConfig, OcrConfig, ReplayConfig, Taggin
 
 
 def get_config_ui_schema() -> dict[str, Any]:
-    """Describe how the Settings > Configuration page presents config.toml.
+    """Describe how the Settings > Advanced page presents config.toml.
 
-    ``groups`` order the page; ``units``, ``controls``, ``requires``, and ``byte_units`` are
-    presentation hints, so fields added later still render from ``labels`` and the value type.
+    ``groups`` are the page's sections in order, and ``infos`` the text behind an info symbol.
+    A field added later still renders from its value type, under its config.toml section, until
+    it is grouped and labelled here. ``blacklist`` holds the fields other pages edit, or that
+    no page does.
     """
     return {
-        "whitelist": [
-            "web.fetch_avatars",
-            "web.avatar_cache_limit_enabled",
-            "web.avatar_cache_limit_mb",
-            "sync.reply_linked_depth",
-            "check.enabled",
-            "check.cadence",
-            "check.time",
-            "check.weekday",
-            "check.day_of_month",
-            "check.context_enabled",
-            "check.context_days",
-        ],
         "blacklist": [
             "auth.auth_token",
             "auth.ct0",
@@ -37,6 +26,7 @@ def get_config_ui_schema() -> dict[str, Any]:
             # Settings > Access edits the address, beside the passwords.
             "web.host",
             "web.port",
+            # Settings > Sync edits what syncs, and when syncs and checks run.
             "sync.collections",
             "schedule.enabled",
             "schedule.cadence",
@@ -48,6 +38,11 @@ def get_config_ui_schema() -> dict[str, Any]:
             "schedule.weekday",
             "schedule.day_of_month",
             "schedule.timezone",
+            "check.enabled",
+            "check.cadence",
+            "check.time",
+            "check.weekday",
+            "check.day_of_month",
             "activity.max_runs",
             "activity.retention_days",
             *[f"tagging.{field}" for field in TaggingConfig.model_fields],
@@ -57,41 +52,13 @@ def get_config_ui_schema() -> dict[str, Any]:
             # Settings > Add-ons > OCR chooses the model, and downloads it first.
             *[f"ocr.{field}" for field in OcrConfig.model_fields],
         ],
-        "types": {"check.cadence": "select", "check.weekday": "select"},
-        "full_width": [],
-        "select_options": {
-            "check.cadence": [
-                {"value": "daily", "label": "Daily"},
-                {"value": "weekly", "label": "Weekly"},
-                {"value": "monthly", "label": "Monthly"},
-            ],
-            "check.weekday": [
-                {"value": index, "label": day}
-                for index, day in enumerate(
-                    ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                )
-            ],
-        },
         "groups": [
             {
-                "title": "Avatars",
-                "fields": [
-                    "web.fetch_avatars",
-                    "web.avatar_cache_limit_enabled",
-                    "web.avatar_cache_limit_mb",
-                ],
-            },
-            {"title": "Analytics", "fields": ["web.analytics_refresh_time"]},
-            {
-                "title": "Sync speed",
-                "note": (
-                    "The defaults are tuned to stay under X's rate limits. "
-                    "Change them only if syncs fail or run too slowly."
-                ),
+                "title": "Speed",
                 "fields": ["sync.page_delay", "sync.detail_delay", "sync.timeout"],
             },
             {
-                "title": "Rate limits",
+                "title": "When X limits requests",
                 "fields": [
                     "sync.max_retries",
                     "sync.backoff_base",
@@ -102,7 +69,7 @@ def get_config_ui_schema() -> dict[str, Any]:
                 ],
             },
             {
-                "title": "Quoted and linked posts",
+                "title": "Linked posts",
                 "fields": [
                     "sync.max_linked_depth",
                     "sync.reply_linked_depth",
@@ -110,11 +77,11 @@ def get_config_ui_schema() -> dict[str, Any]:
                 ],
             },
             {
-                "title": "FxTwitter",
-                "note": (
-                    "Cookie-free post lookups that don't use your X session. Your login is "
-                    "still used for protected accounts and anything FxTwitter can't answer."
-                ),
+                "title": "Checks",
+                "fields": ["check.context_enabled", "check.context_days", "check.detail_budget"],
+            },
+            {
+                "title": "FxEmbed",
                 "fields": [
                     "fxtwitter.enabled",
                     "fxtwitter.base_url",
@@ -123,232 +90,129 @@ def get_config_ui_schema() -> dict[str, Any]:
                 ],
             },
             {
-                "title": "Check",
+                "title": "Avatars",
                 "fields": [
-                    "check.enabled",
-                    "check.cadence",
-                    "check.time",
-                    "check.weekday",
-                    "check.day_of_month",
-                    "check.context_enabled",
-                    "check.context_days",
-                    "check.detail_budget",
+                    "web.fetch_avatars",
+                    "web.avatar_cache_limit_enabled",
+                    "web.avatar_cache_limit_mb",
                 ],
             },
             {
                 "title": "Database",
-                "note": (
-                    "Memory the local database may use. Larger values can speed up big archives."
-                ),
-                "fields": ["database.cache_size_kb", "database.mmap_size_bytes"],
+                "fields": [
+                    "web.analytics_refresh_time",
+                    "database.cache_size_kb",
+                    "database.mmap_size_bytes",
+                ],
             },
-            {
-                "title": "Developer",
-                "note": "Only for testing a second TweetNook install against this archive.",
-                "fields": ["web.dev_replay_source"],
-            },
+            {"title": "Developer", "fields": ["web.dev_replay_source"]},
         ],
+        "infos": {
+            "Speed": (
+                "How fast TweetNook asks X for tweets. Too fast, and X refuses requests for a "
+                "while."
+            ),
+            "When X limits requests": (
+                "X refuses requests for a while after too many. These set how often to try "
+                "again, and when to take a longer break."
+            ),
+            "Linked posts": (
+                "Posts that your saved tweets quote or link to, and the posts those link to. "
+                "One hop is one link away."
+            ),
+            "Checks": (
+                "For the check on the Sync page. Your X login is used only to confirm missing "
+                "tweets."
+            ),
+            "FxEmbed": (
+                "A public service, also called FxTwitter, that looks up tweets without your X "
+                "login. Checks need it."
+            ),
+            "Database": "How much memory the database can use to read faster.",
+            "web.avatar_cache_limit_enabled": (
+                "Removes the least used avatars each week. Avatars of saved tweets are kept."
+            ),
+            "web.dev_replay_source": (
+                "For developing TweetNook. A test install reads this archive's saved X "
+                "responses instead of contacting X."
+            ),
+        },
         "units": {
             "web.avatar_cache_limit_mb": "MiB",
             "sync.page_delay": "sec",
             "sync.detail_delay": "sec",
+            "sync.max_retries": "tries",
+            "sync.detail_max_retries": "tries",
             "sync.timeout": "sec",
             "sync.backoff_base": "sec",
             "sync.detail_backoff_base": "sec",
             "sync.cooldown_threshold": "errors",
             "sync.cooldown_duration": "sec",
             "sync.max_linked_depth": "hops",
+            "sync.reply_linked_limit": "posts",
             "check.context_days": "days",
-            "check.detail_budget": "tweets",
-            "fxtwitter.concurrency": "requests",
+            "check.detail_budget": "per check",
             "fxtwitter.timeout": "sec",
-            "database.cache_size_kb": "KiB",
-            "database.mmap_size_bytes": "bytes",
+            "database.cache_size_kb": "MiB",
+            "database.mmap_size_bytes": "MiB",
         },
-        "byte_units": {"database.cache_size_kb": 1024, "database.mmap_size_bytes": 1},
+        # How many of the stored unit make one of the unit shown.
+        "scales": {"database.cache_size_kb": 1024, "database.mmap_size_bytes": 1024 * 1024},
         "controls": {
             "web.analytics_refresh_time": "time",
             "sync.reply_linked_depth": "switch",
-            "check.time": "time",
         },
         "requires": {
             "web.avatar_cache_limit_enabled": ["web.fetch_avatars"],
-            "web.avatar_cache_limit_mb": ["web.fetch_avatars", "web.avatar_cache_limit_enabled"],
-            "check.enabled": ["fxtwitter.enabled"],
-            "check.cadence": ["fxtwitter.enabled", "check.enabled"],
-            "check.time": ["fxtwitter.enabled", "check.enabled"],
-            "check.weekday": ["fxtwitter.enabled", "check.enabled"],
-            "check.day_of_month": ["fxtwitter.enabled", "check.enabled"],
             "check.context_enabled": ["fxtwitter.enabled"],
-            "check.context_days": ["fxtwitter.enabled", "check.context_enabled"],
-            "check.detail_budget": ["fxtwitter.enabled", "check.enabled"],
+            "check.detail_budget": ["fxtwitter.enabled"],
         },
         "visible_when": {
             "sync.reply_linked_limit": ["sync.reply_linked_depth"],
-            "check.context_days": ["check.context_enabled"],
-        },
-        "visible_values": {
-            "check.weekday": {"check.cadence": "weekly"},
-            "check.day_of_month": {"check.cadence": "monthly"},
+            "check.context_days": ["fxtwitter.enabled", "check.context_enabled"],
+            "fxtwitter.base_url": ["fxtwitter.enabled"],
+            "fxtwitter.concurrency": ["fxtwitter.enabled"],
+            "fxtwitter.timeout": ["fxtwitter.enabled"],
+            "web.avatar_cache_limit_mb": ["web.fetch_avatars", "web.avatar_cache_limit_enabled"],
         },
         "number_constraints": {
             "sync.reply_linked_limit": {"min": 1, "step": 1},
             "check.context_days": {"min": 1, "max": 365, "step": 1},
-            "check.day_of_month": {"min": 1, "max": 31, "step": 1},
         },
         "labels": {
-            "auth": "Authentication",
-            "sync": "Sync",
-            "web": "Web server",
-            "schedule": "Scheduled syncs",
-            "activity": "Activity history",
-            "database": "Database",
-            "auth.auth_token": "Auth token",
-            "auth.ct0": "CT0 (CSRF token)",
-            "auth.user_id": "User ID",
-            "sync.collections": "What to sync",
-            "sync.page_delay": "Page delay",
-            "sync.detail_delay": "Tweet delay",
-            "sync.max_retries": "Timeline retries",
-            "sync.backoff_base": "Timeline retry wait",
-            "sync.detail_max_retries": "Tweet retries",
-            "sync.detail_backoff_base": "Tweet retry wait",
-            "sync.cooldown_threshold": "Cool down after",
-            "sync.cooldown_duration": "Cooldown length",
-            "sync.timeout": "Request timeout",
-            "sync.max_linked_depth": "Follow depth",
-            "sync.reply_linked_depth": "Include links in replies",
-            "sync.reply_linked_limit": "Maximum reply links per sync",
+            "sync.page_delay": "Wait between pages",
+            "sync.detail_delay": "Wait between tweets",
+            "sync.timeout": "Give up on a request after",
+            "sync.max_retries": "Retries for a page",
+            "sync.backoff_base": "Wait before retrying a page",
+            "sync.detail_max_retries": "Retries for a tweet",
+            "sync.detail_backoff_base": "Wait before retrying a tweet",
+            "sync.cooldown_threshold": "Pause everything after",
+            "sync.cooldown_duration": "Pause for",
+            "sync.max_linked_depth": "Follow quotes and links",
+            "sync.reply_linked_depth": "Follow links in other people's replies",
+            "sync.reply_linked_limit": "Reply links per sync",
+            "check.context_enabled": "Check quotes and threads too",
+            "check.context_days": "Check each one every",
+            "check.detail_budget": "Lookups with your X login",
+            "fxtwitter.enabled": "Use FxEmbed",
+            "fxtwitter.base_url": "Address",
+            "fxtwitter.concurrency": "Lookups at once",
+            "fxtwitter.timeout": "Give up on a lookup after",
             "web.fetch_avatars": "Download missing avatars",
             "web.avatar_cache_limit_enabled": "Limit the avatar cache",
             "web.avatar_cache_limit_mb": "Cache limit",
-            "web.analytics_refresh_time": "Daily refresh",
-            "web.dev_replay_source": "Serve as replay source",
-            "schedule.enabled": "Sync automatically",
-            "schedule.cadence": "Repeat",
-            "schedule.every_hours": "Interval",
-            "schedule.time": "Time",
-            "schedule.randomize_time": "Vary the start time",
-            "schedule.random_offset_min_hours": "Earliest delay",
-            "schedule.random_offset_max_hours": "Latest delay",
-            "schedule.weekday": "Weekday",
-            "schedule.day_of_month": "Day of the month",
-            "schedule.timezone": "Time zone",
-            "activity.max_runs": "Maximum saved runs",
-            "activity.retention_days": "Log retention",
+            "web.analytics_refresh_time": "Rebuild Analytics at",
+            "web.dev_replay_source": "Let a test install replay this archive",
             "database.cache_size_kb": "Page cache",
-            "database.mmap_size_bytes": "Memory-mapped I/O",
-            "check": "Check",
-            "fxtwitter": "FxTwitter",
-            "check.enabled": "Check automatically",
-            "check.cadence": "Check frequency",
-            "check.time": "Time",
-            "check.weekday": "Weekday",
-            "check.day_of_month": "Day of the month",
-            "check.context_enabled": "Check context tweets",
-            "check.context_days": "Context cycle",
-            "check.detail_budget": "Login lookups per run",
-            "fxtwitter.enabled": "Use FxTwitter",
-            "fxtwitter.base_url": "API address",
-            "fxtwitter.concurrency": "Parallel lookups",
-            "fxtwitter.timeout": "Request timeout",
+            "database.mmap_size_bytes": "Memory-mapped reads",
         },
+        # Only where the row would be misread without it.
         "descriptions": {
-            "auth.auth_token": "Your Twitter/X authentication token. See README",
-            "auth.ct0": "Your CSRF token. See README",
-            "auth.user_id": "Your numerical Twitter/X user ID.",
-            "sync.collections": (
-                "Which collections Sync now and scheduled syncs save: bookmarks, likes, "
-                "your tweets. Threads, media, link previews, and tags then run as usual."
-            ),
-            "database.cache_size_kb": "Cache target for each database connection.",
-            "database.mmap_size_bytes": (
-                "How much of the database can be read through memory mapping."
-            ),
-            "sync.page_delay": "Wait between pages of tweets.",
-            "sync.detail_delay": "Wait between individual tweet lookups.",
-            "sync.max_retries": "Tries again when X rate-limits a page of tweets.",
-            "sync.backoff_base": "Wait before the first retry; it doubles each time.",
-            "sync.detail_max_retries": "Tries again when X rate-limits a single tweet.",
-            "sync.detail_backoff_base": "Wait before the first retry; it doubles each time.",
-            "sync.cooldown_threshold": "Rate-limit errors in a row before a long pause.",
-            "sync.cooldown_duration": "How long that pause lasts.",
-            "sync.timeout": "Give up on a slow request after this long.",
-            "sync.max_linked_depth": (
-                "How far to follow quoted tweets and linked posts from saved tweets and their "
-                "author's thread. 0 turns this off."
-            ),
-            "sync.reply_linked_depth": (
-                "Save posts quoted or linked in replies from others. Follow one link deep."
-            ),
-            "sync.reply_linked_limit": (
-                "Unique quoted or linked tweets to fetch from replies per sync or thread "
-                "expansion. Failed lookups count toward the limit."
-            ),
-            "web.fetch_avatars": (
-                "Fetch missing profile pictures from X as you browse. Media downloads still "
-                "save avatars for archived posts and their quotes when this is off."
-            ),
-            "web.avatar_cache_limit_enabled": (
-                "Each week, remove the least recently used avatars over the limit. "
-                "Avatars for saved posts and their quotes are exempt."
-            ),
-            "web.avatar_cache_limit_mb": "",
-            "web.analytics_refresh_time": (
-                "When Analytics statistics are rebuilt, in the server's local time. "
-                "Changes apply when you save."
-            ),
-            "web.dev_replay_source": (
-                "Developer tool. Lets a separate TweetNook test install started with "
-                "--dev-tools replay this archive's saved Twitter/X responses and media instead "
-                "of contacting X. Read-only and protected by the Web password; refused when no "
-                "Web password is set."
-            ),
-            "schedule.enabled": "Run sync automatically from the always-on Web service.",
-            "schedule.cadence": "Run every N hours, every day, every week, or every month.",
-            "schedule.every_hours": "Hours between runs when the hourly cadence is selected.",
-            "schedule.time": "Local or configured-zone time for daily, weekly, and monthly runs.",
-            "schedule.randomize_time": "Add a random delay after the selected run time by default.",
-            "schedule.random_offset_min_hours": (
-                "Smallest added delay in hours; 0 keeps the selected time."
-            ),
-            "schedule.random_offset_max_hours": ("Largest added delay in hours."),
-            "schedule.weekday": "Weekday for weekly runs, where Monday is zero.",
-            "schedule.day_of_month": "Preferred calendar day for monthly runs.",
-            "schedule.timezone": "IANA time zone name, or local for the system time zone.",
-            "check.enabled": (
-                "Use FxTwitter to recheck saved posts and track community note changes. "
-                "When off, sync still retries unavailable posts."
-            ),
-            "check.cadence": "How often automatic checks run. Weekly by default.",
-            "check.time": "When the check starts, in the schedule's time zone.",
-            "check.weekday": "Day of the week for weekly checks.",
-            "check.day_of_month": "Day for monthly checks, clamped to the month's last day.",
-            "check.context_enabled": (
-                "Include a rolling share of quoted, thread, and other context tweets in "
-                "each check. Off by default. Quotes returned with saved tweets are still checked."
-            ),
-            "check.context_days": (
-                "Quoted, thread, and other context tweets are each checked once per this many "
-                "days, spread across runs at the selected check frequency. Saved tweets are "
-                "checked every run."
-            ),
-            "check.detail_budget": (
-                "Most tweets the check may look up with your login, for protected "
-                "accounts and results FxTwitter can't confirm. 0 uses FxTwitter only."
-            ),
-            "fxtwitter.enabled": (
-                "Look up posts through FxTwitter first when enriching imported tweets and "
-                "during the check. While off, the check doesn't run."
-            ),
-            "fxtwitter.base_url": (
-                "The public service, or the address of your own FxEmbed install."
-            ),
-            "fxtwitter.concurrency": (
-                "Lookups in flight at once. The public service allows about 1,000 a minute."
-            ),
-            "fxtwitter.timeout": "Give up on a slow FxTwitter request after this long.",
-            "activity.max_runs": "Maximum number of completed command histories to retain.",
-            "activity.retention_days": "Maximum age of completed command histories.",
+            "sync.backoff_base": "Doubles each time.",
+            "sync.detail_backoff_base": "Doubles each time.",
+            "sync.max_linked_depth": "0 turns this off.",
+            "check.detail_budget": "0 turns this off.",
+            "web.dev_replay_source": "Needs a web password.",
         },
     }

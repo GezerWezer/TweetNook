@@ -454,23 +454,16 @@ test('Done that can\'t be saved says so and stays, and one closed meanwhile stay
     assert.deepEqual([...app.setupData.addons], ['agent-search'], 'but it is set up');
 });
 
-test('automated tagging\'s setup waits for its package, then turns on with a Gemini key', async () => {
-    let installed = false, refuse = true;
+test('automated tagging\'s setup turns it on with a Gemini key, and keeps a refused key to correct', async () => {
+    let refuse = true;
     const values = { enabled: false, api_key: '' };
     const { app, requests, at } = addonSetup('automated-tagging', (url, options) => {
         if (url !== '/api/automated-tagging') return null;
-        if (options.method !== 'PUT') return [200, { installed, values: { ...values } }];
+        if (options.method !== 'PUT') return [200, { installed: true, values: { ...values } }];
         if (refuse) return [422, { detail: { code: 'invalid', message: 'That key was refused.' } }];
         Object.assign(values, JSON.parse(options.body).values);
-        return [200, { installed, values: { ...values } }];
+        return [200, { installed: true, values: { ...values } }];
     });
-    await app.checkSetupGemini();
-    assert.equal(app.setupGeminiError, 'It isn’t installed yet. Restart TweetNook after adding the package.');
-    installed = true;
-    await app.checkSetupGemini();
-    assert.equal(app.setupGeminiError, '');
-    assert.equal(app.automatedTaggingInstalled, true);
-
     const puts = () => requests.filter(request => request.method === 'PUT');
     await app.finishSetupGemini();
     assert.equal(puts().length, 0, 'there is no key to save yet');

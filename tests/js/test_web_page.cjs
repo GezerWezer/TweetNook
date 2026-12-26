@@ -72,9 +72,9 @@ test('header tabs ignore overscroll and a page shrinking under a reader at the e
 
 test('checkboxes use the shared drawn box over a native input', () => {
     const html = pageHtml();
-    // Automated tagging's Google Search and Setup's three replay options.
+    // Setup's three replay options.
     const boxes = html.match(/<span class="nook-checkbox"><input type="checkbox"[^>]*><svg viewBox="0 0 24 24" aria-hidden="true">/g) || [];
-    assert.equal(boxes.length, 4);
+    assert.equal(boxes.length, 3);
     assert.doesNotMatch(html, /<input type="checkbox"(?![^>]*\bsr-only\b)(?![^>]*role="switch")[^>]*>(?!<svg)/);
     const controls = fs.readFileSync(path.join(ROOT, 'tweetnook/web/static/css/controls.css'), 'utf8');
     assert.match(controls, /\.nook-checkbox:has\(input:checked\),\n\[aria-checked="true"\] > \.nook-checkbox \{[^}]*background: var\(--accent-color\);/);
@@ -96,10 +96,17 @@ test('the welcome page offers the Nook note only when the device reduces motion,
 
 test('choice rows mark the chosen option with the shared radio', () => {
     const html = pageHtml();
-    // Desktop layout's two rows, Nook animations' three and the merge sheet's tag-to-keep rows.
+    // The merge sheet's tag-to-keep rows.
     const rows = html.match(/role="radio" class="nook-choice-row"[\s\S]*?<\/button>/g) || [];
-    assert.equal(rows.length, 6);
-    for (const row of rows) assert.match(row, /<span class="nook-radio" aria-hidden="true"><\/span>\s*<\/button>$/);
+    assert.equal(rows.length, 1);
+    // Settings' rows end with the mark for their role: what to sync, and OCR's sizes and languages.
+    const choices = html.match(/<button [^>]*class="nook-set-row nook-set-choice"[\s\S]*?<\/button>/g) || [];
+    assert.equal(choices.filter(row => row.includes('role="checkbox"')).length, 4);
+    assert.equal(choices.filter(row => row.includes('role="radio"')).length, 1);
+    for (const row of [...rows, ...choices]) {
+        const mark = row.includes('role="radio"') ? /<span class="nook-radio" aria-hidden="true"><\/span>\s*<\/button>$/ : /<span class="nook-checkbox" aria-hidden="true"><svg[\s\S]*<\/svg><\/span>\s*<\/button>$/;
+        assert.match(row, mark);
+    }
     const controls = fs.readFileSync(path.join(ROOT, 'tweetnook/web/static/css/controls.css'), 'utf8');
     assert.match(controls, /\[aria-checked="true"\] > \.nook-radio::after,\ninput:checked \+ \.nook-radio::after \{\n    transform: scale\(1\);/);
 });
@@ -109,8 +116,8 @@ test('typed values sit in a shared field box', () => {
     // text input can be checked against its ancestors.
     const html = pageHtml().replace(/<!--[\s\S]*?-->/g, '');
     const VOID = new Set(['input', 'img', 'br', 'hr', 'meta', 'link', 'source', 'track', 'wbr', 'col', 'area', 'base', 'embed', 'param']);
-    // Agent tagging's preferences are a note, edited where it stands, and its lines have no box.
-    const BOXES = /\bnook-(?:field|input|search|prefs)\b/;
+    // Tagging preferences and instructions are notes, edited where they stand, so their lines have no box.
+    const BOXES = /\bnook-(?:field|input|search|pref)\b/;
     const NOT_TYPED = /\btype="(?:checkbox|radio|range|file|hidden|color)"/;
     const stack = [];
     const loose = [];

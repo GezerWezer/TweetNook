@@ -1,0 +1,91 @@
+<!-- Sync: what syncs, when, and the check of tweets already saved. -->
+<div class="nook-setting-body nook-set-page" data-settings-page="sync" x-show="settingsTab === 'sync'">
+    <section class="nook-setting-section" data-settings-section="What to sync">
+        <h3 id="nook-sync-what-title">What to sync</h3>
+        <div role="group" aria-labelledby="nook-sync-what-title">
+            <!-- X needs something to sync, so the last one left on can't be turned off. -->
+            <button type="button" role="checkbox" class="nook-set-row nook-set-choice" data-setting="Bookmarks" :aria-checked="nookSyncCollections.includes('bookmarks')" :disabled="nookSyncCollections.length === 1 && nookSyncCollections[0] === 'bookmarks'" @click="nookToggleSyncCollection($data, 'bookmarks')"><span class="nook-set-copy"><span class="nook-set-label">Bookmarks</span></span><span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></button>
+            <button type="button" role="checkbox" class="nook-set-row nook-set-choice" data-setting="Likes" :aria-checked="nookSyncCollections.includes('likes')" :disabled="nookSyncCollections.length === 1 && nookSyncCollections[0] === 'likes'" @click="nookToggleSyncCollection($data, 'likes')"><span class="nook-set-copy"><span class="nook-set-label">Likes</span></span><span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></button>
+            <button type="button" role="checkbox" class="nook-set-row nook-set-choice" data-setting="Your tweets" :aria-checked="nookSyncCollections.includes('tweets')" :disabled="nookSyncCollections.length === 1 && nookSyncCollections[0] === 'tweets'" @click="nookToggleSyncCollection($data, 'tweets')"><span class="nook-set-copy"><span class="nook-set-label">Your tweets</span></span><span class="nook-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></button>
+        </div>
+    </section>
+
+    <template x-if="scheduleForm">
+        <section class="nook-setting-section" data-settings-section="Schedule" x-data="{ plan: nookSyncPlan($data) }">
+            <h3>Schedule</h3>
+            <div class="nook-set-row" data-setting="Sync automatically">
+                <span class="nook-set-copy"><span class="nook-set-label">Sync automatically</span></span>
+                <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Sync automatically" :aria-checked="scheduleForm.enabled" @click="plan.set({ enabled: !scheduleForm.enabled })"><span class="nook-switch"></span></button></span>
+            </div>
+            <template x-if="scheduleForm.enabled">
+                <div>
+                    <!-- include settings/schedule-rows.html -->
+                </div>
+            </template>
+            <template x-if="scheduleForm.enabled && scheduleForm.cadence !== 'hours'">
+                <div>
+                    <div class="nook-set-row is-stack" data-setting="Time zone">
+                        <span class="nook-set-copy"><span class="nook-set-label">Time zone</span></span>
+                        <span class="nook-set-control">
+                            <div class="nook-select is-compact is-long" x-data="nookSelect({ label: 'Time zone', searchable: true, options: () => nookZoneOptions($data), value: () => plan.get('timezone'), choose: value => plan.set({ timezone: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                <!-- include settings/select-body.html -->
+                            </div>
+                        </span>
+                    </div>
+                    <div class="nook-set-row has-info" data-setting="Random delay">
+                        <span class="nook-set-copy"><span class="nook-set-label">Random delay<span class="nook-info" x-html="nookInfo('Random delay')"></span></span></span>
+                        <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Random delay" :aria-checked="scheduleForm.randomize_time" @click="plan.set({ randomize_time: !scheduleForm.randomize_time })"><span class="nook-switch"></span></button></span>
+                    </div>
+                    <template x-if="scheduleForm.randomize_time">
+                        <div>
+                            <div class="nook-set-row is-stack" data-setting="Between">
+                                <span class="nook-set-copy"><span class="nook-set-label">Between</span></span>
+                                <span class="nook-set-control is-pair">
+                                    <div class="nook-select is-compact" x-data="nookSelect({ label: 'Shortest delay', options: () => nookDelayOptions(plan.get('random_offset_min_hours')), value: () => plan.get('random_offset_min_hours'), choose: value => plan.set({ random_offset_min_hours: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                        <!-- include settings/select-body.html -->
+                                    </div>
+                                    <span class="nook-set-to">and</span>
+                                    <div class="nook-select is-compact" x-data="nookSelect({ label: 'Longest delay', options: () => nookDelayOptions(plan.get('random_offset_max_hours')), value: () => plan.get('random_offset_max_hours'), choose: value => plan.set({ random_offset_max_hours: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                        <!-- include settings/select-body.html -->
+                                    </div>
+                                </span>
+                            </div>
+                            <p class="nook-field-error" role="alert" x-show="!scheduleRandomWindowValid()">The first delay can’t be longer than the second.</p>
+                        </div>
+                    </template>
+                </div>
+            </template>
+        </section>
+    </template>
+
+    <template x-if="configData">
+        <section class="nook-setting-section" data-settings-section="Check saved tweets" x-data="{ plan: nookCheckPlan($data) }">
+            <h3 class="has-info">Check saved tweets<span class="nook-info" x-html="nookInfo('Check saved tweets')"></span></h3>
+            <div class="nook-set-row" data-setting="Look for missing tweets and community notes" data-setting-words="availability check" :class="{ 'is-disabled': !configData.fxtwitter.enabled }">
+                <span class="nook-set-copy">
+                    <span class="nook-set-label">Look for missing tweets and community notes</span>
+                    <span class="nook-set-help" x-show="!configData.fxtwitter.enabled">FxEmbed is off in Advanced.</span>
+                </span>
+                <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Look for missing tweets and community notes" :aria-checked="plan.get('enabled')" :disabled="!configData.fxtwitter.enabled" @click="plan.set({ enabled: !plan.get('enabled') })"><span class="nook-switch"></span></button></span>
+            </div>
+            <template x-if="plan.get('enabled') && configData.fxtwitter.enabled">
+                <div>
+                    <!-- include settings/schedule-rows.html -->
+                </div>
+            </template>
+        </section>
+    </template>
+
+    <template x-if="setupData?.archive?.pending_enrichment > 0 && !activity">
+        <section class="nook-setting-section" data-settings-section="Imported tweets">
+            <h3>Imported tweets</h3>
+            <div class="nook-set-row" data-setting="Details still missing" data-setting-words="retry enrichment">
+                <span class="nook-set-copy">
+                    <span class="nook-set-label">Details still missing</span>
+                    <span class="nook-set-help" x-text="nookCountLabel(setupData.archive.pending_enrichment)"></span>
+                </span>
+                <span class="nook-set-control"><button type="button" class="nook-button is-sm" @click="startActivity('enrich')">Try again</button></span>
+            </div>
+        </section>
+    </template>
+</div>

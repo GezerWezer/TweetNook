@@ -91,7 +91,7 @@ test('activity drawer loads any pipeline and starts production jobs', async () =
     assert.equal(app.activitySegmentState(app.lastActivity.progress.steps[0]), 'cancelled');
 });
 
-test('what to sync is the server sync.collections setting, shared by the sync panel and Schedule', async () => {
+test('what to sync is the server sync.collections setting, shared by the sync panel and Settings', async () => {
     const context = browserContext();
     const requests = [];
     let saved = ['likes'];
@@ -105,21 +105,21 @@ test('what to sync is the server sync.collections setting, shared by the sync pa
         return { ok: true, async json() { return { values: { sync: { collections: saved } }, explicit: ['sync.collections'] }; } };
     };
     const { nookLoadSyncCollections, nookToggleSyncCollection, nookSyncCollectionsLabel } = loadScripts(
-        context, ['header.js'], '({nookLoadSyncCollections, nookToggleSyncCollection, nookSyncCollectionsLabel})',
+        context, ['features/settings-page.js', 'header.js'], '({nookLoadSyncCollections, nookToggleSyncCollection, nookSyncCollectionsLabel})',
     );
-    const app = { nookSyncCollections: ['bookmarks', 'likes'], configData: { sync: { collections: ['likes'] } }, configOriginal: { sync: { collections: ['likes'] } } };
+    const app = { nookSyncCollections: ['bookmarks', 'likes'], configExplicit: [] };
 
     await nookLoadSyncCollections(app);
     assert.deepEqual([...app.nookSyncCollections], ['likes']);
     assert.equal(nookSyncCollectionsLabel(app), 'Likes');
 
-    // Choices save right away, in the canonical order, and keep a loaded Configuration page in step.
+    // Choices save right away, in the canonical order. Restoring the defaults resets them too.
     await nookToggleSyncCollection(app, 'tweets');
     await nookToggleSyncCollection(app, 'bookmarks');
     assert.deepEqual(requests.at(-1), ['/api/config', 'POST', { changes: { 'sync.collections': ['bookmarks', 'likes', 'tweets'] } }]);
     assert.deepEqual([...app.nookSyncCollections], ['bookmarks', 'likes', 'tweets']);
-    assert.deepEqual([...app.configData.sync.collections], ['bookmarks', 'likes', 'tweets']);
-    assert.deepEqual([...app.configOriginal.sync.collections], ['bookmarks', 'likes', 'tweets']);
+    assert.deepEqual([...app.configExplicit], ['sync.collections']);
+    assert.equal(app.settingsSaved, true);
     assert.equal(nookSyncCollectionsLabel(app), 'Bookmarks, likes and your tweets');
 
     // A failed save puts the previous choice back.

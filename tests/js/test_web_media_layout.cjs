@@ -585,10 +585,9 @@ test('gallery preference defaults to the post date and changes the already rende
     assert.equal(app.mediaGallery, 'date');
     assert.equal(context.localStorage.getItem('tvx-media-gallery'), 'date');
     const html = pageHtml();
-    assert.match(html, /class="nook-media-tiles" role="radiogroup" aria-label="Multi-media layout"/);
-    assert.match(html, /id="media-date-description">Grid for tweets posted before July 10, 2026; carousel from then on\.</);
-    assert.match(html, /role="radio" class="nook-theme-tile nook-media-tile" aria-label="Carousel" :aria-checked="mediaGallery === 'carousel'" @click="setMediaGallery\('carousel'\)"/);
-    assert.match(html, /role="radio" class="nook-theme-tile nook-media-tile" aria-label="By post date" aria-describedby="media-date-description" :aria-checked="mediaGallery === 'date'" @click="setMediaGallery\('date'\)"/);
+    assert.match(html, /class="nook-theme-tile nook-layout-tile" aria-label="Grid" :aria-checked="mediaGallery === 'grid'" @click="setMediaGallery\('grid'\)"/);
+    assert.match(html, /role="radio" class="nook-theme-tile nook-layout-tile" aria-label="Carousel" :aria-checked="mediaGallery === 'carousel'" @click="setMediaGallery\('carousel'\)"/);
+    assert.match(html, /role="radio" class="nook-theme-tile nook-layout-tile" aria-label="By post date" :aria-checked="mediaGallery === 'date'" @click="setMediaGallery\('date'\)"/);
 });
 
 test('date-based media layout uses the UTC launch day and ignores archive dates', () => {

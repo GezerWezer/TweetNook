@@ -285,15 +285,13 @@ test('schedule settings load, normalize, and save through the activity API', asy
         }
         return { ok: true, async json() { return schedule; } };
     };
-    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const { tweetApp } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp})');
     const app = immediateComponent(tweetApp());
 
     await app.fetchScheduleSettings();
     assert.equal(app.scheduleForm.cadence, 'weekly');
     assert.equal(app.scheduleForm.weekday, 0);
-    assert.equal(app.scheduleTimeHour, '9');
-    assert.equal(app.scheduleTimeMinute, '15');
-    assert.equal(app.scheduleTimePeriod, 'AM');
+    assert.equal(app.scheduleForm.time, '09:15');
     assert.equal(app.scheduleForm.randomize_time, true);
     assert.equal(app.normalizeScheduleConfig({}).randomize_time, true);
     assert.equal(app.normalizeScheduleConfig({ randomize_time: false }).randomize_time, false);
@@ -305,15 +303,12 @@ test('schedule settings load, normalize, and save through the activity API', asy
     assert.ok(app.scheduleTimezoneOptions().some(option => option.value === 'UTC'));
     assert.ok(app.scheduleTimezoneOptions().some(option => option.value === 'America/Detroit'));
 
-    app.setScheduleTimePart('period', 'PM');
-    app.setScheduleTimePart('minute', '45');
-    assert.equal(app.scheduleForm.time, '21:45');
+    app.scheduleForm.time = '21:45';
     app.scheduleForm.cadence = 'monthly';
     app.scheduleForm.day_of_month = 31;
     app.scheduleForm.randomize_time = true;
     app.scheduleForm.random_offset_min_hours = 0.5;
     app.scheduleForm.random_offset_max_hours = 2;
-    app.scheduleFieldChanged();
     assert.equal(app.scheduleHasChanges(), true);
     await app.saveScheduleSettings();
 
@@ -323,7 +318,7 @@ test('schedule settings load, normalize, and save through the activity API', asy
     assert.equal(JSON.parse(requests.at(-1).body).random_offset_min_hours, 0.5);
     assert.equal(app.scheduleSettings.description, 'Every month');
     assert.equal(app.activitySchedule.description, 'Every month');
-    assert.equal(app.scheduleSaved, true);
+    assert.equal(app.scheduleSaving, false);
     assert.equal(app.scheduleHasChanges(), false);
 });
 
@@ -511,7 +506,7 @@ test('notification badge counts unread problems and actions use Settings destina
     assert.equal(app.showSettingsModal, false);
     app.fetchScheduleSettings = () => { requests.push(['schedule-refresh', 'GET']); };
     app.openNotice({action: 'schedule'});
-    assert.equal(app.settingsTab, 'schedule');
+    assert.equal(app.settingsTab, 'sync');
     app.openNotice({action: 'activity'});
     assert.equal(app.activityDrawerOpen, true);
 });
@@ -594,7 +589,7 @@ test('repeats of a problem share one notification that says what failed', () => 
     const label = notice => app.noticeActionLabel(notice);
     assert.equal(label({action: 'activity', run_id: 'run-4'}), 'View log');
     assert.equal(label({action: 'activity'}), 'Open Jobs');
-    assert.equal(label({action: 'schedule'}), 'Open Schedule');
+    assert.equal(label({action: 'schedule'}), 'Open Sync');
     assert.equal(label({action: 'setup', run_id: 'run-4'}), 'Open Setup');
 });
 

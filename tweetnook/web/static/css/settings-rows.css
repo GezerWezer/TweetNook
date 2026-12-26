@@ -1,0 +1,106 @@
+/* Settings pages are sections of rows: a label and any help on the left, one control on the
+   right. A page that lists things (runs, add-ons, links) runs them edge to edge, a rule under each. */
+.nook-settings-shell { --control-column:320px; --control-half:156px; }
+.nook-set-page { padding-top:4px; }
+.nook-set-note { margin:0 0 6px; color:var(--text-secondary); font-size:13px; line-height:18px; }
+
+.nook-set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:50px; padding:4px 0; box-sizing:border-box; }
+.nook-set-row.is-disabled > * { opacity:.5; }
+.nook-set-copy { flex:1 1 0; min-width:0; }
+/* Two lines of text fill a row exactly; longer ones stay as far apart as those. */
+.nook-set-row > .nook-set-copy { padding:1px 0; }
+.nook-set-label { display:block; color:var(--text-primary); font-size:15px; line-height:20px; }
+.nook-set-help { display:block; margin-top:2px; color:var(--text-secondary); font-size:13px; line-height:18px; }
+.nook-set-help code, .nook-set-note code { font-size:13px; }
+.nook-set-link, .nook-set-help a { padding:0; border:0; background:none; color:var(--accent-color); font:inherit; font-weight:700; text-decoration:none; cursor:pointer; }
+.nook-set-link:hover, .nook-set-help a:hover { text-decoration:underline; }
+.nook-set-value { color:var(--text-secondary); font-size:15px; line-height:20px; }
+/* A failed save, in the page's first line whatever set it off. */
+.nook-set-error { margin:0; padding:8px 16px; color:var(--destructive-color); font-size:13px; line-height:18px; }
+
+/* A box control fills the column or exactly half of it, so left edges fall on two lines only. */
+.nook-set-control { display:flex; flex:none; align-items:center; gap:8px; max-width:100%; }
+.nook-set-control > .nook-switch-button { margin:-2px -2px -2px 0; }
+.nook-set-control :is(.nook-select.is-compact,.nook-input) { flex:0 0 var(--control-half); width:var(--control-half); min-width:0; box-sizing:border-box; }
+.nook-set-control :is(.nook-select.is-compact,.nook-input).is-long,
+.nook-set-control > .nook-segmented { flex:0 0 var(--control-column); width:var(--control-column); box-sizing:border-box; }
+.nook-set-control > .nook-segmented button { flex:1 1 0; min-width:0; padding:0 4px; }
+.nook-set-control.is-pair { width:var(--control-column); }
+.nook-set-control.is-pair > :is(.nook-select.is-compact,.nook-input):first-child { flex:1 1 0; width:0; }
+.nook-set-control .nook-select-menu { max-height:300px; }
+.nook-set-to { color:var(--text-secondary); font-size:15px; }
+
+/* A choice that is itself the row: several of a set, or one of a few that need a sentence. */
+.nook-set-choice { width:100%; justify-content:flex-start; gap:12px; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+/* What is left out steps back. The last one on can't be cleared, so only its box fades. */
+.nook-set-choice[role="checkbox"][aria-checked="false"] .nook-set-label { color:var(--text-secondary); }
+.nook-set-choice:disabled { cursor:default; }
+.nook-set-choice:disabled :is(.nook-checkbox,.nook-radio) { opacity:.5; }
+.nook-set-choice > .nook-radio { flex:none; }
+/* A row that leads somewhere else, lit to the page's edges like a list's. */
+.nook-set-row.is-link { width:calc(100% + 32px); margin:0 -16px; padding-inline:16px; text-decoration:none; }
+.nook-set-row.is-link:hover { background:var(--hover-bg); }
+.nook-settings-shell .nook-set-row.is-link:focus-visible { outline-offset:-2px; }
+
+.nook-set-list { margin:0 -16px; padding:0; list-style:none; }
+.nook-set-item { display:flex; align-items:center; gap:12px; width:100%; min-height:61px; box-sizing:border-box; padding:10px 16px; border:0; border-bottom:1px solid var(--border-color); background:none; color:var(--text-primary); font:inherit; text-align:left; text-decoration:none; }
+:is(a,button).nook-set-item { cursor:pointer; }
+:is(a,button).nook-set-item:hover:not(:disabled) { background:var(--hover-bg); }
+.nook-settings-shell .nook-set-item:focus-visible { outline:2px solid var(--accent-color); outline-offset:-2px; }
+.nook-set-item strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; line-height:20px; font-weight:700; }
+.nook-set-item .nook-set-value { flex:none; font-size:14px; }
+.nook-set-item .is-failed { color:var(--destructive-color); font-weight:700; }
+.nook-set-item .is-running { color:var(--accent-color); font-weight:700; }
+.nook-set-icon { display:flex; flex:0 0 24px; color:var(--text-secondary); }
+.nook-set-icon svg { width:24px; height:24px; }
+.nook-set-arrow { display:flex; flex:0 0 18px; color:var(--text-secondary); }
+.nook-set-arrow svg { width:18px; height:18px; }
+
+/* The header's note that a change was kept. */
+.nook-set-saved { display:inline-flex; align-items:center; gap:4px; color:var(--text-secondary); font-size:14px; opacity:0; transition:opacity 160ms ease; }
+.nook-set-saved.is-on { opacity:1; }
+.nook-set-saved svg { width:16px; height:16px; color:var(--accent-color); fill:currentColor; }
+/* These themes put the page title on a coloured bar, so the mark takes that bar's text colour. */
+html:not([data-edge="flat"]) .nook-set-saved, html:not([data-edge="flat"]) .nook-set-saved svg { color:var(--caption-text); }
+
+/* Search settings, and the rows it found in place of the pages. */
+.nook-set-find { padding:2px 12px 8px; }
+html:not([data-edge="flat"]) .nook-set-find { padding-top:8px; }
+.nook-set-hit { flex-direction:column; align-items:flex-start; justify-content:center; gap:0; min-height:52px; padding:8px 16px; font-size:15px; line-height:20px; }
+.nook-set-hit small { color:var(--text-secondary); font-size:13px; line-height:18px; }
+.nook-set-none { margin:0; padding:12px 16px; color:var(--text-secondary); font-size:14px; }
+.nook-set-row.is-flash, .nook-set-block.is-flash { border-radius:8px; animation:nook-set-flash 1.6s ease; }
+.nook-set-item.is-flash, .nook-set-row.is-link.is-flash { border-radius:0; animation:nook-set-flash-item 1.6s ease; }
+@keyframes nook-set-flash { 0%,60% { background:color-mix(in srgb,var(--accent-color) 14%,transparent); box-shadow:0 0 0 8px color-mix(in srgb,var(--accent-color) 14%,transparent); } }
+@keyframes nook-set-flash-item { 0%,60% { background:color-mix(in srgb,var(--accent-color) 14%,transparent); } }
+
+/* An info symbol and its tip. The tip spans from the start of its heading or row, so it stays
+   inside a phone's edge. */
+.has-info { position:relative; }
+/* Centred on the capitals beside it, whatever the theme's font: the button's baseline is the
+   bottom of its icon. */
+.nook-info { --icon:16px; white-space:nowrap; }
+h3 > .nook-info { --icon:18px; }
+.nook-info button { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; margin:-10px 0; padding:0; border:0; border-radius:var(--radius-full); background:none; color:var(--text-secondary); font:inherit; vertical-align:calc((1cap - var(--icon)) / 2); cursor:pointer; }
+.nook-info svg { width:var(--icon); height:var(--icon); }
+.nook-info button:hover, .nook-info.is-open button { color:var(--accent-color); }
+.nook-info-tip { bottom:calc(100% + 4px); left:0; z-index:6; width:min(320px,100%); box-sizing:border-box; padding:8px 12px; font-size:14px; line-height:20px; font-weight:400; white-space:normal; transform:none; }
+.nook-info.is-below .nook-info-tip { top:calc(100% + 4px); bottom:auto; }
+.nook-info.is-open .nook-info-tip, .nook-info button:focus-visible + .nook-info-tip { display:block; }
+@media (hover:hover) { .nook-info button:hover + .nook-info-tip { display:block; } }
+
+/* A label over a control that needs the page's width. */
+.nook-set-block { padding:4px 0 10px; }
+.nook-set-block > .nook-set-label { margin-bottom:8px; }
+.nook-set-block .nook-input.is-block { box-sizing:border-box; }
+
+@media (min-width:800px) { .nook-settings-navigation .nook-category-arrow { display:none; } }
+@media (max-width:560px) {
+  .nook-settings-shell { --control-column:calc(100vw - 32px); --control-half:calc((100vw - 40px) / 2); }
+  .nook-set-row.is-stack { flex-wrap:wrap; gap:6px 16px; padding-bottom:10px; }
+  .nook-set-row.is-stack .nook-set-copy { flex-basis:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .nook-set-saved { transition:none; }
+  :is(.nook-set-row,.nook-set-block,.nook-set-item).is-flash { animation:none; outline:2px solid var(--accent-color); }
+}

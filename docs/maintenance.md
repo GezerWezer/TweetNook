@@ -12,9 +12,9 @@ Back up the archive and its media regularly, especially before moving it or runn
 
 ## Settings
 
-Most settings are available in the web app. Use Settings > Schedule for collections and automatic syncs, Appearance for this browser's display preferences, Setup for your X connection, Access for the web password and the server address, Add-ons for OCR, agent search and agent tagging (each agent page has its app password), and Automated tagging for Gemini.
+Most settings are available in the web app. Each one is saved as you change it. Use Settings > Sync for collections, automatic syncs and checks, Appearance for this browser's display preferences, Access for the web password, your X connection and the server address, and Add-ons for OCR, agent search and agent tagging (each agent page has its app password). Automated tagging, for Gemini, is listed there too when its package is installed.
 
-Settings > Configuration has server settings and the options you use less often. Some optional extras, like automated checks, can be enabled here.
+Settings > Advanced has server settings and the options you use less often, and can restore the defaults.
 
 ### Network access
 
@@ -214,6 +214,6 @@ Read the final migration report. A partial migration can be usable while some ol
 
 ## Uploads and logs
 
-Settings > Setup can clear a staged archive ZIP after import. That removes an extra uploaded copy and leaves imported content intact. Activity-log retention is separate from saved-post retention; Gemini usage history under `activity/ai-usage/` is also separate and should be included in backups so usage controls and charts remain available.
+Setup can clear a staged archive ZIP after import: open it from Settings > Access > Run setup again. That removes an extra uploaded copy and leaves imported content intact. Activity-log retention is separate from saved-post retention; Gemini usage history under `activity/ai-usage/` is also separate and should be included in backups so usage controls and charts remain available.
 
 JSON export can contain private post information. TweetNook doesn't use that export as a restore format, and very large exports can need substantial memory. Keep both export files and full backups private.

@@ -1,0 +1,44 @@
+<!-- When something repeats: how often, then the hour or day it starts. `plan` reads and saves it (features/schedule.js). -->
+<div class="nook-set-row is-stack" data-setting="Repeat">
+    <span class="nook-set-copy"><span class="nook-set-label">Repeat</span></span>
+    <span class="nook-set-control">
+        <span class="nook-segmented" role="radiogroup" aria-label="Repeat">
+            <template x-for="option in plan.cadences" :key="option.value">
+                <button type="button" role="radio" :aria-checked="plan.get('cadence') === option.value" @click="plan.set({ cadence: option.value })" x-text="option.label"></button>
+            </template>
+        </span>
+    </span>
+</div>
+<template x-if="plan.get('cadence') === 'hours'">
+    <div class="nook-set-row" data-setting="Every">
+        <span class="nook-set-copy"><span class="nook-set-label">Every</span></span>
+        <span class="nook-set-control">
+            <div class="nook-select is-compact" x-data="nookSelect({ label: 'Every', options: () => nookIntervalOptions(plan.get('every_hours')), value: () => plan.get('every_hours'), choose: value => plan.set({ every_hours: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                <!-- include settings/select-body.html -->
+            </div>
+        </span>
+    </div>
+</template>
+<template x-if="plan.get('cadence') !== 'hours'">
+    <div class="nook-set-row" data-setting="Starts" :class="{ 'is-stack': plan.get('cadence') !== 'daily' }">
+        <span class="nook-set-copy">
+            <span class="nook-set-label">Starts</span>
+            <span class="nook-set-help" x-show="plan.get('cadence') === 'monthly' && plan.get('day_of_month') > 28">The last day in shorter months.</span>
+        </span>
+        <span class="nook-set-control" :class="{ 'is-pair': plan.get('cadence') !== 'daily' }">
+            <template x-if="plan.get('cadence') === 'weekly'">
+                <div class="nook-select is-compact" x-data="nookSelect({ label: 'Day', options: () => nookWeekdayOptions(), value: () => plan.get('weekday'), choose: value => plan.set({ weekday: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                    <!-- include settings/select-body.html -->
+                </div>
+            </template>
+            <template x-if="plan.get('cadence') === 'monthly'">
+                <div class="nook-select is-compact" x-data="nookSelect({ label: 'Day of the month', options: () => nookDayOptions(), value: () => plan.get('day_of_month'), choose: value => plan.set({ day_of_month: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                    <!-- include settings/select-body.html -->
+                </div>
+            </template>
+            <div class="nook-select is-compact" x-data="nookSelect({ label: 'Time', options: () => nookTimeOptions(plan.get('time')), value: () => plan.get('time'), choose: value => plan.set({ time: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                <!-- include settings/select-body.html -->
+            </div>
+        </span>
+    </div>
+</template>

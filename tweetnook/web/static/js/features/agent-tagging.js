@@ -155,7 +155,7 @@ function nookAgentTagging() {
             const field = element || this.$refs?.agentPrefDraft;
             if (field) {
                 field.value = '';
-                this.fitAgentPref(field);
+                nookFitText(field);
             }
             if (!lines.length) return;
             if (!this.agentPrefs) this.agentPrefs = [];
@@ -172,7 +172,7 @@ function nookAgentTagging() {
                 this.agentPrefDraft = '';
                 if (element) {
                     element.value = '';
-                    this.fitAgentPref(element);
+                    nookFitText(element);
                 }
             }
         },
@@ -248,13 +248,6 @@ function nookAgentTagging() {
                 field?.focus();
                 field?.setSelectionRange(cursor, cursor);
             });
-        },
-
-        // Grows a line's field with its text; hidden fields report 0 and keep their CSS height.
-        fitAgentPref(element) {
-            if (!element?.style) return;
-            element.style.height = 'auto';
-            element.style.height = element.scrollHeight ? `${element.scrollHeight}px` : '';
         },
 
         agentCleanupWhen(cleanup) {

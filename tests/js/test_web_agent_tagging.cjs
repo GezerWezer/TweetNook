@@ -13,10 +13,10 @@ function agentPage(responses, requests) {
         const [status, body] = responses.shift();
         return { ok: status < 400, status, json: async () => body };
     };
-    const { nookAgentTagging } = loadScripts(
-        context, ['core/http.js', 'features/mcp-setup.js', 'features/agent-tagging.js'], '({nookAgentTagging})');
+    const { nookAgentTagging, nookFitText } = loadScripts(
+        context, ['core/http.js', 'features/settings-page.js', 'features/mcp-setup.js', 'features/agent-tagging.js'], '({nookAgentTagging, nookFitText})');
     // The page's connection is mcp-setup.js's (test_web_mcp_setup.cjs).
-    return { ...nookAgentTagging(), mcpConnected: () => null, $nextTick: callback => callback() };
+    return { ...nookAgentTagging(), fitText: nookFitText, mcpConnected: () => null, $nextTick: callback => callback() };
 }
 
 // The scripts run in their own context, so compare their objects by value.
@@ -243,7 +243,7 @@ test('the draft composer adds preferences, edits save on blur, and an emptied li
 
     // Hidden fields keep CSS height instead of locking to 0px, and stray newlines clear cleanly.
     const hidden = { style: {}, scrollHeight: 0, value: '\n' };
-    page.fitAgentPref(hidden);
+    page.fitText(hidden);
     assert.equal(hidden.style.height, '');
     page.agentPrefDraft = '\n';
     page.commitAgentPrefDraft({ focus: false, element: hidden });
@@ -252,6 +252,34 @@ test('the draft composer adds preferences, edits save on blur, and an emptied li
     page.agentPrefDraft = '   ';
     page.leaveAgentPrefDraft(hidden);
     assert.equal(page.agentPrefDraft, '');
+});
+
+test('a preference too long for one line is fitted when the page shows it and when its width changes', () => {
+    const context = browserContext();
+    let resized;
+    context.ResizeObserver = class {
+        constructor(callback) { resized = width => callback([{ contentRect: { width } }]); }
+        observe() {}
+    };
+    context.requestAnimationFrame = callback => callback();
+    const { nookFitOnResize } = loadScripts(context, ['features/settings-page.js'], '({nookFitOnResize})');
+    // Alpine shows an element a frame after its text is in, so the first fit finds no height.
+    const field = { style: {}, scrollHeight: 0 };
+    nookFitOnResize(field);
+    resized(0);
+    assert.equal(field.style.height || '', '');
+
+    field.scrollHeight = 52;
+    resized(522);
+    assert.equal(field.style.height, '52px');
+    field.scrollHeight = 72;
+    resized(300);
+    assert.equal(field.style.height, '72px');
+
+    // Its own new height is reported too, at the same width: nothing to fit.
+    field.style.height = 'unchanged';
+    resized(300);
+    assert.equal(field.style.height, 'unchanged');
 });
 
 test('Enter splits a line at the cursor, and a pasted list becomes a line each', async () => {

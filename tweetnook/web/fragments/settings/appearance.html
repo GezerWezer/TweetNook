@@ -1,130 +1,120 @@
-                    <!-- Appearance Section -->
-
-                    <div class="nook-setting-body nook-appearance" x-show="settingsTab === 'appearance'">
-                        <section class="nook-setting-section">
-                            <div class="nook-section-title"><h3>Theme</h3><span x-text="THEMES[currentTheme]?._name"></span></div>
-                            <template x-for="group in nookThemeGroups()" :key="group.label">
-                                <div class="nook-theme-group">
-                                    <h4 :id="'nook-theme-group-' + group.label" x-text="group.label"></h4>
-                                    <div class="nook-theme-grid" role="radiogroup" :aria-labelledby="'nook-theme-group-' + group.label">
-                                        <template x-for="item in group.themes" :key="item.key">
-                                            <button type="button" role="radio" class="nook-theme-tile" :aria-checked="currentTheme === item.key" :aria-label="item.theme._name" :data-theme-sample="item.key"
-                                                    :style="nookThemeTileStyle(item.key, item.theme, $data)" @click="applyTheme(item.key)">
-                                                <!-- A single tweet: each theme color sits where the app uses it. -->
-                                                <span class="nook-theme-sample" aria-hidden="true">
-                                                    <span class="cts-post">
-                                                        <span class="cts-avatar"></span>
-                                                        <span class="cts-body">
-                                                            <span class="cts-identity"><i class="cts-name"></i><i class="cts-handle"></i></span>
-                                                            <i class="cts-text"></i>
-                                                            <span class="cts-identity"><i class="cts-text is-short"></i><i class="cts-link"></i></span>
-                                                            <span class="cts-actions"><i></i><i></i><i class="is-like"></i><i></i></span>
-                                                        </span>
-                                                    </span>
-                                                </span>
-                                                <span class="nook-theme-label"><span x-text="item.theme._name"></span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+<!-- Appearance: kept in this browser, so each choice is saved as soon as it shows. -->
+<div class="nook-setting-body nook-set-page nook-appearance" data-settings-page="appearance" x-show="settingsTab === 'appearance'" @click="$event.target.closest('[role=radio], [role=switch]') && nookSettingsSaved($data)">
+    <section class="nook-setting-section" data-settings-section="Theme">
+        <h3>Theme</h3>
+        <div data-setting="Theme" data-setting-words="dark light color">
+            <template x-for="group in nookThemeGroups()" :key="group.label">
+                <div class="nook-theme-group">
+                    <h4 :id="'nook-theme-group-' + group.label" x-text="group.label"></h4>
+                    <div class="nook-theme-grid" role="radiogroup" :aria-labelledby="'nook-theme-group-' + group.label">
+                        <template x-for="item in group.themes" :key="item.key">
+                            <button type="button" role="radio" class="nook-theme-tile" :aria-checked="currentTheme === item.key" :aria-label="item.theme._name" :data-theme-sample="item.key"
+                                    :style="nookThemeTileStyle(item.key, item.theme, $data)" @click="applyTheme(item.key)">
+                                <!-- A single tweet: each theme color sits where the app uses it. -->
+                                <span class="nook-theme-sample" aria-hidden="true">
+                                    <span class="cts-post">
+                                        <span class="cts-avatar"></span>
+                                        <span class="cts-body">
+                                            <span class="cts-identity"><i class="cts-name"></i><i class="cts-handle"></i></span>
+                                            <i class="cts-text"></i>
+                                            <span class="cts-identity"><i class="cts-text is-short"></i><i class="cts-link"></i></span>
+                                            <span class="cts-actions"><i></i><i></i><i class="is-like"></i><i></i></span>
+                                        </span>
+                                    </span>
+                                </span>
+                                <span class="nook-theme-label"><span x-text="item.theme._name"></span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
 </svg></span></span>
-                                            </button>
-                                        </template>
-                                    </div>
-                                </div>
-                            </template>
-                        </section>
-                        <section class="nook-setting-section" x-show="THEMES[currentTheme]?._accents">
-                            <h3>Accent color</h3>
-                            <p class="nook-setting-help nook-help-above" x-text="THEMES[currentTheme]?._name + ' comes in several accents.'"></p>
-                            <div class="nook-accent-choices" role="radiogroup" aria-label="Accent color">
-                                <template x-for="a in THEMES[currentTheme]._accents || []" :key="currentTheme + a.color">
-                                    <button type="button" role="radio" :aria-label="a.name" :aria-checked="currentAccent === a.color" @click="setAccent(a)" class="nook-accent-choice" :style="'--swatch:' + a.color + ';--swatch-text:' + a.text"><span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span></button>
-                                </template>
-                            </div>
-                        </section>
-                        <section class="nook-setting-section">
-                            <div class="nook-section-title"><h3>Text size</h3><span x-text="nookFontSizeLabel(fontSize)"></span></div>
-                            <div class="nook-font-slider"><span class="nook-small-aa">Aa</span><input type="range" min="0" max="3" step="1" aria-label="Text size" :aria-valuetext="nookFontSizeLabel(fontSize)" :value="['small', 'default', 'large', 'xl'].indexOf(fontSize)" :style="'--range-progress:' + ['small','default','large','xl'].indexOf(fontSize) * 100 / 3 + '%'" @input="nookSetFontSize($data, $event.target.value)"><span class="nook-large-aa">Aa</span></div>
-                        </section>
-                        
-                        <section class="nook-setting-section nook-font">
-                            <h3 class="text-lg font-bold text-[var(--text-primary)] mb-2">Font</h3>
-                            <div class="relative" @click.outside="fontPickerOpen = false"
-                                 @focusout="if (!$el.contains($event.relatedTarget)) fontPickerOpen = false"
-                                 @keydown.escape.stop.prevent="fontPickerOpen = false; $refs.fontTrigger.focus()">
-                                <button id="display-font" x-ref="fontTrigger" type="button" aria-haspopup="listbox"
-                                        aria-controls="font-options" :aria-expanded="fontPickerOpen"
-                                        aria-labelledby="font-picker-label selected-font-label"
-                                        @click="fontPickerOpen ? fontPickerOpen = false : openFontPicker()"
-                                        @keydown.arrow-down.prevent="openFontPicker('first')"
-                                        @keydown.arrow-up.prevent="openFontPicker('last')"
-                                        class="nook-select-trigger">
-                                    <span id="font-picker-label" class="nook-select-label">Display font</span>
-                                    <span id="selected-font-label" class="nook-select-value" :style="{ fontFamily: selectedFontChoice().family }" x-text="selectedFontChoice().label"></span>
-                                    <span class="nook-select-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" /></svg></span>
-                                </button>
-                                <div id="font-options" x-ref="fontOptions" x-show="fontPickerOpen" x-cloak
-                                     role="listbox" aria-labelledby="font-picker-label"
-                                     @keydown.arrow-down.prevent="focusFontOption(1)"
-                                     @keydown.arrow-up.prevent="focusFontOption(-1)"
-                                     @keydown.home.prevent="focusFontOption('first')"
-                                     @keydown.end.prevent="focusFontOption('last')"
-                                     class="nook-popover absolute z-30 mt-1 max-h-64 w-full overflow-y-auto py-1">
-                                    <template x-for="f in fontChoices()" :key="f.key">
-                                        <button type="button" role="option" tabindex="-1" :aria-selected="fontFamily === f.key"
-                                                @click="selectFont(f.key)" :style="{ fontFamily: f.family }"
-                                                class="nook-option"><span class="nook-select-option" x-text="f.label"></span><span class="nook-tick" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span></button>
-                                    </template>
-                                </div>
-                            </div>
-                            <button type="button" x-show="canDiscoverFonts()" @click="discoverFonts()" :disabled="fontDiscoveryBusy" class="nook-button is-primary mt-3" x-text="fontDiscoveryBusy ? 'Reading fonts…' : 'Load local fonts'"></button>
-                            <p class="mt-2 text-sm text-[var(--text-secondary)]" x-show="!canDiscoverFonts()">This browser cannot list installed fonts. Local fallback fonts are available in the dropdown.</p>
-                            <p role="status" class="mt-2 text-sm text-[var(--text-secondary)]" x-text="fontDiscoveryMessage"></p>
-                        </section>
-
-
-                        <section class="nook-setting-section">
-                            <h3>Desktop layout</h3>
-                            <div role="radiogroup" aria-label="Desktop layout">
-                                <button type="button" role="radio" class="nook-choice-row" aria-label="Single column" :aria-checked="!splitPanel" @click="toggleSplitPanel(false)"><span><strong>Single column</strong><span>Open tweets in the main feed.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
-                                <button type="button" role="radio" class="nook-choice-row" aria-label="Split panel" :aria-checked="splitPanel" @click="toggleSplitPanel(true)"><span><strong>Split panel</strong><span>Keep the feed beside an open tweet.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
-                            </div>
-                        </section>
-                        <section class="nook-setting-section">
-                            <h3>Media layout</h3>
-                            <p class="nook-setting-help nook-help-above">For tweets with multiple photos, videos, or GIFs. More than four always use a carousel.</p>
-                            <div class="nook-media-tiles" role="radiogroup" aria-label="Multi-media layout">
-                                <button type="button" role="radio" class="nook-theme-tile nook-media-tile" aria-label="Grid" :aria-checked="mediaGallery === 'grid'" @click="setMediaGallery('grid')">
-                                    <span class="nook-theme-sample nook-media-sample" aria-hidden="true"><span class="cms-media is-grid"><span></span><span></span><span></span><span></span></span></span>
-                                    <span class="nook-theme-label"><span>Grid</span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span></span>
-                                </button>
-                                <button type="button" role="radio" class="nook-theme-tile nook-media-tile" aria-label="Carousel" :aria-checked="mediaGallery === 'carousel'" @click="setMediaGallery('carousel')">
-                                    <span class="nook-theme-sample nook-media-sample" aria-hidden="true"><span class="cms-media is-carousel"><span></span><span></span></span></span>
-                                    <span class="nook-theme-label"><span>Carousel</span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span></span>
-                                </button>
-                                <button type="button" role="radio" class="nook-theme-tile nook-media-tile" aria-label="By post date" aria-describedby="media-date-description" :aria-checked="mediaGallery === 'date'" @click="setMediaGallery('date')">
-                                    <span class="nook-theme-sample nook-media-sample" aria-hidden="true"><span class="cms-media is-date"><span class="cms-media is-grid"><span></span><span></span><span></span><span></span></span><span class="cms-media is-carousel"><span></span><span></span></span></span></span>
-                                    <span class="nook-theme-label"><span>By post date</span><span class="nook-theme-check" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" />
-</svg></span></span>
-                                    <span class="nook-media-tile-help" id="media-date-description">Grid for tweets posted before July 10, 2026; carousel from then on.</span>
-                                </button>
-                            </div>
-                        </section>
-                        <section class="nook-setting-section">
-                            <h3>Playback</h3>
-                            <div class="nook-choice-row nook-autoplay-row"><span><strong>Autoplay videos</strong><span>Play videos muted as they scroll into view.</span></span><button type="button" role="switch" aria-label="Autoplay videos" :aria-checked="videoPlayback === 'autoplay'" @click="setVideoPlayback(videoPlayback === 'autoplay' ? 'paused' : 'autoplay')" class="nook-switch-button"><span class="nook-switch"></span></button></div>
-                        </section>
-                        <section class="nook-setting-section">
-                            <h3>Nook animations</h3>
-                            <div role="radiogroup" aria-label="Nook animations">
-                                <button type="button" role="radio" class="nook-choice-row" aria-label="Match device" :aria-checked="nookMotionMode === 'system'" @click="setNookMotion('system')"><span><strong>Match device</strong><span>Keep Nook still when your device is set to reduce motion.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
-                                <button type="button" role="radio" class="nook-choice-row" aria-label="Always animate" :aria-checked="nookMotionMode === 'animate'" @click="setNookMotion('animate')"><span><strong>Always animate</strong><span>Nook reacts to what you do and what jobs are running.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
-                                <button type="button" role="radio" class="nook-choice-row" aria-label="Keep still" :aria-checked="nookMotionMode === 'still'" @click="setNookMotion('still')"><span><strong>Keep still</strong><span>Nook rests and only blinks now and then.</span></span><span class="nook-radio" aria-hidden="true"></span></button>
-                            </div>
-                        </section>
+                            </button>
+                        </template>
                     </div>
+                </div>
+            </template>
+        </div>
+        <div class="nook-set-row is-stack nook-accent-row" data-setting="Accent color" x-show="THEMES[currentTheme]?._accents">
+            <span class="nook-set-copy"><span class="nook-set-label">Accent color</span></span>
+            <span class="nook-set-control nook-accent-choices" role="radiogroup" aria-label="Accent color">
+                <template x-for="a in THEMES[currentTheme]._accents || []" :key="currentTheme + a.color">
+                    <button type="button" role="radio" :aria-label="a.name" :aria-checked="currentAccent === a.color" @click="setAccent(a)" class="nook-accent-choice" :style="'--swatch:' + a.color + ';--swatch-text:' + a.text"><span><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></button>
+                </template>
+            </span>
+        </div>
+    </section>
+
+    <section class="nook-setting-section" data-settings-section="Text">
+        <h3>Text</h3>
+        <div class="nook-set-row is-stack" data-setting="Size" data-setting-words="font text size">
+            <span class="nook-set-copy"><span class="nook-set-label">Size</span></span>
+            <span class="nook-set-control">
+                <span class="nook-segmented" role="radiogroup" aria-label="Text size">
+                    <template x-for="size in TEXT_SIZES" :key="size.key">
+                        <button type="button" role="radio" :aria-checked="fontSize === size.key" @click="setFontSize(size.key, size.px)" x-text="size.label"></button>
+                    </template>
+                </span>
+            </span>
+        </div>
+        <div class="nook-set-row is-stack" data-setting="Font">
+            <span class="nook-set-copy">
+                <span class="nook-set-label">Font</span>
+                <span class="nook-set-help" role="status" x-show="fontDiscoveryBusy || fontDiscoveryMessage" x-text="fontDiscoveryBusy ? 'Reading fonts…' : fontDiscoveryMessage"></span>
+            </span>
+            <span class="nook-set-control">
+                <div class="nook-select is-compact is-long" x-data="nookSelect({ label: 'Font', options: () => fontOptions(), value: () => fontFamily, choose: key => selectFont(key) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                    <!-- include settings/select-body.html -->
+                </div>
+            </span>
+        </div>
+    </section>
+
+    <section class="nook-setting-section" data-settings-section="Layout">
+        <h3>Layout</h3>
+        <div class="nook-set-block has-info" data-setting="Open tweets">
+            <span class="nook-set-label">Open tweets<span class="nook-info" x-html="nookInfo('Open tweets')"></span></span>
+            <div class="nook-layout-tiles is-2" role="radiogroup" aria-label="Open tweets">
+                <button type="button" role="radio" class="nook-theme-tile nook-layout-tile" aria-label="In the feed" :aria-checked="splitPanel === false" @click="toggleSplitPanel(false)">
+                    <span class="nook-theme-sample" aria-hidden="true"><span class="nook-art is-single"><b></b></span></span>
+                    <span class="nook-theme-label"><span>In the feed</span><span class="nook-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></span>
+                </button>
+                <button type="button" role="radio" class="nook-theme-tile nook-layout-tile" aria-label="Beside the feed" :aria-checked="splitPanel === true" @click="toggleSplitPanel(true)">
+                    <span class="nook-theme-sample" aria-hidden="true"><span class="nook-art is-split"><span><i></i><i></i><i></i></span><b></b></span></span>
+                    <span class="nook-theme-label"><span>Beside the feed</span><span class="nook-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></span>
+                </button>
+            </div>
+        </div>
+        <div class="nook-set-block has-info" data-setting="Several photos or videos">
+            <span class="nook-set-label">Several photos or videos<span class="nook-info" x-html="nookInfo('Several photos or videos')"></span></span>
+            <div class="nook-layout-tiles is-3" role="radiogroup" aria-label="Several photos or videos">
+                <button type="button" role="radio" class="nook-theme-tile nook-layout-tile" aria-label="Grid" :aria-checked="mediaGallery === 'grid'" @click="setMediaGallery('grid')">
+                    <span class="nook-theme-sample" aria-hidden="true"><span class="nook-art is-grid"><b></b><b></b><b></b><b></b></span></span>
+                    <span class="nook-theme-label"><span>Grid</span><span class="nook-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></span>
+                </button>
+                <button type="button" role="radio" class="nook-theme-tile nook-layout-tile" aria-label="Carousel" :aria-checked="mediaGallery === 'carousel'" @click="setMediaGallery('carousel')">
+                    <span class="nook-theme-sample" aria-hidden="true"><span class="nook-art is-carousel"><b></b><i></i></span></span>
+                    <span class="nook-theme-label"><span>Carousel</span><span class="nook-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></span>
+                </button>
+                <button type="button" role="radio" class="nook-theme-tile nook-layout-tile" aria-label="By post date" :aria-checked="mediaGallery === 'date'" @click="setMediaGallery('date')">
+                    <span class="nook-theme-sample" aria-hidden="true"><span class="nook-art is-date"><span class="nook-art is-grid"><b></b><b></b><b></b><b></b></span><span class="nook-art is-carousel"><b></b><i></i></span></span></span>
+                    <span class="nook-theme-label"><span>By post date</span><span class="nook-theme-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" fill="currentColor"/></svg></span></span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <section class="nook-setting-section" data-settings-section="Motion">
+        <h3>Motion</h3>
+        <div class="nook-set-row" data-setting="Autoplay videos">
+            <span class="nook-set-copy"><span class="nook-set-label">Autoplay videos</span></span>
+            <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Autoplay videos" :aria-checked="videoPlayback === 'autoplay'" @click="setVideoPlayback(videoPlayback === 'autoplay' ? 'paused' : 'autoplay')"><span class="nook-switch"></span></button></span>
+        </div>
+        <div class="nook-set-row is-stack has-info" data-setting="Nook" data-setting-words="animation mascot">
+            <span class="nook-set-copy"><span class="nook-set-label">Nook<span class="nook-info" x-html="nookInfo('Nook')"></span></span></span>
+            <span class="nook-set-control">
+                <span class="nook-segmented" role="radiogroup" aria-label="Nook animations">
+                    <button type="button" role="radio" :aria-checked="nookMotionMode === 'system'" @click="setNookMotion('system')">Match device</button>
+                    <button type="button" role="radio" :aria-checked="nookMotionMode === 'animate'" @click="setNookMotion('animate')">Animate</button>
+                    <button type="button" role="radio" :aria-checked="nookMotionMode === 'still'" @click="setNookMotion('still')">Keep still</button>
+                </span>
+            </span>
+        </div>
+    </section>
+</div>

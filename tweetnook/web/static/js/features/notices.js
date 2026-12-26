@@ -36,7 +36,7 @@ function noticeMethods() {
         // Names the place openNotice() goes to.
         noticeActionLabel(notice) {
             if (notice.action === 'activity') return notice.run_id ? 'View log' : 'Open Jobs';
-            return notice.action === 'schedule' ? 'Open Schedule' : 'Open Setup';
+            return notice.action === 'schedule' ? 'Open Sync' : 'Open Setup';
         },
 
         async fetchNotices() {
@@ -95,7 +95,7 @@ function noticeMethods() {
                 return;
             }
             this.openSettings();
-            nookSettingsNavigate(this, 'schedule');
+            nookSettingsNavigate(this, 'sync');
         },
     };
 }

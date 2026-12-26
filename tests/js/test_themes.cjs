@@ -197,13 +197,14 @@ test('Theme Default font follows the theme, including a default saved as the sys
     assert.equal(app.fontFamily, 'system');
     assert.equal(context.document.body.style.fontFamily, 'var(--font-ui)');
     // The label names the font the theme asks for.
-    assert.equal(app.selectedFontChoice().label, 'Theme Default (Chirp)');
+    const themeDefault = () => app.fontOptions().find(option => option.value === 'system').label;
+    assert.equal(themeDefault(), 'Theme Default (Chirp)');
     app.applyTheme('dracula');
-    assert.equal(app.selectedFontChoice().label, 'Theme Default (Chirp)');
+    assert.equal(themeDefault(), 'Theme Default (Chirp)');
     app.applyTheme('windows-95');
-    assert.equal(app.selectedFontChoice().label, 'Theme Default (Microsoft Sans Serif)');
+    assert.equal(themeDefault(), 'Theme Default (Microsoft Sans Serif)');
     app.applyTheme('frutiger-aero');
-    assert.equal(app.selectedFontChoice().label, 'Theme Default (Frutiger)');
+    assert.equal(themeDefault(), 'Theme Default (Frutiger)');
 
     // Another saved family is restored as it was stored.
     const other = browserContext();

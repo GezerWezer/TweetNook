@@ -1,0 +1,59 @@
+<!-- Advanced: config.toml's other settings, in the sections the server's schema gives (web/config_schema.py). -->
+<div class="nook-setting-body nook-set-page" data-settings-page="advanced" x-show="settingsTab === 'advanced'">
+    <div x-show="!configData && !configError" class="nook-empty"><span>Loading settings…</span></div>
+    <template x-if="configData && configSchema">
+        <div>
+            <template x-for="group in nookConfigSections($data)" :key="group.title">
+                <section class="nook-setting-section" :data-settings-section="group.title">
+                    <h3 class="has-info"><span x-text="group.title"></span><span class="nook-info" x-html="nookInfo(group.title, group.info)"></span></h3>
+                    <template x-for="field in group.fields" :key="field.path">
+                        <div class="nook-set-row has-info" x-data="{ id: 'nook-config-' + field.path.replace('.', '-') }" :data-setting="field.label" :data-setting-path="field.path"
+                             :class="{ 'is-disabled': nookConfigDisabled($data, field), 'is-stack': field.type === 'text' }">
+                            <span class="nook-set-copy">
+                                <span class="nook-set-label"><label :for="id" x-text="field.label"></label><span class="nook-info" x-html="nookInfo(field.label, field.info)"></span></span>
+                                <span class="nook-set-help" :id="id + '-help'" x-show="field.help" x-text="field.help"></span>
+                                <span class="nook-set-help" x-show="nookConfigChanged($data, field)"><span x-text="'Default is ' + nookConfigFormat(field, nookConfigAt(configDefaults, field.path)) + ' · '"></span><button type="button" class="nook-set-link" :aria-label="'Reset ' + field.label" @click="nookConfigReset($data, field)">Reset</button></span>
+                            </span>
+                            <span class="nook-set-control">
+                                <template x-if="field.type === 'switch'">
+                                    <button type="button" role="switch" class="nook-switch-button" :id="id" :aria-describedby="id + '-help'" :aria-checked="nookConfigOn($data, field)" :disabled="nookConfigDisabled($data, field)" @click="nookConfigToggle($data, field)"><span class="nook-switch"></span></button>
+                                </template>
+                                <template x-if="field.type === 'number'">
+                                    <span class="nook-input is-number">
+                                        <input type="number" inputmode="decimal" :id="id" :aria-describedby="id + '-help'" :min="field.number.min ?? 0" :max="field.number.max ?? null" :step="field.number.step || 'any'" :value="nookConfigShown($data, field)" :disabled="nookConfigDisabled($data, field)" @change="nookConfigTyped($data, field, $event.target)" @keydown.enter.prevent="$event.target.blur()">
+                                        <span class="nook-input-affix" x-show="field.unit" x-text="field.unit"></span>
+                                    </span>
+                                </template>
+                                <template x-if="field.type === 'text'">
+                                    <span class="nook-input is-long">
+                                        <input type="text" spellcheck="false" autocomplete="off" :id="id" :aria-describedby="id + '-help'" :value="nookConfigShown($data, field)" :disabled="nookConfigDisabled($data, field)" @change="nookConfigTyped($data, field, $event.target)" @keydown.enter.prevent="$event.target.blur()">
+                                    </span>
+                                </template>
+                                <template x-if="field.type === 'time'">
+                                    <div class="nook-select is-compact" x-data="nookSelect({ label: field.label, options: () => nookTimeOptions(nookConfigAt(configData, field.path)), value: () => nookConfigAt(configData, field.path), choose: value => changeConfig({ [field.path]: value }) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                        <!-- include settings/select-body.html -->
+                                    </div>
+                                </template>
+                            </span>
+                        </div>
+                    </template>
+                </section>
+            </template>
+
+            <section class="nook-setting-section" data-settings-section="Restore" x-data="{ confirming: false }">
+                <h3>Restore</h3>
+                <div class="nook-set-row" data-setting="Restore default settings">
+                    <span class="nook-set-copy"><span class="nook-set-label">Restore default settings</span></span>
+                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" x-ref="restore" @click="confirming = true; $nextTick(() => $refs.restoreCancel.focus())" :disabled="confirming || configSaving || !nookConfigResettable($data).length">Restore</button></span>
+                </div>
+                <div class="nook-config-confirm" x-show="confirming" x-cloak role="group" aria-label="Confirm restore defaults" @keydown.escape.stop="confirming = false; $nextTick(() => $refs.restore.focus())">
+                    <span>Also resets the server address, Sync and add-ons. Keeps your X login, passwords, API key and agent tagging preferences.</span>
+                    <span class="nook-config-confirm-actions">
+                        <button type="button" class="nook-button is-text" x-ref="restoreCancel" @click="confirming = false; $nextTick(() => $refs.restore.focus())">Cancel</button>
+                        <button type="button" class="nook-button is-danger" @click="confirming = false; nookRestoreDefaults($data)">Restore defaults</button>
+                    </span>
+                </div>
+            </section>
+        </div>
+    </template>
+</div>

@@ -1,20 +1,20 @@
                     <!-- Tags: one list for browsing, selecting, merging and deleting -->
                     <template x-if="showSettingsModal && settingsTab === 'tags'">
-                    <div class="nook-setting-body nook-tags-page" x-data="nookTagsPage()" @keydown.escape="escape($event)" @scroll="menu && closeMenu(false)">
-                        <div class="nook-settings-intro" tabindex="-1" x-ref="tagListHeading"><p>Tags you've added to saved tweets.</p><span x-text="summary()"></span></div>
+                    <div class="nook-setting-body nook-tags-page" data-settings-page="tags" x-data="nookTagsPage()" @keydown.escape="escape($event)" @scroll="menu && closeMenu(false)">
+                        <!-- Select sits in the page's header, like every page's own action. -->
+                        <template x-teleport="#nook-detail-actions">
+                            <button type="button" class="nook-button is-sm" :aria-pressed="selecting" @click="toggleSelect()" x-text="selecting ? 'Cancel' : 'Select'"></button>
+                        </template>
                         <div class="nook-tag-toolbar">
-                            <label class="nook-search nook-tag-search">
+                            <label class="nook-search is-sm nook-tag-search">
                                 <span class="nook-search-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14" />
 </svg></span>
                                 <input type="search" x-model.debounce.150ms="query" placeholder="Search tags" aria-label="Search tags" autocomplete="off" spellcheck="false">
                             </label>
-                            <div class="nook-tag-controls">
-                                <div class="nook-segmented" role="radiogroup" aria-label="Sort tags">
-                                    <button type="button" role="radio" :aria-checked="sort === 'count'" @click="sort = 'count'">Most used</button>
-                                    <button type="button" role="radio" :aria-checked="sort === 'name'" @click="sort = 'name'">A–Z</button>
-                                </div>
-                                <button type="button" class="nook-button" :aria-pressed="selecting" @click="toggleSelect()" x-text="selecting ? 'Cancel' : 'Select'"></button>
+                            <div class="nook-segmented" role="radiogroup" aria-label="Sort tags">
+                                <button type="button" role="radio" :aria-checked="sort === 'count'" @click="sort = 'count'">Most used</button>
+                                <button type="button" role="radio" :aria-checked="sort === 'name'" @click="sort = 'name'">A–Z</button>
                             </div>
                         </div>
                         <p class="nook-inline-status" role="status" x-show="status" x-text="status"></p>
@@ -23,7 +23,7 @@
                             <strong x-text="query ? 'No matching tags' : 'No tags yet'"></strong>
                             <span x-text="query ? 'Check the spelling or try a shorter search.' : 'Tags you add to tweets will appear here.'"></span>
                         </div>
-                        <ul class="nook-tag-list" :class="{ 'is-selecting': selecting }" :aria-label="selecting ? 'Select tags to merge' : 'Tags'">
+                        <ul class="nook-tag-list" tabindex="-1" x-ref="tagList" :class="{ 'is-selecting': selecting }" :aria-label="selecting ? 'Select tags to merge' : 'Tags'">
                             <template x-for="tag in rows()" :key="tag.tag">
                                 <li class="nook-tag-row" :class="{ 'is-selected': isSelected(tag.tag) }">
                                     <button type="button" class="nook-tag-main" @click="selecting ? toggle(tag.tag) : showTweets(tag.tag)"
@@ -45,8 +45,8 @@
                         </ul>
                         <nav class="nook-tag-pagination" aria-label="Tag pages" x-show="filteredRows().length > pageSize">
                             <span role="status" x-text="pageLabel()"></span>
-                            <button type="button" class="nook-button" :disabled="currentPage() <= 1" @click="changePage(-1)">Previous</button>
-                            <button type="button" class="nook-button" :disabled="currentPage() >= pageCount()" @click="changePage(1)">Next</button>
+                            <button type="button" class="nook-button is-sm" :disabled="currentPage() <= 1" @click="changePage(-1)">Previous</button>
+                            <button type="button" class="nook-button is-sm" :disabled="currentPage() >= pageCount()" @click="changePage(1)">Next</button>
                         </nav>
                         <div class="nook-menu nook-popover" role="menu" x-cloak x-show="menu" x-transition.opacity.duration.100ms :aria-label="menu ? 'Options for ' + menu : ''"
                              :style="'top:' + menuTop + 'px;right:' + menuRight + 'px'" @click.outside="menu && closeMenu(false)" @keydown.arrow-down.prevent="moveMenu(1)" @keydown.arrow-up.prevent="moveMenu(-1)" @keydown.tab="closeMenu(false)">

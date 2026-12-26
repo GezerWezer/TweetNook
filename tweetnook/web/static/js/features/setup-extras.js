@@ -2,8 +2,8 @@
  * Setup's extras: a short setup for each add-on. After step 4, an uncounted page lists them before
  * the completion page, and each returns to the list when it's done. Settings > Add-ons opens one on
  * its own, over Settings, for an add-on that isn't set up yet (`setupAddon`), and shows the add-on's
- * page once it's done. Automated tagging is only set up there: it needs a package installed and a
- * Gemini key first.
+ * page once it's done. Automated tagging is only set up there, where its package is installed: it
+ * needs a Gemini key first.
  *
  * OCR uses the Add-ons page's methods (nookOcrMethods): Setup asks only for the languages,
  * downloads the model with them, and leaves the reading to the next sync. The two agent pages
@@ -32,6 +32,8 @@ function setupExtrasMethods() {
         // Also finishes OCR's page once a download started from it does.
         async refreshOcr() {
             await ocr.refreshOcr.call(this);
+            // Counting posts by language reads the whole archive, so only the page that lists them asks.
+            if (this.ocr && !this.ocrLanguages && this.ocrVisible() && this.setupExtra === 'ocr') this.fetchOcrLanguages();
             const downloading = !!this.ocrSetupDownload();
             const finished = this.setupOcrDownloading && !downloading && this.ocr?.model.downloaded;
             this.setupOcrDownloading = downloading;
@@ -40,10 +42,6 @@ function setupExtrasMethods() {
 
         ocrVisible() {
             return this.showSetupModal && this.setupExtrasVisible;
-        },
-
-        ocrPageOpen() {
-            return this.setupExtra === 'ocr';
         },
 
         // What each row shows, fetched when the page opens.
@@ -154,15 +152,6 @@ function setupExtrasMethods() {
             }
             // Closing the page while it saved already left it.
             if (this.setupExtra === key) this.finishSetupExtra();
-        },
-
-        // After installing automated tagging's package and restarting the server.
-        async checkSetupGemini() {
-            this.setupGeminiBusy = true;
-            this.setupGeminiError = '';
-            await this.fetchAutomatedTagging();
-            this.setupGeminiBusy = false;
-            if (!this.automatedTaggingInstalled) this.setupGeminiError = 'It isn’t installed yet. Restart TweetNook after adding the package.';
         },
 
         async finishSetupGemini() {

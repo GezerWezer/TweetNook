@@ -121,18 +121,6 @@ async function main() {
     assert.equal(Object.values(insights.media_types).reduce((sum, count) => sum + count, 0), 6);
     assert.ok(insights.top_authors.every(author => author.author_id !== publicFixture.owner_user_id));
     assert.deepEqual([insights.top_authors[0].author_id, insights.top_authors[0].count], ['910000000000000002', 3]);
-    const taggingMetadata = measured.tagging;
-    const pricedStore = api.createStore(publicFixture, {now: () => Date.parse(taggingMetadata.completed_at) / 1000});
-    const paid = (await request(pricedStore, 'https://example.test/api/automated-tagging')).body.accounting;
-    assert.equal(paid.lifetime_requests, 14);
-    assert.equal(paid.today_requests, 14);
-    assert.equal(paid.month_requests, 14);
-    assert.equal(paid.lifetime_estimated_cost_usd, 0.02654775);
-    assert.equal(paid.models['gemini-3.6-flash'].requests, 14);
-    assert.equal(Object.values(paid.tweet_types).reduce((sum, row) => sum + row.tweets, 0), 11);
-    assert.equal(Object.values(paid.tweet_types).reduce((sum, row) => sum + row.requests, 0), 14);
-    assert.equal(paid.search_call_count_known, false);
-    assert.match(paid.pricing_note, /Search cost is excluded/);
     assert.equal(publicStats.tags.total_tag_instances, likedPosts.reduce((sum, tweet) => sum + tweet.tags.length, 0));
     const directTags = new Map();
     for (const tweet of likedPosts) for (const tag of new Set(tweet.tags)) directTags.set(tag, (directTags.get(tag) || 0) + 1);
@@ -565,12 +553,10 @@ async function main() {
     assert.equal(stats.body.tags.tagged_tweets, likedFixture.length);
     assert.equal(stats.body.tags.coverage_pct, 100);
 
-    const tagging = await request(freshStore, 'https://example.test/api/automated-tagging/test', {
-        method: 'POST',
-        body: JSON.stringify({tweet_id: ids.ownerImageReply, values: {}}),
-    });
-    assert.equal(tagging.body.success, true);
-    assert.deepEqual(tagging.body.result.tags, ['demo', 'archive', 'photo']);
+    // Automated tagging is hidden where its package isn't installed, as here.
+    const tagging = await request(freshStore, 'https://example.test/api/automated-tagging');
+    assert.equal(tagging.body.installed, false);
+    assert.equal(tagging.body.values.enabled, false);
 
     const startedAt = 1_000_000;
     let clock = startedAt;

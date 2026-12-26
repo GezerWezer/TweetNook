@@ -1,14 +1,14 @@
                         <!-- Agent tagging: an AI agent tags through the MCP server at /mcp/tagging; its state lives in features/agent-tagging.js -->
                         <template x-if="nookAddon === 'agent-tagging'">
-                            <div class="nook-agent">
-                                <p class="nook-access-error nook-agent-error" x-show="agentError" x-text="agentError" role="alert"></p>
+                            <div class="nook-agent" data-settings-addon="agent-tagging">
+                                <p class="nook-field-error" x-show="agentError" x-text="agentError" role="alert"></p>
 
-                                <section class="nook-setting-section nook-access" aria-label="Connection" x-data="{ mcpPage: 'tagging' }">
+                                <section class="nook-setting-section" data-settings-section="Connection" aria-label="Connection" x-data="{ mcpPage: 'tagging' }">
                                     <!-- include settings/mcp-password.html -->
                                 </section>
 
                                 <!-- Tagging rules: owner preferences (edited inline) and the built-in rules they override. -->
-                                <section class="nook-setting-section nook-agent-rules-section" :class="{ 'is-last': !agentCleanups.length }" aria-labelledby="nook-agent-prefs-title">
+                                <section class="nook-setting-section nook-agent-rules-section" data-settings-section="Tagging rules" aria-labelledby="nook-agent-prefs-title">
                                     <div class="nook-section-title">
                                         <h3 id="nook-agent-prefs-title">Tagging rules</h3>
                                         <span class="nook-pref-status" role="status" x-show="agentPrefs && agentRulesTab === 'prefs'">
@@ -29,8 +29,8 @@
                                     </div>
 
                                     <div id="nook-agent-panel-prefs" role="tabpanel" aria-labelledby="nook-agent-tab-prefs" x-show="agentRulesTab === 'prefs'">
-                                        <p class="nook-setting-help nook-pref-help">Overrides the built-in rules where they conflict. Saves automatically.</p>
-                                        <p class="nook-access-error nook-agent-error" x-show="agentPrefsError" x-text="agentPrefsError" role="alert"></p>
+                                        <p class="nook-set-note nook-pref-help">Overrides the built-in rules where they conflict.</p>
+                                        <p class="nook-field-error" x-show="agentPrefsError" x-text="agentPrefsError" role="alert"></p>
 
                                         <!-- The note: its lines, then the one being added, edited where they stand. -->
                                         <div class="nook-prefs" x-show="agentPrefs">
@@ -38,7 +38,7 @@
                                                 <template x-for="pref in agentPrefs || []" :key="pref.id">
                                                     <li class="nook-pref">
                                                         <textarea rows="1" maxlength="4000" aria-label="Preference" :data-pref="pref.id" x-model="pref.text"
-                                                                  x-effect="pref.text; agentRulesTab; $nextTick(() => fitAgentPref($el))" @focus="agentPrefsFocused = true" @blur="leaveAgentPref(pref, $el)"
+                                                                  x-init="nookFitOnResize($el)" x-effect="pref.text; $nextTick(() => nookFitText($el))" @focus="agentPrefsFocused = true" @blur="leaveAgentPref(pref, $el)"
                                                                   @keydown.enter.prevent="splitAgentPref(pref, $el.selectionStart)"
                                                                   @keydown.backspace="if (!pref.text) { $event.preventDefault(); removeAgentPref(pref, { focus: true }) }"
                                                                   @keydown.escape.stop="$el.blur()"
@@ -53,7 +53,7 @@
                                                 <div class="nook-pref-add">
                                                     <span class="nook-pref-add-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 11V4h2v7h7v2h-7v7h-2v-7H4v-2z"/></svg></span>
                                                     <textarea rows="1" maxlength="4000" x-ref="agentPrefDraft" aria-label="Add a preference" placeholder="Add a preference…" x-model="agentPrefDraft"
-                                                              x-effect="agentPrefDraft; agentPrefs; agentRulesTab; $nextTick(() => fitAgentPref($el))"
+                                                              x-init="nookFitOnResize($el)" x-effect="agentPrefDraft; $nextTick(() => nookFitText($el))"
                                                               @keydown.enter.prevent="commitAgentPrefDraft({ element: $el })"
                                                               @input="if (agentPrefDraft.includes('\n')) commitAgentPrefDraft({ element: $el })"
                                                               @blur="leaveAgentPrefDraft($el)"
@@ -161,13 +161,13 @@
                                 </section>
 
                                 <!-- Nothing to look back on until an agent has cleaned up. -->
-                                <section class="nook-setting-section" aria-labelledby="nook-agent-cleanups-title" x-show="agentCleanups.length">
+                                <section class="nook-setting-section" data-settings-section="Cleanups" aria-labelledby="nook-agent-cleanups-title" x-show="agentCleanups.length">
                                     <h3 id="nook-agent-cleanups-title">Cleanups</h3>
-                                    <p class="nook-access-error nook-agent-error" x-show="agentUndoError" x-text="agentUndoError" role="alert"></p>
+                                    <p class="nook-field-error" x-show="agentUndoError" x-text="agentUndoError" role="alert"></p>
                                     <template x-for="cleanup in agentCleanups" :key="cleanup.id">
                                         <div class="nook-cleanup">
                                             <button type="button" class="nook-topic-trigger" :aria-expanded="agentOpenCleanups.includes(cleanup.id)" :aria-controls="`nook-cleanup-${cleanup.id}`" @click="toggleAgentCleanup(cleanup)">
-                                                <span class="nook-config-copy"><span class="nook-config-label" x-text="agentCleanupWhen(cleanup)"></span><span class="nook-setting-help" x-text="agentCleanupSummary(cleanup)"></span></span>
+                                                <span class="nook-set-copy"><span class="nook-set-label" x-text="agentCleanupWhen(cleanup)"></span><span class="nook-set-help" x-text="agentCleanupSummary(cleanup)"></span></span>
                                                 <span class="nook-topic-chevron" aria-hidden="true"></span>
                                             </button>
                                             <div :id="`nook-cleanup-${cleanup.id}`">

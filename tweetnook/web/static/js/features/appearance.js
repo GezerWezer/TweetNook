@@ -233,8 +233,13 @@ function appearanceMethods() {
         installedFonts: [],
         fontDiscoveryBusy: false,
         fontDiscoveryMessage: '',
-        fontPickerOpen: false,
         fontSize: 'default',
+        TEXT_SIZES: [
+            {key: 'small', label: 'Small', px: '14px'},
+            {key: 'default', label: 'Default', px: '15px'},
+            {key: 'large', label: 'Large', px: '16px'},
+            {key: 'xl', label: 'Larger', px: '18px'},
+        ],
 
         mediaGallery: 'date', // 'grid' | 'carousel' | 'date'; browser-local appearance
 
@@ -349,53 +354,36 @@ function appearanceMethods() {
         },
 
         async discoverFonts() {
-            if (this.fontDiscoveryBusy) return;
-            if (!this.canDiscoverFonts()) {
-                this.fontDiscoveryMessage = 'Font discovery is unavailable here. Choose one of the local fallback fonts.';
-                return;
-            }
+            if (this.fontDiscoveryBusy || !this.canDiscoverFonts()) return;
             this.fontDiscoveryBusy = true;
             this.fontDiscoveryMessage = '';
             try {
                 const fonts = await window.queryLocalFonts();
                 this.installedFonts = [...new Set(fonts.map(font => font.family).filter(Boolean))];
-                this.fontDiscoveryMessage = `${this.installedFonts.length} font families available on this device.`;
+                this.fontDiscoveryMessage = `${this.installedFonts.length} fonts added.`;
             } catch (error) {
                 this.fontDiscoveryMessage = error.name === 'NotAllowedError'
-                    ? 'Font access was not granted. The local fallback fonts are still available.'
-                    : 'Could not list installed fonts. The local fallback fonts are still available.';
+                    ? 'This browser wasn’t allowed to list your fonts.'
+                    : 'Could not list your fonts.';
             } finally {
                 this.fontDiscoveryBusy = false;
             }
         },
 
+        // The Font dropdown: each name in its own font, then the way to add this device's. Only
+        // browsers that can list installed fonts offer that.
+        fontOptions() {
+            const options = this.fontChoices().map(font => ({ value: font.key, label: font.label, font: font.family }));
+            if (this.canDiscoverFonts() && !this.installedFonts.length) options.push({ value: 'load', label: 'Load fonts from this device…' });
+            return options;
+        },
+
         selectFont(key) {
+            if (key === 'load') return this.discoverFonts();
             const font = this.fontChoices().find(font => font.key === key);
-            if (font) this.setFont(font.key, font.family);
-            this.fontPickerOpen = false;
-            this.$refs?.fontTrigger?.focus();
-        },
-
-        selectedFontChoice() {
-            const choices = this.fontChoices();
-            return choices.find(font => font.key === this.fontFamily) || choices[0];
-        },
-
-        openFontPicker(edge = 'selected') {
-            this.fontPickerOpen = true;
-            this.$nextTick(() => this.focusFontOption(edge));
-        },
-
-        focusFontOption(direction) {
-            const options = [...this.$refs.fontOptions.querySelectorAll('[role="option"]')];
-            if (!options.length) return;
-            const current = options.indexOf(document.activeElement);
-            let index;
-            if (direction === 'first') index = 0;
-            else if (direction === 'last') index = options.length - 1;
-            else if (direction === 'selected') index = this.fontChoices().findIndex(font => font.key === this.fontFamily);
-            else index = (current + direction + options.length) % options.length;
-            options[Math.max(0, index)].focus();
+            if (!font) return;
+            this.setFont(font.key, font.family);
+            nookSettingsSaved(this);
         },
 
         setFont(key, family) {

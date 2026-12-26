@@ -1,5 +1,5 @@
                     <!-- Persistent notifications -->
-                    <div class="nook-setting-body" x-show="settingsTab === 'notifications'" x-data="{ dismissedOpen: false }">
+                    <div class="nook-setting-body nook-set-page" data-settings-page="notifications" x-show="settingsTab === 'notifications'" x-data="{ dismissedOpen: false }">
                         <div x-show="!noticeCount" class="nook-empty"><strong>Nothing needs your attention</strong><span>Failed jobs and skipped syncs appear here.</span></div>
                         <template x-for="notice in noticeGroups(false)" :key="notice.id">
                             <article class="nook-notice">
@@ -26,7 +26,7 @@
                                         </div>
                                     </article>
                                 </template>
-                                <button type="button" class="nook-button nook-notices-clear" @click="clearDismissedNotices()">Clear dismissed</button>
+                                <button type="button" class="nook-button is-sm nook-notices-clear" @click="clearDismissedNotices()">Clear dismissed</button>
                             </div>
                         </section>
                     </div>

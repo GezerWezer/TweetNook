@@ -168,11 +168,12 @@ test('tweet app starts with coherent list, panel, modal, and theme state', () =>
 
 test('saving the avatar download setting changes avatar URLs, here and after reloads', async () => {
     const context = browserContext();
-    context.fetch = async () => ({ ok: true, json: async () => ({ values: {}, explicit: [] }) });
-    const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    await app.submitConfigChanges({ 'web.avatar_cache_limit_mb': 256 });
+    const values = { sync: { collections: ['likes'] }, web: { fetch_avatars: false, avatar_cache_limit_mb: 512 } };
+    context.fetch = async () => ({ ok: true, json: async () => ({ values, explicit: [] }) });
+    const app = immediateComponent(loadScripts(context, appScriptsWith('settings.js'), 'tweetApp')());
+    await app.changeConfig({ 'web.avatar_cache_limit_mb': 256 });
     assert.equal(app.avatarUrl('42'), '/api/v1/authors/42/avatar?v=3', 'other settings keep cached avatars');
-    await app.submitConfigChanges({ 'web.fetch_avatars': true });
+    await app.changeConfig({ 'web.fetch_avatars': true });
     const revision = context.localStorage.getItem('tweetnook.avatar-revision');
     assert.ok(revision);
     assert.equal(app.avatarUrl('42'), `/api/v1/authors/42/avatar?v=3&r=${revision}`);
@@ -233,7 +234,6 @@ test('tag settings bound rendered rows and reuse archive-wide counts for large c
     assert.equal(page.share(20000), 100);
     assert.equal(page.share(1), 4);
     assert.equal(page.countOf('Tag 19999'), 20000);
-    assert.match(page.summary(), /200,010,000 times/);
     const warmedReads = reads;
     const seen = new Set();
     for (let index = 1; index <= page.pageCount(); index++) {
@@ -243,7 +243,6 @@ test('tag settings bound rendered rows and reuse archive-wide counts for large c
             page.share(index);
             page.countOf(tag.tag);
         }
-        page.summary();
     }
     assert.equal(seen.size, 20000);
     assert.equal(reads, warmedReads, 'paging and row bars must not rescan the catalog');
@@ -262,11 +261,12 @@ test('tag settings search all pages and preserve merge selection through paging 
     context.fetch = async (url, options) => { requests.push([url, options]); return { ok: true }; };
     const { nookTagsPage } = loadScripts(context, ['settings.js'], '({nookTagsPage})');
     const watchers = new Map();
+    let listFocused = 0;
     const page = Object.assign(nookTagsPage(), {
         globalTags: Array.from({ length: 205 }, (_, index) => ({ tag: `Tag ${String(index).padStart(3, '0')}`, count: index + 1 })),
         $watch: (key, callback) => watchers.set(key, callback),
-        $el: { scrollTop: 500 },
-        $refs: { tagListHeading: { focus() {} } },
+        $root: { scrollTop: 500 },
+        $refs: { tagList: { focus() { listFocused++; } } },
         $nextTick: callback => callback(),
     });
     page.init();
@@ -274,7 +274,8 @@ test('tag settings search all pages and preserve merge selection through paging 
     page.toggle('Tag 204');
     page.changePage(1);
     assert.equal(page.currentPage(), 2);
-    assert.equal(page.$el.scrollTop, 0);
+    assert.equal(page.$root.scrollTop, 0);
+    assert.equal(listFocused, 1);
     page.toggle(page.rows()[0].tag);
     page.changePage(1);
     assert.equal(page.rows().length, 5);
@@ -309,7 +310,7 @@ test('tag settings search all pages and preserve merge selection through paging 
     await page.deleteTag();
     assert.equal(page.rows().length, 0);
     assert.equal(page.countOf('Tag 204'), 0);
-    assert.match(page.summary(), /Tag a tweet/);
+    assert.equal(page.globalTags.length, 0);
 });
 
 test('tag settings only mount when open and expose accessible bounded page controls', () => {
@@ -338,146 +339,130 @@ test('global tag deletion encodes slashes and reserved characters in the submitt
     assert.equal(page.busy, false);
 });
 
-test('config requests update their matching UI state', async () => {
+// config.toml as the server keeps it. Requests are recorded, and wait for `answered` when it's set.
+async function configApp(names = '{}') {
     const context = browserContext();
-    context.fetch = async url => ({
-        ok: true,
-        async json() {
-            if (url === '/api/config/schema') {
-                return {
-                    whitelist: ['web.host'],
-                    blacklist: ['auth.auth_token'],
-                    full_width: ['web.host'],
-                    types: { 'web.port': 'number' },
-                };
-            }
-            if (url === '/api/config') {
-                return {
-                    values: {
-                        auth: { auth_token: 'masked' },
-                        sync: { page_delay: 2 },
-                        web: { host: '127.0.0.1', port: 8000 },
-                    },
-                    explicit: ['web.host'],
-                };
-            }
-            if (url === '/api/config/defaults') return { web: { port: 8000 } };
-            return {};
-        },
-    });
-    const { tweetApp } = loadScripts(
-        context,
-        appScripts(),
-        '({tweetApp})',
-    );
-    const app = immediateComponent(tweetApp());
-
-    await app.fetchConfig();
-    assert.equal(app.configData.web.port, 8000);
-    assert.equal(app.configOriginal.web.port, 8000);
-    assert.equal(app.configDefaults.web.port, 8000);
-    assert.deepEqual(Array.from(app.configExplicit), ['web.host']);
-    assert.equal(app.getFieldType('web', 'port'), 'number');
-});
-
-test('config saves only diffs and resets only eligible explicit fields', async () => {
-    const context = browserContext();
-    const requests = [];
-    const plain = value => JSON.parse(JSON.stringify(value));
-    let failNext = false;
-    const effective = {
-        auth: { auth_token: '********', ct0: null, user_id: '123' },
-        sync: { page_delay: 2 },
-        web: { host: '127.0.0.1', port: 8000, fetch_avatars: true },
-        database: { cache_size_kb: 786432, mmap_size_bytes: 1073741824 },
-        tagging: { api_key: '********', enabled: false },
+    const loaded = loadScripts(context, appScriptsWith('settings.js'), `({tweetApp, ...${names}})`);
+    const app = immediateComponent(loaded.tweetApp());
+    const defaults = {
+        auth: { auth_token: null },
+        sync: { page_delay: 2, reply_linked_depth: 0, collections: ['bookmarks', 'likes'] },
+        check: { enabled: true, cadence: 'weekly', time: '04:00', weekday: 0, day_of_month: 1 },
+        web: { host: '127.0.0.1', port: 8000, fetch_avatars: true, password_hash: null },
+        database: { cache_size_kb: 524288 },
+        tagging: { api_key: null, enabled: false },
+        agent_tagging: { instructions: '' },
     };
-    const defaults = plain(effective);
-    defaults.database.cache_size_kb = 524288;
-    let explicit = ['auth.auth_token', 'sync.page_delay', 'database.cache_size_kb', 'tagging.api_key'];
+    const server = { values: plain(defaults), explicit: [], sent: [], refuse: '' };
+    const reply = (ok, body) => ({ ok, json: async () => plain(body) });
     context.fetch = async (url, options = {}) => {
-        if (url === '/api/config/schema') return { ok: true, async json() { return { whitelist: [], blacklist: [], full_width: [], types: {} }; } };
-        if (url === '/api/config/defaults') return { ok: true, async json() { return plain(defaults); } };
-        if (url === '/api/config' && !options.method) {
-            return { ok: true, async json() { return { values: effective, explicit }; } };
-        }
-        requests.push(JSON.parse(options.body));
-        if (failNext) {
-            failNext = false;
-            return { ok: false, async text() { return 'invalid'; } };
-        }
-        const changes = requests.at(-1).changes;
-        for (const [field, value] of Object.entries(changes)) {
-            const [section, key] = field.split('.');
-            if (value === null) {
-                effective[section][key] = defaults[section][key];
-                explicit = explicit.filter(item => item !== field);
-            } else {
-                effective[section][key] = value;
-                if (!explicit.includes(field)) explicit.push(field);
+        if (url === '/api/config/schema') return reply(true, { blacklist: [], groups: [], labels: {} });
+        if (url === '/api/config/defaults') return reply(true, defaults);
+        if (url !== '/api/config') return reply(false, {});
+        if (options.method === 'POST') {
+            const { changes } = JSON.parse(options.body);
+            server.sent.push(changes);
+            await server.answered;
+            if (server.refuse) return reply(false, { detail: { message: server.refuse } });
+            for (const [path, value] of Object.entries(changes)) {
+                const [section, key] = path.split('.');
+                server.values[section][key] = value ?? defaults[section][key];
+                server.explicit = server.explicit.filter(item => item !== path);
+                if (value !== null) server.explicit.push(path);
             }
         }
-        return { ok: true, async json() { return { values: effective, explicit }; } };
+        return reply(true, { values: server.values, explicit: server.explicit });
     };
-    const { tweetApp, nookSaveConfig, nookConfigStateAction, nookRestoreDefaults } = loadScripts(
-        context, appScriptsWith('settings.js'), '({tweetApp, nookSaveConfig, nookConfigStateAction, nookRestoreDefaults})',
-    );
-    const app = immediateComponent(tweetApp());
-
     await app.fetchConfig();
-    app.showAdvancedConfig = true;
-    assert.deepEqual(plain(app.changedConfigValues()), {});
-    await nookSaveConfig(app);
-    assert.equal(requests.length, 0);
+    return { app, server, context, ...loaded };
+}
+const plain = value => JSON.parse(JSON.stringify(value));
+const immediate = () => new Promise(resolve => setImmediate(resolve));
 
-    app.configData.web.port = 9000;
-    await nookSaveConfig(app);
-    assert.deepEqual(plain(requests.at(-1)), { changes: { 'web.port': 9000 } });
-    assert.equal(app.configOriginal.web.port, 9000);
+test('a setting saves as it changes, one request at a time and only what changed', async () => {
+    const { app, server } = await configApp();
+    assert.equal(app.configData.web.port, 8000);
+    assert.deepEqual(plain(app.nookSyncCollections), ['bookmarks', 'likes']);
+    let answer;
+    server.answered = new Promise(resolve => { answer = resolve; });
 
-    app.configData.database.mmap_size_bytes = 536870912;
-    await nookSaveConfig(app);
-    assert.deepEqual(plain(requests.at(-1)), { changes: { 'database.mmap_size_bytes': 536870912 } });
-    assert.equal('database.cache_size_kb' in requests.at(-1).changes, false);
-
-    nookConfigStateAction(app, { path: 'database.cache_size_kb', section: 'database', key: 'cache_size_kb' });
-    assert.equal(app.configData.database.cache_size_kb, 524288);
-    await nookSaveConfig(app);
-    assert.deepEqual(plain(requests.at(-1)), { changes: { 'database.cache_size_kb': null } });
-
-    await nookRestoreDefaults(app);
-    assert.deepEqual(plain(requests.at(-1)), {
-        changes: {
-            'sync.page_delay': null,
-            'database.mmap_size_bytes': null,
-            'web.port': null,
-        },
-    });
-    assert.equal('auth.auth_token' in requests.at(-1).changes, false);
-    assert.equal('tagging.api_key' in requests.at(-1).changes, false);
-
-    app.nookConfigSaved = false;
-    app.configData.web.port = 7000;
-    failNext = true;
-    await nookSaveConfig(app);
-    assert.equal(app.nookConfigSaved, false);
-    assert.equal(app.configData.web.port, 7000);
-    assert.notEqual(app.configOriginal.web.port, 7000);
+    const saving = app.changeConfig({ 'web.port': 9000 });
+    app.changeConfig({ 'sync.page_delay': 3 });
+    app.changeConfig({ 'sync.page_delay': 4 });
+    assert.deepEqual(server.sent, [{ 'web.port': 9000 }]);
+    assert.equal(app.configData.sync.page_delay, 4, 'the page shows the choice at once');
+    assert.equal(app.settingsSaved, false);
+    answer();
+    await saving;
+    assert.deepEqual(server.sent, [{ 'web.port': 9000 }, { 'sync.page_delay': 4 }]);
+    assert.equal(app.configData.sync.page_delay, 4, 'the first answer must not bring back the old value');
+    assert.equal(app.configSaving, false);
+    assert.equal(app.settingsSaved, true);
 });
 
-test('config boolean controls bind actual booleans', () => {
-    const html = pageHtml();
-    assert.match(html, /role="switch"[^>]*:aria-checked="nookConfigOn\(\$data, field\)"[^>]*@click="nookConfigToggle\(\$data, field\)"/);
-    assert.doesNotMatch(html, /<option value="(?:true|false)">/);
-    const { nookConfigToggle } = loadScripts(browserContext(), ['settings.js'], '({nookConfigToggle})');
-    const app = { configData: { web: { fetch_avatars: true }, sync: { reply_linked_depth: 0 } } };
-    nookConfigToggle(app, { path: 'web.fetch_avatars', section: 'web', key: 'fetch_avatars', type: 'boolean' });
-    assert.equal(app.configData.web.fetch_avatars, false);
-    nookConfigToggle(app, { path: 'web.fetch_avatars', section: 'web', key: 'fetch_avatars', type: 'boolean' });
-    assert.equal(app.configData.web.fetch_avatars, true);
-    // Number fields shown as a switch keep their numeric type.
-    nookConfigToggle(app, { path: 'sync.reply_linked_depth', section: 'sync', key: 'reply_linked_depth', type: 'toggle01' });
-    assert.equal(app.configData.sync.reply_linked_depth, 1);
+test('a refused setting goes back to the saved one, and says why on its page', async () => {
+    const { app, server, nookSettingsError } = await configApp('{nookSettingsError}');
+    server.refuse = 'The disk is full';
+    await app.changeConfig({ 'web.port': 7000 });
+    assert.equal(app.configData.web.port, 8000);
+    assert.equal(app.settingsSaved, false);
+    app.settingsTab = 'advanced';
+    assert.equal(nookSettingsError(app), 'The disk is full');
+    app.settingsTab = 'tags';
+    assert.equal(nookSettingsError(app), '');
+
+    server.refuse = '';
+    await app.changeConfig({ 'web.port': 7000 });
+    assert.equal(app.configError, '');
+    assert.equal(server.values.web.port, 7000);
+});
+
+test('fields save when left, in the unit stored, and an unusable one goes back', async () => {
+    const { app, server, nookConfigTyped, nookConfigReset, nookConfigChanged } = await configApp('{nookConfigTyped, nookConfigReset, nookConfigChanged}');
+    const cache = { path: 'database.cache_size_kb', type: 'number', scale: 1024 };
+    const typed = (value, valid = true) => ({ value, checkValidity: () => valid });
+    for (const input of [typed(''), typed('-1', false), typed('512')]) {
+        nookConfigTyped(app, cache, input);
+        assert.equal(input.value, 512);
+    }
+    assert.deepEqual(server.sent, []);
+
+    nookConfigTyped(app, cache, typed('768'));
+    await immediate();
+    assert.deepEqual(server.sent, [{ 'database.cache_size_kb': 786432 }]);
+    assert.equal(nookConfigChanged(app, cache), true);
+    await nookConfigReset(app, cache);
+    assert.deepEqual(server.sent.at(-1), { 'database.cache_size_kb': null });
+    assert.equal(app.configData.database.cache_size_kb, 524288);
+    assert.equal(nookConfigChanged(app, cache), false);
+
+    nookConfigTyped(app, { path: 'web.host', type: 'text', scale: 1 }, typed(' 0.0.0.0 '));
+    await immediate();
+    assert.deepEqual(server.sent.at(-1), { 'web.host': '0.0.0.0' });
+});
+
+test('restoring defaults leaves logins, passwords, keys and agent rules alone', async () => {
+    const { app, server, nookRestoreDefaults } = await configApp('{nookRestoreDefaults}');
+    server.explicit = [
+        'auth.auth_token', 'web.password_hash', 'web.app_password', 'web.read_only_app_password',
+        'tagging.api_key', 'agent_tagging.instructions', 'tagging.enabled', 'sync.page_delay', 'web.port',
+    ];
+    await app.fetchConfig();
+    await nookRestoreDefaults(app);
+    assert.deepEqual(server.sent, [{ 'tagging.enabled': null, 'sync.page_delay': null, 'web.port': null }]);
+});
+
+test('switches save booleans, or 0 and 1 for a number behind a switch', async () => {
+    const { app, server, nookConfigToggle } = await configApp('{nookConfigToggle}');
+    assert.match(pageHtml(), /role="switch"[^>]*:aria-checked="nookConfigOn\(\$data, field\)"[^>]*@click="nookConfigToggle\(\$data, field\)"/);
+    await nookConfigToggle(app, { path: 'web.fetch_avatars' });
+    await nookConfigToggle(app, { path: 'web.fetch_avatars' });
+    await nookConfigToggle(app, { path: 'sync.reply_linked_depth' });
+    await nookConfigToggle(app, { path: 'sync.reply_linked_depth' });
+    assert.deepEqual(server.sent, [
+        { 'web.fetch_avatars': false }, { 'web.fetch_avatars': true },
+        { 'sync.reply_linked_depth': 1 }, { 'sync.reply_linked_depth': 0 },
+    ]);
 });
 
 test('the mobile viewer requests edge-to-edge layout and restores the original viewport settings', () => {
@@ -489,64 +474,78 @@ test('the mobile viewer requests edge-to-edge layout and restores the original v
     assert.equal(meta.getAttribute('content'),'width=device-width, initial-scale=1.0, viewport-fit=contain');
 });
 
-test('schedule settings bind every control to the schedule form', () => {
-    const html = pageHtml();
-    const start = html.indexOf('<!-- Scheduled sync settings -->');
-    const end = html.indexOf('<!-- Logs -->');
-    const scheduleHtml = html.slice(start, end);
+test('syncs and checks share their schedule rows, each saving to its own place', async () => {
+    const { app, server, context, nookSyncPlan, nookCheckPlan } = await configApp('{nookSyncPlan, nookCheckPlan}');
+    const check = nookCheckPlan(app), sync = nookSyncPlan(app);
+    assert.deepEqual(plain(sync.cadences.map(cadence => cadence.value)), ['hours', 'daily', 'weekly', 'monthly']);
+    assert.deepEqual(plain(check.cadences.map(cadence => cadence.value)), ['daily', 'weekly', 'monthly'], 'a check is never hourly');
+    assert.equal(check.get('time'), '04:00');
+    check.set({ cadence: 'monthly' });
+    assert.deepEqual(server.sent, [{ 'check.cadence': 'monthly' }]);
 
-    assert.match(html, /id="save-schedule-btn"[^>]*@click="saveScheduleSettings\(\)"/);
-    assert.match(scheduleHtml, /aria-label="Sync automatically" :aria-checked="scheduleForm\.enabled" @click="scheduleForm\.enabled = !scheduleForm\.enabled; scheduleFieldChanged\(\)"/);
-    assert.match(scheduleHtml, /<fieldset[^>]*:disabled="!scheduleForm\.enabled"/);
-    assert.match(scheduleHtml, /scheduleForm\.cadence = cadence\.key/);
-    // Dropdowns are custom listboxes (nookSelect) bound to the same form fields.
-    const select = field => new RegExp(`value: \\(\\) => ${field.replace('.', '\\.')}, choose: value => \\{`);
-    for (const field of ['scheduleForm.every_hours', 'scheduleTimeHour', 'scheduleTimeMinute', 'scheduleForm.day_of_month', 'scheduleForm.timezone', 'scheduleForm.random_offset_min_hours', 'scheduleForm.random_offset_max_hours']) {
-        assert.match(scheduleHtml, select(field), field);
-    }
-    assert.match(scheduleHtml, /@click="setScheduleTimePart\('period', 'AM'\)"/);
-    assert.match(scheduleHtml, /@click="scheduleForm\.weekday = index; scheduleFieldChanged\(\)"/);
-    assert.match(scheduleHtml, /aria-label="Vary the start time" :aria-checked="scheduleForm\.randomize_time"/);
-    // What to sync mirrors the sync panel's choice (sync.collections).
+    let saved = { enabled: true, cadence: 'daily', time: '03:00', randomize_time: true, random_offset_min_hours: 0, random_offset_max_hours: 2 };
+    let refuse = false;
+    const puts = [];
+    context.fetch = async (url, options = {}) => {
+        assert.equal(url, '/api/activity/schedule');
+        if (options.method === 'PUT') {
+            puts.push(JSON.parse(options.body));
+            if (refuse) return { ok: false, json: async () => ({ detail: { message: 'The disk is full' } }) };
+            saved = puts.at(-1);
+        }
+        return { ok: true, json: async () => ({ config: saved }) };
+    };
+    await app.fetchScheduleSettings();
+    await sync.set({ cadence: 'weekly', weekday: 4 });
+    assert.deepEqual([puts.length, puts[0].cadence, puts[0].weekday], [1, 'weekly', 4]);
+    assert.equal(sync.get('cadence'), 'weekly');
+
+    // A delay window the wrong way round waits on the page until its other end is put right.
+    await sync.set({ random_offset_min_hours: 5 });
+    assert.equal(puts.length, 1);
+    assert.equal(sync.get('random_offset_min_hours'), 5);
+    await sync.set({ random_offset_max_hours: 6 });
+    assert.deepEqual([puts.length, puts[1].random_offset_min_hours, puts[1].random_offset_max_hours], [2, 5, 6]);
+
+    refuse = true;
+    await sync.set({ time: '09:00' });
+    assert.equal(sync.get('time'), '03:00');
+    assert.equal(app.scheduleError, 'The disk is full');
+});
+
+test('What to sync is a list of check boxes, and the last one stays on', () => {
+    const html = pageHtml();
     for (const key of ['bookmarks', 'likes', 'tweets']) {
-        assert.match(scheduleHtml, new RegExp(`:aria-checked="nookSyncCollections\\.includes\\('${key}'\\)" @click="nookToggleSyncCollection\\(\\$data, '${key}'\\)"`));
+        const row = html.split('\n').find(line => line.includes('nook-set-choice') && line.includes(`nookToggleSyncCollection($data, '${key}')`));
+        assert.ok(row, key);
+        assert.ok(row.includes('role="checkbox"'));
+        assert.ok(row.includes(`:aria-checked="nookSyncCollections.includes('${key}')"`));
+        assert.ok(row.includes(`:disabled="nookSyncCollections.length === 1 && nookSyncCollections[0] === '${key}'"`));
     }
 });
 
-test('Settings hidden checkboxes stay anchored inside the modal', () => {
-    const html = pageHtml();
-    const settingsHtml = html.slice(
-        html.indexOf('<!-- Settings Modal'),
-        html.indexOf('<!-- Setup Modal -->'),
-    );
-    // Other Settings switches are buttons (role="switch"); these two still wrap a hidden checkbox.
-    for (const model of [
-        'automatedTagging.enabled',
-        'automatedTagging.google_search',
-    ]) {
-        const inputAt = settingsHtml.indexOf(`x-model="${model}"`);
-        assert.notEqual(inputAt, -1, `missing Settings checkbox for ${model}`);
-        const beforeInput = settingsHtml.slice(Math.max(0, inputAt - 300), inputAt);
-        const anchorAt = Math.max(beforeInput.lastIndexOf('<label'), beforeInput.lastIndexOf('<span'), beforeInput.lastIndexOf('<div'));
-        const anchor = beforeInput.slice(anchorAt);
-        // .nook-checkbox is positioned by controls.css.
-        assert.match(anchor, /class="[^"]*\b(relative|nook-checkbox)\b[^"]*"/, `${model} needs a positioned ancestor`);
+test('Settings uses its own controls, never native check boxes or selects', () => {
+    const dir = path.join(ROOT, 'tweetnook', 'web', 'fragments', 'settings');
+    for (const name of fs.readdirSync(dir)) {
+        const markup = fs.readFileSync(path.join(dir, name), 'utf8');
+        // A visually hidden native check box also scrolls the dialog when it's focused.
+        assert.doesNotMatch(markup, /type="checkbox"|<select\b/, name);
     }
-    const controls = fs.readFileSync(path.join(ROOT, 'tweetnook', 'web', 'static', 'css', 'controls.css'), 'utf8');
-    assert.match(controls, /\.nook-checkbox \{\s*position: relative;/);
 });
 
 test('offline fonts use local families, permission-based discovery, and no stylesheets', async () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
     const component = immediateComponent(tweetApp());
-    await component.discoverFonts();
-    assert.match(component.fontDiscoveryMessage, /unavailable/);
+    assert.ok(!component.canDiscoverFonts());
+    assert.ok(!component.fontOptions().some(option => option.value === 'load'));
     context.window.isSecureContext = true;
     context.window.queryLocalFonts = async () => [
         { family: 'Zed' }, { family: 'Alpha' }, { family: 'Alpha' },
     ];
-    await component.discoverFonts();
+    assert.equal(component.fontOptions().at(-1).value, 'load');
+    await component.selectFont('load');
+    assert.equal(component.fontFamily, 'system', 'loading the list picks nothing');
     assert.equal(component.installedFonts.length, 2);
     assert.equal(component.fontDiscoveryBusy, false);
     component.selectFont('local:Alpha');
@@ -558,35 +557,24 @@ test('offline fonts use local families, permission-based discovery, and no style
     assert.ok(component.fontChoices().some(font => font.key === component.fontFamily));
     context.window.queryLocalFonts = async () => { throw { name: 'NotAllowedError' }; };
     await component.discoverFonts();
-    assert.match(component.fontDiscoveryMessage, /not granted/);
+    assert.match(component.fontDiscoveryMessage, /wasn’t allowed/);
     assert.equal(component.fontDiscoveryBusy, false);
     assert.equal(context.__state.appendedLinks.length, 0);
 });
 
-test('custom font dropdown supports keyboard focus and selection', () => {
+test('the font dropdown shows each name in its own font and saves the one picked', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({ tweetApp })');
     const component = immediateComponent(tweetApp());
-    const choices = component.fontChoices();
-    const options = choices.map(() => ({ focus() { context.document.activeElement = this; } }));
-    const trigger = { focus() { context.document.activeElement = this; } };
-    component.$refs = { fontOptions: { querySelectorAll: () => options }, fontTrigger: trigger };
-    component.openFontPicker();
-    assert.equal(component.fontPickerOpen, true);
-    assert.equal(context.document.activeElement, options[0]);
-    component.focusFontOption(-1);
-    assert.equal(context.document.activeElement, options.at(-1));
-    component.focusFontOption(1);
-    assert.equal(context.document.activeElement, options[0]);
-    component.focusFontOption('last');
-    assert.equal(context.document.activeElement, options.at(-1));
-    component.selectFont(choices.at(-1).key);
-    assert.equal(component.fontPickerOpen, false);
-    assert.equal(context.document.activeElement, trigger);
-    assert.equal(component.selectedFontChoice().key, choices.at(-1).key);
-    const html = pageHtml();
-    assert.match(html, /Load local fonts/);
-    assert.match(html, /:style="\{ fontFamily: f.family \}"/);
+    const options = component.fontOptions();
+    assert.equal(options[0].label, 'Theme Default (Chirp)');
+    assert.ok(options.every(option => option.font));
+    component.selectFont('serif');
+    assert.equal(component.fontFamily, 'serif');
+    assert.equal(context.document.body.style.fontFamily, options.find(option => option.value === 'serif').font);
+    assert.equal(component.settingsSaved, true);
+    component.selectFont('missing');
+    assert.equal(component.fontFamily, 'serif');
 });
 
 test('settings for later menus are requested after the first feed page', async () => {
@@ -615,16 +603,21 @@ test('settings for later menus are requested after the first feed page', async (
     assert.ok(requests.includes('/api/config'), 'a refused first page still releases them');
 });
 
-test('Settings tabs use the requested order and Appearance is the default', () => {
+test('Settings opens on Sync, its pages are in order, and links to pages that moved still work', () => {
     const html = pageHtml();
-    const js = readScripts(pageScripts());
-    const keys = ['appearance', 'schedule', 'tags', 'addons', 'notifications', 'config', 'access', 'logs', 'setup', 'about'];
+    const keys = ['sync', 'tags', 'addons', 'appearance', 'access', 'notifications', 'logs', 'advanced', 'about'];
+    const context = browserContext();
+    const loaded = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp, NOOK_SETTINGS_PAGES, NOOK_SETTINGS_MOVED})');
+    assert.deepEqual(Object.keys(loaded.NOOK_SETTINGS_PAGES), keys);
     const positions = keys.map(key => html.indexOf(`id="nook-nav-${key}"`));
     assert.ok(positions.every(index => index >= 0));
     assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
-    for (const key of keys) assert.match(html, new RegExp(`@click="nookSettingsNavigate\\(\\$data, '${key}'\\)"`));
-    assert.match(js, /settingsTab: 'appearance'/);
-    assert.match(js, /rerunSetup\(\)[\s\S]*?this\.settingsTab = 'setup'/);
+    for (const key of keys) {
+        assert.match(html, new RegExp(`@click="nookSettingsNavigate\\(\\$data, '${key}'\\)"`));
+        assert.ok(html.includes(`data-settings-page="${key}"`), key);
+    }
+    assert.equal(loaded.tweetApp().settingsTab, 'sync');
+    assert.deepEqual(plain(loaded.NOOK_SETTINGS_MOVED), { schedule: 'sync', config: 'advanced', setup: 'access' });
 });
 
 test('restored Settings logs catch up, resume a single poll and show results finished while closed', async () => {
@@ -692,157 +685,100 @@ test('restored Settings logs catch up, resume a single poll and show results fin
     }
 });
 
-test('Configuration opens with general topics first and summaries that follow edits', () => {
-    const { configMethods, nookConfigResults, nookConfigSummary } = loadScripts(
-        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults, nookConfigSummary})',
-    );
-    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
-    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults) };
-    const { groups } = nookConfigResults(app);
-    assert.deepEqual(Array.from(groups.slice(0, 4), group => group.title),
-        ['Avatars', 'Quoted and linked posts', 'Check', 'Analytics']);
-    const summary = index => nookConfigSummary(app, groups[index]);
-    app.configData.web.avatar_cache_limit_mb = 384;
-    assert.match(summary(0), /384 MiB cache limit/);
-    app.configData.web.fetch_avatars = false;
-    assert.equal(summary(0), 'Saved avatars only');
-    app.configData.sync.reply_linked_depth = 1;
-    assert.equal(summary(1), 'Include links in replies');
-    app.configData.fxtwitter.enabled = false;
-    assert.equal(summary(2), 'Unavailable while FxTwitter is off');
-});
+// A drawn page, as nookSettingsIndex walks it.
+const node = (dataset, ...children) => ({ dataset, children });
 
-test('Configuration search finds advanced settings without revealing hidden fields or saved values', () => {
-    const { configMethods, nookConfigResults } = loadScripts(
-        browserContext(), ['features/config.js', 'settings.js'], '({configMethods, nookConfigResults})',
-    );
-    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
-    const app = { ...configMethods(), configSchema: schema, configData: structuredClone(defaults), configOriginal: defaults };
-    const paths = () => Array.from(nookConfigResults(app).groups.flatMap(group => group.fields), field => field.path);
-
-    app.showAdvancedConfig = false;
-    app.configSearch = '  DATABASE  cache ';
-    assert.deepEqual(paths(), []);
-    assert.equal(nookConfigResults(app).hidden, 1);
-    app.showAdvancedConfig = true;
-    assert.deepEqual(paths(), ['database.cache_size_kb']);
-    assert.equal(nookConfigResults(app).hidden, 0);
-    assert.ok(nookConfigResults(app).groups[0].advanced);
-
-    app.configSearch = 'web.host';
-    assert.deepEqual(paths(), []);
-    app.configSearch = 'context_days';
-    assert.deepEqual(paths(), []);
-    app.configData.check.context_enabled = true;
-    assert.deepEqual(paths(), ['check.context_days']);
-    app.configData.fxtwitter.base_url = 'https://example.invalid';
-    app.configSearch = 'example.invalid';
-    assert.deepEqual(paths(), []);
-    assert.equal(app.configSaveLabel(), 'Save (2)');
-    app.configSearch = 'profile pictures';
-    assert.deepEqual(paths(), ['web.fetch_avatars']);
-    assert.equal(app.configData.check.context_enabled, true);
-    assert.equal(app.configSaveLabel(), 'Save (2)');
-});
-
-test('Configuration page groups and formats fields from the server schema', () => {
+test('Search settings finds rows by name first, then by what explains them', () => {
     const context = browserContext();
-    const { nookConfigSections, nookConfigFormat, nookConfigDisabled } = loadScripts(
-        context, ['settings.js'], '({nookConfigSections, nookConfigFormat, nookConfigDisabled})',
+    const { nookSettingsFind, nookSettingsHits } = loadScripts(
+        context, appScriptsWith('settings.js'), '({nookSettingsFind, nookSettingsHits})',
     );
     const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
-    const app = {
-        configSchema: schema,
-        configData: JSON.parse(JSON.stringify(defaults)),
-        showAdvancedConfig: false,
-        configSaving: false,
-        getFieldType(section, key) {
-            if (this.configSchema.types?.[`${section}.${key}`]) return this.configSchema.types[`${section}.${key}`];
-            const value = this.configData[section][key];
-            return typeof value === 'boolean' ? 'boolean' : typeof value === 'number' ? 'number' : 'text';
-        },
+    const root = node({},
+        node({ settingsPage: 'sync' },
+            node({ settingsSection: 'Schedule' },
+                node({ setting: 'Repeat' }),
+                // Pages are drawn when opened, so rows can still be inside a template.
+                { dataset: {}, children: [], content: node({}, node({ setting: 'Time zone' }), node({ setting: 'Random delay' })) })),
+        node({ settingsPage: 'addons' }, node({ addon: 'automated-tagging', setting: 'Automated tagging', settingWords: 'gemini' })),
+        node({ settingsPage: 'addons', settingsAddon: 'automated-tagging' }, node({ setting: 'Model' })),
+        node({ settingsPage: 'access' }, node({ setting: 'Web password' })));
+    context.document.getElementById = id => (id === 'nook-settings-detail' ? root : null);
+    const search = (value, options = {}) => {
+        const app = { configSchema: schema, configData: structuredClone(defaults), settingsSearch: '', automatedTaggingInstalled: false, ...options };
+        nookSettingsFind(app, value);
+        return Array.from(nookSettingsHits(app), hit => [hit.label, hit.where]);
     };
-    const basic = nookConfigSections(app, 'basic');
-    assert.deepEqual([...basic.map(group => group.title)], ['Avatars', 'Quoted and linked posts', 'Check']);
-    assert.ok(basic.flatMap(group => group.fields).some(field => field.path === 'sync.reply_linked_depth'));
-    // Frequency and the independent context toggle are basic settings.
-    assert.deepEqual(basic.find(group => group.title === 'Check').fields.map(field => field.path), [
-        'check.enabled', 'check.cadence', 'check.time', 'check.weekday', 'check.context_enabled',
-    ]);
-    assert.equal(defaults.check.cadence, 'weekly');
-    assert.equal(defaults.check.context_enabled, false);
-    assert.equal(defaults.check.context_days, 60);
-    assert.equal(nookConfigSections(app, 'advanced').length, 0);
-    // The page renders one list: with the switch off it is just the basic sections.
-    assert.deepEqual(nookConfigSections(app).map(group => group.title), basic.map(group => group.title));
-    assert.ok(nookConfigSections(app).every(group => !group.advanced && group.fields.every(item => !item.advanced)));
+    assert.deepEqual(search('time zone'), [['Time zone', 'Sync']]);
+    // "minute" is only in the tip beside Random delay.
+    assert.deepEqual(search('minute'), [['Random delay', 'Sync']]);
+    // A section's name finds its rows, and a page's name the page itself.
+    assert.deepEqual(search('schedule'), [['Repeat', 'Sync'], ['Time zone', 'Sync'], ['Random delay', 'Sync']]);
+    assert.deepEqual(search('sync')[0], ['Sync', '']);
+    // Advanced comes from the schema, including rows another setting hides, and by config.toml name.
+    assert.deepEqual(search('sync.reply_linked_limit'), [['Reply links per sync', 'Advanced']]);
+    assert.deepEqual(search('memory-mapped'), [['Memory-mapped reads', 'Advanced']]);
+    // Saved values and hidden fields never show up.
+    assert.deepEqual(search('web.host'), []);
+    assert.deepEqual(search('127.0.0.1'), []);
 
-    app.showAdvancedConfig = true;
-    const advanced = nookConfigSections(app, 'advanced');
-    // With the switch on, advanced fields join their own sections in schema order, flagged.
-    const merged = nookConfigSections(app);
-    assert.deepEqual(merged.slice(0, 2).map(group => group.title), ['Avatars', 'Analytics']);
-    // Settings > Access edits the address beside the passwords.
-    assert.ok(merged.flatMap(group => group.fields).every(item => !['web.host', 'web.port', 'web.app_password'].includes(item.path)));
-    const check = merged.find(group => group.title === 'Check');
-    assert.equal(check.advanced, false);
-    assert.deepEqual(check.fields.map(item => [item.path, item.advanced]), [
-        ['check.enabled', false], ['check.cadence', false], ['check.time', false],
-        ['check.weekday', false], ['check.context_enabled', false], ['check.detail_budget', true],
-    ]);
-    assert.equal(merged.find(group => group.title === 'Sync speed').advanced, true);
-    // A group's note comes from the schema.
-    assert.match(merged.find(group => group.title === 'Sync speed').note, /^The defaults are tuned to stay under X's rate limits\./);
-    assert.deepEqual(merged.flatMap(group => group.fields).map(item => item.path).sort(),
-        [...basic, ...advanced].flatMap(group => group.fields).map(item => item.path).sort());
-    const fields = [...basic, ...advanced].flatMap(group => group.fields);
-    const paths = fields.map(field => field.path);
-    // Every visible field outside the blacklist appears exactly once.
-    const expected = Object.entries(defaults).flatMap(([section, values]) => Object.keys(values).map(key => `${section}.${key}`))
-        .filter(item => !schema.blacklist.includes(item) && !['sync.reply_linked_limit', 'check.context_days', 'check.day_of_month'].includes(item));
-    assert.deepEqual([...paths].sort(), [...expected].sort());
-    assert.ok(!paths.includes('sync.collections'));
+    assert.deepEqual(search('gemini'), []);
+    assert.deepEqual(search('gemini', { automatedTaggingInstalled: true }), [['Automated tagging', 'Add-ons']]);
+    const named = options => search('web password', options).map(([label]) => label);
+    assert.ok(named().includes('Web password'));
+    assert.ok(!named({ isDemo: true }).includes('Web password'), 'the demo has no Access page');
+    assert.deepEqual(search('ocr', { isDemo: true }), [], 'nor add-ons, which need a server');
+    assert.deepEqual(search('   '), []);
+});
 
-    const field = name => fields.find(item => item.path === name);
-    assert.equal(field('web.analytics_refresh_time').type, 'time');
-    assert.equal(field('sync.reply_linked_depth').type, 'toggle01');
-    assert.ok(!paths.includes('sync.reply_linked_limit'));
-    app.configData.sync.reply_linked_depth = 1;
-    const replyLimit = nookConfigSections(app, 'advanced').flatMap(group => group.fields)
-        .find(item => item.path === 'sync.reply_linked_limit');
-    assert.equal(replyLimit.type, 'number');
-    assert.equal(replyLimit.number.min, 1);
-    assert.equal(replyLimit.number.step, 1);
+test('every info symbol has its text, and every text its symbol', () => {
+    const { NOOK_SETTINGS_INFO, nookInfo } = loadScripts(browserContext(), appScripts(), '({NOOK_SETTINGS_INFO, nookInfo})');
+    const used = new Set(Array.from(pageHtml().matchAll(/nookInfo\((['"])(.+?)\1\)/g), match => match[2]));
+    assert.deepEqual([...used].sort(), Object.keys(NOOK_SETTINGS_INFO).sort());
+    assert.equal(nookInfo('Page cache', ''), '');
+    assert.match(nookInfo('Speed', 'Fast & slow'), /aria-label="About Speed"[\s\S]*Fast &amp; slow/);
+    assert.doesNotMatch(pageHtml(), /<h2[^>]*>[^<]*<span class="nook-info"/, 'page titles carry no info symbol');
+});
+
+test('Advanced lists the fields no other page edits, in the schema\'s sections and units', () => {
+    const { nookConfigSections, nookConfigFormat, nookConfigDisabled, nookConfigShown } = loadScripts(
+        browserContext(), ['settings.js'], '({nookConfigSections, nookConfigFormat, nookConfigDisabled, nookConfigShown})',
+    );
+    const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
+    const app = { configSchema: schema, configData: structuredClone(defaults) };
+    const titles = () => Array.from(nookConfigSections(app), group => group.title);
+    const fields = everything => Array.from(nookConfigSections(app, everything).flatMap(group => group.fields));
+    const paths = everything => fields(everything).map(field => field.path);
+    const field = name => fields(true).find(item => item.path === name);
+    assert.deepEqual(titles(), ['Speed', 'When X limits requests', 'Linked posts', 'Checks', 'FxEmbed', 'Avatars', 'Database', 'Developer']);
+
+    const editable = Object.entries(defaults).flatMap(([section, values]) => Object.keys(values).map(key => `${section}.${key}`))
+        .filter(item => !schema.blacklist.includes(item));
+    assert.deepEqual([...paths(true)].sort(), [...editable].sort());
+    // Rows that only matter once another setting is on wait for it, and keep their value.
+    assert.deepEqual(editable.filter(item => !paths().includes(item)).sort(), ['check.context_days', 'sync.reply_linked_limit']);
     app.configData.sync.reply_linked_limit = 3;
-    app.configData.sync.reply_linked_depth = 0;
-    assert.ok(!nookConfigSections(app, 'advanced').flatMap(group => group.fields)
-        .some(item => item.path === 'sync.reply_linked_limit'));
-    assert.equal(app.configData.sync.reply_linked_limit, 3, 'hiding the limit preserves the saved choice');
-    assert.equal(field('check.cadence').type, 'select');
-    assert.equal(nookConfigFormat(field('check.cadence'), 'weekly'), 'Weekly');
-    assert.deepEqual(field('check.cadence').options.map(option => option.value), ['daily', 'weekly', 'monthly']);
-    assert.equal(nookConfigDisabled(app, field('check.context_enabled')), false, 'context can be configured while automatic checks are off');
+    app.configData.sync.reply_linked_depth = 1;
     app.configData.check.context_enabled = true;
-    const contextCycle = nookConfigSections(app, 'basic').flatMap(group => group.fields).find(item => item.path === 'check.context_days');
-    assert.equal(contextCycle.advanced, false);
-    assert.equal(nookConfigDisabled(app, contextCycle), false);
-    app.configData.check.context_days = 90;
-    app.configData.check.context_enabled = false;
-    assert.ok(!nookConfigSections(app).flatMap(group => group.fields).some(item => item.path === 'check.context_days'));
-    assert.equal(app.configData.check.context_days, 90);
-    app.configData.check.cadence = 'monthly';
-    const monthly = nookConfigSections(app, 'basic').flatMap(group => group.fields);
-    assert.ok(monthly.some(item => item.path === 'check.day_of_month'));
-    assert.ok(!monthly.some(item => item.path === 'check.weekday'));
-    app.configData.check.cadence = 'daily';
-    assert.ok(!nookConfigSections(app).flatMap(group => group.fields).some(item => ['check.weekday', 'check.day_of_month'].includes(item.path)));
-    assert.equal(nookConfigFormat(field('database.cache_size_kb'), 524288), '512 MiB');
-    assert.equal(nookConfigFormat(field('sync.page_delay'), 2), `2 ${schema.units['sync.page_delay']}`);
-    // Avatar cache limits depend on fetching avatars.
-    app.configData.web.fetch_avatars = false;
-    assert.equal(nookConfigDisabled(app, field('web.avatar_cache_limit_mb')), true);
-    app.configData.web.fetch_avatars = true;
-    assert.equal(nookConfigDisabled(app, field('web.avatar_cache_limit_mb')), false);
+    assert.deepEqual([...paths()].sort(), [...editable].sort());
+    assert.equal(nookConfigShown(app, field('sync.reply_linked_limit')), 3);
+    app.configData.fxtwitter.enabled = false;
+    assert.ok(!paths().includes('check.context_days') && !paths().includes('fxtwitter.base_url'));
+    assert.equal(nookConfigDisabled(app, field('check.detail_budget')), true);
+    assert.equal(nookConfigDisabled(app, field('sync.page_delay')), false);
+
+    assert.equal(field('web.analytics_refresh_time').type, 'time');
+    assert.equal(nookConfigFormat(field('web.analytics_refresh_time'), '17:30'), '5:30 PM');
+    assert.equal(field('sync.reply_linked_depth').type, 'switch');
+    assert.deepEqual(plain(field('sync.reply_linked_limit').number), { min: 1, step: 1 });
+    assert.equal(nookConfigShown(app, field('database.mmap_size_bytes')), 1024);
+    assert.equal(nookConfigFormat(field('database.cache_size_kb'), 524288), '512 MiB');
+    assert.equal(nookConfigFormat(field('sync.page_delay'), 2), '2 sec');
+
+    // A field the schema doesn't know yet still shows, under its config.toml section.
+    app.configData.web.new_option = true;
+    const added = nookConfigSections(app).at(-1);
+    assert.deepEqual([added.title, added.fields[0].label, added.fields[0].type], ['Web', 'New option', 'switch']);
 });
 
 test('all media layout preferences restore after initialization, with a safe default', () => {

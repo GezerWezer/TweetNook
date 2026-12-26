@@ -127,10 +127,10 @@ function setupDialog() {
             }
         },
 
-        // Setup's Schedule step shows only how often and when; Settings → Schedule has the rest.
+        // Setup's Schedule step shows only how often and when; Settings → Sync has the rest.
         get setupScheduleSummary() {
             if (!this.scheduleForm) return '';
-            const sentence = nookScheduleSentence(this, { details: false });
+            const sentence = nookScheduleSentence(this);
             const when = sentence ? sentence[0].toLowerCase() + sentence.slice(1) : '';
             return this.scheduleForm.enabled ? `Syncs ${when}.` : `Off. When on, syncs ${when}.`;
         },
@@ -138,7 +138,7 @@ function setupDialog() {
         async saveSetupSchedule() {
             if (!this.scheduleForm || this.scheduleSaving || !this.scheduleRandomWindowValid()) return;
             if (this.setupData?.completed) {
-                // After Setup, the Schedule page saves as it does in Settings.
+                // After Setup, the schedule saves as it does in Settings.
                 if (this.scheduleHasChanges()) await this.saveScheduleSettings();
                 if (!this.scheduleError) this.goToSetupStep(4);
                 return;
@@ -158,7 +158,6 @@ function setupDialog() {
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not save schedule'));
                 this.scheduleSettings = data;
                 this.scheduleForm = this.normalizeScheduleConfig(data.config);
-                this.syncScheduleTimePicker();
                 this.scheduleOriginal = JSON.parse(JSON.stringify(this.scheduleForm));
                 this.nookSyncCollections = data.collections;
                 this.goToSetupStep(4);

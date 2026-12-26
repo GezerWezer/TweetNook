@@ -1,5 +1,5 @@
-// Settings: categories, detail pages, and the pages for Appearance, Schedule, Tags, Configuration, and Logs.
-// Access has its own module, features/access.js.
+// Settings: moving between its pages, and what the Sync, Tags, Appearance, Logs and Advanced pages
+// work out for themselves. What every page shares is in features/settings-page.js.
 let nookSettingsTrigger = null;
 const nookInitialSettings = new URLSearchParams(location.search).get('settings');
 function nookSettingsRememberFocus() { nookSettingsTrigger = document.activeElement; }
@@ -8,10 +8,14 @@ function nookSettingsRestoreFocus() {
     ? nookSettingsTrigger : document.querySelector('.nook-utilities button[title="Settings"]');
   target?.focus();
 }
+const NOOK_SETTINGS_PAGES = {
+  sync:'Sync', tags:'Tags', addons:'Add-ons', appearance:'Appearance', access:'Access',
+  notifications:'Notifications', logs:'Logs', advanced:'Advanced', about:'About',
+};
+// Where pages went, so saved links to them still open something.
+const NOOK_SETTINGS_MOVED = { schedule:'sync', config:'advanced', setup:'access' };
 function nookSettingsTitle(key) {
-  return {appearance:'Appearance',schedule:'Schedule',tags:'Tags',
-    addons:'Add-ons',notifications:'Notifications',
-    setup:'Setup',config:'Configuration',access:'Access',logs:'Logs',about:'About'}[key] || 'Settings';
+  return NOOK_SETTINGS_PAGES[key] || 'Settings';
 }
 function nookSettingsFocus(app) {
   if (app.nookSettingsDetail || window.matchMedia('(min-width:800px)').matches)
@@ -22,12 +26,13 @@ function nookSettingsNavigate(app, key) {
   app.nookLogRun = null;
   app.nookAddon = null;
   app.nookDetailScrolled = false;
+  app.settingsSaved = false;
   app.settingsTab = key;
   app.nookSettingsDetail = true;
-  if (key === 'setup' && !app.isDemo) app.fetchSetup();
-  if (key === 'schedule') app.fetchScheduleSettings();
+  if (['access', 'sync'].includes(key) && !app.isDemo) app.fetchSetup();
+  if (key === 'sync') app.fetchScheduleSettings();
   if (key === 'notifications') app.fetchNotices();
-  if (key === 'config') app.fetchConfig();
+  if (['advanced', 'sync'].includes(key)) app.fetchConfig();
   if (key === 'access') app.fetchAccess();
   if (key === 'logs') app.fetchActivityRuns();
   if (key === 'about') app.fetchAbout();
@@ -46,25 +51,23 @@ function nookSettingsBack(app) {
   if (app.settingsTab === 'logs' && app.nookLogRun) {
     const runId = app.nookLogRun.run_id;
     app.nookLogRun = null;
-    app.$nextTick(() => document.querySelector(`.nook-log-row[data-run="${CSS.escape(runId)}"]`)?.focus());
+    app.$nextTick(() => document.querySelector(`#nook-settings-detail [data-run="${CSS.escape(runId)}"]`)?.focus());
     return;
   }
   if (app.settingsTab === 'addons' && app.nookAddon) {
     const addon = app.nookAddon;
     app.nookAddon = null;
-    app.$nextTick(() => document.querySelector(`.nook-addon-row[data-addon="${CSS.escape(addon)}"]`)?.focus());
+    app.$nextTick(() => document.querySelector(`#nook-settings-detail [data-addon="${CSS.escape(addon)}"]`)?.focus());
     return;
   }
   app.nookSettingsDetail = false;
   app.$nextTick(() => document.getElementById('nook-nav-' + app.settingsTab)?.focus());
 }
 function nookSettingsInit(app) {
-  const requested = nookInitialSettings;
+  const requested = NOOK_SETTINGS_MOVED[nookInitialSettings] || nookInitialSettings;
   if (!requested) return;
   app.openSettings();
-  if (['appearance','schedule','tags','addons','notifications','config','access','logs','setup','about'].includes(requested))
-    nookSettingsNavigate(app, requested);
-  // Automated tagging moved under Add-ons; older links still open it.
+  if (requested in NOOK_SETTINGS_PAGES) nookSettingsNavigate(app, requested);
   else if (requested === 'automated-tagging') nookOpenAddon(app, requested);
 }
 function nookSettingsTrap(event, shell) {
@@ -79,182 +82,88 @@ function nookSettingsTrap(event, shell) {
     event.preventDefault(); first.focus();
   }
 }
-function nookFontSizeLabel(key) {
-  return {small:'Small',default:'Default',large:'Large',xl:'Extra large'}[key] || 'Default';
-}
-function nookSetFontSize(app, value) {
-  const sizes = [['small','14px'],['default','15px'],['large','16px'],['xl','18px']];
-  const choice = sizes[Number(value)];
-  if (choice) app.setFontSize(...choice);
-}
 function nookCopy(value) { return JSON.parse(JSON.stringify(value)); }
-// Configuration: config.toml values grouped by task. The server schema supplies the groups, labels,
-// help, units, controls, and dependencies; fields it doesn't group still appear under their section.
+// Advanced: config.toml's values in the sections, labels and units the server's schema gives them.
+// A field it doesn't group still appears, under its config.toml section.
 function nookConfigPath(path) { const index = path.indexOf('.'); return [path.slice(0, index), path.slice(index + 1)]; }
 function nookConfigAt(source, path) { const [section, key] = nookConfigPath(path); return source?.[section]?.[key]; }
-function nookConfigSentence(label) {
-  return String(label).split(' ').map((word, index) => index && /^[A-Z][a-z]+$/.test(word) ? word.toLowerCase() : word).join(' ');
-}
-function nookConfigField(app, path) {
+function nookConfigPut(target, path, value) {
   const [section, key] = nookConfigPath(path);
-  const schema = app.configSchema || {};
-  const control = schema.controls?.[path];
-  const type = control === 'time' ? 'time' : control === 'switch' ? 'toggle01' : app.getFieldType(section, key);
+  if (target?.[section]) target[section][key] = nookCopy(value);
+}
+function nookConfigSame(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+function nookConfigSentence(label) { return label[0].toUpperCase() + label.slice(1).replace(/_/g, ' '); }
+function nookConfigField(app, path) {
+  const schema = app.configSchema, value = nookConfigAt(app.configData, path);
+  const type = { boolean: 'switch', number: 'number' }[typeof value] || 'text';
   return {
-    path, section, key, type,
-    label: schema.labels?.[path] || nookConfigSentence(key.replace(/_/g, ' ')),
-    unit: schema.units?.[path] || '',
+    path, type: schema.controls?.[path] || type,
+    label: schema.labels?.[path] || nookConfigSentence(nookConfigPath(path)[1]),
     help: schema.descriptions?.[path] || '',
-    bytes: schema.byte_units?.[path] || 0,
+    info: schema.infos?.[path] || '',
+    unit: schema.units?.[path] || '',
+    scale: schema.scales?.[path] || 1,
     requires: schema.requires?.[path] || [],
-    options: schema.select_options?.[path] || [],
     number: schema.number_constraints?.[path] || {},
   };
 }
-// One list of sections: basic fields always, plus advanced ones (flagged) while the switch is on.
-// A section with only advanced fields is flagged too, and is hidden while the switch is off.
-function nookConfigSections(app, tier = 'all') {
+// `everything` includes the fields that others being off leave out, for Search settings.
+function nookConfigSections(app, everything = false) {
   if (!app.configData || !app.configSchema) return [];
-  if (tier === 'advanced' && !app.showAdvancedConfig) return [];
-  const schema = app.configSchema;
-  const advanced = path => !schema.whitelist.includes(path);
+  const schema = app.configSchema, blocked = new Set(schema.blacklist);
   const shown = path => {
-    const [section, key] = nookConfigPath(path);
-    if (!app.configData[section] || !(key in app.configData[section]) || schema.blacklist.includes(path)) return false;
-    if ((schema.visible_when?.[path] || []).some(required => !nookConfigAt(app.configData, required))) return false;
-    if (Object.entries(schema.visible_values?.[path] || {}).some(([required, value]) => nookConfigAt(app.configData, required) !== value)) return false;
-    if (tier === 'search') return true;
-    if (tier === 'all') return !advanced(path) || app.showAdvancedConfig;
-    return advanced(path) === (tier === 'advanced');
+    const value = nookConfigAt(app.configData, path);
+    if (value === undefined || (value !== null && typeof value === 'object') || blocked.has(path)) return false;
+    return everything || (schema.visible_when?.[path] || []).every(required => nookConfigAt(app.configData, required));
   };
-  const field = path => ({ ...nookConfigField(app, path), advanced: advanced(path) });
-  const grouped = new Set((schema.groups || []).flatMap(group => group.fields));
-  const groups = (schema.groups || []).map(group => ({ ...group, fields: group.fields.filter(shown).map(field) }));
-  // Settings config.toml gains later still appear, under their schema section.
+  const groups = schema.groups.map(group => ({ title: group.title, info: schema.infos?.[group.title], fields: group.fields.filter(shown) }));
+  const grouped = new Set(schema.groups.flatMap(group => group.fields));
   for (const [section, fields] of Object.entries(app.configData)) {
     const rest = Object.keys(fields).map(key => `${section}.${key}`).filter(path => shown(path) && !grouped.has(path));
-    if (rest.length) groups.push({ title: nookConfigSentence(schema.labels?.[section] || section), fields: rest.map(field) });
+    if (rest.length) groups.push({ title: nookConfigSentence(section), fields: rest });
   }
-  return groups.filter(group => group.fields.length).map(group => ({ ...group, advanced: group.fields.every(item => item.advanced) }));
+  return groups.filter(group => group.fields.length).map(group => ({ ...group, fields: group.fields.map(path => nookConfigField(app, path)) }));
 }
-// The overview describes the effective settings without exposing free-form values.
-function nookConfigSummary(app, group) {
-  const value = path => nookConfigAt(app.configData, path);
-  const formatted = path => nookConfigFormat(nookConfigField(app, path), value(path));
-  switch (group.title) {
-    case 'Avatars':
-      if (!value('web.fetch_avatars')) return 'Saved avatars only';
-      return value('web.avatar_cache_limit_enabled')
-        ? `Download as you browse · ${formatted('web.avatar_cache_limit_mb')} cache limit`
-        : 'Download as you browse · Unlimited cache';
-    case 'Quoted and linked posts':
-      return value('sync.reply_linked_depth') ? 'Include links in replies' : 'Skip links in replies';
-    case 'Check':
-      if (!value('fxtwitter.enabled')) return 'Unavailable while FxTwitter is off';
-      if (!value('check.enabled')) return 'Automatic checks off';
-      return `${formatted('check.cadence')} at ${formatted('check.time')}`;
-    case 'FxTwitter': return value('fxtwitter.enabled') ? 'Post lookups enabled' : 'Post lookups off';
-    default:
-      return group.fields.slice(0, 2).map(field => {
-        if (['text', 'password'].includes(field.type)) return field.label;
-        return `${field.label} · ${nookConfigFormat(field, value(field.path))}`;
-      }).join(' · ');
+function nookConfigDisabled(app, field) { return field.requires.some(path => !nookConfigAt(app.configData, path)); }
+// A number behind a switch (0 is off) is on from 1 up.
+function nookConfigOn(app, field) { return Number(nookConfigAt(app.configData, field.path)) >= 1; }
+function nookConfigToggle(app, field) {
+  const on = nookConfigOn(app, field), number = typeof nookConfigAt(app.configData, field.path) === 'number';
+  return app.changeConfig({ [field.path]: number ? Number(!on) : !on });
+}
+function nookConfigScaled(field, value) { return field.scale === 1 ? value ?? '' : Number((value / field.scale).toFixed(2)); }
+function nookConfigShown(app, field) { return nookConfigScaled(field, nookConfigAt(app.configData, field.path)); }
+// A typed value is saved when its field is left. One that can't be used puts the saved value back.
+function nookConfigTyped(app, field, input) {
+  const text = input.value.trim(), shown = nookConfigShown(app, field);
+  const number = field.type === 'number';
+  if (!text || (number && !input.checkValidity()) || text === String(shown)) {
+    input.value = shown;
+    return;
   }
+  const value = number ? Number(text) * field.scale : text;
+  app.changeConfig({ [field.path]: number && field.scale !== 1 ? Math.round(value) : value });
 }
-
-// Search labels and schema metadata only. A saved value may contain private text.
-function nookConfigResults(app) {
-  const query = app.configSearch.trim().toLowerCase();
-  if (!query) {
-    const groups = nookConfigSections(app);
-    return { groups: groups.sort((a, b) => Number(a.advanced) - Number(b.advanced)), hidden: 0 };
-  }
-  const words = query.split(/\s+/);
-  let hidden = 0;
-  const groups = [];
-  for (const group of nookConfigSections(app, 'search')) {
-    const fields = group.fields.filter(field => {
-      const text = [group.title, field.label, field.path, field.help].join(' ').toLowerCase();
-      if (!words.every(word => text.includes(word))) return false;
-      if (!field.advanced || app.showAdvancedConfig) return true;
-      hidden++;
-      return false;
-    });
-    if (fields.length) groups.push({ ...group, fields, advanced: fields.every(field => field.advanced) });
-  }
-  return { groups, hidden };
+function nookConfigChanged(app, field) {
+  return field.type !== 'switch' && !nookConfigSame(nookConfigAt(app.configData, field.path), nookConfigAt(app.configDefaults, field.path));
 }
-
-function nookConfigSet(app, field, value) { app.configData[field.section][field.key] = value; app.nookConfigSaved = false; }
-function nookConfigSame(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-function nookConfigDisabled(app, field) { return app.configSaving || field.requires.some(path => !nookConfigAt(app.configData, path)); }
-function nookConfigOn(app, field) { const value = nookConfigAt(app.configData, field.path); return field.type === 'toggle01' ? Number(value) >= 1 : !!value; }
-function nookConfigToggle(app, field) { const on = nookConfigOn(app, field); nookConfigSet(app, field, field.type === 'toggle01' ? (on ? 0 : 1) : !on); }
-function nookConfigState(app, field) {
-  const value = nookConfigAt(app.configData, field.path), fallback = nookConfigAt(app.configDefaults, field.path);
-  if (!nookConfigSame(value, nookConfigAt(app.configOriginal, field.path))) return 'dirty';
-  return fallback === undefined || nookConfigSame(value, fallback) ? 'default' : 'custom';
-}
-function nookConfigBytes(bytes) {
-  const units = ['bytes', 'KiB', 'MiB', 'GiB', 'TiB'];
-  let value = Number(bytes), unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return `${Number.isInteger(value) ? value : value.toFixed(1)}\u00a0${units[unit]}`;
-}
+function nookConfigReset(app, field) { return app.changeConfig({ [field.path]: null }); }
 function nookConfigFormat(field, value) {
-  if (field.type === 'boolean' || field.type === 'toggle01') return (field.type === 'toggle01' ? Number(value) >= 1 : value) ? 'On' : 'Off';
   if (field.type === 'time') return nookTimeLabel(value);
-  if (field.type === 'select') return field.options.find(option => option.value === value)?.label || String(value);
-  if (field.type === 'password') return value ? 'set' : 'empty';
-  if (value === null || value === undefined || value === '') return 'empty';
-  if (field.bytes) return nookConfigBytes(Number(value) * field.bytes);
-  return field.unit ? `${value} ${field.unit}` : String(value);
+  return [nookConfigScaled(field, value), field.unit].filter(part => part !== '').join(' ');
 }
-function nookConfigHelp(app, field) {
-  const value = Number(nookConfigAt(app.configData, field.path));
-  const size = field.bytes && Number.isFinite(value) && value > 0 && field.unit !== nookConfigBytes(value * field.bytes).split('\u00a0')[1] ? ` Currently ${nookConfigBytes(value * field.bytes)}.` : '';
-  return (field.help + size).trim();
-}
-function nookConfigStateText(app, field) {
-  return nookConfigState(app, field) === 'dirty' ? 'Unsaved change' : `Default: ${nookConfigFormat(field, nookConfigAt(app.configDefaults, field.path))}`;
-}
-function nookConfigStateAction(app, field) {
-  if (nookConfigState(app, field) === 'dirty') return nookConfigSet(app, field, nookCopy(nookConfigAt(app.configOriginal, field.path)));
-  nookConfigSet(app, field, nookCopy(nookConfigAt(app.configDefaults, field.path)));
-  // Saving a reset field removes its explicit value from config.toml instead of writing the default.
-  if (!app.nookConfigResets.includes(field.path)) app.nookConfigResets.push(field.path);
-}
-function nookConfigTimeOptions(current) {
-  const times = Array.from({ length: 96 }, (_, index) => `${String(Math.floor(index / 4)).padStart(2, '0')}:${String(index % 4 * 15).padStart(2, '0')}`);
-  if (current && !times.includes(current)) times.push(current), times.sort();
-  return times.map(time => ({ value: time, label: nookTimeLabel(time) }));
-}
-async function nookSaveConfig(app) {
-  const changes = app.changedConfigValues();
-  for (const path of app.nookConfigResets) {
-    if (path in changes && nookConfigSame(nookConfigAt(app.configData, path), nookConfigAt(app.configDefaults, path))) changes[path] = null;
-  }
-  app.nookConfigResets = [];
-  if (await app.submitConfigChanges(changes)) app.nookConfigSaved = true;
-}
-// Restore every explicit value except credentials and keys.
+// Restore covers every value config.toml sets except credentials, keys and the rules someone wrote
+// for their agent.
 function nookConfigResettable(app) {
-  const preserved = new Set(['tagging.api_key', 'web.password_hash', 'web.app_password', 'web.read_only_app_password']);
-  return (app.configExplicit || []).filter(path => !path.startsWith('auth.') && !preserved.has(path));
-}
-function nookConfigCanRestore(app) { return nookConfigResettable(app).length > 0 || Object.keys(app.changedConfigValues()).length > 0; }
-function nookConfigRestoreQuestion(app) {
-  const count = nookConfigResettable(app).length, unsaved = Object.keys(app.changedConfigValues()).length;
-  const saved = count ? (count === 1 ? 'Reset 1 saved setting to its default' : `Reset ${count} saved settings to their defaults`) : 'Nothing saved differs from the defaults';
-  return `${saved}${unsaved ? `${count ? ' and discard' : '. Discard'} ${unsaved} unsaved change${unsaved === 1 ? '' : 's'}` : ''}?`;
+  const preserved = new Set(['tagging.api_key', 'agent_tagging.instructions', 'web.password_hash', 'web.app_password', 'web.read_only_app_password']);
+  return app.configExplicit.filter(path => !path.startsWith('auth.') && !preserved.has(path));
 }
 async function nookRestoreDefaults(app) {
-  app.configData = nookCopy(app.configOriginal);
-  app.nookConfigResets = [];
-  const changes = Object.fromEntries(nookConfigResettable(app).map(path => [path, null]));
-  if (await app.submitConfigChanges(changes)) app.nookConfigSaved = true;
+  await app.changeConfig(Object.fromEntries(nookConfigResettable(app).map(path => [path, null])));
+  // Other pages keep their own copies of what they edit.
+  app.fetchScheduleSettings();
+  app.fetchAutomatedTagging();
 }
-
 
 // Appearance: every theme is visible, grouped by light and dark backgrounds.
 // Themes that recreate a whole interface rather than recolour X's are Special.
@@ -307,15 +216,14 @@ function nookTagsPage() {
       const tags = this.globalTags;
       if (source !== tags) {
         const counts = new Map();
-        let total = 0, max = 1;
+        let max = 1;
         for (const tag of tags) {
           const count = tag.count || 0;
           counts.set(tag.tag, count);
-          total += count;
           max = Math.max(max, count);
         }
         source = tags;
-        catalog = { counts, total, max };
+        catalog = { counts, max };
       }
       return catalog;
     },
@@ -343,12 +251,9 @@ function nookTagsPage() {
     changePage(step) {
       this.page = Math.max(1, Math.min(this.currentPage() + step, this.pageCount()));
       this.closeMenu(false);
-      this.$el.scrollTop = 0;
-      this.$nextTick(() => this.$refs.tagListHeading?.focus());
-    },
-    summary() {
-      const total = this.catalog().total;
-      return this.globalTags.length ? `${this.globalTags.length} tags · used ${total.toLocaleString()} times` : 'Tag a tweet from its menu to start.';
+      // $root is the scrolling page; $el would be the button that was pressed.
+      this.$root.scrollTop = 0;
+      this.$nextTick(() => this.$refs.tagList?.focus({ preventScroll: true }));
     },
     countLabel: nookCountLabel,
     countOf(name) { return this.catalog().counts.get(name) || 0; },
@@ -735,10 +640,11 @@ function nookLogsPage() {
   };
 }
 
-// Custom dropdown (listbox). TweetNook uses these instead of native selects; see design.md.
+// Custom dropdown (listbox), with its markup in fragments/settings/select-body.html. TweetNook uses
+// these instead of native selects; see design.md. An option can carry a detail and its own font.
 function nookSelect({ label, options, value, choose, searchable = false }) {
   return {
-    label, searchable, placeholder: 'Search', open: false, up: false, query: '', active: 0, typed: '', typedAt: 0,
+    label, searchable, open: false, up: false, query: '', active: 0, typed: '', typedAt: 0,
     uid: 'nook-select-' + Math.random().toString(36).slice(2, 8),
     all() { return options() || []; },
     filtered() {
@@ -747,6 +653,7 @@ function nookSelect({ label, options, value, choose, searchable = false }) {
       return term ? this.all().filter(option => normalize(`${option.label} ${option.detail || ''}`).includes(term)) : this.all();
     },
     isSelected(option) { return String(option.value) === String(value()); },
+    currentFont() { return this.all().find(option => this.isSelected(option))?.font || ''; },
     currentLabel() { return this.all().find(option => this.isSelected(option))?.label ?? String(value() ?? ''); },
     toggle() { this.open ? this.close(true) : this.openMenu(); },
     openMenu() {
@@ -792,27 +699,33 @@ function nookSelect({ label, options, value, choose, searchable = false }) {
   };
 }
 
-// Schedule options and plain-language summary, built from scheduleForm.
+// What the schedule's dropdowns offer, and its plain-language summary.
 const NOOK_WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 function nookOrdinal(n) { const suffix = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (suffix[(v - 20) % 10] || suffix[v] || suffix[0]); }
 function nookEvery(hours) {
   if (hours >= 24 && hours % 24 === 0) { const days = hours / 24; return days === 7 ? 'Every week' : days === 1 ? 'Every day' : `Every ${days} days`; }
   return hours === 1 ? 'Every hour' : `Every ${hours} hours`;
 }
+// A value set in config.toml that isn't offered here is added to the list.
 function nookWithCurrent(values, current) {
   const number = Number(current);
   return Number.isFinite(number) && !values.includes(number) ? [...values, number].sort((a, b) => a - b) : values;
 }
-function nookIntervalOptions(current) { return nookWithCurrent([1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168], current).map(hours => ({ value: hours, label: nookEvery(hours) })); }
-function nookDayOptions() { return Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: nookOrdinal(index + 1) })); }
-function nookHourOptions() { return Array.from({ length: 12 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) })); }
-function nookMinuteOptions() { return Array.from({ length: 60 }, (_, index) => { const minute = String(index).padStart(2, '0'); return { value: minute, label: minute }; }); }
-function nookDelayLabel(hours) {
-  if (hours === 0) return 'No delay';
+function nookHoursLabel(hours) {
   if (hours < 1) return `${Math.round(hours * 60)} min`;
+  if (hours > 24 && hours % 24 === 0) return `${hours / 24} days`;
   return hours === 1 ? '1 hour' : `${hours} hours`;
 }
-function nookDelayOptions(current) { return nookWithCurrent([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 18, 24], current).map(hours => ({ value: hours, label: nookDelayLabel(hours) })); }
+function nookHoursOptions(values, current) { return nookWithCurrent(values, current).map(hours => ({ value: hours, label: nookHoursLabel(hours) })); }
+function nookIntervalOptions(current) { return nookHoursOptions([1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168], current); }
+function nookDelayOptions(current) { return nookHoursOptions([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 18, 24], current); }
+function nookWeekdayOptions() { return NOOK_WEEKDAYS.map((label, value) => ({ value, label })); }
+function nookDayOptions() { return Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: nookOrdinal(index + 1) })); }
+function nookTimeOptions(current) {
+  const times = Array.from({ length: 96 }, (_, index) => `${String(Math.floor(index / 4)).padStart(2, '0')}:${String(index % 4 * 15).padStart(2, '0')}`);
+  if (current && !times.includes(current)) times.push(current), times.sort();
+  return times.map(time => ({ value: time, label: nookTimeLabel(time) }));
+}
 const nookZoneOffsets = new Map();
 function nookZoneOffset(zone) {
   if (zone === 'local') return '';
@@ -827,39 +740,15 @@ function nookZoneOffset(zone) {
 function nookZoneOptions(app) {
   return app.scheduleTimezoneOptions().map(zone => ({ value: zone.value, label: zone.label.replace(/_/g, ' '), detail: nookZoneOffset(zone.value) }));
 }
-function nookZoneNow(zone) {
-  if (!zone || zone === 'local') return 'Uses the time zone of the computer running TweetNook.';
-  try { return `It’s ${new Date().toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })} there now.`; }
-  catch (_) { return ''; }
-}
 function nookTimeLabel(time) {
   const [hour, minute] = String(time || '03:00').split(':').map(Number);
   return `${hour % 12 || 12}:${String(minute || 0).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
 }
-// details: false leaves out the random start window and time zone (used by Setup).
-function nookScheduleSentence(app, { details = true } = {}) {
+// How often and when only: the random delay and time zone are left out.
+function nookScheduleSentence(app) {
   const form = app.scheduleForm;
   if (!form) return '';
   if (form.cadence === 'hours') return nookEvery(Number(form.every_hours));
-  let sentence = form.cadence === 'daily' ? 'Every day' : form.cadence === 'weekly' ? `Every ${NOOK_WEEKDAYS[form.weekday] || 'week'}` : `On the ${nookOrdinal(Number(form.day_of_month))} of every month`;
-  sentence += ` at ${nookTimeLabel(form.time)}`;
-  if (!details) return sentence;
-  const earliest = Number(form.random_offset_min_hours), latest = Number(form.random_offset_max_hours);
-  if (form.randomize_time && app.scheduleRandomWindowValid() && latest > 0) {
-    sentence += earliest > 0 ? `, starting ${nookDelayLabel(earliest)} to ${nookDelayLabel(latest)} later` : `, starting up to ${nookDelayLabel(latest)} later`;
-  }
-  if (form.timezone && form.timezone !== 'local') sentence += ` (${form.timezone.replace(/_/g, ' ')})`;
-  return sentence;
-}
-function nookScheduleHeadline(app) {
-  if (!app.scheduleForm?.enabled) return 'Scheduled syncs are off';
-  const sentence = nookScheduleSentence(app);
-  return sentence ? 'Syncs ' + sentence[0].toLowerCase() + sentence.slice(1) : '';
-}
-function nookScheduleStatusLine(app) {
-  const form = app.scheduleForm, status = app.scheduleSettings;
-  if (app.scheduleHasChanges()) return form.enabled ? 'Not saved yet. Save to update the next sync.' : 'Not saved yet. Save to turn scheduled syncs off.';
-  if (!form.enabled) return 'Turn on automatic syncs to keep your archive current.';
-  if (status?.configured && status.date) return `Next sync ${status.date}${status.relative ? ` (${status.relative})` : ''}`;
-  return 'Save to schedule the next sync.';
+  const day = form.cadence === 'daily' ? 'Every day' : form.cadence === 'weekly' ? `Every ${NOOK_WEEKDAYS[form.weekday] || 'week'}` : `On the ${nookOrdinal(Number(form.day_of_month))} of every month`;
+  return `${day} at ${nookTimeLabel(form.time)}`;
 }

@@ -1,36 +1,13 @@
-/* Settings > Add-ons: the list of optional features and each one's nested page. */
-.nook-addons-error { margin-top:12px; }
-/* Rows are the Settings categories' own buttons, run edge to edge across the page. */
-.nook-addon-list { margin:0 -16px; }
-.nook-addon-state { flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
-/* As a run's state in Logs: work under way stands out. */
-.nook-addon-state.is-running { color:var(--accent-color); font-weight:700; }
+/* Settings > Add-ons: each optional feature's page, and Setup's own list of OCR languages. */
+.nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin:4px 0 12px; }
 
-/* An add-on's page: compact rows, label and help on the left, a small control on the right. */
-.nook-ocr-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.nook-ocr-row .nook-button { flex-shrink:0; }
-.nook-ocr-progress { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
-.nook-ocr-coverage { margin-top:12px; }
-.nook-ocr-error { margin:8px 0 0; font-size:13px; line-height:18px; }
-.nook-ocr .nook-section-title { margin-bottom:16px; }
-.nook-ocr .nook-section-title h3 { margin:0; }
-
-/* Model tiers: radio rows with the tier's state at the right. */
-.nook-ocr-tiers { display:flex; flex-direction:column; margin:0 -16px; }
+/* Setup's languages: a searchable list of checkbox rows, scrolling past a few. */
 .nook-ocr-tier { display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:10px 16px; border:0; background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }
 .nook-ocr-tier:hover:not(:disabled) { background:var(--hover-bg); }
 .nook-ocr-tier:disabled { cursor:default; opacity:.6; }
 .nook-ocr-tier[aria-checked="true"] { opacity:1; }
-.nook-ocr-radio { flex-shrink:0; width:20px; height:20px; border:2px solid var(--text-secondary); border-radius:50%; }
-.nook-ocr-tier[aria-checked="true"] .nook-ocr-radio { border-color:var(--accent-color); border-width:6px; }
 .nook-ocr-tier .nook-config-copy { flex:1; min-width:0; }
-.nook-ocr-tier-state { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
-.nook-ocr-tier-state svg { width:16px; height:16px; }
-.nook-ocr-tier-state.is-used { color:var(--accent-color); font-weight:700; }
-.nook-ocr-unused { margin-top:12px; }
-
-/* Languages: a searchable list of checkbox rows, scrolling within the page past a few. */
-.nook-ocr-languages-help { margin:0 0 12px; }
+.nook-ocr-tier-state { flex-shrink:0; color:var(--text-secondary); font-size:14px; line-height:18px; }
 .nook-ocr-language-search { margin-bottom:8px; }
 .nook-ocr-languages { display:flex; flex-direction:column; max-height:360px; overflow-y:auto; margin:0 -16px; }
 .nook-ocr-language { min-height:48px; padding:8px 16px; }
@@ -38,21 +15,26 @@
 .nook-ocr-language.is-included .nook-checkbox { opacity:.45; }
 .nook-ocr-languages-empty { margin:0; padding:12px 16px; }
 
+/* Automated tagging: what a test run said about the tweet. */
+.nook-tagging-result { padding:4px 0 10px; font-size:15px; line-height:20px; overflow-wrap:anywhere; }
+.nook-tagging-result p { margin:0 0 10px; }
+.nook-tagging-result .nook-set-help { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.nook-tagging-tags { display:flex; flex-wrap:wrap; gap:6px; }
+.nook-tagging-result details { margin-top:12px; color:var(--text-secondary); font-size:13px; }
+.nook-tagging-result summary { cursor:pointer; }
+.nook-tagging-result pre { margin:8px 0 0; white-space:pre-wrap; font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace; }
+
 /* An agent add-on's page: its setup and app password, then, for Agent tagging, the owner's
    preferences and what each cleanup changed. */
-.nook-addons .nook-access > .nook-access-actions { margin-top:0; }
-/* :last-child still finds the cleanups section while it is hidden. */
-.nook-agent .nook-setting-section.is-last { border-bottom:0; box-shadow:none; }
-.nook-agent-error { margin-top:8px; }
 
 /* Tagging rules: tabbed between the owner's inline bulleted preferences and the built-in rules. */
-.nook-agent .nook-section-title h3 { margin:0; }
+.nook-agent .nook-section-title h3 { margin-bottom:0; }
 .nook-pref-status { display:inline-flex; align-items:center; gap:8px; font-size:13px; white-space:nowrap; }
 .nook-pref-count { color:var(--destructive-color); font-weight:700; font-variant-numeric:tabular-nums; }
 .nook-agent-tabs { margin:12px -16px 0; border-bottom:1px solid var(--border-color); }
 .nook-agent-tabs .nook-tab-label { gap:6px; }
 .nook-agent-tab-count { font-size:12px; font-weight:700; color:var(--text-secondary); }
-.nook-pref-help { margin:14px 0 0; }
+.nook-set-note.nook-pref-help { margin-top:12px; }
 .nook-prefs { margin-top:10px; }
 .nook-pref-list { margin:0; padding:0; list-style:none; }
 .nook-pref { position:relative; display:flex; align-items:flex-start; gap:4px; margin:0 -10px; padding:2px 4px 2px 26px; border-radius:var(--radius-lg); transition:background-color 120ms ease; }
@@ -108,7 +90,7 @@
 .nook-cleanup .nook-topic-trigger { justify-content:space-between; }
 .nook-cleanup-body { padding:2px 0 20px; }
 .nook-cleanup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:5px 0; }
-.nook-cleanup-row > .nook-button { flex:none; margin-right:-12px; }
+.nook-cleanup-row > .nook-button { flex:none; margin-right:-13px; }
 .nook-cleanup-tags { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .nook-cleanup-tag { display:inline-flex; align-items:center; min-height:30px; padding:0 12px; border-radius:var(--radius-full); background:var(--bg-tertiary); color:var(--text-secondary); font-size:14px; line-height:18px; overflow-wrap:anywhere; }
 .nook-cleanup-into { display:inline-flex; align-items:center; gap:6px; min-width:0; }
