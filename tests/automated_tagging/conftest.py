@@ -58,6 +58,19 @@ class Store(ArchiveStore):
             )
         self.conn.commit()
 
+    def bookmark(self, tweet_id: str) -> None:
+        """Make an added tweet one the real candidate query offers: saved, with its details."""
+        self.conn.execute(
+            "UPDATE archive SET enrichment_state = 'done' WHERE row_key = ?",
+            (f"tweet_object:{tweet_id}",),
+        )
+        self.conn.execute(
+            "INSERT INTO archive (row_key, record_type, tweet_id, collection_type, "
+            "created_at_ts, sort_index) VALUES (?, 'tweet', ?, 'bookmark', 1, ?)",
+            (f"tweet:bookmark::{tweet_id}", tweet_id, tweet_id),
+        )
+        self.conn.commit()
+
     def get_tag_counts(self, query: str = "", limit: int = 50) -> list[dict[str, Any]]:
         tags = [{"tag": "Deadlock", "count": 9}, {"tag": "Ivy (Deadlock)", "count": 3}]
         return [tag for tag in tags if query.casefold() in tag["tag"].casefold()][:limit]

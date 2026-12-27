@@ -69,6 +69,13 @@ def test_one_bad_result_is_reported_and_the_rest_are_saved(archive, tagging) -> 
         "tags must be {tag, why} objects, not serialized strings",
         "unknown post_id '999'",
     ]
+    # Only the valid result of post 1 was written, and all of it.
+    assert _saved(archive.store, "1") == {
+        "tags": ["Cats"],
+        "description": "A cat sits in a box far too small for it.",
+    }
+    assert _saved(archive.store, "999") is None
+    assert list(archive.store.agent_tagging_records(["1", "999"])) == ["1"]
 
 
 def test_warnings_name_what_a_result_misses(archive, tagging) -> None:

@@ -77,8 +77,16 @@ def test_an_audit_keeps_or_replaces_results_and_records_both(archive, tagging) -
 
     assert (outcome["kept"], outcome["saved"]) == (1, 1)
     assert outcome["problems"] == ["Post '3': not tagged by a tagger, so not audited"]
-    assert store.saved_tags(["2"])["2"]["tags"] == ["Specific Meme"]
-    assert store.agent_audit_count() == 2
+    assert store.saved_tags(["1", "2"]) == {
+        "1": {"tags": [], "description": "Something"},
+        "2": {
+            "tags": ["Specific Meme"],
+            "description": "A reaction image using a specific meme format from 2023.",
+        },
+    }
+    assert store.agent_tagging_records(["2"])["2"]["sources"] == ["https://example.com/meme"]
+    audits = store.conn.execute("SELECT tweet_id, changed FROM agent_audits ORDER BY tweet_id")
+    assert [tuple(row) for row in audits] == [("1", 0), ("2", 1)]
     assert tagging.audit_batch(5)["posts"] == []
 
 
@@ -315,7 +323,7 @@ def test_answered_suggestions_are_not_offered_again(archive) -> None:
         store,
         Vocabulary.load(store),
         [
-            {"post_id": "2", "tags": [{"tag": "potential shoe sale", "why": "named"}]},
+            {"post_id": "2", "tags": ["potential shoe sale"]},
             {"post_id": "3", "tags": []},
             {"post_id": "1", "tags": ["Brand New Name"]},
         ],

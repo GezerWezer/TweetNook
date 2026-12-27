@@ -230,6 +230,8 @@ async def test_a_sync_skips_ocr_while_another_ocr_run_reads(
                 sleep=asyncio.sleep,
             )
             assert reporter.step_state("ocr") == "skipped"
+            [step] = [step for step in reporter.steps if step.key == "ocr"]
+            assert step.reason == "OCR is already running"
     finally:
         held.release()
 

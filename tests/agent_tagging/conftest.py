@@ -153,16 +153,16 @@ class Archive:
         Image.new("RGB", size, (shade * 20 % 256, 80, 120)).save(self.paths.media_dir / name)
         return f"media/{name}"
 
-    def video(self, name: str) -> str:
+    def video(self, name: str, size: tuple[int, int] = (160, 120)) -> str:
         """A two-second clip whose frames darken as it plays."""
         import cv2
         import numpy as np
 
         self.paths.media_dir.mkdir(parents=True, exist_ok=True)
         path = self.paths.media_dir / name
-        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, (160, 120))
+        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 10, size)
         for index in range(20):
-            writer.write(np.full((120, 160, 3), 250 - index * 10, dtype=np.uint8))
+            writer.write(np.full((size[1], size[0], 3), 250 - index * 10, dtype=np.uint8))
         writer.release()
         return f"media/{name}"
 

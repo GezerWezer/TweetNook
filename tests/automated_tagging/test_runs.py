@@ -203,16 +203,7 @@ async def test_paid_refreshes_existing_tags_once_per_concurrency_wave(monkeypatc
 async def test_failed_automated_tag_remains_retryable_until_success(monkeypatch, paths) -> None:
     store = Store()
     store.add_tweet("1")
-
-    def select_candidates(*, limit: int, exclude_tweet_ids: set[str]):
-        if "1" in exclude_tweet_ids:
-            return []
-        saved = store.saved("1")
-        if saved is not None and saved["tags"]:
-            return []
-        return [{"tweet_id": "1", "content_type": "text", "quoted_tweet_id": None, "sort_ts": 0}]
-
-    store.get_eligible_tagging_candidates = select_candidates  # type: ignore[method-assign]
+    store.bookmark("1")
     models = FakeModels(
         [
             SimpleNamespace(text="", usage_metadata=None),
@@ -235,6 +226,11 @@ async def test_failed_automated_tag_remains_retryable_until_success(monkeypatch,
     assert store.saved("1") is not None
     # Not "done", which is an agent's: the owner can have agents tag Gemini's posts again.
     assert store.tagging("1")["state"] == "gemini"
+
+    third = await tagging.tag_pending_media_tweets(
+        store, config(), paths, console()[0], batch_limit=1
+    )
+    assert third == tagging.TaggingRunResult(processed=0, tagged=0, batches=0)
 
 
 @pytest.mark.asyncio
