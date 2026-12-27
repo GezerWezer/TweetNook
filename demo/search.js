@@ -186,22 +186,41 @@
         return {words: normalizedWords(quoted ? value.slice(1, -1) : value), prefix};
     }
 
-    function phraseFrequency(columns, spec) {
-        if (!spec.words.length) return 0;
-        let frequency = 0;
-        for (const words of columns) {
-            for (let i = 0; i <= words.length - spec.words.length; i++) {
-                if (spec.words.every((word, j) => spec.prefix && j === spec.words.length - 1
-                    ? words[i + j].startsWith(word) : words[i + j] === word)) frequency++;
-            }
+    // Where a phrase starts in one column.
+    function phraseStarts(words, spec) {
+        const starts = [];
+        if (!spec.words.length) return starts;
+        for (let i = 0; i <= words.length - spec.words.length; i++) {
+            if (spec.words.every((word, j) => spec.prefix && j === spec.words.length - 1
+                ? words[i + j].startsWith(word) : words[i + j] === word)) starts.push(i);
         }
-        return frequency;
+        return starts;
     }
 
-    // The columns a word can be found in, by place, and the score of a match there. Where it
-    // is found comes first and BM25 only orders posts within a place, as in the archive
-    // (storage/word_matches.py).
-    const placeScores = {text: 30, author: 20, description: 0};
+    function phraseFrequency(columns, spec) {
+        return columns.reduce((sum, words) => sum + phraseStarts(words, spec).length, 0);
+    }
+
+    // What two words, each in any of its spellings, add to a post that has them together.
+    function closeness(columns, first, second) {
+        let best = 0;
+        for (const words of columns) {
+            for (const a of first) for (const b of second) {
+                for (const i of phraseStarts(words, a)) for (const j of phraseStarts(words, b)) {
+                    if (j === i + a.words.length) return sideBySide;
+                    const between = i <= j ? j - i - a.words.length : i - j - b.words.length;
+                    if (between <= nearbyWords) best = nearby;
+                }
+            }
+        }
+        return best;
+    }
+
+    // Relevance scores as the archive does (storage/word_matches.py): the places a word can be
+    // found in, from best to worst, and what two words together add.
+    const placeLevels = {text: 3, author: 2, description: 0};
+    const severalWordsStep = 0.02;
+    const sideBySide = 1, nearby = 0.5, nearbyWords = 4;
 
     function placeColumns(tweet, place) {
         if (place === 'description') return [normalizedWords(tweet.tags?.description), normalizedWords(tweet.quoted_tweet?.tags?.description)];
@@ -354,7 +373,7 @@
         return scores;
     }
 
-    function relevanceScores(corpus, groups) {
+    function relevanceScores(corpus, groups, inScope) {
         // SQLite indexes one document per membership, including hidden entries;
         // filtering before computing corpus statistics changes BM25 result order.
         const saved = corpus.filter(tweet => tweet._demo.collections.length);
@@ -379,16 +398,30 @@
             })), spellings);
         }
         const totals = new Map(corpus.map(tweet => [tweet.tweet_id, 0]));
-        for (const group of groups) {
+        const add = (tweet, score) => totals.set(tweet.tweet_id, totals.get(tweet.tweet_id) + score);
+        const scope = saved.map(inScope);
+        const searched = groups.map(group => group.filter(token => token.kind === 'text' && !token.negated))
+            .filter(tokens => tokens.length);
+        const step = searched.length === 1 ? 1 : severalWordsStep;
+        for (const tokens of searched) {
             const best = saved.map(() => 0);
-            for (const token of group.filter(token => token.kind === 'text' && !token.negated)) {
+            for (const token of tokens) {
                 for (const place of token.places.filter(place => place in inPlace)) {
-                    inPlace[place](token.spellings).forEach((score, i) => {
-                        if (score) best[i] = Math.max(best[i], placeScores[place] + score / (1 + score));
+                    const scores = inPlace[place](token.spellings);
+                    // A share of the word's best match among the posts being searched.
+                    const top = Math.max(0, ...scores.filter((_, i) => scope[i]));
+                    scores.forEach((score, i) => {
+                        if (score && scope[i]) best[i] = Math.max(best[i], placeLevels[place] * step + score / top);
                     });
                 }
             }
-            saved.forEach((tweet, i) => totals.set(tweet.tweet_id, totals.get(tweet.tweet_id) + best[i]));
+            saved.forEach((tweet, i) => add(tweet, best[i]));
+        }
+        for (let n = 1; n < searched.length; n++) {
+            const [first, second] = [searched[n - 1], searched[n]]
+                .map(tokens => tokens.flatMap(token => token.spellings).map(phraseSpec));
+            const columnsOf = tweet => searched[n][0].places.flatMap(place => placeColumns(tweet, place));
+            saved.forEach(tweet => add(tweet, closeness(columnsOf(tweet), first, second)));
         }
         return totals;
     }
@@ -418,7 +451,7 @@
         return new Map(ordered.map((tweet, index) => [tweet.tweet_id, index]));
     }
 
-    function sortedTweets(tweets, sort, groups, randomSeed = 0, corpus = tweets) {
+    function sortedTweets(tweets, sort, groups, randomSeed = 0, corpus = tweets, inScope = () => true) {
         const mode = effectiveSort(sort, groups);
         const copy = [...tweets];
         if (mode === 'random') {
@@ -435,7 +468,7 @@
                 || chronological(a, b, 'newest'));
         }
         if (mode === 'relevance') {
-            const scores = relevanceScores(corpus, groups);
+            const scores = relevanceScores(corpus, groups, inScope);
             return copy.sort((a, b) => compare(scores.get(b.tweet_id), scores.get(a.tweet_id)) || compare(b.tweet_id, a.tweet_id));
         }
         return copy.sort((a, b) => chronological(a, b, mode));
@@ -504,7 +537,12 @@
         if (sort.startsWith('liked_') && collection !== 'like') {
             throw new SearchError('Like order is available only for the Likes collection.');
         }
-        matches = sortedTweets(matches, sort, groups, seed, tweets);
+        // The archive looks for words only in the collection's posts, and only in those of the
+        // authors from: names.
+        const authors = groups.filter(group => group.every(token => token.key === 'from' && !token.negated));
+        const inScope = tweet => (!collection || tweet._demo.collections.includes(collection))
+            && authors.every(group => group.some(token => matchesFilter(tweet, token.key, token.value)));
+        matches = sortedTweets(matches, sort, groups, seed, tweets, inScope);
         const hasText = groups.flat().some(token => token.kind === 'text');
         const total = hasText ? null : matches.length;
         const mode = sort.startsWith('liked_') ? 'like' : !groups.length && ['newest', 'oldest'].includes(sort) ? 'feed' : 'offset';
