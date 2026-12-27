@@ -229,6 +229,70 @@ test('autocomplete offers in: as places to look, and capsules only the ones that
     assert.match(drawn('cats AND in:text'), /boolean-capsule">AND</);
 });
 
+test('a comma adds a value to a filter, which stays one capsule', async () => {
+    const context = browserContext();
+    const calls = [];
+    context.fetch = async url => {
+        calls.push(url);
+        const tags = { travel: ['travel', 'travel, 2024'], 'paris, f': ['Paris, France'] }[new URL(url, 'http://x').searchParams.get('q')] || [];
+        return { ok: true, json: async () => ({ tags: tags.map(tag => ({ tag, count: 1 })) }) };
+    };
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0, focus() {}, setSelectionRange() {} };
+    component.knownAuthors = new Set(['alice', 'bob']);
+    component.globalTags = [{ tag: 'home cooking' }, { tag: 'travel' }, { tag: 'Paris, France' }];
+    const suggest = (query, caret = query.length) => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = caret;
+        component.handleInput();
+        return Array.from(component.options, option => [component.suggestionPrefix(option), option.value, option.desc]);
+    };
+
+    // Values already listed aren't offered again, and the pick joins the others.
+    assert.deepEqual(suggest('coffee in:media,'), [
+        ['in:media,', 'text', 'Also the tweet\u2019s own text'],
+        ['in:media,', 'description', 'Also tag descriptions'],
+    ]);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'coffee in:media,text ');
+    assert.deepEqual(suggest('-has:image,vid').map(([prefix, value]) => prefix + value), ['-has:image,video']);
+    // Picking a value in the middle keeps those after it.
+    assert.deepEqual(suggest('is:re,quote cats', 5).map(([, value]) => value), ['reply', 'retweet', 'resurrected']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'is:reply,quote  cats');
+
+    const pause = () => new Promise(resolve => setTimeout(resolve, 150));
+    suggest('tag:"home cooking,travel"', 24);
+    await pause();
+    assert.deepEqual(calls.splice(0), ['/api/v1/tags?q=home%20cooking%2Ctravel', '/api/v1/tags?q=travel']);
+    assert.deepEqual(Array.from(component.options, option => option.value), ['travel']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'tag:"home cooking,travel" ');
+    await pause();
+    calls.length = 0;
+    // A tag with a comma in its own name is still found, and replaces what was typed.
+    suggest('tag:"paris, f');
+    await pause();
+    assert.deepEqual(Array.from(component.options, option => option.value), ['Paris, France']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'tag:"Paris, France" ');
+
+    const drawn = query => component.searchPartsHtml(component.parseSearchParts(query));
+    const comma = '<span class="capsule-comma">,</span>';
+    for (const [query, value] of [['in:media,text', `media${comma}text`], ['from:Alice,bob', `Alice${comma}bob`]]) {
+        assert.ok(drawn(query).includes(`<span class="capsule-value">${value}</span>`), query);
+        assert.match(drawn(query), /search-capsule valid-capsule/, query);
+    }
+    assert.match(drawn('in:media,tags'), /invalid-capsule/);
+    assert.match(drawn('has:,'), /invalid-capsule/);
+    assert.ok(drawn('tag:"home cooking,travel"').includes(`home&nbsp;cooking${comma}travel`));
+    assert.doesNotMatch(drawn('tag:"home cooking,travel"'), /is-unknown/);
+    assert.match(drawn('tag:travel,nowhere'), /is-unknown/);
+    // A comma in a tag's own name isn't a separator.
+    assert.doesNotMatch(drawn('tag:"Paris, France"'), /capsule-comma/);
+});
+
 test('autocomplete leaves out filters the archive has nothing for, without asking for them', () => {
     const context = browserContext();
     let requests = 0;

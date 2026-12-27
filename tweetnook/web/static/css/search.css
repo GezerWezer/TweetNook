@@ -28,6 +28,9 @@
     -webkit-box-decoration-break: clone;
 }
 
+/* A line can break after a hyphen, which would leave the minus of -has: behind. */
+.capsule-key { white-space: nowrap; }
+
 /* Completed Valid State */
 .search-capsule.valid-capsule {
     background-color: color-mix(in srgb, var(--accent-color) 15%, transparent);
@@ -39,6 +42,12 @@
 }
 .search-capsule.valid-capsule .capsule-value {
     padding-right: 6px;
+}
+
+/* Between the values of a filter that lists several, as in has:image,video. */
+.capsule-comma {
+    padding-right: 3px;
+    opacity: 0.6;
 }
 
 /* Valid Boolean Operators */

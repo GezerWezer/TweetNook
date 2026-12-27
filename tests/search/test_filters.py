@@ -8,6 +8,7 @@ import pytest
 from tests.search.conftest import _real_store, _row
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.search_query import (
+    SearchQueryError,
     count_posts,
     search_posts,
 )
@@ -482,3 +483,50 @@ def test_a_search_in_descriptions_matches_saved_descriptions_only(tmp_path) -> N
     store.clear_post_tags("2")
     assert ids("dog in:description") == []
     assert store.conn.execute("SELECT COUNT(*) FROM post_description_fts").fetchone()[0] == 1
+
+
+def test_commas_list_values_any_of_which_match(tmp_path) -> None:
+    photo, video = {"type": "photo"}, {"type": "video"}
+    store = _real_store(
+        tmp_path,
+        [
+            _row("1", "one", media=[photo]),
+            _row("2", "two", username="bob", media=[photo, video]),
+            _row("3", "three", username="carol"),
+            _row("4", "four", username="dave"),
+        ],
+    )
+    store.set_post_tags("1", ["home cooking", "travel"])
+    store.set_post_tags("2", ["travel"])
+    store.set_post_tags("3", ["Paris, France"])
+    store.set_post_tags("4", ["paris", "france", "travel"])
+    store.set_tweet_hidden("4", True)
+
+    def ids(query: str) -> list[str]:
+        found = sorted(row["tweet_id"] for row in search_posts(store, query).rows)
+        assert count_posts(store, query) == len(found)
+        return found
+
+    assert ids("has:video,article") == ["2"]
+    assert ids("has:image,video") == ids("has:image OR has:video") == ["1", "2"]
+    assert ids("has:image has:video") == ["2"]
+    assert ids("-has:image,video") == ids("-has:image -has:video") == ["3"]
+    assert ids("three OR has:image,video") == ["1", "2", "3"]
+    assert ids("from:alice,bob") == ["1", "2"]
+    assert ids("from:@alice,@bob two") == ["2"]
+    assert ids("-from:alice,bob") == ids("NOT from:alice,bob") == ["3"]
+    assert ids("three OR -from:alice,carol") == ["2", "3"]
+    # A comma with nothing on one side of it adds no value.
+    assert ids("from:alice,") == ["1"]
+    assert ids("has:,image") == ["1", "2"]
+    # Naming is:hidden brings hidden posts back, in a list as on its own.
+    assert ids("is:hidden,reply") == ["4"]
+    assert ids('tag:"home cooking,travel"') == ["1", "2"]
+    assert ids('tag:"home cooking" tag:travel') == ["1"]
+    assert ids('-tag:"home cooking,travel"') == ["3"]
+    # A tag's own comma comes before a list's.
+    assert ids('tag:"paris, france" OR is:hidden') == ["3", "4"]
+    assert ids("tag:france,paris is:hidden") == ["4"]
+    with pytest.raises(SearchQueryError, match="Unsupported has: value 'gif'"):
+        search_posts(store, "has:image,gif")
+    store.close()

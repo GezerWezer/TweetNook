@@ -93,6 +93,27 @@ _FILTER_VALUES = {
         }
     ),
 }
+# Filters that take several values joined by commas, any of which can match. Repeating the
+# filter needs every value instead: has:image has:video.
+_LIST_FILTERS = frozenset(
+    {
+        "from",
+        "to",
+        "mentions",
+        "has",
+        "is",
+        "in",
+        "filter",
+        "conversation_id",
+        "quoted_tweet_id",
+        "url",
+        "source",
+        "card_name",
+        "tag",
+        "hashtag",
+        "lang",
+    }
+)
 _NUMERIC_FILTERS = frozenset(
     {
         "since_time",
@@ -139,6 +160,8 @@ class SearchClause:
     numeric_value: int | float | None = None
     # A text clause that is a post ID or post link also matches that post.
     tweet_id: str | None = None
+    # A filter's values: more than one when they were joined by commas.
+    values: tuple[str, ...] = ()
 
     @property
     def spellings(self) -> tuple[str, ...]:
@@ -198,7 +221,11 @@ class ParsedSearchQuery:
                 term
                 for clause in self._positive()
                 if clause.key == "hashtag" or (words and clause.kind == "text")
-                for term in (clause.spellings if clause.kind == "text" else [f"#{clause.value}"])
+                for term in (
+                    clause.spellings
+                    if clause.kind == "text"
+                    else [f"#{value}" for value in clause.values]
+                )
             )
         )
 
@@ -265,6 +292,14 @@ def _strip_quotes(value: str) -> str:
     if value.startswith('"') and value.endswith('"'):
         return value[1:-1]
     return value
+
+
+def _filter_values(key: str, value: str) -> tuple[str, ...]:
+    """The values a filter names. A comma with nothing on one side of it separates nothing."""
+    if key not in _LIST_FILTERS:
+        return (value,)
+    parts = (part.strip() for part in value.split(","))
+    return tuple(dict.fromkeys(part for part in parts if part)) or (value,)
 
 
 def _validate_filter(key: str, value: str) -> int | float | None:
@@ -351,19 +386,27 @@ def parse_search_query(query: str | None) -> ParsedSearchQuery:
             key, raw_value = filter_match.groups()
             key = key.lower()
             value = _strip_quotes(raw_value).lower()
-            numeric_value = _validate_filter(key, value)
+            values = _filter_values(key, value)
+            for each in values:
+                numeric_value = _validate_filter(key, each)
             if key == "in":
                 if join_with_or:
                     raise SearchQueryError(_PLACE_IN_OR)
-                (excluded_places if negated else chosen_places).add(value)
+                (excluded_places if negated else chosen_places).update(values)
                 after_place = True
                 expecting_clause = False
                 continue
             clause = SearchClause(
-                "filter", value, key=key, negated=negated, numeric_value=numeric_value
+                "filter",
+                value,
+                key=key,
+                negated=negated,
+                numeric_value=numeric_value,
+                values=values,
             )
         elif token.startswith("#") and len(token) > 1:
-            clause = SearchClause("filter", token[1:].lower(), key="hashtag", negated=negated)
+            value = token[1:].lower()
+            clause = SearchClause("filter", value, key="hashtag", negated=negated, values=(value,))
         else:
             if not _strip_quotes(token).strip():
                 raise SearchQueryError("Search terms cannot be empty.")
@@ -465,6 +508,37 @@ def _with_quoting_posts(matching_tweet_ids: str, params: tuple[Any, ...] = ()) -
 
 def _negate(clause: Clause) -> Clause:
     return Clause(f"NOT (COALESCE(({clause.sql}), 0))", clause.params)
+
+
+def _clause_filter_expr(clause: SearchClause) -> Clause | None:
+    key = str(clause.key)
+    if len(clause.values) == 1:
+        return _normalized_filter_expr(
+            key, clause.values[0], negated=clause.negated, numeric_value=clause.numeric_value
+        )
+    expressions = [_normalized_filter_expr(key, value) for value in clause.values]
+    known = [each for each in expressions if each is not None]
+    if len(known) != len(expressions):
+        return None
+    listed = Clause(
+        "(" + " OR ".join(f"({each.sql})" for each in known) + ")",
+        tuple(param for each in known for param in each.params),
+    )
+    if key == "tag":
+        # A tag whose own name has a comma in it is that tag, not a list.
+        whole = _tag_match(clause.value)
+        listed = Clause(
+            f"({whole.sql} OR (NOT EXISTS (SELECT 1 FROM post_tags WHERE tag_key = ?) "
+            f"AND {listed.sql}))",
+            (*whole.params, tag_key(clause.value), *listed.params),
+        )
+    return _negate(listed) if clause.negated else listed
+
+
+def _tag_match(value: str) -> Clause:
+    return _with_quoting_posts(
+        "SELECT tweet_id FROM post_tags WHERE tag_key = ?", (tag_key(value),)
+    )
 
 
 def _normalized_filter_expr(
@@ -600,10 +674,7 @@ def _normalized_filter_expr(
     elif key == "card_name":
         expression = Clause(f"{_fact('card_name')} = ?", (value,))
     elif key == "tag":
-        expression = _with_quoting_posts(
-            "SELECT tweet_id FROM post_tags WHERE tag_key = ?",
-            (tag_key(value),),
-        )
+        expression = _tag_match(value)
     elif key == "hashtag":
         expression = _hashtag_match(value)
     elif key == "lang":
@@ -643,12 +714,12 @@ def _hydrate_metadata(
 def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
     # Hidden tweets stay out of results unless the query mentions is:hidden.
     exclude_hidden = not any(
-        clause.key == "is" and clause.value == "hidden"
+        clause.key == "is" and "hidden" in clause.values
         for group in parsed.groups
         for clause in group
     )
     exclude_uncaptured = not any(
-        clause.key == "is" and clause.value == "uncaptured"
+        clause.key == "is" and "uncaptured" in clause.values
         for group in parsed.groups
         for clause in group
     )
@@ -668,12 +739,7 @@ def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
                     compiled_text["places"] = sorted(parsed.places)
                 compiled_group.append(compiled_text)
                 continue
-            expression = _normalized_filter_expr(
-                str(clause.key),
-                clause.value,
-                negated=clause.negated,
-                numeric_value=clause.numeric_value,
-            )
+            expression = _clause_filter_expr(clause)
             if expression is None:
                 raise SearchQueryError(f"Unsupported search filter: {clause.key}:")
             compiled_group.append(

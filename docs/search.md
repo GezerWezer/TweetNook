@@ -37,6 +37,22 @@ To find a post you have a link to, paste the link (an x.com or twitter.com post 
 
 `in:` applies to every word in the search, wherever you put it, and two of them look in both places: `coffee in:text in:description`. It doesn't change filters such as `from:` or `tag:`, and it can't be one side of an `OR`.
 
+## Several values in one filter
+
+Put a comma between values to match any of them:
+
+| Search | Finds |
+| --- | --- |
+| `has:image,video` | Posts with a photo, a video, or both. |
+| `from:alice,bob` | Posts by either account. |
+| `tag:"home cooking,travel"` | Posts with either tag. |
+| `coffee in:text,media` | "coffee" in a post's own text or in its images and videos. |
+| `-is:reply,quote` | Posts that are neither replies nor quote posts. |
+
+To need every value, repeat the filter: `has:image has:video` finds posts with both.
+
+Date, number, and post ID range filters take one value. If you have a tag with a comma in its name, `tag:` finds that tag.
+
 ## People, dates, and links
 
 | Search | Finds |

@@ -71,7 +71,7 @@
                             <template x-if="!opt.isAuthor && !opt.isTag && !opt.isDatePicker">
                                 <span class="nook-suggest-text">
                                     <template x-if="opt.value">
-                                        <span class="nook-suggest-prefix" :class="opt.negated && 'is-negative'" x-text="opt.prefix"></span>
+                                        <span class="nook-suggest-prefix" :class="opt.negated && 'is-negative'" x-text="suggestionPrefix(opt)"></span>
                                     </template>
                                     <span class="nook-suggest-key" :class="!opt.value && opt.negated && 'is-negative'" x-text="opt.value || opt.prefix"></span>
                                     <span class="nook-suggest-desc" x-text="opt.desc"></span>

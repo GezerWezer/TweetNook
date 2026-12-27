@@ -281,9 +281,10 @@ function tweetMenuMethods() {
             }
         },
 
-        // A query that names is:hidden (not -is:hidden) lists hidden tweets.
+        // A query that names is:hidden (not -is:hidden) lists hidden tweets, on its own or
+        // among other values, as in is:reply,hidden.
         searchShowsHidden() {
-            return /(^|\s)is:hidden(?=\s|$)/i.test(this.searchQuery);
+            return /(^|\s)is:(?:\w*,)*hidden(?=[\s,]|$)/i.test(this.searchQuery);
         },
 
         async setTweetHidden(tweetId, hidden) {

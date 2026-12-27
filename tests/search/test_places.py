@@ -58,6 +58,9 @@ def store(tmp_path):
         ("coffee in:description", {"4", "5"}),
         ("in:description coffee", {"4", "5"}),
         ("coffee in:text in:description", {"1", "4", "5"}),
+        ("coffee in:text,description", {"1", "4", "5"}),
+        ("coffee in:media,text", {"1", "3"}),
+        ("coffee -in:media,text", {"2"}),
         ("coffee -in:media", {"1", "2"}),
         ("coffee NOT in:media", {"1", "2"}),
         ("coffee -in:text", {"2", "3"}),
@@ -101,6 +104,8 @@ def test_description_matches_rank_below_the_rest(store):
         ("in:text OR coffee", "every word"),
         ("tea in:text OR coffee", "every word"),
         ("in:media -in:media coffee", "nowhere to look"),
+        ("in:media,tags coffee", "Unsupported in: value 'tags'"),
+        ("coffee OR in:media,text", "every word"),
     ],
 )
 def test_a_place_that_makes_no_sense_is_refused(query, message):
