@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { FakeElement, ROOT, test, run } = require('./web_harness.cjs');
+const { FakeElement, ROOT, dispatchFeed, test, run } = require('./web_harness.cjs');
 
 // The scripts in the order the chat page inlines them, read from cards.py's _SCRIPTS, so the
 // harness loads what the page does.
@@ -31,8 +31,9 @@ function chat() {
 
 // The page itself (cards.html) in a chat app's frame: its own scripts, which speak to the app
 // over postMessage. `sent` holds what the page asked or told the app, `reply` answers its latest
-// request for a method (or a tool), and `tell` sends it a notification.
-function openPage() {
+// request for a method (or a tool), and `tell` sends it a notification. `openai` is what ChatGPT
+// adds to the frame.
+function openPage(openai) {
     const html = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
     const [before, main] = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
     const container = new FakeElement('div');
@@ -41,7 +42,7 @@ function openPage() {
     const listeners = {};
     const app = { postMessage: message => sent.push(JSON.parse(JSON.stringify(message))) };
     const context = vm.createContext({
-        console, URL, Intl, setTimeout, clearTimeout, location: { origin: 'null' }, parent: app,
+        openai, console, URL, Intl, setTimeout, clearTimeout, location: { origin: 'null' }, parent: app,
         requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
         matchMedia: () => ({ matches: false }),
         ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
@@ -69,6 +70,8 @@ function openPage() {
             return receive({ id: request.id, result });
         },
         tell: (method, params) => receive({ method, params }),
+        // ChatGPT's own globals, which it fills in and then announces.
+        setGlobals: globals => { Object.assign(openai, globals); listeners['openai:set_globals'](); },
     };
 }
 
@@ -110,11 +113,12 @@ test('the page draws a result, readies its video and shows the file the server s
     await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark' } });
     const video = { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' } };
     await page.tell('ui/notifications/tool-result', {
-        _meta: { 'tweetnook/cards': { posts: [post('1', { media: [PHOTO] }), post('2', { media: [video] })], images: IMAGES, post_url: 'http://nook.lan:8000/post/{id}' } },
+        _meta: { 'tweetnook/cards': { posts: [post('2', { media: [video] })], pictures: { 2: IMAGES }, post_url: 'http://nook.lan:8000/post/{id}' } },
     });
 
     assert.equal(page.container.hidden, false);
-    assert.equal(page.container.querySelectorAll('.feed-card').length, 2);
+    assert.equal(page.container.querySelectorAll('.feed-card').length, 1);
+    assert.equal(page.container.querySelectorAll('[data-chat-step]').length, 0, 'one post has nothing to step through');
     const drawn = page.container.querySelector('video');
     assert.equal(drawn.getAttribute('src'), null, 'the frame never loads the archive path');
     assert.ok(drawn.hasAttribute('data-video-player'), "the feed's player has its controls on it");
@@ -122,6 +126,100 @@ test('the page draws a result, readies its video and shows the file the server s
 
     await page.reply('play_video', { _meta: { 'tweetnook/video': 'data:video/mp4;base64,Vg==' } });
     assert.equal(drawn.src, 'data:video/mp4;base64,Vg==');
+});
+
+test("a video the chat's frame refuses opens its post in TweetNook when clicked", async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark' } });
+    const video = { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/2/media/v' } };
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { posts: [post('2', { media: [video] })], pictures: { 2: {} }, post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+    await page.reply('play_video', { _meta: { 'tweetnook/video': 'data:video/mp4;base64,Vg==' } });
+    const drawn = page.container.querySelector('video');
+    drawn.setAttribute('src', 'data:video/mp4;base64,Vg==');
+    dispatchFeed(drawn, 'error', drawn);
+    assert.equal(drawn.getAttribute('src'), null, 'the click is the card\'s to handle again');
+
+    // The fake DOM doesn't match the player's :has() selector, so its answer stands in.
+    const target = { closest: selector => (selector.startsWith('div:has') ? { querySelector: () => drawn } : null) };
+    dispatchFeed(page.container, 'click', target);
+    assert.deepEqual(page.sent.at(-1).params, { url: 'http://nook.lan:8000/post/2' });
+});
+
+const CARDS = {
+    posts: [post('1', { media: [PHOTO] }), post('2', { media: [{ ...PHOTO, download: { path: '/api/v1/tweets/2/media/p1' } }] })],
+    pictures: { 1: IMAGES },
+    post_url: 'http://nook.lan:8000/post/{id}',
+};
+const shownPost = page => page.container.querySelector('.feed-card')?.getAttribute('data-thread-id');
+const askedFor = page => page.sent.filter(message => message.method === 'tools/call').map(message => message.params);
+
+test('several posts show one at a time, with arrows and the next one\'s pictures ready', async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} } });
+    await page.tell('ui/notifications/tool-result', { _meta: { 'tweetnook/cards': CARDS } });
+
+    const [previous, next] = page.container.querySelectorAll('[data-chat-step]');
+    const counter = page.container.querySelector('.chat-count');
+    assert.equal(counter.textContent, '1 of 2');
+    assert.equal(shownPost(page), '1');
+    assert.equal(previous.disabled, true);
+    assert.deepEqual(askedFor(page), [{ name: 'post_pictures', arguments: { post_id: '2' } }], "the first post's came along");
+    await page.reply('post_pictures', { _meta: { 'tweetnook/cards': { images: { '/api/v1/tweets/2/media/p1': 'data:image/jpeg;base64,VFdP' } } } });
+    assert.equal(shownPost(page), '1', 'pictures for the next post leave this one up');
+
+    dispatchFeed(next, 'click', next);
+    assert.equal(counter.textContent, '2 of 2');
+    assert.equal(shownPost(page), '2');
+    assert.equal(next.disabled, true);
+    assert.ok(page.container.querySelectorAll('img').some(image => image.getAttribute('src') === 'data:image/jpeg;base64,VFdP'));
+    dispatchFeed(previous, 'click', previous);
+    assert.equal(shownPost(page), '1');
+    assert.equal(askedFor(page).length, 1);
+});
+
+test('a result the host cut down has the page ask for its posts again', async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} } });
+    await page.tell('ui/notifications/tool-input', { arguments: { ids: ['1', '2'] } });
+    await page.tell('ui/notifications/tool-result', { content: [{ type: 'text', text: '{"content":…' }] });
+
+    assert.deepEqual(askedFor(page), [{ name: 'show_posts', arguments: { ids: ['1', '2'] } }]);
+    await page.reply('show_posts', { _meta: { 'tweetnook/cards': CARDS } });
+    assert.equal(page.container.hidden, false);
+    assert.equal(shownPost(page), '1');
+});
+
+test('posts that never reach the page say so, and a refused call shows nothing', async () => {
+    const lost = openPage();
+    await lost.reply('ui/initialize', { hostCapabilities: {} });
+    await lost.tell('ui/notifications/tool-input', { arguments: { ids: ['1'] } });
+    await lost.tell('ui/notifications/tool-result', { content: [] });
+    assert.deepEqual(askedFor(lost), []);
+    assert.equal(lost.container.hidden, false);
+    assert.match(lost.container.textContent, /didn't pass the posts on/);
+
+    const refused = openPage();
+    refused.container.hidden = true;
+    await refused.reply('ui/initialize', { hostCapabilities: { serverTools: {} } });
+    await refused.tell('ui/notifications/tool-result', { isError: true, content: [] });
+    assert.equal(refused.container.hidden, true);
+});
+
+test("ChatGPT's own copy of a result is read too, whichever way it is wrapped", async () => {
+    const own = { 'tweetnook/cards': CARDS };
+    for (const toolResponseMetadata of [own, { mcp_tool_result: { _meta: own } }, { call_tool_result: { _meta: own } }]) {
+        const page = openPage({ toolResponseMetadata });
+        await page.reply('ui/initialize', { hostCapabilities: {} });
+        await page.tell('ui/notifications/tool-result', { structuredContent: null });
+        assert.equal(shownPost(page), '1');
+    }
+
+    const late = openPage({});
+    await late.reply('ui/initialize', { hostCapabilities: {} });
+    late.setGlobals({ toolResponseMetadata: own });
+    assert.equal(shownPost(late), '1');
 });
 
 test("the page asks for a sample post's pictures and draws them on its card", async () => {
@@ -388,7 +486,7 @@ function sampleView(posts, { sendMessage = null } = {}) {
         addEventListener(type, listener) { this[type] = listener; },
         querySelectorAll: () => [],
     });
-    const [previous, next] = [element({ sampleStep: '-1' }), element({ sampleStep: '1' })];
+    const [previous, next] = [element({ chatStep: '-1' }), element({ chatStep: '1' })];
     const [cards, list] = [element({ sampleView: 'cards' }), element({ sampleView: 'list' })];
     const [body, counter] = [element({}), element({})];
     const redrawn = [];
@@ -403,10 +501,10 @@ function sampleView(posts, { sendMessage = null } = {}) {
     copy.querySelector = () => copied;
     const container = {
         querySelector: selector => ({
-            '.sample-body': body, '.sample-count': counter, '[data-sample-note]': note, '.sample-note': noteBox, '[data-sample-send]': send,
+            '.chat-body': body, '.chat-count': counter, '[data-sample-note]': note, '.sample-note': noteBox, '[data-sample-send]': send,
             '.sample-feedback [role="status"]': status, '[data-sample-copy]': copy,
         })[selector],
-        querySelectorAll: selector => ({ '[data-sample-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
+        querySelectorAll: selector => ({ '[data-chat-step]': [previous, next], '[data-sample-view]': [cards, list] })[selector],
     };
     const asked = [];
     const waiting = [];
