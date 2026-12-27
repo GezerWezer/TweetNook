@@ -28,8 +28,8 @@
 .nook-td-tweet-head { display:flex; align-items:center; gap:4px; min-width:0; }
 .nook-td-avatar { position:relative; flex:none; display:flex; overflow:hidden; align-items:center; justify-content:center; width:24px; height:24px; margin-right:4px; border-radius:var(--radius-full); background:color-mix(in srgb,var(--accent-color) 18%,transparent); color:var(--accent-color); font-size:12px; font-weight:700; text-transform:uppercase; }
 .nook-td-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
-/* The head's own gap already separates the badge. */
-.nook-td-tweet-head .verified-badge { margin-left:0; }
+/* The head's gap is 4px; a badge sits 2px from the name. */
+.nook-td-tweet-head .verified-badge { margin-left:-2px; }
 .nook-td-handle { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-secondary); }
 .nook-td-tweet-text { display:-webkit-box; margin:4px 0 0; overflow:hidden; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow-wrap:anywhere; white-space:pre-line; }
 .nook-td-tweet.is-post .nook-td-tweet-text { margin-top:2px; }
