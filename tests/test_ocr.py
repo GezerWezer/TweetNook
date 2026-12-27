@@ -947,6 +947,25 @@ def test_ocr_model_downloads_a_detector_size_before_saving_it(
     assert unknown.exit_code == 1 and "tiny, small, medium" in unknown.output
 
 
+def test_a_detector_that_fails_to_download_leaves_the_saved_one(
+    paths: XDGPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tweetnook.config import load_config_at, update_config_values
+
+    update_config_values(paths, {"ocr.detector": "small"})
+    patch_cli(monkeypatch, "load_config", lambda: load_config_at(paths))
+
+    def fail(_dir, _key):
+        raise ocr_models.ModelDownloadError("Couldn't download medium.onnx: timed out")
+
+    monkeypatch.setattr(ocr_models, "download_models", fail)
+
+    result = runner.invoke(cli.app, ["ocr", "model", "medium"])
+
+    assert result.exit_code == 2 and "Couldn't download medium.onnx" in result.output
+    assert load_config_at(paths)[0].ocr.detector == "small"
+
+
 def test_ocr_run_explains_what_is_missing(
     paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
 ) -> None:

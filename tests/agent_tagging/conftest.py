@@ -44,12 +44,14 @@ class Archive:
         photos: int = 0,
         photo_size: tuple[int, int] = (900, 600),
         video: str | None = None,
+        link_card: bool = False,
         state: str = "done",
         saved: bool = True,
     ) -> str:
         """A post, saved as a bookmark unless ``saved`` is False (a post only quoted).
 
-        ``video`` is "file" for a saved video file, "still" for only its poster.
+        ``video`` is "file" for a saved video file, "still" for only its poster. ``link_card``
+        saves the picture of a link's preview card, under the media key "card".
         """
         rows = [
             self.store._record(
@@ -116,6 +118,19 @@ class Archive:
                     duration_millis="4000",
                     local_path=self.video(f"{tweet_id}.mp4") if video == "file" else None,
                     thumbnail_local_path=self.image(f"{tweet_id}-poster.png", 9),
+                )
+            )
+        if link_card:
+            rows.append(
+                self.store._record(
+                    row_key=f"media:{tweet_id}:card",
+                    record_type="media",
+                    tweet_id=tweet_id,
+                    media_key="card",
+                    media_type="photo",
+                    source="link_card",
+                    position="0",
+                    local_path=self.image(f"{tweet_id}-card.png", 5),
                 )
             )
         self.store._merge_records(rows)

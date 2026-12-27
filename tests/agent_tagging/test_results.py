@@ -220,8 +220,8 @@ def test_a_tagged_quote_is_summed_up_by_its_result(archive, tagging) -> None:
         ({"photos": 5}, "p1", True),
         ({"video": "file"}, "v", True),
         ({"photos": 1, "video": "still"}, "p1", True),
-        # A link card's image isn't sent at all.
-        ({}, "card", True),
+        # A link card's image isn't sent at all, though it would show its text.
+        ({"link_card": True}, "card", True),
     ],
 )
 def test_ocr_text_comes_only_where_the_images_may_not_show_it(
@@ -233,6 +233,7 @@ def test_ocr_text_comes_only_where_the_images_may_not_show_it(
 
     [post] = tagging.tag_batch(5)["posts"]
 
+    assert "card" not in [item["media_key"] for item in post["media"]]
     assert post["image_text"] == ("Potential Shoe Sale" if sent else "")
     # The server reads it either way, to name the tags it mentions.
     assert post["hints"]["named"] == ["Potential Shoe Sale"]

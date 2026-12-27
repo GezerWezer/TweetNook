@@ -124,34 +124,33 @@ def test_sync_pipeline_is_fully_planned_before_work_and_filters_disabled_followu
     assert all(step.state == "pending" for step in reporter.steps)
 
 
-def _ocr_set_up(monkeypatch: pytest.MonkeyPatch, ready: bool) -> list[dict]:
-    """Stand in for OCR's model files and its run; record each run."""
+def _media_and_ocr_set_up(monkeypatch: pytest.MonkeyPatch, ready: bool) -> list[tuple[str, dict]]:
+    """Stand in for the media download, OCR's model files and its run; record each run in the
+    order they happen."""
     from tweetnook.enrichment.ocr import OcrRunResult
 
-    runs: list[dict] = []
+    runs: list[tuple[str, dict]] = []
+
+    async def download(**kwargs):
+        runs.append(("media", kwargs))
+        return MediaDownloadResult()
 
     def read_archive(**kwargs):
         from tweetnook.jobs.pipeline import current_pipeline
 
-        runs.append(kwargs)
+        runs.append(("ocr", kwargs))
         current_pipeline().complete_step("ocr", "2 images")
         return OcrRunResult(pending=2, images=2, with_text=1)
 
+    monkeypatch.setattr("tweetnook.enrichment.media.download_media", download)
     monkeypatch.setattr("tweetnook.enrichment.ocr_models.downloaded", lambda _dir, _key: ready)
     monkeypatch.setattr("tweetnook.enrichment.ocr_archive.read_archive", read_archive)
     return runs
 
 
-async def _run_media_and_ocr(
-    plan, config, paths, auth_bundle, monkeypatch
-) -> tuple[list[str], dict[str, str]]:
+async def _run_media_and_ocr(plan, config, paths, auth_bundle) -> tuple[list[str], dict[str, str]]:
     """Plan and run a sync's follow-ups with media as the only other one: the steps planned,
     and each step's state afterwards."""
-
-    async def download(**_kwargs):
-        return MediaDownloadResult()
-
-    monkeypatch.setattr("tweetnook.enrichment.media.download_media", download)
     reporter = PipelineReporter(_console(), "sync", interactive=False)
     with reporter:
         plan_sync_pipeline(reporter, config=config, collections=[], followups=plan, paths=paths)
@@ -176,14 +175,15 @@ async def test_a_sync_reads_new_images_last_once_ocr_is_set_up(
     paths, config, auth_bundle, monkeypatch
 ) -> None:
     config.tagging.enabled = False
-    runs = _ocr_set_up(monkeypatch, ready=True)
+    runs = _media_and_ocr_set_up(monkeypatch, ready=True)
 
-    planned, states = await _run_media_and_ocr(
-        MEDIA_AND_OCR, config, paths, auth_bundle, monkeypatch
-    )
+    planned, states = await _run_media_and_ocr(MEDIA_AND_OCR, config, paths, auth_bundle)
 
     assert planned == ["preflight:", "media", "ocr"]
-    assert [(run["config"], run["paths"]) for run in runs] == [(config, paths)]
+    # The images have to be there before OCR looks for them.
+    assert [step for step, _kwargs in runs] == ["media", "ocr"]
+    _step, read = runs[-1]
+    assert (read["config"], read["paths"]) == (config, paths)
     assert states["ocr"] == "complete"
 
 
@@ -192,15 +192,15 @@ async def test_a_sync_leaves_ocr_out_until_set_up_or_when_skipped(
     paths, config, auth_bundle, monkeypatch, ready, wanted
 ) -> None:
     config.tagging.enabled = False
-    runs = _ocr_set_up(monkeypatch, ready=ready)
+    runs = _media_and_ocr_set_up(monkeypatch, ready=ready)
     plan = SyncFollowupPlan(
         threads=False, resurrection=False, articles=False, unfurl=False, ocr=wanted
     )
 
-    planned, states = await _run_media_and_ocr(plan, config, paths, auth_bundle, monkeypatch)
+    planned, states = await _run_media_and_ocr(plan, config, paths, auth_bundle)
 
     assert planned == ["preflight:", "media"]
-    assert runs == [] and "ocr" not in states
+    assert [step for step, _kwargs in runs] == ["media"] and "ocr" not in states
 
 
 async def test_a_sync_skips_ocr_while_another_ocr_run_reads(

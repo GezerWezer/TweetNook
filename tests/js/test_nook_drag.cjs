@@ -94,7 +94,16 @@ test('Nook can be caught out of every way home and thrown again', () => {
             pilot.grab(before);
             const after = pilot.centre();
             assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 1, `${gear} after ${wait}: moved when caught`);
-            for (let i = 0; i < 10; i++) pilot.advance(FRAME);
+            assert.equal(pilot.phase, 'carried', `${gear} after ${wait}: flew on when caught`);
+            // Towards the middle of the room, so its edges don't hold Nook back.
+            const hand = { x: before.x + (before.x < 500 ? 90 : -90), y: before.y + (before.y < 300 ? 60 : -60) };
+            for (let i = 1; i <= 10; i++) {
+                pilot.drag({ x: before.x + (hand.x - before.x) * i / 10, y: before.y + (hand.y - before.y) * i / 10 }, { x: 0, y: 0 });
+                pilot.advance(FRAME);
+            }
+            const carried = pilot.centre();
+            // It hangs a little off the hand that holds it.
+            assert.ok(Math.hypot(carried.x - hand.x, carried.y - hand.y) < 15, `${gear} after ${wait}: left behind by the hand`);
             pilot.release({ x: 0, y: 0 });
             flyHome(pilot, `${gear} caught after ${wait} frames`);
         }

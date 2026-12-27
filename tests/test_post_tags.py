@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import time
 
 from tweetnook.storage import ArchiveStore, open_archive_store
@@ -550,12 +551,16 @@ def test_a_tagger_replaces_its_own_description_and_records_its_notes(tmp_path) -
             unsure=["Maybe X"],
             sources=["https://example.com/x"],
         )
+        record = _tagging(store, "1")
+        assert json.loads(record["unsure"]) == ["Maybe X"]
+        assert json.loads(record["sources"]) == ["https://example.com/x"]
+
         store.save_tagging_result("1", tags=["two"], description="second pass", tagger="model-b")
 
         assert _tag_payload(store, "1") == {"tags": ["two"], "description": "second pass"}
         record = _tagging(store, "1")
         assert (record["tagger"], record["state"], record["attempts"]) == ("model-b", "done", 0)
-        assert record["next_retry_at"] is None and record["unsure"] is None
+        assert [record[note] for note in ("next_retry_at", "unsure", "sources")] == [None] * 3
         written_by = store.conn.execute(
             "SELECT written_by FROM post_descriptions WHERE tweet_id = '1'"
         ).fetchone()[0]

@@ -505,7 +505,7 @@ def test_a_subagent_is_told_which_tags_the_owner_crossed_out() -> None:
 
 
 def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:
-    for number in range(3):
+    for number in range(4):
         archive.post(str(100 + number), ts=MONDAY + number)
     # Newest first, where the default order is oldest first inside a week.
     monkeypatch.setattr(
@@ -513,8 +513,9 @@ def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> 
     )
     tool = _agent(client)
 
-    assert "Post 102 · " in texts(tool("next_posts", count=1, order="random"))
-    following = tool("submit", posts=[_result("102", "Cats")], next=1, order="random")
-    assert "Post 101 · " in texts(following)
-    following = tool("submit", posts=[_result("101", "Cats")], next=1)
+    assert "Post 103 · " in texts(tool("next_posts", count=1, order="random"))
+    following = tool("submit", posts=[_result("103", "Cats")], next=1, order="random")
+    assert "Post 102 · " in texts(following)
+    # Two posts are left, and the default order takes the other one.
+    following = tool("submit", posts=[_result("102", "Cats")], next=1)
     assert "Post 100 · " in texts(following)

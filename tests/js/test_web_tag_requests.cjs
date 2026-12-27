@@ -212,8 +212,10 @@ test('tag management walks every page of the tag list', async () => {
     assert.equal(app.globalTagsLoading, false);
 
     // A page that fails leaves the list it had rather than a partial one.
-    pages['/api/v1/tags?limit=1000'].next_cursor = 'missing';
+    pages['/api/v1/tags?limit=1000'] = { tags: [{ tag: 'New', count: 9 }], next_cursor: 'missing' };
+    requests.length = 0;
     await app.fetchGlobalTags();
+    assert.deepEqual(requests, ['/api/v1/tags?limit=1000', '/api/v1/tags?limit=1000&cursor=missing']);
     assert.deepEqual(Array.from(app.globalTags, tag => tag.tag), ['A', 'B']);
     assert.equal(app.globalTagsLoading, false);
 });

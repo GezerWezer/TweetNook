@@ -85,16 +85,18 @@ def test_parallel_workers_take_different_weeks_until_a_batch_comes_back(archive,
         archive.post(tweet_id, ts=MONDAY + WEEK + offset)
     archive.post("11", ts=MONDAY + 1)
     archive.post("12", ts=MONDAY + 2)
+    archive.post("1", ts=MONDAY - WEEK)
 
     first = _ids(tagging.tag_batch(2))
     second = _ids(tagging.tag_batch(2))
     assert (first, second) == (["21", "22"], ["11", "12"])
 
     # A worker that submits part of its batch has moved on: the post it left out stays
-    # claimed, but its week is free for the next worker.
+    # claimed, but its week is free for the next worker, ahead of the older week still untouched.
     tagging.save_results([_result("21")], "worker")
-    assert _ids(tagging.tag_batch(2)) == ["23"]
-    # Every week left is busy now, so nothing is left to hand out.
+    assert _ids(tagging.tag_batch(1)) == ["23"]
+    assert _ids(tagging.tag_batch(2)) == ["1"]
+    # Every post left is claimed now, so nothing is left to hand out.
     assert tagging.tag_batch(2)["posts"] == []
 
 

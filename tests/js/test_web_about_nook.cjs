@@ -16,11 +16,12 @@ function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}
     let clock = 0;
     let frames = [];
     let timers = [];
+    let timerId = 0;
     ctx.performance = { now: () => clock };
     ctx.requestAnimationFrame = fn => { frames.push(fn); return frames.length; };
     ctx.cancelAnimationFrame = () => { frames = []; };
-    ctx.setTimeout = (fn, ms) => { timers.push({ fn, at: clock + ms }); return timers.length; };
-    ctx.clearTimeout = () => {};
+    ctx.setTimeout = (fn, ms) => { timers.push({ id: ++timerId, fn, at: clock + ms }); return timerId; };
+    ctx.clearTimeout = id => { timers = timers.filter(timer => timer.id !== id); };
     ctx.Math = Object.create(Math, { random: { value: random } });
     ctx.getComputedStyle = () => ({ getPropertyValue: name => ({ '--text-primary': '#0f1419', '--bg-primary': '#ffffff', '--accent-color': '#1d9bf0' }[name] || '') });
     ctx.window.matchMedia = () => ({ matches: reduced, addEventListener() {} });
@@ -53,6 +54,7 @@ function makeAboutNook({ reduced = false, motion = null, random = () => 0 } = {}
         playing: () => players['nook-about-player']?.state(clock).at(-1)?.id ?? null,
         // The still Nook's blinks run on a player of their own.
         blinking: () => players['nook-about-blink']?.state(clock).at(-1)?.id ?? null,
+        waiting: () => ({ frames: frames.length, timers: timers.length }),
         // Advance the clock in 16ms frames, running whatever frame the host asked for.
         step(ms) {
             for (const end = clock + ms; clock < end;) {
@@ -99,9 +101,21 @@ test('leaving About stops Nook, and reduced motion keeps it still but blinking',
     view.nookAboutMount(view.svg);
     view.nookAboutActive(true);
     await flush();
-    view.nookAboutActive(false);
+    view.fireTimers();
+    assert.ok(nookIdleAnims().includes(view.playing()));
     view.step(100);
+    assert.deepEqual(view.waiting(), { frames: 1, timers: 0 }, 'a fidget is drawn frame by frame');
+    view.nookAboutActive(false);
+    assert.deepEqual(view.waiting(), { frames: 0, timers: 0 }, 'and stops with the page');
     assert.equal(view.blinking(), null, 'a moving Nook never starts the blinks');
+
+    const resting = makeAboutNook();
+    resting.nookAboutMount(resting.svg);
+    resting.nookAboutActive(true);
+    await flush();
+    assert.equal(resting.waiting().timers, 1, 'the first fidget is due');
+    resting.nookAboutActive(false);
+    assert.equal(resting.waiting().timers, 0, 'leaving calls it off');
 
     const still = makeAboutNook({ reduced: true });
     still.nookAboutMount(still.svg);

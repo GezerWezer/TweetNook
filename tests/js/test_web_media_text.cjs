@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { appScripts } = require('./page_scripts.cjs');
-const { browserContext, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
+const { browserContext, dispatchFeed, feedListApp, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
 
 function load() {
     const context = browserContext();
@@ -189,6 +189,38 @@ test('lines show while they are on screen, and the button seeks to just after on
     assert.equal(element.currentTime, 1.15);
     tweetNookSeekVideoText(element);
     assert.equal(element.currentTime, 4.45);
+});
+
+test('a search page\'s matches box its cards, and a click on the button seeks the video', async () => {
+    const context = browserContext();
+    const { app, list } = feedListApp(context);
+    const author = { id: '1', username: 'a', display_name: 'A' };
+    const pages = [
+        { tweets: [{ tweet_id: '1', text: 'Clip', author, media: [video] }], next_cursor: 'c1',
+            ocr_matches: { 1: [reading('7_2', 'frames', 4000)] } },
+        { tweets: [{ tweet_id: '2', text: 'Picture', author, media: [photo] }], next_cursor: null,
+            ocr_matches: { 2: [reading('3_1', 'image')] } },
+    ];
+    context.fetch = async () => ({ ok: true, status: 200, json: async () => ({ total: null, highlight_terms: ['two'], ...pages.shift() }) });
+    app.fetchResultCount = () => {};
+    app.searchQuery = 'two';
+
+    await app.search();
+    await app.fetchTweets(true);
+
+    const [clip, picture] = list.children;
+    assert.equal(clip.querySelectorAll('[data-text-match="frame"]').length, 1);
+    assert.equal(picture.querySelectorAll('[data-text-match="image"]').length, 1, 'a later page adds its own');
+
+    const player = clip.querySelector('.media-video-player');
+    const element = player.querySelector('video');
+    Object.assign(element, { currentTime: 0, paused: true, duration: 30, preload: 'none' });
+    player.computedStyle = { position: 'relative' };
+    element.computedStyle = { objectFit: 'contain' };
+    vm.runInContext('tweetNookInitVideoPlayer', context)(element);
+    dispatchFeed(player, 'click', clip.querySelector('.media-text-jump'));
+    assert.equal(element.currentTime, 4);
+    assert.equal(element.paused, true, 'the text stays on screen to be read');
 });
 
 test('the seek button goes to the next match, then back to the first', () => {
