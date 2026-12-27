@@ -57,7 +57,7 @@ tweetnook tag --batch 10
 
 Subjects you often save are hints, so a post still needs evidence for the suggested tag. Instructions let you express preferences about wording and subjects; TweetNook's built-in rules still apply.
 
-Use `tag:` to search generated labels and `description:` to search descriptions. Suggested tags can be edited manually. If a run reaches its quota or budget, leave the saved work in place and continue later.
+Use `tag:` to search generated labels and `in:description` to search descriptions. Suggested tags can be edited manually. If a run reaches its quota or budget, leave the saved work in place and continue later.
 
 ## What gets tagged
 

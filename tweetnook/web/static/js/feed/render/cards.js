@@ -7,6 +7,8 @@
 // checkmark-circle from icons.md: the History dialog's "On X" status.
 const AVAILABLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m16.28 9.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>';
 const MISSING_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zM12 15.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4m0-6.95c-.8 0-1.4.7-1.3 1.49l.55 4.01h1.5l.55-4.01A1.3 1.3 0 0 0 12 8.25"/></svg>';
+// The search box's icon for in:description, marking the description a search matched.
+const DESCRIPTION_ICON = '<svg class="description-match-icon" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Description"><path d="M14 14H7.5v-2H14zm2.5-4h-9V8h9z"/><path d="M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05z"/></svg>';
 // A single photo or video, or any video, in a card's markup (see feed-card-media).
 const FEED_CARD_MEDIA = /[" ]media-(?:single|photo)[" ]|<video[\s>]/;
 // Grey stand-ins for the author and date of a post X can't show; the thread
@@ -32,13 +34,14 @@ function feedCardMethods() {
     return {
         // Render the quoted post consistently in feed cards and thread ancestors.
         // The owner tweet supplies the compact-layout context; render helpers only
-        // read these values.
-        renderQuoteCard(tweet, { highlightSearch = true } = {}) {
+        // read these values. Only search results ask for descriptionMatch.
+        renderQuoteCard(tweet, { highlightSearch = true, descriptionMatch = false } = {}) {
             // Attributes are literals written below; the markup comes from the renderers.
             const part = (markup, attributes = '') => (markup ? html`<div${rawHTML(attributes)}>${rawHTML(markup)}</div>` : '');
             const quote = this.getQuoteTweet(tweet);
             if (!quote) return '';
-            if (this.isPlaceholderTweet(quote)) return String(part(this.renderQuotePlaceholder(quote), ' data-action="stop"'));
+            const described = descriptionMatch ? this.renderDescriptionMatch(quote, tweet) : '';
+            if (this.isPlaceholderTweet(quote)) return String(part(this.renderQuotePlaceholder(quote) + described, ' data-action="stop"'));
 
             const quoteId = this.getTweetId(quote);
             const quoteReplyTo = this.getReplyRecipients(quote);
@@ -54,7 +57,9 @@ function feedCardMethods() {
                     : part(this.renderMediaGrid(quoteMedia, 'quote', quote), ' class="quote-media" data-action="stop"'),
                 part(this.renderCard(quote), ' data-action="stop"'),
                 rawHTML(this.renderNestedQuote(quote, highlightSearch)),
-                part(this.renderCommunityNote(quote, true, false, quoteMedia.length > 0), ' data-action="stop"'),
+                rawHTML(described),
+                // The note closes off the card, against the media when nothing is between them.
+                part(this.renderCommunityNote(quote, true, false, quoteMedia.length > 0 && !described), ' data-action="stop"'),
                 html`</div>`,
             ]}`);
         },
@@ -114,7 +119,7 @@ function feedCardMethods() {
                 html`</div>`,
             ]}`;
 
-            const quoteBlock = this.renderQuoteCard(tweet);
+            const quoteBlock = this.renderQuoteCard(tweet, { descriptionMatch: true });
             const text = this.formatText(tweet, false, true, true);
 
             const body = String(html`${[
@@ -128,6 +133,7 @@ function feedCardMethods() {
                 part(this.renderMediaGrid(tweet.media, 'feed', retweet || tweet, { indicator: !text.replace(/<[^>]*>/g, '').trim(), highlightSearch: true }), ' data-action="media"'),
                 part(this.renderCard(tweet, 'preview', { highlightSearch: true }), ' data-action="stop"'),
                 rawHTML(quoteBlock),
+                rawHTML(this.renderDescriptionMatch(tweet)),
                 part(this.renderCommunityNote(tweet), ' data-action="stop"'),
                 part(this.renderActionBar(tweet)),
                 html`</div></div></div>`,
@@ -141,6 +147,19 @@ function feedCardMethods() {
                 html`${tweet.tweet_id ? html` data-thread-id="${tweet.tweet_id}"` : ''} data-action="thread">`,
                 rawHTML(body),
             ]}`);
+        },
+
+        // Why a search of descriptions found this tweet: the card shows no description
+        // otherwise, so the match would look like a mistake. A quote's line sits in the
+        // quote card, and is left out when the quoting tweet's shows the same words.
+        renderDescriptionMatch(tweet, quotedBy = null) {
+            const terms = this.searchDescriptionTerms;
+            if (!terms?.length) return '';
+            const text = tweet?.tags?.description || '';
+            const shown = quotedBy?.tags?.description || '';
+            const has = (value, term) => this.searchMatchRanges(value, [term]).length > 0;
+            if (!terms.some(term => has(text, term) && !has(shown, term))) return '';
+            return String(html`<div dir="auto" class="description-match">${rawHTML(DESCRIPTION_ICON)}<span class="description-match-text">${rawHTML(this.searchExcerpt(text, terms))}</span></div>`);
         },
 
         // A red warning after the date: the tweet is archived but no longer on X.

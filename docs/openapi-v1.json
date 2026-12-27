@@ -6091,7 +6091,15 @@
             },
             "type": "object",
             "title": "Ocr Matches",
-            "description": "For each post on this page whose media text contains a highlight term, keyed by post ID: the images and video frames with matching lines, only those lines, and which of their words matched. See `GET /api/v1/tweets/{id}/ocr`. Empty without search text."
+            "description": "For each post on this page whose media text contains a highlight term, keyed by post ID: the images and video frames with matching lines, only those lines, and which of their words matched. See `GET /api/v1/tweets/{id}/ocr`. Empty without search text, or when `in:` leaves media out."
+          },
+          "description_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Description Terms",
+            "description": "Words the search looked for in saved descriptions, with `in:description` or `description:`. A post can match by its own description or a quoted post's, both in `tags.description`."
           }
         },
         "additionalProperties": true,
@@ -6101,7 +6109,8 @@
           "next_cursor",
           "total",
           "highlight_terms",
-          "ocr_matches"
+          "ocr_matches",
+          "description_terms"
         ],
         "title": "TweetPage",
         "description": "A page of posts returned by `GET /api/v1/tweets`."

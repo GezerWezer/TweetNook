@@ -157,6 +157,8 @@
                     <p x-text="feedQuery ? 'No tweets match your search.' : 'No tweets in this collection.'"></p>
                     <button type="button" class="nook-button mt-3" x-show="feedQuery && collectionFilter !== 'all'"
                             @click="selectFeedOption('collection', 'all')">Search all tweets</button>
+                    <button type="button" class="nook-button mt-3" x-show="descriptionMatches"
+                            @click="searchDescriptions()" x-text="`Search descriptions (${descriptionMatches.toLocaleString()})`"></button>
                 </div>
             </template>
 

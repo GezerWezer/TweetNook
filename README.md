@@ -104,7 +104,7 @@ Start with a word you remember, then narrow it down. The same queries work in th
 | `has:note` | Posts with current or past Community Notes, including on directly quoted posts. |
 | `is:uncaptured` | Entries whose post content has not been saved. |
 | `tag:"home cooking"` | Posts with that tag. |
-| `description:"red bicycle"` | Those words in your saved descriptions. |
+| `"red bicycle" in:description` | That phrase in your saved descriptions. |
 | `url:example.com` | Posts with matching saved links. |
 
 You can combine filters, exclude words with a minus, or use uppercase `OR` for alternatives. Search looks through your saved archive. Entries without captured content are hidden by default; use `is:uncaptured` to find them.

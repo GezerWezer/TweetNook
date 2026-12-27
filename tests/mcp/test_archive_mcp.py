@@ -55,6 +55,7 @@ def test_the_query_describes_every_search_operator(client) -> None:
     assert set(has.split("|")) == values["has"]
     listed = re.sub(r" \([^)]*\)", "", re.search(r"is:([^;.]+)", described)[1])
     assert set(listed.split("|")) == values["is"]
+    assert set(re.findall(r"(?<![-\w])in:(\w+)", described)) == values["in"]
 
 
 def test_facets_names_only_operators_search_accepts(client) -> None:
@@ -103,6 +104,23 @@ def test_search_shows_the_image_lines_that_matched(archive, client) -> None:
     # Only the matching line, so the agent sees why a post with no such word was found.
     assert blocks["1"].endswith("Media: photo [media_key p1]\nMatched in image text: Coffee shop")
     assert "image text" not in blocks["2"]
+
+
+def test_a_search_of_descriptions_shows_them(archive, client) -> None:
+    archive.post("1", text="look at this")
+    archive.post("2", text="and this", quotes="1")
+    archive.store.set_post_tags("1", [], description="A red bicycle by the sea")
+    tool = _agent(client)
+
+    found = texts(tool("search_posts", query="bicycle in:description"))
+    plain = texts(tool("search_posts", query="look"))
+
+    # Post 2 matches through the post it quotes, whose description sits in the quote.
+    blocks = {block.split(" ", 2)[1]: block for block in found.split("\n\n")}
+    assert set(blocks) == {"1", "2"}
+    assert blocks["1"].endswith("\nDescription: A red bicycle by the sea")
+    assert blocks["2"].endswith("\n  Description: A red bicycle by the sea")
+    assert "Description" not in plain
 
 
 def test_reading_a_post_includes_its_image_text(archive, client, monkeypatch) -> None:

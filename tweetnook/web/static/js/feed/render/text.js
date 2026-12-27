@@ -11,18 +11,48 @@ const HASHTAG = '(?<![\\w&])#\\w+';
 // The token pattern for a post without links. matchAll clones the pattern, so sharing
 // one never carries lastIndex between posts.
 const MENTION_OR_HASHTAG = new RegExp(`${MENTION}|${HASHTAG}`, 'g');
+// How closely searchExcerpt can cut around its matches, in characters: what a part keeps
+// before its first match and after its last, and how far apart two matches can be and
+// still share one. It takes the first cut that shows every match within EXCERPT_ROOM,
+// about what three lines hold on a phone.
+const EXCERPT_CUTS = [[24, 16, 60], [12, 8, 30], [0, 0, 10]];
+const EXCERPT_ROOM = 100;
+// When every match is this near the start, the text is kept from its beginning.
+const EXCERPT_START = 70;
+
+// Splits a text around its picked matches; the last part runs to the end of the text.
+function excerptParts(text, picks, [before, after, gap]) {
+    const parts = [];
+    for (const [at, end] of picks) {
+        const last = parts.at(-1);
+        if (last && at - last.end <= gap) {
+            last.end = Math.max(last.end, end);
+            continue;
+        }
+        // Start at a whole word; a long unbroken run starts at the match itself.
+        const space = text.indexOf(' ', at - before - 1);
+        const start = space < 0 || space >= at ? at : space + 1;
+        parts.push({ start: at <= before ? 0 : start, end });
+    }
+    parts.forEach((part, i) => {
+        const next = parts[i + 1]?.start ?? text.length;
+        const space = text.indexOf(' ', part.end + after);
+        part.stop = i === parts.length - 1 || space < 0 ? next : Math.min(space, next);
+    });
+    return parts;
+}
 
 function tweetTextMethods() {
     return {
-        searchMatchRanges(text) {
-            if (!this.searchHighlightTerms.length) return [];
+        searchMatchRanges(text, terms = this.searchHighlightTerms) {
+            if (!terms.length) return [];
             const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
             const words = value => Array.from(value.matchAll(/[\p{L}\p{N}\p{M}]+/gu), match => ({
                 value: normalize(match[0]), start: match.index, end: match.index + match[0].length,
             }));
             const tokens = words(text);
             const ranges = [];
-            for (const term of this.searchHighlightTerms) {
+            for (const term of terms) {
                 const parts = words(term);
                 if (!parts.length) continue;
                 const prefix = !term.startsWith('"') && term.endsWith('*') && parts.length === 1;
@@ -50,7 +80,7 @@ function tweetTextMethods() {
 
         highlightSearchText(text, highlight = true, ranges = null, baseOffset = 0) {
             text = String(text || '');
-            if (!highlight || !this.searchHighlightTerms.length) return escapeHTML(text);
+            if (!highlight) return escapeHTML(text);
             ranges = ranges || this.searchMatchRanges(text);
             let markup = '', offset = 0;
             for (const range of ranges) {
@@ -61,6 +91,37 @@ function tweetTextMethods() {
                 offset = end;
             }
             return markup + escapeHTML(text.slice(offset));
+        },
+
+        // The parts of a long text that show the searched words it has, as markup. The last
+        // part runs to the end of the text, for the caller to clamp.
+        searchExcerpt(text, terms) {
+            const found = terms.map(term => this.searchMatchRanges(text, [term])).filter(ranges => ranges.length);
+            if (!found.length) return '';
+            // A word can occur many times. Around each place the rarest one occurs, take the
+            // others where they are nearest, and keep the set that lies closest together.
+            const rarest = found.reduce((a, b) => (b.length < a.length ? b : a));
+            let picks = null, least = Infinity;
+            for (const [anchor] of rarest) {
+                const away = range => Math.abs(range[0] - anchor);
+                const set = found.map(ranges => ranges.reduce((a, b) => (away(b) < away(a) ? b : a)));
+                const spread = set.reduce((total, range) => total + away(range), 0);
+                if (spread < least) [picks, least] = [set, spread];
+            }
+            picks.sort((a, b) => a[0] - b[0]);
+            const ranges = this.searchMatchRanges(text, terms);
+            if (picks.every(range => range[1] <= EXCERPT_START)) return this.highlightSearchText(text, true, ranges);
+
+            let parts;
+            for (const cut of EXCERPT_CUTS) {
+                parts = excerptParts(text, picks, cut);
+                const { start, end } = parts.at(-1);
+                const needed = parts.slice(0, -1).reduce((total, part) => total + part.stop - part.start, end - start);
+                if (needed + parts.length * 3 <= EXCERPT_ROOM) break;
+            }
+            return parts.map(({ start, stop }) => (
+                (start ? '\u2026 ' : '') + this.highlightSearchText(text.slice(start, stop).trimEnd(), true, ranges, start)
+            )).join(' ');
         },
 
         articleForTweet(tweet) {

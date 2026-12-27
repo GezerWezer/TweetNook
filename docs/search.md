@@ -14,7 +14,7 @@ Separate words mean that each word must match. Put a phrase in double quotes to 
 
 Contractions match with or without the apostrophe, so `im` also finds "I'm" and `don't` also finds "dont". Put a word in quotes to match only that spelling.
 
-Words also match text in a post's images and videos, such as a meme's caption or a screenshot's text, once [`tweetnook ocr run`](cli-reference.md#post-details-and-checks) has read them.
+Words match a post's text and its author's name. They also match text in its images and videos, such as a meme's caption or a screenshot's text, once [`tweetnook ocr run`](cli-reference.md#post-details-and-checks) has read them. Use [`in:`](#where-words-are-looked-for) to look in fewer places, or in descriptions.
 
 ```text
 "home office" -has:video
@@ -25,6 +25,17 @@ coffee NOT decaf
 `OR` joins the two clauses beside it. In `cats OR dogs from:alice`, the result needs either cats or dogs and must be from Alice. `AND` is optional between the other clauses. Use uppercase for `OR`, `AND`, and `NOT`; parentheses aren't a grouping feature.
 
 To find a post you have a link to, paste the link (an x.com or twitter.com post link) or the post's numeric ID. That post comes first, followed by any posts whose text contains the number.
+
+## Where words are looked for
+
+| Search | Looks in |
+| --- | --- |
+| `coffee in:text` | Only the post's own text. |
+| `coffee in:media` | Only text read from its images and videos. |
+| `coffee in:description` | Only its saved description, or that of a post it quotes. |
+| `coffee -in:media` | The usual places, without text in images and videos. |
+
+`in:` applies to every word in the search, wherever you put it, and two of them look in both places: `coffee in:text in:description`. It doesn't change filters such as `from:` or `tag:`, and it can't be one side of an `OR`.
 
 ## People, dates, and links
 
@@ -64,15 +75,14 @@ Entries without captured content are hidden from feeds and searches by default. 
 
 `has:note` includes saved note history, even removed notes, and notes on directly quoted posts outside your collections. It does not follow further levels of quotes. Use `-has:note` to exclude the same posts.
 
-## Tags and descriptions
+## Tags
 
 ```text
 tag:travel
 tag:"home cooking"
-description:"red bicycle"
 ```
 
-`tag:` matches an assigned tag, including tags on a quoted post. `description:` searches your saved local descriptions, whether written manually or generated; all its words must match, and each word can end in `*`. Descriptions and tags have their own filters, so use those when the words don't appear in the original post.
+`tag:` matches an assigned tag, including tags on a quoted post. An ordinary word doesn't look at tags, so use it when the word isn't in the post itself. To search the descriptions saved with tags, whether you wrote them or they were generated, add [`in:description`](#where-words-are-looked-for).
 
 ## Advanced filters
 

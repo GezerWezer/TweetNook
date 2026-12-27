@@ -80,6 +80,8 @@ def test_search_pages_say_where_media_text_matched(tmp_path, make_web_client):
         client = make_web_client(tweets.router, store=store)
         search = client.get("/api/v1/tweets", params={"q": "build"}).json()
         browse = client.get("/api/v1/tweets").json()
+        text_only = client.get("/api/v1/tweets", params={"q": "build OR is in:text"}).json()
+        media_only = client.get("/api/v1/tweets", params={"q": "build in:media"}).json()
     finally:
         store.close()
 
@@ -94,3 +96,8 @@ def test_search_pages_say_where_media_text_matched(tmp_path, make_web_client):
     assert meme["lines"][0]["matched"] == [2]
     assert meme["lines"][0]["words"][2] == [0.45, 0.7]
     assert browse["ocr_matches"] == {}
+    # Boxes and highlights say where a match is, so neither shows where nothing was looked for.
+    assert text_only["ocr_matches"] == {}
+    assert text_only["highlight_terms"] == ["build", "is"]
+    assert media_only["ocr_matches"] == matches
+    assert media_only["highlight_terms"] == []

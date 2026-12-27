@@ -140,7 +140,42 @@ test('a complete first text page supplies its own count, including zero', async 
     tweets = [];
     await app.fetchTweets();
     assert.equal(app.resultCountLabel(), '0 Results');
-    assert.equal(calls.length, 2);
+    // The one count asked for is of descriptions, which the empty page may offer.
+    const counts = calls.filter(url => url.includes('/count?'));
+    assert.deepEqual(counts, ['/api/v1/tweets/count?collection=likes&q=gif%20is%3Areply%20in%3Adescription']);
+});
+
+test('a search that finds nothing offers the descriptions it would match', async () => {
+    const context = browserContext();
+    const calls = [];
+    let counted = { ok: true, status: 200, json: async () => ({ total: 12 }) };
+    context.fetch = async url => {
+        calls.push(url);
+        if (url.includes('/count?')) return counted;
+        return { ok: true, status: 200, json: async () => ({ tweets: [], next_cursor: null, total: null }) };
+    };
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = immediateComponent(tweetApp());
+    app.collectionFilter = 'all';
+    app.sortOrder = 'newest';
+    app.searchQuery = 'red bike';
+    await app.search();
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(app.loading, false);
+    assert.equal(calls[1], '/api/v1/tweets/count?collection=all&q=red%20bike%20in%3Adescription');
+    assert.equal(app.descriptionMatches, 12);
+
+    await app.searchDescriptions();
+    assert.equal(app.searchQuery, 'red bike in:description');
+    assert.match(calls[2], /q=red%20bike%20in%3Adescription&cursor=$/);
+
+    // A search in: can't be added to, such as one that excludes descriptions, offers nothing.
+    counted = { ok: false, status: 400, json: async () => ({ detail: { code: 'invalid_query' } }) };
+    app.searchQuery = 'bike -in:description';
+    await app.search();
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(app.descriptionMatches, 0);
+    assert.ok(pageHtml().includes('x-show="descriptionMatches"'));
 });
 
 test('collection counts use the singular and stay put while a search is being typed', () => {

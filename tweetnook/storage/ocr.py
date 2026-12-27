@@ -270,12 +270,10 @@ def _words(text: str) -> list[str]:
     return [_fold(word.group()) for word in line_words(text)]
 
 
-def _term_patterns(highlight_terms: Iterable[str]) -> list[tuple[list[str], bool]]:
+def _term_patterns(terms: Iterable[str]) -> list[tuple[list[str], bool]]:
     """Each text term as its words and whether its last word is a prefix."""
     patterns = []
-    for term in highlight_terms:
-        if term.startswith("#"):  # a hashtag filter, matched against entities, not text
-            continue
+    for term in terms:
         words = _words(term)
         if words:
             patterns.append((words, term.endswith("*") and not term.startswith('"')))
@@ -515,7 +513,7 @@ class OcrMixin(ConnectionMixin):
         return {row[0]: row[1] for row in rows}
 
     def ocr_matching_lines(
-        self, tweet_ids: Sequence[str], highlight_terms: Iterable[str]
+        self, tweet_ids: Sequence[str], terms: Iterable[str]
     ) -> dict[str, list[dict[str, Any]]]:
         """For each post, the readings with lines that contain a search's terms, and those lines.
 
@@ -523,7 +521,7 @@ class OcrMixin(ConnectionMixin):
         the indexes of its matching words in `matched`. A video can match in several frames; each
         is listed with its time, earliest first.
         """
-        patterns = _term_patterns(highlight_terms)
+        patterns = _term_patterns(terms)
         if not patterns or not tweet_ids:
             return {}
         matches: dict[str, list[dict[str, Any]]] = {}

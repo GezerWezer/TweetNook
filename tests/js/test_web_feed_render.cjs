@@ -360,6 +360,94 @@ test('result highlights follow the returned query rather than edits to the searc
     assert.equal(list.children[0].querySelector('strong'), null);
 });
 
+// Loads one search result, found by looking for `terms` in descriptions.
+async function descriptionResult(tweet, terms) {
+    const { app, list, context } = feedListApp();
+    context.fetch = async () => ({ok: true, status: 200, json: async () => ({
+        tweets: [{tweet_id: '1', text: 'look at my bike', author: {username: 'a'}, ...tweet}],
+        total: null, next_cursor: null, highlight_terms: [], ocr_matches: {}, description_terms: terms,
+    })});
+    app.searchQuery = `${terms.join(' ')} in:description`;
+    await app.fetchTweets();
+    const lines = list.children[0].querySelectorAll('.description-match');
+    return { card: list.children[0], markup: app.renderFeedCard(app.tweets[0]), lines, texts: lines.map(line => line.querySelector('.description-match-text').textContent) };
+}
+const describedAs = description => ({ tags: { tags: [], description } });
+
+test('a tweet found by its description shows the part that matched', async () => {
+    const tags = describedAs('A red <b>bike</b> by the sea');
+    const { card, markup, lines, texts } = await descriptionResult(tags, ['bike']);
+    assert.deepEqual(texts, ['A red <b>bike</b> by the sea']);
+    assert.match(markup, /<svg class="description-match-icon"[^>]* role="img" aria-label="Description">/);
+    assert.equal(lines[0].querySelector('strong').textContent, 'bike');
+    assert.equal(card.querySelectorAll('strong').length, 1);  // not the word in the tweet
+
+    assert.deepEqual((await descriptionResult(tags, [])).texts, []);
+    assert.deepEqual((await descriptionResult(tags, ['car'])).texts, []);
+});
+
+test('a description excerpt shows every searched word, wherever it is', async () => {
+    const excerpt = async (description, ...terms) => {
+        const { lines, texts } = await descriptionResult(describedAs(description), terms);
+        return { text: texts[0], marked: lines[0].querySelectorAll('strong').map(word => word.textContent) };
+    };
+    const filler = 'many plain words here '.repeat(10);
+
+    const late = await excerpt(`${filler}then a bike`, 'bike');
+    assert.equal(late.text, '\u2026 plain words here then a bike');
+
+    const apart = await excerpt(`A dog on a rug, ${filler}and a cat by the door`, 'cat', 'dog');
+    assert.equal(apart.text, 'A dog on a rug, many plain \u2026 plain words here and a cat by the door');
+    assert.deepEqual(apart.marked, ['dog', 'cat']);
+
+    // The orange beside the jet, not the first one.
+    const nearest = await excerpt(`An orange suit. ${filler}A jet painted orange`, 'orange', 'jet');
+    assert.equal(nearest.text, '\u2026 many plain words here A jet painted orange');
+
+    // Scattered words are cut closer, so that the last still fits in three lines on a phone.
+    const scattered = await excerpt(['one', 'two', 'three', 'four'].map(word => `${filler}${word} `).join(''), 'one', 'two', 'three', 'four');
+    assert.deepEqual(scattered.marked, ['one', 'two', 'three', 'four']);
+    assert.ok(scattered.text.indexOf('four') < 110, scattered.text);
+
+    // A run without spaces can't start at a word, so it starts at the match.
+    assert.equal((await excerpt(`${'x'.repeat(90)}-bike in the rain`, 'bike')).text, '\u2026 bike in the rain');
+});
+
+test('a quoted tweet found by its description shows the line in its own card', async () => {
+    const quoted = (description, extra) => ({ quoted_tweet: { tweet_id: '2', text: 'q', author: { username: 'b' }, ...describedAs(description), ...extra } });
+    const inQuote = result => result.card.querySelector('.quote-card').querySelectorAll('.description-match').length;
+
+    const only = await descriptionResult(quoted('A cat on a sofa'), ['cat']);
+    assert.deepEqual(only.texts, ['A cat on a sofa']);
+    assert.equal(inQuote(only), 1);
+
+    // Each description has one of the words.
+    const both = await descriptionResult({ ...describedAs('A dog in the rain'), ...quoted('A cat on a sofa') }, ['dog', 'cat']);
+    assert.deepEqual(both.texts, ['A cat on a sofa', 'A dog in the rain']);
+    assert.equal(inQuote(both), 1);
+
+    // The quote's description adds no word the tweet's doesn't show.
+    const same = await descriptionResult({ ...describedAs('A cat and a dog'), ...quoted('A cat on a sofa') }, ['dog', 'cat']);
+    assert.deepEqual(same.texts, ['A cat and a dog']);
+    assert.equal(inQuote(same), 0);
+});
+
+test('a description line comes before a Community Note', async () => {
+    const note = { note: { text: 'Context.', links: [], proposed: false } };
+    const media = { media: [{ type: 'photo', url: '/media/1.jpg', width: 1200, height: 675 }] };
+    const order = markup => [...markup.matchAll(/class="(description-match|community-note [^"]*)"/g)].map(match => match[1]);
+
+    const own = await descriptionResult({ ...describedAs('A red bike'), ...note }, ['bike']);
+    assert.deepEqual(order(own.markup), ['description-match', 'community-note community-note-feed']);
+
+    // A quote's note sits against its media only when no line is between them.
+    const quote = { quoted_tweet: { tweet_id: '2', text: 'q', author: { username: 'b' }, ...describedAs('A red bike'), ...note, ...media } };
+    assert.deepEqual(order((await descriptionResult(quote, ['bike'])).markup),
+        ['description-match', 'community-note community-note-quote community-note-quote-spaced']);
+    assert.deepEqual(order((await descriptionResult(quote, ['car'])).markup),
+        ['community-note community-note-quote community-note-quote-media']);
+});
+
 test('text and card renderers escape HTML and reject active URL schemes', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(

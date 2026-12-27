@@ -310,7 +310,12 @@ class TweetPage(ApiModel):
         description="For each post on this page whose media text contains a highlight term, "
         "keyed by post ID: the images and video frames with matching lines, only those lines, "
         "and which of their words matched. See `GET /api/v1/tweets/{id}/ocr`. Empty without "
-        "search text."
+        "search text, or when `in:` leaves media out."
+    )
+    description_terms: list[str] = Field(
+        description="Words the search looked for in saved descriptions, with `in:description` or "
+        "`description:`. A post can match by its own description or a quoted post's, both in "
+        "`tags.description`."
     )
 
 
