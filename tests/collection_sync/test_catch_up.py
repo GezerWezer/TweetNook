@@ -103,6 +103,76 @@ async def test_catch_up_requires_consecutive_imported_pages(paths, config, auth_
         store.close()
 
 
+@pytest.mark.parametrize("imported", [["1", "2", "3"], []])
+async def test_catch_up_stops_where_the_last_finished_sync_began(
+    paths, config, auth_bundle, imported
+):
+    store = open_archive_store(paths, create=True)
+    if imported:
+        _seed_like_import(store, imported)
+    store.set_sync_state("like", last_head_tweet_id="800")
+    store.close()
+
+    result, requested = await _sync(
+        paths, config, auth_bundle, [["900"], ["899", "800"], ["799"], ["1"], ["2"], ["3"]]
+    )
+
+    assert requested == [0, 1]
+    assert result.stop_reason == "duplicate"
+    store = open_archive_store(paths, create=False)
+    try:
+        state = store.get_sync_state("like")
+        assert state.last_head_tweet_id == "900"
+        assert state.backfill_cursor is None
+        assert not state.backfill_incomplete
+    finally:
+        store.close()
+
+
+async def test_catch_up_cut_short_after_a_finished_sync_walks_past_both_heads(
+    paths, config, auth_bundle
+):
+    store = open_archive_store(paths, create=True)
+    _seed_like_import(store, ["1", "2"])
+    store.set_sync_state("like", last_head_tweet_id="800")
+    store.close()
+    pages = [["900"], ["899"], ["800"], ["1"], ["2"]]
+    limited, _ = await _sync(paths, config, auth_bundle, pages, limit=1)
+    assert limited.stop_reason == "limit"
+
+    retried, requested = await _sync(paths, config, auth_bundle, pages)
+
+    assert requested == [0, 1, 2, 3, 4]
+    assert retried.stop_reason == "import-overlap"
+
+
+async def test_clearing_imported_likes_drops_the_boundary_they_supported(
+    paths, config, auth_bundle
+):
+    store = open_archive_store(paths, create=True)
+    _seed_like_import(store, ["1", "2", "3", "4"])
+    store.close()
+    pages = [["900"], ["1"], ["2"], ["3"], ["4"]]
+    first, _ = await _sync(paths, config, auth_bundle, pages)
+    assert first.stop_reason == "import-overlap"
+
+    # An older export replaces it, without the two newest likes.
+    store = open_archive_store(paths, create=True)
+    store.clear_archive_import_data()
+    store.set_sync_state("bookmark", last_head_tweet_id="10")
+    _seed_like_import(store, ["3", "4"])
+    store.close()
+    second, requested = await _sync(paths, config, auth_bundle, pages)
+
+    assert requested == [0, 1, 2, 3, 4]
+    assert second.stop_reason == "import-overlap"
+    store = open_archive_store(paths, create=False)
+    try:
+        assert store.get_collection_tweet_ids("like") == {"900", "1", "2", "3", "4"}
+    finally:
+        store.close()
+
+
 async def test_newly_saved_likes_and_repeated_pages_do_not_count_as_import_overlap(
     paths, config, auth_bundle
 ):

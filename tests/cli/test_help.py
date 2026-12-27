@@ -17,6 +17,7 @@ def test_sync_catch_up_help_describes_import_overlap(command):
     text = " ".join(result.stdout.replace("│", " ").split())
     assert "--catch-up" in text
     assert "complete export import" in text
+    assert "where the last finished sync began" in text
     assert "two consecutive pages" in text
     assert "backfill normally" in text
 

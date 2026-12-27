@@ -72,6 +72,10 @@ class ImportsMixin(ObjectsMixin):
             "import_manifests": f"record_type = '{RecordType.IMPORT_MANIFEST}'",
         }
         with self.transaction():
+            if self._count(f"{filters['tweets']} AND collection_type = 'like'"):
+                # A finished Likes sync may have stopped where these likes began, so without
+                # them its head no longer proves that everything below it is saved.
+                self.reset_sync_state("like")
             for key, expr in filters.items():
                 count = self._count(expr)
                 if count:

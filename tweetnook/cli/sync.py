@@ -50,8 +50,9 @@ HEAD_ONLY_HELP = (
     "Does not resume older historical backfill state."
 )
 CATCH_UP_HELP = (
-    "Catch up Likes after a complete export import; stop after two consecutive pages "
-    "of imported likes. Otherwise, including other collections, backfill normally."
+    "Catch up Likes to where the last finished sync began or, after a complete export "
+    "import, to two consecutive pages of imported likes. Otherwise, including other "
+    "collections, backfill normally."
 )
 SYNC_CATCH_UP_OPTION = Annotated[bool, typer.Option("--catch-up", help=CATCH_UP_HELP)]
 SYNC_LIMIT_HELP = "Maximum number of pages to fetch for this run."

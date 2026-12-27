@@ -396,7 +396,7 @@
             {
               "value": "catch_up",
               "label": "Catch up after an import",
-              "help": "Likes stop after two pages of posts the archive already had.",
+              "help": "Likes stop where the last finished sync began, or at your imported likes.",
               "flag": "--catch-up",
               "danger": false
             },

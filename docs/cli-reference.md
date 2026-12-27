@@ -38,7 +38,7 @@ These apply to `sync`, `sync all`, and the named collection subcommands. `--head
 | --- | --- |
 | `--full` | Restart the targeted collections' saved sync progress, keeping archived posts. |
 | `--backfill` | Continue through known posts to fill gaps and older history. |
-| `--catch-up` | Stop Likes after two consecutive pages contain only likes from complete imported exports; otherwise backfill normally. Cannot be combined with other sync modes. |
+| `--catch-up` | Stop Likes where the last finished sync began, or after two consecutive pages contain only likes from complete imported exports; otherwise backfill normally. Cannot be combined with other sync modes. |
 | `--head-only` | Fetch recent posts only and clear the saved older-history position. |
 | `--limit N` | Fetch at most N timeline pages per collection. |
 | `--skip-threads` | Leave conversation expansion for later. |
