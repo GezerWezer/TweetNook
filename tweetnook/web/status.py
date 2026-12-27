@@ -12,6 +12,7 @@ from typing import Any
 
 from tweetnook.jobs.activity_history import latest_finished_snapshot, runs_root, terminal_snapshot
 from tweetnook.jobs.catalog import JOBS, JOBS_BY_KEY
+from tweetnook.storage.empty_filters import empty_filters
 from tweetnook.web.deps import server_state
 from tweetnook.web.jobs import queued_job
 from tweetnook.web.runs import iso_time, run_model
@@ -209,7 +210,12 @@ def status_payload(
     run, last_run = _run_snapshots(finished_snapshot)
     store = server_state.get("store")
     return {
-        "archive": {"state": _archive_state(store), **_archive_facts(store, run, last_run)},
+        "archive": {
+            "state": _archive_state(store),
+            **_archive_facts(store, run, last_run),
+            # Tagging and hiding a post change these without a job, so they aren't cached.
+            "empty_filters": empty_filters(store) if store is not None else None,
+        },
         "run": run,
         "last_run": last_run,
         "queue": _queue_status(),

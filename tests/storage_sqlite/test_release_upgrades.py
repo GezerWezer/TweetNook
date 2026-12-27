@@ -142,7 +142,7 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
         assert store.saved_tags(["100"]) == {
             "100": {"tags": ["Lighthouse", "Coast"], "description": "foghorn beside the rocks"}
         }
-        assert [row["tweet_id"] for row in search_posts(store, "description:foghorn").rows] == [
+        assert [row["tweet_id"] for row in search_posts(store, "foghorn in:description").rows] == [
             "100"
         ]
         assert not store.conn.execute(

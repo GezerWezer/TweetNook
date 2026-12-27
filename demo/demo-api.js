@@ -3,7 +3,7 @@
     'use strict';
 
     const nativeFetch = typeof global.fetch === 'function' ? global.fetch.bind(global) : null;
-    const {parseQuery, searchableText, matchesQuery, search} = global.TweetNookDemoSearch;
+    const {parseQuery, searchableText, matchesQuery, search, emptyFilters} = global.TweetNookDemoSearch;
     function clone(value) {
         return JSON.parse(JSON.stringify(value));
     }
@@ -600,7 +600,10 @@
             const schedule = scheduleStatus();
             const iso = seconds => new Date(seconds * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
             return {
-                archive: {state: 'ready', last_synced_at: synced.length ? iso(Math.max(...synced)) : null, pending_enrichment: 0},
+                archive: {
+                    state: 'ready', last_synced_at: synced.length ? iso(Math.max(...synced)) : null, pending_enrichment: 0,
+                    empty_filters: emptyFilters(currentTweets()),
+                },
                 ...jobsReplay.status(),
                 schedule: {enabled: schedule.enabled, next_run_at: schedule.next_run_at ? iso(schedule.next_run_at) : null},
             };

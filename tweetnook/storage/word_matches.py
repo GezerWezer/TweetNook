@@ -37,7 +37,7 @@ _POST_COLUMNS = {
     "author": "{author_username author_display_name}",
 }
 
-# A post is found by its description or by that of a post it quotes, as with description:.
+# A post is found by its description or by that of a post it quotes, as with tag:.
 _DESCRIBED = (
     "(SELECT described.tweet_id, post_description_fts.rank AS rank FROM post_description_fts "
     "CROSS JOIN post_descriptions described ON described.rowid = post_description_fts.rowid "

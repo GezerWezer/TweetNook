@@ -313,9 +313,8 @@ class TweetPage(ApiModel):
         "search text, or when `in:` leaves media out."
     )
     description_terms: list[str] = Field(
-        description="Words the search looked for in saved descriptions, with `in:description` or "
-        "`description:`. A post can match by its own description or a quoted post's, both in "
-        "`tags.description`."
+        description="Words the search looked for in saved descriptions, with `in:description`. "
+        "A post can match by its own description or a quoted post's, both in `tags.description`."
     )
 
 

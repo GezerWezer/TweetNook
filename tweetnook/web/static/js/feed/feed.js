@@ -308,6 +308,7 @@ function feedMethods() {
         // A search that found nothing may match descriptions, which it didn't look in. The
         // empty page is already up; a button joins it once there is something to offer.
         async countDescriptionMatches(generation) {
+            if (this.serverStatus?.archive?.empty_filters?.includes('in:description')) return;
             const query = `${this.feedQuery} in:description`;
             try {
                 const response = await fetch(`/api/v1/tweets/count?collection=${encodeURIComponent(this.collectionFilter)}&q=${encodeURIComponent(query)}`);

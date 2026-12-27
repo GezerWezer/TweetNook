@@ -472,10 +472,12 @@ def test_schema_v9_upgrade_backfills_the_description_index(tmp_path: Path) -> No
 
     assert migrated.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert migrated.migration_report.from_version == 9
-    assert [row["tweet_id"] for row in search_posts(migrated, "description:sailboat").rows] == ["1"]
+    assert [row["tweet_id"] for row in search_posts(migrated, "sailboat in:description").rows] == [
+        "1"
+    ]
     migrated.set_post_tags("2", ["untitled"], description="Harbor sailboat")
     assert sorted(
-        row["tweet_id"] for row in search_posts(migrated, "description:sailboat").rows
+        row["tweet_id"] for row in search_posts(migrated, "sailboat in:description").rows
     ) == ["1", "2"]
     migrated.close()
 

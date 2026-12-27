@@ -33,10 +33,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
+              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
               "title": "Q"
             },
-            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
+            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
           },
           {
             "name": "collection",
@@ -234,10 +234,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
+              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
               "title": "Q"
             },
-            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
+            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
           },
           {
             "name": "collection",
@@ -383,10 +383,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
+              "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection.",
               "title": "Q"
             },
-            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
+            "description": "Search query using the web search syntax: words, quoted \"phrases\", `from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, `since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. Omit to list all posts in the selected collection."
           },
           {
             "name": "collection",
@@ -2861,6 +2861,21 @@
             ],
             "title": "Pending Enrichment",
             "description": "Count of archived posts waiting for detail enrichment. `null` until the archive is ready; refreshed when jobs start or finish and every 30 seconds while a job runs."
+          },
+          "empty_filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Filters",
+            "description": "Search filters nothing in the archive can match yet, such as `tag:` before any post is tagged or `in:media` before any image text is read. Only filters that depend on an optional feature or an uncommon post are checked. `null` until the archive is ready."
           }
         },
         "additionalProperties": true,
@@ -2868,7 +2883,8 @@
         "required": [
           "state",
           "last_synced_at",
-          "pending_enrichment"
+          "pending_enrichment",
+          "empty_filters"
         ],
         "title": "ArchiveState",
         "description": "Readiness and sync state of the local SQLite archive."
@@ -6099,7 +6115,7 @@
             },
             "type": "array",
             "title": "Description Terms",
-            "description": "Words the search looked for in saved descriptions, with `in:description` or `description:`. A post can match by its own description or a quoted post's, both in `tags.description`."
+            "description": "Words the search looked for in saved descriptions, with `in:description`. A post can match by its own description or a quoted post's, both in `tags.description`."
           }
         },
         "additionalProperties": true,

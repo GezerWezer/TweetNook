@@ -107,6 +107,9 @@ async function main() {
     const newestSave = publicFixture.tweets.map(tweet => tweet.synced_at).filter(Boolean).sort().at(-1);
     assert.equal(publicStatus.archive.last_synced_at, new Date(newestSave).toISOString().replace(/\.\d{3}Z$/, 'Z'));
     assert.equal(publicStatus.archive.state, 'ready');
+    // The demo's posts are tagged and described; it has no text read from images.
+    assert.ok(publicStatus.archive.empty_filters.includes('in:media'));
+    for (const used of ['tag:', 'in:description']) assert.ok(!publicStatus.archive.empty_filters.includes(used), used);
     // Highlights over the 15 saved demo posts, counted by hand from demo/data.json.
     const insights = publicStats.insights;
     assert.equal(insights.activity.all.total, 15);
@@ -268,11 +271,13 @@ async function main() {
 
     assert.deepEqual(await resultIds(store, '"something I tweeted"'), [ids.ownerRoot]);
     assert.deepEqual(await resultIds(store, 'tag:anything'), []);
-    const fishDescriptions = await resultIds(store, 'description:"Board fish"');
+    const fishDescriptions = await resultIds(store, 'Board fish in:description');
     assert.deepEqual(fishDescriptions, [ids.gifQuotesVideo, ids.textQuotesNestedMedia]);
-    assert.deepEqual(await resultIds(store, 'description:fis*'), fishDescriptions);
-    assert.deepEqual(await resultIds(store, 'description:"fish cat"'), []);
-    assert.equal((await resultIds(store, '-description:fish')).includes(ids.gifQuotesVideo), false);
+    assert.deepEqual(await resultIds(store, 'fis* in:description'), fishDescriptions);
+    // Its own description has the fish and the quoted tweet's has the cat.
+    assert.deepEqual(await resultIds(store, 'fish cat in:description'), [ids.gifQuotesVideo]);
+    assert.deepEqual(await resultIds(store, '"fish cat" in:description'), []);
+    assert.equal((await resultIds(store, '-fish in:description')).includes(ids.gifQuotesVideo), false);
     assert.deepEqual(await resultIds(store, '#anything'), []);
     assert.deepEqual(await resultIds(store, 'has:links'), []);
 

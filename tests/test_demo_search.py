@@ -366,10 +366,10 @@ def test_demo_search_matches_sqlite(tmp_path):
         "-tag:quotedtag",
         "tag:STRASSE",
         "#STRASSE",
-        "description:cafe",
-        'description:"red bicy*"',
-        "description:purple",
-        "-description:purple",
+        "cafe in:description",
+        "red bicy* in:description",
+        "purple in:description",
+        "-purple in:description",
         "has:note",
         "-has:note",
         "has:image",
@@ -480,7 +480,7 @@ def test_demo_search_matches_sqlite(tmp_path):
 
 def test_demo_looks_for_the_same_spellings():
     words = [spelling for word in CONTRACTIONS for spelling in (word, word.replace("'", ""))]
-    words += ["dont in:description", "description:dont*", 'a description:"b dont" #c in:media']
+    words += ["dont in:description", "dont* in:description", "a dont #c in:media"]
     words += ["we'll", "well", "I\u2019m,", "wi-fi", "-dont", '"dont"', "dont*", "2026-01-02"]
     results = demo_results(search_fixture(), [{"q": word} for word in words])
     for word, actual in zip(words, results, strict=True):
@@ -505,7 +505,7 @@ def test_demo_rejects_invalid_searches_like_sqlite(tmp_path):
         "filter:bogus",
         "since:2026-02-30",
         "since:yesterday",
-        "description:***",
+        "description:cats",
         "in:bogus",
         "in:text OR cats",
         "cats OR in:text",

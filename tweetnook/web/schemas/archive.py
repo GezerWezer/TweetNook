@@ -211,6 +211,12 @@ class ArchiveState(ApiModel):
         "archive is ready; refreshed when jobs start or finish and every 30 seconds while a job "
         "runs."
     )
+    empty_filters: list[str] | None = Field(
+        description="Search filters nothing in the archive can match yet, such as `tag:` before "
+        "any post is tagged or `in:media` before any image text is read. Only filters that depend "
+        "on an optional feature or an uncommon post are checked. `null` until the archive is "
+        "ready."
+    )
 
 
 class QueuedJob(ApiModel):

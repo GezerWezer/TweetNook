@@ -8,7 +8,7 @@ const SUGGESTION_DELAY_MS = 100;
 
 // Filters whose value is edited inside its capsule, so spaces stay part of the
 // value without typing quotes.
-const BOX_FILTER_KEYS = ['description', 'tag'];
+const BOX_FILTER_KEYS = ['tag'];
 
 // Private-use markers for the caret and capsule edges while the editor is
 // read back and re-rendered.
@@ -17,7 +17,7 @@ const BOX_START = '\uE001';
 const BOX_END = '\uE002';
 
 // Suggestion glyphs: X design system icons (iconXDS.md), plus the app's own
-// verified seal, which XDS lacks. Values are [viewBox, inner SVG markup].
+// verified seal, which XDS lacks, and its calendar with the days since or until a date. Values are [viewBox, inner SVG markup].
 const SUGGESTION_GLYPHS = {
     "community-notes-outline": ["0 0 24 24", "<path d=\"M12 11.5a6 6 0 0 1 6 6V20H6v-2.5a6 6 0 0 1 6-6m0 2a4 4 0 0 0-4 4v.5h8v-.5a4 4 0 0 0-4-4\"/><path d=\"M5.72 13.05a8 8 0 0 0-1.13 1.93 3 3 0 0 0-2.49 2.07h1.96Q4 17.52 4 18v.95H.05V18A4.95 4.95 0 0 1 5 13.05zm13.28 0A4.95 4.95 0 0 1 23.95 18v.95H20V18q0-.48-.06-.95h1.96a3 3 0 0 0-2.5-2.07 8 8 0 0 0-1.12-1.93z\"/><path d=\"M4.25 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2m15.5-2a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7m0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3\"/>"],
     "square-dashed": ["0 0 24 24", "<path d=\"M14.42 21.5H9.58v-2h4.84zm-9.84-4.58c.05.44.13.72.25.94a3 3 0 0 0 1.3 1.31c.23.12.5.2.95.25v2.01a5 5 0 0 1-1.85-.47 5 5 0 0 1-2.19-2.19 5 5 0 0 1-.47-1.85zm16.85 0a5 5 0 0 1-.47 1.85 5 5 0 0 1-2.19 2.19c-.56.28-1.17.4-1.85.47v-2.01c.44-.05.72-.13.94-.25a3 3 0 0 0 1.31-1.3c.12-.23.2-.5.25-.95zM4.5 9.9v4.52h-2V9.58h2zm17 0v4.52h-2V9.58h2zM7.08 4.58a3 3 0 0 0-.94.25 3 3 0 0 0-1.31 1.3c-.12.23-.2.5-.25.95H2.57q.07-1.01.47-1.85a5 5 0 0 1 2.19-2.19 5 5 0 0 1 1.85-.47zm9.84-2.01q1.02.07 1.85.47a5 5 0 0 1 2.19 2.19c.28.56.4 1.17.47 1.85h-2.01a3 3 0 0 0-.25-.94 3 3 0 0 0-1.3-1.31c-.23-.12-.5-.2-.95-.25zm-2.5-.07v2H9.58v-2z\"/>"],
@@ -28,7 +28,8 @@ const SUGGESTION_GLYPHS = {
     "reply": ["0 0 24 24", "<path d=\"M12 5.64c3.81.7 6.36 2.67 7.92 5.44C21.57 14 22.07 17.71 22 21.52l-2-.02c0-2.68-1.04-4.31-2.6-5.34-1.4-.93-3.29-1.42-5.4-1.6v5.07L.44 10 12 .37zM3.56 10 10 15.36v-2.9l1.04.04c2.67.1 5.39.62 7.46 1.99q.47.3.88.68a13 13 0 0 0-1.2-3.1c-1.35-2.4-3.6-4.12-7.3-4.58L10 7.4V4.63z\" />"],
     "attachment": ["0 0 24 24", "<path d=\"M5 15V8h2v7a5 5 0 0 0 10 0V7a3 3 0 1 0-6 0v8a1 1 0 1 0 2 0V8h2v7a3 3 0 1 1-6 0V7a5 5 0 0 1 10 0v8a7 7 0 1 1-14 0\"/>"],
     "timeline": ["0 0 24 24", "<path d=\"M15 17v2H9v-2zm3-5.5v2H6v-2zM21 6v2H3V6z\" />"],
-    "calendar": ["0 0 24 24", "<path d=\"M8 3.5h8V2h2v1.5h3.5V16a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-4.74V3.5H6V2h2zM4.5 16v.15a3 3 0 0 0 3 2.85h9a3 3 0 0 0 3-3v-6h-15zm0-8h15V5.5h-15z\"/>"],
+    "calendar-since": ["0 0 24 24", "<path d=\"M8 3.5h8V2h2v1.5h3.5V16a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-4.74V3.5H6V2h2zM4.5 16v.15a3 3 0 0 0 3 2.85h9a3 3 0 0 0 3-3v-6h-15zm0-8h15V5.5h-15z\"/><path d=\"M12 11.65a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M16 11.65a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M8 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M12 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M16 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2\"/>"],
+    "calendar-until": ["0 0 24 24", "<path d=\"M8 3.5h8V2h2v1.5h3.5V16a5 5 0 0 1-5 5h-9a5 5 0 0 1-5-4.74V3.5H6V2h2zM4.5 16v.15a3 3 0 0 0 3 2.85h9a3 3 0 0 0 3-3v-6h-15zm0-8h15V5.5h-15z\"/><path d=\"M12 11.65a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M8 11.65a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M16 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M12 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2M8 15.15a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2\"/>"],
     "link": ["0 0 24 24", "<path d=\"M1 12a7 7 0 0 1 7-7h2v2H8a5 5 0 1 0 0 10h2v2H8a7 7 0 0 1-7-7m20 0a5 5 0 0 0-5-5h-2V5h2a7 7 0 1 1 0 14h-2v-2h2a5 5 0 0 0 5-5m-4-1v2H7v-2z\"/>"],
     "sticker": ["0 0 24 24", "<path d=\"M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4\" /><path d=\"M7.04 2a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34a5 5 0 0 0 0-7.08l-6.44-6.43A3.5 3.5 0 0 0 11.96 2zm4.92 2q.62.01 1.07.44l6.43 6.44a3 3 0 0 1 0 4.24l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4z\" />"],
     "edit": ["0 0 24 24", "<path d=\"M13.23 18 8.81 5.93H5.26L.84 18h3.08l.88-2.72h4.45l.89 2.72zm-6.7-8c.17-.57.36-1.18.48-1.84h.03c.12.66.31 1.27.48 1.83l1.04 3.18H5.5zm15.87 2.83c0-2.46-1.3-3.53-4.13-3.53-2.5 0-4.1 1.05-4.24 2.87h2.9q.1-1.04 1.34-1.05c.8 0 1.25.39 1.25 1.29v.3l-2.26.3c-1.29.18-2.12.43-2.67.86q-.83.61-.83 1.82c0 1.51 1.2 2.51 3 2.51 1.34 0 2.46-.6 2.9-1.53q0 .73.12 1.33h2.84a9 9 0 0 1-.22-2.31zm-4.53 3.56c-.7 0-1.15-.38-1.15-.92 0-.61.44-.95 1.43-1.14l1.37-.22v.7c0 .95-.66 1.58-1.65 1.58\" />"],
@@ -82,17 +83,17 @@ function searchAutocomplete() {
         
         allFilters: [
             // excludeDesc describes the negated filter; -since: keeps tweets before
-            // the date and -until: keeps those on or after it (search.py).
+            // the date and -until: keeps those on or after it (search.py). A filter few posts
+            // can match is onceTyped: left out until its first letter is.
             { prefix: 'from:', glyph: 'person', desc: 'Sent from a specific user', excludeDesc: 'Hide tweets from a specific user' },
-            { prefix: 'to:', glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
+            { prefix: 'to:', onceTyped: true, glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
             { prefix: 'has:', glyph: 'attachment', desc: 'Attached content', excludeDesc: 'Hide tweets with specific attached content' },
             { prefix: 'is:', glyph: 'timeline', desc: 'Tweet type or status', excludeDesc: 'Hide a tweet type or state' },
             { prefix: 'in:', glyph: 'document-search', desc: 'Where to look for your words', excludeDesc: 'Where not to look for your words' },
-            { prefix: 'since:', glyph: 'calendar', desc: 'On or after YYYY-MM-DD', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
-            { prefix: 'until:', glyph: 'calendar', desc: 'Before YYYY-MM-DD', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
+            { prefix: 'since:', glyph: 'calendar-since', desc: 'On or after YYYY-MM-DD', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
+            { prefix: 'until:', glyph: 'calendar-until', desc: 'Before YYYY-MM-DD', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
             { prefix: 'url:', glyph: 'link', desc: 'Contains a specific URL', excludeDesc: 'Hide tweets containing a specific URL' },
-            { prefix: 'tag:', glyph: 'sticker', desc: 'Matches media tag', excludeDesc: 'Hide tweets with a media tag' },
-            { prefix: 'description:', glyph: 'edit', desc: 'Tag description text', excludeDesc: 'Hide tweets with these words in a tag description' }
+            { prefix: 'tag:', glyph: 'sticker', desc: 'Matches media tag', excludeDesc: 'Hide tweets with a media tag' }
         ],
         
         hasOptions: [
@@ -123,6 +124,15 @@ function searchAutocomplete() {
             { prefix: 'in:', value: 'media', glyph: 'text-in-media', desc: 'Only OCR, captions, or alt text', excludeDesc: 'Skip OCR, captions, or alt text' },
             { prefix: 'in:', value: 'description', glyph: 'note-lines', desc: 'Only tag descriptions' }
         ],
+
+        // Leaves out filters nothing in the archive can match. The status the page loads
+        // names them; until it arrives, every filter is offered.
+        usable(options) {
+            const empty = [...(this.serverStatus?.archive?.empty_filters || [])];
+            // With only the tweet's text left to choose, in: would do no more than skip author names.
+            if (empty.includes('in:media') && empty.includes('in:description')) empty.push('in:', 'in:text');
+            return options.filter(option => !empty.includes(option.prefix + (option.value || '')));
+        },
 
         currentSearchTokenStart(text) {
             let tokenStart = 0;
@@ -237,11 +247,11 @@ function searchAutocomplete() {
                 const valueOption = o => ({ ...o, prefix: rawPrefix, negated, desc: negated ? o.excludeDesc : o.desc });
                 
                 if (basePrefix === 'has:') {
-                    this.options = this.hasOptions.filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = this.usable(this.hasOptions).filter(o => o.value.startsWith(val)).map(valueOption);
                 } else if (basePrefix === 'is:') {
-                    this.options = this.isOptions.filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = this.usable(this.isOptions).filter(o => o.value.startsWith(val)).map(valueOption);
                 } else if (basePrefix === 'in:') {
-                    this.options = this.inOptions.filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
+                    this.options = this.usable(this.inOptions).filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
                 } else if (basePrefix === 'since:' || basePrefix === 'until:') {
                     // The whole date, so a caret inside it keeps the same day shown.
                     const tokenEnd = this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart);
@@ -296,11 +306,11 @@ function searchAutocomplete() {
             } else {
                 if (currentWord.startsWith('-')) {
                     const cleanWord = currentWord.substring(1).toLowerCase();
-                    this.options = this.allFilters.filter(o => o.prefix.startsWith(cleanWord))
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(cleanWord) && (cleanWord || !o.onceTyped))
                         .map(o => ({ ...o, prefix: '-' + o.prefix, negated: true, desc: o.excludeDesc }));
                 } else {
                     const lowerWord = currentWord.toLowerCase();
-                    this.options = this.allFilters.filter(o => o.prefix.startsWith(lowerWord));
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(lowerWord) && (lowerWord || !o.onceTyped));
                 }
             }
         },
@@ -724,7 +734,7 @@ function searchAutocomplete() {
             )).join('');
         },
 
-        // A description: or tag: capsule. Its value is plain text, so the caret moves
+        // A tag: capsule. Its value is plain text, so the caret moves
         // through it like any other text. Quotes are left out of the display.
         filterBoxHtml(part) {
             const { key, value } = this.filterBoxText(part);

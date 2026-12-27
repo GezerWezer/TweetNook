@@ -68,8 +68,8 @@ _QUERY = {
         '"exact phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
         "clauses beside it, no parentheses (a OR b c = (a or b) and c). AND optional. "
         "OR/AND/NOT uppercase. A post ID or link finds that post. "
-        "from:/to:/mentions:handle. #x or hashtag:x. tag:x (saved tags). description:x "
-        '(saved descriptions; * ok). Quote values with spaces: tag:"a b". '
+        "from:/to:/mentions:handle. #x or hashtag:x. tag:x (saved tags). "
+        'Quote values with spaces: tag:"a b". '
         "since:/until:YYYY-MM-DD (posted, UTC, until exclusive); "
         "since_time:/until_time:unix; added_since:/added_until: date or UTC time (when "
         "saved). url:domain lang:en source:client card_name:type conversation_id:ID "

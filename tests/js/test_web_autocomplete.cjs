@@ -229,6 +229,71 @@ test('autocomplete offers in: as places to look, and capsules only the ones that
     assert.match(drawn('cats AND in:text'), /boolean-capsule">AND</);
 });
 
+test('autocomplete leaves out filters the archive has nothing for, without asking for them', () => {
+    const context = browserContext();
+    let requests = 0;
+    context.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
+    const suggest = query => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = query.length;
+        component.handleInput();
+        return Array.from(component.options, option => option.prefix + (option.value || ''));
+    };
+
+    // Before the status arrives, and from a server that doesn't say, everything is offered.
+    for (const status of [null, { archive: {} }, { archive: { empty_filters: null } }, { archive: { empty_filters: [] } }]) {
+        component.serverStatus = status;
+        assert.ok(suggest('').includes('tag:'));
+        assert.deepEqual(suggest('in:'), ['in:text', 'in:media', 'in:description']);
+    }
+
+    component.serverStatus = { archive: { empty_filters: ['tag:', 'in:media', 'has:note', 'is:hidden'] } };
+    const filters = suggest('');
+    assert.ok(!filters.includes('tag:'));
+    assert.ok(filters.includes('in:') && filters.includes('from:'));
+    assert.ok(!suggest('-').includes('-tag:'));
+    assert.deepEqual(suggest('in:'), ['in:text', 'in:description']);
+    assert.deepEqual(suggest('-in:'), ['-in:text']);
+    assert.ok(!suggest('has:').includes('has:note') && suggest('has:').includes('has:media'));
+    assert.deepEqual(suggest('is:hid'), []);
+    // One place besides the text is enough for in: to be worth offering; none isn't.
+    component.serverStatus = { archive: { empty_filters: ['in:description'] } };
+    assert.ok(suggest('').includes('in:'));
+    assert.deepEqual(suggest('in:'), ['in:text', 'in:media']);
+    component.serverStatus = { archive: { empty_filters: ['in:media', 'in:description'] } };
+    assert.ok(!suggest('').includes('in:') && !suggest('-').includes('-in:'));
+    assert.deepEqual(suggest('in:'), []);
+    assert.deepEqual(suggest('-in:'), []);
+    assert.equal(component.serverStatus.archive.empty_filters.length, 2);
+    // A search opened from a link keeps its capsules.
+    assert.match(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /valid-capsule.*valid-capsule/);
+    assert.doesNotMatch(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /invalid-capsule/);
+    assert.equal(requests, 0);
+});
+
+test('autocomplete offers to: only once it is being typed', () => {
+    const { searchAutocomplete } = loadScripts(
+        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+    );
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
+    const suggest = query => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = query.length;
+        component.handleInput();
+        return Array.from(component.options, option => option.prefix);
+    };
+    const listed = ['from:', 'has:', 'is:', 'in:', 'since:', 'until:', 'url:', 'tag:'];
+    assert.deepEqual(suggest(''), listed);
+    assert.deepEqual(suggest('coffee '), listed);
+    assert.deepEqual(suggest('-'), listed.map(prefix => `-${prefix}`));
+    assert.deepEqual(suggest('t'), ['to:', 'tag:']);
+    assert.deepEqual(suggest('-to'), ['-to:']);
+});
+
 test('autocomplete keeps the menu open with a note when a lookup finds nothing', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: true, json: async () => ({ authors: [], tags: [] }) });
@@ -377,7 +442,7 @@ test('autocomplete keeps unfinished quoted values together across spaces', async
     assert.match(component.$refs.searchInput.innerHTML, /capsule-value">word&nbsp;1</);
 });
 
-test('autocomplete keeps description and tag values in capsules without quotes', async () => {
+test('autocomplete keeps tag values in capsules without quotes', async () => {
     const context = browserContext();
     const tagLookups = [];
     context.fetch = async url => {
@@ -393,8 +458,6 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     const read = marked => component.serializeSearchParts(component.parseSearchParts(marked));
     const box = text => BOX_START + text + BOX_END;
 
-    assert.ok(component.allFilters.some(option => option.prefix === 'description:'));
-
     // Typing the colon opens an empty capsule with the caret inside.
     const opened = component.parseSearchParts(`cat tag:${SEARCH_CARET}`);
     assert.equal(opened[1].key, 'tag');
@@ -404,8 +467,8 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     assert.equal(read(`cat tag:${SEARCH_CARET}`).caret, 8);
 
     // Spaces stay in the value; the query gets quotes and trimmed values.
-    assert.equal(read(`${box(`description:red car${SEARCH_CARET}`)} after`).query, 'description:"red car" after');
-    assert.equal(read(`${box(`description:red car${SEARCH_CARET}`)}`).caret, 'description:"red car'.length);
+    assert.equal(read(`${box(`tag:red car${SEARCH_CARET}`)} after`).query, 'tag:"red car" after');
+    assert.equal(read(`${box(`tag:red car${SEARCH_CARET}`)}`).caret, 'tag:"red car'.length);
     assert.equal(read(box(`tag:cars ${SEARCH_CARET}`)).query, 'tag:cars');
     assert.equal(read(box('-tag:  street   photography ')).query, '-tag:"street photography"');
 
@@ -428,16 +491,16 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     const input = { innerHTML: '' };
     component.$refs.searchInput = input;
     component.globalTags = [{ tag: 'cars' }];
-    component.formatRichText('tag:cars OR tag:"no such" -description:"red car" tag: x');
+    component.formatRichText('tag:cars OR tag:"no such" -tag:"red car" tag: x');
     assert.match(input.innerHTML, /<span class="filter-box"><span class="capsule-key">tag:<\/span><span class="capsule-value">cars<\/span>/);
     assert.match(input.innerHTML, /boolean-capsule">OR</);
     assert.match(input.innerHTML, /filter-box is-unknown"><span class="capsule-key">tag:<\/span><span class="capsule-value">no&nbsp;such</);
-    assert.match(input.innerHTML, /filter-box negative"><span class="capsule-key">-description:<\/span><span class="capsule-value">red&nbsp;car</);
+    assert.match(input.innerHTML, /filter-box negative is-unknown"><span class="capsule-key">-tag:<\/span><span class="capsule-value">red&nbsp;car</);
     assert.match(input.innerHTML, /filter-box is-empty"><span class="capsule-key">tag:<\/span><span class="capsule-value"><\/span>/);
     assert.doesNotMatch(input.innerHTML, /&quot;/);
 
     // Unknown tags are looked up once; a tag the archive has turns blue.
-    assert.deepEqual(tagLookups, ['/api/v1/tags?q=no%20such']);
+    assert.deepEqual(tagLookups, ['/api/v1/tags?q=no%20such', '/api/v1/tags?q=red%20car']);
     component.formatRichText('tag:"known later"');
     await new Promise(resolve => setTimeout(resolve, 0));
     component.formatRichText('tag:"known later"');

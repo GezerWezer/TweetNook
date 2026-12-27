@@ -386,7 +386,7 @@ def test_uncaptured_default_preserves_feed_cursor_paging_and_updates(tmp_path):
     store.close()
 
 
-def test_description_filter_matches_saved_descriptions_only(tmp_path) -> None:
+def test_a_search_in_descriptions_matches_saved_descriptions_only(tmp_path) -> None:
     store = _real_store(
         tmp_path,
         [
@@ -413,20 +413,21 @@ def test_description_filter_matches_saved_descriptions_only(tmp_path) -> None:
     def ids(query: str) -> list[str]:
         return sorted(row["tweet_id"] for row in search_posts(store, query).rows)
 
-    assert ids("description:car") == ["1", "4"]
-    assert ids('description:"Sea RED"') == ["1", "4"]
-    assert ids('description:"car sofa"') == []
-    assert ids('description:"car OR sofa"') == []
-    assert ids("description:ca*") == ["1", "2", "4"]
-    assert ids("-description:car") == ["2", "3"]
-    assert ids("description:sofa OR from:nobody") == ["2"]
+    assert ids("car in:description") == ["1", "4"]
+    assert ids("Sea RED in:description") == ["1", "4"]
+    assert ids('"Sea RED" in:description') == []
+    assert ids("car sofa in:description") == []
+    assert ids("car OR sofa in:description") == ["1", "2", "4"]
+    assert ids("ca* in:description") == ["1", "2", "4"]
+    assert ids("-car in:description") == ["2", "3"]
+    assert ids("sofa OR from:nobody in:description") == ["2"]
     assert ids("red") == ["3"]
 
     store.set_post_tags("2", ["pets"], description="Dog on a rug")
-    assert ids("description:sofa") == []
-    assert ids("description:dog") == ["2"]
+    assert ids("sofa in:description") == []
+    assert ids("dog in:description") == ["2"]
     store.set_post_tags("2", ["pets"])
-    assert ids("description:dog") == ["2"]
+    assert ids("dog in:description") == ["2"]
     store.clear_post_tags("2")
-    assert ids("description:dog") == []
+    assert ids("dog in:description") == []
     assert store.conn.execute("SELECT COUNT(*) FROM post_description_fts").fetchone()[0] == 1

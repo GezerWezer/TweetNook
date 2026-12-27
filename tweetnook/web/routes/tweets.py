@@ -61,7 +61,7 @@ SearchText = Annotated[
     str | None,
     Query(
         description='Search query using the web search syntax: words, quoted "phrases", '
-        "`from:`, `to:`, `mentions:`, `tag:`, `description:`, `has:`, `is:`, "
+        "`from:`, `to:`, `mentions:`, `tag:`, `has:`, `is:`, `in:`, "
         "`since:`/`until:`, `added_since:`/`added_until:`, `lang:`, `url:`, and `OR`/`NOT`. "
         "Omit to list all posts in the selected collection."
     ),
