@@ -17,7 +17,7 @@ from tweetnook.storage import ArchiveStore
 from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.web.deps import get_store, server_state
 from tweetnook.web.errors import install_error_handlers
-from tweetnook.web.routes import agent_tagging, mcp, media, ocr, tags, tweets
+from tweetnook.web.routes import agent_tagging, mcp, media, ocr, status, tags, tweets
 
 # Monday 2023-11-20 00:00 UTC, so a test's weeks don't depend on the day it runs.
 MONDAY = 1_700_438_400
@@ -201,6 +201,7 @@ def client(store, paths) -> Iterator[TestClient]:
         tags.router,
         media.router,
         ocr.router,
+        status.router,
         mcp.router,
     ):
         app.include_router(router)
