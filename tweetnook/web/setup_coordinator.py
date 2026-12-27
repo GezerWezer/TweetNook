@@ -16,7 +16,7 @@ from tweetnook.jobs.activity_history import latest_finished_snapshot, new_run_id
 from tweetnook.jobs.catalog import JOBS_BY_KEY, command_title
 from tweetnook.jobs.context import archive_job
 from tweetnook.jobs.outcome import Outcome, finished_cleanly, recorded_outcome
-from tweetnook.jobs.steps import ARCHIVE_AUTH, ARCHIVE_ENRICH, MEDIA
+from tweetnook.jobs.steps import ARCHIVE_ENRICH, MEDIA
 from tweetnook.jobs.supervisor import JobConflictError
 from tweetnook.storage import open_archive_store
 from tweetnook.web.notices import TAGGING_RETIRED_NOTICE
@@ -57,7 +57,7 @@ class SetupState(BaseModel):
 
 
 # Steps after the local import; stopping in one of them still leaves a usable archive.
-_FOLLOWUP_STEPS = {ARCHIVE_AUTH.key, ARCHIVE_ENRICH.key, MEDIA.key}
+_FOLLOWUP_STEPS = {ARCHIVE_ENRICH.key, MEDIA.key}
 
 
 def staged_archive_info(path: Path) -> dict[str, Any]:

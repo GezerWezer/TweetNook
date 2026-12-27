@@ -22,7 +22,7 @@ from tweetnook.importer.archive_enrich import (
 )
 from tweetnook.importer.archive_steps import plan_archive_import
 from tweetnook.jobs.catalog import JOBS_BY_KEY
-from tweetnook.jobs.steps import ARCHIVE_AUTH, ARCHIVE_ENRICH
+from tweetnook.jobs.steps import ARCHIVE_ENRICH
 from tweetnook.sync.collection import SyncMode, sync_all
 from tweetnook.sync.followups import SyncFollowupPlan, plan_sync_pipeline
 
@@ -192,7 +192,6 @@ def import_archive_enrich(
     try:
         config, paths = load_config()
         with web_pipeline(console, JOBS_BY_KEY["enrich"].title, paths) as pipeline:
-            ARCHIVE_AUTH.declare(pipeline)
             ARCHIVE_ENRICH.declare(
                 pipeline, detail="stable command-start snapshot of eligible sparse archive tweets"
             )
@@ -204,9 +203,7 @@ def import_archive_enrich(
                 followups=followups,
                 paths=paths,
             )
-            pipeline.start_step(ARCHIVE_AUTH.key, activity="Resolving Twitter/X authentication")
             auth_bundle = resolve_auth_bundle(config)
-            pipeline.complete_step(ARCHIVE_AUTH.key, "Twitter/X authentication resolved")
 
             async def enrich_then_sync():
                 await enrich_imported_archive(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tweetnook.jobs.pipeline import NullPipeline, PipelineReporter
-from tweetnook.jobs.steps import ARCHIVE_AUTH, ARCHIVE_ENRICH, MEDIA, StepSpec
+from tweetnook.jobs.steps import ARCHIVE_ENRICH, MEDIA, StepSpec
 from tweetnook.sync.steps import add_head_step, add_preflight_step
 
 INSPECT = StepSpec(
@@ -81,12 +81,6 @@ def plan_archive_import(
 
     if sample_limit is not None or offline:
         return
-    ARCHIVE_AUTH.declare(
-        pipeline,
-        detail="optional Twitter/X session; enrichment uses FxTwitter without one"
-        if defer_followup
-        else "configured Twitter/X session for live archive follow-up",
-    )
     if not defer_followup:
         for collection in FOLLOWUP_COLLECTIONS:
             add_preflight_step(pipeline, [collection], title=f"Prepare {collection}")

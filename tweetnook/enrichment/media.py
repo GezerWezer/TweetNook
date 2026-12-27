@@ -250,6 +250,9 @@ async def download_media(
     status = None if pipeline.active else status_printer(console, "media download")
     step_key = MEDIA.key
     MEDIA.declare(pipeline)
+    # Started before the lookups: on a large archive, finding the missing files and avatars can
+    # take most of a minute, and until this step starts the run shows the one before it.
+    pipeline.start_step(step_key, activity="Finding media to download")
     async with locked_archive_job(config=config, paths=paths, console=console) as job:
         config = job.config
         paths = job.paths

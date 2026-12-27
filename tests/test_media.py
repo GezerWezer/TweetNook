@@ -17,6 +17,7 @@ from tests.conftest import (
 )
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment import media as media_module
+from tweetnook.enrichment.avatars import CoreAvatarPlan
 from tweetnook.enrichment.media import download_media
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.storage import open_archive_store
@@ -207,6 +208,24 @@ async def test_media_limit_and_progress_count_video_with_poster_as_one_item(path
     assert step.unit == "items"
     assert step.total == step.completed == 1
     assert step.rate_unit == "items/s"
+
+
+@pytest.mark.asyncio
+async def test_media_shows_its_step_while_it_looks_for_files(paths, config, monkeypatch) -> None:
+    _seed_archive(paths)
+    reporter = PipelineReporter(Console(file=StringIO()), "media", interactive=False)
+    seen: list[tuple[str, str]] = []
+
+    def watched(self, **kwargs):
+        seen.append((reporter.steps[0].state, reporter.steps[0].activity))
+        return []
+
+    monkeypatch.setattr(ArchiveStore, "list_media_rows", watched)
+    monkeypatch.setattr(media_module, "prepare_core_avatars", lambda *_args: CoreAvatarPlan())
+    with reporter:
+        await download_media(config=config, paths=paths, console=Console(file=StringIO()))
+        assert seen == [("active", "Finding media to download")]
+        assert reporter.step_state("media") == "skipped"
 
 
 @pytest.mark.asyncio

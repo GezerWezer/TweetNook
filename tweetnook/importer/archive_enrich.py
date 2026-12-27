@@ -50,7 +50,7 @@ from tweetnook.jobs.context import (
 from tweetnook.jobs.interactive import emit_status, progress_callback
 from tweetnook.jobs.pipeline import current_pipeline
 from tweetnook.jobs.resource_failure import raise_if_storage_exhausted
-from tweetnook.jobs.steps import ARCHIVE_AUTH, ARCHIVE_ENRICH
+from tweetnook.jobs.steps import ARCHIVE_ENRICH
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.records import PageBuffer
 from tweetnook.sync.collection import sync_collection
@@ -76,6 +76,17 @@ class ArchiveEnrichResult:
     transient_due: int = 0
     transient_delayed: int = 0
     saved_counts: dict[str, Any] = field(default_factory=dict)
+
+
+def remaining_details_note(remaining: int) -> str:
+    """Say how many imported posts are still sparse, or nothing when none are."""
+    if not remaining:
+        return ""
+    return (
+        "1 imported post still needs details."
+        if remaining == 1
+        else f"{remaining:,} imported posts still need details."
+    )
 
 
 def remaining_enrichment_text(remaining: int | None, noun: str) -> str:
@@ -117,28 +128,15 @@ def _resolve_archive_followup_auth(
     *,
     optional: bool = False,
 ) -> ResolvedAuthBundle | None:
-    pipeline = current_pipeline()
-    step_key = ARCHIVE_AUTH.key
-    if auth_bundle is not None and pipeline.step_state(step_key) == "complete":
+    if auth_bundle is not None:
         return auth_bundle
-    ARCHIVE_AUTH.declare(
-        pipeline, detail="resolve the configured Twitter/X session values for live follow-up"
-    )
-    pipeline.start_step(
-        step_key,
-        activity="Resolving Twitter/X authentication for archive follow-up",
-    )
     try:
-        resolved = auth_bundle if auth_bundle is not None else resolve_auth_bundle(config)
-    except ConfigError as exc:
+        return resolve_auth_bundle(config)
+    except ConfigError:
         if optional:
             # FxTwitter answers most enrichment lookups without an account.
-            pipeline.skip_step(step_key, "no Twitter/X account being connected")
             return None
-        pipeline.fail_step(step_key, str(exc))
         raise
-    pipeline.complete_step(step_key, "Twitter/X authentication resolved")
-    return resolved
 
 
 async def _run_live_reconciliation(
@@ -167,10 +165,17 @@ async def _run_live_reconciliation(
         resolved_auth = _resolve_archive_followup_auth(config, auth_bundle)
     except ConfigError as exc:
         warnings.append(f"live reconciliation skipped: {exc}")
-        for collection in collections:
-            for step_key in sync_step_keys(collection):
-                if pipeline.has_step(step_key):
-                    pipeline.skip_step(step_key, "Twitter/X authentication being unavailable")
+        planned = [
+            step_key
+            for collection in collections
+            for step_key in sync_step_keys(collection)
+            if pipeline.has_step(step_key)
+        ]
+        # The first step that needed the account reports why the live follow-up didn't run.
+        for step_key in planned[:1]:
+            pipeline.fail_step(step_key, str(exc))
+        for step_key in planned[1:]:
+            pipeline.skip_step(step_key, "Twitter/X authentication being unavailable")
         return [], warnings, None
 
     completed: list[str] = []
@@ -559,6 +564,9 @@ async def _enrich_pending_rows(
             pipeline.skip_step(step_key, "detail enrichment being disabled for this run")
         return result
 
+    # Started before the archive opens, so the run never waits with no step in progress.
+    ARCHIVE_ENRICH.declare(pipeline)
+    pipeline.start_step(step_key, activity="Checking which posts need details")
     async with locked_archive_job(config=config, paths=paths, console=console) as job:
         store = job.store
         selection_started_at = started_at or utc_now()
@@ -572,11 +580,7 @@ async def _enrich_pending_rows(
                     f"{result.transient_delayed:,} transient failures remain scheduled "
                     "for later retry",
                 )
-            if pipeline.has_step(step_key):
-                pipeline.skip_step(
-                    step_key,
-                    "no sparse archive tweets being eligible for enrichment",
-                )
+            pipeline.skip_step(step_key, "no sparse archive tweets being eligible for enrichment")
             return result
         queue_counts = _archive_enrich_counts(store, now=selection_started_at)
         ARCHIVE_ENRICH.declare(
@@ -695,8 +699,7 @@ async def enrich_imported_archive(
     )
     pipeline = current_pipeline()
     pipeline.final_note(
-        f"Archive enrichment queue: {result.pending_untouched:,} pending untouched · "
-        f"{result.transient_due:,} transient due · "
-        f"{result.transient_delayed:,} transient delayed."
+        remaining_details_note(result.pending_enrichment)
+        or "Every imported post has been checked for missing details."
     )
     return result
