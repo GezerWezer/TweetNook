@@ -20,7 +20,7 @@ def test_updates_keep_saved_access_unless_given(installation):
     assert len(installation.access_writes()) == 1
     result = installation.run("--access", "network")
     assert result.returncode == 0, result.stderr
-    assert "Access: other devices on your network" in result.stdout
+    assert "Access    other devices on your network" in result.stdout
     assert installation.access_writes()[-1] == ["manual", "0.0.0.0", "true"]
 
 
@@ -70,7 +70,7 @@ def test_rerun_update_keeps_installed_addons(installation):
     result = installation.run("--no-service", TEST_LATEST="9.9.0")
     assert result.returncode == 0, result.stderr
     assert "Ready to update" in result.stdout
-    assert "Add-on: legacy archive migration (installed)" in result.stdout
+    assert "Add-on    legacy archive migration (installed)" in result.stdout
     assert "Updated 9.8.7 \u2192 9.9.0" in result.stdout
     assert "\u2713 Update TweetNook" in result.stdout
     assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook[legacy-migration]"]
@@ -119,8 +119,8 @@ def test_interactive_rerun_offers_update_and_reinstall(installation, answers, re
     code, output = installation.interactive(answers)
     assert code == 0, output
     assert "TweetNook 9.8.7 is already installed" in output
-    assert "1. Update to the latest version (recommended)" in output
-    assert "2. Reinstall 9.8.7" in output
+    assert "1  Update to the latest version (recommended)" in output
+    assert "2  Reinstall 9.8.7" in output
     assert "How should TweetNook run?" not in output
     assert "tagging" not in output
     assert ("Ready to reinstall" in output) == reinstalled
@@ -170,7 +170,7 @@ def test_failed_service_update_starts_the_service_again(installation):
     assert installation.run(**linux).returncode == 0
     result = installation.run(TEST_UNIT_STATE="loaded", TEST_FAIL_INSTALL="1", **linux)
     assert result.returncode == 9
-    assert "! Update TweetNook" in result.stdout
+    assert "✗ Update TweetNook" in result.stdout
     assert "The background service was started again." in result.stderr
     assert installation.admin_events()[-2:] == [
         "systemctl stop tweetnook.service",
@@ -243,7 +243,7 @@ def test_service_whose_python_disappeared_is_repaired(installation, uid):
         TEST_UNIT_STATE="loaded", TEST_LATEST="9.9.0", **{**ROOT_LINUX, "TEST_UID": uid}
     )
     assert result.returncode == 0, result.stderr
-    assert "9.8.7 \u2192 latest stable" in result.stdout
+    assert "9.8.7 \u2192 latest version" in result.stdout
     assert "TweetNook is running" in result.stdout
     assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook"]
 
@@ -255,7 +255,7 @@ def test_service_whose_package_is_missing_is_repaired(installation):
     (installation.system_runtime / "venv/installed-version").unlink()
     result = installation.run("--reinstall", TEST_UNIT_STATE="loaded", **ROOT_LINUX)
     assert result.returncode == 0, result.stderr
-    assert "incomplete installation \u2192 latest stable" in result.stdout
+    assert "incomplete installation \u2192 latest version" in result.stdout
     assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook"]
 
 
@@ -316,5 +316,5 @@ def test_requested_version_skips_the_update_or_reinstall_question(installation):
     assert installation.run("--no-service").returncode == 0
     code, output = installation.interactive("\n", args=("--version", "1.0.0"))
     assert code == 0, output
-    assert "2. Reinstall" not in output
+    assert "2  Reinstall" not in output
     assert "Updated 9.8.7 \u2192 1.0.0" in output

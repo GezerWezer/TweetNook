@@ -15,9 +15,9 @@ Install TweetNook on macOS or Linux without changing system Python or shell prof
 Linux with running systemd defaults to a system-wide service (requests sudo).
 macOS and systems without systemd default to manual startup.
 These defaults also apply without a terminal. Use --no-service for manual startup.
-With a terminal, choose startup mode and access interactively. Manual mode does not
-start a server. The recommended choice is always option 1. Review your choices before
-installation begins.
+With a terminal, choose access interactively, and the startup mode where there is a
+choice. Manual mode does not start a server. The recommended choice is always option 1.
+Review your choices before installation begins.
 Explicit --service / --no-service flags skip all prompts.
 
 Run the installer again to update or reinstall. An existing installation keeps its
@@ -58,25 +58,47 @@ A service unit this installer did not create is never replaced; use its own upda
 HELP
 }
 
+# Colors and movement are for terminals. Logs, pipes and NO_COLOR get plain text.
+bold='' dim='' accent='' red='' green='' off='' animate=false
+if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
+    animate=true
+    if [[ ! ${NO_COLOR+x} ]]; then
+        bold=$'\033[1m' dim=$'\033[2m' red=$'\033[31m' green=$'\033[32m' off=$'\033[0m'
+        case "${COLORTERM:-}:$TERM" in
+            truecolor:*|24bit:*) accent=$'\033[38;2;29;155;240m' ;;
+            *256color*) accent=$'\033[38;5;39m' ;;
+            *) accent=$'\033[36m' ;;
+        esac
+    fi
+fi
+# Errors go to stderr, which may be a file while stdout is a terminal.
+match_stderr() { if [[ ! -t 2 ]]; then bold='' dim='' accent='' red='' green='' off=''; fi; }
+
 step_active=false
 die() {
     # During a step, cleanup shows the message under the failed row.
     if $step_active; then printf 'Error: %s\n' "$*" >> "$log_file"
-    else printf 'Error: %s\n' "$*" >&2; fi
+    else match_stderr; printf '\n  %sError:%s %s\n\n' "$red$bold" "$off" "$*" >&2; fi
     exit 1
 }
 say() { printf '  %s\n' "$*"; }
-quote_command() { printf '  '; printf '%q ' "$@"; printf '\n'; }
-styled() {
-    if [[ -t 1 && ${TERM:-dumb} != dumb && ! ${NO_COLOR+x} ]]; then
-        printf '  \033[%sm%s\033[0m\n' "$1" "$2"
-    else say "$2"; fi
+note() { printf '  %s%s%s\n' "$dim" "$*" "$off"; }
+heading() { printf '\n  %s%s%s\n\n' "$bold" "$1" "$off"; }
+success() { printf '\n  %s\342\234\223%s %s%s%s\n\n' "$green" "$off" "$bold" "$1" "$off"; }
+fact() { printf '  %s%-10s%s%s\n' "$dim" "$1" "$off" "$2"; }
+link() { printf '    %s%s%s\n' "$accent$bold" "$1" "$off"; }
+command_line() { printf '    %s' "$accent"; printf '%q ' "$@"; printf '%s\n' "$off"; }
+option() {
+    printf '  %s%s%s  %s%s%s' "$accent$bold" "$1" "$off" "$bold" "$2" "$off"
+    if [[ $1 == 1 ]]; then printf ' %s(recommended)%s' "$dim" "$off"; fi
+    printf '\n'
+    if [[ -n ${3:-} ]]; then printf '     %s%s%s\n' "$dim" "$3" "$off"; fi
 }
-heading() { printf '\n'; styled 1 "$1"; printf '\n'; }
-cancel() { printf '\n'; say 'Installation cancelled. No changes made.'; exit 0; }
+cancel() { printf '\n'; say 'Installation cancelled. No changes made.'; printf '\n'; exit 0; }
 ask() {
     local prompt=$1 default=$2 hint=$3 answer allowed
     shift 3
+    printf '\n'
     while :; do
         read -r -p "  $prompt " answer || cancel
         case "$answer" in q|quit|Q|QUIT) cancel ;; esac
@@ -87,17 +109,76 @@ ask() {
         say "$hint"
     done
 }
+choose() { ask 'Choose 1 or 2 (Enter for 1, q to cancel):' 1 'Enter 1 or 2, or q to cancel.' 1 2; }
+
+show_intro() {
+    printf '\n'
+    if ! $animate; then say 'TweetNook installer'; return; fi
+    local line
+    # The API reference's logo (web/routes/api_docs.py), redrawn because a terminal's lines
+    # are taller. Braces mark the accent-colored arch.
+    while IFS= read -r line; do
+        line=${line//\{/$accent}
+        line=${line//\}/$off$bold}
+        printf '  %s%s%s\n' "$bold" "$line" "$off"
+    done <<'NOOK'
+ .d888888b.
+d8888888888b.........
+8888    "8888888888888b.
+8888      """""""""Y8888
+8888      {....}      8888
+8888   {.d888888b.}   8888
+8888  {d888Y""Y888b}  8888
+8888  {8888}    {8888}  8888
+8888   {""}      {""}  d888P
+8888      888b..d88888P
+Y88Y      "Y88888888Y"
+ ""           """"
+NOOK
+}
+
+spinner=
+spin() {
+    local label=$1 slow_note=$2 frame=0 started=$SECONDS waited detail
+    local frames=(
+        $'\342\240\213' $'\342\240\231' $'\342\240\271' $'\342\240\270' $'\342\240\274'
+        $'\342\240\264' $'\342\240\246' $'\342\240\247' $'\342\240\207' $'\342\240\217'
+    )
+    # The Linux console's font has no Braille.
+    if [[ $TERM == linux ]]; then frames=('|' / - "\\"); fi
+    trap 'exit 0' TERM
+    # Stops by itself if the installer is killed outright.
+    while kill -0 $$ 2>/dev/null; do
+        waited=$((SECONDS - started)) detail=
+        if (( waited >= 60 )); then detail="$((waited / 60))m $((waited % 60))s"
+        elif (( waited >= 3 )); then detail="${waited}s"; fi
+        if (( waited >= 15 )) && [[ -n $slow_note ]]; then detail="$detail  $slow_note"; fi
+        # Without line wrapping, a narrow terminal cuts the row short instead of repeating it.
+        printf '\r\033[?7l  %s%s%s %s  %s%s%s\033[K\033[?7h' \
+            "$accent" "${frames[frame]}" "$off" "$label" "$dim" "$detail" "$off"
+        frame=$(( (frame + 1) % ${#frames[@]} ))
+        sleep 0.1
+    done
+}
 start_step() {
     step_label=$1
     step_active=true
     step_log_start=$(( $(wc -l < "$log_file") + 1 ))
-    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '  \302\267 %s\342\200\246' "$step_label"; fi
+    if $animate; then
+        spin "$step_label" "${2:-}" &
+        spinner=$!
+    fi
 }
 finish_step() {
     $step_active || return 0
-    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '\r\033[2K'; fi
-    if [[ ${1:-0} == 0 ]]; then styled 32 $'\342\234\223 '"$step_label"
-    else styled 31 "! $step_label"; fi
+    if [[ -n $spinner ]]; then
+        kill "$spinner" 2>/dev/null || true
+        wait "$spinner" 2>/dev/null || true
+        spinner=
+        printf '\r\033[2K'
+    fi
+    if [[ ${1:-0} == 0 ]]; then printf '  %s\342\234\223%s %s\n' "$green" "$off" "$step_label"
+    else printf '  %s\342\234\227 %s%s\n' "$red" "$step_label" "$off"; fi
     step_active=false
 }
 
@@ -279,39 +360,24 @@ fi
 prompt=false
 if [[ -t 0 && -t 1 ]] && ! $mode_option; then prompt=true; fi
 trap cancel INT
-if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then heading $'TweetNook \302\267 Install'; fi
+if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then show_intro; fi
 # A requested version or a missing package leaves nothing to choose.
 if $prompt && [[ $action == update && -z $version && -n $existing_version ]]; then
     heading "TweetNook $existing_version is already installed"
-    styled 1 '1. Update to the latest version (recommended)'
-    say '   Keeps your archive, settings, and add-ons.'
-    printf '\n'
-    say "2. Reinstall $existing_version"
-    say '   Repairs this version without updating.'
-    printf '\n'
-    ask 'Choose [1] (q to cancel):' 1 'Choose 1 or 2, or q to cancel.' 1 2
+    option 1 'Update to the latest version' 'Keeps your archive, settings, and add-ons.'
+    option 2 "Reinstall $existing_version" 'Repairs this version without updating.'
+    choose
     if [[ $choice == 2 ]]; then action=reinstall; fi
 fi
 if [[ $mode == ask ]]; then
     mode=manual
     if $systemd; then mode=service; fi
-    if $prompt; then
+    # Elsewhere, manual startup is the only way to run it.
+    if $prompt && $systemd; then
         heading 'How should TweetNook run?'
-        if $systemd; then
-            styled 1 '1. Background service (recommended)'
-            say '   Starts at boot. Keeps running after you disconnect.'
-            printf '\n'
-            say '2. Manual startup'
-        else
-            styled 1 '1. Manual startup'
-        fi
-        say '   Start it yourself when you need it.'
-        printf '\n'
-        if $systemd; then
-            ask 'Choose [1] (q to cancel):' 1 'Choose 1 or 2, or q to cancel.' 1 2
-        else
-            ask 'Choose [1] (q to cancel):' 1 'Choose 1, or q to cancel.' 1
-        fi
+        option 1 'Background service' 'Starts at boot.'
+        option 2 'Manual startup' 'Start it yourself when you need it.'
+        choose
         if [[ $choice == 2 ]]; then mode=manual; fi
     fi
 fi
@@ -326,20 +392,13 @@ if [[ -z $existing ]] && ! $access_option; then
         local_choice=1
         if [[ $default_access == network ]]; then
             local_choice=2
-            styled 1 '1. Other devices on your network (recommended)'
-            say '   Phones and other computers can connect, subject to your firewall.'
-            printf '\n'
-            say '2. This computer only'
-            say '   Only a browser on this server can connect.'
+            option 1 'Other devices on your network'
+            option 2 'This computer only'
         else
-            styled 1 '1. This computer only (recommended)'
-            say '   Only a browser on this computer can connect.'
-            printf '\n'
-            say '2. Other devices on your network'
-            say '   Phones and other computers can connect, subject to your firewall.'
+            option 1 'This computer only'
+            option 2 'Other devices on your network'
         fi
-        printf '\n'
-        ask 'Choose [1] (q to cancel):' 1 'Choose 1 or 2, or q to cancel.' 1 2
+        choose
         if [[ $choice == "$local_choice" ]]; then access=local; else access=network; fi
         # A deliberate choice replaces a host already saved by an earlier archive.
         access_option=true
@@ -388,32 +447,31 @@ validate_path "$install_dir"
 validate_path "$bin_dir"
 
 if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then
-    release=${version:-latest stable}
-    startup='Manual startup'
-    if [[ $mode == service ]]; then startup='Background service'; fi
+    release=${version:-latest version}
     case "$action" in
-        install) heading 'Ready to install'; say "$startup"$' \302\267 '"$release" ;;
-        update) heading 'Ready to update'; say "$startup"$' \302\267 '"${existing_version:-incomplete installation}"$' \342\206\222 '"$release" ;;
-        reinstall) heading 'Ready to reinstall'; say "$startup"$' \302\267 '"$existing_version" ;;
+        install) verb=Install ;;
+        update) verb=Update; release="${existing_version:-incomplete installation}"$' \342\206\222 '"$release" ;;
+        reinstall) verb=Reinstall; release=$existing_version ;;
     esac
-    if [[ $mode == service ]]; then
-        if [[ -n $existing ]]; then say 'The service stops briefly and restarts.'
-        else say 'Uses a dedicated tweetnook account.'; fi
-        say 'Administrator access required.'
-    elif [[ -n $existing ]]; then
-        say 'Keeps your archive and settings. Stop TweetNook before continuing.'
-    else
-        say 'Uses your regular account. No administrator access needed.'
-    fi
+    heading "Ready to $(printf '%s' "$verb" | tr '[:upper:]' '[:lower:]')"
+    fact Version "$release"
+    if [[ $mode == service ]]; then fact Runs 'as a background service, under its own account'
+    else fact Runs 'when you start it, under your account'; fi
     case "$access" in
-        local) say 'Access: this computer only' ;;
-        network) say 'Access: other devices on your network' ;;
+        local) fact Access 'this computer only' ;;
+        network) fact Access 'other devices on your network' ;;
     esac
-    if $existing_migration; then say 'Add-on: legacy archive migration (installed)'
-    elif $migration; then say 'Add-on: legacy archive migration'; fi
+    if $existing_migration; then fact Add-on 'legacy archive migration (installed)'
+    elif $migration; then fact Add-on 'legacy archive migration'; fi
+    if [[ -n $existing || $needs_sudo == true ]]; then printf '\n'; fi
+    if [[ -n $existing ]]; then
+        note 'Keeps your archive and settings.'
+        if [[ $mode == service ]]; then note 'The service stops briefly and restarts.'
+        else note 'Stop TweetNook before continuing.'; fi
+    fi
+    if $needs_sudo; then note 'Needs administrator access.'; fi
     if $prompt; then
-        printf '\n'
-        ask 'Continue with installation? [Y/n]:' y 'Enter y to continue or n to cancel.' y Y yes YES n N no NO
+        ask "$verb now? (Y/n):" y 'Enter y to continue or n to cancel.' y Y yes YES n N no NO
         case "$choice" in n|N|no|NO) cancel ;; esac
     fi
 fi
@@ -422,7 +480,6 @@ if $needs_sudo; then
     if $access_chosen; then original_args+=(--access "$access"); fi
     if $bin_dir_found; then original_args+=(--bin-dir "$bin_dir"); fi
     if [[ $action == reinstall ]]; then original_args+=(--reinstall); fi
-    say 'Requesting administrator access...'
     # This marker only avoids repeating the reviewed UI; explicit flags already
     # skip prompts. The elevated process repeats every installation safety check.
     # The documented command runs from a string, with no file to hand over. Passing the
@@ -433,9 +490,10 @@ if $needs_sudo; then
     trap 'exit 130' INT
     trap 'exit 143' TERM
     {
-        # sudo drops these too. They go in this private file because proxy addresses can hold
+        # sudo drops these. They go in this private file because proxy addresses can hold
         # passwords, which would otherwise show in sudo's log and the process list.
-        for name in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+        for name in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY \
+            NO_COLOR COLORTERM; do
             if [[ -n ${!name:-} ]]; then printf 'export %s=%q\n' "$name" "${!name}"; fi
         done
         printf 'user_path=%q\n' "$user_path"
@@ -473,29 +531,37 @@ cleanup() {
     exec 1>&3 2>&4 3>&- 4>&-
     finish_step "$status"
     if [[ $status == 0 ]]; then rm -f "$log_file"; return; fi
-    heading 'Installation needs attention' >&2
-    if [[ -s $log_file ]]; then
-        sed -n "${step_log_start:-1},\$p" "$log_file" | tail -n 12 >&2
-    fi
-    case "$restarted" in
-        yes) printf '\n  The background service was started again.\n' >&2 ;;
-        no) printf '\n  The background service could not be started again.\n' >&2 ;;
-    esac
-    # Until a command has run, the log holds only the error shown above.
-    if $log_shown; then printf '\n  Diagnostic log:\n  %s\n' "$log_file" >&2
-    else rm -f "$log_file"; fi
-    if $service_attempted; then
-        printf '  Check the service:\n' >&2
-        quote_command "$launcher" service status >&2
-        printf '  View the error log:\n  journalctl -u tweetnook -n 50 --no-pager\n' >&2
-    fi
+    match_stderr
+    {
+        printf '\n  %sInstallation stopped%s\n\n' "$red$bold" "$off"
+        sed -n "${step_log_start:-1},\$p" "$log_file" | tail -n 12 | while IFS= read -r line; do
+            printf '  %s\342\224\202%s %s\n' "$dim" "$off" "$line"
+        done
+        case "$restarted" in
+            yes) printf '\n'; say 'The background service was started again.' ;;
+            no) printf '\n'; say 'The background service could not be started again.' ;;
+        esac
+        # Until a command has run, the log holds only the error shown above.
+        if $log_shown; then printf '\n'; note 'Diagnostic log:'; say "  $log_file"; fi
+        if $service_attempted; then
+            printf '\n'
+            note 'Check the service:'; command_line "$launcher" service status
+            note 'View its log:'; command_line journalctl -u tweetnook -n 50 --no-pager
+        fi
+        printf '\n'
+    } >&2
+    if ! $log_shown; then rm -f "$log_file"; fi
 }
 trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-heading 'Installing'
+case "$action" in
+    update) heading 'Updating' ;;
+    reinstall) heading 'Reinstalling' ;;
+    *) heading 'Installing' ;;
+esac
 start_step 'Check requirements'
 # Normalize the directories before creating launcher text or comparing an existing command.
 [[ ! -L $install_dir ]] || die 'The runtime directory must not be a symbolic link.'
@@ -555,7 +621,7 @@ ensure_uv() {
     else
         # uv's own installer needs it, and minimal Red Hat-based systems don't have it.
         command -v tar >/dev/null 2>&1 || die 'Install tar, then rerun this installer.'
-        say 'Downloading uv from astral.sh to prepare the private Python environment...'
+        echo 'Downloading uv from astral.sh to prepare the private Python environment...'
         download_file=$(mktemp "${TMPDIR:-/tmp}/tweetnook-uv.XXXXXX")
         if command -v curl >/dev/null 2>&1; then
             curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
@@ -578,14 +644,14 @@ prepare_environment() {
     [[ ! -L $venv_dir ]] || die 'The private environment must not be a symbolic link.'
     if [[ ! -f $venv_dir/pyvenv.cfg || ! -x $python ]]; then
         ensure_uv
-        say "Creating the private Python environment in $venv_dir ..."
+        echo "Creating the private Python environment in $venv_dir ..."
         # This is a normal venv, not a uv tool environment; pip remains its package manager.
         # Resume an interrupted creation without clearing unrelated diagnostic files.
         # Prefer a private Python: one that belongs to the system disappears when the system
         # moves to a newer version. The system's is the fallback where downloads are blocked.
         if $python_option; then create_environment
         elif ! UV_PYTHON_PREFERENCE=only-managed create_environment; then
-            say 'Could not download Python. Using one already on this computer ...'
+            echo 'Could not download Python. Using one already on this computer ...'
             create_environment
         fi
     fi
@@ -688,12 +754,12 @@ install_package() {
         # old code loaded while its files change underneath it.
         check_stopped
         if [[ $action == reinstall ]]; then
-            say "Reinstalling tweetnook==$installed_version ..."
+            echo "Reinstalling tweetnook==$installed_version ..."
             # Repair TweetNook's own files, then add dependencies for any new add-on.
             pip_install --force-reinstall --no-deps "tweetnook==$installed_version"
             pip_install "$requirement==$installed_version"
         else
-            say "Updating to $package ..."
+            echo "Updating to $package ..."
             pip_install --upgrade "$package"
         fi
     else
@@ -703,7 +769,7 @@ install_package() {
         fi
         if [[ -n $installed_version && ( -n $extras || $mode == service ) ]]; then check_stopped; fi
         if [[ -z $installed_version || -n $extras ]]; then
-            say "Installing $package ... Stop any manually started TweetNook processes before adding extras."
+            echo "Installing $package ..."
             pip_install "$package"
         fi
     fi
@@ -954,7 +1020,7 @@ version_summary() {
     case "$action" in
         update)
             if [[ $new_version == "$existing_version" ]]; then say "Already up to date ($new_version)."
-            else say "Updated $existing_version"$' \342\206\222 '"$new_version"; fi
+            else say "Updated ${existing_version:-an incomplete installation}"$' \342\206\222 '"$new_version"; fi
             printf '\n' ;;
         reinstall) say "Reinstalled $new_version."; printf '\n' ;;
     esac
@@ -962,7 +1028,7 @@ version_summary() {
 finish_setup=' to finish setup'
 if [[ -n $existing ]]; then finish_setup=; fi
 if [[ $mode == service ]]; then
-    start_step 'Check web server (upgrading a large archive can take several minutes)'
+    start_step 'Start the web app' 'A large archive can take several minutes to upgrade.'
     systemctl is-active --quiet tweetnook.service >> "$log_file" 2>&1 || die 'The service did not remain active.'
     web_status=$(service_web_status 2>> "$log_file")
     read -r web_scope web_url web_port web_login <<< "$web_status"
@@ -971,23 +1037,23 @@ if [[ $mode == service ]]; then
         *) die 'The web startup check returned an invalid address.' ;;
     esac
     finish_step
-    heading 'TweetNook is running'
+    success 'TweetNook is running'
     version_summary
     case "$web_scope" in
         network)
             say "Open in your browser$finish_setup:"
             printf '\n'
-            styled '1;36' "  $web_url" ;;
+            link "$web_url" ;;
         local)
             say "Open in a browser on this server$finish_setup:"
             printf '\n'
-            styled '1;36' "  $web_url"
+            link "$web_url"
             printf '\n'
-            say 'The configured address accepts connections from this server only.' ;;
+            note 'The configured address accepts connections from this server only.' ;;
         unknown)
             say "The server's network address could not be determined."
             say 'To find its IP address, run on the server:'
-            styled 36 '  hostname -I'
+            command_line hostname -I
             say "Open that IP address on port $web_port from your browser."
             say "On the server itself: $web_url" ;;
     esac
@@ -997,23 +1063,23 @@ if [[ $mode == service ]]; then
         say 'this address can open TweetNook.'
         printf '\n'
     fi
-    say 'Starts automatically when the server boots.'
+    note 'Starts automatically when the server boots.'
 else
     case "$action" in
-        update) heading 'TweetNook is updated' ;;
-        reinstall) heading 'TweetNook is reinstalled' ;;
-        *) heading 'TweetNook is installed' ;;
+        update) success 'TweetNook is updated' ;;
+        reinstall) success 'TweetNook is reinstalled' ;;
+        *) success 'TweetNook is installed' ;;
     esac
     version_summary
     say 'Start it when you are ready:'
-    quote_command "$command_name" serve
+    printf '\n'
+    command_line "$command_name" serve
     printf '\n'
     say "Then open the address it shows$finish_setup."
-    say 'Keep that terminal open while using TweetNook.'
     if [[ -z $existing && $access == network ]]; then
-        printf '\n'
         say 'Until you add a password in Setup, anyone on your network can open it.'
     fi
+    note 'Keep that terminal open while using TweetNook.'
 fi
 
 if $path_missing; then
@@ -1021,22 +1087,23 @@ if $path_missing; then
     say 'To use the short tweetnook command, add its directory to PATH:'
     # The user's shell, not the installer, should expand the existing PATH.
     # shellcheck disable=SC2016
-    printf '  export PATH=%q:"$PATH"\n' "$bin_dir"
+    printf '\n    %sexport PATH=%q:"$PATH"%s\n' "$accent" "$bin_dir" "$off"
 fi
 if $details; then
     heading 'Installation details'
-    say "Application  $install_dir"
-    say "Command      $launcher"
-    "$python" -I -m tweetnook --version
+    fact Version "$new_version"
+    fact App "$install_dir"
+    fact Command "$launcher"
     if [[ $mode == service ]]; then
-        say 'Archive      /var/lib/tweetnook'
-        say 'Settings     /etc/tweetnook'
-        say 'Cache        /var/cache/tweetnook'
+        fact Archive /var/lib/tweetnook
+        fact Settings /etc/tweetnook
+        fact Cache /var/cache/tweetnook
         printf '\n'
-        say 'Status:'; quote_command "$command_name" service status
-        say 'Restart:'; quote_command "$command_name" service restart
-        say 'Update:'; quote_command "$command_name" update
+        note 'Status:'; command_line "$command_name" service status
+        note 'Restart:'; command_line "$command_name" service restart
+        note 'Update:'; command_line "$command_name" update
     else
+        printf '\n'
         say 'To update, stop TweetNook and run this installer again.'
     fi
 fi
