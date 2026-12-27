@@ -75,6 +75,7 @@ def test_status_ignores_finished_or_orphaned_snapshots(tmp_path, make_web_client
         "state": "none",
         "last_synced_at": None,
         "pending_enrichment": None,
+        "empty_filters": None,
     }
     assert finished["queue"] == []
 
@@ -162,6 +163,8 @@ def test_archive_counts_are_queried_again_only_when_a_job_starts_or_ends(
     status_file = tmp_path / "activity-status.json"
     server_state["paths"] = SimpleNamespace(activity_status_file=status_file, data_dir=tmp_path)
     store = server_state["store"] = _Store()
+    # Read from the archive itself, which this stand-in has none of.
+    monkeypatch.setattr(web_status, "empty_filters", lambda store: ["tag:"])
     client = make_web_client(status_routes.router)
 
     archive = client.get("/api/v1/status").json()["archive"]
@@ -169,6 +172,7 @@ def test_archive_counts_are_queried_again_only_when_a_job_starts_or_ends(
         "state": "ready",
         "last_synced_at": "2026-12-03T18:49:49Z",
         "pending_enrichment": 12,
+        "empty_filters": ["tag:"],
     }
     client.get("/api/v1/status")
     assert store.queries == 1
@@ -283,14 +287,22 @@ def test_status_counts_come_from_the_archive(tmp_path, make_web_client) -> None:
         VALUES ('sync_state', 'bookmark', '2026-08-10T14:30:00+00:00')
         """
     )
+    store.conn.commit()
     server_state["store"] = store
     server_state["paths"] = SimpleNamespace(
         activity_status_file=tmp_path / "activity-status.json", data_dir=tmp_path
     )
     try:
-        archive = make_web_client(status_routes.router).get("/api/v1/status").json()["archive"]
+        client = make_web_client(status_routes.router)
+        archive = client.get("/api/v1/status").json()["archive"]
+        # Tagging runs no job, so the next status must notice it by itself.
+        store.set_post_tags("1", ["cats"])
+        tagged = client.get("/api/v1/status").json()["archive"]
     finally:
         store.close()
+    empty = archive.pop("empty_filters")
+    assert "tag:" in empty and "in:media" in empty
+    assert tagged["empty_filters"] == [name for name in empty if name != "tag:"]
     assert archive == {
         "state": "ready",
         "last_synced_at": "2026-08-10T14:30:00Z",

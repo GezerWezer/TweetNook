@@ -107,6 +107,9 @@ async function main() {
     const newestSave = publicFixture.tweets.map(tweet => tweet.synced_at).filter(Boolean).sort().at(-1);
     assert.equal(publicStatus.archive.last_synced_at, new Date(newestSave).toISOString().replace(/\.\d{3}Z$/, 'Z'));
     assert.equal(publicStatus.archive.state, 'ready');
+    // The demo's posts are tagged and described; it has no text read from images.
+    assert.ok(publicStatus.archive.empty_filters.includes('in:media'));
+    for (const used of ['tag:', 'in:description']) assert.ok(!publicStatus.archive.empty_filters.includes(used), used);
     // Highlights over the 15 saved demo posts, counted by hand from demo/data.json.
     const insights = publicStats.insights;
     assert.equal(insights.activity.all.total, 15);

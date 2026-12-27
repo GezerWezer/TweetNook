@@ -169,6 +169,16 @@ test('a search that finds nothing offers the descriptions it would match', async
     assert.equal(app.searchQuery, 'red bike in:description');
     assert.match(calls[2], /q=red%20bike%20in%3Adescription&cursor=$/);
 
+    // An archive the status says has no descriptions isn't asked about them.
+    const asked = calls.length;
+    app.serverStatus = { archive: { empty_filters: ['in:description'] } };
+    app.searchQuery = 'red car';
+    await app.search();
+    await new Promise(resolve => setTimeout(resolve));
+    assert.equal(calls.length, asked + 1);
+    assert.equal(app.descriptionMatches, 0);
+    app.serverStatus = null;
+
     // A search in: can't be added to, such as one that excludes descriptions, offers nothing.
     counted = { ok: false, status: 400, json: async () => ({ detail: { code: 'invalid_query' } }) };
     app.searchQuery = 'bike -in:description';

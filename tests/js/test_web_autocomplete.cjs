@@ -229,6 +229,42 @@ test('autocomplete offers in: as places to look, and capsules only the ones that
     assert.match(drawn('cats AND in:text'), /boolean-capsule">AND</);
 });
 
+test('autocomplete leaves out filters the archive has nothing for, without asking for them', () => {
+    const context = browserContext();
+    let requests = 0;
+    context.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
+    const suggest = query => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = query.length;
+        component.handleInput();
+        return Array.from(component.options, option => option.prefix + (option.value || ''));
+    };
+
+    // Before the status arrives, and from a server that doesn't say, everything is offered.
+    for (const status of [null, { archive: {} }, { archive: { empty_filters: null } }, { archive: { empty_filters: [] } }]) {
+        component.serverStatus = status;
+        assert.ok(suggest('').includes('tag:'));
+        assert.deepEqual(suggest('in:'), ['in:text', 'in:media', 'in:description']);
+    }
+
+    component.serverStatus = { archive: { empty_filters: ['tag:', 'in:media', 'has:note', 'is:hidden'] } };
+    const filters = suggest('');
+    assert.ok(!filters.includes('tag:'));
+    assert.ok(filters.includes('in:') && filters.includes('from:'));
+    assert.ok(!suggest('-').includes('-tag:'));
+    assert.deepEqual(suggest('in:'), ['in:text', 'in:description']);
+    assert.deepEqual(suggest('-in:'), ['-in:text']);
+    assert.ok(!suggest('has:').includes('has:note') && suggest('has:').includes('has:media'));
+    assert.deepEqual(suggest('is:hid'), []);
+    // A search opened from a link keeps its capsules.
+    assert.match(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /valid-capsule.*valid-capsule/);
+    assert.doesNotMatch(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /invalid-capsule/);
+    assert.equal(requests, 0);
+});
+
 test('autocomplete keeps the menu open with a note when a lookup finds nothing', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: true, json: async () => ({ authors: [], tags: [] }) });

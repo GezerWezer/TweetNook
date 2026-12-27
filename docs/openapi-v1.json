@@ -2861,6 +2861,21 @@
             ],
             "title": "Pending Enrichment",
             "description": "Count of archived posts waiting for detail enrichment. `null` until the archive is ready; refreshed when jobs start or finish and every 30 seconds while a job runs."
+          },
+          "empty_filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Filters",
+            "description": "Search filters nothing in the archive can match yet, such as `tag:` before any post is tagged or `in:media` before any image text is read. Only filters that depend on an optional feature or an uncommon post are checked. `null` until the archive is ready."
           }
         },
         "additionalProperties": true,
@@ -2868,7 +2883,8 @@
         "required": [
           "state",
           "last_synced_at",
-          "pending_enrichment"
+          "pending_enrichment",
+          "empty_filters"
         ],
         "title": "ArchiveState",
         "description": "Readiness and sync state of the local SQLite archive."

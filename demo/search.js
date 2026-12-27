@@ -327,6 +327,21 @@
         return false;
     }
 
+    // As storage/empty_filters.py: filters that need a feature's output, or a post in an
+    // uncommon state, that no post here has. The demo has no text read from images.
+    function emptyFilters(tweets) {
+        const some = (key, value) => tweets.some(tweet => matchesFilter(tweet, key, value));
+        const carries = field => tweets.some(tweet => [tweet, tweet.quoted_tweet].some(post => post?.tags?.[field]?.length));
+        const present = {
+            'tag:': carries('tags'), 'description:': carries('description'),
+            'in:media': false, 'in:description': carries('description'),
+            'has:article': some('has', 'article'), 'has:note': some('has', 'note'),
+            'is:resurrected': some('is', 'resurrected'), 'is:missing': some('is', 'missing'),
+            'is:uncaptured': some('is', 'uncaptured'), 'is:hidden': some('is', 'hidden'),
+        };
+        return Object.keys(present).filter(name => !present[name]);
+    }
+
     function matchesQuery(tweet, groups) {
         return groups.every(group => group.some(token => {
             const matched = token.kind === 'filter'
@@ -553,5 +568,5 @@
             description_terms: [...new Set([...wordsIn('description'), ...described])]};
     }
 
-    global.TweetNookDemoSearch = {parseQuery, searchableText, matchesQuery, search, randomKey};
+    global.TweetNookDemoSearch = {parseQuery, searchableText, matchesQuery, search, randomKey, emptyFilters};
 })(window);

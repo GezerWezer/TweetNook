@@ -122,6 +122,13 @@ function searchAutocomplete() {
             { prefix: 'in:', value: 'description', glyph: 'sticker', desc: 'Only tag descriptions' }
         ],
 
+        // Leaves out filters nothing in the archive can match. The status the page loads
+        // names them; until it arrives, every filter is offered.
+        usable(options) {
+            const empty = this.serverStatus?.archive?.empty_filters || [];
+            return options.filter(option => !empty.includes(option.prefix + (option.value || '')));
+        },
+
         currentSearchTokenStart(text) {
             let tokenStart = 0;
             let inQuotes = false;
@@ -235,11 +242,11 @@ function searchAutocomplete() {
                 const valueOption = o => ({ ...o, prefix: rawPrefix, negated, desc: negated ? o.excludeDesc : o.desc });
                 
                 if (basePrefix === 'has:') {
-                    this.options = this.hasOptions.filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = this.usable(this.hasOptions).filter(o => o.value.startsWith(val)).map(valueOption);
                 } else if (basePrefix === 'is:') {
-                    this.options = this.isOptions.filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = this.usable(this.isOptions).filter(o => o.value.startsWith(val)).map(valueOption);
                 } else if (basePrefix === 'in:') {
-                    this.options = this.inOptions.filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
+                    this.options = this.usable(this.inOptions).filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
                 } else if (basePrefix === 'since:' || basePrefix === 'until:') {
                     // The whole date, so a caret inside it keeps the same day shown.
                     const tokenEnd = this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart);
@@ -294,11 +301,11 @@ function searchAutocomplete() {
             } else {
                 if (currentWord.startsWith('-')) {
                     const cleanWord = currentWord.substring(1).toLowerCase();
-                    this.options = this.allFilters.filter(o => o.prefix.startsWith(cleanWord))
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(cleanWord))
                         .map(o => ({ ...o, prefix: '-' + o.prefix, negated: true, desc: o.excludeDesc }));
                 } else {
                     const lowerWord = currentWord.toLowerCase();
-                    this.options = this.allFilters.filter(o => o.prefix.startsWith(lowerWord));
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(lowerWord));
                 }
             }
         },
