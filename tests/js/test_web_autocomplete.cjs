@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { pageHtml } = require('./page_scripts.cjs');
 const {
     browserContext,
@@ -57,6 +59,46 @@ test('autocomplete formats hidden search filters as valid capsules', () => {
 
     component.formatRichText('is:hidde');
     assert.match(input.innerHTML, /invalid-capsule/);
+});
+
+test('every filter the server accepts is drawn as a capsule, once its value is one it accepts', () => {
+    const { searchAutocomplete } = loadScripts(
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
+    );
+    const component = immediateComponent(searchAutocomplete());
+    component.knownAuthors = new Set(['alice']);
+    const drawn = query => component.plainSearchHtml(query, 0, new Set());
+    const accepted = {
+        from: ['alice'], to: ['alice'], mentions: ['bob', 'bob,carol'], has: ['image'], is: ['reply'], in: ['media'],
+        filter: ['videos', 'self_threads', 'images,links'], url: ['example.com'], lang: ['en', 'en,ja', '"en"'],
+        source: ['"twitter for iphone"'], card_name: ['player'], hashtag: ['art'],
+        conversation_id: ['123'], quoted_tweet_id: ['123'],
+        since: ['2026-05-01'], until: ['2028-02-29'],
+        added_since: ['2026-05-01', '2026-05-01T12:30:00Z', '2026-05-01t12:30:00.123456+00:00'],
+        added_until: ['2026-05-01T12:30'],
+        since_time: ['1767225600', '1767225600.5'], until_time: ['1767225600'],
+        since_id: ['9223372036854775807'], max_id: ['1'],
+        min_faves: ['100'], min_retweets: ['0'], min_replies: ['5'],
+    };
+    const source = fs.readFileSync(path.join(__dirname, '../../tweetnook/storage/search_query.py'), 'utf8');
+    const serverKeys = [...source.match(/_FILTER_KEYS = frozenset\(\s*\{([^}]*)\}/)[1].matchAll(/"(\w+)"/g)].map(match => match[1]);
+    // tag: is drawn as a box instead, with its own tests.
+    assert.deepEqual(Object.keys(accepted).sort(), serverKeys.filter(key => key !== 'tag').sort());
+    for (const [key, values] of Object.entries(accepted)) {
+        for (const value of values) {
+            const query = `${key}:${value}`;
+            assert.match(drawn(query), /^<span class="search-capsule valid-capsule">/, query);
+            assert.ok(drawn(query).includes(`<span class="capsule-key">${key}:</span>`), query);
+            assert.match(drawn(`-${query}`), /^<span class="search-capsule valid-capsule negative-capsule">/, query);
+        }
+        assert.match(drawn(`${key}:`), /incomplete-capsule/, key);
+    }
+    for (const query of [
+        'filter:nope', 'min_faves:lots', 'min_faves:1.5', 'since_id:9223372036854775808', 'since_time:today',
+        'since:2026-02-30', 'since:2026-05-01T12:30:00Z', 'added_since:yesterday', 'added_until:2026-05-01T25:00:00Z', 'lang:,',
+    ]) assert.match(drawn(query), /invalid-capsule/, query);
+    // A key inside another word is not a filter.
+    assert.doesNotMatch(drawn('slang:en https://x.com/a'), /capsule/);
 });
 
 test('autocomplete renders only valid uppercase boolean operators as neutral capsules', () => {
