@@ -286,7 +286,7 @@ def test_selective_text_author_driver_preserves_ranking_and_all_matches(tmp_path
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     _seed_memberships(store, 1300)
     groups = (
-        ({"kind": "text", "value": "common", "negated": False},),
+        ({"kind": "text", "spellings": ("common",), "negated": False},),
         (
             {
                 "kind": "filter",

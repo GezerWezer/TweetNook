@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import random
 import shutil
 import subprocess
 from datetime import datetime
@@ -238,6 +239,54 @@ def demo_results(fixture, requests):
     return json.loads(result.stdout)
 
 
+def test_demo_ranks_generated_posts_as_sqlite_does(tmp_path):
+    """Few words in many arrangements, so a different score for any of them changes an order."""
+    rng = random.Random(7)
+    words = ["cats", "dogs", "red", "bike", "im", "i'm", "alice", "bob"]
+    filler = ["a", "the", "very", "old"]
+    fixture = search_fixture()
+    template = fixture["tweets"][-1]
+    fixture["tweets"] = []
+    for index in range(1, 81):
+        text = " ".join(rng.choices(words + filler, k=rng.randrange(2, 16)))
+        fixture["tweets"].append(
+            {
+                **copy.deepcopy(template),
+                "tweet_id": str(index),
+                "conversation_id": str(index),
+                "author_id": fixture["authors"][index % 3]["id"],
+                "text": text,
+                "description": " ".join(rng.choices(words, k=6)) if index % 4 == 0 else "",
+                "collections": rng.choice([["like"], ["bookmark"], ["like", "bookmark"]]),
+            }
+        )
+    requests = []
+    for _ in range(150):
+        query = rng.sample(words, rng.choice([1, 2, 2, 3]))
+        query += rng.choice([[], [], ["OR", rng.choice(words)], ["from:alice"], ["-dogs"]])
+        query += rng.choice([[], [], ["in:text"], ["in:text", "in:description"]])
+        collection = rng.choice(["all", "all", "like", "bookmark"])
+        requests.append(
+            {"q": " ".join(query), "collection": collection, "sort": "relevance", "limit": "100"}
+        )
+    store = sqlite_fixture(tmp_path, fixture)
+    try:
+        results = demo_results(fixture, requests)
+        assert sum(len(result["body"]["tweets"]) > 5 for result in results) > 75
+        for params, actual in zip(requests, results, strict=True):
+            collection = params["collection"]
+            expected = search_posts(
+                store,
+                params["q"],
+                collections=None if collection == "all" else {collection},
+                sort="relevance",
+                limit=100,
+            )
+            assert actual["body"]["tweets"] == [row["tweet_id"] for row in expected.rows], params
+    finally:
+        store.close()
+
+
 def test_demo_search_matches_sqlite(tmp_path):
     fixture = search_fixture()
     queries = [
@@ -286,6 +335,20 @@ def test_demo_search_matches_sqlite(tmp_path):
         "in:text AND cats",
         "bob cats",
         "jones alice",
+        "red cats",
+        "cats red",
+        "dogs cats",
+        "cats dogs red",
+        "cats workshop",
+        "cats bike",
+        "sure im",
+        "im told",
+        '"red bike" workshop',
+        "in bicy* OR bike",
+        "dogs OR cats red OR im",
+        "from:alice cats red",
+        "from:alice OR from:bob a cats",
+        "red bicycles in:text in:description",
         "from:alice bob",
         "foo_bar",
         "foo",
@@ -372,9 +435,10 @@ def test_demo_search_matches_sqlite(tmp_path):
         "tweets",
         "invalid",
     ):
-        requests.append(
-            {"q": "cats OR dogs", "collection": collection, "limit": "100", "random_seed": "42"}
-        )
+        requests += [
+            {"q": query, "collection": collection, "limit": "100", "random_seed": "42"}
+            for query in ("cats OR dogs", "cats red OR dogs")
+        ]
     for sort in ("liked_latest", "liked_earliest"):
         for query in ("", "cats OR dogs", "has:note"):
             requests.append(

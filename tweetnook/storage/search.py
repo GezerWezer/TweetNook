@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import time
 from contextlib import nullcontext
@@ -29,7 +30,13 @@ if TYPE_CHECKING:
     from tweetnook.storage.search_query import ParsedSearchQuery, SearchClause
 from .reads import ReadsMixin
 from .tags import TagsMixin
-from .word_matches import DEFAULT_PLACES, place_score, word_matches
+from .word_matches import (
+    DEFAULT_PLACES,
+    closeness,
+    place_bonus,
+    word_matches,
+    words_together,
+)
 
 SEARCH_KIND_POST = "post"
 SEARCH_KIND_ARTICLE = "article"
@@ -257,17 +264,24 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 term = term[1:-1]
             return re.findall(r"\w+", term.casefold())
 
-        def occurrences(clause: SearchClause, words: list[str]) -> int:
-            found = 0
+        def occurrences(clause: SearchClause, words: list[str]) -> list[tuple[int, int]]:
+            """Where the clause is in ``words``, as (start, word count)."""
+            found: list[tuple[int, int]] = []
             for term in clause.spellings:
                 pieces = term_parts(term)
                 if not pieces:
                     continue
                 if term.endswith("*") and len(pieces) == 1:
-                    found += sum(word.startswith(pieces[0]) for word in words)
+                    found += [
+                        (index, 1) for index, word in enumerate(words) if word.startswith(pieces[0])
+                    ]
                     continue
                 width = len(pieces)
-                found += sum(words[index : index + width] == pieces for index in range(len(words)))
+                found += [
+                    (index, width)
+                    for index in range(len(words))
+                    if words[index : index + width] == pieces
+                ]
             return found
 
         expr = f"record_type = '{RecordType.ARTICLE}' AND tweet_id NOT IN ({HIDDEN_TWEET_IDS_SQL})"
@@ -280,7 +294,13 @@ class SearchMixin(ReadsMixin, TagsMixin):
             )
             params = membership.params
         rows = self._query(expr, params)
+        searched = [
+            clauses
+            for group in parsed.groups
+            if (clauses := [c for c in group if c.kind == "text" and not c.negated])
+        ]
         matches: list[dict[str, Any]] = []
+        found_in: list[list[list[list[tuple[int, int]]]]] = []
         for row in rows:
             haystack = " ".join(
                 part
@@ -297,21 +317,31 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 for group in parsed.groups
             ):
                 continue
-            matched = dict(row)
-            # Scored as posts are, so the two kinds sort together: an Article's words are its
-            # own text, and each group counts its best alternative.
-            matched["match_score"] = sum(
-                max(
-                    (
-                        place_score("text", found)
-                        for clause in group
-                        if not clause.negated and (found := occurrences(clause, words))
-                    ),
-                    default=0.0,
-                )
-                for group in parsed.groups
+            matches.append(dict(row))
+            found_in.append(
+                [[occurrences(clause, words) for clause in clauses] for clauses in searched]
             )
-            matches.append(matched)
+        # Scored as posts are, so the two kinds sort together: an Article's words are its own
+        # text, each counts as a share of the best match among Articles, and each group counts
+        # its best alternative.
+        strengths = [
+            [[len(spans) / (1 + len(spans)) for spans in group] for group in found]
+            for found in found_in
+        ]
+        best = [
+            [max(clause) or 1.0 for clause in zip(*group, strict=True)]
+            for group in zip(*strengths, strict=True)
+        ]
+        for matched, found, strength in zip(matches, found_in, strengths, strict=True):
+            matched["match_score"] = sum(
+                place_bonus("text", len(searched))
+                + max(score / top for score, top in zip(scores, tops, strict=True))
+                for scores, tops in zip(strength, best, strict=True)
+                if any(scores)
+            ) + sum(
+                closeness([*itertools.chain(*first)], [*itertools.chain(*second)])
+                for first, second in itertools.pairwise(found)
+            )
         matches.sort(
             key=lambda row: (
                 row.get("match_score") if row.get("match_score") is not None else float("-inf"),
@@ -439,17 +469,18 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     "with attached articles."
                 )
 
+        # Articles go first, so one that matches as well as a post leads it: it says more.
         results: list[dict[str, Any]] = []
-        if types is None or SEARCH_KIND_POST in types:
-            posts = search_posts(
-                self, query, limit=max(limit, 1), collections=collections, sort=sort
-            ).rows
-            results.extend(self._project_post_search_results(posts))
         if types is None or SEARCH_KIND_ARTICLE in types:
             articles = self._dedupe_search_rows(
                 self._search_article_rows(parsed, collections=collections)
             )
             results.extend(self._project_article_search_results(articles, collections=collections))
+        if types is None or SEARCH_KIND_POST in types:
+            posts = search_posts(
+                self, query, limit=max(limit, 1), collections=collections, sort=sort
+            ).rows
+            results.extend(self._project_post_search_results(posts))
         results.sort(key=self._search_score, reverse=True)
         return self.order_search_results(results, sort=sort, collections=collections)[:limit]
 
@@ -725,12 +756,21 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 params.append(json.dumps(narrow_ids))
         compiled_groups: list[list[dict[str, Any]]] = []
         text_index = 0
+        words = sum(
+            any(clause["kind"] == "text" and not clause.get("negated", False) for clause in group)
+            for group in query_groups
+        )
+        # The terms and places of each group's words, in the order they were written.
+        looked_for: list[tuple[tuple[str, ...], frozenset[str]]] = []
         for group in query_groups:
             compiled_group: list[dict[str, Any]] = []
+            group_terms: list[str] = []
+            group_places: frozenset[str] = frozenset()
             for clause in group:
                 compiled = dict(clause)
                 if compiled["kind"] == "text":
-                    prepared = self._prepare_fts_query(str(compiled["value"]))
+                    terms = [self._prepare_fts_query(term) for term in compiled["spellings"]]
+                    prepared = " OR ".join(terms)
                     alias = f"text_match_{text_index}"
                     text_index += 1
                     compiled["alias"] = alias
@@ -749,13 +789,19 @@ class SearchMixin(ReadsMixin, TagsMixin):
                             f"archive.record_type = '{RecordType.TWEET}'", collection_expr
                         ),
                         ranked=sort == "relevance",
+                        words=words,
                         narrowed=narrow_ids is not None,
                         tweet_id=compiled.get("tweet_id"),
                     )
                     params.extend(matching.params)
                     ctes.append(f"{alias}(tweet_id, rank) AS MATERIALIZED ({matching.sql})")
+                    if not compiled.get("negated", False):
+                        group_terms += terms
+                        group_places |= places
                 compiled_group.append(compiled)
             compiled_groups.append(compiled_group)
+            if group_terms:
+                looked_for.append((tuple(group_terms), group_places))
 
         # Any all-positive-text AND group is a complete candidate driver. Using one
         # keeps ordinary text searches FTS-led while mixed OR and negative-only
@@ -828,6 +874,22 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     if len(positive_scores) == 1
                     else f"MAX({', '.join(positive_scores)})"
                 )
+
+        if sort == "relevance":
+            for index, ((first, in_first), (second, in_second)) in enumerate(
+                itertools.pairwise(looked_for)
+            ):
+                together = words_together(first, second, places=in_first & in_second)
+                if not together.sql:
+                    continue
+                alias = f"together_{index}"
+                ctes.append(
+                    f"{alias}(tweet_id, score) AS MATERIALIZED "
+                    f"(SELECT tweet_id, MAX(score) FROM ({together.sql}) GROUP BY tweet_id)"
+                )
+                params.extend(together.params)
+                joins.append(f"LEFT JOIN {alias} ON {alias}.tweet_id = archive.tweet_id")
+                group_scores.append(f"COALESCE({alias}.score, 0.0)")
 
         match_filter = and_clauses(
             f"archive.record_type = '{RecordType.TWEET}'",

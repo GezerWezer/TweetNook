@@ -695,7 +695,7 @@ def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
             if clause.kind == "text":
                 compiled_text = {
                     "kind": "text",
-                    "value": " OR ".join(clause.spellings),
+                    "spellings": clause.spellings,
                     "negated": clause.negated,
                 }
                 if clause.tweet_id is not None:

@@ -126,15 +126,24 @@ def test_highlight_terms_list_each_spelling():
 
 
 def test_articles_match_either_spelling(tmp_path):
-    article = {"title": "Why im leaving", "content_text": "Time to go."}
-    store = _real_store(tmp_path, [_row("1", "read this")])
+    store = _real_store(tmp_path, [_row("1", "read this"), _row("2", "and this")])
     try:
         store._merge_records(
-            [store._record(row_key="article:1", record_type="article", tweet_id="1", **article)]
+            [
+                store._record(
+                    row_key=f"article:{tweet_id}",
+                    record_type="article",
+                    tweet_id=tweet_id,
+                    title="Why im leaving",
+                    content_text=text,
+                )
+                for tweet_id, text in (("1", "Time to go."), ("2", "Time to go. I\u2019m sure."))
+            ]
         )
         found = store.search_fts("i'm", types={"article"})
-        # An Article's own text scores 30 plus n / (1 + n) for n matches: one here, in the
-        # title, since the "im" inside "Time" isn't a match.
-        assert [(row["tweet_id"], row["match_score"]) for row in found] == [("1", 30.5)]
+        # A word scores 3 for being in an Article's own text, plus n / (1 + n) for n matches as
+        # a share of the most in any Article. Both have one in the title, since the "im" inside
+        # "Time" isn't a match, and the second has another: 1/2 and 2/3.
+        assert {row["tweet_id"]: row["match_score"] for row in found} == {"1": 3.75, "2": 4.0}
     finally:
         store.close()
