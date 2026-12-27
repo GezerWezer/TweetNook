@@ -51,7 +51,8 @@ uvx twine check dist/*
 ## After publishing
 
 - [ ] Verify build and trusted PyPI publication completed for the intended version.
-- [ ] Verify the GitHub Release notes, version/title, distributions and attached installer.
+- [ ] Verify the GitHub Release notes, version/title, distributions, attached installer and compose file.
+- [ ] Verify the Docker image: pull the version and `latest` on a machine that isn't signed in to GHCR, and check that both list amd64 and arm64. A package's first publication may need to be made public in its GitHub settings.
 - [ ] Verify the published PyPI metadata and install the published package in a clean environment.
 - [ ] Verify GitHub Pages deployment and the public demo's base-path navigation, media and version.
 - [ ] Reset `dev` to `main` and push it with `--force-with-lease`, first checking that nobody has added commits to it since the tidy. Rebase unfinished branches cut from the old `dev` with `git rebase --onto dev OLD_DEV BRANCH`.

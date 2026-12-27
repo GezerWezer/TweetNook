@@ -119,3 +119,7 @@ jobs:
 
       - name: Pyright
         run: uv run --with pyright==1.1.403 pyright tweetnook
+
+  docker:
+    name: Docker
+    uses: ./.github/workflows/docker.yml

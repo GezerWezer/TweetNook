@@ -1,0 +1,51 @@
+name: Rebuild Docker image
+
+# Python and Debian security fixes reach the base image between releases. This rebuilds the
+# latest release on the new base; TweetNook and its locked packages stay the same.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with the release's Docker job. If both ran at once, this could move `latest` back to
+# the release before.
+concurrency: docker-publish
+
+jobs:
+  check:
+    name: Check for a newer base image
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.compare.outputs.version }}
+    steps:
+      - name: Compare the published image's base with the current one
+        id: compare
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/gezerwezer/tweetnook
+          PYTHON_IMAGE: python:3.12-slim
+        run: |
+          current="$(docker buildx imagetools inspect "$PYTHON_IMAGE" --format '{{json .Manifest}}' | jq -er .digest)"
+          built_on="$(docker buildx imagetools inspect --raw "$IMAGE:latest" | jq -er '.annotations["org.opencontainers.image.base.digest"]')"
+          echo "Published on $built_on; the base is now $current." >> "$GITHUB_STEP_SUMMARY"
+          if [[ $current != "$built_on" ]]; then
+            version="$(gh release view --json tagName --jq .tagName)"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  image:
+    name: Docker
+    needs: check
+    if: needs.check.outputs.version != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      ref: ${{ needs.check.outputs.version }}
+      version: ${{ needs.check.outputs.version }}
+      rebuild: true

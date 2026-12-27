@@ -16,7 +16,7 @@ import tweetnook.cli as cli
 import tweetnook.cli.web as cli_web
 import tweetnook.web.address as web_address
 from tests.conftest import patch_cli
-from tweetnook.config import AppConfig, XDGPaths
+from tweetnook.config import AppConfig, XDGPaths, load_config_at
 from tweetnook.core import process_identity as process_ids
 from tweetnook.core.process_identity import ProcessIdentity
 from tweetnook.web import processes as web_processes
@@ -525,6 +525,25 @@ def test_foreground_serve_without_archive(monkeypatch, tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert calls == [(config, paths, "0.0.0.0", 8000, None)]
     assert not paths.database_path.exists()
+
+
+def test_serve_prints_no_address_when_the_environment_sets_it(monkeypatch, tmp_path: Path) -> None:
+    _config, paths = _configured(tmp_path)
+    env = {
+        "XDG_CONFIG_HOME": str(paths.config_dir.parent),
+        "TWEETNOOK_WEB_HOST": "0.0.0.0",
+        "TWEETNOOK_WEB_PORT": "8123",
+    }
+    calls = []
+    patch_cli(monkeypatch, "load_config", lambda: load_config_at(paths, env))
+    monkeypatch.setattr("tweetnook.web.server.run_server", lambda *args: calls.append(args[2:4]))
+
+    result = runner.invoke(cli.app, ["serve"])
+
+    assert result.exit_code == 0
+    assert calls == [("0.0.0.0", 8123)]
+    assert "listening on port 8123" in result.stdout
+    assert "http://" not in result.stdout
 
 
 def test_status_reports_recorded_running_server(monkeypatch, tmp_path: Path) -> None:

@@ -9,6 +9,7 @@ Back up the archive and its media regularly, especially before moving it or runn
 | Foreground terminal | `tweetnook serve` | Press `Ctrl+C`; run it again to restart. |
 | Personal background process | `tweetnook web start` | `tweetnook web stop` or `tweetnook web restart` |
 | Linux service | `tweetnook service start` | `tweetnook service stop` or `tweetnook service restart` |
+| [Docker](docker.md) | `docker compose up -d` | `docker compose stop` or `docker compose restart` |
 
 ## Settings
 
@@ -26,7 +27,7 @@ host = "127.0.0.1"
 port = 8000
 ```
 
-Settings > Access edits the host and port too. Restart TweetNook after changing either. Use Settings > Access or Setup to choose a web password, or `tweetnook set-password` from a terminal; each takes effect without a restart.
+Settings > Access edits the host and port too. Restart TweetNook after changing either. In Docker, change the [published port](docker.md#settings) instead. Use Settings > Access or Setup to choose a web password, or `tweetnook set-password` from a terminal; each takes effect without a restart.
 
 ### Settings file
 
@@ -86,6 +87,7 @@ The complete list of settings, defaults, environment overrides, and restart rule
 | Personal Linux | `~/.config/tweetnook/` | `~/.local/share/tweetnook/` | `~/.cache/tweetnook/` |
 | Personal macOS | `~/Library/Application Support/tweetnook/` | `~/Library/Application Support/tweetnook/` | `~/Library/Caches/tweetnook/` |
 | Installer's Linux service | `/etc/tweetnook/` | `/var/lib/tweetnook/` | `/var/cache/tweetnook/` |
+| Docker, in the container | `/data/config/tweetnook/` | `/data/archive/tweetnook/` | `/data/cache/tweetnook/` |
 
 The settings file is `config.toml`. Archive files include `archive.db` and the `media/` directory. Keep both when moving or backing up your archive. Treat the configuration and other session files as private.
 
@@ -138,6 +140,8 @@ If you installed with pip in your own environment, update in that environment an
 ```bash
 python -m pip install --upgrade tweetnook
 ```
+
+For Docker, pull the new image as described in its [guide](docker.md#updates).
 
 Keep optional extras in the package specification when you need them. An existing service created outside the installer should be maintained with its own service/update commands.
 

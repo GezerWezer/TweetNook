@@ -330,6 +330,7 @@ class AppConfig(BaseModel):
     _generation: int = PrivateAttr(default=0)
     _config_path: str | None = PrivateAttr(default=None)
     _auth_env_values: dict[str, str] | None = PrivateAttr(default=None)
+    _web_address_from_env: bool = PrivateAttr(default=False)
 
     model_config = ConfigDict(extra="ignore")
 
@@ -345,6 +346,15 @@ class AppConfig(BaseModel):
     agent_tagging: AgentTaggingConfig = Field(default_factory=AgentTaggingConfig)
     ocr: OcrConfig = Field(default_factory=OcrConfig)
     replay: ReplayConfig = Field(default_factory=ReplayConfig)
+
+    @property
+    def web_address_from_env(self) -> bool:
+        """The environment set the address to listen on, so the saved one is ignored.
+
+        The container image does this: only the container's own port can be published, and
+        where people reach it from outside is decided by Docker, which TweetNook can't see.
+        """
+        return self._web_address_from_env
 
     @property
     def fx_enabled(self) -> bool:
@@ -720,6 +730,14 @@ def load_config_at(
 
     if sync_updates:
         config.sync = SyncConfig.model_validate(config.sync.model_dump() | sync_updates)
+    web_updates = {
+        "host": env.get("TWEETNOOK_WEB_HOST") or None,
+        "port": _env_int(env, "TWEETNOOK_WEB_PORT"),
+    }
+    web_updates = {key: value for key, value in web_updates.items() if value is not None}
+    if web_updates:
+        config.web = WebConfig.model_validate(config.web.model_dump() | web_updates)
+        config._web_address_from_env = True
     api_key = env.get("TWEETNOOK_GEMINI_API_KEY") or env.get("GEMINI_API_KEY")
     if api_key:
         config.tagging = TaggingConfig.model_validate(

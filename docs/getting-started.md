@@ -26,7 +26,7 @@ bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/do
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --service
 ```
 
-The server runs on macOS or Linux; pip does not add native Windows support. You can browse it from other operating systems. For a Python environment you already manage, install with `python -m pip install tweetnook`. Python 3.12 or newer is required. Use `python -m pip install 'tweetnook[automated-tagging]'` if you want the tagging add-on.
+The server runs on macOS or Linux; pip does not add native Windows support. You can browse it from other operating systems. For a Python environment you already manage, install with `python -m pip install tweetnook`. Python 3.12 or newer is required. To run it in a container, follow the [Docker guide](docker.md) and continue with [Setup](#setup). Use `python -m pip install 'tweetnook[automated-tagging]'` if you want the tagging add-on.
 
 ## Command-line setup
 

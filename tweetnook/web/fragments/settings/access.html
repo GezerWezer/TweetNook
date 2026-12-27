@@ -73,9 +73,10 @@
                     <span class="nook-set-copy">
                         <span class="nook-set-label">Server address</span>
                         <span class="nook-set-help"><code x-text="accessServerAddress()"></code></span>
+                        <span class="nook-set-help" x-show="accessData.address_from_env">Set where TweetNook is started. In Docker, change the published port instead.</span>
                         <span class="nook-set-help" x-show="!editing && accessServerMessage" role="status" x-text="accessServerMessage"></span>
                     </span>
-                    <span class="nook-set-control"><button type="button" class="nook-button is-sm" x-ref="addressEdit" :aria-expanded="editing" aria-controls="nook-address-form" :disabled="!!accessBusy"
+                    <span class="nook-set-control" x-show="!accessData.address_from_env"><button type="button" class="nook-button is-sm" x-ref="addressEdit" :aria-expanded="editing" aria-controls="nook-address-form" :disabled="!!accessBusy"
                             @click="editing = !editing; accessHost = accessData.host; accessPort = accessData.port; accessServerError = ''; if (editing) $nextTick(() => $refs.hostInput.focus())"
                             x-text="editing ? 'Cancel' : 'Edit'"></button></span>
                 </div>

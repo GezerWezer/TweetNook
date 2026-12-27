@@ -52,8 +52,12 @@ Backups need archive data/media and private configuration. Don't commit any of t
 | `TWEETNOOK_MAX_LINKED_DEPTH` | `sync.max_linked_depth` |
 | `TWEETNOOK_REPLY_LINKED_DEPTH` | `sync.reply_linked_depth` |
 | `TWEETNOOK_REPLY_LINKED_LIMIT` | `sync.reply_linked_limit` |
+| `TWEETNOOK_WEB_HOST` | `web.host` |
+| `TWEETNOOK_WEB_PORT` | `web.port` |
 
 These overrides apply to direct Python/pip processes. The installer's global Linux launcher filters them out for archive commands, as described under [directories](#directories). `TWEETNOOK_DEV_TOOLS=1` exposes the test-install replay controls for direct launches. Activity origin/run-ID variables coordinate workers. Setting a value in a shell doesn't change an already running service's environment.
+
+The container image sets the web address, because a published port only reaches the address it was mapped to, whatever `config.toml` says. When either address variable is set, `AppConfig.web_address_from_env` is true: Settings > Access shows the address without offering to change it, and neither it nor `serve` guesses the URL other devices use, since the address TweetNook sees is the container's own.
 
 ## Applying changes
 
