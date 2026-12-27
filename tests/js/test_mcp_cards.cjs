@@ -74,7 +74,7 @@ function openPage() {
 
 const AUTHOR = { id: '9', username: 'ann', display_name: 'Ann' };
 const post = (id, fields) => ({ tweet_id: id, text: `post ${id}`, author: AUTHOR, created_at: '2023-11-19T10:00:00Z', ...fields });
-const PHOTO = { type: 'photo', media_key: 'p1', width: 2000, height: 1000, download: { path: '/api/v1/tweets/1/media/p1' } };
+const PHOTO = { type: 'photo', media_key: 'p1', url: 'https://pbs.twimg.com/media/p1.jpg', width: 2000, height: 1000, download: { path: '/api/v1/tweets/1/media/p1' } };
 const IMAGES = {
     '/api/v1/tweets/1/media/p1': 'data:image/jpeg;base64,UEhPVE8=',
     '/api/v1/tweets/2/media/v/poster': 'data:image/jpeg;base64,UE9TVEVS',

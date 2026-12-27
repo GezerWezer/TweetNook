@@ -37,6 +37,8 @@ function chatCardRenderer(images) {
         getInitial: tweet => avatarInitial(tweet?.author?.display_name || tweet?.author?.username),
         avatarUrl: userId => inline(`/api/v1/authors/${encodeURIComponent(userId || 'unknown')}/avatar`) || '',
         mediaSource: m => (isChatVideo(m) ? m.download?.path : inline(m.download?.path)) || null,
+        // The feed's lighter copy of a photo is a server address, and these are downscaled already.
+        mediaPreview: () => null,
         mediaPoster: m => inline(m.download?.thumbnail_path),
     });
 }
