@@ -222,6 +222,8 @@ test('a random list keeps its shuffle when a post or another search is closed', 
     await flush();
     const seed = app.randomSeed;
     assert.ok(Number.isInteger(seed));
+    const askedSeed = () => new URL(requests.at(-1), 'http://localhost').searchParams.get('random_seed');
+    assert.equal(askedSeed(), String(seed));
     const asked = requests.filter(url => url.includes('/tweets?')).length;
     await app.openThread('42');
     await context.history.back();
@@ -229,8 +231,12 @@ test('a random list keeps its shuffle when a post or another search is closed', 
     assert.equal(requests.filter(url => url.includes('/tweets?')).length, asked);
     await submit('cats');
     assert.notEqual(app.randomSeed, seed);
+    assert.equal(askedSeed(), String(app.randomSeed));
     await context.history.back();
     assert.equal(app.randomSeed, seed);
+    await app.loadMore();
+    assert.match(requests.at(-1), /&cursor=c1/);
+    assert.equal(askedSeed(), String(seed), 'the next page continues the shuffle on screen');
 });
 
 test('Back returns to the post the reader was on, wherever it now stands in the list', async () => {

@@ -231,14 +231,13 @@ def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
 
         pages, cursor = [], None
-        while True:
+        for _ in range(3):
             params = {"limit": 2, **({"cursor": cursor} if cursor else {})}
             body = client.get("/api/v1/tags", params=params).json()
             pages.append([(item["tag"].casefold(), item["count"]) for item in body["tags"]])
             cursor = body["next_cursor"]
-            if cursor is None:
-                break
 
+        assert cursor is None
         assert pages == [
             [("sky", 3), ("dog", 2)],
             [("cat", 2), ("bird", 2)],

@@ -383,8 +383,9 @@ test('a setting saves as it changes, one request at a time and only what changed
     const { app, server } = await configApp();
     assert.equal(app.configData.web.port, 8000);
     assert.deepEqual(plain(app.nookSyncCollections), ['bookmarks', 'likes']);
-    let answer;
-    server.answered = new Promise(resolve => { answer = resolve; });
+    // Each request waits for the promise that stands when it is sent.
+    const held = () => { let answer; server.answered = new Promise(resolve => { answer = resolve; }); return answer; };
+    const answerFirst = held();
 
     const saving = app.changeConfig({ 'web.port': 9000 });
     app.changeConfig({ 'sync.page_delay': 3 });
@@ -392,10 +393,14 @@ test('a setting saves as it changes, one request at a time and only what changed
     assert.deepEqual(server.sent, [{ 'web.port': 9000 }]);
     assert.equal(app.configData.sync.page_delay, 4, 'the page shows the choice at once');
     assert.equal(app.settingsSaved, false);
-    answer();
-    await saving;
+    const answerSecond = held();
+    answerFirst();
+    await immediate();
     assert.deepEqual(server.sent, [{ 'web.port': 9000 }, { 'sync.page_delay': 4 }]);
     assert.equal(app.configData.sync.page_delay, 4, 'the first answer must not bring back the old value');
+    answerSecond();
+    await saving;
+    assert.equal(app.configData.sync.page_delay, 4);
     assert.equal(app.configSaving, false);
     assert.equal(app.settingsSaved, true);
 });

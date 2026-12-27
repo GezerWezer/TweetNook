@@ -848,7 +848,8 @@ test('optional carousel preserves original indices, placeholders, GIFs, and sing
 
 test('large photo galleries follow the layout preference and keep all photos in the lightbox', () => {
     const context = browserContext();
-    const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
+    const { tweetApp, tweetNookLightboxMedia } = loadScripts(context, appScripts(), '({tweetApp, tweetNookLightboxMedia})');
+    const app = immediateComponent(tweetApp());
     const photo = n => ({type:'photo', width:480, height:480, download:{path:`/media/p${n}.jpg`}});
     const photos = Array.from({length: 8}, (_, i) => photo(i + 1));
     const old = {created_at:'2020-01-01T00:00:00Z'};
@@ -861,6 +862,9 @@ test('large photo galleries follow the layout preference and keep all photos in 
                 const carousel = style === 'carousel' || (style === 'date' && tweet === recent);
                 assert.equal(markup.includes('media-carousel-track'), carousel, `${style} ${context} ${tweet.created_at}`);
                 assert.match(markup, /tweetNookOpenLightbox\(this, 7\)/);
+                const [gallery] = parseFakeHTML(markup);
+                const holder = gallery.hasAttribute('data-lightbox-media') ? gallery : gallery.querySelector('[data-lightbox-media]');
+                assert.deepEqual(tweetNookLightboxMedia(holder).map(item => item.src), photos.map(item => item.download.path));
                 if (carousel) {
                     assert.match(markup, /aria-label="Media 8 of 8"/);
                     assert.doesNotMatch(markup, /media-photo-grid-more/);

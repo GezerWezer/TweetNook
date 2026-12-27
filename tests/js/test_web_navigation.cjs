@@ -348,10 +348,12 @@ test('thread and quote navigation update history, panel state, and network state
         async json() {
             if (url.includes('/quotes')) {
                 quoteRequests.push(url);
-                // Two pages: the second continues from the first page's cursor.
-                return url.includes('cursor=')
-                    ? { tweets: [{ tweet_id: 'q2' }], next_cursor: null, total: null }
-                    : { tweets: [{ tweet_id: 'q1' }], next_cursor: 'c/1', total: 2 };
+                // Three pages, each continuing from the cursor of the one before.
+                return {
+                    '': { tweets: [{ tweet_id: 'q1' }], next_cursor: 'c/1', total: 3 },
+                    'c/1': { tweets: [{ tweet_id: 'q2' }], next_cursor: 'c/2', total: null },
+                    'c/2': { tweets: [{ tweet_id: 'q3' }], next_cursor: null, total: null },
+                }[new URL(url, 'http://localhost').searchParams.get('cursor') || ''];
             }
             threadFetches++;
             return { main: { tweet_id: '42' }, parents: [], replies: [] };
@@ -384,9 +386,11 @@ test('thread and quote navigation update history, panel state, and network state
     assert.equal(context.__state.historyCalls.at(-1)[3], '/post/42/quotes');
     // Scrolling to the end loads the next page by cursor; the last page has none.
     await app.fetchQuotes(true);
-    assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    await app.fetchQuotes(true);
+    assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1', 'q2', 'q3']);
     assert.equal(app.quotesNextCursor, null);
-    assert.deepEqual(quoteRequests, ['/api/v1/tweets/42/quotes', '/api/v1/tweets/42/quotes?cursor=c%2F1']);
+    const pages = ['/api/v1/tweets/42/quotes', '/api/v1/tweets/42/quotes?cursor=c%2F1', '/api/v1/tweets/42/quotes?cursor=c%2F2'];
+    assert.deepEqual(quoteRequests, pages);
     const html = pageHtml();
     assert.ok(html.includes('x-intersect.margin.600px="if(!quotesLoadingMore && quotesNextCursor) fetchQuotes(true)"'));
     assert.ok(html.includes('x-intersect.margin.600px="if(!panelQuotesLoadingMore && panelQuotesNextCursor) fetchPanelQuotes(true)"'));
@@ -414,8 +418,12 @@ test('thread and quote navigation update history, panel state, and network state
     );
     assert.equal(app.panelMode, 'quotes');
     assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    assert.equal(app.panelQuotesNextCursor, 'c/2');
+    assert.deepEqual(quoteRequests.slice(3), pages.slice(0, 2), 'coming back asks for nothing');
+    await app.fetchPanelQuotes(true);
+    assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2', 'q3']);
     assert.equal(app.panelQuotesNextCursor, null);
-    assert.equal(quoteRequests.length, 4);
+    assert.deepEqual(quoteRequests.slice(3), pages);
     app.panelGoBack();
     assert.equal(context.__state.historyCalls.at(-1)[0], 'back');
     app.closePanel();

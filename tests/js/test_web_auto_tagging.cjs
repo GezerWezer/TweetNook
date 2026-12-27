@@ -298,10 +298,14 @@ test('a test run looks the tweet up first and stops when it is not in the archiv
     await app.fetchAutomatedTagging();
     const asked = [];
     let found = [];
-    context.fetch = async url => {
-        asked.push(url);
-        const body = url.includes('/tweets?') ? { tweets: found } : { success: true, result: { tags: ['maps'] } };
-        return { ok: true, async json() { return body; } };
+    context.fetch = async (url, { method = 'GET', body } = {}) => {
+        const route = `${method} ${url}`;
+        asked.push(body ? [route, JSON.parse(body)] : [route]);
+        const answers = {
+            'GET /api/automated-tagging/tweets?q=123': { tweets: found },
+            'POST /api/automated-tagging/test': { success: true, result: { tags: ['maps'] } },
+        };
+        return { ok: route in answers, async json() { return answers[route] || { detail: { message: `No ${route}` } }; } };
     };
     app.automatedTaggingTweetId = 'abc';
     await app.runAutomatedTaggingTest();
@@ -311,13 +315,18 @@ test('a test run looks the tweet up first and stops when it is not in the archiv
     app.automatedTaggingTweetId = ' 123 ';
     await app.runAutomatedTaggingTest();
     assert.match(app.automatedTaggingTestError, /No archived tweet/);
-    assert.deepEqual(asked, ['/api/automated-tagging/tweets?q=123']);
+    assert.deepEqual(asked, [['GET /api/automated-tagging/tweets?q=123']]);
 
+    asked.length = 0;
     found = [{ tweet_id: '123', text: 'A map' }];
     await app.runAutomatedTaggingTest();
     assert.equal(app.automatedTaggingTestError, '');
     assert.equal(app.automatedTaggingTestTweet.tweet_id, '123');
     assert.deepEqual(plain(app.automatedTaggingTestResult.result.tags), ['maps']);
+    assert.deepEqual(asked, [
+        ['GET /api/automated-tagging/tweets?q=123'],
+        ['POST /api/automated-tagging/test', { tweet_id: '123', values: plain(app.automatedTagging) }],
+    ]);
 });
 
 test('loading tagging settings never discovers provider models implicitly', async () => {

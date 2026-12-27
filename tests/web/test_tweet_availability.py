@@ -497,24 +497,27 @@ def test_post_endpoints_answer_404_for_ids_the_archive_holds_nothing_about(tmp_p
                 assert client.put(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
                 assert client.delete(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
             assert client.put("/api/v1/tweets/8/tags", json={"tags": ["x"]}).status_code == 200
+            tags = {"tags": ["x"], "description": "y"}
             for tweet_id in ("7", "abc"):
-                answers = [
-                    client.get(f"/api/v1/tweets/{tweet_id}/history"),
-                    client.get(f"/api/v1/tweets/{tweet_id}/notes"),
-                    client.put(f"/api/v1/tweets/{tweet_id}/hidden"),
-                    client.delete(f"/api/v1/tweets/{tweet_id}/hidden"),
-                    client.put(f"/api/v1/tweets/{tweet_id}/tags", json={"tags": ["x"]}),
-                    client.delete(f"/api/v1/tweets/{tweet_id}/tags"),
-                ]
-                assert [answer.status_code for answer in answers] == [404] * 6
-                assert {answer.json()["detail"]["code"] for answer in answers} == {"not_found"}
-            # A mistyped ID saves nothing.
-            assert (
-                store.conn.execute(
-                    "SELECT COUNT(*) FROM archive WHERE tweet_id IN ('7', 'abc')"
-                ).fetchone()[0]
-                == 0
-            )
+                for method, path, body in (
+                    ("GET", "history", None),
+                    ("GET", "notes", None),
+                    ("PUT", "hidden", None),
+                    ("DELETE", "hidden", None),
+                    ("PUT", "tags", tags),
+                    ("DELETE", "tags", None),
+                ):
+                    url = f"/api/v1/tweets/{tweet_id}/{path}"
+                    answer = client.request(method, url, json=body)
+                    assert answer.status_code == 404
+                    assert answer.json()["detail"]["code"] == "not_found"
+                    # A mistyped ID saves nothing. Each request is checked by itself, since the
+                    # DELETE after a PUT would remove what it left.
+                    for table in ("archive", "post_tags", "post_descriptions", "post_tagging"):
+                        saved = store.conn.execute(
+                            f"SELECT COUNT(*) FROM {table} WHERE tweet_id = ?", (tweet_id,)
+                        ).fetchone()[0]
+                        assert saved == 0, f"{method} {url} left a row in {table}"
     finally:
         store.close()
 

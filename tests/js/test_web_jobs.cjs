@@ -595,12 +595,18 @@ test('sync panel shows paused and skipped reasons, new tweets, and the server sc
     assert.equal(panel.scheduleLabel(), 'Scheduled syncs off');
 });
 
-test('jobs panel uses the internal forms and staged upload while ordinary jobs use v1', async () => {
+test('jobs panel starts every job on the internal routes and lists the jobs again after', async () => {
     const context = browserContext();
     const calls = [];
-    context.fetch = async (url, init = {}) => {
-        calls.push([url, init.body && JSON.parse(init.body)]);
-        return {ok: true, json: async () => ({jobs: [{key: 'import'}, {key: 'sync'}], runs_this_week: 4})};
+    const answers = {
+        'GET /api/jobs': {jobs: [{key: 'import'}, {key: 'sync'}], runs_this_week: 4},
+        'POST /api/jobs/import/run': {run: null, queue: null},
+        'POST /api/jobs/sync/run': {run: null, queue: null},
+    };
+    context.fetch = async (url, {method = 'GET', body} = {}) => {
+        const route = `${method} ${url}`;
+        calls.push([route, body && JSON.parse(body)]);
+        return {ok: route in answers, json: async () => answers[route] || {detail: {message: `No ${route}`}}};
     };
     const { nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({nookSyncPanel})');
     const panel = nookSyncPanel();
@@ -610,11 +616,11 @@ test('jobs panel uses the internal forms and staged upload while ordinary jobs u
     assert.equal(await panel.runJob('import', {offline: true}), true);
     assert.equal(await panel.runJob('sync', {media: false}), true);
     assert.deepEqual(calls, [
-        ['/api/jobs', undefined],
-        ['/api/jobs/import/run', {options: {offline: true}}],
-        ['/api/jobs', undefined],
-        ['/api/jobs/sync/run', {options: {media: false}}],
-        ['/api/jobs', undefined],
+        ['GET /api/jobs', undefined],
+        ['POST /api/jobs/import/run', {options: {offline: true}}],
+        ['GET /api/jobs', undefined],
+        ['POST /api/jobs/sync/run', {options: {media: false}}],
+        ['GET /api/jobs', undefined],
     ]);
 });
 

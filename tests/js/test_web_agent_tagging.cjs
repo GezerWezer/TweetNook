@@ -10,7 +10,7 @@ function agentPage(responses, requests) {
     context.nookClock = () => '5:13 PM';
     context.fetch = async (url, options = {}) => {
         requests.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
-        const [status, body] = responses.shift();
+        const [status, body] = await responses.shift();
         return { ok: status < 400, status, json: async () => body };
     };
     const { nookAgentTagging, nookFitText } = loadScripts(
@@ -336,14 +336,20 @@ test('a deleted line can be put back where it was', async () => {
 
 test('an edit made while another saves goes out after it', async () => {
     const requests = [];
-    const page = prefsPage('One', [[200, {}], [200, {}]], requests);
+    let answer;
+    const first = new Promise(resolve => { answer = () => resolve([200, {}]); });
+    const page = prefsPage('One', [first, [200, {}]], requests);
+    const sent = () => plain(requests.slice(1).map(request => request.body.instructions));
     await page.loadAgentPreferences();
     page.agentPrefs[0].text = 'First';
     const saving = page.saveAgentPreferences();
     page.agentPrefs[0].text = 'Second';
     await page.saveAgentPreferences();
+    await settle();
+    assert.deepEqual(sent(), ['First'], 'nothing else goes out before the first is answered');
+    answer();
     await saving;
-    assert.deepEqual(plain(requests.slice(1).map(request => request.body.instructions)), ['First', 'Second']);
+    assert.deepEqual(sent(), ['First', 'Second']);
     assert.equal(page.agentPrefsChanged(), false);
 });
 

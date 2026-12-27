@@ -444,10 +444,10 @@ async function main() {
         store,
         `https://example.test/api/v1/tweets/${ids.quotedStandalone}/quotes?limit=2&cursor=${firstQuote.body.next_cursor}`,
     );
-    assert.deepEqual(
-        [...firstQuote.body.tweets, ...restQuotes.body.tweets].map(tweet => tweet.tweet_id),
-        [ids.textQuote, ids.imageQuotesText, ids.videoQuotesText],
-    );
+    assert.deepEqual(firstQuote.body.tweets.map(tweet => tweet.tweet_id), [ids.textQuote, ids.imageQuotesText]);
+    assert.ok(firstQuote.body.next_cursor);
+    assert.equal(firstQuote.body.total, 3);
+    assert.deepEqual(restQuotes.body.tweets.map(tweet => tweet.tweet_id), [ids.videoQuotesText]);
     assert.deepEqual([restQuotes.body.total, restQuotes.body.next_cursor], [null, null]);
     const videoQuotes = await request(store, `https://example.test/api/v1/tweets/${ids.video}/quotes`);
     assert.deepEqual(
@@ -503,7 +503,9 @@ async function main() {
     // Tags page by cursor, like every list.
     const firstTag = await request(store, 'https://example.test/api/v1/tags?limit=1');
     const secondTag = await request(store, `https://example.test/api/v1/tags?limit=1&cursor=${firstTag.body.next_cursor}`);
-    assert.deepEqual([...firstTag.body.tags, ...secondTag.body.tags], changedTags.body.tags.slice(0, 2));
+    assert.deepEqual(firstTag.body.tags, changedTags.body.tags.slice(0, 1));
+    assert.ok(firstTag.body.next_cursor);
+    assert.deepEqual(secondTag.body.tags, changedTags.body.tags.slice(1, 2));
     const merged = await request(store, 'https://example.test/api/tags/merge', {
         method: 'POST',
         body: JSON.stringify({primary_tag: 'example', merge_tags: ['fresh']}),

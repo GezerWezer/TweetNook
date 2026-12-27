@@ -44,7 +44,10 @@ def _tag(archive, tweet_id: str, tags: list[str], unsure: list[str] | None = Non
 def _finish_passes(client, session: str) -> None:
     """Every pass, with nothing to change."""
     tool = partial(call, client, TAGGING, session=session)
+    audited: set[str] = set()
     while flagged := re.findall(r"^Post (\d+) · ", texts(tool("audit_posts")), re.M):
+        assert audited.isdisjoint(flagged), "The audit handed out a post it was done with."
+        audited.update(flagged)
         tool("submit_audit", posts=[{"post_id": post, "keep": True} for post in flagged], next=0)
     tool("cleanup_tags", changes=[])
     named = re.findall(r"^Post (\d+): ", texts(tool("backfill")), re.M)
