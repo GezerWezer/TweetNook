@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import tweetnook.cli as cli
 import tweetnook.cli.web as cli_web
 import tweetnook.web.address as web_address
 from tests.conftest import patch_cli
-from tweetnook.config import AppConfig, XDGPaths
+from tweetnook.config import AppConfig, XDGPaths, load_config_at, update_config_values
 from tweetnook.core import process_identity as process_ids
 from tweetnook.core.process_identity import ProcessIdentity
 from tweetnook.web import processes as web_processes
@@ -941,10 +942,17 @@ def _saved_web(paths: XDGPaths) -> dict:
     return tomllib.loads(paths.config_file.read_text(encoding="utf-8")).get("web", {})
 
 
+def _save_login(paths: XDGPaths, app_password: str | None = None) -> None:
+    """Put a web password, and any app password, in the config file the command rewrites."""
+    update_config_values(
+        paths, {"web.password_hash": "login-hash", "web.app_password": app_password}
+    )
+
+
 def test_app_password_prints_and_saves_a_new_one(monkeypatch, tmp_path: Path) -> None:
-    config, paths = _configured(tmp_path)
-    config.web.password_hash = "login-hash"
-    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+    _config, paths = _configured(tmp_path)
+    _save_login(paths)
+    monkeypatch.setattr(cli_web, "load_config", lambda: load_config_at(paths))
     monkeypatch.setattr(
         cli_web.typer, "confirm", lambda *_a, **_k: pytest.fail("nothing to replace")
     )
@@ -954,9 +962,7 @@ def test_app_password_prints_and_saves_a_new_one(monkeypatch, tmp_path: Path) ->
     assert result.exit_code == 0
     printed = result.stdout.splitlines()[0]
     assert printed.startswith("tn_") and len(printed) == 43
-    saved = _saved_web(paths)
-    assert saved["app_password"] == printed
-    assert "password_hash" not in saved  # The login is untouched.
+    assert _saved_web(paths) == {"password_hash": "login-hash", "app_password": printed}
     assert "Settings > Add-ons shows it too" in " ".join(result.stdout.split())
     assert "Authorization: Bearer" in result.stdout
     assert "No web password" not in result.stdout
@@ -965,33 +971,33 @@ def test_app_password_prints_and_saves_a_new_one(monkeypatch, tmp_path: Path) ->
 def test_app_password_asks_before_replacing_and_keeps_the_old_one_on_no(
     monkeypatch, tmp_path: Path
 ) -> None:
-    config, paths = _configured(tmp_path)
-    config.web.password_hash = "login-hash"
-    config.web.app_password = "tn_" + "0" * 40
-    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
-    monkeypatch.setattr(
-        cli_web, "update_config_values", lambda *_a: pytest.fail("declined must not save")
-    )
+    _config, paths = _configured(tmp_path)
+    _save_login(paths, "tn_" + "0" * 40)
+    before = paths.config_file.read_bytes()
+    monkeypatch.setattr(cli_web, "load_config", lambda: load_config_at(paths))
 
     result = runner.invoke(cli.app, ["web", "app-password"], input="n\n")
 
     assert result.exit_code == 1
     assert "Replace the app password?" in result.stdout
     assert "tn_" not in result.stdout
+    assert paths.config_file.read_bytes() == before
 
 
 @pytest.mark.parametrize("answer", [["--yes"], ["-y"], []])
 def test_app_password_replaces_on_yes(monkeypatch, tmp_path: Path, answer: list[str]) -> None:
-    config, paths = _configured(tmp_path)
-    config.web.password_hash = "login-hash"
-    config.web.app_password = "tn_" + "0" * 40
-    monkeypatch.setattr(cli_web, "load_config", lambda: (config, paths))
+    _config, paths = _configured(tmp_path)
+    old = "tn_" + "0" * 40
+    _save_login(paths, old)
+    monkeypatch.setattr(cli_web, "load_config", lambda: load_config_at(paths))
 
     result = runner.invoke(cli.app, ["web", "app-password", *answer], input="y\n")
 
     assert result.exit_code == 0
     assert ("Replace the app password?" in result.stdout) is (not answer)
-    assert _saved_web(paths)["app_password"] != config.web.app_password
+    [printed] = re.findall(r"tn_[\w-]{40}", result.stdout)
+    assert printed != old
+    assert _saved_web(paths) == {"password_hash": "login-hash", "app_password": printed}
 
 
 def test_app_password_warns_that_an_open_server_does_not_check_it(

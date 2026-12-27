@@ -164,15 +164,18 @@ def test_api_tweets_text_search_browses_past_one_thousand(tmp_path):
                 sort_index=str(tweet_id),
                 raw_json=json.dumps({"legacy": {}}),
             )
-            for tweet_id in range(1, 1206)
+            for tweet_id in range(10_001, 11_206)
         ]
     )
 
-    result = _walk_tweets(store, 51, q="searchable", limit=20)
+    pages = _walk_tweets(store, 51, q="searchable", limit=20)
 
-    assert len(result["tweets"]) == 20
-    assert result["total"] is None
-    assert result["next_cursor"]
+    assert [len(page["tweets"]) for page in pages] == [20] * 51
+    ids = [tweet["tweet_id"] for page in pages for tweet in page["tweets"]]
+    # Every post matches equally well, so they come newest first.
+    assert ids == [str(tweet_id) for tweet_id in range(11_205, 10_185, -1)]
+    assert all(page["total"] is None for page in pages)
+    assert pages[-1]["next_cursor"]
     store.close()
 
 

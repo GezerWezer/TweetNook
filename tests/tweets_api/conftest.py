@@ -231,12 +231,15 @@ def _list_tweets(
     )
 
 
-def _walk_tweets(store: ListingStore, pages: int, **params: Any) -> dict[str, Any]:
-    """Follow `next_cursor` to the given page and return that page."""
-    result = _list_tweets(store, **params)
-    for _ in range(pages - 1):
-        result = _list_tweets(store, cursor=result["next_cursor"], **params)
-    return result
+def _walk_tweets(store: ListingStore, pages: int, **params: Any) -> list[dict[str, Any]]:
+    """Follow `next_cursor` through the given number of pages and return each of them."""
+    walked = [_list_tweets(store, **params)]
+    while len(walked) < pages:
+        cursor = walked[-1]["next_cursor"]
+        assert cursor, f"The list ended after {len(walked)} pages."
+        assert cursor not in [page["next_cursor"] for page in walked[:-1]], "A cursor repeated."
+        walked.append(_list_tweets(store, cursor=cursor, **params))
+    return walked
 
 
 def _api_client(store: object) -> TestClient:

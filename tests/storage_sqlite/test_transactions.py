@@ -7,23 +7,31 @@ import pytest
 from tweetnook.storage.backend import ArchiveStore
 
 
-@pytest.mark.parametrize("operation", ["merge", "delete"])
-def test_failed_global_tag_edit_cannot_be_committed_by_another_edit(tmp_path, operation):
+# A merge adds the new tag in one statement and deletes the old ones in the next. SQLite undoes
+# a failed statement by itself, so only a failure in the second shows that the transaction
+# undoes the first. The condition makes the trigger wait for the new tag to be there.
+@pytest.mark.parametrize(
+    ("edit", "condition"),
+    [
+        (
+            lambda store: store.merge_global_tags("New", ["Old"]),
+            "EXISTS (SELECT 1 FROM post_tags WHERE tag = 'New')",
+        ),
+        (lambda store: store.delete_global_tag("Old"), "old.tweet_id = '2'"),
+    ],
+    ids=["merge", "delete"],
+)
+def test_failed_global_tag_edit_cannot_be_committed_by_another_edit(tmp_path, edit, condition):
     path = tmp_path / "archive.db"
     store = ArchiveStore(path, create=True)
     for tweet_id in ("1", "2"):
         store.set_post_tags(tweet_id, ["Old", "Keep"])
-    # Fails the edit at the second post, after the first post's rows have changed.
-    for event, row in (("INSERT", "new"), ("DELETE", "old")):
-        store.conn.execute(
-            f"CREATE TEMP TRIGGER reject_second_tag_{event} BEFORE {event} ON post_tags "
-            f"WHEN {row}.tweet_id = '2' BEGIN SELECT RAISE(ABORT, 'second write'); END"
-        )
-    with pytest.raises(sqlite3.IntegrityError, match="second write"):
-        if operation == "merge":
-            store.merge_global_tags("New", ["Old"])
-        else:
-            store.delete_global_tag("Old")
+    store.conn.execute(
+        "CREATE TEMP TRIGGER reject_delete BEFORE DELETE ON post_tags "
+        f"WHEN {condition} BEGIN SELECT RAISE(ABORT, 'delete refused'); END"
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="delete refused"):
+        edit(store)
     store.set_tweet_hidden("unrelated", True)
     store.close()
     reopened = ArchiveStore(path, create=False)
