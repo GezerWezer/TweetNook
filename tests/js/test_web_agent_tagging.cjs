@@ -1,11 +1,20 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { pageHtml } = require('./page_scripts.cjs');
-const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { ROOT, browserContext, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
+
+const FRAGMENT = fs.readFileSync(path.join(ROOT, 'tweetnook/web/fragments/settings/agent-tagging.html'), 'utf8');
+// Midday, so a test that says "today" doesn't cross midnight.
+const NOW = new Date(2026, 11, 9, 12);
 
 function agentPage(responses, requests) {
     const context = browserContext();
+    context.Date = class extends Date {
+        constructor(...args) { super(...(args.length ? args : [NOW.getTime()])); }
+        static now() { return NOW.getTime(); }
+    };
     // The clock's own wording is the header's (header.js).
     context.nookClock = () => '5:13 PM';
     context.fetch = async (url, options = {}) => {
@@ -53,19 +62,17 @@ test('the list row says whether an agent is connected or tagging', async () => {
 
     page.agent = { ...PROGRESS, claimed: 5 };
     assert.deepEqual(plain(page.agentState()), { kind: 'running', label: 'Tagging' });
-    page.agent = PROGRESS;
     // An agent that got through is connected before it tags anything.
+    page.agent = { ...PROGRESS, tagged: 0 };
     page.mcpConnected = key => (key === 'tagging' ? { client: 'claude-code 2.1' } : null);
     assert.deepEqual(plain(page.agentState()), { kind: '', label: 'Connected' });
 });
 
 test('the page has its connection, the tagging rules tabs and the cleanups, in that order', () => {
-    const html = pageHtml();
-    const start = html.indexOf(`<template x-if="nookAddon === 'agent-tagging'">`);
-    const page = html.slice(start, html.indexOf('<!-- OCR: text in images', start));
     const order = [
-        'Set up again',
-        'mcpPasswordLabel(mcpPage)',
+        `<template x-if="nookAddon === 'agent-tagging'">`,
+        // Set up again, and the app password.
+        '<!-- include settings/mcp-password.html -->',
         'x-show="agentGeminiPosts()"',
         '>Tagging rules</h3>',
         'id="nook-agent-tab-prefs"',
@@ -73,8 +80,8 @@ test('the page has its connection, the tagging rules tabs and the cleanups, in t
         'class="nook-pref-ghosts"',
         'id="nook-agent-panel-rules"',
         '>Cleanups</h3>',
-    ].map(text => page.indexOf(text));
-    assert.ok(order.every(position => position > 0), String(order));
+    ].map(text => FRAGMENT.indexOf(text));
+    assert.ok(order.every(position => position >= 0), String(order));
     assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
@@ -115,9 +122,9 @@ test('the row for posts Gemini tagged shows while there are some, and says what 
 test('a closed cleanup says when it ran, who ran it and how much of it stands', () => {
     const page = agentPage([], []);
     const at = date => ({ ...CLEANUP, created_at: date.getTime() / 1000 });
-    const yesterday = new Date();
+    const yesterday = new Date(NOW);
     yesterday.setDate(yesterday.getDate() - 1);
-    assert.equal(page.agentCleanupWhen(at(new Date())), 'Today, 5:13 PM');
+    assert.equal(page.agentCleanupWhen(at(NOW)), 'Today, 5:13 PM');
     assert.equal(page.agentCleanupWhen(at(yesterday)), 'Yesterday, 5:13 PM');
     assert.match(page.agentCleanupWhen(at(new Date(2025, 11, 6, 12))), /\b6\b.*, 5:13 PM$/);
 
@@ -150,7 +157,7 @@ test('a row can be undone while a tag in it stands, unless its cleanup kept no r
     assert.deepEqual(rows(undone(1, 4)), [[true, false, [5]], [false, true, []]]);
     assert.deepEqual(rows({ ...CLEANUP, undoable: false }), [[false, false, [1, 5]], [false, false, [4]]]);
     // The button reads its row alone, so an undo reaches it (see agentRows).
-    assert.match(pageHtml(), /x-show="row\.canUndo"/);
+    assert.match(FRAGMENT, /x-show="row\.canUndo"/);
 });
 
 test('cleanups start closed, and a long one shows its first rows until asked for the rest', () => {
@@ -318,6 +325,39 @@ test('Enter splits a line at the cursor, and a pasted list becomes a line each',
     await settle();
 });
 
+test('the fields call those edits: Enter, a paste, Backspace on an empty line and leaving', async () => {
+    const page = prefsPage('Tag recipes\nNo moods', Array.from({ length: 6 }, () => [200, {}]));
+    await page.loadAgentPreferences();
+    const [line, draft] = parseFakeHTML(FRAGMENT).flatMap(node => node.querySelectorAll?.('textarea') || []);
+    // Runs a field's handler as Alpine does, with the page's names and the row's in scope.
+    const fire = (field, name, scope = {}) => {
+        const names = { $el: { focus() {} }, $event: { preventDefault() {} }, ...scope };
+        Function('page', 'names', `with (page) { with (names) { ${field.getAttribute(name)} } }`)(page, names);
+        return settle();
+    };
+    const paste = text => ({ clipboardData: { getData: () => text }, preventDefault() {} });
+
+    await fire(line, '@keydown.enter.prevent', { pref: page.agentPrefs[0], $el: { selectionStart: 3 } });
+    assert.deepEqual(texts(page), ['Tag', 'recipes', 'No moods']);
+    await fire(line, '@paste', { pref: page.agentPrefs[2], $event: paste('One\nTwo') });
+    assert.deepEqual(texts(page), ['Tag', 'recipes', 'No moods', 'One', 'Two']);
+    await fire(line, '@keydown.backspace', { pref: page.agentPrefs[1] });
+    assert.equal(page.agentPrefs.length, 5, 'a line with text loses a character, not itself');
+    page.agentPrefs[1].text = '';
+    await fire(line, '@keydown.backspace', { pref: page.agentPrefs[1] });
+    assert.deepEqual(texts(page), ['Tag', 'No moods', 'One', 'Two']);
+    page.agentPrefs[0].text = ' Tagged ';
+    await fire(line, '@blur', { pref: page.agentPrefs[0] });
+    assert.equal(page.agentPrefsSaved, 'Tagged\nNo moods\nOne\nTwo');
+
+    page.agentPrefDraft = 'Three';
+    await fire(draft, '@keydown.enter.prevent');
+    await fire(draft, '@paste', { $event: paste('Four\nFive') });
+    page.agentPrefDraft = 'Six';
+    await fire(draft, '@blur');
+    assert.equal(page.agentPrefsSaved, 'Tagged\nNo moods\nOne\nTwo\nThree\nFour\nFive\nSix');
+});
+
 test('a deleted line can be put back where it was', async () => {
     const requests = [];
     const page = prefsPage('One\nTwo\nThree', [[200, {}], [200, {}]], requests);
@@ -369,11 +409,13 @@ test('an unsaved edit or draft survives a reload and a refused save', async () =
     page.agentPrefDraft = 'Typing a new rule';
     await page.loadAgentPreferences();
     assert.deepEqual(texts(page), ['Mine'], 'an active draft keeps a reload from clobbering the list');
-    page.agentPrefDraft = '';
+    assert.equal(page.agentPrefDraft, 'Typing a new rule');
 
     page.agentPrefs[0].text = 'My edit';
     await page.saveAgentPreferences();
     assert.equal(page.agentPrefsError, 'Too long');
+    assert.equal(page.agentPrefDraft, 'Typing a new rule', 'a refused save leaves the draft too');
+    page.agentPrefDraft = '';
     assert.deepEqual(texts(page), ['My edit']);
     assert.equal(page.agentPrefsSaving, false);
     assert.equal(page.agentPrefsChanged(), true, 'it is still to be saved');

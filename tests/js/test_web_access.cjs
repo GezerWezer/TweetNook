@@ -40,7 +40,7 @@ test('the login form checks the confirmation before sending and clears after sav
     app.accessPasswordConfirm = 'one';
     await app.changeLoginPassword();
     assert.deepEqual(requests, [{ url: '/api/access/password', method: 'POST', body: { password: 'one', confirm_password: 'one' } }]);
-    assert.equal(app.accessPassword, '');
+    assert.deepEqual([app.accessPassword, app.accessPasswordConfirm], ['', '']);
     assert.equal(app.accessPasswordError, '');
 });
 
@@ -68,7 +68,11 @@ test('the address saves through configuration and only when changed', async () =
     assert.equal(app.accessServerChanged(), true);
     await app.saveAccessServer();
 
-    assert.deepEqual(requests[1].body, { changes: { 'web.host': '0.0.0.0', 'web.port': 8123 } });
+    assert.deepEqual(requests, [
+        { url: '/api/access', method: 'GET', body: null },
+        { url: '/api/config', method: 'POST', body: { changes: { 'web.host': '0.0.0.0', 'web.port': 8123 } } },
+        { url: '/api/access', method: 'GET', body: null },
+    ]);
     assert.equal(app.accessServerChanged(), false);
     assert.match(app.accessServerMessage, /Restart/);
 });
@@ -83,6 +87,8 @@ test('Access is a Settings page, and it and Add-ons, which need a server, are hi
     const access = fs.readFileSync(path.join(ROOT, 'tweetnook/web/fragments/settings/access.html'), 'utf8');
     for (const key of ['agent-search', 'agent-tagging']) assert.ok(access.includes(`@click="nookOpenAddon($data, '${key}')"`), key);
     assert.doesNotMatch(access, /mcpPage/);
+    // An address that hasn't changed can't be saved.
+    assert.match(access, /<button type="submit"[^>]* :disabled="!!accessBusy \|\| !accessServerChanged\(\)" x-text="accessBusy === 'server'/);
     // What Setup had a page for: the X login, and going through it again.
     assert.match(access, /@click="rerunSetup\(2\)"/);
     assert.match(access, /@click="rerunSetup\(\)"/);

@@ -766,7 +766,13 @@ async function main() {
     const dismissed = await request(activityStore, 'https://example.test/api/notices/dismiss', {method: 'POST', body: JSON.stringify({ids: [notices.body.notices[0].id]})});
     assert.equal(dismissed.body.notices[0].dismissed, true);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body, dismissed.body);
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, dismissed.body);
+    // Dismissing all of them, where the notice is still unread.
+    const unreadStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
+    const unread = (await request(unreadStore, 'https://example.test/api/notices')).body.notices;
+    assert.deepEqual(unread.map(notice => notice.dismissed), [false]);
+    const allDismissed = await request(unreadStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'});
+    assert.deepEqual(allDismissed.body, {notices: unread.map(notice => ({...notice, dismissed: true})), version: 0});
+    assert.deepEqual((await request(unreadStore, 'https://example.test/api/notices')).body, allDismissed.body);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {notices: [], version: 0});
 
     // Configuration: served only when the schema is provided; saves stay in this session.
