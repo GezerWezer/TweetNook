@@ -15,6 +15,12 @@ const FEED_CARD_MEDIA = /[" ]media-(?:single|photo)[" ]|<video[\s>]/;
 // templates draw the same shapes.
 const PLACEHOLDER_AVATAR = '<span class="post-placeholder-avatar" aria-hidden="true"></span>';
 const PLACEHOLDER_BYLINE = '<span class="post-placeholder-bars" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></span>';
+// Badge names by the type the server reports.
+const VERIFIED_LABELS = new Map([
+    ['blue', 'Verified account'],
+    ['business', 'Verified organization'],
+    ['government', 'Verified government account'],
+]);
 // The notice for each availability reason the server reports, worded as X words its own.
 const UNAVAILABLE_MESSAGES = {
     protected_account: 'This tweet is from a protected account.',
@@ -108,6 +114,7 @@ function feedCardMethods() {
             ]}` : html`${[
                 html`<div class="tweet-byline tweet-byline-feed flex items-start text-[15px]${missing ? ' has-missing' : ''}"><div class="flex items-center space-x-1 min-w-0">`,
                 html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || 'Unknown'}</span>`,
+                rawHTML(this.verifiedBadge(author)),
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.username || 'unknown'}`}</span>`,
                 html`<span class="text-[var(--text-secondary)]">·</span>`,
                 html`<div class="roll-wrapper text-[var(--text-secondary)] tweet-byline-detail" data-action="stop"><div class="roll-inner">`,
@@ -160,6 +167,14 @@ function feedCardMethods() {
             const has = (value, term) => this.searchMatchRanges(value, [term]).length > 0;
             if (!terms.some(term => has(text, term) && !has(shown, term))) return '';
             return String(html`<div dir="auto" class="description-match">${rawHTML(DESCRIPTION_ICON)}<span class="description-match-text">${rawHTML(this.searchExcerpt(text, terms))}</span></div>`);
+        },
+
+        // The badge X shows after an author's name. Appearance hides it with CSS, so
+        // switching it off or on needs no new markup.
+        verifiedBadge(author) {
+            const label = VERIFIED_LABELS.get(author?.verified_type);
+            if (!label) return '';
+            return String(html`<span class="verified-badge verified-badge-${author.verified_type}" role="img" aria-label="${label}" title="${label}"></span>`);
         },
 
         // A red warning after the date: the tweet is archived but no longer on X.
@@ -277,13 +292,14 @@ function feedCardMethods() {
 
         getQuoteAuthor(qt) {
             const author = qt?.author;
-            if (!author) return { name: 'Unknown', screen_name: 'unknown', id: 'x', initial: '?' };
+            if (!author) return { name: 'Unknown', screen_name: 'unknown', id: 'x', initial: '?', verified_type: null };
             const name = author.display_name || 'Unknown';
             return {
                 name,
                 screen_name: author.username || 'unknown',
                 id: author.id || 'x',
                 initial: avatarInitial(name),
+                verified_type: author.verified_type || null,
             };
         },
 
@@ -300,6 +316,7 @@ function feedCardMethods() {
                 html`<span class="avatar-initial">${author.initial}</span>`,
                 html`<img src="${this.avatarUrl(author.id)}" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy"></div>`,
                 html`<span class="font-bold text-[var(--text-primary)] truncate tweet-byline-name">${author.name}</span>`,
+                rawHTML(this.verifiedBadge(author)),
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.screen_name}`}</span>`,
                 html`<span class="text-[var(--text-secondary)]">·</span>`,
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail">${rawHTML(this.dateLabel(quote.created_at))}</span>`,

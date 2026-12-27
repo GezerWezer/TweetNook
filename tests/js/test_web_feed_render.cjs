@@ -22,6 +22,29 @@ const {
     pageCss,
 } = require('./web_harness.cjs');
 
+test('a verified author has the badge for its type beside the name', () => {
+    const app = loadScripts(browserContext(), appScripts(), 'tweetApp')();
+    const labels = {
+        blue: 'Verified account',
+        business: 'Verified organization',
+        government: 'Verified government account',
+    };
+    for (const [type, label] of Object.entries(labels)) {
+        const post = {
+            tweet_id: '1', text: 'hello', media: [],
+            author: { id: '2', username: 'acct', display_name: 'Account', verified_type: type },
+        };
+        const badge = `Account</span><span class="verified-badge verified-badge-${type}" role="img" aria-label="${label}"`;
+        assert.ok(app.renderFeedCard(post).includes(badge), `feed ${type}`);
+        assert.ok(app.renderThreadReplyRow(post).includes(badge), `reply ${type}`);
+        assert.ok(app.renderQuoteByline(post).includes(badge), `quote ${type}`);
+    }
+    for (const type of [undefined, null, 'unknown', 'constructor']) {
+        assert.equal(app.verifiedBadge({ verified_type: type }), '', String(type));
+    }
+    assert.equal(app.verifiedBadge(undefined), '');
+});
+
 test('tweet counts use grouped detail views and compact action counts', () => {
     const context = browserContext();
     const app = loadScripts(context, appScripts(), 'tweetApp')();

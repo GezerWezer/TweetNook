@@ -3306,6 +3306,23 @@
             ],
             "title": "Following Count",
             "description": "Following count at the time the post was captured."
+          },
+          "verified_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "blue",
+                  "business",
+                  "government"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Type",
+            "description": "Verified badge at the time the post was captured, when there was one."
           }
         },
         "additionalProperties": true,
@@ -5306,6 +5323,23 @@
             "title": "Following Count",
             "description": "Following count."
           },
+          "verified_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "blue",
+                  "business",
+                  "government"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Type",
+            "description": "Verified badge in this snapshot, or `null` for none."
+          },
           "fetched_at": {
             "anyOf": [
               {
@@ -5328,6 +5362,7 @@
           "description",
           "followers_count",
           "following_count",
+          "verified_type",
           "fetched_at"
         ],
         "title": "ProfileSnapshot",

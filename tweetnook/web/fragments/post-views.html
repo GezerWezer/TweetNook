@@ -27,6 +27,7 @@
                             <div class="flex-1 min-w-0 z-10">
                                 <div class="tweet-byline flex items-center space-x-1 text-[15px]" x-show="!isPlaceholderTweet(parent)">
                                     <span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" @click.stop="openProfileCard($event, parent)" x-text="parent.author.display_name || 'Unknown'"></span>
+                                    <span class="verified-badge-slot" x-html="verifiedBadge(parent.author)"></span>
                                     <span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + (parent.author.username || 'unknown')"></span>
                                     <span class="text-[var(--text-secondary)]">·</span>
                                     <div class="roll-wrapper text-[var(--text-secondary)] tweet-byline-detail" @click.stop>
@@ -67,7 +68,7 @@
                             <span class="post-placeholder-avatar" style="margin-left: 0" x-show="isPlaceholderTweet(threadData.main)" aria-hidden="true"></span>
 
                             <div class="cursor-pointer flex-1" @click.stop="openProfileCard($event, threadData.main)" x-show="!isPlaceholderTweet(threadData.main)">
-                                <div class="font-bold text-[var(--text-primary)] hover:underline" x-text="threadData.main.author.display_name || 'Unknown'"></div>
+                                <div class="font-bold text-[var(--text-primary)] hover:underline"><span x-text="threadData.main.author.display_name || 'Unknown'"></span><span class="verified-badge-slot" x-html="verifiedBadge(threadData.main.author)"></span></div>
                                 <div class="text-[var(--text-secondary)]" x-text="'@' + (threadData.main.author.username || 'unknown')"></div>
                             </div>
                             <div class="flex-1 min-w-0" x-show="isPlaceholderTweet(threadData.main)"><div class="tweet-byline post-placeholder-bars post-placeholder-byline" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></div><div x-html="isPlaceholderTweet(threadData.main) ? renderTweetPlaceholder(threadData.main) : ''"></div></div>
@@ -143,6 +144,7 @@
                                                 <img :src="avatarUrl(getQuoteAuthor(getQuoteTweet(threadData?.main)).id)" @load="avatarLoaded($el)" @error="avatarFailed($el)" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy">
                                             </div>
                                             <span class="font-bold text-[var(--text-primary)] truncate tweet-byline-name" x-text="getQuoteAuthor(getQuoteTweet(threadData?.main)).name"></span>
+                                            <span class="verified-badge-slot" x-html="verifiedBadge(getQuoteAuthor(getQuoteTweet(threadData?.main)))"></span>
                                             <span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + getQuoteAuthor(getQuoteTweet(threadData?.main)).screen_name"></span>
                                             <span class="text-[var(--text-secondary)]">·</span>
                                             <span class="text-[var(--text-secondary)] tweet-byline-detail" x-html="dateLabel(getQuoteTweet(threadData?.main)?.created_at)"></span>
@@ -227,6 +229,7 @@
                                 <div class="flex items-center justify-between">
                                     <div class="tweet-byline flex items-center space-x-1 overflow-hidden">
                                         <span class="font-bold text-[15px] truncate text-[var(--text-primary)] hover:underline tweet-byline-name" x-text="threadData.main.author.display_name" @click.stop="openProfileCard($event, threadData.main)"></span>
+                                        <span class="verified-badge-slot text-[15px]" x-html="verifiedBadge(threadData.main.author)"></span>
                                         <span class="text-[15px] text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + threadData.main.author.username"></span>
                                         <span class="text-[var(--text-secondary)] px-1">·</span>
                                         <span class="text-[var(--text-secondary)] hover:underline tweet-byline-detail" x-text="formatDate(threadData.main.created_at)"></span>
@@ -248,6 +251,7 @@
                             <div class="flex items-center justify-between">
                                 <div class="tweet-byline flex items-center space-x-1 overflow-hidden">
                                     <span class="font-bold text-[15px] truncate text-[var(--text-primary)] hover:underline tweet-byline-name" x-text="tweet.author.display_name" @click.stop="openProfileCard($event, tweet)"></span>
+                                    <span class="verified-badge-slot text-[15px]" x-html="verifiedBadge(tweet.author)"></span>
                                     <span class="text-[15px] text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + tweet.author.username"></span>
                                     <span class="text-[var(--text-secondary)] px-1">·</span>
                                     <span class="text-[var(--text-secondary)] hover:underline tweet-byline-detail" x-text="formatDate(tweet.created_at)"></span>

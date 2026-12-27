@@ -80,6 +80,7 @@ def test_projection_keeps_context_out_of_collections_and_raw_payloads_private(
             "description",
             "followers_count",
             "following_count",
+            "verified_type",
             "fetched_at",
         }
         original_context_rows = module.context_rows

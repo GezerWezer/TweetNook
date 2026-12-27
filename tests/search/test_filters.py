@@ -12,6 +12,7 @@ from tweetnook.storage.search_query import (
     count_posts,
     search_posts,
 )
+from tweetnook.web.post_model import post_model
 
 
 def _facts_store(tmp_path) -> ArchiveStore:
@@ -89,9 +90,6 @@ _JSON_FILTER_SEMANTICS = {
     "is:thread": "NULLIF(json_extract(raw_json, '$.legacy.in_reply_to_screen_name'), '') "
     "IS NOT NULL AND LOWER(json_extract(raw_json, '$.legacy.in_reply_to_screen_name')) = "
     "LOWER(COALESCE(author_username, ''))",
-    "is:verified": "COALESCE(json_extract(raw_json, "
-    "'$.core.user_results.result.is_blue_verified'), json_extract(raw_json, "
-    "'$.core.user_results.result.legacy.verified'), 0) != 0",
     "min_faves:0": "CAST(COALESCE(json_extract(raw_json, '$.legacy.favorite_count'), 0) "
     "AS INTEGER) >= 0",
     "min_faves:1000": "CAST(COALESCE(json_extract(raw_json, '$.legacy.favorite_count'), 0) "
@@ -141,6 +139,59 @@ def test_fact_filters_match_their_json_semantics(tmp_path, query: str, negated: 
 
         assert {row["tweet_id"] for row in actual.rows} == expected
         assert actual.total == len(expected)
+    finally:
+        store.close()
+
+
+def test_is_verified_matches_every_post_whose_author_shows_a_badge(tmp_path) -> None:
+    # X can name an organization's type while every verified flag is false.
+    unflagged = {"is_blue_verified": False, "legacy": {"verified": False}}
+    users = {
+        "1": {"is_blue_verified": True},
+        "2": {"is_blue_verified": False, "legacy": {"verified": True}},
+        "3": {**unflagged, "verification": {"verified": False, "verified_type": "Business"}},
+        "4": {**unflagged, "verification": {"verified": False, "verified_type": "Government"}},
+        "5": {"is_blue_verified": False, "legacy": {"verified_type": "Business"}},
+        "6": {**unflagged, "verification": {"verified": False}},
+        "7": {**unflagged, "verification": {"verified_type": "Later"}},
+        "8": {},
+    }
+    payloads = {
+        tweet_id: {"core": {"user_results": {"result": user}}, "legacy": {}}
+        for tweet_id, user in users.items()
+    }
+    # X's flat v1.1 shape.
+    payloads["9"] = {"user": {"verified": True}}
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    try:
+        store._merge_records(
+            [
+                store._record(
+                    row_key=f"tweet:like::{tweet_id}",
+                    record_type="tweet",
+                    tweet_id=tweet_id,
+                    collection_type="like",
+                    created_at_ts=int(tweet_id),
+                    text="badge",
+                    raw_json=json.dumps(payload),
+                )
+                for tweet_id, payload in payloads.items()
+            ]
+        )
+        badged = {
+            tweet_id
+            for tweet_id, payload in payloads.items()
+            if post_model({"tweet_id": tweet_id, "raw_json": payload})["author"].get(
+                "verified_type"
+            )
+        }
+
+        found = {row["tweet_id"] for row in search_posts(store, "is:verified", limit=20).rows}
+        others = {row["tweet_id"] for row in search_posts(store, "-is:verified", limit=20).rows}
+
+        assert found == {"1", "2", "3", "4", "5", "9"}
+        assert others == {"6", "7", "8"}
+        assert badged == found
     finally:
         store.close()
 

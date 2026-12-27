@@ -241,6 +241,8 @@ function appearanceMethods() {
             {key: 'xl', label: 'Larger', px: '18px'},
         ],
 
+        verifiedBadges: true, // browser-local appearance
+        tintVerifiedBadges: true, // blue badges take the accent color; browser-local appearance
         mediaGallery: 'date', // 'grid' | 'carousel' | 'date'; browser-local appearance
 
         FONT_OPTIONS: [
@@ -255,6 +257,23 @@ function appearanceMethods() {
             {key: 'nunito', label: 'Nunito', family: '"Nunito", sans-serif'},
             {key: 'jetbrains', label: 'JetBrains Mono', family: '"JetBrains Mono", monospace'}
         ],
+
+        setVerifiedBadges(show) {
+            this.verifiedBadges = Boolean(show);
+            localStorage.setItem('tvx-verified-badges', this.verifiedBadges ? 'on' : 'off');
+            this.applyVerifiedBadges();
+        },
+
+        applyVerifiedBadges() {
+            document.documentElement.classList.toggle('hide-verified-badges', !this.verifiedBadges);
+            document.documentElement.classList.toggle('untinted-verified-badges', !this.tintVerifiedBadges);
+        },
+
+        setTintVerifiedBadges(tint) {
+            this.tintVerifiedBadges = Boolean(tint);
+            localStorage.setItem('tvx-tint-verified-badges', this.tintVerifiedBadges ? 'on' : 'off');
+            this.applyVerifiedBadges();
+        },
 
         setMediaGallery(style) {
             const next = ['grid', 'carousel', 'date'].includes(style) ? style : 'date';

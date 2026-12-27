@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
+
+from tweetnook.core.extractor import extract_verified_type
 
 from .db import ConnectionMixin
 from .record_types import RecordType
@@ -73,7 +76,8 @@ class AuthorsMixin(ConnectionMixin):
         rows = self.conn.execute(
             f"""
             SELECT display_name, username, description, followers_count, following_count,
-                MAX(last_seen_at) AS fetched_at
+                -- With MAX, SQLite reads this from the newest capture of each state.
+                verified_json, MAX(last_seen_at) AS fetched_at
             FROM (
                 SELECT last_seen_at,
                     COALESCE(json_extract(user_json, '$.legacy.name'),
@@ -82,7 +86,15 @@ class AuthorsMixin(ConnectionMixin):
                         json_extract(user_json, '$.core.screen_name')) AS username,
                     json_extract(user_json, '$.legacy.description') AS description,
                     json_extract(user_json, '$.legacy.followers_count') AS followers_count,
-                    json_extract(user_json, '$.legacy.friends_count') AS following_count
+                    json_extract(user_json, '$.legacy.friends_count') AS following_count,
+                    json_object(
+                        'is_blue_verified', json_extract(user_json, '$.is_blue_verified'),
+                        'verification', json_extract(user_json, '$.verification'),
+                        'legacy', json_object(
+                            'verified', json_extract(user_json, '$.legacy.verified'),
+                            'verified_type', json_extract(user_json, '$.legacy.verified_type')
+                        )
+                    ) AS verified_json
                 FROM (
                     SELECT last_seen_at,
                         CASE WHEN json_valid(raw_json) THEN CASE
@@ -108,6 +120,7 @@ class AuthorsMixin(ConnectionMixin):
                 "description": row["description"] or "",
                 "followers_count": row["followers_count"] or 0,
                 "following_count": row["following_count"] or 0,
+                "verified_type": extract_verified_type(json.loads(row["verified_json"])),
                 "fetched_at": row["fetched_at"],
             }
             for row in rows

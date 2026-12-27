@@ -23,6 +23,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
+from tweetnook.core.extractor import extract_verified_type
 from tweetnook.storage.common import parse_created_at
 from tweetnook.web.deps import API_V1
 
@@ -623,6 +624,11 @@ def _author(author: Any, raw_json: dict[str, Any] | None) -> dict[str, Any]:
         ):
             if _truthy(value := profile.get(source)):
                 model[field] = value
+    verified_type = extract_verified_type(
+        result if isinstance(result, dict) else {"legacy": raw_json.get("user")}
+    )
+    if verified_type:
+        model["verified_type"] = verified_type
     return model
 
 

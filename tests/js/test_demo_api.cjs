@@ -231,7 +231,10 @@ async function main() {
     const historyAuthor = publicFixture.authors.find(author => author.profile_snapshots?.length > 1);
     assert.ok(historyAuthor, 'real captured profile history is published');
     const history = await request(publicStore, `https://example.test/api/v1/authors/${historyAuthor.id}`);
-    assert.deepEqual(history.body.snapshots, historyAuthor.profile_snapshots);
+    // The fixture saves one verified flag per author; every snapshot shows its badge.
+    assert.deepEqual(history.body.snapshots, historyAuthor.profile_snapshots.map(snapshot => ({
+        ...snapshot, verified_type: historyAuthor.verified ? 'blue' : null,
+    })));
     const guide = await request(publicStore, `https://example.test/api/v1/tweets/${ids.welcomeGuide}/thread`);
     assert.equal(guide.body.main.text, publicFixture.tweets[0].text);
     assert.deepEqual(guide.body.replies, []);

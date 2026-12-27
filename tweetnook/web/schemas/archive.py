@@ -27,6 +27,10 @@ class TagList(ApiModel):
     )
 
 
+# The badge X shows beside a name: blue for people, gold for businesses, grey for governments.
+VerifiedType = Literal["blue", "business", "government"]
+
+
 class AuthorMatch(ApiModel):
     """Compact author identity returned in author search and facet results."""
 
@@ -52,6 +56,9 @@ class ProfileSnapshot(ApiModel):
     description: str = Field(description="Profile bio text.")
     followers_count: int = Field(description="Follower count.")
     following_count: int = Field(description="Following count.")
+    verified_type: VerifiedType | None = Field(
+        description="Verified badge in this snapshot, or `null` for none."
+    )
     fetched_at: Time | None = Field(
         description="When this profile state was last captured (ISO 8601 UTC)."
     )
