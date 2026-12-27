@@ -133,7 +133,8 @@ def test_articles_match_either_spelling(tmp_path):
             [store._record(row_key="article:1", record_type="article", tweet_id="1", **article)]
         )
         found = store.search_fts("i'm", types={"article"})
-        # Once in the title; the "im" inside "Time" isn't a match.
-        assert [(row["tweet_id"], row["match_score"]) for row in found] == [("1", 1.0)]
+        # An Article's own text scores 30 plus n / (1 + n) for n matches: one here, in the
+        # title, since the "im" inside "Time" isn't a match.
+        assert [(row["tweet_id"], row["match_score"]) for row in found] == [("1", 30.5)]
     finally:
         store.close()

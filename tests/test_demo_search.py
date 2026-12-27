@@ -41,7 +41,7 @@ def search_fixture():
         "red bike missing",
         "dogs returned, im sure",
         "cats without date, I\u2019m told",
-        "link card",
+        "link card from Alice and Bob",
         "cats",
     ]
     for index, text in enumerate(texts, 1):
@@ -270,6 +270,11 @@ def test_demo_search_matches_sqlite(tmp_path):
         "cats OR im",
         "cats -im",
         '"im"',
+        "alice",
+        "alice OR bob",
+        "bob cats",
+        "jones alice",
+        "from:alice bob",
         "foo_bar",
         "foo",
         "bar",
