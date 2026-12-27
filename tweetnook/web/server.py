@@ -341,7 +341,8 @@ def _document_setup_gate(app: FastAPI) -> None:
     build = app.openapi
 
     def openapi() -> dict[str, Any]:
-        if app.openapi_schema is None:
+        document = app.openapi_schema
+        if document is None:
             document = build()
             for path, item in document.get("paths", {}).items():
                 if _open_before_setup(path):
@@ -360,7 +361,7 @@ def _document_setup_gate(app: FastAPI) -> None:
                                 }
                             },
                         }
-        return app.openapi_schema
+        return document
 
     app.openapi = openapi
 

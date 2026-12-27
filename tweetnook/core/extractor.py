@@ -624,7 +624,9 @@ def note_link_urls(tweet: dict[str, Any]) -> list[UrlData]:
     urls: list[UrlData] = []
     for entity in entities if isinstance(entities, list) else []:
         ref = entity.get("ref") if isinstance(entity, dict) else None
-        canonical_url = canonicalize_url(ref.get("url")) if isinstance(ref, dict) else None
+        if not isinstance(ref, dict):
+            continue
+        canonical_url = canonicalize_url(ref.get("url"))
         if not canonical_url:
             continue
         urls.append(

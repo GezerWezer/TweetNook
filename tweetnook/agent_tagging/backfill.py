@@ -10,7 +10,7 @@ offered twice.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -58,7 +58,7 @@ class _Index:
         return cls(vocabulary, characters)
 
     def names(
-        self, words: str, description: str, carried: list[str], own_tags: list[str] = ()
+        self, words: str, description: str, carried: list[str], own_tags: Collection[str] = ()
     ) -> list[str]:
         """Existing tags the words suggest that ``carried`` (the post's own and its quoted
         post's tags) doesn't cover."""

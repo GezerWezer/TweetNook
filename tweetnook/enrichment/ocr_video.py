@@ -179,7 +179,7 @@ class Arrivals:
             return False
         still = self._cells(cv2.absdiff(self.current, self.previous)) < self.STILL
         edges = self._cells(cv2.convertScaleAbs(cv2.Laplacian(self.current, cv2.CV_16S)))
-        return np.count_nonzero(changed & still & (edges > self.EDGES)) >= self.CELLS
+        return bool(np.count_nonzero(changed & still & (edges > self.EDGES)) >= self.CELLS)
 
     def look(self) -> None:
         self.looked = self.current
@@ -418,7 +418,7 @@ def read_video(engine: Engine, path: Path) -> tuple[list[OcrReading], int]:
     screen. Lines that are one line read more than once are merged (merge_video_lines).
     """
     timeline = Timeline(engine)
-    last, frame = -CHECK_MS, None
+    last, t, until, frame = -CHECK_MS, 0, 0, None
     for t, until, frame in _shown(path):
         if t - last < CHECK_MS:
             continue

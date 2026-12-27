@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import io
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from tweetnook import __version__
 
@@ -96,7 +96,8 @@ _CURSOR = {
 class ArchiveTools:
     def __init__(self, archive: ArchiveClient | None, *, views: bool = False):
         """``archive`` is None only to list the tools, as the setup guide does."""
-        self.archive = archive
+        # Listing calls no tool, so the tools can count on having a client.
+        self.archive = cast(ArchiveClient, archive)
         self.views = views
         # The address the client reached this server at, so the links it gives work.
         base = str(archive.http.base_url).rstrip("/") if archive else ""

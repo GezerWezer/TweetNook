@@ -182,7 +182,7 @@ def post_model(tweet: dict[str, Any], *, list_card: bool = False) -> dict[str, A
 def _memberships(memberships: list[Any]) -> list[dict[str, Any]]:
     return [
         {
-            "name": _COLLECTION_NAMES.get(item.get("type"), item.get("type")),
+            "name": _COLLECTION_NAMES.get(item.get("type", ""), item.get("type")),
             "added_at": _iso_time(item.get("added_at")),
             "synced_at": _iso_time(item.get("synced_at")),
             "folder_id": item.get("folder_id"),
@@ -317,7 +317,9 @@ def _note_urls(raw: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _url_entities(raw: dict[str, Any] | None) -> list[dict[str, Any]]:
     """The post's URL entities, then those only its long-form (note) text has."""
-    legacy = raw.get("legacy") if raw is not None else None
+    if raw is None:
+        return []
+    legacy = raw.get("legacy")
     if not isinstance(legacy, dict):
         return []
     entities = legacy.get("entities")
@@ -415,7 +417,7 @@ def _text_fields(
 ) -> dict[str, Any]:
     source = _first(tweet.get("text"), legacy.get("full_text"), "")
     source = source if isinstance(source, str) else str(source)
-    raw_source = legacy.get("full_text")
+    raw_source: Any = legacy.get("full_text")  # A string whenever there are bounds.
     if is_reply and bounds is not None:
         prefix = _unit_slice(raw_source, 0, bounds[0])
         if bounds[0] > 0 and _unit_startswith(source, prefix):
@@ -522,7 +524,7 @@ def _reply_recipients(
             seen.add(name.lower())
             recipients.append(name)
 
-    text = legacy.get("full_text")
+    text: Any = legacy.get("full_text")  # A string whenever there are bounds.
     if is_reply and bounds is not None and bounds[0] > 0:
         prefix_end = bounds[0]
         names_by_start: dict[int, str] = {}
@@ -676,8 +678,8 @@ def _binding_values(card: dict[str, Any], card_legacy: dict[str, Any]) -> dict[s
     binding: dict[str, Any] = {}
     if isinstance(values, list):
         for item in values:
-            if isinstance(item, dict):
-                binding[item.get("key")] = item.get("value")
+            if isinstance(item, dict) and isinstance(item.get("key"), str):
+                binding[item["key"]] = item.get("value")
     elif isinstance(values, dict):
         binding.update(values)
     return binding
@@ -787,16 +789,21 @@ def _card(
 def _note(raw: dict[str, Any]) -> dict[str, Any] | None:
     """The Community Note shown on the post, with its external links."""
     pivot = raw.get("birdwatch_pivot")
-    subtitle = pivot.get("subtitle") if isinstance(pivot, dict) else None
-    text = subtitle.get("text") if isinstance(subtitle, dict) else None
+    if not isinstance(pivot, dict):
+        return None
+    subtitle = pivot.get("subtitle")
+    if not isinstance(subtitle, dict):
+        return None
+    text = subtitle.get("text")
     if not _truthy(text):
         return None
     entities = subtitle.get("entities")
     links = []
     for entity in entities if isinstance(entities, list) else []:
         ref = entity.get("ref") if isinstance(entity, dict) else None
-        external = isinstance(ref, dict) and ref.get("urlType") == "ExternalUrl"
-        if external and _truthy(ref.get("url")):
+        if not isinstance(ref, dict) or ref.get("urlType") != "ExternalUrl":
+            continue
+        if _truthy(ref.get("url")):
             links.append(
                 {
                     "start": entity.get("fromIndex"),

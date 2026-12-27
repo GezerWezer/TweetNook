@@ -230,8 +230,9 @@ def _collect(post: Any, wanted: dict[str, int]) -> None:
     author = post.get("author") or {}
     if author.get("id"):
         wanted[f"/api/v1/authors/{author['id']}/avatar"] = AVATAR_SIZE
-    article = post.get("article") if isinstance(post.get("article"), dict) else {}
-    covers = [m for m in article.get("media") or [] if m.get("source") == "article_cover"]
+    article = post.get("article")
+    article_media = article.get("media") if isinstance(article, dict) else None
+    covers = [m for m in article_media or [] if m.get("source") == "article_cover"]
     for item in [*(post.get("media") or []), *covers]:
         download = item.get("download") or {}
         path = download.get("path") if item.get("type") == "photo" else None

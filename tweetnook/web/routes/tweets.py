@@ -4,6 +4,7 @@ import html
 import json
 import re
 import unicodedata
+from enum import Enum
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -54,8 +55,8 @@ router = APIRouter(prefix=API_V1, responses=errors(401, 503))
 internal_router = APIRouter(
     prefix="/api", include_in_schema=False, dependencies=[Depends(verify_credentials)]
 )
-POSTS = ["Posts"]
-AUTHORS = ["Authors"]
+POSTS: list[str | Enum] = ["Posts"]
+AUTHORS: list[str | Enum] = ["Authors"]
 SearchText = Annotated[
     str | None,
     Query(

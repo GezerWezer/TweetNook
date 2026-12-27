@@ -17,7 +17,7 @@ import base64
 import binascii
 import json
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx
@@ -133,7 +133,7 @@ def _client(request: Request) -> str:
     return named[:_MAX_CLIENT_CHARS] or _session_client(request.headers.get(SESSION_HEADER))
 
 
-def _may_show_views(request: Request, messages: list[Any] = ()) -> bool:
+def _may_show_views(request: Request, messages: Sequence[Any] = ()) -> bool:
     """Whether the client can show MCP Apps views, as far as it can tell us. One behind a
     proxy can't: the proxy initializes for itself, so what the app can show never arrives."""
     if (request.headers.get(CLIENT_HEADER) or "").strip():

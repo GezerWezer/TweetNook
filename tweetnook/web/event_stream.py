@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Callable, Hashable
+from collections.abc import AsyncGenerator, Callable, Hashable
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -90,7 +90,7 @@ class EventStream:
                 next_read = loop.time() + (self.interval if busy else self.idle_interval)
             await asyncio.sleep(self.interval)
 
-    async def events(self) -> AsyncIterator[str]:
+    async def events(self) -> AsyncGenerator[str]:
         subscriber = _Subscriber()
         self._subscribers.add(subscriber)
         if self._task is None:

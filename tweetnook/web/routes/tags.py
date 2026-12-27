@@ -1,5 +1,6 @@
 """Tag management endpoints."""
 
+from enum import Enum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, status
@@ -26,8 +27,8 @@ router = APIRouter(prefix=API_V1, responses=errors(401, 503))
 internal_router = APIRouter(
     prefix="/api", include_in_schema=False, dependencies=[Depends(verify_credentials)]
 )
-POSTS = ["Posts"]
-TAGS = ["Tags"]
+POSTS: list[str | Enum] = ["Posts"]
+TAGS: list[str | Enum] = ["Tags"]
 
 
 class TagUpdateRequest(BaseModel):

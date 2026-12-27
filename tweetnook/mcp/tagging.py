@@ -350,12 +350,14 @@ class TaggingTools:
     async def _sample_open(self) -> bool:
         """Whether show_sample is worth listing: its one use is over within the first session,
         and every later one would carry it for nothing."""
-        if self._open is None:
+        is_open = self._open
+        if is_open is None:
             try:
-                self._open = (await self.archive.get(f"{API}/sample"))["open"]
+                is_open = bool((await self.archive.get(f"{API}/sample"))["open"])
             except ToolError:
-                self._open = False  # Setup isn't finished; the other tools say so when called.
-        return self._open
+                is_open = False  # Setup isn't finished; the other tools say so when called.
+            self._open = is_open
+        return is_open
 
     async def _cards_open(self) -> bool:
         """The same for the tools the sample's cards call, which only a view uses."""

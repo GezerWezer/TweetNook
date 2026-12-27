@@ -77,7 +77,7 @@ async def http_error(_request: Request, exc: StarletteHTTPException) -> Response
     return json_response(
         {"detail": error_detail(exc.status_code, exc.detail)},
         status_code=exc.status_code,
-        headers=exc.headers,
+        headers=dict(exc.headers) if exc.headers else None,
     )
 
 
@@ -100,8 +100,9 @@ async def server_error(_request: Request, _exc: Exception) -> Response:
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(StarletteHTTPException, http_error)
-    app.add_exception_handler(RequestValidationError, validation_error)
+    # Starlette types a handler as taking any Exception, though it passes only its own kind.
+    app.add_exception_handler(StarletteHTTPException, http_error)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, validation_error)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)
     _document_validation_errors(app)
 
@@ -117,7 +118,8 @@ def _document_validation_errors(app: FastAPI) -> None:
     build = app.openapi
 
     def openapi() -> dict[str, Any]:
-        if app.openapi_schema is None:
+        document = app.openapi_schema
+        if document is None:
             document = build()
             error_content = {
                 "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
@@ -151,6 +153,6 @@ def _document_validation_errors(app: FastAPI) -> None:
             schemas = document.get("components", {}).get("schemas", {})
             schemas.pop("HTTPValidationError", None)
             schemas.pop("ValidationError", None)
-        return app.openapi_schema
+        return document
 
     app.openapi = openapi

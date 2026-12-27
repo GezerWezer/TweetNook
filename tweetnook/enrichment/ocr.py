@@ -389,7 +389,9 @@ class RapidOcrEngine:
         return lines
 
     def detect(self, image: Any) -> list[Any]:
-        boxes = self._detector(_pad_thin(image)).boxes
+        # With recognition off, the result is a TextDetOutput.
+        result: Any = self._detector(_pad_thin(image))
+        boxes = result.boxes
         return [] if boxes is None else list(boxes)
 
     def read_crop(self, crop: Any, box: Any) -> OcrLine:
