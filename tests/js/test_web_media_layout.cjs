@@ -136,17 +136,13 @@ test('feed images are decoded ahead only while the reader is not racing past the
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    let speed = 0;
-    app.feedScrollSpeed = () => speed;
-    const image = { decoded: 0, decode() { this.decoded += 1; return Promise.resolve(); } };
-    app.decodeFeedImageAhead(image);
-    speed = -3;
-    app.decodeFeedImageAhead(image);
-    speed = 25;
-    app.decodeFeedImageAhead(image);
-    speed = -25;
-    app.decodeFeedImageAhead(image);
-    assert.equal(image.decoded, 2);
+    const decodes = speed => {
+        let decoded = 0;
+        app.feedScrollSpeed = () => speed;
+        app.decodeFeedImageAhead({ decode() { decoded += 1; return Promise.resolve(); } });
+        return decoded;
+    };
+    assert.deepEqual([0, 3, -3, 25, -25].map(decodes), [1, 1, 1, 0, 0]);
 });
 
 test('avatar load and error state hides initials only for real images and recovers on reuse', () => {
@@ -449,16 +445,17 @@ test('saved media and Articles remain readable with unavailable warnings and no 
     const { tweetApp } = loadScripts(context, appScriptsWith('articles.js'), '({ tweetApp })');
     const app = immediateComponent(tweetApp());
     const missing = {
-        tweet_id: 'saved', text: '', media: [],
+        tweet_id: 'saved', text: '', media: [], author: { id: '1', username: 'a', display_name: 'A' }, collections: [],
         availability: { state: 'unavailable', reason: 'deleted_by_author' },
         placeholder: false, display: { text_missing: true },
     };
     // Saved media, an Article or a link card picture is something to show, so the model
     // doesn't mark the text missing (see test_post_model.py).
-    for (const content of [
-        { media: [{ type: 'photo', download: { path: '/media/saved.jpg' } }] },
-        { article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } },
-        { card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' } },
+    for (const [content, shown] of [
+        [{ media: [{ type: 'photo', download: { path: '/media/saved.jpg' } }] }, /<img[^>]* src="\/media\/saved\.jpg"/],
+        [{ article: { title: 'Saved article', content_text: 'Saved article body', status: 'body_present' } }, /Saved article<[\s\S]*Saved article body/],
+        [{ card: { type: 'summary_large_image', title: null, description: null, domain: null, url: null, image: '/api/v1/tweets/1/media/link-card%3Aab' } },
+            /<img[^>]* src="\/api\/v1\/tweets\/1\/media\/link-card%3Aab"/],
     ]) {
         const tweet = { ...missing, ...content, placeholder: false, display: { text_missing: false } };
         assert.equal(app.isPlaceholderTweet(tweet), false);
@@ -466,6 +463,7 @@ test('saved media and Articles remain readable with unavailable warnings and no 
         assert.doesNotMatch(app.formatText(tweet), /post-placeholder/);
         assert.match(app.missingBadge(tweet), /deleted by its author/);
         assert.notEqual(app.renderActionBar(tweet), '');
+        assert.match(app.renderFeedCard(tweet), shown, 'its card shows what was saved');
     }
     assert.equal(app.isTextPlaceholderTweet(missing), true);
     assert.equal(app.isPlaceholderTweet({ ...missing, placeholder: true }), true);
@@ -676,13 +674,14 @@ test('phone layout follows the X app: strip heights, dates, large link cards, co
     assert.match(html, /<span class="link-card-overlay-title">Headline &lt;b&gt;<\/span><\/div>/);
     assert.match(html, /<div class="link-card-from">From example\.com<\/div>/);
 
-    const outer = {quote: {quote: {}, media: [{type: 'photo'}]}};
-    app.getQuoteTweet = tweet => tweet?.quote;
-    app.articleForTweet = () => null;
+    const outer = {quoted_tweet: {quoted_tweet: {tweet_id: '3', text: 'Nested'}, media: [{type: 'photo'}]}};
     assert.equal(app.isMediaQuotingMedia(outer), false);
     context.matchMedia = query => ({matches: query === '(max-width: 640px)'});
     assert.equal(app.isMediaQuotingMedia(outer), true);
-    assert.equal(app.isMediaQuotingMedia({...outer, quote: {}}), false);
+    assert.equal(app.isMediaQuotingMedia({...outer, quoted_tweet: {}}), false);
+    // A nested quote that can't be shown takes no card's place.
+    const unavailable = {...outer.quoted_tweet, quoted_tweet: {tweet_id: '3', placeholder: true}};
+    assert.equal(app.isMediaQuotingMedia({quoted_tweet: unavailable}), false);
 });
 
 test('phone carousel scrolls freely by touch and its padding opens the post', () => {

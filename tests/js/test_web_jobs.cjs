@@ -17,6 +17,7 @@ const {
     run,
     serverRun,
     serverStatus,
+    withSetupDialog,
 } = require('./web_harness.cjs');
 
 test('activity drawer loads any pipeline and starts production jobs', async () => {
@@ -406,7 +407,8 @@ test('Jobs shade and tint share one animation value through close reversal and t
     assert.equal(frames.size, 0);
 });
 
-test('an open Jobs drawer reloads when status changes its rows, not on a timer', () => {
+// The panel with its init() run, and settle() to call the watchers whose expression changed, as Alpine would.
+function watchedJobsPanel({ open = false } = {}) {
     const context = browserContext();
     context.ResizeObserver = class { observe() {} disconnect() {} };
     const intervals = [];
@@ -417,13 +419,13 @@ test('an open Jobs drawer reloads when status changes its rows, not on a timer',
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
     vm.runInContext('nookJobsSheet = () => ({sync() {}, destroy() {}})', context);
     const app = immediateComponent(tweetApp());
+    app.activityDrawerOpen = open;
     const panel = nookMergeScope(app, nookSyncPanel()), watchers = [];
     panel.$root = {};
     panel.$nextTick = () => {};
-    // Evaluates each watched expression against the panel, as Alpine would.
     panel.$watch = (expression, callback) => watchers.push({expression, callback});
-    let loads = 0;
-    panel.loadJobs = async () => { loads++; };
+    const seen = { loads: 0, intervals };
+    panel.loadJobs = async () => { seen.loads++; };
     panel.revealStepTab = () => {};
     panel.init();
     const evaluate = expression => new Function('scope', `with (scope) { return (${expression}); }`)(panel);
@@ -431,37 +433,58 @@ test('an open Jobs drawer reloads when status changes its rows, not on a timer',
     const settle = () => {
         for (const watcher of watchers) {
             const value = evaluate(watcher.expression);
-            if (value !== watcher.value) { watcher.value = value; watcher.callback(value); }
+            const before = watcher.value;
+            if (value !== before) { watcher.value = value; watcher.callback(value, before); }
         }
     };
+    return { app, seen, settle };
+}
+
+test('an open Jobs drawer reloads when status changes its rows, not on a timer', () => {
+    const { app, seen, settle } = watchedJobsPanel();
     const status = (queue, nextRun = null) => {
         app.serverStatus = serverStatus({queue: queue.map((job, index) => ({job, origin: 'web', position: index + 1, queued_at: null, retry_at: null, removable: true})),
             schedule: {enabled: Boolean(nextRun), next_run_at: nextRun}});
         settle();
     };
     status([]);
-    assert.equal(loads, 0, 'a closed drawer loads nothing');
+    assert.equal(seen.loads, 0, 'a closed drawer loads nothing');
     app.activityDrawerOpen = true;
     settle();
-    const opened = loads;
-    assert.ok(opened >= 1, 'opening loads the rows');
-    assert.deepEqual(intervals.filter(delay => delay >= 1000), [], 'no reload timer');
+    assert.equal(seen.loads, 1, 'opening loads the rows once');
+    assert.deepEqual(seen.intervals.filter(delay => delay >= 1000), [], 'no reload timer');
     status([]);
-    assert.equal(loads, opened, 'an unchanged status does not reload');
+    assert.equal(seen.loads, 1, 'an unchanged status does not reload');
     status(['check']);
-    assert.equal(loads, opened + 1, 'a queued job reloads');
+    assert.equal(seen.loads, 2, 'a queued job reloads');
     status(['check'], '2026-12-10T03:00:00Z');
-    assert.equal(loads, opened + 2, 'a schedule change reloads');
-    app.showSettingsModal = true;
-    settle();
-    assert.equal(loads, opened + 2);
-    app.showSettingsModal = false;
-    settle();
-    assert.equal(loads, opened + 3, 'closing Settings reloads what can run');
+    assert.equal(seen.loads, 3, 'a schedule change reloads');
+    const runs = run_id => {
+        app.activity = run_id ? serverRun({ run_id, state: 'running', steps: [{ key: 'likes', state: 'active' }] }) : null;
+        settle();
+        return seen.loads;
+    };
+    assert.equal(runs('one'), 4, 'a job starting reloads');
+    assert.equal(runs('one'), 4, 'its progress does not');
+    assert.equal(runs(null), 5, 'a job finishing reloads');
+    let expected = 5;
+    for (const dialog of ['showSettingsModal', 'showSetupModal']) {
+        app[dialog] = true;
+        settle();
+        assert.equal(seen.loads, expected);
+        app[dialog] = false;
+        settle();
+        assert.equal(seen.loads, ++expected, `closing ${dialog} reloads what can run`);
+    }
     app.activityDrawerOpen = false;
     settle();
     status([]);
-    assert.equal(loads, opened + 3, 'a closed drawer stays quiet');
+    runs('two');
+    assert.equal(seen.loads, expected, 'a closed drawer stays quiet');
+    // The panel mounts as the drawer first opens, too late to see it change.
+    const mounted = watchedJobsPanel({ open: true });
+    mounted.settle();
+    assert.equal(mounted.seen.loads, 1);
 });
 
 test('Jobs keeps stage details and tab selection together through live stage gaps', () => {
@@ -622,6 +645,70 @@ test('jobs panel starts every job on the internal routes and lists the jobs agai
         ['POST /api/jobs/sync/run', {options: {media: false}}],
         ['GET /api/jobs', undefined],
     ]);
+});
+
+test('the archive import runs only once an archive is staged, from its options page', async () => {
+    const context = browserContext();
+    const calls = [], uploads = [];
+    let staged = { uploaded: false };
+    context.fetch = async (url, { method = 'GET', body, headers } = {}) => {
+        const route = `${method} ${url}`;
+        calls.push([route, body && JSON.parse(body), headers?.['Content-Type']]);
+        const answers = {
+            'GET /api/jobs': { jobs: [{ key: 'import', name: 'Import X archive', available: true, state: 'never',
+                defaults: { offline: false }, options: [{ key: 'archive', kind: 'archive' }, { key: 'offline', kind: 'flag' }] }] },
+            'GET /api/setup': { completed: true, archive: { ready: true, ...staged } },
+            'POST /api/jobs/import/run': { run: null, queue: null },
+        };
+        return { ok: route in answers, status: route in answers ? 200 : 404, json: async () => answers[route] || {} };
+    };
+    context.XMLHttpRequest = class {
+        constructor() { this.upload = {}; }
+        open(method, url) { this.route = `${method} ${url}`; }
+        send(file) { uploads.push({ request: this, route: this.route, file }); }
+    };
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    const panel = nookMergeScope(app, nookSyncPanel());
+    panel.fetchActivityStatus = async () => {};
+    panel.$root = new FakeElement('div');
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await panel.loadJobs();
+    calls.length = 0;
+
+    // Its row opens the options rather than starting it.
+    panel.jobAction(panel.jobs[0]);
+    await settle();
+    assert.equal(panel.view, 'options');
+    assert.ok(!calls.some(([route]) => route.startsWith('POST')));
+    assert.equal(panel.archiveLabel(), 'No archive chosen');
+    assert.equal(panel.optRunDisabled(), true);
+
+    const file = { name: 'x.zip', size: 2048 };
+    panel.uploadArchive(file);
+    assert.deepEqual(uploads.map(({ route, file: sent }) => [route, sent]), [['PUT /api/setup/archive', file]]);
+    const { request } = uploads[0];
+    request.upload.onprogress({ lengthComputable: true, loaded: 512, total: 2048 });
+    assert.equal(panel.archiveLabel(), 'Uploading… 25%');
+    assert.equal(panel.optRunDisabled(), true);
+    Object.assign(request, { status: 413, responseText: '{"detail":{"message":"That archive is too large."}}' });
+    request.onload();
+    assert.equal(panel.jobError, 'That archive is too large.');
+    assert.equal(panel.optRunDisabled(), true, 'a refused archive is not staged');
+
+    panel.uploadArchive(file);
+    Object.assign(uploads[1].request, { status: 200, responseText: '{"uploaded":true,"filename":"x.zip","size":2048}' });
+    uploads[1].request.onload();
+    assert.equal(panel.archiveLabel(), 'x.zip · 2.00 KiB');
+    assert.equal(panel.optRunDisabled(), false);
+    panel.optToggle({ key: 'offline' });
+    calls.length = 0;
+    await panel.runOptions();
+    assert.deepEqual(calls, [
+        ['POST /api/jobs/import/run', { options: { offline: true } }, 'application/json'],
+        ['GET /api/jobs', undefined, undefined],
+    ]);
+    assert.equal(panel.view, 'main');
 });
 
 test('jobs panel retains import and enrichment results and keeps them selectable', () => {
@@ -950,7 +1037,7 @@ test('OCR heads its run with what it found, not the terminal summary', () => {
     assert.equal(headline({state: 'complete', summary: '8 with text · 6 no text · 0 failed'}), 'Found text in 8 of 14 files');
     assert.equal(headline({state: 'complete', summary: '1,200 with text · 3,000 no text · 2 failed'}), 'Found text in 1,200 of 4,202 files');
     assert.equal(headline({state: 'complete', summary: '0 with text · 1 no text · 0 failed'}), 'No text in 1 file');
-    // A stopped run has only its live counters.
+    // Without a summary, the step's counters say it.
     assert.equal(headline({state: 'complete', counters: '3 with text · 2 no text · 1 failed'}), 'Found text in 3 of 6 files');
     assert.equal(headline({state: 'skipped', reason: 'nothing to read'}), 'Nothing new to read');
     // Without outcomes, the run's own summary still shows.

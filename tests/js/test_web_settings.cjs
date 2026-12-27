@@ -340,8 +340,8 @@ test('global tag deletion encodes slashes and reserved characters in the submitt
 });
 
 // config.toml as the server keeps it. Requests are recorded, and wait for `answered` when it's set.
-async function configApp(names = '{}') {
-    const context = browserContext();
+async function configApp(names = '{}', url = '/') {
+    const context = browserContext(url);
     const loaded = loadScripts(context, appScriptsWith('settings.js'), `({tweetApp, ...${names}})`);
     const app = immediateComponent(loaded.tweetApp());
     const defaults = {
@@ -353,11 +353,12 @@ async function configApp(names = '{}') {
         tagging: { api_key: null, enabled: false },
         agent_tagging: { instructions: '' },
     };
-    const server = { values: plain(defaults), explicit: [], sent: [], refuse: '' };
+    const server = { values: plain(defaults), explicit: [], sent: [], refuse: '', routes: {} };
     const reply = (ok, body) => ({ ok, json: async () => plain(body) });
     context.fetch = async (url, options = {}) => {
         if (url === '/api/config/schema') return reply(true, { blacklist: [], groups: [], labels: {} });
         if (url === '/api/config/defaults') return reply(true, defaults);
+        if (url in server.routes) return reply(true, server.routes[url]);
         if (url !== '/api/config') return reply(false, {});
         if (options.method === 'POST') {
             const { changes } = JSON.parse(options.body);
@@ -453,7 +454,17 @@ test('restoring defaults leaves logins, passwords, keys and agent rules alone', 
         'tagging.api_key', 'agent_tagging.instructions', 'tagging.enabled', 'sync.page_delay', 'web.port',
     ];
     await app.fetchConfig();
+    // The pages that keep their own copies, before and after the restore.
+    const copies = (cadence, enabled) => {
+        server.routes['/api/activity/schedule'] = { config: { enabled: true, cadence } };
+        server.routes['/api/automated-tagging'] = { installed: true, accounting: {}, values: { enabled, api_mode: 'free' } };
+    };
+    copies('monthly', true);
+    await Promise.all([app.fetchScheduleSettings(), app.fetchAutomatedTagging()]);
+    copies('daily', false);
     await nookRestoreDefaults(app);
+    await immediate();
+    assert.deepEqual([app.scheduleForm.cadence, app.automatedTagging.enabled], ['daily', false], 'every page shows the defaults');
     assert.deepEqual(server.sent, [{ 'tagging.enabled': null, 'sync.page_delay': null, 'web.port': null }]);
 });
 
@@ -577,6 +588,8 @@ test('the font dropdown shows each name in its own font and saves the one picked
     component.selectFont('serif');
     assert.equal(component.fontFamily, 'serif');
     assert.equal(context.document.body.style.fontFamily, options.find(option => option.value === 'serif').font);
+    assert.equal(context.localStorage.getItem('tvx-font'), 'serif');
+    assert.equal(context.localStorage.getItem('tvx-font-family'), context.document.body.style.fontFamily);
     assert.equal(component.settingsSaved, true);
     component.selectFont('missing');
     assert.equal(component.fontFamily, 'serif');
@@ -608,7 +621,7 @@ test('settings for later menus are requested after the first feed page', async (
     assert.ok(requests.includes('/api/config'), 'a refused first page still releases them');
 });
 
-test('Settings opens on Sync, its pages are in order, and links to pages that moved still work', () => {
+test('Settings opens on Sync, its pages are in order, and links to pages that moved still work', async () => {
     const html = pageHtml();
     const keys = ['sync', 'tags', 'addons', 'appearance', 'access', 'notifications', 'logs', 'advanced', 'about'];
     const context = browserContext();
@@ -622,7 +635,20 @@ test('Settings opens on Sync, its pages are in order, and links to pages that mo
         assert.ok(html.includes(`data-settings-page="${key}"`), key);
     }
     assert.equal(loaded.tweetApp().settingsTab, 'sync');
-    assert.deepEqual(plain(loaded.NOOK_SETTINGS_MOVED), { schedule: 'sync', config: 'advanced', setup: 'access' });
+
+    // Opens the page a link names; a link that names none leaves Settings closed.
+    const opened = async search => {
+        const { app, context, nookSettingsInit } = await configApp('{nookSettingsInit}', `/${search}`);
+        context.window.matchMedia = () => ({ matches: false });
+        app.fetchSetup = async () => {};
+        nookSettingsInit(app);
+        return app.showSettingsModal && [app.settingsTab, app.nookSettingsDetail, app.nookAddonRequested || ''];
+    };
+    for (const [old, page] of [['schedule', 'sync'], ['config', 'advanced'], ['setup', 'access'], ['tags', 'tags']]) {
+        assert.deepEqual(await opened(`?settings=${old}`), [page, true, ''], old);
+    }
+    assert.deepEqual(await opened('?settings=automated-tagging'), ['addons', true, 'automated-tagging']);
+    assert.equal(await opened(''), false);
 });
 
 test('restored Settings logs catch up, resume a single poll and show results finished while closed', async () => {
@@ -634,8 +660,10 @@ test('restored Settings logs catch up, resume a single poll and show results fin
         context.setTimeout = callback => { timers.set(++nextTimer, callback); return nextTimer; };
         context.clearTimeout = timer => timers.delete(timer);
         context.fetch = async url => {
-            if (!url.includes('/log?')) return {ok: true, json: async () => ({...result})};
-            const offset = Number(new URL(url, 'http://localhost').searchParams.get('offset'));
+            const { pathname, searchParams } = new URL(url, 'http://localhost');
+            if (pathname === '/api/v1/runs/first-sync') return {ok: true, json: async () => ({...result})};
+            if (pathname !== '/api/activity/runs/first-sync/log') return {ok: false, status: 404};
+            const offset = Number(searchParams.get('offset'));
             offsets.push(offset);
             return {ok: true, text: async () => output.slice(offset), headers: {get: () => String(output.length)}};
         };
@@ -695,8 +723,8 @@ const node = (dataset, ...children) => ({ dataset, children });
 
 test('Search settings finds rows by name first, then by what explains them', () => {
     const context = browserContext();
-    const { nookSettingsFind, nookSettingsHits } = loadScripts(
-        context, appScriptsWith('settings.js'), '({nookSettingsFind, nookSettingsHits})',
+    const { tweetApp, nookSettingsFind, nookSettingsHits, nookSettingsOpenHit } = loadScripts(
+        context, appScriptsWith('settings.js'), '({tweetApp, nookSettingsFind, nookSettingsHits, nookSettingsOpenHit})',
     );
     const { schema, defaults } = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'config.json'), 'utf8'));
     const root = node({},
@@ -705,7 +733,9 @@ test('Search settings finds rows by name first, then by what explains them', () 
                 node({ setting: 'Repeat' }),
                 // Pages are drawn when opened, so rows can still be inside a template.
                 { dataset: {}, children: [], content: node({}, node({ setting: 'Time zone' }), node({ setting: 'Random delay' })) })),
-        node({ settingsPage: 'addons' }, node({ addon: 'automated-tagging', setting: 'Automated tagging', settingWords: 'gemini' })),
+        node({ settingsPage: 'addons' },
+            node({ addon: 'automated-tagging', setting: 'Automated tagging', settingWords: 'gemini' }),
+            node({ addon: 'ocr', setting: 'OCR', settingWords: 'read text images' })),
         node({ settingsPage: 'addons', settingsAddon: 'automated-tagging' }, node({ setting: 'Model' })),
         node({ settingsPage: 'access' }, node({ setting: 'Web password' })));
     context.document.getElementById = id => (id === 'nook-settings-detail' ? root : null);
@@ -732,8 +762,23 @@ test('Search settings finds rows by name first, then by what explains them', () 
     const named = options => search('web password', options).map(([label]) => label);
     assert.ok(named().includes('Web password'));
     assert.ok(!named({ isDemo: true }).includes('Web password'), 'the demo has no Access page');
-    assert.deepEqual(search('ocr', { isDemo: true }), [], 'nor add-ons, which need a server');
+    assert.deepEqual(search('images'), [['OCR', 'Add-ons']]);
+    assert.deepEqual(search('images', { isDemo: true }), [], 'nor add-ons, which need a server');
     assert.deepEqual(search('   '), []);
+
+    // Picking a result closes the search and opens where it is.
+    const pick = value => {
+        const app = immediateComponent(tweetApp());
+        Object.assign(app, { configSchema: schema, configData: structuredClone(defaults), automatedTaggingInstalled: true });
+        for (const fetches of ['fetchSetup', 'fetchScheduleSettings', 'fetchConfig', 'fetchAccess']) app[fetches] = async () => {};
+        nookSettingsFind(app, value);
+        nookSettingsOpenHit(app, nookSettingsHits(app)[0]);
+        return [app.settingsSearch, app.settingsTab, app.nookAddonRequested || ''];
+    };
+    assert.deepEqual(pick('time zone'), ['', 'sync', '']);
+    assert.deepEqual(pick('web password'), ['', 'access', '']);
+    assert.deepEqual(pick('gemini'), ['', 'addons', ''], "an add-on's own row is in the list");
+    assert.deepEqual(pick('model'), ['', 'addons', 'automated-tagging'], 'a row on its page opens that page');
 });
 
 test('every info symbol has its text, and every text its symbol', () => {

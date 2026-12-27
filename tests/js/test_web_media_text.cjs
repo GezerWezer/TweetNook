@@ -69,7 +69,7 @@ test('a reading without matches, as the tag dialog draws it, boxes each line who
 const photo = { media_key: '3_1', type: 'photo', download: { path: '/api/v1/tweets/1/media/3_1' } };
 const video = {
     media_key: '7_2', type: 'video', duration_millis: 30000,
-    download: { path: '/api/v1/tweets/1/media/7_2', thumbnail_path: '/api/v1/tweets/1/media/7_2/thumbnail' },
+    download: { path: '/api/v1/tweets/1/media/7_2', thumbnail_path: '/api/v1/tweets/1/media/7_2/poster' },
 };
 const reading = (media_key, part, time_ms = null) => ({
     media_key, part, time_ms, width: 200, height: 100, lines: [line([1])],

@@ -52,6 +52,7 @@ async function searchApp({ splitPanel = true } = {}) {
         const answer = data => ({ ok: true, status: 200, json: async () => data });
         const thread = /\/tweets\/(\d+)\/thread$/.exec(pathname);
         if (thread) return answer({ main: { tweet_id: thread[1] }, parents: [], replies: [] });
+        if (pathname !== '/api/v1/tweets') return { ok: false, status: 404, json: async () => ({}) };
         const name = [searchParams.get('q') || '', searchParams.get('collection'), searchParams.get('sort')].join('/');
         const second = searchParams.get('cursor') === 'c1';
         return answer({
@@ -134,7 +135,7 @@ test('opening a search link fills the search box and loads that search', () => {
 });
 
 test('each search gets a history entry, and Back and Forward return to it with every page loaded', async () => {
-    const { app, history, requests, submit, shown } = await searchApp();
+    const { app, context, history, requests, submit, shown } = await searchApp();
     await app.loadMore();
     assert.deepEqual(shown(), ['/likes/liked_latest#1', '/likes/liked_latest#2']);
 
@@ -149,6 +150,8 @@ test('each search gets a history entry, and Back and Forward return to it with e
     assert.equal(history.url(), '/search?q=cats&sort=oldest');
     await submit('cats');
     assert.equal(history.entries.length, 2, 'repeating a search adds nothing');
+    await app.loadMore();
+    assert.deepEqual(shown(), ['cats/all/oldest#1', 'cats/all/oldest#2']);
     await submit('dogs');
     assert.deepEqual(history.entries.map(entry => entry.url), ['/', '/search?q=cats&sort=oldest', '/search?q=dogs&sort=oldest']);
 
@@ -156,9 +159,9 @@ test('each search gets a history entry, and Back and Forward return to it with e
     await app.goBack();
     await flush();
     assert.equal(history.url(), '/search?q=cats&sort=oldest');
-    assert.deepEqual(shown(), ['cats/all/oldest#1']);
+    assert.deepEqual(shown(), ['cats/all/oldest#1', 'cats/all/oldest#2']);
     assert.equal(app.searchQuery, 'cats');
-    assert.equal(app.hasMore, true);
+    assert.equal(app.hasMore, false);
     await app.goBack();
     await flush();
     assert.equal(history.url(), '/');
@@ -167,12 +170,23 @@ test('each search gets a history entry, and Back and Forward return to it with e
     assert.equal(app.hasMore, false);
     assert.equal(app.total, 2);
     assert.equal(app.navigationDepth, 0);
+    await context.history.forward();
+    assert.equal(history.url(), '/search?q=cats&sort=oldest');
+    assert.deepEqual(shown(), ['cats/all/oldest#1', 'cats/all/oldest#2']);
+    assert.deepEqual([app.searchQuery, app.collectionFilter, app.sortOrder], ['cats', 'all', 'oldest']);
+    assert.equal(app.hasMore, false);
+    await context.history.forward();
+    assert.deepEqual(shown(), ['dogs/all/oldest#1']);
+    assert.equal(app.hasMore, true, 'a list left after its first page still has the rest');
     assert.equal(requests.length, asked, 'returning asks the server for nothing');
+    await app.loadMore();
+    assert.deepEqual(shown(), ['dogs/all/oldest#1', 'dogs/all/oldest#2']);
+    assert.equal(requests.length, asked + 1);
 
     // An archive change drops the kept lists, so the entry loads afresh.
     app.discardCachedPages();
     await app.applyRoute({ viewMode: 'list' }, { list: app.feedListFor({ query: 'cats', sort: 'oldest' }) });
-    assert.equal(requests.length, asked + 1);
+    assert.equal(requests.length, asked + 2);
 });
 
 test('a search made from a post returns to the post over the list it was opened from', async () => {
@@ -218,10 +232,13 @@ test('text still being typed is neither submitted by a refresh nor lost by closi
 
 test('a random list keeps its shuffle when a post or another search is closed', async () => {
     const { app, context, requests, submit } = await searchApp();
+    // Seeds are Math.random() of 2^31.
+    const draws = [0.25, 0.5, 0.75];
+    context.Math = Object.assign(Object.create(Math), { random: () => draws.shift() });
     app.selectFeedOption('sort', 'random');
     await flush();
     const seed = app.randomSeed;
-    assert.ok(Number.isInteger(seed));
+    assert.equal(seed, 536870912);
     const askedSeed = () => new URL(requests.at(-1), 'http://localhost').searchParams.get('random_seed');
     assert.equal(askedSeed(), String(seed));
     const asked = requests.filter(url => url.includes('/tweets?')).length;
@@ -230,8 +247,8 @@ test('a random list keeps its shuffle when a post or another search is closed', 
     assert.equal(app.randomSeed, seed);
     assert.equal(requests.filter(url => url.includes('/tweets?')).length, asked);
     await submit('cats');
-    assert.notEqual(app.randomSeed, seed);
-    assert.equal(askedSeed(), String(app.randomSeed));
+    assert.equal(app.randomSeed, 1073741824);
+    assert.equal(askedSeed(), '1073741824');
     await context.history.back();
     assert.equal(app.randomSeed, seed);
     await app.loadMore();

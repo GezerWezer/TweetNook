@@ -215,7 +215,7 @@ test('a fast reader asks for pages that cover its travel while one loads', async
     context.fetch = url => {
         urls.push(url);
         return Promise.resolve({ok: true, status: 200, json: async () => (
-            {tweets: [], page: 1, pages: null, total: null, has_more: true, next_cursor: 'c'})});
+            {tweets: [], total: null, next_cursor: 'c'})});
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
@@ -226,7 +226,7 @@ test('a fast reader asks for pages that cover its travel while one loads', async
     context.document.documentElement.scrollHeight = 10000;
     // 400 ms of travel: 0 and 10 px/ms need fewer than the default 20 posts, 50 px/ms
     // covers 20000 px (40 cards), 100 px/ms 80 cards, and 1000 px/ms is capped at 100.
-    const limits = [[0, 20], [10, 20], [50, 40], [100, 80], [1000, 100]].map(([value]) => {
+    const limits = [0, 10, 50, 100, 1000].map(value => {
         speed = value;
         return app.feedPageLimit();
     });
@@ -552,18 +552,26 @@ test('status polling pauses in hidden tabs', () => {
     const context = browserContext();
     const intervals = [];
     context.setInterval = (callback, delay) => intervals.push({ callback, delay });
+    let now = 1_000_000;
+    context.Date = class extends Date { static now() { return now; } };
     context.document.hidden = true;
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    let polls = 0;
-    app.fetchSetup = async () => { polls++; };
-    app.fetchNotices = async () => { polls++; };
+    let setups = 0, notices = 0;
+    app.fetchSetup = async () => { setups++; };
+    app.fetchNotices = async () => { notices++; };
     app.fetchActivityStatus = async () => {};
     // The harness keeps one listener per event; the activity poller has its own.
     app.startActivityPolling = () => {};
     app.initApp();
-    const before = polls;
-    intervals.forEach(interval => interval.callback());
-    assert.equal(polls, before);
+    const before = [setups, notices];
+    // Past the minute that notices wait for, so both are due.
+    now += 61_000;
+    const poll = intervals.find(interval => interval.delay === 3000).callback;
+    poll();
+    assert.deepEqual([setups, notices], before);
+    context.document.hidden = false;
+    poll();
+    assert.deepEqual([setups, notices], [before[0] + 1, before[1] + 1], 'and catches up once it shows');
 });
 
 test('feed list replaces pages, appends only new tweets, and ignores stale responses', async () => {
@@ -1015,7 +1023,7 @@ test('a fast reader gets the next page before the sentinel margin and the page t
     app.$refs.feedSentinel = {};
     const tweet = id => ({ tweet_id: id, text: `Tweet ${id}`, author: { id: '1', username: 'a', display_name: 'A' } });
     const respond = (index, tweets) => pending[index].resolve({ ok: true, status: 200,
-        json: async () => ({ tweets, page: index + 1, pages: null, total: null, has_more: true, next_cursor: `c${index}` }) });
+        json: async () => ({ tweets, total: null, next_cursor: `c${index}` }) });
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
     const first = app.fetchTweets();
