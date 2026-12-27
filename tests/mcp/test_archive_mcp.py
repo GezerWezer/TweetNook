@@ -17,6 +17,7 @@ from tweetnook.mcp import archive as archive_mcp
 from tweetnook.mcp.setup import setup_guide
 from tweetnook.storage import search_query
 from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
+from tweetnook.web.deps import server_state
 
 
 def _agent(client, headers=READER):
@@ -44,18 +45,53 @@ def _query_help(client) -> str:
     return search["inputSchema"]["properties"]["query"]["description"]
 
 
-def test_the_query_describes_every_search_operator(client) -> None:
-    # The model learns the syntax only from this text, so it must name everything the parser
-    # takes, other than the legacy filter: forms that has: and is: cover.
+# Operators X's own search has, which the description leaves to what a model already knows.
+X_OPERATORS = {
+    "from",
+    "to",
+    "since",
+    "until",
+    "since_time",
+    "until_time",
+    "since_id",
+    "max_id",
+    "min_retweets",
+    "min_faves",
+    "min_replies",
+    "conversation_id",
+    "quoted_tweet_id",
+    "url",
+    "source",
+    "card_name",
+    "lang",
+    "filter",
+}
+
+
+def _values(described: str, key: str) -> set[str]:
+    """The values the description lists for a filter, as key:a|b (a note)|c."""
+    listed = re.search(rf"(?<![-\w]){key}:(\w+(?: \([^)]*\))?(?:\|\w+(?: \([^)]*\))?)*)", described)
+    return set(re.sub(r" \([^)]*\)", "", listed[1]).split("|")) if listed else set()
+
+
+def test_the_query_describes_every_operator_x_does_not_have(client) -> None:
+    # The model learns these only from this text. hashtag: is another way to write #.
     described = _query_help(client)
-    for key in search_query._FILTER_KEYS - {"filter"}:
+    assert "X's advanced search operators" in described
+    for key in search_query._FILTER_KEYS - X_OPERATORS - {"hashtag"}:
         assert re.search(rf"(?<![\w]){key}:", described), key
-    values = search_query._FILTER_VALUES
-    has = re.search(r"has:([\w|]+)", described)[1]
-    assert set(has.split("|")) == values["has"]
-    listed = re.sub(r" \([^)]*\)", "", re.search(r"is:([^;.]+)", described)[1])
-    assert set(listed.split("|")) == values["is"]
-    assert set(re.findall(r"(?<![-\w])in:(\w+)", described)) == values["in"]
+    for key in ("has", "is", "in"):
+        assert _values(described, key) == search_query._FILTER_VALUES[key], key
+
+
+def test_search_takes_the_x_operators_the_query_leaves_out(archive, client) -> None:
+    assert X_OPERATORS <= search_query._FILTER_KEYS
+    archive.post("1", text="I'm fond of cats")
+    tool = _agent(client)
+
+    for query in ("im", "cat*", "dogs OR cats -birds since:2023-11-20 until:2023-11-21"):
+        assert "Post 1 " in texts(tool("search_posts", query=query)), query
+    assert "No posts." in texts(tool("search_posts", query="cat"))
 
 
 def test_facets_names_only_operators_search_accepts(client) -> None:
@@ -246,3 +282,65 @@ def test_the_setup_guides_http_check_works_without_a_session(archive, client) ->
 
     assert response.status_code == 200, response.text
     assert texts(response.json()["result"]).startswith("1 posts match.")
+
+
+def _told(client) -> tuple[str, dict[str, dict]]:
+    """What an agent is told on connecting: the instructions, and each tool by name."""
+    initialized = rpc(client, ARCHIVE, "initialize", headers=READER).json()["result"]
+    listed = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
+    return initialized["instructions"], {tool["name"]: tool for tool in listed}
+
+
+def test_an_agent_is_not_told_of_what_the_archive_has_none_of(archive, client) -> None:
+    archive.post("1", text="a plain post")
+    server_state["store"] = archive.store
+
+    instructions, tools = _told(client)
+
+    assert "list_tags" not in tools and "media_text" not in tools
+    described = _query_help(client)
+    assert _values(described, "in") == set()
+    assert _values(described, "has") == {"image", "video", "media", "links"}
+    assert _values(described, "is") == {"reply", "quote", "retweet", "thread", "verified"}
+    assert "tag:" not in described.replace("hashtag:", "")
+    assert "left out unless named" not in described
+    facets = tools["facets"]
+    assert "tag" not in facets["inputSchema"]["properties"]["by"]["enum"]
+    for said in (instructions, described, facets["description"], tools["get_posts"]["description"]):
+        assert not re.search(r"image text|from images|\btags?\b|\{(?!handle|id)", said), said
+    assert "Posts can have" not in instructions
+    # A client that listed the tools earlier can still call one, and gets an answer.
+    assert texts(_agent(client)("list_tags")) == "No tags."
+    assert "No posts." in texts(_agent(client)("search_posts", query="tag:cats"))
+
+
+def test_an_agent_is_told_of_each_part_once_a_post_has_it(archive, client) -> None:
+    archive.post("1", photos=1)
+    server_state["store"] = archive.store
+
+    archive.store.set_post_tags("1", ["Cats"])
+    instructions, tools = _told(client)
+    assert "list_tags" in tools and "media_text" not in tools
+    assert "Posts can have tags the owner or a tagger wrote." in instructions
+    assert "tag:x (saved tags)" in _query_help(client)
+    assert "tag" in tools["facets"]["inputSchema"]["properties"]["by"]["enum"]
+
+    archive.store.set_post_tags("1", [], description="A cat asleep.")
+    instructions, tools = _told(client)
+    assert "list_tags" not in tools
+    assert "Posts can have a description the owner or a tagger wrote." in instructions
+    assert _values(_query_help(client), "in") == {"text", "description"}
+
+    archive.ocr("1", "p1", "Coffee shop")
+    instructions, tools = _told(client)
+    assert "media_text" in tools
+    assert "media_text all of it" in instructions
+    assert _values(_query_help(client), "in") == {"text", "media", "description"}
+
+
+def test_an_agent_is_told_of_everything_while_the_archive_cannot_say(client) -> None:
+    # No store is open, as while the archive upgrades.
+    instructions, tools = _told(client)
+
+    assert {"list_tags", "media_text"} <= set(tools)
+    assert "Posts can have tags and a description the owner or a tagger wrote." in instructions

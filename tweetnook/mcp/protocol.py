@@ -61,6 +61,12 @@ class Server:
     instructions: str
     tools: list[Tool]
     resources: list[Resource] = field(default_factory=list)
+    # Rewrites the instructions and tools an agent is told about, for a server whose wording
+    # depends on the archive. Calls always go to ``tools``.
+    describe: Callable[[], Awaitable[tuple[str, list[Tool]]]] | None = None
+
+    async def _described(self) -> tuple[str, list[Tool]]:
+        return await self.describe() if self.describe else (self.instructions, self.tools)
 
     async def respond(self, message: Any) -> dict[str, Any] | None:
         """The response to one message, or None for a notification, which gets none."""
@@ -83,16 +89,18 @@ class Server:
             if self.resources:
                 capabilities["resources"] = {}
                 capabilities["extensions"] = {UI_EXTENSION: {}}
+            instructions, _tools = await self._described()
             return {
                 "protocolVersion": params.get("protocolVersion") or PROTOCOL_VERSION,
                 "capabilities": capabilities,
                 "serverInfo": {"name": self.name, "version": self.version},
-                "instructions": self.instructions,
+                "instructions": instructions,
             }
         if method == "ping":
             return {}
         if method == "tools/list":
-            shown = [tool for tool in self.tools if tool.listed is None or await tool.listed()]
+            _instructions, tools = await self._described()
+            shown = [tool for tool in tools if tool.listed is None or await tool.listed()]
             return {"tools": [_listed(tool) for tool in shown]}
         if method == "tools/call":
             return await self.call(params.get("name"), params.get("arguments") or {})

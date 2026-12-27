@@ -37,7 +37,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `facets.py` | Counts of a search's matches grouped by date, author, tag and other facets. |
 | `search_query.py` | Search query parsing, filter predicates, sorts and cursors, shared by CLI search and web feeds. |
 | `word_matches.py` | The posts one searched word finds in each place `in:` can name, and their relevance rank. |
-| `empty_filters.py` | The search filters nothing in the archive can match, for the search box to leave out. |
+| `empty_filters.py` | The search filters nothing in the archive can match, for the search box and the archive MCP to leave out. |
 | `spellings.py` | The other spellings a searched word also matches: contractions and hyphenated words. |
 | `ordering.py` | Logical-post membership keys and shared chronological ordering for feeds and mixed search. |
 | `like_order.py` | Like order rebuilt from captured observations. |
