@@ -17,6 +17,6 @@
     },
     "sync": {
         "families": ["articles", "ocr", "threads", "unfurls"],
-        "anims": ["articles-deep-read", "articles-fail", "articles-page-flip", "articles-rate-limit", "articles-unroll", "confused-question", "error-flatline", "grumpy-taptap", "importing-sort", "ocr-scan", "ocr-scan-blank", "ocr-scan-tilt", "ocr-scan-zoom", "sad-lonely", "syncing-conveyor", "syncing-conveyor-reject-spit", "syncing-conveyor-reject-swat", "syncing-stamped", "thinking-puzzle", "threads-pull", "threads-pull-snap", "threads-pull-snap-top", "threads-pull-top", "threads-pull-twirl", "threads-pull-twirl-top", "threads-pull-untangle", "threads-pull-untangle-top", "threads-pull-wait", "threads-pull-wait-top", "unfurls-bloom", "unfurls-dead-link", "unfurls-globe-fetch", "unfurls-redirect", "unfurls-wait"]
+        "anims": ["articles-deep-read", "articles-fail", "articles-page-flip", "articles-rate-limit", "articles-unroll", "confused-question", "error-flatline", "grumpy-taptap", "importing-sort", "ocr-scan", "ocr-scan-blank", "ocr-scan-tilt", "ocr-scan-zoom", "sad-lonely", "syncing-conveyor", "syncing-conveyor-reject-spit", "syncing-conveyor-reject-swat", "syncing-stamped", "thinking-puzzle", "threads-tree", "threads-tree-cascade", "threads-tree-crooked", "threads-tree-runaway", "unfurls-bloom", "unfurls-dead-link", "unfurls-globe-fetch", "unfurls-redirect", "unfurls-wait"]
     }
 }

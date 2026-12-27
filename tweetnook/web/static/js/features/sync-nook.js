@@ -17,7 +17,7 @@ const NOOK_SYNC_STEP_LOOP = {
     'sync:': 'syncing-pages-pile',
     'check:': 'searching-detective',
     resurrection: 'searching-detective-trail',
-    threads: 'threads-pull', articles: 'articles-unroll',
+    threads: 'threads-tree', articles: 'articles-unroll',
     urls: 'unfurls-bloom',
     media: 'syncing-conveyor-loop',
     tagging: 'thinking-puzzle',
@@ -32,8 +32,6 @@ const NOOK_SYNC_STEP_LOOP = {
 // There is no backlog: a work loop stands for everything finished since the last one. Loops
 // speed up or slow down a little to land their seam on the next item (nookSyncPace).
 // Other steps foot-tap through a cooldown and don't show failures until the run ends.
-// top: the family has companion tiles (id + '-top'), a queue of posts drawn above Nook that the
-// thread hangs from. A second player runs them in lockstep with the same choice at each seam.
 // fail: one loop, or several taken in turn.
 // burst: the family has no loop for a cooldown (its wait loop still shows work arriving), so a
 // cooldown plays this once, from the next seam through its ending, and Nook foot-taps after it.
@@ -44,7 +42,6 @@ const NOOK_SYNC_STEP_LOOP = {
 // earliest (1 is the next seam), and fail loops start at least failGap seams apart, so a step
 // where failures are common keeps working between them.
 const NOOK_SYNC_FAMILY = {
-    'threads-pull': { wait: 'threads-pull-wait', fail: 'threads-pull-snap', top: true },
     'articles-unroll': { wait: 'articles-rate-limit', fail: 'articles-fail' },
     'unfurls-bloom': { wait: 'unfurls-wait', fail: 'unfurls-dead-link' },
     // The belt never stops, so its steady loop stands in for waiting: items keep coming and Nook
@@ -80,13 +77,11 @@ const NOOK_SYNC_SULK = 1800;
 // How recent a run's end must be for Nook to react to it (s), so the panel opened just after a run
 // still gets its reaction, but an old result, or one loaded with the page, only gets a greeting.
 const NOOK_SYNC_RECENT = 120;
-// Room above Nook's 32-unit frame for props that leave it (thrown posts, popped icons) and for
-// the bottom of the thread queue's tile, whose posts sit 0.7 to 11.3 units above the frame.
-const NOOK_SYNC_SKY = 20;
+// Room above Nook's 32-unit frame for props that leave it. The celebration's notes reach highest,
+// about 10 units, then the tallest pile.
+const NOOK_SYNC_SKY = 11;
 // The panel shows no tile, so Nook draws this far past its sides too (header.css sizes the SVG).
 const NOOK_SYNC_SIDE = 6;
-// Posts the thread queue shows before a step knows how many conversations it has.
-const NOOK_SYNC_QUEUE = 3;
 // How far a loop may be slowed or sped up to land its seam on the next item, and how much a
 // wait loop may hurry to its seam once an item is ready.
 const NOOK_SYNC_PACE = [0.75, 1.5];
@@ -188,10 +183,6 @@ function nookSyncMoodLoop(mood, burstFor) {
 
 const nookSync = (() => {
     let player = null;
-    // The thread queue's tile above Nook, drawn into topLayer by its own player.
-    let topPlayer = null;
-    let topLayer = null;
-    let topMarkup = '';
     let svgEl = null;
     let renderer = null;
     let running = false;
@@ -212,12 +203,10 @@ const nookSync = (() => {
     let failSeen = { step: '', count: 0 };
     // The family loop on screen: its definition, the shuffled work variants still to come, a fail
     // beat waiting for the next work loop, the step's finished items (latest) and how many of them
-    // loops have shown (played), when the last ones finished and the estimated time per item, the
-    // posts left in the queue above Nook (held for a whole loop, so the queue moves only at seams),
-    // and the top tile chosen for the next loop.
+    // loops have shown (played), and when the last ones finished and the estimated time per item.
     let fam = null;
-    // The family's live inputs (the queue's count, the conveyor's icon) while a family loop
-    // plays out its ending after Nook has left the family.
+    // The conveyor's icon (familyOpts) while its loop plays out its ending after Nook has left the
+    // family.
     let heldOpts = null;
     // The run and step whose cooldown has had its burst, so the rest of that cooldown foot-taps.
     let burstFor = '';
@@ -248,51 +237,21 @@ const nookSync = (() => {
         if (!player || !svgEl) return;
         const rig = window.NookRig;
         const c = colors || (colors = readColors());
-        // A seam can move the queue on, and the clip below reads the count too, so a frame that
-        // crosses one draws again with the new count.
-        const queued = fam?.remaining;
         let m = player.frameMix(t, c, familyOpts());
-        if (fam && fam.remaining !== queued) m = player.frameMix(t, c, familyOpts());
         // A still Nook draws the blinks' frame; the player keeps following the run underneath.
         if (still()) m = blinks.mix(t, c);
         renderer ||= window.NookSvg.create(svgEl, { rig, sky: NOOK_SYNC_SKY, side: NOOK_SYNC_SIDE, trail: { behind: NOOK_SYNC_SIDE, ahead: NOOK_SYNC_SIDE }, idPrefix: 'nook-sync' });
-        // While the queue tile is up it owns the sky: the thread clips cut their half of the
-        // thread at the frame's top, where the tile's half takes over. The conveyor clips rely on
-        // the frame's sides: items appear just past the right one, and the burst pushes Nook out
-        // past the left. They keep that clip while they blend out, too.
+        // The conveyor clips rely on the frame's sides: items appear just past the right one, and
+        // the burst pushes Nook out past the left. They keep that clip while they blend out, too.
         const conveyor = !still() && player.state(t).some(voice => voice.id.startsWith(NOOK_SYNC_CONVEYOR));
-        renderer.setClip({ top: topPlayer.isIdle() || still() ? NOOK_SYNC_SKY : 0, side: conveyor ? 0 : NOOK_SYNC_SIDE });
+        renderer.setClip({ side: conveyor ? 0 : NOOK_SYNC_SIDE });
         renderer.apply(m, c, false);
-        renderTop(t, c);
     }
 
-    // The live inputs the family's clips read: the queue's count and the conveyor's icon.
+    // The live input the conveyor's clips read: the item's icon.
     function familyOpts() {
         if (!fam) return heldOpts || {};
-        const opts = {};
-        if (fam.def.top) opts.remaining = fam.remaining;
-        if (fam.icon) opts.icon = fam.icon;
-        return opts;
-    }
-
-    // The queue tile is 32 units square and sits on top of Nook's frame; the panel shows its bottom,
-    // where the posts are, in the sky above Nook. Transparent, so the panel's colour shows through.
-    function renderTop(t, c) {
-        if (!topLayer) {
-            topLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-            topLayer.setAttribute('class', 'nook-props');
-            topLayer.setAttribute('transform', 'translate(0 -32)');
-            svgEl.insertBefore(topLayer, svgEl.firstChild);
-            topMarkup = '';
-        }
-        const opts = { remaining: familyOpts().remaining ?? 1, transparent: true };
-        let tiles = topPlayer.frameMix(t, c, opts).opaque;
-        if (still()) tiles = [];
-        const markup = renderer.tiles(tiles, c);
-        if (markup !== topMarkup) {
-            topLayer.innerHTML = markup;
-            topMarkup = markup;
-        }
+        return fam.icon ? { icon: fam.icon } : {};
     }
 
     function tick() {
@@ -309,7 +268,7 @@ const nookSync = (() => {
         if (fam && t - lastPace >= NOOK_SYNC_PACE_EVERY) pace();
         stepPile(t);
         render(t);
-        if (!still() && !(player.isIdle() && topPlayer.isIdle())) rafId = requestAnimationFrame(tick);
+        if (!still() && !player.isIdle()) rafId = requestAnimationFrame(tick);
         else if (still()) wake();
     }
 
@@ -350,8 +309,7 @@ const nookSync = (() => {
         wake();
     }
 
-    // Start a step's loop. A family loop takes a chooser for its seams, and the queue tile above
-    // Nook starts with it on the same clock, so the two cross every seam on the same frame.
+    // Start a step's loop. A family loop takes a chooser for its seams.
     // seen: items the first loop counts as already shown (default: all the step has finished).
     function startLoop(id, { from = 'start', blend = 220, seen } = {}) {
         const def = NOOK_SYNC_FAMILY[id];
@@ -369,16 +327,12 @@ const nookSync = (() => {
         fam = {
             def, base: id, step, icon: def.burst ? NOOK_SYNC_ICON[step] || 'post' : null, bag: [], fails: 0, failPending: false,
             seams: 0, failNotedAt: 0, failedAt: -Infinity,
-            working: false, bursting: false, played: done, latest: done, lastAt: null, perItem: null, timed: false, remaining: queueLeft(0), topNext: null,
+            working: false, bursting: false, played: done, latest: done, lastAt: null, perItem: null, timed: false,
         };
-        const t = now();
-        play(def.wait, { now: t, loop: true, from, blend, choose: chooseNext, variantBlend: def.belt || 0 });
-        if (def.top) topPlayer.play(`${def.wait}-top`, { now: t, loop: true, from, blend: 0, choose: () => fam?.topNext });
-        else releaseTop();
+        play(def.wait, { now: now(), loop: true, from, blend, choose: chooseNext, variantBlend: def.belt || 0 });
     }
 
-    // Called by the player at each seam of a family loop; the top tile's chooser then returns the
-    // same pick. Render draws Nook before the tile, so this always runs first in a frame.
+    // Called by the player at each seam of a family loop.
     function chooseNext(current) {
         if (!fam) return current;
         const { def } = fam;
@@ -408,22 +362,11 @@ const nookSync = (() => {
         }
         if (work) fam.played = fam.latest;
         fam.working = work;
-        // A work loop shows the post just finished on top of those still to go; it slides off at
-        // the loop's end, so a wait shows only those still to go.
-        fam.remaining = queueLeft(work ? 1 : 0);
         const loop = player.loopFor(next)?.loop;
         const cycle = loop ? loop[1] - loop[0] : 0;
         const carried = def.belt ? player.state(now()).at(-1)?.rate : null;
         const rate = cooling ? 1 : carried || nookSyncPace({ seamIn: cycle, ready: false, due: dueIn(now()), wait: !work, cycle, perItem: fam.perItem });
-        fam.topNext = { id: `${next}-top`, rate };
         return { id: next, rate };
-    }
-
-    // Posts in the queue: those the step has yet to finish, plus `extra`; never empty while the
-    // loop runs.
-    function queueLeft(extra) {
-        const left = state.mood?.left;
-        return left == null ? NOOK_SYNC_QUEUE : Math.max(1, left + extra);
     }
 
     // When the next item is expected, in ms from now, once two have finished to time it by.
@@ -455,7 +398,7 @@ const nookSync = (() => {
         pace();
     }
 
-    // Set the speed of the loop on screen, and of the queue tile with it so they stay in step.
+    // Set the speed of the loop on screen.
     function pace() {
         if (!fam || !player) return;
         const t = now();
@@ -474,25 +417,11 @@ const nookSync = (() => {
         const rate = wait && ready && !fam.def.belt ? target : top.rate + Math.max(-NOOK_SYNC_PACE_STEP, Math.min(NOOK_SYNC_PACE_STEP, target - top.rate));
         if (Math.abs(rate - top.rate) < 0.02) return;
         player.setRate(rate, { now: t });
-        if (fam.def.top) topPlayer.setRate(rate, { now: t });
-    }
-
-    // The queue tile plays its ending (the posts slide off) whenever Nook leaves the family loop.
-    // When Nook plays out its own lap (release), the tile plays out the same lap in step with it;
-    // otherwise it skips to the ending, which would leave the posts up over the next animation.
-    function releaseTop(release) {
-        const tile = topPlayer?.state(now()).at(-1);
-        if (tile?.loop) {
-            if (release) topPlayer.release({ hurry: release.hurry, now: now() });
-            else topPlayer.play(tile.id, { now: now(), from: 'done', blend: 120 });
-            wake();
-        }
     }
 
     function leaveFamily(release) {
         heldOpts = release ? familyOpts() : null;
         fam = null;
-        releaseTop(release);
     }
 
     // The pile clip as the player sees it: its own lead-in and ending, and the live pile between.
@@ -736,7 +665,6 @@ const nookSync = (() => {
             nookMotion.onChange(applyMotion);
         }
         player ||= window.NookPlayer.create({ anims: { ...window.NOOK_ANIMS, [NOOK_SYNC_PILE]: livePile() }, clipId: 'nook-sync-player' });
-        topPlayer ||= window.NookPlayer.create({ anims: window.NOOK_ANIMS, clipId: 'nook-sync-top' });
         pile ||= window.NOOK_ANIMS[NOOK_SYNC_PILE].createController({ clipId: 'c-nook-sync-pile' });
         return true;
     }
@@ -746,7 +674,6 @@ const nookSync = (() => {
             svgEl = element;
             svgEl.replaceChildren();
             renderer = null;
-            topLayer = null;
             colors = null;
         },
 
@@ -781,13 +708,11 @@ const nookSync = (() => {
         describe() {
             if (!player) return 'loading';
             const top = player.state(now()).at(-1);
-            const tile = topPlayer.isIdle() ? null : topPlayer.state(now()).at(-1);
-            const queue = tile ? ` + ${tile.id}${fam?.def.top ? ` (${fam.remaining} left)` : ''}` : '';
             const speed = top && Math.abs(top.rate - 1) >= 0.02 ? ` ×${top.rate.toFixed(2)}` : '';
             const each = fam?.timed ? ` · ${Math.round(fam.perItem)}ms/item` : '';
             const piled = top?.id === NOOK_SYNC_PILE && pile ? ` · ${pile.getState().inPile + pilePending} in pile${pileDrain ? ', filing' : ''}` : '';
             const icon = fam?.icon ? ` · ${fam.icon}` : '';
-            return top ? `${top.id}${top.loop ? ' (loop)' : ''}${speed}${queue}${each}${piled}${icon}` : 'neutral';
+            return top ? `${top.id}${top.loop ? ' (loop)' : ''}${speed}${each}${piled}${icon}` : 'neutral';
         },
     };
 })();

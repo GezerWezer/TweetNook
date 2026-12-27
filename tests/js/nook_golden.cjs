@@ -22,9 +22,6 @@ const PALETTES = {
 };
 // The live inputs hosts pass in render's opts.
 const STATES = {
-    remaining1: { remaining: 1 },
-    remaining5: { remaining: 5 },
-    transparent: { transparent: true },
     icon: { icon: 'bookmark' },
     open: { open: true },
 };
@@ -70,7 +67,7 @@ function record({ rig, NookPlayer, anims } = sourceModules()) {
     // ending. test_nook_svg.cjs checks that NookSvg draws a mix as renderMix does.
     const frameOf = (player, t, colors, state) => NookPlayer.renderMix(player.frameMix(t, colors, state), colors, rig);
     for (const id of Object.keys(anims).filter(id => anims[id].loop)) {
-        const state = id.startsWith('threads') || id.startsWith('syncing-conveyor') ? { remaining: 3, icon: 'heart' } : {};
+        const state = id.startsWith('syncing-conveyor') ? { icon: 'heart' } : {};
         const player = NookPlayer.create({ anims, rng: rng(7) });
         player.play(id, { loop: true, now: 0 });
         const frames = [];
