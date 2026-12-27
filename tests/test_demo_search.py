@@ -357,6 +357,13 @@ def test_demo_search_matches_sqlite(tmp_path):
                     "random_seed": "42",
                 }
             )
+    # Eight posts are listed, so a page of three goes on and a page of eight does not.
+    requests += [
+        {"q": "", "sort": sort, "limit": limit, "random_seed": "42"}
+        for sort in ("newest", "random", "most_likes")
+        for limit in ("3", "8")
+    ]
+    continued = 0
     store = sqlite_fixture(tmp_path, fixture)
     try:
         results = demo_results(fixture, requests)
@@ -371,9 +378,10 @@ def test_demo_search_matches_sqlite(tmp_path):
                 params["q"],
                 collections=collections,
                 sort=params.get("sort", "default"),
-                limit=100,
+                limit=int(params["limit"]),
                 random_seed=42,
             )
+            continued += expected.has_more
             assert actual["status"] == 200, (params, actual)
             assert actual["body"]["tweets"] == [row["tweet_id"] for row in expected.rows], params
             assert actual["body"]["total"] == expected.total, params
@@ -381,6 +389,7 @@ def test_demo_search_matches_sqlite(tmp_path):
             assert actual["count"]["total"] == count_posts(
                 store, params["q"], collections=collections
             ), params
+        assert continued == 3
     finally:
         store.close()
 

@@ -336,10 +336,14 @@ def test_empty_update_and_clear_remove_everything_saved(paths) -> None:
     store.set_post_tags("1", [" ", ""])
     assert _tag_payload(store, "1") is None
 
-    store.save_tagging_result("1", tags=["Nature"], description="", tagger="model")
+    store.save_tagging_result("1", tags=["Nature"], description="A field", tagger="model")
+    assert _tag_payload(store, "1") == {"description": "A field", "tags": ["Nature"]}
+    assert _tagging(store, "1")["state"] == "done"
     store.clear_post_tags("1")
     store.clear_post_tags("missing")
     assert _tag_payload(store, "1") is None
+    for table in ("post_tags", "post_descriptions"):
+        assert store.conn.execute(f"SELECT * FROM {table}").fetchall() == [], table
     # A cleared post is new to automated tagging again.
     assert _tagging(store, "1") is None
     store.close()
@@ -348,6 +352,9 @@ def test_empty_update_and_clear_remove_everything_saved(paths) -> None:
 def test_delete_global_tag_is_case_insensitive_and_keeps_tagging_records(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
+    for tweet_id in ("1", "2", "3"):
+        _seed_tag_candidate(store, tweet_id, created_at_ts=int(tweet_id))
+    assert store.agent_needs_tags(["1", "2", "3"]) == {"1", "2", "3"}
     store.set_post_tags("1", ["Nature", "Sky"])
     store.save_tagging_result("2", tags=["NATURE"], description="", tagger="model")
     store.set_post_tags("3", ["nature"], description="A field")
@@ -359,6 +366,7 @@ def test_delete_global_tag_is_case_insensitive_and_keeps_tagging_records(paths) 
     assert _tag_payload(store, "3") == {"description": "A field", "tags": []}
     # A tagger that looked at a post doesn't get it back because its tag was dropped.
     assert _tagging(store, "2")["state"] == "done"
+    assert "2" not in store.agent_needs_tags(["1", "2", "3"])
     assert store.tag_count("Nature") == {"tag": "Nature", "count": 0}
     store.close()
 

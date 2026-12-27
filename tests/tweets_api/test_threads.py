@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -26,6 +27,7 @@ def _thread_object(
     quote_id: str | None = None,
 ) -> dict[str, Any]:
     raw: dict[str, Any] = {
+        "rest_id": tweet_id,
         "legacy": {
             "favorite_count": likes,
             "extended_entities": {
@@ -37,7 +39,7 @@ def _thread_object(
                     }
                 ]
             },
-        }
+        },
     }
     if quote_id:
         raw["quoted_status_result"] = {
@@ -465,8 +467,10 @@ def test_api_tweet_thread_parses_each_tweet_json_once_and_tolerates_malformed(mo
     monkeypatch.setattr(fastjson, "loads", track_loads)
     response = api_tweet_thread("main", store=MalformedThreadStore(), _auth=True)
 
-    # Seven tweet objects, each parsed once; the malformed main has no quote.
-    assert len(parsed_values) == 7
+    # Each saved object is parsed once; the malformed main has no quote.
+    saved = MalformedThreadStore()._query("record_type = 'tweet_object'")
+    assert len(saved) == 7
+    assert Counter(parsed_values) == Counter(row["raw_json"] for row in saved)
     main = original_loads(response.body)["main"]
     assert main["quoted_tweet"] is None
     assert set(main["metrics"].values()) == {None}

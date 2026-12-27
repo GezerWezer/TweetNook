@@ -91,7 +91,9 @@ def test_download_saves_each_missing_file_once_with_progress_across_files(tmp_pa
         "/det_tiny.onnx",
         "/rec_small.onnx",
     ]  # the second call had nothing to fetch
-    assert seen[-1] == (len(DET) + len(REC), len(DET) + len(REC))
+    total = len(DET) + len(REC)
+    assert len(DET) in [done for done, _ in seen]
+    assert seen[-1] == (total, total)
     assert [done for done, _ in seen] == sorted(done for done, _ in seen)
     assert sorted(path.name for path in tmp_path.iterdir()) == ["det_tiny.onnx", "rec_small.onnx"]
 
@@ -193,8 +195,11 @@ def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
         assert file.url.startswith("https://") and len(file.sha256) == 64
     # The names written out in model_filenames are the ones RapidOCR publishes.
     models = [ocr_models.model_files(detector.model.key) for detector in DETECTORS]
-    for file in (file for files in [*packs.values(), *models] for file in files):
-        assert file.url.rsplit("/", 1)[-1] == file.filename
+    keys = [*packs, *(detector.model.key for detector in DETECTORS)]
+    for key, files in zip(keys, [*packs.values(), *models], strict=True):
+        published = tuple(file.url.rsplit("/", 1)[-1] for file in files)
+        assert ocr_models.model_filenames(key) == published
+        assert tuple(file.filename for file in files) == published
 
 
 def test_checking_what_is_downloaded_does_not_import_rapidocr(tmp_path: Path):

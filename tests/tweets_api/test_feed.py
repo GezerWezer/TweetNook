@@ -62,16 +62,18 @@ def _row(**overrides: Any) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("sort", "effective_sort"),
+    ("sort", "effective_sort", "opening_id"),
     [
-        ("default", "newest"),
-        ("newest", "newest"),
-        ("oldest", "oldest"),
-        ("random", "random"),
-        ("unexpected", "newest"),
+        ("default", "newest", "3"),
+        ("newest", "newest", "3"),
+        ("oldest", "oldest", "1"),
+        ("random", "random", "1"),  # the fake store doesn't shuffle
+        ("unexpected", "newest", "3"),
     ],
 )
-def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effective_sort: str):
+def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(
+    sort: str, effective_sort: str, opening_id: str
+):
     store = ListingStore([_row(tweet_id="1"), _row(tweet_id="2"), _row(tweet_id="3")])
 
     first = _list_tweets(store, collection="likes", sort=sort, limit=1)
@@ -82,6 +84,7 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effect
     assert set(first) == {"tweets", "next_cursor", "total", "highlight_terms", "ocr_matches"}
     assert first["total"] == 3
     # Equal timestamps tie on the id, so the middle post is second in every order.
+    assert [tweet["tweet_id"] for tweet in first["tweets"]] == [opening_id]
     assert [tweet["tweet_id"] for tweet in second["tweets"]] == ["2"]
     assert second["next_cursor"] and second["total"] is None
     opening, continuation = [data for name, data in store.calls if name == "search_tweet_ids"]
@@ -93,6 +96,8 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effect
     # Newest and oldest continue from the last post's keys; other orders by offset.
     if effective_sort == "random":
         assert (continuation["offset"], continuation["after"]) == (1, None)
+        assert opening["random_seed"] is not None
+        assert continuation["random_seed"] == opening["random_seed"]
     else:
         assert continuation["offset"] == 0
         assert continuation["after"]["tweet_id"] == first["tweets"][0]["tweet_id"]
