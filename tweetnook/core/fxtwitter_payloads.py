@@ -9,6 +9,8 @@ from tweetnook.core.extractor import extract_author_fields, extract_canonical_te
 from tweetnook.core.timeline_parsing import TimelineTweet
 
 FX_MEDIA_KEY_PREFIX = {"photo": "3_", "video": "13_", "gif": "16_"}
+# FxTwitter's names for the types X reports; an individual has none.
+FX_VERIFIED_TYPE = {"organization": "Business", "government": "Government"}
 FX_MEDIA_TYPE = {"photo": "photo", "video": "video", "gif": "animated_gif"}
 
 
@@ -42,10 +44,12 @@ def _user_result(author: dict[str, Any]) -> dict[str, Any]:
         "created_at": author.get("joined"),
         "protected": author.get("protected"),
     }
+    verified_type = FX_VERIFIED_TYPE.get(verification.get("type"))
     return {
         "__typename": "User",
         "rest_id": author.get("id"),
         "is_blue_verified": bool(verification.get("verified")),
+        **({"verification": {"verified_type": verified_type}} if verified_type else {}),
         "core": {
             "screen_name": author.get("screen_name"),
             "name": author.get("name"),

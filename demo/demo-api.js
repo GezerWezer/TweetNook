@@ -293,6 +293,7 @@
                     ...(author.description ? {description: author.description} : {}),
                     ...(author.followers_count ? {followers_count: author.followers_count} : {}),
                     ...(author.following_count ? {following_count: author.following_count} : {}),
+                    ...(author.verified ? {verified_type: 'blue'} : {}),
                 },
                 created_at: isoDate(source.created_at),
                 synced_at: source.synced_at,
@@ -810,12 +811,16 @@
                     username: author.username,
                     display_name: author.display_name,
                     snapshots_truncated: false,
-                    snapshots: author.profile_snapshots?.length ? clone(author.profile_snapshots) : [{
+                    snapshots: author.profile_snapshots?.length ? author.profile_snapshots.map(snapshot => ({
+                        verified_type: author.verified ? 'blue' : null,
+                        ...clone(snapshot),
+                    })) : [{
                         display_name: author.display_name,
                         username: author.username,
                         description: author.description || '',
                         followers_count: author.followers_count || 0,
                         following_count: author.following_count || 0,
+                        verified_type: author.verified ? 'blue' : null,
                         fetched_at: state.generated_at,
                     }],
                 });

@@ -241,6 +241,7 @@ function appearanceMethods() {
             {key: 'xl', label: 'Larger', px: '18px'},
         ],
 
+        verifiedBadges: true, // browser-local appearance
         mediaGallery: 'date', // 'grid' | 'carousel' | 'date'; browser-local appearance
 
         FONT_OPTIONS: [
@@ -255,6 +256,16 @@ function appearanceMethods() {
             {key: 'nunito', label: 'Nunito', family: '"Nunito", sans-serif'},
             {key: 'jetbrains', label: 'JetBrains Mono', family: '"JetBrains Mono", monospace'}
         ],
+
+        setVerifiedBadges(show) {
+            this.verifiedBadges = Boolean(show);
+            localStorage.setItem('tvx-verified-badges', this.verifiedBadges ? 'on' : 'off');
+            this.applyVerifiedBadges();
+        },
+
+        applyVerifiedBadges() {
+            document.documentElement.classList.toggle('hide-verified-badges', !this.verifiedBadges);
+        },
 
         setMediaGallery(style) {
             const next = ['grid', 'carousel', 'date'].includes(style) ? style : 'date';

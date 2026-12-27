@@ -258,9 +258,13 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
     # Newer GraphQL responses move name and handle into `core`.
     new_profile = {
         "rest_id": "42",
+        "is_blue_verified": True,
         "core": {"name": "Alice Renamed", "screen_name": "alice"},
         "legacy": {"description": "New bio", "followers_count": 20, "friends_count": 6},
     }
+
+    # The same profile state fetched later, once X had marked the account a business.
+    business_profile = {**new_profile, "verification": {"verified_type": "Business"}}
 
     def record(row_key, month, user, *, record_type="tweet", author_id="42", created=0):
         return store._record(
@@ -278,7 +282,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
         [
             # The newest tweet was fetched first, so it carries the older profile.
             record("tweet:like::new", 1, old_profile, created=2),
-            record("tweet_object:old", 6, new_profile, record_type="tweet_object", created=1),
+            record("tweet_object:old", 6, business_profile, record_type="tweet_object", created=1),
             record("tweet:bookmark::old", 3, new_profile, created=1),
             # Captures without profile details or with unusable JSON are skipped.
             record("tweet:like::import", 7, {"rest_id": "42"}),
@@ -296,6 +300,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
                 "description": "New bio",
                 "followers_count": 20,
                 "following_count": 6,
+                "verified_type": "business",
                 "fetched_at": "2026-06-01T00:00:00Z",
             },
             {
@@ -304,6 +309,7 @@ def test_author_profile_returns_distinct_captures_by_fetch_time(tmp_path):
                 "description": "Old bio",
                 "followers_count": 10,
                 "following_count": 5,
+                "verified_type": None,
                 "fetched_at": "2026-01-01T00:00:00Z",
             },
         ]

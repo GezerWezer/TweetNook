@@ -62,6 +62,7 @@ function profileCardMethods() {
                 name,
                 username,
                 id,
+                verifiedType: profile.verified_type || null,
                 initial: avatarInitial(name).toUpperCase(),
                 description: profile.description || '',
                 followersCount: profile.followers_count || 0,
@@ -138,6 +139,7 @@ function profileCardMethods() {
             card.snapshotIndex = index;
             card.name = snapshot.display_name || card.name;
             card.username = snapshot.username || card.username;
+            card.verifiedType = snapshot.verified_type || null;
             card.initial = avatarInitial(card.name).toUpperCase();
             card.description = snapshot.description || '';
             card.followersCount = snapshot.followers_count || 0;

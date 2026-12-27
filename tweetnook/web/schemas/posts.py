@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from tweetnook.web.schemas.archive import AuthorMatch
+from tweetnook.web.schemas.archive import AuthorMatch, VerifiedType
 from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
 from tweetnook.web.schemas.ocr import OcrMatch
 
@@ -25,6 +25,9 @@ class Author(ApiModel):
     )
     following_count: int | None = Field(
         None, description="Following count at the time the post was captured."
+    )
+    verified_type: VerifiedType | None = Field(
+        None, description="Verified badge at the time the post was captured, when there was one."
     )
 
 

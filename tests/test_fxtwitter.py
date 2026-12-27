@@ -15,7 +15,7 @@ from tests.archive_import.conftest import DetailEnrichment, seed_tweet_objects
 from tests.conftest import make_tweet_detail_response, make_tweet_result
 from tweetnook.client import fxtwitter
 from tweetnook.config import AppConfig, CheckConfig, ScheduleConfig, XDGPaths
-from tweetnook.core.extractor import extract_secondary_objects
+from tweetnook.core.extractor import extract_secondary_objects, extract_verified_type
 from tweetnook.core.fxtwitter_payloads import fx_status_to_graphql, fx_timeline_tweet
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.jobs.scheduler import CHECK_CONFLICT_RETRY_SECONDS, ScheduleManager
@@ -292,6 +292,25 @@ def _seed_live_tweet(store, tweet_id: str, text: str) -> None:
         backfill_cursor=None,
         backfill_incomplete=False,
     )
+
+
+@pytest.mark.parametrize(
+    ("verification", "expected"),
+    [
+        ({"verified": True, "type": "individual"}, "blue"),
+        ({"verified": True, "type": "organization"}, "business"),
+        ({"verified": True, "type": "government"}, "government"),
+        ({"verified": False, "type": None}, None),
+        (None, None),
+    ],
+)
+def test_rebuilt_author_keeps_the_verified_type(verification, expected) -> None:
+    status = fx_status("10", "hello")
+    status["author"]["verification"] = verification
+
+    user = fx_status_to_graphql(status)["core"]["user_results"]["result"]
+
+    assert extract_verified_type(user) == expected
 
 
 def test_fx_placeholder_never_replaces_live_data_but_replaces_archive_rows(paths) -> None:

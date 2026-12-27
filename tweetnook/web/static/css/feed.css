@@ -371,6 +371,11 @@
         flex-shrink: 0;
         max-width: 70%;
     }
+    /* A badge comes out of the name's share, or a long name pushes the date off the row.
+       :where keeps this no stronger than the rule above, which themes override. */
+    .tweet-byline-name:has(+ :where(.verified-badge), + :where(.verified-badge-slot) > :where(.verified-badge)) {
+        max-width: calc(70% - 1em - 4px);
+    }
     .feed-card > .flex > .flex-1 {
         margin-top: -3.5px;
     }

@@ -14,6 +14,7 @@ from typing import Any
 
 from tweetnook.config import AI_USAGE_SUBDIR
 from tweetnook.core.exceptions import ArchiveUpgradeError
+from tweetnook.core.extractor import VERIFIED_TYPES
 
 from .agent_tagging import create_agent_tables
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_text_sql
@@ -238,6 +239,28 @@ def _json_each_texts(raw: str, path: str, field: str) -> str:
     )
 
 
+def _verified_sql() -> str:
+    """Whether an account shows a verified badge, as ``extract_verified_type`` decides it."""
+    user = "$.core.user_results.result"
+    types = ", ".join(f"'{name}'" for name in VERIFIED_TYPES)
+    # Posts saved in X's flat v1.1 shape keep the account under `user`.
+    type_paths = (
+        f"{user}.verification.verified_type",
+        f"{user}.legacy.verified_type",
+        "$.user.verified_type",
+    )
+    flag_paths = (
+        f"{user}.is_blue_verified",
+        f"{user}.verification.verified",
+        f"{user}.legacy.verified",
+        "$.user.verified",
+    )
+    return " OR ".join(
+        [f"COALESCE(json_extract({{raw}}, '{path}') IN ({types}), 0)" for path in type_paths]
+        + [f"COALESCE(json_extract({{raw}}, '{path}'), 0) != 0" for path in flag_paths]
+    )
+
+
 # Values that structured search filters read from a membership row's tweet JSON.
 # Triggers keep archive_tweet_facts in step with raw_json, so a filtered search
 # reads one small row per membership instead of parsing every tweet's JSON.
@@ -250,10 +273,7 @@ TWEET_FACT_EXPRESSIONS = {
     "is_retweet": (
         "NULLIF(json_extract({raw}, '$.legacy.retweeted_status_id_str'), '') IS NOT NULL"
     ),
-    "is_verified": (
-        "COALESCE(json_extract({raw}, '$.core.user_results.result.is_blue_verified'), "
-        "json_extract({raw}, '$.core.user_results.result.legacy.verified'), 0) != 0"
-    ),
+    "is_verified": _verified_sql(),
     "retweet_count": "CAST(COALESCE(json_extract({raw}, '$.legacy.retweet_count'), 0) AS INTEGER)",
     "favorite_count": (
         "CAST(COALESCE(json_extract({raw}, '$.legacy.favorite_count'), 0) AS INTEGER)"

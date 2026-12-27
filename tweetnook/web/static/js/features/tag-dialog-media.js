@@ -299,7 +299,7 @@ function tagDialogMediaMethods() {
             const tags = tweet.tags?.tags || [];
             return String(html`<figure class="nook-td-tweet" aria-label="Quoted post">
                 <div class="nook-td-tweet-head"><span class="nook-td-avatar avatar" aria-hidden="true"><span class="avatar-initial">${this.getInitial(tweet)}</span><img class="avatar-image absolute inset-0 w-full h-full object-cover" alt="" src="${this.avatarUrl(author.id)}"></span>
-                <span class="nook-td-name">${author.display_name || 'Unknown'}</span><span class="nook-td-handle">@${author.username || 'unknown'}${date}</span></div>
+                <span class="nook-td-name">${author.display_name || 'Unknown'}</span>${rawHTML(this.verifiedBadge(author))}<span class="nook-td-handle">@${author.username || 'unknown'}${date}</span></div>
                 ${tweet.text ? html`<p class="nook-td-quote-text">${tweet.text}</p>` : ''}
                 ${tags.length ? html`<p class="nook-td-quote-tags">Tagged ${tags.join(', ')}</p>` : ''}</figure>`);
         },

@@ -842,6 +842,32 @@ test('all media layout preferences restore after initialization, with a safe def
     }
 });
 
+test('verified badges show unless Appearance turned them off, and the choice is kept', () => {
+    const start = saved => {
+        const context = browserContext();
+        if (saved !== null) context.localStorage.setItem('tvx-verified-badges', saved);
+        const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
+        for (const method of ['fetchSetup', 'fetchNotices', 'fetchActivityStatus', 'fetchTweets', 'fetchAutomatedTagging']) app[method] = async () => {};
+        app.initApp();
+        const hidden = () => context.document.documentElement.classList.contains('hide-verified-badges');
+        return { app, context, hidden };
+    };
+    for (const saved of [null, 'on', 'invalid']) {
+        const { app, hidden } = start(saved);
+        assert.equal(app.verifiedBadges, true, `saved ${saved}`);
+        assert.equal(hidden(), false, `saved ${saved}`);
+    }
+    const { app, context, hidden } = start('off');
+    assert.equal(app.verifiedBadges, false);
+    assert.equal(hidden(), true);
+    app.setVerifiedBadges(true);
+    assert.equal(hidden(), false);
+    assert.equal(context.localStorage.getItem('tvx-verified-badges'), 'on');
+    app.setVerifiedBadges(false);
+    assert.equal(hidden(), true);
+    assert.equal(context.localStorage.getItem('tvx-verified-badges'), 'off');
+});
+
 test('About loads the version once and reports a failed request', async () => {
     const html = pageHtml();
     assert.match(html, /x-show="settingsTab === 'about'"/);

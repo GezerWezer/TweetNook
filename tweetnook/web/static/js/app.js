@@ -153,6 +153,8 @@ function tweetApp() {
             this.videoMuted = this.videoPlayback === 'autoplay';
             const savedMediaGallery = localStorage.getItem('tvx-media-gallery');
             this.mediaGallery = ['grid', 'carousel', 'date'].includes(savedMediaGallery) ? savedMediaGallery : 'date';
+            this.verifiedBadges = localStorage.getItem('tvx-verified-badges') !== 'off';
+            this.applyVerifiedBadges();
             this.watchNookMotion();
 
             // Restore split panel preference

@@ -162,7 +162,7 @@
             return `<button type="button" class="article-preview" data-article-id="${escape(id)}" onclick="window.tweetNookOpenArticle(event, this)" aria-label="Read article: ${escape(title)}">${coverHTML}<div class="article-preview-copy"><div class="article-preview-title">${escape(title)}</div><div class="article-preview-excerpt">${escape(article.summary_text || article.content_text || '')}</div></div></button>`;
         }
         const author = tweet.author || {};
-        const byline = focusMode ? `<div class="article-focus-author"><strong>${escape(author.display_name || 'Unknown')}</strong><span>@${escape(author.username || 'unknown')} · ${escape(app.formatDate?.(tweet.created_at) || '')}</span></div>` : '';
+        const byline = focusMode ? `<div class="article-focus-author"><strong>${escape(author.display_name || 'Unknown')}${app.verifiedBadge?.(author) || ''}</strong><span>@${escape(author.username || 'unknown')} · ${escape(app.formatDate?.(tweet.created_at) || '')}</span></div>` : '';
         const actions = typeof app.renderActionBar === 'function' ? app.renderActionBar(tweet) : '';
         return `<section class="article-detail">${cover ? `<div class="article-cover">${image(app, cover, true, interactive)}</div>` : ''}<h2 class="article-title">${escape(title)}</h2>${byline}${actions}<div class="article-body">${body(app, article, interactive)}</div></section>`;
     }

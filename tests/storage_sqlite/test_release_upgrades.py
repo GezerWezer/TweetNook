@@ -55,6 +55,15 @@ def released_archive(db_path: Path, version: int) -> None:
     """Create the released schema and save rows the way that release's columns hold them."""
     tweet = {
         "rest_id": "100",
+        # X marks some organizations with only a type; released schemas read the flags alone.
+        "core": {
+            "user_results": {
+                "result": {
+                    "is_blue_verified": False,
+                    "verification": {"verified": False, "verified_type": "Business"},
+                }
+            }
+        },
         "legacy": {
             "full_text": "lighthouse upgrade sentinel",
             "favorite_count": 7,
@@ -141,6 +150,7 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
             " WHERE row_key = 'tweet:100'"
         ).fetchone()
         assert tuple(facts) == (7, 2, "\x1fcoast\x1f")
+        assert [row["tweet_id"] for row in search_posts(store, "is:verified").rows] == ["100"]
         assert store.saved_tags(["100"]) == {
             "100": {"tags": ["Lighthouse", "Coast"], "description": "foghorn beside the rocks"}
         }

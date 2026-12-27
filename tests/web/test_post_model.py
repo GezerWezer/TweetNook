@@ -112,6 +112,33 @@ def test_reply_text_links_metrics_and_author_come_from_the_payload() -> None:
     assert "raw_json" not in model
 
 
+@pytest.mark.parametrize(
+    ("user", "expected"),
+    [
+        ({"is_blue_verified": True}, "blue"),
+        # The checkmark X gave out before paid verification.
+        ({"is_blue_verified": False, "legacy": {"verified": True}}, "blue"),
+        ({"is_blue_verified": True, "verification": {"verified_type": "Business"}}, "business"),
+        # X leaves every flag false on some organizations and names only their type.
+        (
+            {
+                "is_blue_verified": False,
+                "verification": {"verified": False, "verified_type": "Government"},
+            },
+            "government",
+        ),
+        ({"legacy": {"verified_type": "Business"}}, "business"),
+        ({"is_blue_verified": True, "verification": {"verified_type": "Later"}}, "blue"),
+        ({"is_blue_verified": False, "verification": {"verified": False}}, None),
+        ({}, None),
+    ],
+)
+def test_author_carries_the_badge_x_showed(user: dict, expected: str | None) -> None:
+    raw = {"rest_id": "1", "core": {"user_results": {"result": user}}, "legacy": {}}
+
+    assert post_model(_post(raw))["author"].get("verified_type") == expected
+
+
 def test_long_posts_preview_the_text_x_showed_and_link_note_urls() -> None:
     short = "word " * 55
     long_text = "word " * 70 + "https://t.co/b"

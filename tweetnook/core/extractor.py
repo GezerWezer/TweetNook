@@ -97,6 +97,31 @@ def extract_author_fields(tweet: dict[str, Any]) -> tuple[str | None, str | None
     )
 
 
+VERIFIED_TYPES = {"Business": "business", "Government": "government"}
+
+
+def extract_verified_type(user_result: dict[str, Any]) -> str | None:
+    """The badge X shows for a captured account: business, government or blue.
+
+    X marks some organizations with only a type and leaves their verified flags false,
+    so the type decides first. ``is:verified`` reads the same fields in SQL
+    (``is_verified`` in ``storage/schema.py``).
+    """
+    legacy = user_result.get("legacy")
+    legacy = legacy if isinstance(legacy, dict) else {}
+    verification = user_result.get("verification")
+    verification = verification if isinstance(verification, dict) else {}
+    for saved_type in (verification.get("verified_type"), legacy.get("verified_type")):
+        if saved_type in VERIFIED_TYPES:
+            return VERIFIED_TYPES[saved_type]
+    verified = (
+        user_result.get("is_blue_verified")
+        or verification.get("verified")
+        or legacy.get("verified")
+    )
+    return "blue" if verified else None
+
+
 def _note_tweet_result(tweet: dict[str, Any]) -> dict[str, Any] | None:
     note_tweet = tweet.get("note_tweet")
     if not isinstance(note_tweet, dict):
