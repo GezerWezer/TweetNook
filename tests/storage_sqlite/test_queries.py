@@ -46,6 +46,39 @@ def test_enrichment_selector_omits_sql_limit_when_unbounded(paths) -> None:
     store.close()
 
 
+def test_enrichment_selector_looks_up_unfinished_posts_by_index(paths) -> None:
+    now = "2026-01-01T00:00:00+00:00"
+    states = [
+        ("due", "transient_failure", "2025-12-31T00:00:00+00:00"),
+        ("later", "transient_failure", "2026-01-02T00:00:00+00:00"),
+        ("unscheduled", "transient_failure", None),
+        # Only a failed lookup waits for its retry time.
+        ("new", "pending", "2026-01-02T00:00:00+00:00"),
+        ("done", "done", None),
+        ("gone", "terminal_unavailable", None),
+        ("unset", None, None),
+    ]
+    store = open_archive_store(paths, create=True)
+    assert store is not None
+    with store.conn:
+        store.conn.executemany(
+            "INSERT INTO archive (row_key, record_type, tweet_id, enrichment_state, "
+            "enrichment_next_retry_at) VALUES ('tweet_object:' || ?1, 'tweet_object', ?1, ?2, ?3)",
+            states,
+        )
+    statements: list[str] = []
+    store.conn.set_trace_callback(statements.append)
+    rows = store.list_tweet_objects_for_enrichment(now=now)
+    store.conn.set_trace_callback(None)
+
+    assert {row["tweet_id"] for row in rows} == {"due", "unscheduled", "new"}
+    (select,) = [statement for statement in statements if statement.startswith("SELECT")]
+    plan = [row[3] for row in store.conn.execute(f"EXPLAIN QUERY PLAN {select}")]
+    # Reading every saved post takes half a minute on a large archive.
+    assert any("record_type=? AND enrichment_state=?" in step for step in plan), plan
+    store.close()
+
+
 def test_due_resurrection_query_orders_and_limits_in_sql(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
