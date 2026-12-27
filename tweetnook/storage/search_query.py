@@ -23,6 +23,7 @@ from tweetnook.storage.common import (
 from tweetnook.storage.facets import FacetCounts
 from tweetnook.storage.like_order import LIKE_SORTS
 from tweetnook.storage.ordering import ADDED_SORTS
+from tweetnook.storage.spellings import other_spellings
 
 from .record_types import RecordType
 
@@ -135,6 +136,11 @@ class SearchClause:
     # A text clause that is a post ID or post link also matches that post.
     tweet_id: str | None = None
 
+    @property
+    def spellings(self) -> tuple[str, ...]:
+        """A text clause's term as written, then the others that match it."""
+        return (self.value, *other_spellings(self.value))
+
 
 @dataclass(frozen=True, slots=True)
 class ParsedSearchQuery:
@@ -162,20 +168,21 @@ class ParsedSearchQuery:
             for clause in group:
                 if clause.kind != "text" or clause.negated:
                     continue
-                value = clause.value
-                if value.startswith('"') and value.endswith('"'):
-                    value = value[1:-1]
-                terms.extend(part for part in value.split() if part)
+                for value in clause.spellings:
+                    if value.startswith('"') and value.endswith('"'):
+                        value = value[1:-1]
+                    terms.extend(part for part in value.split() if part)
         return list(dict.fromkeys(terms))
 
     def highlight_terms(self) -> list[str]:
         """Visible positive text/hashtag clauses, preserving phrase and prefix syntax."""
         return list(
             dict.fromkeys(
-                clause.value if clause.kind == "text" else f"#{clause.value}"
+                term
                 for group in self.groups
                 for clause in group
                 if not clause.negated and (clause.kind == "text" or clause.key == "hashtag")
+                for term in (clause.spellings if clause.kind == "text" else [f"#{clause.value}"])
             )
         )
 
@@ -405,13 +412,16 @@ def _description_match(value: str) -> str:
     Each word is quoted so FTS operators are matched literally; a trailing * keeps
     prefix matching.
     """
-    phrases = []
-    for word in value.split():
+
+    def phrase(word: str) -> str:
         prefix = "*" if word.endswith("*") else ""
-        word = word.rstrip("*")
-        if word:
-            phrases.append('"' + word.replace('"', '""') + '"' + prefix)
-    return " ".join(phrases)
+        return '"' + word.rstrip("*").replace('"', '""') + '"' + prefix
+
+    return " AND ".join(
+        "(" + " OR ".join(map(phrase, (word, *other_spellings(word)))) + ")"
+        for word in value.split()
+        if word.rstrip("*")
+    )
 
 
 def _with_quoting_posts(matching_tweet_ids: str, params: tuple[Any, ...] = ()) -> Clause:
@@ -631,7 +641,11 @@ def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
         compiled_group: list[dict[str, Any]] = []
         for clause in group:
             if clause.kind == "text":
-                compiled_text = {"kind": "text", "value": clause.value, "negated": clause.negated}
+                compiled_text = {
+                    "kind": "text",
+                    "value": " OR ".join(clause.spellings),
+                    "negated": clause.negated,
+                }
                 if clause.tweet_id is not None:
                     compiled_text["tweet_id"] = clause.tweet_id
                 compiled_group.append(compiled_text)

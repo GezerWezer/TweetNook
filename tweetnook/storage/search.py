@@ -26,7 +26,7 @@ from .ordering import (
 from .record_types import RecordType
 
 if TYPE_CHECKING:
-    from tweetnook.storage.search_query import ParsedSearchQuery
+    from tweetnook.storage.search_query import ParsedSearchQuery, SearchClause
 from .reads import ReadsMixin
 from .tags import TagsMixin
 
@@ -256,16 +256,18 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 term = term[1:-1]
             return re.findall(r"\w+", term.casefold())
 
-        def matches_term(term: str, words: list[str]) -> bool:
-            pieces = term_parts(term)
-            if not pieces:
-                return False
-            if term.endswith("*") and len(pieces) == 1:
-                return any(word.startswith(pieces[0]) for word in words)
-            if len(pieces) > 1 or (term.startswith('"') and term.endswith('"')):
+        def occurrences(clause: SearchClause, words: list[str]) -> int:
+            found = 0
+            for term in clause.spellings:
+                pieces = term_parts(term)
+                if not pieces:
+                    continue
+                if term.endswith("*") and len(pieces) == 1:
+                    found += sum(word.startswith(pieces[0]) for word in words)
+                    continue
                 width = len(pieces)
-                return any(words[index : index + width] == pieces for index in range(len(words)))
-            return pieces[0] in words
+                found += sum(words[index : index + width] == pieces for index in range(len(words)))
+            return found
 
         expr = f"record_type = '{RecordType.ARTICLE}' AND tweet_id NOT IN ({HIDDEN_TWEET_IDS_SQL})"
         params: tuple[Any, ...] = ()
@@ -288,21 +290,19 @@ class SearchMixin(ReadsMixin, TagsMixin):
                 )
                 if isinstance(part, str) and part
             )
-            folded = haystack.casefold()
-            words = re.findall(r"\w+", folded)
-            normalized = " ".join(words)
+            words = re.findall(r"\w+", haystack.casefold())
             if not all(
-                any(matches_term(clause.value, words) != clause.negated for clause in group)
+                any(bool(occurrences(clause, words)) != clause.negated for clause in group)
                 for group in parsed.groups
             ):
                 continue
             matched = dict(row)
             matched["match_score"] = float(
                 sum(
-                    normalized.count(" ".join(term_parts(clause.value)))
+                    occurrences(clause, words)
                     for group in parsed.groups
                     for clause in group
-                    if not clause.negated and matches_term(clause.value, words)
+                    if not clause.negated
                 )
             )
             matches.append(matched)

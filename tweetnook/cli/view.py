@@ -228,7 +228,14 @@ def _highlight_search_matches(text: str, query: str) -> Text:
     tokens = [token for token in dict.fromkeys(query.split()) if token]
     if not tokens:
         return rendered
-    pattern = re.compile("|".join(re.escape(token) for token in tokens), re.IGNORECASE)
+
+    def written(token: str) -> str:
+        word = re.escape(token.rstrip("*")).replace("'", "['\u2019]")
+        return word + (r"\w*" if token.endswith("*") else "")
+
+    # Search matches whole words, so "im" doesn't mark part of "time".
+    words = "|".join(written(token) for token in tokens)
+    pattern = re.compile(rf"(?<!\w)(?:{words})(?!\w)", re.IGNORECASE)
     for match in pattern.finditer(text):
         rendered.stylize("black on yellow", match.start(), match.end())
     return rendered

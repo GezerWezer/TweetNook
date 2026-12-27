@@ -19,6 +19,24 @@
         filter: ['articles', 'images', 'links', 'media', 'native_video', 'nativeretweets',
             'quote', 'replies', 'self_threads', 'threads', 'verified', 'videos'],
     };
+    // The archive's list (storage/spellings.py): contractions matched with and without the
+    // apostrophe, but for those that read as another word without it.
+    const contracted = new Map(("ain't aren't can't could've couldn't didn't doesn't don't hadn't hasn't "
+        + "haven't he'd he's here's how's i'm i've isn't it'll it's let's mustn't shan't she's should've "
+        + "shouldn't that'll that's there's they'd they'll they're they've wasn't we've weren't what's "
+        + "when's where's who's why's won't would've wouldn't y'all you'd you'll you're you've")
+        .split(' ').map(word => [word.replace("'", ''), word]));
+
+    function otherSpellings(term) {
+        if (term.startsWith('"') || term.endsWith('*')) return [];
+        const word = casefold(term.replaceAll('\u2019', "'")).replace(/^[^\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu, '');
+        if (contracted.has(word)) return [contracted.get(word)];
+        const joined = word.replaceAll("'", '');
+        if (contracted.get(joined) === word) return [joined];
+        if (/^[\p{L}\p{N}_]+(?:[-\u2010\u2011][\p{L}\p{N}_]+)+$/u.test(word)) return [word.replace(/[-\u2010\u2011]/g, '')];
+        return [];
+    }
+
     const numericKeys = new Set(['since_time', 'until_time', 'since_id', 'max_id',
         'min_retweets', 'min_faves', 'min_replies']);
     const integerPattern = /^[+-]?\d+$/;
@@ -99,7 +117,7 @@
                 clause = {kind: 'filter', key: 'hashtag', value: token.slice(1).toLowerCase(), negated};
             } else {
                 if (!token.replace(/^"(.*)"$/, '$1').trim()) throw new SearchError('Search terms cannot be empty.');
-                clause = {kind: 'text', value: token, negated};
+                clause = {kind: 'text', value: token, spellings: [token, ...otherSpellings(token)], negated};
             }
             if (joinWithOr) groups.at(-1).push(clause);
             else groups.push([clause]);
@@ -167,7 +185,8 @@
     }
 
     function matchesText(tweet, token) {
-        return phraseFrequency(textColumns(tweet), phraseSpec(token.value)) > 0;
+        const columns = textColumns(tweet);
+        return token.spellings.some(term => phraseFrequency(columns, phraseSpec(term)) > 0);
     }
 
     function casefold(value) {
@@ -266,8 +285,10 @@
             return [tweet.tags, tweet.quoted_tweet?.tags].some(metadata => {
                 const columns = [normalizedWords(metadata?.description)];
                 return value.split(/\s+/).filter(term => term.replace(/\*+$/, '')).every(term => {
-                    const spec = {words: normalizedWords(term.replace(/\*+$/, '')), prefix: term.endsWith('*')};
-                    return phraseFrequency(columns, spec) > 0;
+                    return [term, ...otherSpellings(term)].some(word => {
+                        const spec = {words: normalizedWords(word.replace(/\*+$/, '')), prefix: word.endsWith('*')};
+                        return phraseFrequency(columns, spec) > 0;
+                    });
                 });
             });
         }
@@ -296,16 +317,21 @@
         for (const group of groups) {
             const alternatives = new Map();
             for (const token of group.filter(token => token.kind === 'text' && !token.negated)) {
-                const spec = phraseSpec(token.value);
-                const frequencies = documents.map(doc => phraseFrequency(doc.columns, spec));
-                const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
-                const log = Math.log((size - hits + 0.5) / (hits + 0.5));
-                const idf = log <= 0 ? 0.000001 : log;
+                const total = documents.map(() => 0);
+                for (const term of token.spellings) {
+                    const spec = phraseSpec(term);
+                    const frequencies = documents.map(doc => phraseFrequency(doc.columns, spec));
+                    const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
+                    const log = Math.log((size - hits + 0.5) / (hits + 0.5));
+                    const idf = log <= 0 ? 0.000001 : log;
+                    documents.forEach((doc, i) => {
+                        const frequency = frequencies[i];
+                        if (frequency) total[i] += idf * frequency * 2.2
+                            / (frequency + 1.2 * (0.25 + 0.75 * doc.columns.flat().length / average));
+                    });
+                }
                 documents.forEach((doc, i) => {
-                    const frequency = frequencies[i];
-                    const score = frequency ? idf * frequency * 2.2
-                        / (frequency + 1.2 * (0.25 + 0.75 * doc.columns.flat().length / average)) : 0;
-                    alternatives.set(doc.tweet.tweet_id, Math.max(alternatives.get(doc.tweet.tweet_id) || 0, score));
+                    alternatives.set(doc.tweet.tweet_id, Math.max(alternatives.get(doc.tweet.tweet_id) || 0, total[i]));
                 });
             }
             for (const [id, score] of alternatives) scores.set(id, scores.get(id) + score);
@@ -465,7 +491,7 @@
         return {tweets: rows, next_cursor: nextCursor, total,
             highlight_terms: [...new Set(groups.flat().filter(token => !token.negated
                 && (token.kind === 'text' || token.key === 'hashtag'))
-                .map(token => token.kind === 'text' ? token.value : `#${token.value}`))]};
+                .flatMap(token => token.kind === 'text' ? token.spellings : [`#${token.value}`]))]};
     }
 
     global.TweetNookDemoSearch = {parseQuery, searchableText, matchesQuery, search, randomKey};
