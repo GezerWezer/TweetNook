@@ -453,11 +453,13 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
         self, *, limit: int | None = None, now: str | None = None
     ) -> list[dict[str, Any]]:
         now = now or utc_now()
+        # Naming both states outside the OR lets SQLite look them up in an index. Without it,
+        # the query reads every saved post, which takes half a minute on a large archive.
         return self._query(
             f"record_type = '{RecordType.TWEET_OBJECT}' "
-            "AND (enrichment_state = 'pending' OR ("
-            "enrichment_state = 'transient_failure' AND ("
-            "enrichment_next_retry_at IS NULL OR enrichment_next_retry_at <= ?)))",
+            "AND enrichment_state IN ('pending', 'transient_failure') "
+            "AND (enrichment_state = 'pending' OR "
+            "enrichment_next_retry_at IS NULL OR enrichment_next_retry_at <= ?)",
             (now,),
             cols=[
                 "tweet_id",
