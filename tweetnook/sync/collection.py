@@ -335,7 +335,7 @@ def _store_state_for_page(
     if mode is SyncMode.HEAD_ONLY:
         return None, False
     if mode is SyncMode.CATCH_UP:
-        if stop_reason in {"import-overlap", "empty", "head-complete"}:
+        if stop_reason in {"duplicate", "import-overlap", "empty", "head-complete"}:
             return None, False
         return next_cursor, bool(next_cursor)
     if not is_head_pass:
@@ -655,26 +655,31 @@ async def _sync_collection_ready(
     async with locked_archive_job(config=config, paths=paths, console=console, create=True) as job:
         store = job.store
         store.ensure_archive_owner_id(preflight.auth.user_id)
-        imported_like_ids = frozenset()
-        if mode is SyncMode.CATCH_UP:
-            if collection == "likes":
-                imported_like_ids = store.get_complete_import_like_ids()
-            # Only a complete Likes export supports the shortcut. Other collections
-            # and incomplete imports retain the import follow-up's history walk.
-            if not imported_like_ids:
-                mode = SyncMode.BACKFILL
-        initial_collection_count = store.count_export_rows(COLLECTION_TO_STORAGE[collection])
-
         if mode is SyncMode.FULL:
             store.reset_sync_state(COLLECTION_TO_STORAGE[collection])
 
         previous_state = store.get_sync_state(COLLECTION_TO_STORAGE[collection])
+        imported_like_ids = frozenset()
+        stop_at_previous_head = mode in {SyncMode.INCREMENTAL, SyncMode.HEAD_ONLY}
+        if mode is SyncMode.CATCH_UP:
+            if collection == "likes":
+                imported_like_ids = store.get_complete_import_like_ids()
+                # A finished sync already covers everything below its head. An unfinished
+                # one leaves a gap there, so its head can't be trusted as a boundary.
+                stop_at_previous_head = bool(
+                    previous_state.last_head_tweet_id and not previous_state.backfill_incomplete
+                )
+            # Without a finished Likes sync or a complete Likes export there is no boundary.
+            # That and the other collections retain the import follow-up's history walk.
+            if not imported_like_ids and not stop_at_previous_head:
+                mode = SyncMode.BACKFILL
+        initial_collection_count = store.count_export_rows(COLLECTION_TO_STORAGE[collection])
+
         prior_backfill_cursor = (
             previous_state.backfill_cursor if previous_state.backfill_incomplete else None
         )
         prior_backfill_incomplete = previous_state.backfill_incomplete
         seen_ids: set[str] = set()
-        stop_on_dup = mode in {SyncMode.INCREMENTAL, SyncMode.HEAD_ONLY}
         pages_total = 0
         client = build_async_client(
             preflight.auth, timeout=config.sync.timeout, transport=transport
@@ -700,7 +705,7 @@ async def _sync_collection_ready(
                 query_ids=dict(preflight.query_ids),
                 store=store,
                 count_limit=limit,
-                stop_on_duplicate=stop_on_dup,
+                stop_on_duplicate=stop_at_previous_head,
                 head_id=previous_state.last_head_tweet_id,
                 prior_backfill_cursor=prior_backfill_cursor,
                 prior_backfill_incomplete=prior_backfill_incomplete,

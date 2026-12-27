@@ -124,7 +124,7 @@ JOBS: tuple[JobSpec, ...] = (
                     JobChoice(
                         "catch_up",
                         "Catch up after an import",
-                        "Likes stop after two pages of posts the archive already had.",
+                        "Likes stop where the last finished sync began, or at your imported likes.",
                         "--catch-up",
                     ),
                     JobChoice(
