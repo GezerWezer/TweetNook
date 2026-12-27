@@ -15,6 +15,7 @@ RapidOCR's own catalog, so they match the version installed.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -120,8 +121,8 @@ SIZES: tuple[OcrSize, ...] = ("tiny", "small", "medium")
 # Korean, a bigger detector found and read more, while the medium recogniser read no better
 # than the small one at several times the cost, and the tiny one read clearly worse.
 RECOGNIZER: OcrSize = "small"
-# Download sizes in millions of bytes, like the packs', to show before downloading and to total
-# a download's files before the server names their sizes; the catalog doesn't record them.
+# File sizes in millions of bytes, like the packs', to show before downloading and to total a
+# download's files before the server names their sizes; the catalog doesn't record them.
 DETECTOR_MB: dict[OcrSize, float] = {"tiny": 1.8, "small": 9.9, "medium": 62.1}
 RECOGNIZER_MB = 21.2
 _MODEL_PREFIX = "model:"
@@ -139,10 +140,6 @@ class OcrModel:
     def key(self) -> str:
         """The model's download key, beside the script packs' keys."""
         return f"{_MODEL_PREFIX}{self.detector}-{self.recognizer}"
-
-    @property
-    def megabytes(self) -> float:
-        return DETECTOR_MB[self.detector] + RECOGNIZER_MB
 
     @classmethod
     def from_config(cls, config: OcrConfig) -> OcrModel:
@@ -208,6 +205,14 @@ def model_filenames(key: str) -> tuple[str, ...]:
     return (f"{PACKS_BY_KEY[key].key}_PP-OCRv5_rec_mobile.onnx",)
 
 
+def _listed_megabytes(key: str) -> tuple[float, ...]:
+    """The listed sizes of a model's or script pack's files, in model_files' order."""
+    model = model_from_key(key)
+    if model is not None:
+        return (DETECTOR_MB[model.detector], RECOGNIZER_MB)
+    return (PACKS_BY_KEY[key].megabytes,)
+
+
 def _catalog_file(
     task: Task, filename: str, version: str, model_type: str, lang: str, megabytes: float
 ) -> ModelFile:
@@ -232,16 +237,14 @@ def model_files(key: str) -> tuple[ModelFile, ...]:
     A model's are its detector, then its recogniser. Raises KeyError for an unknown key.
     """
     names = model_filenames(key)
+    sizes = _listed_megabytes(key)
     model = model_from_key(key)
     if model is not None:
         return (
-            _catalog_file(
-                "det", names[0], "PP-OCRv6", model.detector, "ch", DETECTOR_MB[model.detector]
-            ),
-            _catalog_file("rec", names[1], "PP-OCRv6", model.recognizer, "ch", RECOGNIZER_MB),
+            _catalog_file("det", names[0], "PP-OCRv6", model.detector, "ch", sizes[0]),
+            _catalog_file("rec", names[1], "PP-OCRv6", model.recognizer, "ch", sizes[1]),
         )
-    pack = PACKS_BY_KEY[key]
-    return (_catalog_file("rec", names[0], "PP-OCRv5", "mobile", key, pack.megabytes),)
+    return (_catalog_file("rec", names[0], "PP-OCRv5", "mobile", key, sizes[0]),)
 
 
 def model_path(models_dir: Path, file: ModelFile) -> Path:
@@ -252,6 +255,19 @@ def downloaded(models_dir: Path, key: str) -> bool:
     return all((models_dir / name).is_file() for name in model_filenames(key))
 
 
+def download_megabytes(models_dir: Path, key: str) -> float:
+    """How much getting a key's files would download, by their listed sizes.
+
+    Files already saved, and those RapidOCR ships and download_models only copies, count for
+    nothing: 0 means the key can be put in use without the network.
+    """
+    return sum(
+        megabytes
+        for name, megabytes in zip(model_filenames(key), _listed_megabytes(key), strict=True)
+        if not (models_dir / name).is_file() and _bundled(name) is None
+    )
+
+
 def installed_packs(models_dir: Path) -> list[str]:
     """The keys of the downloaded script packs, in PACKS order."""
     return [pack.key for pack in PACKS if downloaded(models_dir, pack.key)]
@@ -260,7 +276,7 @@ def installed_packs(models_dir: Path) -> list[str]:
 def missing_reason(models_dir: Path, model: OcrModel) -> str | None:
     """Why OCR can't run yet, or None when it can."""
     if not downloaded(models_dir, model.key):
-        return "Download the OCR model first"
+        return "Set up OCR first"
     return None
 
 
@@ -280,11 +296,15 @@ class ModelDownloadError(RuntimeError):
 Progress = Callable[[int, int | None], None]
 
 
-def _bundled(file: ModelFile) -> Path | None:
-    """RapidOCR's own copy of a file, which its package ships for some models."""
-    import rapidocr
+def _bundled(filename: str) -> Path | None:
+    """RapidOCR's own copy of a file, which its package ships for some models.
 
-    path = Path(rapidocr.__file__).parent / "models" / file.filename
+    The package is found without importing it, since Settings asks.
+    """
+    package = importlib.util.find_spec("rapidocr")
+    if package is None or not package.submodule_search_locations:
+        return None
+    path = Path(package.submodule_search_locations[0]) / "models" / filename
     return path if path.is_file() else None
 
 
@@ -296,6 +316,17 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _copy_bundled(file: ModelFile, destination: Path) -> bool:
+    """Save RapidOCR's own copy of a file, if it ships one that matches the catalog."""
+    bundled = _bundled(file.filename)
+    if bundled is None or _sha256(bundled) != file.sha256:
+        return False
+    with owned_temp(destination, follow_umask=True) as temporary:
+        shutil.copyfile(bundled, temporary)
+        publish_file(temporary, destination)
+    return True
+
+
 def _fetch(
     file: ModelFile,
     destination: Path,
@@ -303,36 +334,29 @@ def _fetch(
     transport: httpx.BaseTransport | None,
 ) -> None:
     with owned_temp(destination, follow_umask=True) as temporary:
-        bundled = _bundled(file)
-        if bundled is not None and _sha256(bundled) == file.sha256:
-            shutil.copyfile(bundled, temporary)
-            if progress is not None:
-                size = temporary.stat().st_size
-                progress(size, size)
-        else:
-            digest = hashlib.sha256()
-            done = 0
-            with (
-                httpx.Client(
-                    follow_redirects=True,
-                    timeout=60.0,
-                    transport=client_transport(transport),
-                    headers={"User-Agent": DEFAULT_USER_AGENT},
-                ) as client,
-                client.stream("GET", file.url) as response,
-            ):
-                response.raise_for_status()
-                length = response.headers.get("content-length")
-                total = int(length) if length and length.isdigit() else None
-                with temporary.open("wb") as handle:
-                    for chunk in response.iter_bytes(1024 * 1024):
-                        handle.write(chunk)
-                        digest.update(chunk)
-                        done += len(chunk)
-                        if progress is not None:
-                            progress(done, total)
-            if digest.hexdigest() != file.sha256:
-                raise ModelDownloadError(f"{file.filename} didn't match its checksum")
+        digest = hashlib.sha256()
+        done = 0
+        with (
+            httpx.Client(
+                follow_redirects=True,
+                timeout=60.0,
+                transport=client_transport(transport),
+                headers={"User-Agent": DEFAULT_USER_AGENT},
+            ) as client,
+            client.stream("GET", file.url) as response,
+        ):
+            response.raise_for_status()
+            length = response.headers.get("content-length")
+            total = int(length) if length and length.isdigit() else None
+            with temporary.open("wb") as handle:
+                for chunk in response.iter_bytes(1024 * 1024):
+                    handle.write(chunk)
+                    digest.update(chunk)
+                    done += len(chunk)
+                    if progress is not None:
+                        progress(done, total)
+        if digest.hexdigest() != file.sha256:
+            raise ModelDownloadError(f"{file.filename} didn't match its checksum")
         publish_file(temporary, destination)
 
 
@@ -343,15 +367,15 @@ def download_models(
     progress: Progress | None = None,
     transport: httpx.BaseTransport | None = None,
 ) -> None:
-    """Download a model's or a pack's files that aren't saved yet.
+    """Save a model's or a pack's files that aren't saved yet, downloading what RapidOCR lacks.
 
     Each file is checked against the catalog's checksum and published only once complete, so
-    an interrupted download leaves nothing that looks installed. progress sees the bytes of
-    all the files together, with the files still to come counted at their listed sizes.
+    an interrupted download leaves nothing that looks installed. progress sees the bytes
+    downloaded for all the files together, with those still to come counted at their listed
+    sizes; it is never called when RapidOCR ships every file.
     """
-    files = [file for file in model_files(key) if not model_path(models_dir, file).is_file()]
-    # Copies the package ships are instant, so they go first and the bar ends with the download.
-    files.sort(key=lambda file: _bundled(file) is None)
+    missing = [file for file in model_files(key) if not model_path(models_dir, file).is_file()]
+    files = [file for file in missing if not _copy_bundled(file, model_path(models_dir, file))]
     finished = 0
     for index, file in enumerate(files):
         later = round(sum(waiting.megabytes for waiting in files[index + 1 :]) * 1e6)

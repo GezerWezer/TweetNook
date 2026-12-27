@@ -214,8 +214,9 @@ function setupExtrasMethods() {
         // A row's state on the list: '' until it's set up.
         setupExtraState(key) {
             if (key === 'ocr') {
-                if (this.ocrSetupDownload()) return `Downloading · ${this.ocrSetupPercent()}%`;
-                if (this.ocrSetupFailure()) return 'Download failed';
+                const progress = this.ocrSetupProgress();
+                if (progress) return progress.total ? `Downloading · ${this.ocrSetupPercent()}%` : 'Turning on…';
+                if (this.ocrSetupFailure()) return this.ocrSetupMegabytes() ? 'Download failed' : 'Couldn’t turn on';
                 return this.ocr?.model.downloaded ? 'Set up' : '';
             }
             return this.setupData?.addons?.includes(key) || this.mcpConnected(NOOK_SETUP_MCP_PAGES[key]) ? 'Set up' : '';
@@ -239,19 +240,24 @@ function setupExtrasMethods() {
             return this.setupData?.archive?.initialization_state === 'running';
         },
 
+        // The button turns OCR on. It says Download only when that fetches something: RapidOCR
+        // ships some sizes' files, and those are only copied.
         setupOcrButtonLabel() {
             const progress = this.ocrSetupProgress();
-            if (progress) return `Downloading ${progress.done.toFixed(1)}/${progress.total.toFixed(1)} MB`;
-            return this.ocrBusy === 'setup' ? 'Starting…' : 'Download model';
+            if (progress?.total) return `Downloading ${progress.done.toFixed(1)}/${progress.total.toFixed(1)} MB`;
+            const starting = this.ocrBusy === 'setup';
+            if (!progress && this.ocrSetupMegabytes()) return starting ? 'Starting…' : 'Download';
+            // Once the model is in, the button is still drawn for a frame before it hides.
+            return progress || starting || this.ocr?.model.downloaded ? 'Turning on…' : 'Turn on';
         },
 
-        // What Download model commits to, beside it; while the download runs the button counts it instead.
+        // What Download commits to, beside it; while the download runs the button counts it instead.
         setupOcrFooterNote() {
             const megabytes = this.ocr && !this.ocrSetupDownload() ? this.ocrSetupMegabytes() : 0;
             return megabytes ? `PP-OCRv6 · ${megabytes} MB` : 'PP-OCRv6';
         },
 
-        // The model downloads with the languages; once it's in, the page is done.
+        // The model is set up with the languages; once it's in, the page is done.
         async startSetupOcr() {
             await this.startOcrSetup();
             if (this.ocrError) return;

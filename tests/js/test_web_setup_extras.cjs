@@ -184,6 +184,77 @@ test('a failed Continue keeps the extras page open with the error', async () => 
     assert.equal(app.setupExtrasLocked(), true);
 });
 
+test('OCR says it turns on, not that it downloads, when RapidOCR ships every file', async () => {
+    const context = browserContext();
+    const model = { name: 'PP-OCRv6', downloaded: false, detector: 'tiny' };
+    let ocr = {
+        model,
+        detectors: [
+            { size: 'tiny', label: 'Tiny', model_key: 'model:tiny-small', megabytes: 0, downloaded: false },
+            { size: 'medium', label: 'Medium', model_key: 'model:medium-small', megabytes: 62, downloaded: false },
+        ],
+        packs: [{ key: 'korean', label: 'Korean', megabytes: 13.5, downloaded: false }],
+        download: null,
+    };
+    const running = { finished: 0, done: 0, total: null, running: true, setup: true, error: null };
+    let duringRequest;
+    context.fetch = async url => {
+        if (url === '/api/ocr/setup') {
+            duringRequest = app.setupOcrButtonLabel();
+            ocr = { ...ocr, download: { ...running, key: 'model:tiny-small', keys: ['model:tiny-small'] } };
+        }
+        return { ok: true, json: async () => (url === '/api/ocr/languages' ? { languages: [], posts: 0 } : ocr) };
+    };
+    const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
+    const app = withSetupDialog(context, immediateComponent(tweetApp()));
+    app.setupData = { completed: true, required: false, extras_pending: false, addons: [] };
+    assert.equal(app.setupOcrButtonLabel(), 'Turn on', 'before the models load, too');
+    app.showSetupExtras();
+    await app.loadSetupExtras();
+    app.openSetupExtra('ocr');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    assert.equal(app.setupOcrButtonLabel(), 'Turn on');
+    assert.equal(app.setupOcrFooterNote(), 'PP-OCRv6');
+    // A language RapidOCR doesn't ship makes it a download, of that language alone.
+    app.toggleOcrLanguage({ pack: 'korean' });
+    assert.equal(app.setupOcrButtonLabel(), 'Download');
+    assert.equal(app.setupOcrFooterNote(), 'PP-OCRv6 · 14 MB');
+    app.toggleOcrLanguage({ pack: 'korean' });
+
+    await app.startSetupOcr();
+    clearTimeout(app.ocrTimer);
+    assert.equal(duringRequest, 'Turning on…');
+    assert.equal(app.setupOcrButtonLabel(), 'Turning on…');
+    assert.equal(app.setupExtraState('ocr'), 'Turning on…');
+
+    // With Korean after it, the copied model adds nothing to the total.
+    ocr = { ...ocr, download: { ...running, key: 'model:tiny-small', keys: ['model:tiny-small', 'korean'] } };
+    await app.refreshOcr();
+    clearTimeout(app.ocrTimer);
+    assert.equal(app.setupOcrButtonLabel(), 'Downloading 0.0/13.5 MB');
+
+    ocr = { ...ocr, download: { ...running, key: 'model:tiny-small', keys: ['model:tiny-small'], running: false, error: 'No space left' } };
+    await app.refreshOcr();
+    assert.equal(app.setupExtraState('ocr'), 'Couldn’t turn on');
+    app.ocrSetupPacks = ['korean'];
+    assert.equal(app.setupExtraState('ocr'), 'Download failed');
+
+    app.ocrSetupPacks = [];
+    ocr = { ...ocr, model: { ...model, downloaded: true }, download: null };
+    await app.refreshOcr();
+    assert.equal(app.setupOcrButtonLabel(), 'Turning on…', 'it never offers to turn on what just was');
+
+    // Settings shows a bar only for a size that downloads.
+    const switching = key => ({ ...ocr, download: { ...running, key, keys: [key], setup: false } });
+    app.ocr = switching('model:tiny-small');
+    assert.equal(app.ocrModelCopying(), true);
+    app.ocr = switching('model:medium-small');
+    assert.equal(app.ocrModelCopying(), false);
+    app.ocr = { ...app.ocr, download: null };
+    assert.equal(app.ocrModelCopying(), false);
+});
+
 test('each extra opens from the list and returns to it showing its state, then Continue completes', async () => {
     const context = browserContext();
     const requests = [];
@@ -246,7 +317,7 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.deepEqual([...app.ocrSetupPacks], ['korean']);
     assert.equal(app.ocrSetupMegabytes(), 36);  // 22 + 13.5, rounded
     assert.equal(app.setupOcrFooterNote(), 'PP-OCRv6 · 36 MB');
-    assert.equal(app.setupOcrButtonLabel(), 'Download model');
+    assert.equal(app.setupOcrButtonLabel(), 'Download');
     await app.startSetupOcr();
     clearTimeout(app.ocrTimer);
     // The page stays while it downloads, counting the whole download: the model's 9 of 22 MB,

@@ -46,6 +46,11 @@ def models_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen) -> Path:
     monkeypatch.setattr(
         ocr_models, "model_filenames", lambda key: tuple(file.filename for file in _catalog(key))
     )
+    # As RapidOCR's package does: every file but the medium detector and the packs.
+    shipped = {"det_tiny.onnx", "det_small.onnx", "rec_small.onnx"}
+    monkeypatch.setattr(
+        ocr_models, "_bundled", lambda name: tmp_path / name if name in shipped else None
+    )
     monkeypatch.setitem(server_state, "paths", SimpleNamespace(ocr_models_dir=directory))
     monkeypatch.setattr(ocr_settings, "downloads", ocr_settings.ModelDownloads())
     return directory
@@ -112,18 +117,34 @@ def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, mode
     sizes = {detector["size"]: detector for detector in body["detectors"]}
     assert list(sizes) == ["tiny", "small", "medium"]
     assert sizes["tiny"]["downloaded"] and not sizes["small"]["downloaded"]
-    assert sizes["medium"]["megabytes"] == 83  # 62.1 + 21.2
     assert sizes["medium"]["model_key"] == "model:medium-small"
     assert body["unused_megabytes"] == 1.0  # the medium detector
     by_key = {pack["key"]: pack for pack in body["packs"]}
     assert list(by_key) == [pack.key for pack in ocr_models.PACKS]
     assert by_key["korean"]["downloaded"] and not by_key["th"]["downloaded"]
-    assert by_key["korean"]["megabytes"] == 13.5
     # What a pack reads, which its name says for Korean but not for Devanagari.
     assert by_key["korean"]["languages"] == "Korean"
     assert "Hindi" in by_key["devanagari"]["languages"]
     assert body["download"] is None
     assert "coverage" not in body
+
+
+def test_sizes_count_only_what_is_still_to_download(make_web_client, store, models_dir):
+    client = make_web_client(ocr_settings.router, store=store)
+
+    def listed() -> dict[str, float]:
+        body = client.get("/api/ocr").json()
+        sizes = {detector["size"]: detector["megabytes"] for detector in body["detectors"]}
+        return sizes | {pack["key"]: pack["megabytes"] for pack in body["packs"]}
+
+    fresh = listed()
+    _install(models_dir, "model:medium-small", "korean")
+    saved = listed()
+
+    # Medium's detector is 62.1 MB; the recogniser it shares ships with RapidOCR.
+    assert (fresh["tiny"], fresh["small"], fresh["medium"]) == (0, 0, 62)
+    assert (fresh["korean"], fresh["th"]) == (13.5, 7.9)
+    assert (saved["medium"], saved["korean"], saved["th"]) == (0, 0, 7.9)
 
 
 def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(

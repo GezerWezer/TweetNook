@@ -85,6 +85,7 @@ def ocr_models() -> None:
         DETECTORS,
         PACKS,
         OcrModel,
+        download_megabytes,
         downloaded,
     )
 
@@ -97,12 +98,13 @@ def ocr_models() -> None:
         console.print(f"In use: {_model_label(model)}; it reads {BASE_LANGUAGES}.")
         console.print("\nDetector sizes:")
         for detector in DETECTORS:
-            state = mark[downloaded(models_dir, detector.model.key)]
+            key = detector.model.key
+            megabytes = download_megabytes(models_dir, key)
+            # RapidOCR ships some sizes' files, so using one of those downloads nothing.
+            to_get = f"{megabytes:.0f} MB download" if megabytes else "no download needed"
+            state = mark[True] if downloaded(models_dir, key) else to_get
             used = " (in use)" if detector.model == model else ""
-            console.print(
-                f"  {detector.size:<7} {state}{used}  {detector.model.megabytes:.0f} MB. "
-                f"{detector.note}"
-            )
+            console.print(f"  {detector.size:<7} {state}{used}. {detector.note}")
         console.print("\nScript packs:")
         for pack in PACKS:
             state = mark[downloaded(models_dir, pack.key)]

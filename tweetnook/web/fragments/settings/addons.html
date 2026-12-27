@@ -21,15 +21,15 @@
                 <div role="radiogroup" aria-label="Model">
                     <template x-for="detector in ocr.detectors" :key="detector.size">
                         <button type="button" role="radio" class="nook-set-row nook-set-choice" :aria-checked="String(ocr.model.detector === detector.size)" :disabled="ocrModelBusy()" @click="chooseOcrDetector(detector)">
-                            <span class="nook-set-copy"><span class="nook-set-label" x-text="detector.label"></span><span class="nook-set-help" x-text="detector.note + (detector.downloaded ? '' : ` ${detector.megabytes} MB download.`)"></span></span>
+                            <span class="nook-set-copy"><span class="nook-set-label" x-text="detector.label"></span><span class="nook-set-help" x-text="detector.note + (detector.megabytes ? ` ${detector.megabytes} MB download.` : '')"></span></span>
                             <span class="nook-radio" aria-hidden="true"></span>
                         </button>
                     </template>
                 </div>
                 <template x-if="ocrModelDownload()">
                     <div class="nook-ocr-progress">
-                        <span class="nook-set-help" x-text="ocrDownloadLabel()"></span>
-                        <div class="nook-meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
+                        <span class="nook-set-help" x-text="ocrModelCopying() ? 'Switching…' : ocrDownloadLabel()"></span>
+                        <div class="nook-meter" x-show="!ocrModelCopying()" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="ocrPercent()"><span class="nook-meter-fill" :style="`width: ${ocrPercent()}%`"></span></div>
                     </div>
                 </template>
                 <p class="nook-field-error" x-show="ocrModelFailure()" x-text="ocrModelFailure()" role="alert"></p>

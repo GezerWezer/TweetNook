@@ -21,6 +21,7 @@ from tweetnook.enrichment.ocr_models import (
     PACKS_BY_KEY,
     ModelDownloadError,
     OcrModel,
+    download_megabytes,
     download_models,
     downloaded,
     installed_packs,
@@ -42,7 +43,7 @@ class Download:
     error: str | None = None
     running: bool = True
     keys: list[str] = field(default_factory=list)  # every key this download fetches, in order
-    finished: int = 0  # bytes of the keys before this one
+    finished: int = 0  # bytes downloaded for the keys before this one
     setup: bool = False  # Setup's download: the model and the chosen languages together
 
 
@@ -155,7 +156,8 @@ def get_ocr_settings(_auth: Annotated[bool, Depends(verify_credentials)]):
                     "label": detector.label,
                     "note": detector.note,
                     "model_key": detector.model.key,
-                    "megabytes": round(detector.model.megabytes),
+                    # Still to download: 0 once saved, or when RapidOCR ships the files.
+                    "megabytes": round(download_megabytes(models_dir, detector.model.key)),
                     "downloaded": downloaded(models_dir, detector.model.key),
                 }
                 for detector in DETECTORS
@@ -166,7 +168,7 @@ def get_ocr_settings(_auth: Annotated[bool, Depends(verify_credentials)]):
                     "key": pack.key,
                     "label": pack.label,
                     "languages": pack.languages,
-                    "megabytes": pack.megabytes,
+                    "megabytes": round(download_megabytes(models_dir, pack.key), 1),
                     "downloaded": pack.key in packs,
                 }
                 for pack in PACKS

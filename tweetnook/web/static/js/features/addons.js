@@ -179,6 +179,12 @@ function nookOcrMethods() {
             return download?.running && !download.setup && download.key.startsWith('model:') ? download : null;
         },
 
+        // RapidOCR ships the size being switched to, so its files are only copied into place.
+        ocrModelCopying() {
+            const download = this.ocrModelDownload();
+            return !!download && !download.total && !this.ocrMegabytes(download.key);
+        },
+
         ocrModelFailure() {
             const download = this.ocr?.download;
             return download && !download.running && !download.setup && download.key.startsWith('model:') ? download.error || '' : '';
@@ -323,7 +329,18 @@ function nookOcrMethods() {
             return parts.join(' · ');
         },
 
+        // What a model or pack would still download, in MB: 0 when its files are saved or RapidOCR
+        // ships them.
+        ocrMegabytes(key) {
+            const entry = key.startsWith('model:')
+                ? this.ocr.detectors.find(detector => detector.model_key === key)
+                : this.ocr.packs.find(pack => pack.key === key);
+            return entry?.megabytes || 0;
+        },
+
+        // What Setup's button would download, in MB: 0 when it only turns OCR on.
         ocrSetupMegabytes() {
+            if (!this.ocr) return 0;
             const detector = this.ocr.detectors.find(entry => entry.size === this.ocr.model.detector);
             let total = detector && !detector.downloaded ? detector.megabytes : 0;
             for (const pack of this.ocr.packs) {
@@ -333,16 +350,14 @@ function nookOcrMethods() {
         },
 
         // Setup's download as a whole, in MB: what's saved, and the total so far known. A file's
-        // size is known once it starts; until then the catalog's estimate stands in.
+        // size is known once it starts; until then the catalog's estimate stands in. The total is
+        // 0 while RapidOCR's own files are copied and nothing is to be downloaded.
         ocrSetupProgress() {
             const download = this.ocrSetupDownload();
             if (!download) return null;
-            const estimate = key => key.startsWith('model:')
-                ? this.ocr.detectors.find(entry => entry.model_key === key)?.megabytes || 0
-                : this.ocr.packs.find(pack => pack.key === key)?.megabytes || 0;
             const index = download.keys.indexOf(download.key);
-            const later = download.keys.slice(index + 1).reduce((sum, key) => sum + estimate(key) * 1e6, 0);
-            const current = download.total ?? estimate(download.key) * 1e6;
+            const later = download.keys.slice(index + 1).reduce((sum, key) => sum + this.ocrMegabytes(key) * 1e6, 0);
+            const current = download.total ?? this.ocrMegabytes(download.key) * 1e6;
             const done = download.finished + download.done;
             return { done: done / 1e6, total: Math.max(done, download.finished + current + later) / 1e6 };
         },
@@ -352,7 +367,7 @@ function nookOcrMethods() {
             return progress?.total ? Math.min(100, Math.round((100 * progress.done) / progress.total)) : 0;
         },
 
-        // Downloads the detector in use and the ticked languages; the next sync reads with them.
+        // Gets the detector in use and the ticked languages; the next sync reads with them.
         async startOcrSetup() {
             this.ocrBusy = 'setup';
             this.ocrError = '';

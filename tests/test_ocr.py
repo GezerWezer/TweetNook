@@ -1011,6 +1011,31 @@ def test_ocr_model_downloads_a_detector_size_before_saving_it(
     assert unknown.exit_code == 1 and "tiny, small, medium" in unknown.output
 
 
+def test_ocr_models_lists_a_size_only_where_using_it_downloads_something(
+    paths: XDGPaths, config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    patch_cli(monkeypatch, "load_config", lambda: (config, paths))
+    shipped = {
+        "PP-OCRv6_det_tiny.onnx",
+        "PP-OCRv6_det_small.onnx",
+        "PP-OCRv6_rec_small.onnx",
+    }
+    monkeypatch.setattr(
+        ocr_models, "_bundled", lambda name: Path(name) if name in shipped else None
+    )
+    paths.ocr_models_dir.mkdir(parents=True)
+    for name in ("PP-OCRv6_det_tiny.onnx", "PP-OCRv6_rec_small.onnx"):
+        (paths.ocr_models_dir / name).write_bytes(b"weights")
+
+    result = runner.invoke(cli.app, ["ocr", "models"])
+
+    assert result.exit_code == 0, result.output
+    listed = " ".join(result.output.split())
+    assert "tiny downloaded (in use). Fastest" in listed
+    assert "small no download needed. Reads more" in listed
+    assert "medium 62 MB download. Finds" in listed
+
+
 def test_a_detector_that_fails_to_download_leaves_the_saved_one(
     paths: XDGPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:

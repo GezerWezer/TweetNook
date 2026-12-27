@@ -18,6 +18,7 @@ from tweetnook.enrichment.ocr_models import (
     ModelDownloadError,
     ModelFile,
     OcrModel,
+    download_megabytes,
     download_models,
     downloaded,
     installed_packs,
@@ -64,7 +65,7 @@ def _names(key: str) -> tuple[str, ...]:
 def catalog(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ocr_models, "model_files", _catalog)
     monkeypatch.setattr(ocr_models, "model_filenames", _names)
-    monkeypatch.setattr(ocr_models, "_bundled", lambda _file: None)
+    monkeypatch.setattr(ocr_models, "_bundled", lambda _name: None)
 
 
 def _server(bodies: dict[str, bytes], requested: list[str]) -> httpx.MockTransport:
@@ -142,40 +143,61 @@ def test_a_bundled_copy_is_used_when_it_matches(tmp_path: Path, monkeypatch: pyt
     bundled.mkdir()
     (bundled / "rec_small.onnx").write_bytes(REC)
     (bundled / "det_tiny.onnx").write_bytes(b"an older detector")
-    monkeypatch.setattr(ocr_models, "_bundled", lambda file: bundled / file.filename)
+    monkeypatch.setattr(ocr_models, "_bundled", lambda name: bundled / name)
     requested: list[str] = []
-
-    download_models(tmp_path / "models", BASE, transport=_server(BODIES, requested))
-
-    assert requested == ["/det_tiny.onnx"]  # the bundled detector didn't match, so it was fetched
-    assert (tmp_path / "models" / "rec_small.onnx").read_bytes() == REC
-    assert (tmp_path / "models" / "det_tiny.onnx").read_bytes() == DET
-
-
-def test_bundled_copies_come_first_so_progress_ends_with_the_download(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    copy = tmp_path / "rec_small.onnx"
-    copy.write_bytes(REC)
-    monkeypatch.setattr(ocr_models, "_bundled", lambda file: copy if file.task == "rec" else None)
     seen: list[tuple[int, int | None]] = []
 
     download_models(
         tmp_path / "models",
         BASE,
         progress=lambda done, total: seen.append((done, total)),
-        transport=_server(BODIES, []),
+        transport=_server(BODIES, requested),
     )
 
-    total = len(DET) + len(REC)
-    assert seen == [(len(REC), total), (total, total)]
+    assert requested == ["/det_tiny.onnx"]  # the bundled detector didn't match, so it was fetched
+    assert seen == [(len(DET), len(DET))]  # copying the recogniser isn't downloading
+    assert (tmp_path / "models" / "rec_small.onnx").read_bytes() == REC
+    assert (tmp_path / "models" / "det_tiny.onnx").read_bytes() == DET
+
+
+def test_only_files_neither_saved_nor_bundled_count_as_a_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    bundled = {"det_tiny.onnx": DET, "rec_small.onnx": REC}
+    for name, body in bundled.items():
+        (tmp_path / name).write_bytes(body)
+    monkeypatch.setattr(
+        ocr_models, "_bundled", lambda name: tmp_path / name if name in bundled else None
+    )
+    models_dir = tmp_path / "models"
+    requested: list[str] = []
+    seen: list[tuple[int, int | None]] = []
+
+    assert download_megabytes(models_dir, BASE) == 0
+    assert download_megabytes(models_dir, "model:medium-small") == 62.1  # without the recogniser
+    assert download_megabytes(models_dir, "korean") == 13.5
+
+    download_models(
+        models_dir,
+        BASE,
+        progress=lambda done, total: seen.append((done, total)),
+        transport=_server(BODIES, requested),
+    )
+    assert downloaded(models_dir, BASE)
+    assert requested == [] and seen == []
+
+    # Without the package's copies, a saved file still isn't downloaded again.
+    monkeypatch.setattr(ocr_models, "_bundled", lambda _name: None)
+    assert download_megabytes(models_dir, "model:medium-small") == 62.1
+    (models_dir / "rec_small.onnx").unlink()
+    assert download_megabytes(models_dir, "model:medium-small") == pytest.approx(83.3)
 
 
 def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         ocr_models, "PACKS", tuple(ocr_models.ScriptPack(k, k, k, 1.0) for k in ("korean", "th"))
     )
-    assert missing_reason(tmp_path, DEFAULT_MODEL) == "Download the OCR model first"
+    assert missing_reason(tmp_path, DEFAULT_MODEL) == "Set up OCR first"
 
     download_models(tmp_path, BASE, transport=_server(BODIES, []))
     download_models(tmp_path, "th", transport=_server(BODIES, []))
@@ -245,9 +267,12 @@ def test_checking_what_is_downloaded_does_not_import_rapidocr(tmp_path: Path):
 import sys
 from pathlib import Path
 from tweetnook.enrichment.ocr_models import (
-    DEFAULT_MODEL, downloaded, installed_packs, unused_model_files
+    DEFAULT_MODEL, download_megabytes, downloaded, installed_packs, unused_model_files
 )
 models_dir = Path(sys.argv[1])
+# RapidOCR's package has the default model's files, found here without importing it.
+assert download_megabytes(models_dir, DEFAULT_MODEL.key) == 0
+assert download_megabytes(models_dir, "model:medium-small") == 62.1
 assert not downloaded(models_dir, DEFAULT_MODEL.key)
 assert not installed_packs(models_dir) and not unused_model_files(models_dir, DEFAULT_MODEL)
 print(sorted({"cv2", "rapidocr"} & set(sys.modules)))
