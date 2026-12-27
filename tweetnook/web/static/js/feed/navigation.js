@@ -4,6 +4,9 @@
  * screens, and opening and leaving a conversation.
  */
 
+// A link can title its search, which the search box shows in the query's place.
+const LIST_TITLE_CHARS = 80;
+
 function navigationMethods() {
     // The post layer (phones): still copies of covered posts by history depth,
     // the depth on screen, whether a slide or drag is moving it, and a back
@@ -21,7 +24,11 @@ function navigationMethods() {
         activeRoute: { viewMode: 'list' },
         // The submitted list on screen or beneath the open post. Every history entry
         // records its own, so Back and Forward return to the search it showed.
-        activeList: { query: '', collection: 'likes', sort: 'liked_latest', seed: null },
+        activeList: { query: '', collection: 'likes', sort: 'liked_latest', seed: null, title: '' },
+        // The active search's title, until its query changes.
+        get searchTitle() {
+            return this.searchQuery.trim() === this.activeList.query ? this.activeList.title : '';
+        },
         pendingRoute: null,
         pendingRouteState: null,
         navigationDepth: 0,
@@ -65,12 +72,13 @@ function navigationMethods() {
             const params = new URLSearchParams(this.appPath(pathname).startsWith('/search') ? search : '');
             const query = params.get('q')?.trim();
             return this.feedListFor(query
-                ? { query, collection: params.get('collection') || 'all', sort: params.get('sort') } : {});
+                ? { query, collection: params.get('collection') || 'all', sort: params.get('sort'), title: params.get('title') } : {});
         },
 
         // A complete list from parts that may be missing or, in a link, unknown.
-        feedListFor({ query = '', collection, sort, seed }) {
-            const list = { query: String(query).trim(), collection, sort, seed: null };
+        feedListFor({ query = '', collection, sort, seed, title }) {
+            const list = { query: String(query).trim(), collection, sort, seed: null, title: '' };
+            if (list.query) list.title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, LIST_TITLE_CHARS);
             const known = (kind, value) => this.feedOptions(kind, list).some(option => option.value === value);
             if (!known('collection', collection)) list.collection = list.query ? 'all' : 'likes';
             if (!known('sort', sort)) list.sort = defaultFeedSort(list.collection);
@@ -97,12 +105,13 @@ function navigationMethods() {
 
         // Search links leave out what they would default to: all tweets, in the
         // collection's usual order.
-        listUrl({ query, collection, sort }) {
+        listUrl({ query, collection, sort, title }) {
             const basePath = this.demoBasePath();
             if (!query) return basePath;
             const params = new URLSearchParams({ q: query });
             if (collection !== 'all') params.set('collection', collection);
             if (sort !== defaultFeedSort(collection)) params.set('sort', sort);
+            if (title) params.set('title', title);
             return `${basePath}search?${params}`;
         },
 

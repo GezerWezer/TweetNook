@@ -247,9 +247,9 @@ const tweetNookSeekVideoText = () => {};
     let toolInput = null;
     let drawnCards = false;
     async function fetchCards() {
-        const ids = (toolInput || window.openai?.toolInput)?.ids;
-        if (!serverTools || !ids) return null;
-        const result = await request('tools/call', { name: 'show_posts', arguments: { ids } });
+        const input = toolInput || window.openai?.toolInput;
+        if (!serverTools || !input?.ids) return null;
+        const result = await request('tools/call', { name: 'show_posts', arguments: input });
         return result?.isError ? null : cardsIn(result);
     }
 

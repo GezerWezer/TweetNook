@@ -17,6 +17,23 @@
     display: block;
 }
 
+/* A titled search shows its title in place of the field; clearing it brings the field back. */
+.nook-search-title { display: none; }
+.has-title .nook-search-title { display: flex; flex: 1; min-width: 0; padding: 8px 0; }
+.nook-search-field.has-title .rich-search-input { display: none; }
+.nook-search-title span {
+    overflow: hidden;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background-color: color-mix(in srgb, var(--accent-color) 15%, transparent);
+    color: var(--accent-color);
+    font-weight: 600;
+    font-size: calc(var(--font-size-base) * .866667);
+    line-height: 22px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Base Capsule */
 .search-capsule {
     display: inline;

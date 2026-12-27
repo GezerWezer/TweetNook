@@ -973,6 +973,9 @@ function searchAutocomplete() {
         // The button sits inside the search wrap, so click.away never closes the
         // dropdown; refocus and re-read the empty input so it shows the full filter list.
         clearSearch() {
+            // A titled search hides the field, which can't take the focus until it shows. iOS
+            // opens the keyboard only for a focus made during the tap.
+            this.$refs.searchInput.closest('.has-title')?.classList.remove('has-title');
             this.$refs.searchInput.innerHTML = '';
             this.$refs.searchInput.focus();
             this.handleInput();
