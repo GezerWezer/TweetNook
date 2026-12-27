@@ -377,8 +377,9 @@
         return hash.toString(16);
     }
 
-    function cursorContext(groups, collection, sort, limit, seed) {
-        return fingerprint(JSON.stringify([groups, collection, sort, limit, seed]));
+    // As in the server's cursors, the page size isn't part of the list a cursor continues.
+    function cursorContext(groups, collection, sort, seed) {
+        return fingerprint(JSON.stringify([groups, collection, sort, seed]));
     }
 
     function readCursor(token, context, mode) {
@@ -427,7 +428,7 @@
         const hasText = groups.flat().some(token => token.kind === 'text');
         const total = hasText ? null : matches.length;
         const mode = sort.startsWith('liked_') ? 'like' : !groups.length && ['newest', 'oldest'].includes(sort) ? 'feed' : 'offset';
-        const context = cursorContext(groups, collection, sort, limit, params.has('random_seed') ? seed : null);
+        const context = cursorContext(groups, collection, sort, params.has('random_seed') ? seed : null);
         const revision = fingerprint(JSON.stringify(tweets.filter(tweet => tweet._demo.collections.includes('like'))
             .map(tweet => [tweet.tweet_id, tweet._demo.liked_order]).sort()));
         const positions = mode === 'like' ? likePositions(tweets) : null;
