@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from tests.conftest import make_tweet_result
 from tweetnook.config import AppConfig, ensure_paths, resolve_paths
@@ -339,7 +339,8 @@ def _undocumented(value: Any, where: str):
 
 
 def conforms(model: type[BaseModel], payload: Any) -> Any:
-    instance = model.model_validate(payload)
+    # Strict, so a value of another JSON type fails instead of being converted.
+    instance = model.model_validate_json(json.dumps(payload), strict=True)
     undocumented = list(_undocumented(instance, model.__name__))
     assert not undocumented, "Fields the models don't list:\n" + "\n".join(undocumented)
     return instance
@@ -350,6 +351,16 @@ def test_every_recorded_post_model_matches_the_documented_post() -> None:
     assert fixture["model"]
     for model in fixture["model"]:
         conforms(post_models.Post, model)
+
+
+def test_a_value_of_another_json_type_does_not_conform() -> None:
+    fixture = json.loads((ROOT / "tests" / "fixtures" / "web_raw_tweets.json").read_text())
+    post = next(model for model in fixture["model"] if model["metrics"]["likes"] is not None)
+    conforms(post_models.Post, post)
+    post["metrics"]["likes"] = str(post["metrics"]["likes"])
+
+    with pytest.raises(ValidationError, match=r"metrics\.likes"):
+        conforms(post_models.Post, post)
 
 
 def _save(store: ArchiveStore, collection: str, raw: dict[str, Any]) -> None:

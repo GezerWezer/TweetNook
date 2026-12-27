@@ -86,6 +86,8 @@ _MEDIA_FIELDS = (
     "aspect_ratio",
     "alt_text",
 )
+# Numbers in the API, but text in the archive's media rows.
+_MEDIA_NUMBERS = ("width", "height", "duration_millis")
 # Saved download fields, the API's names for them, and the suffix of the route that serves
 # each (routes/media.py).
 _DOWNLOAD_FIELDS = {
@@ -817,6 +819,9 @@ def _slim_media(items: Any, tweet_id: Any) -> list[Any]:
             slim.append(item)
             continue
         picked = {key: item[key] for key in _MEDIA_FIELDS if key in item}
+        for key in _MEDIA_NUMBERS:
+            if isinstance(value := picked.get(key), str):
+                picked[key] = int(value) if value.isdecimal() else None
         if isinstance(item.get("download"), dict):
             picked["download"] = {
                 name: _media_url(tweet_id, item.get("media_key"), item["download"][key], suffix)

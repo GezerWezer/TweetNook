@@ -570,6 +570,19 @@ def test_media_files_are_post_scoped_api_paths_in_lists_and_full_posts() -> None
     assert post_model(nested)["media"][0]["download"] == {"path": "/api/v1/tweets/1/media/3_1"}
 
 
+def test_media_dimensions_are_numbers_though_the_archive_stores_text() -> None:
+    saved = {"media_key": "3_1", "width": "1200", "height": "800", "duration_millis": "4000"}
+    unreadable = {"media_key": "3_2", "width": "wide", "height": None, "duration_millis": 12}
+
+    model = post_model(_post({"rest_id": "1", "legacy": {}}, media=[saved, unreadable]))
+
+    sizes = [
+        tuple(item[key] for key in ("width", "height", "duration_millis"))
+        for item in model["media"]
+    ]
+    assert sizes == [(1200, 800, 4000), (None, None, 12)]
+
+
 def test_every_post_time_is_iso_utc_or_null() -> None:
     model = post_model(
         _post(
