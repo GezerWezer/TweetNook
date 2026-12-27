@@ -40,7 +40,7 @@ function flyHome(pilot, label) {
         assert.ok(numbers.every(Number.isFinite), `${label}: not a number at frame ${i}`);
         // Faster than anything here can fall, so it would be a jump rather than movement.
         assert.ok(Math.hypot(c.x - was.x, c.y - was.y) < 3000 * FRAME, `${label}: jumped at frame ${i}`);
-        assert.ok(c.x > ROOM.left - 1 && c.x < ROOM.right + 1 && c.y < ROOM.bottom + 1, `${label}: left the window at frame ${i}`);
+        assert.ok(c.x > ROOM.left - 1 && c.x < ROOM.right + 1 && c.y > ROOM.top - 1 && c.y < ROOM.bottom + 1, `${label}: left the window at frame ${i}`);
         was = c;
         if (pilot.isHome) return i * FRAME;
     }
@@ -127,12 +127,16 @@ test('held still Nook only blinks, and only a hard shake shocks it', () => {
         return shocked;
     };
     shake(0, 2);
-    const poses = [];
-    for (let i = 0; i < 120; i++) { pilot.advance(FRAME); poses.push({ ...pilot.pose, rot: pilot.rot }); }
+    const poses = [], blinks = [];
+    // Longer than the longest wait between two blinks.
+    for (let i = 0; i < 330; i++) { pilot.advance(FRAME); poses.push({ ...pilot.pose, rot: pilot.rot }); blinks.push(pilot.blink); }
     for (const name of Object.keys(poses[0])) {
         const values = poses.map(pose => pose[name]);
         assert.ok(Math.max(...values) - Math.min(...values) < 0.05, `${name} moved while held still`);
     }
+    const shut = blinks.findIndex(blink => blink > 0.8);
+    assert.ok(shut > 0 && blinks.slice(0, shut).includes(0) && blinks.slice(shut).includes(0), 'the eye shuts and opens again');
+    assert.ok(blinks.filter(blink => blink > 0).length < 330 / 10, 'the eye is open nearly all the time');
     assert.equal(shake(400, 1.5), 0, 'an ordinary drag does not shock Nook');
     assert.ok(shake(1300, 1.5) > 45, 'a hard shake does');
 });
@@ -160,7 +164,9 @@ test('a pixel Nook keeps every pixel and an upright grid on each way home', () =
             assert.doesNotMatch(markup, /NaN|matrix|rotate/, `${gear} at frame ${i}`);
             if (Math.abs(Math.sin(pilot.rot + pilot.turn)) > 0.5) tilted++;
             // The grid runs from -16 to 80. Ink in its outermost cells would have been cut off.
-            for (const [, x, y, w] of markup.matchAll(/M(-?\d+) (-?\d+)h(\d+)v1/g)) {
+            const runs = [...markup.matchAll(/M(-?\d+) (-?\d+)h(\d+)v1/g)];
+            assert.ok(runs.length, `${gear} at frame ${i}: drew nothing`);
+            for (const [, x, y, w] of runs) {
                 assert.ok(+x > -16 && +x + +w < 80 && +y > -16 && +y < 79, `${gear} at frame ${i}: cut off at ${x},${y}`);
             }
         }

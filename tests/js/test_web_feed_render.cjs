@@ -316,12 +316,14 @@ test('a quote shows its own quote nested inside it, as X does', () => {
     assert.equal(event.propagationStopped, true);
     app.openNestedQuote({ target: quoteText, stopPropagation() { throw new Error('outside'); } });
 
-    const template = pageHtml();
+    // Each conversation view has one place for its main post's nested quote, and that quote's
+    // note comes right after it.
+    const template = pageHtml().replace(/>\s+</g, '><');
     for (const name of ['threadData?.main', 'panelThreadData?.main']) {
         const slot = `<div x-html="renderNestedQuote(getQuoteTweet(${name}))" @click="openNestedQuote($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>`;
         const hasMedia = `getQuoteTweet(${name})?.media?.length`;
-        assert.equal(template.split(slot).length - 1, name.endsWith('main') ? 1 : 2);
-        assert.ok(template.includes(`${slot}\n${' '.repeat(template.split(slot)[0].split('\n').at(-1).length)}<div x-html="renderCommunityNote(getQuoteTweet(${name}), true, false, Boolean(${hasMedia}))"`));
+        assert.equal(template.split(slot).length - 1, 1);
+        assert.ok(template.includes(`${slot}<div x-html="renderCommunityNote(getQuoteTweet(${name}), true, false, Boolean(${hasMedia}))"`));
     }
     const css = pageCss();
     assert.match(css, /\.quote-nested \{[^}]*margin-top: 12px;[^}]*padding: 8px 0 8px 15px;/);
@@ -543,8 +545,12 @@ test('proposed community notes are labelled as X labels them', () => {
         assert.doesNotMatch(note, /Needs ratings|accent-color\)" class="w-\[18px\]/);
         assert.doesNotMatch(note, /Readers added context|community-note-history/);
     }
-    const published = app.renderCommunityNote({ tweet_id: '7', note: { text: 'x', links: [], proposed: false } });
+    // The same recorded history gives a published note its button.
+    const published = app.renderCommunityNote({ ...raw, note: { text: 'x', links: [], proposed: false } });
     assert.doesNotMatch(published, /community-note-proposed|community-note-status/);
+    assert.match(published, /community-note-history" data-note-history="7"/);
+    const unchanged = app.renderCommunityNote({ tweet_id: '7', note: { text: 'x', links: [], proposed: false }, display: { note_history: false } });
+    assert.doesNotMatch(unchanged, /community-note-history/);
 });
 
 test('community notes use the short heading everywhere and omit footers', () => {

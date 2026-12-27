@@ -51,7 +51,10 @@ test('the toggle switches classic themes and the page remembers the choice', () 
 
 test('the reference keeps the accent picked for a classic theme in Settings', () => {
     const context = browserContext('/api/docs');
-    context.localStorage.setItem('tvx-theme', 'classic-dark');
+    // The app's own theme, painted first, has another accent than the scheme the page opens in.
+    context.localStorage.setItem('tvx-theme', 'classic-light');
+    context.localStorage.setItem('tvx-accent-classic-light', '#00ba7c');
+    context.localStorage.setItem('tvx-api-docs-scheme', 'dark');
     context.localStorage.setItem('tvx-accent-classic-dark', '#f91880');
     context.document.querySelector = () => ({ setAttribute() {}, addEventListener() {} });
     loadScripts(context, ['themes.js', 'api-docs.js'], 'null');
@@ -60,18 +63,27 @@ test('the reference keeps the accent picked for a classic theme in Settings', ()
 
 test('a jump to a section stops below the glass header', () => {
     const context = browserContext('/api/docs');
-    context.document.querySelector = () => null;
-    const offsetJumps = loadScripts(context, ['themes.js', 'api-docs.js'], 'apiDocsOffsetJumps');
+    const button = { setAttribute() {}, addEventListener() {} };
     const calls = [];
     const main = { scrollTo(...args) { calls.push(args); } };
     // The arguments come from the page's realm: compare plain copies.
     const lastCall = () => JSON.parse(JSON.stringify(calls.pop()));
+    const search = {};
+    const listeners = {};
     const rapiDoc = {
-        shadowRoot: { querySelector: selector => (selector === '.main-content' ? main : null) },
+        addEventListener(type, listener) { listeners[type] = listener; },
+        shadowRoot: {
+            querySelector: selector => (selector === '.main-content' ? main : null),
+            getElementById: id => (id === 'input-advanced-search-dialog' ? search : null),
+        },
         computedStyle: { getPropertyValue: name => (name === '--api-docs-scroll-offset' ? '69px' : '') },
     };
-    offsetJumps(rapiDoc);
-    offsetJumps(rapiDoc); // A second spec load doesn't take the offset off twice.
+    context.document.querySelector = selector => ({ 'rapi-doc': rapiDoc, '.api-docs-scheme': button })[selector];
+    loadScripts(context, ['themes.js', 'api-docs.js'], 'null');
+    context.__state.events.get('document:DOMContentLoaded')();
+    listeners['spec-loaded']();
+    listeners['spec-loaded'](); // A second spec load doesn't take the offset off twice.
+    assert.equal(search.placeholder, 'Search the reference');
 
     main.scrollTo({ top: 1200, behavior: 'smooth' });
     assert.deepEqual(lastCall(), [{ top: 1131, behavior: 'smooth' }]);

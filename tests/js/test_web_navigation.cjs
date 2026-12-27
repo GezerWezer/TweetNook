@@ -42,7 +42,11 @@ test('detail routes parse and generate canonical string tweet IDs', () => {
 
 test('single-column thread quote count tolerates route teardown', () => {
     const html = pageHtml();
-    assert.match(html, /threadData\?\.saved_quote_count > 0/);
+    const expression = html.match(/x-if="([^"]*\bthreadData\?\.saved_quote_count[^"]*)"/)[1];
+    const shown = threadData => Boolean(vm.runInNewContext(expression, { threadData }));
+    assert.equal(shown(null), false);
+    assert.equal(shown({ main: null, saved_quote_count: 0 }), false);
+    assert.equal(shown({ main: null, saved_quote_count: 2 }), true);
 });
 
 test('split-panel view counts tolerate conversation teardown during resize', () => {
@@ -916,8 +920,8 @@ test('the page requests the first feed page, status and a linked conversation be
     };
     const { context, requests } = run('/post/42');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
-    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status']);
+    assert.deepEqual(requests, [`${app.feedUrl()}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
+    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl()}&cursor=`, '/api/v1/status']);
     assert.deepEqual(run('/', true).requests, [], 'the static demo has no API');
 
     // A search link asks for that search's first page, exactly as the app will.
@@ -937,7 +941,7 @@ test('the page requests the first feed page, status and a linked conversation be
     assert.deepEqual(run('/search?q=cats&sort=random').requests, ['/api/v1/status'], 'the app picks the random seed');
 
     // The app adopts each early request once instead of asking again.
-    app.requestFeedPage(`${app.feedUrl(1)}&cursor=`, { speculative: true });
+    app.requestFeedPage(`${app.feedUrl()}&cursor=`, { speculative: true });
     app.loadThread('42').catch(() => {});
     app.fetchActivityStatus();
     assert.equal(requests.length, 3);

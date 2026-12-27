@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { ROOT, test, run } = require('./web_harness.cjs');
+const { FakeElement, ROOT, test, run } = require('./web_harness.cjs');
 
 // The scripts in the order the chat page inlines them, read from cards.py's _SCRIPTS, so the
 // harness loads what the page does.
@@ -27,6 +27,49 @@ function chat() {
     context.window = context;
     for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
     return context;
+}
+
+// The page itself (cards.html) in a chat app's frame: its own scripts, which speak to the app
+// over postMessage. `sent` holds what the page asked or told the app, `reply` answers its latest
+// request for a method (or a tool), and `tell` sends it a notification.
+function openPage() {
+    const html = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
+    const [before, main] = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+    const container = new FakeElement('div');
+    container.connected = true;
+    const sent = [];
+    const listeners = {};
+    const app = { postMessage: message => sent.push(JSON.parse(JSON.stringify(message))) };
+    const context = vm.createContext({
+        console, URL, Intl, setTimeout, clearTimeout, location: { origin: 'null' }, parent: app,
+        requestAnimationFrame: setImmediate, cancelAnimationFrame: clearImmediate,
+        matchMedia: () => ({ matches: false }),
+        ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+        addEventListener: (type, listener) => { listeners[type] = listener; },
+        document: {
+            getElementById: id => (id === 'cards' ? container : null),
+            documentElement: new FakeElement('html'),
+            addEventListener() {},
+        },
+    });
+    context.window = context;
+    vm.runInContext(before, context);
+    for (const file of pageScripts()) vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
+    vm.runInContext(main, context, { filename: 'cards.html' });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    const receive = async message => {
+        listeners.message({ source: app, data: { jsonrpc: '2.0', ...message } });
+        await settle();
+    };
+    return {
+        container, sent,
+        reply: (method, result) => {
+            const request = sent.findLast(message => message.method === method || message.params?.name === method);
+            assert.ok(request?.id, `the page never asked for ${method}`);
+            return receive({ id: request.id, result });
+        },
+        tell: (method, params) => receive({ method, params }),
+    };
 }
 
 const AUTHOR = { id: '9', username: 'ann', display_name: 'Ann' };
@@ -58,6 +101,41 @@ test("a saved video keeps its archive path for the view to fetch, with the feed'
     assert.match(card, /poster="data:image\/jpeg;base64,UE9TVEVS"/);
     assert.match(card, /data-video-controls/);
     assert.match(card, />0:04</);
+});
+
+// The keys below are written out: they are what the server puts in a result's _meta
+// (tests/mcp/test_cards_mcp.py), and the page has its own copy of them.
+test('the page draws a result, readies its video and shows the file the server sends', async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark' } });
+    const video = { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/2/media/v', thumbnail_path: '/api/v1/tweets/2/media/v/poster' } };
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { posts: [post('1', { media: [PHOTO] }), post('2', { media: [video] })], images: IMAGES, post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+
+    assert.equal(page.container.hidden, false);
+    assert.equal(page.container.querySelectorAll('.feed-card').length, 2);
+    const drawn = page.container.querySelector('video');
+    assert.equal(drawn.getAttribute('src'), null, 'the frame never loads the archive path');
+    assert.ok(drawn.hasAttribute('data-video-player'), "the feed's player has its controls on it");
+    assert.deepEqual(page.sent.at(-1).params, { name: 'play_video', arguments: { post_id: '2', media_key: 'v' } });
+
+    await page.reply('play_video', { _meta: { 'tweetnook/video': 'data:video/mp4;base64,Vg==' } });
+    assert.equal(drawn.src, 'data:video/mp4;base64,Vg==');
+});
+
+test("the page asks for a sample post's pictures and draws them on its card", async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} } });
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { sample: true, posts: [post('1', { media: [PHOTO], tags: TAGGED })], post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+    const pictures = () => page.container.querySelectorAll('img').map(image => image.getAttribute('src'));
+    assert.ok(!pictures().includes(IMAGES['/api/v1/tweets/1/media/p1']));
+    assert.deepEqual(page.sent.at(-1).params, { name: 'post_pictures', arguments: { post_id: '1' } });
+
+    await page.reply('post_pictures', { _meta: { 'tweetnook/cards': { images: IMAGES } } });
+    assert.ok(pictures().includes(IMAGES['/api/v1/tweets/1/media/p1']));
 });
 
 test("a video whose file isn't saved shows its poster as a still", () => {
@@ -195,9 +273,10 @@ test('a post gone from X keeps its mark, and the view hides only the menu beside
 test('the page has every player function its scripts call', () => {
     const page = fs.readFileSync(path.join(ROOT, 'tweetnook', 'mcp', 'cards.html'), 'utf8');
     const source = [page, ...pageScripts().map(file => fs.readFileSync(file, 'utf8'))].join('\n');
-    const called = new Set([...source.matchAll(/(?<![.\w])(tweetNook[A-Z]\w*)\(/g)].map(match => match[1]));
+    // A declaration is no call.
+    const called = new Set([...source.matchAll(/(?<!function |[.\w])(tweetNook[A-Z]\w*)\(/g)].map(match => match[1]));
 
-    assert.ok(called.has('tweetNookInitVideoPlayer'));
+    assert.ok(called.size > 10, [...called].join());
     // One left out throws while a card is set up, and the chat shows nothing.
     assert.deepEqual([...called].filter(name => !new RegExp(`(function|const) ${name}\\b`).test(source)), []);
 });
@@ -340,7 +419,9 @@ function sampleView(posts, { sendMessage = null } = {}) {
         drawn: (_body, quotes) => shownQuotes.push(Object.keys(quotes)),
     });
     const answer = async (id, images) => {
-        const [request] = waiting.splice(waiting.findIndex(item => item.id === id), 1);
+        const index = waiting.findIndex(item => item.id === id);
+        assert.ok(index >= 0, `nothing asked for post ${id}'s pictures`);
+        const [request] = waiting.splice(index, 1);
         if (images) request.resolve(images); else request.reject(new Error('refused'));
         await new Promise(resolve => setImmediate(resolve));
     };

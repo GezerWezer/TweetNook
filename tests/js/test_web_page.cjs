@@ -117,7 +117,8 @@ test('typed values sit in a shared field box', () => {
     const html = pageHtml().replace(/<!--[\s\S]*?-->/g, '');
     const VOID = new Set(['input', 'img', 'br', 'hr', 'meta', 'link', 'source', 'track', 'wbr', 'col', 'area', 'base', 'embed', 'param']);
     // Tagging preferences and instructions are notes, edited where they stand, so their lines have no box.
-    const BOXES = /\bnook-(?:field|input|search|pref)\b/;
+    // Whole class names, so another nook-pref-… wrapper doesn't excuse an input inside it.
+    const BOXES = /\bnook-(?:field|input|search)\b|(?:^|\s)nook-pref(?:-add)?(?=\s|$)/;
     const NOT_TYPED = /\btype="(?:checkbox|radio|range|file|hidden|color)"/;
     const stack = [];
     const loose = [];

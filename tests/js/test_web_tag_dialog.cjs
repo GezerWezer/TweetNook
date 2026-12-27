@@ -10,6 +10,7 @@ const {
     immediateComponent,
     loadScripts,
     mountTagDialog,
+    parseFakeHTML,
     test,
     run,
 } = require('./web_harness.cjs');
@@ -143,16 +144,28 @@ test('a video lists each line once, with when it first shows, and lights the lin
     assert.deepEqual([...first.matchAll(/<button[^>]*data-time="(\d+)"[^>]*>([^<]+)</g)].map(match => match.slice(1)),
         [['1', '0:00'], ['1', '0:00'], ['2000', '0:02']]);
 
+    // Its player plays only when asked, which the feed's autoplay knows by this mark.
+    const stage = parseFakeHTML(dialog.tagMediaStageHtml()).find(node => node.querySelector);
+    assert.ok(stage.querySelector('video').closest('[data-video-in-place]'));
+
     const seeks = [];
-    dialog.tagMediaSeek = time => seeks.push(time);
+    const player = {
+        paused: false, preload: 'none',
+        pause() { this.paused = true; },
+        set currentTime(seconds) { seeks.push([seconds, this.paused]); },
+    };
+    const findElement = context.document.querySelector;
+    context.document.querySelector = selector => (
+        selector === '.nook-td-stage video.nook-td-picture' ? player : findElement.call(context.document, selector));
     const weatherRow = { tagName: 'LI', dataset: { tagAct: 'seek', time: '2000' } };
     const clickRow = () => dialog.tagMediaClick({ target: { closest: () => weatherRow } });
     clickRow();
-    assert.deepEqual(seeks, [2000], 'clicking the row text seeks');
+    assert.deepEqual(seeks, [[2, true]], 'clicking the row text pauses the video at that line');
+    assert.equal(player.preload, 'auto');
     const getSelection = context.window.getSelection;
     context.window.getSelection = () => ({ isCollapsed: false });
     clickRow();
-    assert.deepEqual(seeks, [2000], 'a click that ends selecting the text doesn\'t seek');
+    assert.equal(seeks.length, 1, 'a click that ends selecting the text doesn\'t seek');
     context.window.getSelection = getSelection;
     assert.match(first, />50%</);
     assert.doesNotMatch(first, /Poster only/);
@@ -194,7 +207,7 @@ test('caption spans overlap across readings, and a timed row seeks inside even a
 });
 
 test('a picture lists a repeated line once and lights every box it was read in', async () => {
-    const { dialog, requests, open } = dialogWith([{ tweet_id: '1', media: [photo('a')] }]);
+    const { context, dialog, requests, open } = dialogWith([{ tweet_id: '1', media: [photo('a')] }]);
     open('1');
     requests[0].answer({
         parts: [{ media_key: 'a', part: 'image' }],
@@ -204,7 +217,16 @@ test('a picture lists a repeated line once and lights every box it was read in',
     const markup = dialog.tagMediaTextHtml();
     assert.deepEqual([...markup.matchAll(/data-line="([^"]*)">\s*<span class="nook-td-line-text">([^<]*)</g)].map(match => [match[2], match[1]]),
         [['SALE', 'sale'], ['Shoes', 'shoes']]);
-    assert.deepEqual([...dialog.tagMediaStageHtml().matchAll(/<rect data-line="([^"]+)"/g)].map(match => match[1]), ['sale', 'shoes', 'sale']);
+    const stage = parseFakeHTML(`<div class="nook-td-stage">${dialog.tagMediaStageHtml()}</div>`)[0];
+    const boxes = stage.querySelectorAll('rect[data-line]');
+    assert.deepEqual(boxes.map(box => box.dataset.line), ['sale', 'shoes', 'sale']);
+    context.document.querySelectorAll = selector => (selector === '.nook-td-stage rect[data-line]' ? boxes : []);
+    const lit = () => boxes.map(box => box.classList.contains('is-hot'));
+    const [row] = parseFakeHTML(markup).flatMap(node => node.querySelectorAll?.('li[data-line="sale"]') || []);
+    dialog.tagMediaHover({ target: row.querySelector('.nook-td-line-text') });
+    assert.deepEqual(lit(), [true, false, true], 'both boxes with the line under the pointer');
+    dialog.tagMediaHover(null);
+    assert.deepEqual(lit(), [false, false, false], 'none once the pointer leaves the list');
     assert.doesNotMatch(markup, /is-on|data-tag-act="seek"/, 'a picture has no times');
 });
 
