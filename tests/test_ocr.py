@@ -534,9 +534,8 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
         )
         store.save_ocr(_target("2", "3_q", OcrPart.IMAGE), [_reading("cafe menu")], reader=READER)
 
-        matches = store.ocr_matching_lines(["1"], ["cafe", "garden*", "#cafe", '"the end"'])
-        # Hashtags aren't text, and a term matches whole words without `*`.
-        assert store.ocr_matching_lines(["1"], ["#cafe"]) == {}
+        matches = store.ocr_matching_lines(["1"], ["cafe", "garden*", '"the end"'])
+        # A term matches whole words without `*`.
         assert store.ocr_matching_lines(["1"], ["gard"]) == {}
         assert _indexed(store, "cafe") == ["1", "2"]
     assert [(m["media_key"], m["time_ms"]) for m in matches["1"]] == [

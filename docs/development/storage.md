@@ -36,7 +36,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `search.py` | Full-text and structured search. |
 | `facets.py` | Counts of a search's matches grouped by date, author, tag and other facets. |
 | `search_query.py` | Search query parsing, filter predicates, sorts and cursors, shared by CLI search and web feeds. |
-| `word_matches.py` | The posts one searched word finds in post text, author names and media text, and their relevance rank. |
+| `word_matches.py` | The posts one searched word finds in each place `in:` can name, and their relevance rank. |
 | `spellings.py` | The other spellings a searched word also matches: contractions and hyphenated words. |
 | `ordering.py` | Logical-post membership keys and shared chronological ordering for feeds and mixed search. |
 | `like_order.py` | Like order rebuilt from captured observations. |
@@ -186,7 +186,7 @@ The shared connection is a `SerializedConnection` (`connection.py`), which runs 
 
 `archive_tweet_content` holds `has_content` and `has_note` for membership and context-object row keys. Insert/update/delete triggers maintain these indexed flags. When no membership or context object has captured content, the uncaptured filter also checks separate media and Article records by indexed tweet ID and scalar fields. Feeds and Community Note searches do not need to parse JSON on each read.
 
-`post_description_fts` indexes `post_descriptions` and `ocr_text_fts` indexes `ocr_text`, each keyed by its table's rowid and built by `create_text_index`. Ordinary text clauses also match media text; keep description matching separate from them.
+`post_description_fts` indexes `post_descriptions` and `ocr_text_fts` indexes `ocr_text`, each keyed by its table's rowid and built by `create_text_index`. Ordinary text clauses also match media text, but only match descriptions when the search says `in:description`.
 
 Creation and migration establish the scalar and full-text indexes. `rebuild_search_index` is the explicit rebuild path. Opening a current-schema archive does not repair missing indexes or run an integrity check.
 

@@ -62,8 +62,10 @@ _STRINGS = {"type": "array", "items": {"type": "string"}}
 _QUERY = {
     "type": "string",
     "description": (
-        'Omit to list all posts. Words all must match; also matches text read from images. "exact '
-        'phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
+        "Omit to list all posts. Words all must match, in post text, author names or text read "
+        "from images; in:text, in:media (image and video text) or in:description (saved "
+        "descriptions) looks only there, two in: look in both, -in:media leaves it out. "
+        '"exact phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
         "clauses beside it, no parentheses (a OR b c = (a or b) and c). AND optional. "
         "OR/AND/NOT uppercase. A post ID or link finds that post. "
         "from:/to:/mentions:handle. #x or hashtag:x. tag:x (saved tags). description:x "
@@ -294,7 +296,13 @@ class ArchiveTools:
             lines.append("No posts.")
         matched = page.get("ocr_matches") or {}
         lines += [
-            post_text(post, brief=True, image_text=_matched_lines(matched, post))
+            post_text(
+                post,
+                brief=True,
+                image_text=_matched_lines(matched, post),
+                # What a search of descriptions matched, so the result doesn't look unrelated.
+                description=bool(page.get("description_terms")),
+            )
             for post in page["tweets"]
         ]
         if page.get("next_cursor"):
@@ -435,12 +443,21 @@ class ArchiveTools:
         return text("\n".join(lines))
 
 
-def post_text(post: dict[str, Any], *, brief: bool = False, image_text: str | None = None) -> str:
+def post_text(
+    post: dict[str, Any],
+    *,
+    brief: bool = False,
+    image_text: str | None = None,
+    description: bool = False,
+) -> str:
     """A post as compact text; ``brief`` caps long text, for lists of posts. ``image_text`` is
-    the text read from its images: all of it, or with ``brief`` the lines a search matched."""
+    the text read from its images: all of it, or with ``brief`` the lines a search matched.
+    ``description`` keeps the saved description in a brief post."""
     if post.get("retweeted_tweet"):
         reposter = _handle(post.get("author") or {})
-        reposted = post_text(post["retweeted_tweet"], brief=brief, image_text=image_text)
+        reposted = post_text(
+            post["retweeted_tweet"], brief=brief, image_text=image_text, description=description
+        )
         return f"Repost by {reposter} of:\n{reposted}"
     author = post.get("author") or {}
     head = [f"Post {post['tweet_id']}", _date(post.get("created_at")), _handle(author)]
@@ -490,12 +507,12 @@ def post_text(post: dict[str, Any], *, brief: bool = False, image_text: str | No
         lines.append(f"Article: {article['title']}{summary}".rstrip(": "))
     quoted = post.get("quoted_tweet")
     if quoted:
-        quote = post_text(quoted, brief=True)
+        quote = post_text(quoted, brief=True, description=description)
         lines.append("Quoting: " + quote.replace("\n", "\n  "))
     tags = post.get("tags") or {}
     if tags.get("tags"):
         lines.append("Tags: " + ", ".join(tags["tags"]))
-    if tags.get("description") and not brief:
+    if tags.get("description") and (description or not brief):
         lines.append(f"Description: {tags['description']}")
     note = post.get("note") or {}
     if note.get("text") and not brief:

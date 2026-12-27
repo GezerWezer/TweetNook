@@ -8,6 +8,7 @@ import json
 import math
 import re
 import secrets
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -24,6 +25,7 @@ from tweetnook.storage.facets import FacetCounts
 from tweetnook.storage.like_order import LIKE_SORTS
 from tweetnook.storage.ordering import ADDED_SORTS
 from tweetnook.storage.spellings import other_spellings
+from tweetnook.storage.word_matches import DEFAULT_PLACES
 
 from .record_types import RecordType
 
@@ -55,9 +57,12 @@ _FILTER_KEYS = frozenset(
         "description",
         "hashtag",
         "lang",
+        "in",
     }
 )
 _FILTER_VALUES = {
+    # Not a filter on posts: it says where the search's words are looked for.
+    "in": frozenset({"text", "media", "description"}),
     "has": frozenset({"article", "media", "image", "video", "links", "note"}),
     "is": frozenset(
         {
@@ -145,6 +150,8 @@ class SearchClause:
 @dataclass(frozen=True, slots=True)
 class ParsedSearchQuery:
     groups: tuple[tuple[SearchClause, ...], ...]
+    # Where the words are looked for, as in: chooses; the filters don't depend on it.
+    places: frozenset[str] = DEFAULT_PLACES
 
     @property
     def has_or(self) -> bool:
@@ -162,29 +169,55 @@ class ParsedSearchQuery:
             for clause in group
         )
 
+    def _positive(self) -> Iterator[SearchClause]:
+        return (clause for group in self.groups for clause in group if not clause.negated)
+
+    def _words_in(self, place: str) -> list[str]:
+        """The words looked for in one place, each spelling, keeping phrases and prefixes."""
+        if place not in self.places:
+            return []
+        return [
+            term
+            for clause in self._positive()
+            if clause.kind == "text"
+            for term in clause.spellings
+        ]
+
     def positive_text_terms(self) -> list[str]:
-        terms: list[str] = []
-        for group in self.groups:
-            for clause in group:
-                if clause.kind != "text" or clause.negated:
-                    continue
-                for value in clause.spellings:
-                    if value.startswith('"') and value.endswith('"'):
-                        value = value[1:-1]
-                    terms.extend(part for part in value.split() if part)
-        return list(dict.fromkeys(terms))
+        """The single words to mark in a post's text."""
+        return list(
+            dict.fromkeys(
+                part for term in self._words_in("text") for part in _strip_quotes(term).split()
+            )
+        )
 
     def highlight_terms(self) -> list[str]:
-        """Visible positive text/hashtag clauses, preserving phrase and prefix syntax."""
+        """Words and hashtags to mark in a post's text, preserving phrase and prefix syntax."""
+        words = "text" in self.places
         return list(
             dict.fromkeys(
                 term
-                for group in self.groups
-                for clause in group
-                if not clause.negated and (clause.kind == "text" or clause.key == "hashtag")
+                for clause in self._positive()
+                if clause.key == "hashtag" or (words and clause.kind == "text")
                 for term in (clause.spellings if clause.kind == "text" else [f"#{clause.value}"])
             )
         )
+
+    def media_terms(self) -> list[str]:
+        """Words to mark in the text read from a post's media."""
+        return list(dict.fromkeys(self._words_in("media")))
+
+    def description_terms(self) -> list[str]:
+        """Words to mark in a description: those looked for there, and description: words."""
+        named = [
+            term
+            for clause in self._positive()
+            if clause.key == "description"
+            for word in clause.value.split()
+            if word.rstrip("*")
+            for term in (word, *other_spellings(word))
+        ]
+        return list(dict.fromkeys([*self._words_in("description"), *named]))
 
 
 @dataclass(slots=True)
@@ -278,22 +311,30 @@ def _validate_filter(key: str, value: str) -> int | float | None:
     return None
 
 
+_PLACE_IN_OR = "in: applies to every word of a search, so it can't be an OR alternative."
+
+
 def parse_search_query(query: str | None) -> ParsedSearchQuery:
     """Parse implicit-AND search text with adjacent-clause OR groups."""
     groups: list[list[SearchClause]] = []
+    chosen_places: set[str] = set()
+    excluded_places: set[str] = set()
+    after_place = False
     join_with_or = False
     negate_next = False
     expecting_clause = False
 
     for token in _TOKEN_PATTERN.findall(query or ""):
         if token == "OR":
+            if after_place:
+                raise SearchQueryError(_PLACE_IN_OR)
             if not groups or join_with_or or expecting_clause:
                 raise SearchQueryError("OR must appear between two search clauses.")
             join_with_or = True
             expecting_clause = True
             continue
         if token == "AND":
-            if not groups or join_with_or or expecting_clause:
+            if not (groups or after_place) or join_with_or or expecting_clause:
                 raise SearchQueryError("AND must appear between two search clauses.")
             expecting_clause = True
             continue
@@ -322,6 +363,13 @@ def parse_search_query(query: str | None) -> ParsedSearchQuery:
             key = key.lower()
             value = _strip_quotes(raw_value).lower()
             numeric_value = _validate_filter(key, value)
+            if key == "in":
+                if join_with_or:
+                    raise SearchQueryError(_PLACE_IN_OR)
+                (excluded_places if negated else chosen_places).add(value)
+                after_place = True
+                expecting_clause = False
+                continue
             clause = SearchClause(
                 "filter", value, key=key, negated=negated, numeric_value=numeric_value
             )
@@ -338,10 +386,14 @@ def parse_search_query(query: str | None) -> ParsedSearchQuery:
             groups.append([clause])
         join_with_or = False
         expecting_clause = False
+        after_place = False
 
     if join_with_or or negate_next or expecting_clause:
         raise SearchQueryError("Search query cannot end with an operator.")
-    return ParsedSearchQuery(tuple(tuple(group) for group in groups))
+    places = frozenset(chosen_places or DEFAULT_PLACES) - excluded_places
+    if not places:
+        raise SearchQueryError("These in: filters leave nowhere to look.")
+    return ParsedSearchQuery(tuple(tuple(group) for group in groups), places)
 
 
 def _parse_twitter_date(date_str: str) -> float | None:
@@ -648,6 +700,8 @@ def _compile_tweet_query(parsed: ParsedSearchQuery) -> tuple[tuple, bool, bool]:
                 }
                 if clause.tweet_id is not None:
                     compiled_text["tweet_id"] = clause.tweet_id
+                if parsed.places != DEFAULT_PLACES:
+                    compiled_text["places"] = sorted(parsed.places)
                 compiled_group.append(compiled_text)
                 continue
             expression = _normalized_filter_expr(

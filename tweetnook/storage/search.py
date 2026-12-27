@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from tweetnook.storage.search_query import ParsedSearchQuery, SearchClause
 from .reads import ReadsMixin
 from .tags import TagsMixin
-from .word_matches import place_score, word_matches
+from .word_matches import DEFAULT_PLACES, place_score, word_matches
 
 SEARCH_KIND_POST = "post"
 SEARCH_KIND_ARTICLE = "article"
@@ -431,7 +431,9 @@ class SearchMixin(ReadsMixin, TagsMixin):
         if not parsed.groups:
             return []
         if types is None or SEARCH_KIND_ARTICLE in types:
-            if any(clause.kind == "filter" for group in parsed.groups for clause in group):
+            if parsed.places != DEFAULT_PLACES or any(
+                clause.kind == "filter" for group in parsed.groups for clause in group
+            ):
                 raise SearchQueryError(
                     "Structured filters apply to tweets; use filter:articles to find tweets "
                     "with attached articles."
@@ -732,18 +734,21 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     alias = f"text_match_{text_index}"
                     text_index += 1
                     compiled["alias"] = alias
+                    places = frozenset(compiled.get("places", DEFAULT_PLACES))
+                    if len(places) > 1 and "media" in places:
+                        # Most searches match no media text, and then need no relation for it.
+                        in_media = self.conn.execute(
+                            "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
+                            (prepared,),
+                        ).fetchone()
+                        places -= set() if in_media else {"media"}
                     matching = word_matches(
                         prepared,
+                        places=places,
                         membership=and_clauses(
                             f"archive.record_type = '{RecordType.TWEET}'", collection_expr
                         ),
                         ranked=sort == "relevance",
-                        # Most searches match no media text, and then need no relation for it.
-                        media=self.conn.execute(
-                            "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
-                            (prepared,),
-                        ).fetchone()
-                        is not None,
                         narrowed=narrow_ids is not None,
                         tweet_id=compiled.get("tweet_id"),
                     )

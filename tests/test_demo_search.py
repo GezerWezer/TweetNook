@@ -272,6 +272,18 @@ def test_demo_search_matches_sqlite(tmp_path):
         '"im"',
         "alice",
         "alice OR bob",
+        "alice in:text",
+        "bob -in:text",
+        "cats -in:media",
+        "cats in:media",
+        "bicycle in:description",
+        "café in:description",
+        "red in:text in:description",
+        "red cats in:text in:description",
+        "in:description -bicycle",
+        "NOT in:text alice",
+        "in:text",
+        "in:text AND cats",
         "bob cats",
         "jones alice",
         "from:alice bob",
@@ -413,10 +425,13 @@ def test_demo_search_matches_sqlite(tmp_path):
 
 def test_demo_looks_for_the_same_spellings():
     words = [spelling for word in CONTRACTIONS for spelling in (word, word.replace("'", ""))]
+    words += ["dont in:description", "description:dont*", 'a description:"b dont" #c in:media']
     words += ["we'll", "well", "I\u2019m,", "wi-fi", "-dont", '"dont"', "dont*", "2026-01-02"]
     results = demo_results(search_fixture(), [{"q": word} for word in words])
     for word, actual in zip(words, results, strict=True):
-        assert actual["body"]["highlight_terms"] == parse_search_query(word).highlight_terms(), word
+        expected = parse_search_query(word)
+        assert actual["body"]["highlight_terms"] == expected.highlight_terms(), word
+        assert actual["body"]["description_terms"] == expected.description_terms(), word
 
 
 def test_demo_rejects_invalid_searches_like_sqlite(tmp_path):
@@ -436,6 +451,13 @@ def test_demo_rejects_invalid_searches_like_sqlite(tmp_path):
         "since:2026-02-30",
         "since:yesterday",
         "description:***",
+        "in:bogus",
+        "in:text OR cats",
+        "cats OR in:text",
+        "cats in:text OR dogs",
+        "cats in:text AND",
+        "in:media -in:media",
+        "-in:text -in:media dogs in:text",
         'tag:""',
         "min_faves:nope",
         "min_replies:1.5",

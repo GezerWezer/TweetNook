@@ -37,7 +37,7 @@ tag:gardening
 tag:"weekend projects" has:video
 ```
 
-Tag searches also find saved posts that quote a post with that tag. A search for ordinary words looks in the post text; use `tag:` when you're searching your labels.
+Tag searches also find saved posts that quote a post with that tag. A search for ordinary words doesn't look at tags; use `tag:` when you're searching your labels.
 
 ### Managing tags
 

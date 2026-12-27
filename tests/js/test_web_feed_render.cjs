@@ -350,6 +350,34 @@ test('result highlights follow the returned query rather than edits to the searc
     assert.equal(list.children[0].querySelector('strong'), null);
 });
 
+test('a tweet found by its description shows the part that matched', async () => {
+    const { app, list, context } = feedListApp();
+    const load = async (tweet, terms) => {
+        context.fetch = async () => ({ok: true, status: 200, json: async () => ({
+            tweets: [{tweet_id: '1', text: 'look at my bike', author: {username: 'a'}, ...tweet}],
+            total: null, next_cursor: null, highlight_terms: [], ocr_matches: {}, description_terms: terms,
+        })});
+        app.searchQuery = `bike in:description ${terms}`;
+        await app.fetchTweets();
+        return list.children[0].querySelector('.description-match');
+    };
+    const tags = {tags: [], description: 'A red <b>bike</b> by the sea'};
+
+    const own = await load({tags}, ['bike']);
+    assert.equal(own.textContent, 'Description A red <b>bike</b> by the sea');
+    assert.equal(own.querySelector('strong').textContent, 'bike');
+    assert.equal(list.children[0].querySelectorAll('strong').length, 1);  // not the word in the tweet
+
+    const quoted = await load({quoted_tweet: {tweet_id: '2', text: 'q', author: {username: 'b'}, tags}}, ['bike']);
+    assert.equal(quoted.textContent, 'Quoted tweet\u2019s description A red <b>bike</b> by the sea');
+
+    const long = {tags: [], description: `${'many words first '.repeat(10)}then a bike`};
+    assert.match((await load({tags: long}, ['bike'])).textContent, /^Description \u2026(?:\w+ ){5,12}bike$/);
+
+    assert.equal(await load({tags}, []), null);
+    assert.equal(await load({tags}, ['car']), null);
+});
+
 test('text and card renderers escape HTML and reject active URL schemes', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(

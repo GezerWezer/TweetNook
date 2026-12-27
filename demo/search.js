@@ -6,7 +6,7 @@
         'from', 'to', 'mentions', 'since', 'until', 'since_time', 'until_time',
         'since_id', 'max_id', 'has', 'is', 'filter', 'min_retweets', 'min_faves',
         'min_replies', 'conversation_id', 'quoted_tweet_id', 'url', 'source',
-        'card_name', 'tag', 'description', 'hashtag',
+        'card_name', 'tag', 'description', 'hashtag', 'in',
     ]);
     function fixtureDate(value) {
         const timestamp = Date.parse(value);
@@ -14,6 +14,7 @@
     }
 
     const filterValues = {
+        in: ['text', 'media', 'description'],
         has: ['article', 'media', 'image', 'video', 'links', 'note'],
         is: ['hidden', 'missing', 'quote', 'reply', 'resurrected', 'retweet', 'thread', 'uncaptured', 'verified'],
         filter: ['articles', 'images', 'links', 'media', 'native_video', 'nativeretweets',
@@ -84,13 +85,17 @@
         }
     }
 
+    const placeInOr = "in: applies to every word of a search, so it can't be an OR alternative.";
+
     function parseQuery(query) {
         const groups = [];
-        let joinWithOr = false, negateNext = false, expectingClause = false;
+        const chosen = new Set(), excluded = new Set();
+        let joinWithOr = false, negateNext = false, expectingClause = false, afterPlace = false;
         const tokens = String(query || '').match(/-?[\p{L}\p{N}_]+:(?:"[^"]*"|[^\s]+)|-?"[^"]*"|[^\s]+/gu) || [];
         for (let token of tokens) {
             if (token === 'OR' || token === 'AND') {
-                if (!groups.length || joinWithOr || expectingClause) {
+                if (token === 'OR' && afterPlace) throw new SearchError(placeInOr);
+                if (!(groups.length || afterPlace) || joinWithOr || expectingClause) {
                     throw new SearchError(`${token} must appear between two search clauses.`);
                 }
                 joinWithOr = token === 'OR';
@@ -112,6 +117,13 @@
                 const key = filter[1].toLowerCase();
                 const value = filter[2].replace(/^"(.*)"$/, '$1').toLowerCase();
                 validateFilter(key, value);
+                if (key === 'in') {
+                    if (joinWithOr) throw new SearchError(placeInOr);
+                    (negated ? excluded : chosen).add(value);
+                    afterPlace = true;
+                    expectingClause = false;
+                    continue;
+                }
                 clause = {kind: 'filter', key, value, negated};
             } else if (token.startsWith('#') && token.length > 1) {
                 clause = {kind: 'filter', key: 'hashtag', value: token.slice(1).toLowerCase(), negated};
@@ -123,8 +135,13 @@
             else groups.push([clause]);
             joinWithOr = false;
             expectingClause = false;
+            afterPlace = false;
         }
         if (joinWithOr || negateNext || expectingClause) throw new SearchError('Search query cannot end with an operator.');
+        // Where every word is looked for. The demo's posts have no text read from media.
+        const places = (chosen.size ? [...chosen] : ['text', 'author', 'media']).filter(place => !excluded.has(place));
+        if (!places.length) throw new SearchError('These in: filters leave nowhere to look.');
+        for (const clause of groups.flat()) if (clause.kind === 'text') clause.places = places;
         return groups;
     }
 
@@ -184,9 +201,22 @@
         return frequency;
     }
 
-    function matchesText(tweet, token) {
+    // The columns a word can be found in, by place, and the score of a match there. Where it
+    // is found comes first and BM25 only orders posts within a place, as in the archive
+    // (storage/word_matches.py).
+    const placeScores = {text: 30, author: 20, description: 0};
+
+    function placeColumns(tweet, place) {
+        if (place === 'description') return [normalizedWords(tweet.tags?.description), normalizedWords(tweet.quoted_tweet?.tags?.description)];
         const columns = textColumns(tweet);
-        return token.spellings.some(term => phraseFrequency(columns, phraseSpec(term)) > 0);
+        return place === 'text' ? columns.slice(2) : place === 'author' ? columns.slice(0, 2) : [];
+    }
+
+    function matchesText(tweet, token) {
+        return token.places.some(place => {
+            const columns = placeColumns(tweet, place);
+            return token.spellings.some(term => phraseFrequency(columns, phraseSpec(term)) > 0);
+        });
     }
 
     function casefold(value) {
@@ -305,45 +335,62 @@
         }));
     }
 
-    // Where a word is found comes first and BM25 only orders posts within each place, as in
-    // the archive (storage/word_matches.py). The columns are textColumns' own.
-    const wordPlaces = [{score: 30, columns: [2, 3]}, {score: 20, columns: [0, 1]}];
+    // BM25 of one word, in any of its spellings, for each {columns, length, weight}: the
+    // columns to look in, the words in the whole row, and how many rows it stands for.
+    function wordScores(documents, spellings) {
+        const size = documents.reduce((sum, doc) => sum + doc.weight, 0);
+        const average = documents.reduce((sum, doc) => sum + doc.weight * doc.length, 0) / (size || 1);
+        const scores = documents.map(() => 0);
+        for (const spec of spellings.map(phraseSpec)) {
+            const frequencies = documents.map(doc => phraseFrequency(doc.columns, spec));
+            const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
+            const log = Math.log((size - hits + 0.5) / (hits + 0.5));
+            const idf = log <= 0 ? 0.000001 : log;
+            frequencies.forEach((frequency, i) => {
+                if (frequency) scores[i] += idf * frequency * 2.2
+                    / (frequency + 1.2 * (0.25 + 0.75 * documents[i].length / average));
+            });
+        }
+        return scores;
+    }
 
     function relevanceScores(corpus, groups) {
         // SQLite indexes one document per membership, including hidden entries;
         // filtering before computing corpus statistics changes BM25 result order.
-        const documents = corpus.filter(tweet => tweet._demo.collections.length).map(tweet => ({
-            tweet, columns: textColumns(tweet), weight: tweet._demo.collections.length,
-        }));
-        const size = documents.reduce((sum, doc) => sum + doc.weight, 0);
-        const average = documents.reduce((sum, doc) => sum + doc.weight * doc.columns.flat().length, 0) / (size || 1);
-        const scores = new Map(corpus.map(tweet => [tweet.tweet_id, 0]));
+        const saved = corpus.filter(tweet => tweet._demo.collections.length);
+        const lengths = saved.map(tweet => textColumns(tweet).flat().length);
+        // Descriptions have an index of their own, one document each.
+        const described = corpus.filter(tweet => tweet.tags?.description);
+        const inPlace = {
+            text: spellings => postScores('text', spellings),
+            author: spellings => postScores('author', spellings),
+            description(spellings) {
+                const scores = wordScores(described.map(tweet => {
+                    const words = normalizedWords(tweet.tags.description);
+                    return {columns: [words], length: words.length, weight: 1};
+                }), spellings);
+                const byId = new Map(described.map((tweet, i) => [tweet.tweet_id, scores[i]]));
+                return saved.map(tweet => Math.max(byId.get(tweet.tweet_id) || 0, byId.get(tweet.quoted_tweet?.tweet_id) || 0));
+            },
+        };
+        function postScores(place, spellings) {
+            return wordScores(saved.map((tweet, i) => ({
+                columns: placeColumns(tweet, place), length: lengths[i], weight: tweet._demo.collections.length,
+            })), spellings);
+        }
+        const totals = new Map(corpus.map(tweet => [tweet.tweet_id, 0]));
         for (const group of groups) {
-            const alternatives = new Map();
+            const best = saved.map(() => 0);
             for (const token of group.filter(token => token.kind === 'text' && !token.negated)) {
-                for (const place of wordPlaces) {
-                    const total = documents.map(() => 0);
-                    for (const term of token.spellings) {
-                        const spec = phraseSpec(term);
-                        const frequencies = documents.map(doc => phraseFrequency(place.columns.map(column => doc.columns[column]), spec));
-                        const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
-                        const log = Math.log((size - hits + 0.5) / (hits + 0.5));
-                        const idf = log <= 0 ? 0.000001 : log;
-                        documents.forEach((doc, i) => {
-                            const frequency = frequencies[i];
-                            if (frequency) total[i] += idf * frequency * 2.2
-                                / (frequency + 1.2 * (0.25 + 0.75 * doc.columns.flat().length / average));
-                        });
-                    }
-                    documents.forEach((doc, i) => {
-                        const score = total[i] ? place.score + total[i] / (1 + total[i]) : 0;
-                        alternatives.set(doc.tweet.tweet_id, Math.max(alternatives.get(doc.tweet.tweet_id) || 0, score));
+                for (const place of token.places.filter(place => place in inPlace)) {
+                    inPlace[place](token.spellings).forEach((score, i) => {
+                        if (score) best[i] = Math.max(best[i], placeScores[place] + score / (1 + score));
                     });
                 }
             }
-            for (const [id, score] of alternatives) scores.set(id, scores.get(id) + score);
+            saved.forEach((tweet, i) => totals.set(tweet.tweet_id, totals.get(tweet.tweet_id) + best[i]));
         }
-        return scores;
+        return totals;
     }
 
     function compare(left, right) { return left < right ? -1 : left > right ? 1 : 0; }
@@ -495,10 +542,15 @@
             if (mode === 'feed') Object.assign(after, {timestamp: fixtureDate(last.created_at), index: String(timelineKey(last))});
             nextCursor = encodeURIComponent(JSON.stringify({v: 1, context, mode, after, offset: start + limit, page: page + 1}));
         }
+        const wanted = groups.flat().filter(token => !token.negated);
+        const wordsIn = place => wanted.filter(token => token.places?.includes(place)).flatMap(token => token.spellings);
+        const described = wanted.filter(token => token.key === 'description')
+            .flatMap(token => token.value.split(/\s+/)).filter(word => word.replace(/\*+$/, ''))
+            .flatMap(word => [word, ...otherSpellings(word)]);
         return {tweets: rows, next_cursor: nextCursor, total,
-            highlight_terms: [...new Set(groups.flat().filter(token => !token.negated
-                && (token.kind === 'text' || token.key === 'hashtag'))
-                .flatMap(token => token.kind === 'text' ? token.spellings : [`#${token.value}`]))]};
+            highlight_terms: [...new Set(wanted.flatMap(token => token.key === 'hashtag' ? [`#${token.value}`]
+                : token.places?.includes('text') ? token.spellings : []))],
+            description_terms: [...new Set([...wordsIn('description'), ...described])]};
     }
 
     global.TweetNookDemoSearch = {parseQuery, searchableText, matchesQuery, search, randomKey};

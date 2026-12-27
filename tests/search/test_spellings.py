@@ -103,7 +103,7 @@ def test_text_in_images_and_descriptions_match_either_spelling(tmp_path):
         )
         store.set_post_tags("2", [], description="A sign that says don't panic")
         assert _texts_found(store, "i'm") == {"a meme"}
-        terms = parse_search_query("i'm").highlight_terms()
+        terms = parse_search_query("i'm").media_terms()
         [reading] = store.ocr_matching_lines(["1"], terms)["1"]
         assert [line["matched"] for line in reading["lines"]] == [[1]]
         assert _texts_found(store, 'description:"panic dont"') == {"a photo"}

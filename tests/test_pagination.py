@@ -200,7 +200,14 @@ def test_api_cursor_response_continuation_and_errors(store):
         second = client.get(
             "/api/v1/tweets", params={"cursor": first["next_cursor"], "limit": 7}
         ).json()
-        assert set(second) == {"tweets", "next_cursor", "total", "highlight_terms", "ocr_matches"}
+        assert set(second) == {
+            "tweets",
+            "next_cursor",
+            "total",
+            "highlight_terms",
+            "ocr_matches",
+            "description_terms",
+        }
         assert not {row["tweet_id"] for row in first["tweets"]} & {
             row["tweet_id"] for row in second["tweets"]
         }

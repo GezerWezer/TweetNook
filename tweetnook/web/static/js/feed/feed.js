@@ -154,6 +154,10 @@ function feedMethods() {
         // Frozen, so Alpine leaves it unproxied: the lines reach the viewer and players as
         // plain arrays.
         searchTextMatches: Object.freeze({}),
+        // Words the search looked for in descriptions, and how many tweets a search that
+        // found nothing would find there.
+        searchDescriptionTerms: [],
+        descriptionMatches: 0,
         countError: false,
         error: null,
         showScrollTop: false,
@@ -228,6 +232,7 @@ function feedMethods() {
                     total: this.total,
                     highlight_terms: this.searchHighlightTerms,
                     ocr_matches: this.searchTextMatches,
+                    description_terms: this.searchDescriptionTerms,
                 } },
             });
             if (leftFeeds.size > LEFT_FEED_LIMIT) leftFeeds.delete(leftFeeds.keys().next().value);
@@ -298,6 +303,24 @@ function feedMethods() {
             } finally {
                 if (this.countController === controller) this.countController = null;
             }
+        },
+
+        // A search that found nothing may match descriptions, which it didn't look in. The
+        // empty page is already up; a button joins it once there is something to offer.
+        async countDescriptionMatches(generation) {
+            const query = `${this.feedQuery} in:description`;
+            try {
+                const response = await fetch(`/api/v1/tweets/count?collection=${encodeURIComponent(this.collectionFilter)}&q=${encodeURIComponent(query)}`);
+                const data = await response.json();
+                if (response.ok && generation === this.feedGeneration) this.descriptionMatches = Number(data.total) || 0;
+            } catch (error) {
+                // Without the count there is no button to offer.
+            }
+        },
+
+        searchDescriptions() {
+            this.searchQuery = `${this.feedQuery} in:description`;
+            return this.search();
         },
 
         // An observer reports only changes. While the reader keeps scrolling, an appended
@@ -387,6 +410,7 @@ function feedMethods() {
                 this.feedGeneration += 1;
                 this.countController?.abort();
                 this.countError = false;
+                this.descriptionMatches = 0;
                 this.total = null;
                 this.hasMore = false;
                 this.nextCursor = null;
@@ -451,6 +475,7 @@ function feedMethods() {
                     if (contentRevision === this.feedContentRevision) this.feedUpdateAvailable = false;
                     this.searchHighlightTerms = data.highlight_terms || [];
                     this.searchTextMatches = Object.freeze({...data.ocr_matches});
+                    this.searchDescriptionTerms = data.description_terms || [];
                     this.renderFeedList(data.tweets);
                     this.restoreFeedHeights();
                 }
@@ -459,7 +484,8 @@ function feedMethods() {
                 this.hasMore = this.nextCursor !== null;
                 if (!append && data.total === null && new URL(url, window.location.origin).searchParams.get('q')) {
                     if (!this.hasMore) this.total = this.tweets.length;
-                    else this.fetchResultCount(url, this.feedGeneration);
+                    if (!this.tweets.length) this.countDescriptionMatches(this.feedGeneration);
+                    else if (this.hasMore) this.fetchResultCount(url, this.feedGeneration);
                 }
             } catch (e) {
                 if (requestId !== this.feedRequestId) return;

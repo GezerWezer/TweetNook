@@ -14,15 +14,15 @@ const MENTION_OR_HASHTAG = new RegExp(`${MENTION}|${HASHTAG}`, 'g');
 
 function tweetTextMethods() {
     return {
-        searchMatchRanges(text) {
-            if (!this.searchHighlightTerms.length) return [];
+        searchMatchRanges(text, terms = this.searchHighlightTerms) {
+            if (!terms.length) return [];
             const normalize = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
             const words = value => Array.from(value.matchAll(/[\p{L}\p{N}\p{M}]+/gu), match => ({
                 value: normalize(match[0]), start: match.index, end: match.index + match[0].length,
             }));
             const tokens = words(text);
             const ranges = [];
-            for (const term of this.searchHighlightTerms) {
+            for (const term of terms) {
                 const parts = words(term);
                 if (!parts.length) continue;
                 const prefix = !term.startsWith('"') && term.endsWith('*') && parts.length === 1;
@@ -50,7 +50,7 @@ function tweetTextMethods() {
 
         highlightSearchText(text, highlight = true, ranges = null, baseOffset = 0) {
             text = String(text || '');
-            if (!highlight || !this.searchHighlightTerms.length) return escapeHTML(text);
+            if (!highlight) return escapeHTML(text);
             ranges = ranges || this.searchMatchRanges(text);
             let markup = '', offset = 0;
             for (const range of ranges) {

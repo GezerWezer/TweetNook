@@ -124,6 +124,22 @@
     color: var(--text-primary);
 }
 
+/* The description a search found a tweet by, under the tweet itself. */
+.description-match {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin-top: 8px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+}
+.description-match-label { font-weight: 600; }
+.description-match-label::after { content: ':'; }
+.description-match strong { color: var(--text-primary); }
+
 /* Multi-Word Quote Suppression */
 .hidden-quote {
     display: inline-block;

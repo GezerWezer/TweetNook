@@ -238,13 +238,14 @@ def api_tweets(
         tweet_ids = [row["tweet_id"] for row in result.rows]
         # Stored cards are joined into the response as bytes, never parsed.
         cards = [card for _, card in feed_cards(store, tweet_ids)]
-        highlight_terms = parse_search_query(q).highlight_terms()
+        words = parse_search_query(q)
         rest = fastjson.dumps(
             {
                 "next_cursor": result.next_cursor,
                 "total": result.total,
-                "highlight_terms": highlight_terms,
-                "ocr_matches": store.ocr_matching_lines(tweet_ids, highlight_terms),
+                "highlight_terms": words.highlight_terms(),
+                "ocr_matches": store.ocr_matching_lines(tweet_ids, words.media_terms()),
+                "description_terms": words.description_terms(),
             }
         )
         body = b'{"tweets":[' + b",".join(cards) + b"]," + rest[1:]

@@ -190,6 +190,45 @@ test('autocomplete describes excluded filters and values by what they hide', () 
     }
 });
 
+test('autocomplete offers in: as places to look, and capsules only the ones that exist', () => {
+    const { searchAutocomplete } = loadScripts(
+        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+    );
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
+    const suggest = query => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = query.length;
+        component.handleInput();
+        return Array.from(component.options, option => [option.prefix, option.value, option.desc]);
+    };
+
+    assert.deepEqual(suggest('coffee in').map(([prefix]) => prefix), ['in:']);
+    assert.deepEqual(suggest('coffee in:'), [
+        ['in:', 'text', 'Only the tweet\u2019s own text'],
+        ['in:', 'media', 'Only text in images and videos'],
+        ['in:', 'description', 'Only tag descriptions'],
+    ]);
+    // Descriptions are left out unless asked for, so there is nothing to exclude.
+    assert.deepEqual(suggest('coffee -in:'), [
+        ['-in:', 'text', 'Skip the tweet\u2019s own text'],
+        ['-in:', 'media', 'Skip text in images and videos'],
+    ]);
+    for (const option of component.inOptions) {
+        assert.match(component.suggestionGlyph(option.glyph), /^<svg [^>]*viewBox=/, option.glyph);
+    }
+    const drawn = query => component.plainSearchHtml(query, 0, component.validBooleanOperatorOffsets(query));
+    assert.match(drawn('in:media'), /class="search-capsule valid-capsule"/);
+    assert.match(drawn('-in:media'), /class="search-capsule valid-capsule negative-capsule"/);
+    assert.match(drawn('in:tags'), /class="search-capsule invalid-capsule"/);
+    // The server refuses in: as one side of an OR, so OR there isn't drawn as an operator.
+    for (const query of ['cats OR in:text', 'cats OR NOT in:text', 'cats in:text OR dogs']) {
+        assert.doesNotMatch(drawn(query), /boolean-capsule/, query);
+    }
+    assert.match(drawn('cats OR dogs in:text'), /boolean-capsule">OR</);
+    assert.match(drawn('cats AND in:text'), /boolean-capsule">AND</);
+});
+
 test('autocomplete keeps the menu open with a note when a lookup finds nothing', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: true, json: async () => ({ authors: [], tags: [] }) });

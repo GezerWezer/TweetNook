@@ -21,6 +21,7 @@ const BOX_END = '\uE002';
 const SUGGESTION_GLYPHS = {
     "community-notes-outline": ["0 0 24 24", "<path d=\"M12 11.5a6 6 0 0 1 6 6V20H6v-2.5a6 6 0 0 1 6-6m0 2a4 4 0 0 0-4 4v.5h8v-.5a4 4 0 0 0-4-4\"/><path d=\"M5.72 13.05a8 8 0 0 0-1.13 1.93 3 3 0 0 0-2.49 2.07h1.96Q4 17.52 4 18v.95H.05V18A4.95 4.95 0 0 1 5 13.05zm13.28 0A4.95 4.95 0 0 1 23.95 18v.95H20V18q0-.48-.06-.95h1.96a3 3 0 0 0-2.5-2.07 8 8 0 0 0-1.12-1.93z\"/><path d=\"M4.25 6a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2m15.5-2a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7m0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3\"/>"],
     "square-dashed": ["0 0 24 24", "<path d=\"M14.42 21.5H9.58v-2h4.84zm-9.84-4.58c.05.44.13.72.25.94a3 3 0 0 0 1.3 1.31c.23.12.5.2.95.25v2.01a5 5 0 0 1-1.85-.47 5 5 0 0 1-2.19-2.19 5 5 0 0 1-.47-1.85zm16.85 0a5 5 0 0 1-.47 1.85 5 5 0 0 1-2.19 2.19c-.56.28-1.17.4-1.85.47v-2.01c.44-.05.72-.13.94-.25a3 3 0 0 0 1.31-1.3c.12-.23.2-.5.25-.95zM4.5 9.9v4.52h-2V9.58h2zm17 0v4.52h-2V9.58h2zM7.08 4.58a3 3 0 0 0-.94.25 3 3 0 0 0-1.31 1.3c-.12.23-.2.5-.25.95H2.57q.07-1.01.47-1.85a5 5 0 0 1 2.19-2.19 5 5 0 0 1 1.85-.47zm9.84-2.01q1.02.07 1.85.47a5 5 0 0 1 2.19 2.19c.28.56.4 1.17.47 1.85h-2.01a3 3 0 0 0-.25-.94 3 3 0 0 0-1.3-1.31c-.23-.12-.5-.2-.95-.25zm-2.5-.07v2H9.58v-2z\"/>"],
+    "search": ["0 0 24 24", "<path d=\"M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14\"/>"],
     "person": ["0 0 24 24", "<path d=\"M7.12 11.38c.36-2.55 2.52-4.59 5.05-4.23 1 .14 1.85.63 2.48 1.34l1.75.25-.5 3.45a2.2 2.2 0 0 0 2 2.53c.88.08 1.56-.35 1.77-.95.19-.57.33-1.18.33-1.77a8 8 0 1 0-3.79 6.8l1.05 1.7A10 10 0 1 1 22 12c0 .88-.2 1.73-.44 2.42-.58 1.7-2.3 2.43-3.84 2.29a4.2 4.2 0 0 1-2.93-1.59 4.3 4.3 0 0 1-3.99 1.72c-2.52-.36-4.03-2.91-3.68-5.46m4.77-2.25c-1.2-.17-2.55.82-2.79 2.53-.24 1.7.79 3.03 1.98 3.2 1.2.17 2.55-.82 2.79-2.53s-.79-3.03-1.98-3.2\" />"],
     "reply": ["0 0 24 24", "<path d=\"M12 5.64c3.81.7 6.36 2.67 7.92 5.44C21.57 14 22.07 17.71 22 21.52l-2-.02c0-2.68-1.04-4.31-2.6-5.34-1.4-.93-3.29-1.42-5.4-1.6v5.07L.44 10 12 .37zM3.56 10 10 15.36v-2.9l1.04.04c2.67.1 5.39.62 7.46 1.99q.47.3.88.68a13 13 0 0 0-1.2-3.1c-1.35-2.4-3.6-4.12-7.3-4.58L10 7.4V4.63z\" />"],
     "attachment": ["0 0 24 24", "<path d=\"M5 15V8h2v7a5 5 0 0 0 10 0V7a3 3 0 1 0-6 0v8a1 1 0 1 0 2 0V8h2v7a3 3 0 1 1-6 0V7a5 5 0 0 1 10 0v8a7 7 0 1 1-14 0\"/>"],
@@ -84,6 +85,7 @@ function searchAutocomplete() {
             { prefix: 'to:', glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
             { prefix: 'has:', glyph: 'attachment', desc: 'Attached content', excludeDesc: 'Hide tweets with specific attached content' },
             { prefix: 'is:', glyph: 'timeline', desc: 'Tweet type or status', excludeDesc: 'Hide a tweet type or state' },
+            { prefix: 'in:', glyph: 'search', desc: 'Where to look for your words', excludeDesc: 'Where not to look for your words' },
             { prefix: 'since:', glyph: 'calendar', desc: 'On or after YYYY-MM-DD', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
             { prefix: 'until:', glyph: 'calendar', desc: 'Before YYYY-MM-DD', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
             { prefix: 'url:', glyph: 'link', desc: 'Contains a specific URL', excludeDesc: 'Hide tweets containing a specific URL' },
@@ -110,6 +112,14 @@ function searchAutocomplete() {
             { prefix: 'is:', value: 'missing', glyph: 'warning', desc: 'Archived but no longer on X', excludeDesc: 'Hide tweets no longer on X' },
             { prefix: 'is:', value: 'uncaptured', glyph: 'square-dashed', desc: 'Posts whose content was never captured', excludeDesc: 'Hide posts whose content was never captured' },
             { prefix: 'is:', value: 'hidden', glyph: 'eye-off', desc: 'Tweets you hid from lists', excludeDesc: 'Hide tweets you hid from lists' }
+        ],
+
+        // Not a filter on tweets: the places the search's other words are looked for.
+        // Descriptions are only looked in on request, so excluding them changes nothing.
+        inOptions: [
+            { prefix: 'in:', value: 'text', glyph: 'edit', desc: 'Only the tweet\u2019s own text', excludeDesc: 'Skip the tweet\u2019s own text' },
+            { prefix: 'in:', value: 'media', glyph: 'photo', desc: 'Only text in images and videos', excludeDesc: 'Skip text in images and videos' },
+            { prefix: 'in:', value: 'description', glyph: 'sticker', desc: 'Only tag descriptions' }
         ],
 
         currentSearchTokenStart(text) {
@@ -228,6 +238,8 @@ function searchAutocomplete() {
                     this.options = this.hasOptions.filter(o => o.value.startsWith(val)).map(valueOption);
                 } else if (basePrefix === 'is:') {
                     this.options = this.isOptions.filter(o => o.value.startsWith(val)).map(valueOption);
+                } else if (basePrefix === 'in:') {
+                    this.options = this.inOptions.filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
                 } else if (basePrefix === 'since:' || basePrefix === 'until:') {
                     // The whole date, so a caret inside it keeps the same day shown.
                     const tokenEnd = this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart);
@@ -437,6 +449,9 @@ function searchAutocomplete() {
                 if (tokens[next] && tokens[next].value === 'NOT') next += 1;
                 return Boolean(tokens[next] && !['AND', 'OR', 'NOT'].includes(tokens[next].value));
             };
+            // in: applies to the whole search, so it can't be one side of an OR.
+            const besidePlace = index => [index - 1, index + 1, index + 2].some((near, i) =>
+                /^-?in:/i.test(tokens[near]?.value) && (i < 2 || tokens[index + 1].value === 'NOT'));
             const validOffsets = new Set();
             let hasClause = false;
             let expectingClause = false;
@@ -445,7 +460,7 @@ function searchAutocomplete() {
 
             tokens.forEach((token, index) => {
                 if (token.value === 'OR') {
-                    if (hasClause && !joinWithOr && !expectingClause && hasFollowingClause(index)) {
+                    if (hasClause && !joinWithOr && !expectingClause && hasFollowingClause(index) && !besidePlace(index)) {
                         validOffsets.add(token.offset);
                         joinWithOr = true;
                         expectingClause = true;
@@ -732,7 +747,7 @@ function searchAutocomplete() {
             let html = '';
 
             // Regex to parse operators vs normal text, preserving quotes and whitespace
-            const regex = /(\s+)|(?:(-?(?:from|to|has|is|filter|since|until|url):)("[^"]*(?:"|$)|[^\s]*))|([^\s]+)/gi;
+            const regex = /(\s+)|(?:(-?(?:from|to|has|is|in|filter|since|until|url):)("[^"]*(?:"|$)|[^\s]*))|([^\s]+)/gi;
             let match;
 
             while ((match = regex.exec(text)) !== null) {
@@ -761,6 +776,8 @@ function searchAutocomplete() {
                             isValid = this.hasOptions.some(option => option.value === cleanValue.toLowerCase());
                         } else if (prefix.toLowerCase().endsWith('is:')) {
                             isValid = this.isOptions.some(option => option.value === cleanValue.toLowerCase());
+                        } else if (prefix.toLowerCase().endsWith('in:')) {
+                            isValid = this.inOptions.some(option => option.value === cleanValue.toLowerCase());
                         } else if (prefix.toLowerCase().endsWith('filter:')) {
                             isValid = ['articles', 'media', 'images', 'videos', 'native_video', 'links', 'replies', 'quote', 'nativeretweets', 'self_threads', 'threads', 'verified'].includes(cleanValue.toLowerCase());
                         } else if (prefix.toLowerCase().endsWith('from:') || prefix.toLowerCase().endsWith('to:')) {

@@ -9,6 +9,8 @@ const AVAILABLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 
 const MISSING_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zM12 15.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4m0-6.95c-.8 0-1.4.7-1.3 1.49l.55 4.01h1.5l.55-4.01A1.3 1.3 0 0 0 12 8.25"/></svg>';
 // A single photo or video, or any video, in a card's markup (see feed-card-media).
 const FEED_CARD_MEDIA = /[" ]media-(?:single|photo)[" ]|<video[\s>]/;
+// A description match keeps about this many characters before the matched word.
+const DESCRIPTION_LEAD = 40;
 // Grey stand-ins for the author and date of a post X can't show; the thread
 // templates draw the same shapes.
 const PLACEHOLDER_AVATAR = '<span class="post-placeholder-avatar" aria-hidden="true"></span>';
@@ -128,6 +130,7 @@ function feedCardMethods() {
                 part(this.renderMediaGrid(tweet.media, 'feed', retweet || tweet, { indicator: !text.replace(/<[^>]*>/g, '').trim(), highlightSearch: true }), ' data-action="media"'),
                 part(this.renderCard(tweet, 'preview', { highlightSearch: true }), ' data-action="stop"'),
                 rawHTML(quoteBlock),
+                rawHTML(this.renderDescriptionMatch(tweet)),
                 part(this.renderCommunityNote(tweet), ' data-action="stop"'),
                 part(this.renderActionBar(tweet)),
                 html`</div></div></div>`,
@@ -141,6 +144,23 @@ function feedCardMethods() {
                 html`${tweet.tweet_id ? html` data-thread-id="${tweet.tweet_id}"` : ''} data-action="thread">`,
                 rawHTML(body),
             ]}`);
+        },
+
+        // Why a search of descriptions found this tweet: the card shows no description
+        // otherwise, so the match would look like a mistake.
+        renderDescriptionMatch(tweet) {
+            const sources = [['Description', tweet], ['Quoted tweet\u2019s description', this.getQuoteTweet(tweet)]];
+            for (const [label, source] of sources) {
+                const text = source?.tags?.description || '';
+                const ranges = this.searchMatchRanges(text, this.searchDescriptionTerms);
+                if (!ranges.length) continue;
+                // The line is clamped, so it starts at the word before one that would be cut off.
+                const lead = ranges[0][0] > DESCRIPTION_LEAD ? text.indexOf(' ', ranges[0][0] - DESCRIPTION_LEAD) + 1 : 0;
+                const start = lead > ranges[0][0] ? ranges[0][0] : lead;
+                const excerpt = this.highlightSearchText(text.slice(start), true, ranges, start);
+                return String(html`<div dir="auto" class="description-match"><span class="description-match-label">${label}</span> ${start ? '\u2026' : ''}${rawHTML(excerpt)}</div>`);
+            }
+            return '';
         },
 
         // A red warning after the date: the tweet is archived but no longer on X.

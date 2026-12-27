@@ -81,7 +81,14 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(
         store, collection="likes", sort=sort, limit=1, cursor=first["next_cursor"]
     )
 
-    assert set(first) == {"tweets", "next_cursor", "total", "highlight_terms", "ocr_matches"}
+    assert set(first) == {
+        "tweets",
+        "next_cursor",
+        "total",
+        "highlight_terms",
+        "ocr_matches",
+        "description_terms",
+    }
     assert first["total"] == 3
     # Equal timestamps tie on the id, so the middle post is second in every order.
     assert [tweet["tweet_id"] for tweet in first["tweets"]] == [opening_id]
