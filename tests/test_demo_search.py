@@ -13,7 +13,13 @@ import pytest
 
 from tweetnook.core.collection_names import normalize_collection_name
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.storage.search_query import SearchQueryError, count_posts, search_posts
+from tweetnook.storage.search_query import (
+    SearchQueryError,
+    count_posts,
+    parse_search_query,
+    search_posts,
+)
+from tweetnook.storage.spellings import CONTRACTIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,8 +39,8 @@ def search_fixture():
         None,
         "cats hidden",
         "red bike missing",
-        "dogs returned",
-        "cats without date",
+        "dogs returned, im sure",
+        "cats without date, I\u2019m told",
         "link card",
         "cats",
     ]
@@ -258,6 +264,12 @@ def test_demo_search_matches_sqlite(tmp_path):
         "tag:\u13a0",
         "tag:\u0399̈́",
         "co-operate",
+        "im",
+        "i'm",
+        "I\u2019M cats",
+        "cats OR im",
+        "cats -im",
+        '"im"',
         "foo_bar",
         "foo",
         "bar",
@@ -392,6 +404,14 @@ def test_demo_search_matches_sqlite(tmp_path):
         assert continued == 3
     finally:
         store.close()
+
+
+def test_demo_looks_for_the_same_spellings():
+    words = [spelling for word in CONTRACTIONS for spelling in (word, word.replace("'", ""))]
+    words += ["we'll", "well", "I\u2019m,", "wi-fi", "-dont", '"dont"', "dont*", "2026-01-02"]
+    results = demo_results(search_fixture(), [{"q": word} for word in words])
+    for word, actual in zip(words, results, strict=True):
+        assert actual["body"]["highlight_terms"] == parse_search_query(word).highlight_terms(), word
 
 
 def test_demo_rejects_invalid_searches_like_sqlite(tmp_path):

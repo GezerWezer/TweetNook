@@ -8,6 +8,8 @@ The parser tokenizes words, quoted phrases, negated clauses and recognized filte
 
 Validate filter keys, enum values, numeric inputs and date forms before querying. Quote user text in generated predicates and full-text expressions; a user's filter value isn't SQL or an invitation to inject FTS operators. Description searches match every supplied word with optional suffix-prefix markers.
 
+A text clause's `spellings` are the term as written and the other ways `storage/spellings.py` knows to write it, such as `im` for `i'm`. They become one FTS expression joined by `OR`, and highlight terms list each of them, so clients mark whichever a post uses. FTS5 splits words at apostrophes, so the index holds "i'm" as two words; the expansion happens in the query because joining them in the index would stop `alice` finding "Alice's".
+
 The [user search guide](../search.md) lists supported operators. Hidden posts are excluded by default and `is:hidden` explicitly selects them. `is:missing` and `is:resurrected` use canonical object state. Tag/description filters can find a saved post through its quoted target's tags.
 
 Posts without captured content are excluded from list/count results unless any clause names `is:uncaptured`. The write-maintained `archive_tweet_content` flags cover memberships and context objects. Separate saved media and Article records also count, even when post text and raw media metadata are absent. An ID is uncaptured only when none of these records has content. Tombstones, system text and metadata-only post rows do not count on their own. Feed totals subtract the union of hidden and uncaptured members once; detail/raw/quote routes retain access to placeholders.

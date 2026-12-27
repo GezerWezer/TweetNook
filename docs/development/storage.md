@@ -36,6 +36,7 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `search.py` | Full-text and structured search. |
 | `facets.py` | Counts of a search's matches grouped by date, author, tag and other facets. |
 | `search_query.py` | Search query parsing, filter predicates, sorts and cursors, shared by CLI search and web feeds. |
+| `spellings.py` | The other spellings a searched word also matches: contractions and hyphenated words. |
 | `ordering.py` | Logical-post membership keys and shared chronological ordering for feeds and mixed search. |
 | `like_order.py` | Like order rebuilt from captured observations. |
 | `ocr.py` | Text read from media, each post's merged text and its FTS index, and which media OCR reads. |

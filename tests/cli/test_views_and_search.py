@@ -60,6 +60,13 @@ def test_highlight_search_matches_marks_query_terms() -> None:
     assert (42, 48, "black on yellow") in spans
 
 
+def test_highlight_search_matches_marks_whole_words_in_either_apostrophe() -> None:
+    text = "This time I\u2019m making gifs"
+    rendered = cli_view._highlight_search_matches(text, "im i'm gif*")
+
+    assert [text[span.start : span.end] for span in rendered.spans] == ["I\u2019m", "gifs"]
+
+
 def test_search_uses_shared_tweet_list_rendering(monkeypatch) -> None:
     buffer = StringIO()
     _capture_console(monkeypatch, buffer)
