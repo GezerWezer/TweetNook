@@ -387,7 +387,7 @@ function nookLogParse(text, { dated = false } = {}) {
 // Runs are titled with their command ("tweetnook sync"); the list shows a plain name instead.
 const NOOK_RUN_TITLES = {
   sync: 'Archive sync', 'sync all': 'Archive sync', 'sync bookmarks': 'Bookmark sync', 'sync likes': 'Like sync', 'sync tweets': 'Tweet sync',
-  tag: 'Automated tagging', 'ocr run': 'OCR', rehydrate: 'Archive enrichment', enrich: 'Archive preparation', 'import enrich': 'Archive preparation', 'import x-archive': 'Archive import',
+  tag: 'Automated tagging', 'ocr run': 'OCR', rehydrate: 'Archive enrichment', enrich: 'First sync', 'import enrich': 'First sync', 'import x-archive': 'Archive import',
 };
 function nookRunTitle(title) {
   const command = String(title || '').replace(/^tweetnook\s+/, '').trim();

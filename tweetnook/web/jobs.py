@@ -91,8 +91,13 @@ def jobs_payload(
             )
         if running_key == job.key:
             state = "running"
+        elif running_key == "enrich" and job.key == "sync":
+            # A first sync ends with a sync of every collection.
+            state = "in_sync"
         elif (
-            running_key == "sync" and job.sync_step and active_steps.get(job.sync_step) == "active"
+            running_key in {"sync", "enrich"}
+            and job.sync_step
+            and active_steps.get(job.sync_step) == "active"
         ):
             state = "in_sync"
         next_at = None

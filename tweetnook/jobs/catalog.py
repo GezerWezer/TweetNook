@@ -464,8 +464,8 @@ JOBS: tuple[JobSpec, ...] = (
     ),
     JobSpec(
         "enrich",
-        "Enrich archive",
-        "Fill in details for imported posts",
+        "First sync",
+        "Fill in details for imported posts, then catch up with X",
         ("import", "enrich"),
         options=(_limit("posts", "Leave empty to fill in every post due now."),),
     ),

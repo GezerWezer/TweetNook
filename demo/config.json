@@ -1053,8 +1053,8 @@
     },
     {
       "key": "enrich",
-      "name": "Enrich archive",
-      "description": "Fill in details for imported posts",
+      "name": "First sync",
+      "description": "Fill in details for imported posts, then catch up with X",
       "command": "tweetnook import enrich",
       "scheduled": false,
       "sync_step": null,
