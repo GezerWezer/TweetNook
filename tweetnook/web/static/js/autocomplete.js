@@ -6,23 +6,6 @@
 // the next request waits for a pause this long, so a burst sends one more.
 const SUGGESTION_DELAY_MS = 100;
 
-// Filters whose value is edited inside its capsule, so spaces stay part of the
-// value without typing quotes.
-const BOX_FILTER_KEYS = ['tag'];
-
-// Filters that take several values joined by commas, any of which can match
-// (storage/search_query.py).
-const LIST_FILTER_KEYS = ['from', 'to', 'mentions', 'has', 'is', 'in', 'filter', 'conversation_id',
-    'quoted_tweet_id', 'url', 'source', 'card_name', 'tag', 'hashtag', 'lang'];
-
-function isListFilter(prefix) {
-    return LIST_FILTER_KEYS.includes(prefix.toLowerCase().replace(/^-|:$/g, ''));
-}
-
-function listedValues(value) {
-    return value.split(',').map(part => part.trim()).filter(Boolean);
-}
-
 // Private-use markers for the caret and capsule edges while the editor is
 // read back and re-rendered.
 const SEARCH_CARET = '\uE000';
