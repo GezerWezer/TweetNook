@@ -263,21 +263,34 @@ def test_every_pack_is_in_rapidocrs_catalog(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_checking_what_is_downloaded_does_not_import_rapidocr(tmp_path: Path):
+    # A stand-in package with the files RapidOCR 3.10 ships. The installed one can hold more:
+    # RapidOCR saves models it fetches for itself inside its own package.
+    packages, models_dir = tmp_path / "packages", tmp_path / "models"
+    shipped = packages / "rapidocr" / "models"
+    shipped.mkdir(parents=True)
+    models_dir.mkdir()
+    (packages / "rapidocr" / "__init__.py").touch()
+    for name in ("PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"):
+        (shipped / name).touch()
     script = """
 import sys
 from pathlib import Path
+packages, models_dir = sys.argv[1], Path(sys.argv[2])
+sys.path.insert(0, packages)
 from tweetnook.enrichment.ocr_models import (
     DEFAULT_MODEL, download_megabytes, downloaded, installed_packs, unused_model_files
 )
-models_dir = Path(sys.argv[1])
-# RapidOCR's package has the default model's files, found here without importing it.
-assert download_megabytes(models_dir, DEFAULT_MODEL.key) == 0
+assert download_megabytes(models_dir, "model:small-small") == 0
+assert download_megabytes(models_dir, "model:tiny-small") == 1.8
 assert download_megabytes(models_dir, "model:medium-small") == 62.1
 assert not downloaded(models_dir, DEFAULT_MODEL.key)
 assert not installed_packs(models_dir) and not unused_model_files(models_dir, DEFAULT_MODEL)
 print(sorted({"cv2", "rapidocr"} & set(sys.modules)))
 """
     result = subprocess.run(
-        [sys.executable, "-c", script, str(tmp_path)], capture_output=True, text=True, check=True
+        [sys.executable, "-c", script, str(packages), str(models_dir)],
+        capture_output=True,
+        text=True,
     )
+    assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
