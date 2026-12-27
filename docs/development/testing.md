@@ -37,7 +37,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Browser presentation | Python asset assertions and `tests/js/` harnesses |
 | Post model and feed cards | `tests/web/test_post_model.py`, `tests/web/test_tweet_availability.py`, `tests/web/test_card_cache.py` (stored cards and what retires them), `tests/js/test_web_feed_render.cjs`. A change meant to alter cards updates the `model` or `markup` recorded in `tests/fixtures/web_raw_tweets.json` in the same commit |
 | Public API (`/api/v1`) | `tests/web/test_api_contract.py`: the OpenAPI contract, and responses checked against the models in `web/schemas/`. A change to a public response updates its model and `docs/openapi-v1.json`. `tests/web/test_errors.py`: the error shape |
-| Replay and server lifecycle | `tests/test_dev_replay.py`, `tests/web/test_dev_replay_routes.py`, `tests/web/test_server_first.py`, `tests/web/test_deps_server.py` |
+| Replay and server lifecycle | `tests/test_dev_replay.py`, `tests/web/test_dev_replay_routes.py`, `tests/web/test_server_first.py`, `tests/web/test_setup_coordinator.py` (the jobs Setup starts), `tests/web/test_deps_server.py` |
 | Chirp font download and route | `tests/web/test_chirp_font.py` |
 | Docker image | `scripts/check_docker_image.sh IMAGE`, after `docker build -t IMAGE .`. It starts the image twice with `compose.yaml`, on one volume and a free port, and checks the user, libraries, published port, health check, saved settings and shutdown. CI runs it on both architectures |
 | Installer or release | Installer/system-install/service, package and demo tests |
