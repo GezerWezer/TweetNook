@@ -805,7 +805,7 @@ function searchAutocomplete() {
             let html = '';
 
             // Regex to parse operators vs normal text, preserving quotes and whitespace
-            const regex = /(\s+)|(?:(-?(?:from|to|has|is|in|filter|since|until|url):)("[^"]*(?:"|$)|[^\s]*))|([^\s]+)/gi;
+            const regex = new RegExp(`(\\s+)|(?:(-?(?:${CAPSULE_FILTER_KEYS.join('|')}):)("[^"]*(?:"|$)|[^\\s]*))|([^\\s]+)`, 'gi');
             let match;
 
             while ((match = regex.exec(text)) !== null) {
@@ -835,24 +835,25 @@ function searchAutocomplete() {
                         const allIn = known => values.length > 0 && values.every(each => known.includes(each));
                         const offered = options => allIn(options.map(option => option.value));
 
-                        if (prefix.toLowerCase().endsWith('has:')) {
+                        const key = filterKey(prefix);
+                        if (key === 'has') {
                             isValid = offered(this.hasOptions);
-                        } else if (prefix.toLowerCase().endsWith('is:')) {
+                        } else if (key === 'is') {
                             isValid = offered(this.isOptions);
-                        } else if (prefix.toLowerCase().endsWith('in:')) {
+                        } else if (key === 'in') {
                             isValid = offered(this.inOptions);
-                        } else if (prefix.toLowerCase().endsWith('filter:')) {
-                            isValid = allIn(['articles', 'media', 'images', 'videos', 'native_video', 'links', 'replies', 'quote', 'nativeretweets', 'self_threads', 'threads', 'verified']);
-                        } else if (prefix.toLowerCase().endsWith('from:') || prefix.toLowerCase().endsWith('to:')) {
+                        } else if (key === 'filter') {
+                            isValid = allIn(LEGACY_FILTER_VALUES);
+                        } else if (key === 'from' || key === 'to') {
                             const unknown = values.filter(each => !this.knownAuthors?.has(each));
                             isValid = values.length > 0 && unknown.length === 0;
                             // The value still being typed, the last, is checked by its suggestion reply.
                             const typed = trailingCaret && !cleanValue.endsWith(',') ? values.at(-1) : null;
                             unknown.filter(each => each !== typed).forEach(each => this.validateAuthorAsync(each));
-                        } else if (prefix.toLowerCase().endsWith('since:') || prefix.toLowerCase().endsWith('until:')) {
-                            isValid = /^\d{4}-\d{2}-\d{2}$/.test(cleanValue);
+                        } else {
+                            // A listing filter left here, such as url: or lang:, takes any value.
+                            isValid = isList ? values.length > 0 : isFilterBoundary(key, cleanValue);
                         }
-                        // url, etc are dynamic, so assume valid if there is a value
 
                         const isNegative = prefix.startsWith('-');
                         const negativeClass = isNegative ? ' negative-capsule' : '';
