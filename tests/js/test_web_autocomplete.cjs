@@ -338,6 +338,26 @@ test('autocomplete leaves out filters the archive has nothing for, without askin
     assert.equal(requests, 0);
 });
 
+test('autocomplete offers to: only once it is being typed', () => {
+    const { searchAutocomplete } = loadScripts(
+        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+    );
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
+    const suggest = query => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = query.length;
+        component.handleInput();
+        return Array.from(component.options, option => option.prefix);
+    };
+    const listed = ['from:', 'has:', 'is:', 'in:', 'since:', 'until:', 'url:', 'tag:'];
+    assert.deepEqual(suggest(''), listed);
+    assert.deepEqual(suggest('coffee '), listed);
+    assert.deepEqual(suggest('-'), listed.map(prefix => `-${prefix}`));
+    assert.deepEqual(suggest('t'), ['to:', 'tag:']);
+    assert.deepEqual(suggest('-to'), ['-to:']);
+});
+
 test('autocomplete keeps the menu open with a note when a lookup finds nothing', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: true, json: async () => ({ authors: [], tags: [] }) });

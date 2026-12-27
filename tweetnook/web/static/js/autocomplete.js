@@ -95,9 +95,10 @@ function searchAutocomplete() {
         
         allFilters: [
             // excludeDesc describes the negated filter; -since: keeps tweets before
-            // the date and -until: keeps those on or after it (search.py).
+            // the date and -until: keeps those on or after it (search.py). A filter few posts
+            // can match is onceTyped: left out until its first letter is.
             { prefix: 'from:', glyph: 'person', desc: 'Sent from a specific user', excludeDesc: 'Hide tweets from a specific user' },
-            { prefix: 'to:', glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
+            { prefix: 'to:', onceTyped: true, glyph: 'reply', desc: 'Replying to a specific user', excludeDesc: 'Hide replies to a specific user' },
             { prefix: 'has:', glyph: 'attachment', desc: 'Attached content', excludeDesc: 'Hide tweets with specific attached content' },
             { prefix: 'is:', glyph: 'timeline', desc: 'Tweet type or status', excludeDesc: 'Hide a tweet type or state' },
             { prefix: 'in:', glyph: 'document-search', desc: 'Where to look for your words', excludeDesc: 'Where not to look for your words' },
@@ -356,11 +357,11 @@ function searchAutocomplete() {
             } else {
                 if (currentWord.startsWith('-')) {
                     const cleanWord = currentWord.substring(1).toLowerCase();
-                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(cleanWord))
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(cleanWord) && (cleanWord || !o.onceTyped))
                         .map(o => ({ ...o, prefix: '-' + o.prefix, negated: true, desc: o.excludeDesc }));
                 } else {
                     const lowerWord = currentWord.toLowerCase();
-                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(lowerWord));
+                    this.options = this.usable(this.allFilters).filter(o => o.prefix.startsWith(lowerWord) && (lowerWord || !o.onceTyped));
                 }
             }
         },
