@@ -228,7 +228,7 @@ def test_main_drops_privileges_before_reading_only_service_configuration(
         ("web", "0.0.0.0", 9123),
     ]
     assert environment == status.SERVICE_ENVIRONMENT
-    assert capsys.readouterr().out == "network http://192.168.1.42:9123 9123\n"
+    assert capsys.readouterr().out == "network http://192.168.1.42:9123 9123 open\n"
 
 
 @pytest.mark.parametrize("final", [("failed", "failed", 0), ("active", "running", 456)])
@@ -261,7 +261,7 @@ def test_missing_first_start_config_uses_defaults_without_creating_files(
     config.unlink()
     status.main()
     assert ("web", "0.0.0.0", 8000) in events
-    assert capsys.readouterr().out == "network http://192.168.1.42:8000 8000\n"
+    assert capsys.readouterr().out == "network http://192.168.1.42:8000 8000 open\n"
     assert not config.exists()
 
 
@@ -274,12 +274,12 @@ def test_config_created_while_service_settles_preserves_custom_port(
 
     def settle():
         events.append(("verify",))
-        config.write_text('[web]\nhost = "127.0.0.1"\nport = 9443\n')
+        config.write_text('[web]\nhost = "127.0.0.1"\nport = 9443\npassword_hash = "saved"\n')
 
     monkeypatch.setattr(status, "_verify_service_running", settle)
     status.main()
     assert ("web", "127.0.0.1", 9443) in events
-    assert capsys.readouterr().out == "local http://127.0.0.1:9443 9443\n"
+    assert capsys.readouterr().out == "local http://127.0.0.1:9443 9443 password\n"
 
 
 def test_missing_config_still_requires_a_responding_web_app(status, monkeypatch, tmp_path, capsys):

@@ -131,7 +131,7 @@ You can also rerun the installer to update an installation it created. It keeps 
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)"
 ```
 
-`--reinstall` reinstalls the current version, while `--version VERSION` chooses an exact published version. They aren't used together to change versions.
+`--reinstall` reinstalls the current version, while `--version VERSION` chooses an exact published version. They aren't used together to change versions. The installer refuses a version too old to open your archive.
 
 If you installed with pip in your own environment, update in that environment and restart:
 

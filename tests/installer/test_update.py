@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import sqlite3
 from pathlib import Path
 
 import pytest
+
+from tests.installer.conftest import ROOT_LINUX
 
 
 def test_updates_keep_saved_access_unless_given(installation):
@@ -198,3 +202,119 @@ def test_existing_service_is_never_migrated_or_reinstalled(installation, uid):
     assert "Use tweetnook update" in result.stderr
     assert not installation.system_runtime.exists()
     assert not installation.admin_events()
+
+
+def test_dropped_connection_during_an_update_starts_the_service_and_frees_the_lock(installation):
+    assert installation.run(**ROOT_LINUX).returncode == 0
+    installation.hang_up_at(
+        "Update TweetNook", TEST_UNIT_STATE="loaded", TEST_PAUSE_UPDATE="1", **ROOT_LINUX
+    )
+    assert installation.admin_events()[-2:] == [
+        "systemctl stop tweetnook.service",
+        "systemctl start tweetnook.service",
+    ]
+    result = installation.run(TEST_UNIT_STATE="loaded", **ROOT_LINUX)
+    assert result.returncode == 0, result.stderr
+
+
+def test_command_found_through_a_linked_directory_is_its_own(installation, tmp_path):
+    real = tmp_path / "bin"
+    real.mkdir()
+    linked = tmp_path / "sbin"
+    linked.symlink_to(real)
+    path = f"{linked}{os.pathsep}{tmp_path / 'commands'}{os.pathsep}{os.defpath}"
+    result = installation.run("--no-service", "--bin-dir", str(real), PATH=path)
+    assert result.returncode == 0, result.stderr
+    assert "add its directory to PATH" not in result.stdout
+    result = installation.run("--no-service", PATH=path)
+    assert result.returncode == 0, result.stderr
+    assert "TweetNook is updated" in result.stdout
+    # The command keeps the directory given the first time.
+    assert not installation.launcher.exists()
+
+
+@pytest.mark.parametrize("uid", ["0", "1000"])
+def test_service_whose_python_disappeared_is_repaired(installation, uid):
+    assert installation.run(**ROOT_LINUX).returncode == 0
+    python = installation.system_runtime / "venv/bin/python"
+    python.unlink()
+    python.symlink_to("/usr/bin/python-removed-by-an-upgrade")
+    result = installation.run(
+        TEST_UNIT_STATE="loaded", TEST_LATEST="9.9.0", **{**ROOT_LINUX, "TEST_UID": uid}
+    )
+    assert result.returncode == 0, result.stderr
+    assert "9.8.7 \u2192 latest stable" in result.stdout
+    assert "TweetNook is running" in result.stdout
+    assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook"]
+
+
+def test_service_whose_package_is_missing_is_repaired(installation):
+    assert installation.run(**ROOT_LINUX).returncode == 0
+    packages = installation.system_runtime / "venv/lib/python3.12/site-packages"
+    (packages / "tweetnook-9.8.7.dist-info/METADATA").unlink()
+    (installation.system_runtime / "venv/installed-version").unlink()
+    result = installation.run("--reinstall", TEST_UNIT_STATE="loaded", **ROOT_LINUX)
+    assert result.returncode == 0, result.stderr
+    assert "incomplete installation \u2192 latest stable" in result.stdout
+    assert installation.pip_installs()[-1][-2:] == ["--upgrade", "tweetnook"]
+
+
+def test_service_in_a_custom_directory_is_found_from_its_unit(installation, tmp_path):
+    assert installation.run(**ROOT_LINUX).returncode == 0
+    unit = {
+        "TEST_UNIT_STATE": "loaded",
+        "TEST_UNIT_PYTHON": str(installation.system_runtime / "venv/bin/python"),
+    }
+    args = ("--service", "--bin-dir", str(installation.system_bin))
+    result = installation.run_exactly(*args, **unit, **ROOT_LINUX)
+    assert result.returncode == 0, result.stderr
+    assert "Already up to date (9.8.7)." in result.stdout
+    result = installation.run_exactly(
+        *args, "--install-dir", str(tmp_path / "elsewhere"), **unit, **ROOT_LINUX
+    )
+    assert result.returncode != 0
+    assert f"already installed in {installation.system_runtime}" in result.stderr
+    assert not (tmp_path / "elsewhere").exists()
+
+
+def make_archive(path, schema):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as connection:
+        connection.execute(f"PRAGMA user_version = {schema}")
+    connection.close()
+
+
+# The package the fake pip downloads supports schema 15.
+@pytest.mark.parametrize(("schema", "allowed"), [(16, False), (15, True), (14, True)])
+@pytest.mark.parametrize("installed", [True, False])
+def test_version_that_cannot_open_the_archive_is_refused(installation, schema, allowed, installed):
+    home = installation.launcher.parents[2]
+    if installed:
+        assert installation.run("--no-service").returncode == 0
+    make_archive(home / "Library/Application Support/tweetnook/archive.db", schema)
+    before = len(installation.pip_installs())
+    result = installation.run("--no-service", "--version", "1.0.0")
+    assert (result.returncode == 0) == allowed, result.stderr
+    assert (len(installation.pip_installs()) == before) != allowed
+    assert ("TweetNook 1.0.0 can't open your archive" in result.stderr) != allowed
+
+
+def test_user_can_reinstall_a_service_that_was_uninstalled(installation, tmp_path):
+    assert installation.run(**ROOT_LINUX).returncode == 0
+    result = installation.run(
+        TEST_OS="Linux",
+        TEST_SYSTEMD="yes",
+        PATH=os.pathsep.join(
+            [str(installation.system_bin), str(tmp_path / "commands"), os.defpath]
+        ),
+    )
+    assert result.returncode == 0, result.stderr
+    assert "TweetNook is running" in result.stdout
+
+
+def test_requested_version_skips_the_update_or_reinstall_question(installation):
+    assert installation.run("--no-service").returncode == 0
+    code, output = installation.interactive("\n", args=("--version", "1.0.0"))
+    assert code == 0, output
+    assert "2. Reinstall" not in output
+    assert "Updated 9.8.7 \u2192 1.0.0" in output
