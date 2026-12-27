@@ -9,10 +9,10 @@ which the API leaves outside its stability promise. X's own tweet JSON stays beh
 ``/api/tweets/{id}/raw``.
 
 The browser renders these fields as they are (``static/js/feed/render/``). The rules
-below are the ones the browser used to apply to X's payload, kept exact so cards render
-unchanged, quirks included: a post saved in X's flat v1.1 shape has no entities or
-display range to use, and X's display ranges are applied as UTF-16 offsets, because that
-is how the browser sliced its strings.
+below are the ones the browser used to apply to X's payload, quirks included: a post
+saved in X's flat v1.1 shape has no entities or display range to use. X's own offsets
+(display ranges and entity indices) count code points, as Python strings do; only the
+preview's length limit counts UTF-16 units.
 """
 
 from __future__ import annotations
@@ -249,14 +249,6 @@ def _unit_slice(text: str, start: int, end: int | None = None) -> str:
     return data[2 * start : None if end is None else 2 * end].decode("utf-16-le", "surrogatepass")
 
 
-def _unit_startswith(text: str, prefix: str) -> bool:
-    if text.isascii() and prefix.isascii():
-        return text.startswith(prefix)
-    return text.encode("utf-16-le", "surrogatepass").startswith(
-        prefix.encode("utf-16-le", "surrogatepass")
-    )
-
-
 def _trim(text: str) -> str:
     return text.strip(_JS_SPACE)
 
@@ -403,7 +395,7 @@ def _valid_range(legacy: dict[str, Any]) -> tuple[int, int] | None:
     if not (_is_integer(start) and _is_integer(end)):
         return None
     start, end = int(start), int(end)
-    if start < 0 or end < start or end > _units(text):
+    if start < 0 or end < start or end > len(text):
         return None
     return start, end
 
@@ -420,9 +412,8 @@ def _text_fields(
     source = source if isinstance(source, str) else str(source)
     raw_source: Any = legacy.get("full_text")  # A string whenever there are bounds.
     if is_reply and bounds is not None:
-        prefix = _unit_slice(raw_source, 0, bounds[0])
-        if bounds[0] > 0 and _unit_startswith(source, prefix):
-            source = _unit_slice(source, bounds[0])
+        if bounds[0] > 0 and source.startswith(raw_source[: bounds[0]]):
+            source = source[bounds[0] :]
     elif is_reply:
         source = _LEADING_MENTIONS.sub("", source, count=1)
     attachments = _attachment_urls(raw, legacy, urls)
@@ -433,9 +424,7 @@ def _text_fields(
     preview = None
     if expandable is not False:
         short = (
-            _visible_body(
-                _unit_slice(raw_source, bounds[0] if is_reply else 0, bounds[1]), attachments
-            )
+            _visible_body(raw_source[bounds[0] if is_reply else 0 : bounds[1]], attachments)
             if bounds is not None
             else ""
         )
@@ -443,7 +432,7 @@ def _text_fields(
         if (
             short
             and _units(short) < text_units
-            and (expandable is True or (raw_source != source and _unit_startswith(text, short)))
+            and (expandable is True or (raw_source != source and text.startswith(short)))
         ):
             preview = short
         elif text_units > _PREVIEW_CHARACTERS:
@@ -546,13 +535,13 @@ def _reply_recipients(
                     _is_integer(start)
                     and _is_integer(end)
                     and 0 <= start < end <= prefix_end
-                    and _unit_slice(text, int(start), int(end)).startswith("@")
+                    and text[int(start) : int(end)].startswith("@")
                     and isinstance(mention.get("screen_name"), str)
                 ):
                     names_by_start[int(start)] = mention["screen_name"]
-        prefix = _unit_slice(text, 0, prefix_end)
+        prefix = text[:prefix_end]
         for match in _MENTION.finditer(prefix):
-            add(names_by_start.get(_units(prefix[: match.start()])) or match.group(1))
+            add(names_by_start.get(match.start()) or match.group(1))
     elif is_reply and bounds is None and isinstance(text, str):
         if leading := _LEADING_MENTIONS.match(text):
             for handle in _MENTION.finditer(leading.group()):

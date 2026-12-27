@@ -72,14 +72,18 @@
     // which has no flat v1.1 posts, note tweets or captured card pictures.
     const ENTITY_CHARACTERS = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"};
 
+    // X's range counts code points; the offsets returned are for slicing a JavaScript string.
     function displayRange(legacy) {
         const text = legacy.full_text;
         const range = legacy.display_text_range;
         const valid = Array.isArray(range) && range.length === 2
             && Number.isInteger(range[0]) && Number.isInteger(range[1])
             && range[0] >= 0 && range[1] >= range[0]
-            && typeof text === 'string' && range[1] <= text.length;
-        return valid ? range : null;
+            && typeof text === 'string';
+        if (!valid) return null;
+        const characters = Array.from(text);
+        if (range[1] > characters.length) return null;
+        return range.map(count => characters.slice(0, count).join('').length);
     }
 
     function replyRecipients(legacy, isReply, range) {

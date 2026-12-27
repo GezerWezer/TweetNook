@@ -343,15 +343,13 @@ def test_list_cards_keep_only_the_media_card_and_article_fields_they_draw() -> N
 def test_a_long_post_drops_its_trailing_card_link_and_previews_x_text() -> None:
     url = "https://t.co/story"
     preview = f"An archived preview \U0001f642 See {url} for the original."
-    # X counts offsets in UTF-16 units, so the emoji is two.
-    preview_units = len(preview.encode("utf-16-le")) // 2
     raw = {
         "rest_id": "1",
         "note_tweet": {"is_expandable": True},
         "card": {"url": url},
         "legacy": {
             "full_text": f"{preview} {url}",
-            "display_text_range": [0, preview_units],
+            "display_text_range": [0, len(preview)],
             "entities": {
                 "urls": [
                     {
@@ -505,6 +503,19 @@ def test_a_post_that_is_not_a_reply_keeps_its_leading_mentions(raw) -> None:
     assert model["text"] == raw["legacy"]["full_text"]
     assert model["reply_to"] == []
     assert model["in_reply_to"] is None
+
+
+def test_a_reply_ending_in_emoji_is_shown_whole_without_a_preview() -> None:
+    # X counts each emoji as one in the range: 7 for the handle, then "so good " and two emoji.
+    text = "@first so good \U0001f62d\U0001f62d"
+    raw = _reply(text, 7, "first")
+    raw["legacy"]["display_text_range"] = [7, 17]
+
+    model = post_model(_post(raw, text=text))
+
+    assert model["text"] == "so good \U0001f62d\U0001f62d"
+    assert model["display"]["text_preview"] is None
+    assert model["reply_to"] == ["first"]
 
 
 def test_the_payloads_entity_layer_is_decoded_once() -> None:

@@ -142,6 +142,18 @@ test('demo reply metadata keeps body mentions out of the automatic recipient lab
     assert.doesNotMatch(body, /@aleksliving/);
 });
 
+test('demo replies ending in emoji are shown whole without a preview', () => {
+    const context = browserContext();
+    context.window.TWEETNOOK_DEMO = false;
+    for (const file of ['jobs-replay.js', 'search-unicode.js', 'search.js', 'demo-api.js']) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'demo', file), 'utf8'), context);
+    }
+    const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'demo', 'data.json'), 'utf8'));
+    const reply = context.window.TweetNookDemo.createStore(fixture).hydrate('2108834478009500138');
+    assert.match(reply.text, /paperwork \u{1F62D}$/u);
+    assert.equal(reply.display.text_preview, null);
+});
+
 test('reply recipients render the model\'s handles safely and open profile cards', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
