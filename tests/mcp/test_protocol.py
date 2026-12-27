@@ -48,11 +48,15 @@ async def test_tools_answer_and_fail_as_tool_errors(caplog) -> None:
         "result": {"content": [{"type": "text", "text": "hi"}]},
     }
     failed = (await server.respond(_call("fail")))["result"]
-    assert failed == {"content": text("post_id must be a post's numeric ID"), "isError": True}
+    assert failed == {
+        "content": [{"type": "text", "text": "post_id must be a post's numeric ID"}],
+        "isError": True,
+    }
     crashed = (await server.respond(_call("crash")))["result"]
     assert crashed["content"] == text("server error: boom") and crashed["isError"] is True
     assert "MCP tool crash failed" in caplog.text
-    assert (await server.respond(_call("nope")))["result"]["content"] == text("unknown tool nope")
+    nope = (await server.respond(_call("nope")))["result"]
+    assert nope["content"] == text("unknown tool nope") and nope["isError"] is True
     unknown = await server.respond({"jsonrpc": "2.0", "id": 8, "method": "resources/list"})
     assert unknown["error"] == {"code": -32601, "message": "unknown method resources/list"}
     assert await server.respond({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None

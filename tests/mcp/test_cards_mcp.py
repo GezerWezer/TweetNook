@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+from importlib.resources import files
 
 from PIL import Image
 
@@ -33,7 +34,9 @@ def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
     result = _show(client, "1")
 
     assert texts(result).startswith("Shown to the user as a card:\n\nPost 1 ")
-    shown = result["_meta"][cards.META_KEY]
+    # The page reads its posts from this very key (cards.html).
+    assert list(result["_meta"]) == ["tweetnook/cards"]
+    shown = result["_meta"]["tweetnook/cards"]
     assert [post["tweet_id"] for post in shown["posts"]] == ["1"]
     # The view can't reach the server, so the pictures come along, downscaled; the fixture
     # keeps no avatars.
@@ -94,7 +97,8 @@ def test_a_saved_video_plays_whole(archive, client) -> None:
 
     played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
 
-    source = played["_meta"][cards.VIDEO_META_KEY]
+    assert list(played["_meta"]) == ["tweetnook/video"]
+    source = played["_meta"]["tweetnook/video"]
     assert source.startswith("data:video/mp4;base64,")
     saved = (archive.paths.media_dir / "1.mp4").read_bytes()
     assert base64.b64decode(source.split(",", 1)[1]) == saved
@@ -112,11 +116,13 @@ def test_a_video_too_large_for_the_chat_is_refused(archive, client, monkeypatch)
 
 
 def test_only_a_video_plays(archive, client) -> None:
-    archive.post("1", photos=1)
+    archive.post("1", photos=1, video="still")
 
-    played = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="p1")
+    photo = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="p1")
+    unsaved = call(client, ARCHIVE, "play_video", headers=READER, post_id="1", media_key="v")
 
-    assert played["isError"] is True
+    assert photo["isError"] is True and "has no video 'p1'" in texts(photo)
+    assert unsaved["isError"] is True and "isn't saved in the archive" in texts(unsaved)
 
 
 VIEWS = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
@@ -171,5 +177,18 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
         assert name in text
     assert "<!--SCRIPTS-->" not in text
     # Every script is inlined as written, so it runs as it does in the app.
-    for script in cards._SCRIPTS:
-        assert f"<script>\n{script.read_text(encoding='utf-8')}\n</script>" in text
+    package = files("tweetnook")
+    for name in (
+        "web/static/js/core/html.js",
+        "web/static/js/media/player.js",
+        "web/static/js/feed/render/cards.js",
+        "web/static/js/feed/render/text.js",
+        "web/static/js/feed/render/media.js",
+        "web/static/js/feed/render/meta.js",
+        "web/static/js/articles.js",
+        "web/static/js/themes.js",
+        "mcp/cards.js",
+        "mcp/sample.js",
+    ):
+        script = (package / name).read_text(encoding="utf-8")
+        assert f"<script>\n{script}\n</script>" in text, name

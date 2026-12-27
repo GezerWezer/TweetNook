@@ -119,6 +119,35 @@ def test_value_facets_count_posts_most_first(store):
     assert buckets(store, "media_type") == (4, [("photo", 1), ("video", 1)])
 
 
+def test_the_total_counts_posts_that_fall_in_no_bucket(tmp_path):
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    # The most common author sorts last by name, and post 4 has no author or date.
+    posts = [("1", "adam", 1), ("2", "zoe", 2), ("3", "zoe", 3), ("4", None, None)]
+    store._merge_records(
+        [
+            store._record(
+                row_key=f"tweet:like::{tweet_id}",
+                record_type="tweet",
+                tweet_id=tweet_id,
+                collection_type="like",
+                text="needle",
+                author_id=author,
+                author_username=author,
+                created_at_ts=created and _ts(f"2025-03-0{created}T00:00:00"),
+                sort_index=tweet_id,
+                raw_json="{}",
+            )
+            for tweet_id, author, created in posts
+        ]
+    )
+    try:
+        assert buckets(store, "author") == (4, [("zoe", 2), ("adam", 1)])
+        assert buckets(store, "year") == (4, [("2025", 3)])
+        assert buckets(store, "tag") == (4, [])
+    finally:
+        store.close()
+
+
 def test_facets_count_what_the_search_lists(store):
     assert buckets(store, "author", collections={"bookmark"}) == (
         2,

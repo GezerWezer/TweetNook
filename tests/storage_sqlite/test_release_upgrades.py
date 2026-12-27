@@ -255,6 +255,59 @@ def test_upgrade_without_a_usage_log_leaves_every_tag_to_the_owner(tmp_path: Pat
         store.close()
 
 
+def test_upgrade_keeps_failed_attempts_and_posts_an_agent_left_untagged(tmp_path: Path) -> None:
+    db_path = tmp_path / "archive.db"
+    released_archive(db_path, 15)
+    # As v1.6.0 wrote them: a failed first attempt with its retry, an agent's result with no
+    # tags, and an owner's description left after its tags were removed.
+    looked_at = {
+        "description": "",
+        "tags": [],
+        "tagged_by": "codex",
+        "tagged_at": 1_764_900_000.5,
+        "unsure": ["Maru?"],
+    }
+    rows = [
+        ("301", "failed", "{}", "1764990000.25"),
+        ("302", "done", json.dumps(looked_at), "1764900000.5"),
+        ("303", "done", json.dumps({"description": "a harbor", "tags": []}), "1764900000.5"),
+    ]
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.executemany(
+            "INSERT INTO archive (row_key, record_type, tweet_id, enrichment_state, raw_json,"
+            " updated_at) VALUES ('media_tag:' || ?1, 'media_tag', ?1, ?2, ?3, ?4)",
+            rows,
+        )
+        connection.execute(
+            "INSERT INTO archive (row_key, record_type, key, value, updated_at)"
+            " VALUES (?1, 'metadata', ?1, ?2, '1764990000.25')",
+            ("tagging_retry:301", json.dumps({"attempts": 3, "next_retry_at": 1_765_004_400.25})),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    store = ArchiveStore(db_path, create=False)
+    try:
+        moved = store.conn.execute(
+            "SELECT tweet_id, state, tagger, tagged_at, attempts, next_retry_at, unsure"
+            " FROM post_tagging WHERE tweet_id != '100' ORDER BY tweet_id"
+        )
+        assert [tuple(row) for row in moved] == [
+            ("301", "failed", None, None, 3, 1_765_004_400.25, None),
+            ("302", "done", "codex", 1_764_900_000.5, 0, None, '["Maru?"]'),
+        ]
+        assert store.saved_tags(["301", "302", "303"]) == {
+            "303": {"tags": [], "description": "a harbor"}
+        }
+        assert not store.conn.execute(
+            "SELECT 1 FROM archive WHERE row_key LIKE 'tagging_retry:%'"
+        ).fetchone()
+    finally:
+        store.close()
+
+
 def _save_stopped_followup_manifest(db_path: Path) -> None:
     connection = sqlite3.connect(db_path)
     try:

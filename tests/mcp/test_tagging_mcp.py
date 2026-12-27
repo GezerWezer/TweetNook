@@ -17,7 +17,6 @@ from tweetnook.mcp.rules import (
     BACKFILL_RULES,
     BATCH_RULES,
     CLEANUP_RULES,
-    FIRST_RUN_CARDS,
     FIRST_RUN_TABLE,
     RULES,
 )
@@ -45,6 +44,18 @@ def _result(post_id: str, *tags: str) -> dict:
     }
 
 
+def _labelled_images(result: dict) -> list[tuple[str, Image.Image]]:
+    """Each picture in a result, with the last line of the text before it."""
+    shown, before = [], ""
+    for part in result["content"]:
+        if part["type"] == "text":
+            before = part["text"].splitlines()[-1]
+        elif part["type"] == "image":
+            picture = Image.open(io.BytesIO(base64.b64decode(part["data"])))
+            shown.append((before, picture.convert("RGB")))
+    return shown
+
+
 def test_a_batch_shows_each_post_with_its_images(archive, client) -> None:
     archive.post("1", text="look at this", photos=1)
     archive.post("2", photos=6)
@@ -52,6 +63,25 @@ def test_a_batch_shows_each_post_with_its_images(archive, client) -> None:
     archive.post("4", video="still", quotes="1")
 
     result = _agent(client)("next_posts", count=5)
+
+    # Each picture follows the line that names it: post 1's photo, post 2's sheet, post 3's
+    # frames and post 4's still. The fixture paints photo n with 20n of red, and a still 180.
+    shown = _labelled_images(result)
+    assert [(label.split(":")[0], picture.size) for label, picture in shown] == [
+        ("image 1", (768, 512)),
+        ("images 1, 2, 3, 4, 5, 6 of 6 (contact sheet, call image to zoom in)", (1152, 512)),
+        ("video 1, 4s", (480, 240)),
+        ("video 1, 4s still", (768, 512)),
+    ]
+    assert "6 SILENT frames" in shown[2][0]
+    reds = [picture.getpixel((picture.width // 6, picture.height // 4))[0] for _, picture in shown]
+    assert reds[0] == pytest.approx(20, abs=3) and reds[3] == pytest.approx(180, abs=3)
+    sheet = shown[1][1]
+    assert [
+        sheet.getpixel((column * 384 + 192, row * 256 + 128))[0]
+        for row in range(2)
+        for column in range(3)
+    ] == pytest.approx([20, 40, 60, 80, 100, 120], abs=3)
 
     words = texts(result)
     assert "Post 1 · 2023-11-20 · post by Ann (@ann)\nlook at this" in words
@@ -62,7 +92,6 @@ def test_a_batch_shows_each_post_with_its_images(archive, client) -> None:
     assert 'call video(as="file")' in words
     assert "video 1, 4s still:" in words
     assert "Quotes post 1 by Ann (@ann), 2023-11-20, shown above in this batch." in words
-    assert images(result) == 4
 
 
 def test_submitting_saves_as_the_client_and_hands_out_the_next_batch(archive, client) -> None:
@@ -220,12 +249,13 @@ def test_ocr_text_is_named_as_ocr_that_may_be_wrong(archive, client) -> None:
     archive.post("3", video="still")
     archive.post("10", photos=5, saved=False)
     archive.post("11", quotes="10")
-    for tweet_id, media_key in (("1", "p1"), ("2", "p1"), ("3", "v"), ("10", "p1")):
+    for tweet_id, media_key in (("2", "p1"), ("3", "v"), ("10", "p1")):
         archive.ocr(tweet_id, media_key, f"words on {tweet_id}")
+    archive.ocr("1", "p1", "legible already")
     tool = _agent(client)
 
     words = texts(tool("next_posts", count=5))
-    assert "words on 1\n" not in words
+    assert "legible already" not in words
     assert "\nOCR (may have errors): words on 2" in words
     assert "Video OCR (may have errors): words on 3" in words
     assert "\nOCR (may have errors): words on 10" in words
@@ -394,7 +424,7 @@ def test_rules_and_common_tags_are_sent_only_on_the_first_batch_or_page(archive,
     assert page2.startswith("Post ")
 
 
-def test_tagging_tool_schemas_enforce_constraints_and_types(archive, client) -> None:
+def test_tagging_tools_advertise_their_limits_and_types(archive, client) -> None:
     listed = rpc(client, TAGGING, "tools/list", headers=AGENT).json()["result"]["tools"]
     by_name = {tool["name"]: tool["inputSchema"] for tool in listed}
 
@@ -471,6 +501,21 @@ def test_preferences_the_server_refuses_leave_the_saved_ones(archive, client) ->
     assert "Keep me" in texts(tool("rules"))
 
 
+def _first_run(client, views: bool) -> str:
+    """The status an app that does or doesn't draw the server's views reads."""
+    views_extension = {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}
+    started = rpc(
+        client,
+        TAGGING,
+        "initialize",
+        {
+            "clientInfo": {"name": "claude"},
+            "capabilities": {"extensions": views_extension} if views else {},
+        },
+    )
+    return texts(call(client, TAGGING, "status", session=started.headers["mcp-session-id"]))
+
+
 def test_a_first_run_starts_with_a_sample(archive, client) -> None:
     for number in range(30):
         archive.post(str(100 + number))
@@ -480,15 +525,18 @@ def test_a_first_run_starts_with_a_sample(archive, client) -> None:
     archive.post("130")
     assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN_TABLE}"
 
-    tool("next_posts", count=1, order="random")
-    tool("submit", posts=[_result("130", "Cats")], next=0)
-    archive.post("131")
-    assert FIRST_RUN_TABLE not in texts(tool("status"))
+    # Tagged, but the sample isn't finished yet.
+    assert "isError" not in tool("submit", posts=[_result("130", "Cats")], next=0)
+    status = texts(tool("status"))
+    assert status.startswith("Tagged by agents: 1. Left: 30.")
+    assert "First run" not in status
 
 
-@pytest.mark.parametrize("first_run", [FIRST_RUN_CARDS, FIRST_RUN_TABLE])
-def test_the_samples_passes_go_to_one_fresh_subagent(first_run) -> None:
-    steps = " ".join(first_run.split())
+@pytest.mark.parametrize("views", [False, True])
+def test_the_samples_passes_go_to_one_fresh_subagent(archive, client, views) -> None:
+    for number in range(31):
+        archive.post(str(100 + number))
+    steps = " ".join(_first_run(client, views).split())
 
     # The lead agent reads this and calls audit_posts itself unless it says otherwise: the
     # server's advice to use a subagent answers whoever tagged the last post.
@@ -499,9 +547,13 @@ def test_the_samples_passes_go_to_one_fresh_subagent(first_run) -> None:
     assert "without calling show_sample" in steps
 
 
-def test_a_subagent_is_told_which_tags_the_owner_crossed_out() -> None:
-    steps = " ".join(FIRST_RUN_CARDS.split())
-    assert "list those tags and their posts in the brief of a subagent" in steps
+def test_a_subagent_is_told_which_tags_the_owner_crossed_out(archive, client) -> None:
+    for number in range(31):
+        archive.post(str(100 + number))
+    crossed_out = "list those tags and their posts in the brief of a subagent"
+    assert crossed_out in " ".join(_first_run(client, True).split())
+    # Without cards there is nothing to cross out.
+    assert crossed_out not in " ".join(_first_run(client, False).split())
 
 
 def test_submit_goes_on_in_the_order_asked_for(archive, client, monkeypatch) -> None:

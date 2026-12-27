@@ -66,7 +66,24 @@ def test_post_id_matches_that_post_ahead_of_text_matches(tmp_path, query, expect
 def test_post_id_match_honors_collections_and_chronological_sorts(tmp_path):
     store = _store(tmp_path)
     try:
-        assert search_posts(store, "2", collections={"like"}).rows == []
+        store._merge_records(
+            [
+                store._record(
+                    row_key="tweet:like::1",
+                    record_type="tweet",
+                    tweet_id="1",
+                    collection_type="like",
+                    text="first post",
+                    author_username="alice",
+                    created_at_ts=1,
+                    sort_index="1",
+                    raw_json="{}",
+                )
+            ]
+        )
+        liked = {"collections": {"like"}}
+        assert [row["tweet_id"] for row in search_posts(store, "1", **liked).rows] == ["1"]
+        assert search_posts(store, "2", **liked).rows == []
         # Relevance would put post 2 first.
         result = search_posts(store, "2", sort="newest")
         assert [row["tweet_id"] for row in result.rows] == ["3", "2"]
