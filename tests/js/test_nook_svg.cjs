@@ -23,7 +23,7 @@ test('NookSvg draws every animation as renderMix does, through loops and endings
         const view = mount();
         const player = NookPlayer.create({ anims });
         player.play(id, { now: 0, loop: Boolean(anim.loop) });
-        const opts = { remaining: 3, icon: 'heart' };
+        const opts = { icon: 'heart' };
         const end = anim.loop ? anim.loop[1] + 600 : anim.duration + 50;
         for (let t = 0; t <= end; t += 23) {
             if (anim.loop && t >= anim.loop[1] && t < anim.loop[1] + 23) player.release({ now: t });

@@ -374,16 +374,15 @@
 
         const api = {
             colors: { bg: '#ffffff', text: '#0f1419', accent: '#1d9bf0' },
-            // Live inputs handed to every module's render (see the rig's defineAnim): remaining,
-            // transparent, icon, open.
+            // Live inputs handed to every module's render (see the rig's defineAnim), such as icon
+            // or open.
             opts: {},
             // Switch to `id`. Options: loop (true, or {loop:[a,b], mode, seam}), from (ms, mark
             // name, 'loop', 'match'), blend (ms of pose crossfade), rate, variants (array or false),
             // variantBlend (ms, default 0 for exact seams), choose (fn), onEnd, then (id or fn).
             // choose(currentId) replaces the shuffle: it is called at each cycle seam and returns the
             // loop to play next, or { id, rate } to also set its speed, for a caller that picks
-            // variants itself (or drives two players in lockstep, as the Jobs panel does for the
-            // thread queue above Nook).
+            // variants itself.
             play(id, opts = {}) {
                 const now = opts.now ?? lastNow;
                 const anim = anims[id];

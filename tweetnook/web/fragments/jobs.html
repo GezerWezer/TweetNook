@@ -12,7 +12,7 @@
                     <div class="cs-top">
                         <div class="cs-head" :class="running() && 'is-live'">
                             <!-- Nook follows the run shown here (sync-nook.js) -->
-                            <div class="cs-nook" aria-hidden="true"><svg viewBox="-6 -20 44 52" focusable="false" x-init="nookSyncMount($el, activityDrawerOpen)"></svg></div>
+                            <div class="cs-nook" aria-hidden="true"><svg viewBox="-6 -11 44 43" focusable="false" x-init="nookSyncMount($el, activityDrawerOpen)"></svg></div>
                             <div class="cs-head-text"><div class="cs-head-row"><strong x-text="headTitle()"></strong><span class="cs-time" x-text="headTime()"></span></div><p class="cs-head-line" x-show="headLine() || headEta()"><span class="cs-subline" x-text="headLine()" :title="headLine()"></span><span class="cs-eta" x-show="headEta()" x-text="headEta()"></span></p></div>
                         </div>
                         <div class="nook-tabs-frame cs-tabs-frame" x-ref="stepTabsFrame" x-show="steps().length">

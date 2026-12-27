@@ -267,15 +267,13 @@ const server = http.createServer((req, res) => {
         await sprite.first().waitFor({ state: 'visible' });
         assert.equal(await sprite.locator('path[fill="#ffcf43"]').count(), 1);
         // Only a browser can sample the curved paths, transforms and cutouts
-        // that the custom eyes, animated props and thread queue share.
+        // that the custom eyes and animated props share.
         const pixelLayers = () => page.evaluate(() => {
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             const colors = NookSvg.readColors(document.documentElement);
             const renderer = NookSvg.create(svg, { idPrefix: 'sprite-check' });
             function render(id, t) {
-                const frame = NookPlayer.captureFrame(NOOK_ANIMS[id], t, colors, NookRig, { remaining: 3, transparent: true });
-                renderer.apply(frame, colors);
-                return frame;
+                renderer.apply(NookPlayer.captureFrame(NOOK_ANIMS[id], t, colors, NookRig), colors);
             }
             function check(el) {
                 const paths = [...el.querySelectorAll('path')];
@@ -292,12 +290,11 @@ const server = http.createServer((req, res) => {
                 && check(svg.querySelector('.nook-pose > g:first-of-type')) && check(eye);
             render('syncing-spinner', 480);
             const launch = check(eye);
-            const queue = render('threads-pull-top', 2700);
-            const top = document.createElementNS(svg.namespaceURI, 'g');
-            top.innerHTML = renderer.tiles(queue.opaque, colors);
-            return { checkmark, music, launch, orbit, queue: check(top) };
+            render('threads-tree', 540 + 2300);
+            const replies = [...svg.querySelectorAll('.nook-props')].some(check);
+            return { checkmark, music, launch, orbit, replies };
         });
-        const expectedLayers = { checkmark: true, music: true, launch: true, orbit: true, queue: true };
+        const expectedLayers = { checkmark: true, music: true, launch: true, orbit: true, replies: true };
         assert.deepEqual(await pixelLayers(), expectedLayers);
         await page.evaluate(() => Alpine.$data(document.querySelector('[x-data="tweetApp()"]')).applyTheme('steam-green'));
         assert.equal(await sprite.locator('path[fill="#94a77c"]').count(), 1);

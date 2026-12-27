@@ -349,7 +349,7 @@
     // returns the exact neutral icon at t <= 0 and t >= duration (companion tiles, which are not
     // Nook, draw their own empty tile), and passes the module's render a rig whose composeSvg
     // defaults to a clip id of opts.clipId, else 'c-' + id. Live inputs a module reads (such as
-    // remaining or icon) come in opts. A clip that takes a prop over from another one mid-flight
+    // icon or open) come in opts. A clip that takes a prop over from another one mid-flight
     // sets drawStart (or, handing one on, drawEnd), so that end frame is drawn, not neutral.
     function defineAnim(spec, root = null, mod = null) {
         const draw = spec.render;

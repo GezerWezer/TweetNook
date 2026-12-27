@@ -47,8 +47,7 @@
         const trailId = `${idPrefix}-trail`;
         let nodes = null;
         let domCache = null;
-        // How far above the tile and past its sides a widened clip reaches (see setClip).
-        let clipTop = sky;
+        // How far past the tile's sides a widened clip reaches (see setClip).
         let clipSide = side;
 
         function ensureSvgDom() {
@@ -63,7 +62,7 @@
             const clip = svgNode(doc, 'clipPath', { id: clipId });
             const clipRect = svgNode(doc, 'rect', side == null
                 ? { width: '32', height: '32', rx: '7.5' }
-                : { x: String(-clipSide), y: String(-clipTop), width: String(32 + 2 * clipSide), height: String(32 + clipTop) });
+                : { x: String(-clipSide), y: String(-sky), width: String(32 + 2 * clipSide), height: String(32 + sky) });
             clip.appendChild(clipRect);
             const grad = svgNode(doc, 'linearGradient', {
                 id: fadeId,
@@ -332,26 +331,21 @@
             }
         }
 
-        // A widened clip (side) reaches into the sky and past the sides by default. Some clips rely
-        // on the tile's edges instead, and the host clips there while they play: a companion tile
-        // drawn above the frame owns everything past y = 0, where Nook's paired clips cut their
-        // half of a crossing prop (a thread, a spool), so setClip({ top: 0 }); an animation that
-        // leaves the tile on purpose has to vanish at its side, so setClip({ side: 0 }).
-        function setClip({ top = sky, side: sideRoom = side } = {}) {
-            if (side == null || (top === clipTop && sideRoom === clipSide)) return;
-            clipTop = top;
+        // A widened clip (side) reaches past the tile's sides by default. An animation that leaves
+        // the tile on purpose has to vanish at its side instead, so the host calls
+        // setClip({ side: 0 }) while it plays.
+        function setClip({ side: sideRoom = side } = {}) {
+            if (side == null || sideRoom === clipSide) return;
             clipSide = sideRoom;
             if (nodes) setClipRect();
         }
 
         function setClipRect() {
             nodes.clipRect.setAttribute('x', String(-clipSide));
-            nodes.clipRect.setAttribute('y', String(-clipTop));
             nodes.clipRect.setAttribute('width', String(32 + 2 * clipSide));
-            nodes.clipRect.setAttribute('height', String(32 + clipTop));
         }
 
-        return { apply, setClip, tiles };
+        return { apply, setClip };
     }
 
     return { create, readColors };
