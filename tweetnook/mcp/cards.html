@@ -218,6 +218,12 @@ const tweetNookSeekVideoText = () => {};
             if (!VIDEO_PATH.test(path)) continue;
             video.removeAttribute('src');
             video.dataset.archiveSrc = path;
+            // A host whose frame rules refuse the video fails it without a word.
+            video.addEventListener('error', () => {
+                if (!video.getAttribute('src')) return;
+                video.removeAttribute('src');
+                video.dataset.unplayable = '';
+            });
             tweetNookWatchVideoPoster(video);
             tweetNookInitVideoPlayer(video);
             // Fetched one at a time, in the order they're shown, so a click finds most
@@ -317,7 +323,10 @@ const tweetNookSeekVideoText = () => {};
         // muted, it still plays, and the player unmutes it.
         video.play()
             .catch(() => { tweetNookChangeVideoAudio(video, true); return video.play(); })
-            .catch(() => tweetNookSyncVideoUi(video));
+            .catch(() => {
+                if ('unplayable' in video.dataset) openPost(video.closest('[data-thread-id]')?.dataset.threadId);
+                else tweetNookSyncVideoUi(video);
+            });
     }
 
     // Avatars and pictures are revealed once they load, as the app's feed does.
@@ -343,7 +352,7 @@ const tweetNookSeekVideoText = () => {};
             // A video that has arrived is the player's to handle.
             if (video.getAttribute('src')) return;
             stop();
-            if (serverTools) play(video);
+            if (serverTools && !('unplayable' in video.dataset)) play(video);
             else openPost(video.closest('[data-thread-id]')?.dataset.threadId);
             return;
         }

@@ -15,6 +15,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 from collections.abc import Awaitable, Callable
 from importlib.resources import files
 from typing import Any
@@ -267,12 +268,19 @@ async def page() -> str:
     return _PAGE
 
 
-# Clients cache the page by its URI, so each version of it has its own. One saved in an older
-# chat still names the version of its day, and gets the current page.
+_CLIENT_SETTINGS = {
+    # Antigravity otherwise stops a card at 800px and scrolls the rest inside it.
+    "com.google.antigravity/ui": {"scrollable": False},
+    # Codex and ChatGPT let a frame show inline pictures, but play inline video only for a page
+    # that asks to. Their own key, since other clients play it unasked and may not expect a
+    # scheme among the standard key's origins.
+    "openai/widgetCSP": {"resource_domains": ["data:"], "connect_domains": []},
+}
+# Clients cache the page and its settings by its URI, so each version of them has its own. One
+# saved in an older chat still names the version of its day, and gets the current page.
 _URI_BASE = "ui://tweetnook/cards"
-RESOURCE_URI = f"{_URI_BASE}/{hashlib.sha256(_PAGE.encode()).hexdigest()[:12]}"
-# Antigravity otherwise stops a card at 800px and scrolls the rest inside it.
-_CLIENT_SETTINGS = {"com.google.antigravity/ui": {"scrollable": False}}
+_VERSION = hashlib.sha256((_PAGE + json.dumps(_CLIENT_SETTINGS)).encode()).hexdigest()[:12]
+RESOURCE_URI = f"{_URI_BASE}/{_VERSION}"
 RESOURCE = Resource(
     RESOURCE_URI, "Post cards", MIME_TYPE, page, older=_URI_BASE, meta=_CLIENT_SETTINGS
 )

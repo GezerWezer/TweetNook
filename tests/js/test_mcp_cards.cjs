@@ -128,6 +128,25 @@ test('the page draws a result, readies its video and shows the file the server s
     assert.equal(drawn.src, 'data:video/mp4;base64,Vg==');
 });
 
+test("a video the chat's frame refuses opens its post in TweetNook when clicked", async () => {
+    const page = openPage();
+    await page.reply('ui/initialize', { hostCapabilities: { serverTools: {} }, hostContext: { theme: 'dark' } });
+    const video = { type: 'video', media_key: 'v', width: 1280, height: 720, download: { path: '/api/v1/tweets/2/media/v' } };
+    await page.tell('ui/notifications/tool-result', {
+        _meta: { 'tweetnook/cards': { posts: [post('2', { media: [video] })], pictures: { 2: {} }, post_url: 'http://nook.lan:8000/post/{id}' } },
+    });
+    await page.reply('play_video', { _meta: { 'tweetnook/video': 'data:video/mp4;base64,Vg==' } });
+    const drawn = page.container.querySelector('video');
+    drawn.setAttribute('src', 'data:video/mp4;base64,Vg==');
+    dispatchFeed(drawn, 'error', drawn);
+    assert.equal(drawn.getAttribute('src'), null, 'the click is the card\'s to handle again');
+
+    // The fake DOM doesn't match the player's :has() selector, so its answer stands in.
+    const target = { closest: selector => (selector.startsWith('div:has') ? { querySelector: () => drawn } : null) };
+    dispatchFeed(page.container, 'click', target);
+    assert.deepEqual(page.sent.at(-1).params, { url: 'http://nook.lan:8000/post/2' });
+});
+
 const CARDS = {
     posts: [post('1', { media: [PHOTO] }), post('2', { media: [{ ...PHOTO, download: { path: '/api/v1/tweets/2/media/p1' } }] })],
     pictures: { 1: IMAGES },
