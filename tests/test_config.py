@@ -415,8 +415,9 @@ def test_config_ui_schema_presentation_metadata_covers_the_editable_fields() -> 
     assert set(grouped) == editable
     # Every row has its own name; only one that would be misread also gets a sentence.
     assert set(schema["labels"]) == editable
+    assert all(label.strip() for label in schema["labels"].values())
     assert len(set(schema["labels"].values())) == len(editable)
-    assert set(schema["descriptions"]) < editable
+    assert set(schema["descriptions"]) <= editable
     assert schema["descriptions"]["sync.max_linked_depth"] == "0 turns this off."
     for key in ("units", "scales", "controls", "requires", "visible_when", "number_constraints"):
         assert set(schema[key]) <= editable, key

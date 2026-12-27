@@ -129,12 +129,13 @@ def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, mode
 def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     make_web_client, store, models_dir, chosen, monkeypatch
 ):
-    release = threading.Event()
+    entered, release = threading.Event(), threading.Event()
     calls: list[str] = []
 
     def fake_download(directory: Path, key: str, *, progress) -> None:
         calls.append(key)
         progress(5, 10)
+        entered.set()
         release.wait(5)
         if key == "th":
             raise ocr_models.ModelDownloadError("th.onnx didn't match its checksum")
@@ -144,6 +145,7 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     client = make_web_client(ocr_settings.router, store=store)
 
     started = client.post("/api/ocr/model", json={"detector": "small"})
+    assert entered.wait(5)
     busy = client.post("/api/ocr/models/korean")
     in_use_while_downloading = list(chosen)
     release.set()
@@ -159,7 +161,8 @@ def test_a_model_is_put_in_use_once_downloaded_one_download_at_a_time(
     assert started.json()["download"]["key"] == "model:small-small"
     assert busy.status_code == 409
     assert in_use_while_downloading == [BALANCED]
-    assert chosen[-1] == OcrModel("small")
+    # Put in use once, and not touched by the pack that failed afterwards.
+    assert chosen == [BALANCED, OcrModel("small")]
     assert after["model"]["detector"] == "small" and after["model"]["downloaded"]
     assert after["download"] == {
         "key": "model:small-small",
@@ -239,6 +242,7 @@ def test_setup_downloads_the_model_and_languages_and_leaves_reading_to_syncs(
     )
     ocr_settings.downloads.thread.join(5)
     after = client.get("/api/ocr").json()
+    in_use_after_setup = list(chosen)
     # Without a size, Setup keeps the one in use.
     again = client.post("/api/ocr/setup", json={"packs": ["th"]})
     unknown_pack = client.post("/api/ocr/setup", json={"packs": ["arabic"]})
@@ -251,7 +255,8 @@ def test_setup_downloads_the_model_and_languages_and_leaves_reading_to_syncs(
     assert calls == ["model:small-small", "th"]
     # The model goes in use only once every file is in.
     assert seen_in_use == [BALANCED, BALANCED]
-    assert chosen[-1] == OcrModel("small")
+    assert in_use_after_setup == [BALANCED, OcrModel("small")]
+    assert after["model"]["detector"] == "small" and after["model"]["downloaded"]
     assert after["download"]["key"] == "th" and after["download"]["running"] is False
     assert after["download"]["error"] is None
     # Both files' bytes, for the page's overall progress.
@@ -263,11 +268,14 @@ def test_setup_downloads_the_model_and_languages_and_leaves_reading_to_syncs(
     assert unknown_pack.status_code == 422 and unknown_size.status_code == 422
 
 
-def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
+def test_a_setup_that_fails_partway_leaves_the_model_unchanged_and_resumes(
     make_web_client, store, models_dir, chosen, monkeypatch
 ):
+    calls: list[str] = []
+
     def fake_download(directory: Path, key: str, *, progress) -> None:
-        if key == "th":
+        calls.append(key)
+        if calls == ["model:medium-small", "th"]:
             raise ocr_models.ModelDownloadError("th.onnx didn't match its checksum")
         _install(directory, key)
 
@@ -278,10 +286,18 @@ def test_a_setup_that_fails_partway_leaves_the_model_unchanged(
     client.post("/api/ocr/setup", json={"detector": "medium", "packs": ["th"]})
     ocr_settings.downloads.thread.join(5)
     download = client.get("/api/ocr").json()["download"]
+    saved = sorted(path.name for path in models_dir.iterdir())
 
     assert chosen == [BALANCED] and reads == []
     assert download["setup"] is True and download["key"] == "th"
     assert download["error"] == "th.onnx didn't match its checksum"
+    assert saved == ["det_medium.onnx", "rec_small.onnx"]
+
+    retried = client.post("/api/ocr/setup", json={"detector": "medium", "packs": ["th"]})
+    ocr_settings.downloads.thread.join(5)
+    assert retried.json()["download"]["keys"] == ["th"]
+    assert calls == ["model:medium-small", "th", "th"]
+    assert chosen == [BALANCED, OcrModel("medium")]
 
 
 def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
@@ -340,6 +356,26 @@ def test_languages_count_the_saved_posts_and_suggest_those_worth_reading(
     assert rows["English"]["pack"] is None and not rows["English"]["suggested"]
     assert rows["Indonesian"]["posts"] == 2
     assert rows["Thai"] == {"name": "Thai", "pack": "th", "posts": 0, "suggested": False}
+
+
+@pytest.mark.parametrize(
+    ("counts", "suggested"),
+    [
+        ({"en": 990, "ko": 10}, True),
+        ({"en": 991, "ko": 10}, False),  # ten posts, but under 1% of them
+        ({"en": 10, "ko": 10}, True),
+        ({"en": 10, "ko": 9}, False),  # nearly half, but under ten posts
+    ],
+)
+def test_a_language_is_suggested_from_ten_posts_that_are_one_in_a_hundred(
+    make_web_client, models_dir, counts, suggested
+):
+    store = SimpleNamespace(ocr_post_languages=lambda: counts)
+    client = make_web_client(ocr_settings.router, store=store)
+
+    rows = client.get("/api/ocr/languages").json()["languages"]
+
+    assert {row["name"]: row["suggested"] for row in rows}["Korean"] is suggested
 
 
 def test_languages_lead_with_english_even_without_saved_posts(

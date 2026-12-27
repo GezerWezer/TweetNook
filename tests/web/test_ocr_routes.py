@@ -28,7 +28,15 @@ def _seed(tmp_path):
         clip,
         [
             OcrReading(1280, 720, (OcrLine("Intro title", 0.8, BOX),), time_ms=0),
-            OcrReading(1280, 720, (OcrLine("the build is green", 0.88, BOX),), time_ms=6000),
+            OcrReading(
+                1280,
+                720,
+                (
+                    OcrLine("the build is green", 0.88, BOX),
+                    OcrLine("Deploy log", 0.9, ((4, 40), (90, 40), (90, 62), (4, 62))),
+                ),
+                time_ms=6000,
+            ),
         ],
         reader="test-reader",
     )

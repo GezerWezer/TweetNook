@@ -490,12 +490,12 @@ def test_the_payloads_entity_layer_is_decoded_once() -> None:
 
 
 def test_previews_cut_long_text_at_a_word_or_before_a_split_emoji() -> None:
-    words = post_model(_post(None, text="word " * 80))
+    words = post_model(_post(None, text="word " * 55 + "straddling the limit"))
     emoji = post_model(_post(None, text="x" * 279 + "\U0001f642 and more"))
     short = post_model(_post(None, text="word " * 56))
 
-    # 280 UTF-16 units end on a space, so the preview is the 56 whole words before it.
-    assert words["display"]["text_preview"] == ("word " * 56).strip()
+    # 280 UTF-16 units end inside "straddling", so the preview is the 55 whole words before it.
+    assert words["display"]["text_preview"] == ("word " * 55).strip()
     assert words["display"]["long_text"] is True
     # The emoji's two units straddle the limit; the preview stops before it.
     assert emoji["display"]["text_preview"] == "x" * 279

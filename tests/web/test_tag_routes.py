@@ -278,6 +278,12 @@ def test_merge_answers_with_the_primary_tags_new_count(tmp_path, make_web_client
         assert response.status_code == 200
         assert response.json() == {"tag": "BIRD", "count": 3}
         assert store.get_tag_counts(limit=-1) == [{"tag": "BIRD", "count": 3}]
+        saved = store.saved_tags(["1", "2", "3"])
+        assert {tweet_id: post["tags"] for tweet_id, post in saved.items()} == {
+            "1": ["bird"],
+            "2": ["Bird"],
+            "3": ["BIRD"],
+        }
         unused = client.post("/api/tags/merge", json={"primary_tag": " Unused ", "merge_tags": []})
         assert unused.status_code == 422
         assert store.get_tag_counts(limit=-1) == [{"tag": "BIRD", "count": 3}]
@@ -315,7 +321,6 @@ def test_tag_store_failures_return_500_without_internals(
     assert response.json() == {
         "detail": {"code": "internal_error", "message": "The server failed to handle the request."}
     }
-    assert "tag database unavailable" not in response.text
 
 
 @pytest.mark.parametrize(
@@ -425,6 +430,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         # An explicit null clears the description as an empty string does; omitting keeps it.
         nulled = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"], "description": None})
         assert nulled.json() == {"tags": {"tags": ["Kept"], "description": None}}
+        assert store.saved_tags(["42"])["42"] == {"tags": ["Kept"], "description": None}
         store.set_post_tags("42", ["Kept"], description="Again")
         kept = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"]})
         assert kept.json() == {"tags": {"tags": ["Kept"], "description": "Again"}}
