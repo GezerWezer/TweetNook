@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -107,7 +108,7 @@ def test_fresh_manual_install_rerun_and_launcher_preserve_data(installation):
     archive.write_bytes(b"existing archive")
     result = installation.run("--details")
     assert result.returncode == 0, result.stderr
-    assert "tweetnook 9.8.7" in result.stdout
+    assert "Version   9.8.7" in result.stdout
     assert "TweetNook is installed" in result.stdout
     assert "TweetNook is running" not in result.stdout
     assert "export PATH=" in result.stdout
@@ -144,8 +145,8 @@ def test_interactive_linux_startup_choice(installation, choice):
     code, output = installation.interactive(choice, TEST_OS="Linux", TEST_SYSTEMD="yes")
     assert code == 0, output
     assert "How should TweetNook run?" in output
-    assert "Choose [1]" in output
-    assert "1. Background service (recommended)" in output
+    assert "Choose 1 or 2 (Enter for 1, q to cancel):" in output
+    assert "1  Background service (recommended)" in output
     assert "tagging" not in output
     assert installation.pip_installs()[0][-1] == "tweetnook"
     assert ("TweetNook is running" in output) == (choice != "2\n\n\n")
@@ -192,24 +193,26 @@ def test_unattended_access_default_keeps_a_saved_host(installation, platform, ex
 @pytest.mark.parametrize(
     ("platform", "first", "answer", "expected"),
     [
-        ({}, "1. This computer only (recommended)", "2", ["manual", "0.0.0.0", "true"]),
-        ({}, "1. This computer only (recommended)", "", ["manual", "127.0.0.1", "true"]),
+        ({}, "1  This computer only (recommended)", "2", ["manual", "0.0.0.0", "true"]),
+        ({}, "1  This computer only (recommended)", "", ["manual", "127.0.0.1", "true"]),
         (
             {"TEST_OS": "Linux", "TEST_SYSTEMD": "yes"},
-            "1. Other devices on your network (recommended)",
+            "1  Other devices on your network (recommended)",
             "2",
             ["service", "127.0.0.1", "true"],
         ),
     ],
 )
 def test_interactive_access_page(installation, platform, first, answer, expected):
-    code, output = installation.interactive(f"\n{answer}\n\n", **platform)
+    # Only Linux with systemd is asked how TweetNook should run.
+    startup = "\n" if platform else ""
+    code, output = installation.interactive(f"{startup}{answer}\n\n", **platform)
     assert code == 0, output
+    assert ("How should TweetNook run?" in output) == bool(platform)
     assert "Who can access TweetNook?" in output
     assert first in output
-    assert "subject to your firewall" in output
     label = "this computer only" if expected[1] == "127.0.0.1" else "other devices on your network"
-    assert f"Access: {label}" in output
+    assert f"Access    {label}" in output
     # The sudo re-run receives the choice instead of applying the service default.
     assert installation.access_writes() == [expected]
 
@@ -235,13 +238,6 @@ def test_access_script_writes_host_and_keeps_a_saved_one(tmp_path):
     assert apply("0.0.0.0", "false") == {"host": "127.0.0.1"}
     # 0.0.0.0 is the configuration default, so a deliberate choice clears the key.
     assert apply("0.0.0.0", "true") == {}
-
-
-def test_interactive_invalid_choice_on_macos_reprompts(installation):
-    code, output = installation.interactive("2\n1\n\n\n")
-    assert code == 0, output
-    assert "Choose 1, or q to cancel" in output
-    assert "TweetNook is installed" in output
 
 
 def test_migration_addon_exact_version_and_custom_directories(installation, tmp_path):
@@ -367,7 +363,7 @@ def test_linux_system_service_uses_dedicated_account_and_paths(installation, tmp
     ).read_text().strip() == "tweetnook-system-installer-v1"
     assert "TweetNook is running" in result.stdout
     commands = [
-        shlex.split(line.strip()) for line in result.stdout.splitlines() if line.startswith("  /")
+        shlex.split(line.strip()) for line in result.stdout.splitlines() if line.startswith("    /")
     ]
     assert commands == [
         [str(bin_dir / "tweetnook"), "service", "status"],
@@ -524,10 +520,10 @@ def test_interactive_invalid_choices_retry_and_review_once(installation):
         "7\n1\n3\n\nmaybe\ny\n", TEST_OS="Linux", TEST_SYSTEMD="yes"
     )
     assert code == 0, output
-    assert "Choose 1 or 2, or q to cancel" in output
+    assert "Enter 1 or 2, or q to cancel." in output
     assert "Enter y to continue or n to cancel" in output
     assert output.count("Ready to install") == 1
-    assert output.count("TweetNook · Install") == 1
+    assert output.count("TweetNook installer") == 1
     assert "TweetNook is running" in output
 
 
@@ -549,7 +545,7 @@ def test_http_startup_failure_retains_diagnostics_without_success(installation, 
     result = installation.run("--service", TEST_OS="Linux", TEST_SYSTEMD="yes", TEST_WEB_FAIL="1")
     assert result.returncode == 4
     assert "TweetNook is running" not in result.stdout
-    assert "! Check web server" in result.stdout
+    assert "✗ Start the web app" in result.stdout
     assert "web app did not respond" in result.stderr
     assert "Diagnostic log:" in result.stderr
     assert "journalctl -u tweetnook" in result.stderr
@@ -585,10 +581,35 @@ def test_local_and_unknown_addresses_have_honest_guidance(installation, status, 
     assert excluded not in result.stdout
 
 
+def test_terminal_shows_the_logo_and_colors(installation):
+    code, output = installation.interactive("\n\n", TERM="xterm-256color")
+    assert code == 0, output
+    # The arch is the accent color, inside a body in the terminal's own.
+    assert '\x1b[38;5;39md888Y""Y888b\x1b[0m\x1b[1m  8888' in output
+    assert "\x1b[32m✓\x1b[0m Install TweetNook" in output
+    # Each step's row is redrawn in place while it works.
+    assert "\r\x1b[?7l  \x1b[38;5;39m⠋\x1b[0m Install TweetNook" in output
+
+
+def test_no_color_keeps_the_logo_without_colors(installation):
+    code, output = installation.interactive("\n\n", TERM="xterm-256color", NO_COLOR="1")
+    assert code == 0, output
+    assert '8888  d888Y""Y888b  8888' in output
+    assert not re.search(r"\x1b\[[0-9;]*m", output)
+
+
+def test_output_that_is_not_a_terminal_is_plain(installation):
+    result = installation.run(TERM="xterm-256color")
+    assert result.returncode == 0, result.stderr
+    assert "TweetNook installer" in result.stdout
+    assert "88888" not in result.stdout
+    assert "\x1b" not in result.stdout and "\r" not in result.stdout
+
+
 def test_package_failure_exposes_the_error_and_preserves_exit_status(installation):
     result = installation.run("--no-service", TEST_FAIL_INSTALL="1")
     assert result.returncode == 9
-    assert "! Install TweetNook" in result.stdout
+    assert "✗ Install TweetNook" in result.stdout
     assert "Simulated package download failed" in result.stderr
     assert "Diagnostic log:" in result.stderr
     assert "TweetNook is installed" not in result.stdout
@@ -606,12 +627,12 @@ def test_malformed_address_check_result_cannot_claim_success(installation):
 def test_ctrl_c_during_installation_preserves_log_and_releases_lock(installation, tmp_path):
     code, output = installation.interactive(
         "\n\n\n",
-        interrupt_at="· Prepare Python environment",
+        interrupt_at="Prepare Python environment",
         TEST_PAUSE_UV="1",
         TERM="xterm-256color",
     )
     assert code == 130, output
-    assert "! Prepare Python environment" in output
+    assert "✗ Prepare Python environment" in output
     assert "Diagnostic log:" in output
     assert "TweetNook is installed" not in output
     assert not (installation.runtime / ".install-lock").exists()
@@ -658,7 +679,7 @@ def test_outer_and_embedded_installer_bash_syntax():
 
 def test_non_root_service_paste_elevates_without_a_file(installation, tmp_path):
     result = installation.pasted(TEST_OS="Linux", TEST_SYSTEMD="yes")
-    assert "Requesting administrator access" in result.stdout
+    assert "Needs administrator access." in result.stdout
     assert "sudo" in installation.admin_events()
     assert (
         installation.system_runtime / ".tweetnook-installer"

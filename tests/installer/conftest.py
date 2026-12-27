@@ -350,7 +350,7 @@ fi
                     if not chunk:
                         break
                     output += chunk
-                    if interrupt_at and interrupt_at in output.decode():
+                    if interrupt_at and interrupt_at in output.decode(errors="ignore"):
                         os.killpg(process.pid, signal.SIGINT)
                         interrupt_at = None
                 return process.wait(timeout=2), output.decode()
