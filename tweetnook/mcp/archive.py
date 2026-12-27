@@ -77,7 +77,8 @@ _QUERY = {
         "min_faves:/min_retweets:/min_replies:N. has:image|video|media|links|article|note "
         "(Community Note). is:reply|quote|retweet|thread (self-reply)|verified|missing "
         "(gone from X)|resurrected (back on X)|hidden|uncaptured (no content); hidden and "
-        "uncaptured are left out unless named."
+        "uncaptured are left out unless named. "
+        "Commas in a filter mean or: from:a,b has:image,video; repeat the filter to need both."
     ),
 }
 _COLLECTION = {

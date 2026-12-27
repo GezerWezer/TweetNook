@@ -8,6 +8,15 @@
         'min_replies', 'conversation_id', 'quoted_tweet_id', 'url', 'source',
         'card_name', 'tag', 'hashtag', 'in',
     ]);
+    // As storage/search_query.py: these take several values joined by commas, any of which can match.
+    const listKeys = new Set(['from', 'to', 'mentions', 'has', 'is', 'in', 'filter', 'conversation_id',
+        'quoted_tweet_id', 'url', 'source', 'card_name', 'tag', 'hashtag', 'lang']);
+    function filterList(key, value) {
+        if (!listKeys.has(key)) return [value];
+        const parts = value.split(',').map(part => part.trim()).filter(Boolean);
+        return parts.length ? [...new Set(parts)] : [value];
+    }
+
     function fixtureDate(value) {
         const timestamp = Date.parse(value);
         return Number.isFinite(timestamp) ? timestamp / 1000 : null;
@@ -113,17 +122,19 @@
             if (filter) {
                 const key = filter[1].toLowerCase();
                 const value = filter[2].replace(/^"(.*)"$/, '$1').toLowerCase();
-                validateFilter(key, value);
+                const values = filterList(key, value);
+                for (const each of values) validateFilter(key, each);
                 if (key === 'in') {
                     if (joinWithOr) throw new SearchError(placeInOr);
-                    (negated ? excluded : chosen).add(value);
+                    for (const each of values) (negated ? excluded : chosen).add(each);
                     afterPlace = true;
                     expectingClause = false;
                     continue;
                 }
-                clause = {kind: 'filter', key, value, negated};
+                clause = {kind: 'filter', key, value, values, negated};
             } else if (token.startsWith('#') && token.length > 1) {
-                clause = {kind: 'filter', key: 'hashtag', value: token.slice(1).toLowerCase(), negated};
+                const value = token.slice(1).toLowerCase();
+                clause = {kind: 'filter', key: 'hashtag', value, values: [value], negated};
             } else {
                 if (!token.replace(/^"(.*)"$/, '$1').trim()) throw new SearchError('Search terms cannot be empty.');
                 clause = {kind: 'text', value: token, spellings: [token, ...otherSpellings(token)], negated};
@@ -346,10 +357,21 @@
         return Object.keys(present).filter(name => !present[name]);
     }
 
+    function matchesClause(tweet, token) {
+        return token.values.some(value => matchesFilter(tweet, token.key, value));
+    }
+
+    // A tag whose own name has a comma in it is that tag, not a list.
+    function keepCommaTags(tweets, groups) {
+        for (const token of groups.flat()) {
+            if (token.key === 'tag' && tweets.some(tweet => matchesFilter(tweet, 'tag', token.value))) token.values = [token.value];
+        }
+    }
+
     function matchesQuery(tweet, groups) {
         return groups.every(group => group.some(token => {
             const matched = token.kind === 'filter'
-                ? matchesFilter(tweet, token.key, token.value) : matchesText(tweet, token);
+                ? matchesClause(tweet, token) : matchesText(tweet, token);
             return token.negated ? !matched : matched;
         }));
     }
@@ -516,9 +538,10 @@
 
     function search(tweets, params, countOnly = false) {
         const groups = parseQuery(params.get('q') || '');
+        keepCommaTags(tweets, groups);
         const aliases = {like: 'like', likes: 'like', bookmark: 'bookmark', bookmarks: 'bookmark', tweet: 'tweet', tweets: 'tweet'};
         const collection = aliases[(params.get('collection') || 'all').trim().toLowerCase()] || null;
-        const names = value => groups.flat().some(token => token.key === 'is' && token.value === value);
+        const names = value => groups.flat().some(token => token.key === 'is' && token.values.includes(value));
         let matches = tweets.filter(tweet => (collection ? tweet._demo.collections.includes(collection) : tweet._demo.collections.length)
             && (names('hidden') || !tweet.hidden) && (names('uncaptured') || !tweet.uncaptured)
             && matchesQuery(tweet, groups));
@@ -541,7 +564,7 @@
         // authors from: names.
         const authors = groups.filter(group => group.every(token => token.key === 'from' && !token.negated));
         const inScope = tweet => (!collection || tweet._demo.collections.includes(collection))
-            && authors.every(group => group.some(token => matchesFilter(tweet, token.key, token.value)));
+            && authors.every(group => group.some(token => matchesClause(tweet, token)));
         matches = sortedTweets(matches, sort, groups, seed, tweets, inScope);
         const hasText = groups.flat().some(token => token.kind === 'text');
         const total = hasText ? null : matches.length;
@@ -583,7 +606,7 @@
         const wanted = groups.flat().filter(token => !token.negated);
         const wordsIn = place => wanted.filter(token => token.places?.includes(place)).flatMap(token => token.spellings);
         return {tweets: rows, next_cursor: nextCursor, total,
-            highlight_terms: [...new Set(wanted.flatMap(token => token.key === 'hashtag' ? [`#${token.value}`]
+            highlight_terms: [...new Set(wanted.flatMap(token => token.key === 'hashtag' ? token.values.map(value => `#${value}`)
                 : token.places?.includes('text') ? token.spellings : []))],
             description_terms: [...new Set(wordsIn('description'))]};
     }

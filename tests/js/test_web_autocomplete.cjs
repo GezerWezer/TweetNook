@@ -14,7 +14,7 @@ test('autocomplete formats valid, invalid, negative, quoted, and escaped capsule
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const input = { innerHTML: '' };
@@ -40,7 +40,7 @@ test('autocomplete formats hidden search filters as valid capsules', () => {
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const input = { innerHTML: '' };
@@ -63,7 +63,7 @@ test('autocomplete renders only valid uppercase boolean operators as neutral cap
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const input = { innerHTML: '' };
@@ -82,7 +82,7 @@ test('autocomplete highlighting escapes API-provided labels', () => {
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = searchAutocomplete();
@@ -93,7 +93,7 @@ test('autocomplete highlighting escapes API-provided labels', () => {
 
 test('tag autocomplete highlights partial fragments and escapes labels', () => {
     const { searchAutocomplete } = loadScripts(
-        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
     );
     const component = searchAutocomplete();
     assert.equal(component.highlightTagMatch('REM (Deadlock)', 'rem D'), '<b>REM</b> (<b>D</b>eadlock)');
@@ -114,7 +114,7 @@ test('autocomplete requests partial tag fragments together and selects the compl
         return { ok: true, json: async () => ({ tags: [{ tag: 'REM (Deadlock)', count: 2 }] }) };
     };
     const { searchAutocomplete, SEARCH_CARET, BOX_START, BOX_END } = loadScripts(
-        context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete, SEARCH_CARET, BOX_START, BOX_END})',
+        context, ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete, SEARCH_CARET, BOX_START, BOX_END})',
     );
     const component = immediateComponent(searchAutocomplete());
     const typed = component.serializeSearchParts(component.parseSearchParts(
@@ -139,7 +139,7 @@ test('autocomplete separates attached content from post types and states', () =>
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = searchAutocomplete();
@@ -160,7 +160,7 @@ test('autocomplete separates attached content from post types and states', () =>
 
 test('autocomplete describes excluded filters and values by what they hide', () => {
     const { searchAutocomplete } = loadScripts(
-        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
     component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
@@ -192,7 +192,7 @@ test('autocomplete describes excluded filters and values by what they hide', () 
 
 test('autocomplete offers in: as places to look, and capsules only the ones that exist', () => {
     const { searchAutocomplete } = loadScripts(
-        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
     component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
@@ -229,11 +229,75 @@ test('autocomplete offers in: as places to look, and capsules only the ones that
     assert.match(drawn('cats AND in:text'), /boolean-capsule">AND</);
 });
 
+test('a comma adds a value to a filter, which stays one capsule', async () => {
+    const context = browserContext();
+    const calls = [];
+    context.fetch = async url => {
+        calls.push(url);
+        const tags = { travel: ['travel', 'travel, 2024'], 'paris, f': ['Paris, France'] }[new URL(url, 'http://x').searchParams.get('q')] || [];
+        return { ok: true, json: async () => ({ tags: tags.map(tag => ({ tag, count: 1 })) }) };
+    };
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const component = immediateComponent(searchAutocomplete());
+    component.$refs.searchInput = { isContentEditable: false, selectionStart: 0, focus() {}, setSelectionRange() {} };
+    component.knownAuthors = new Set(['alice', 'bob']);
+    component.globalTags = [{ tag: 'home cooking' }, { tag: 'travel' }, { tag: 'Paris, France' }];
+    const suggest = (query, caret = query.length) => {
+        component.searchQuery = query;
+        component.$refs.searchInput.selectionStart = caret;
+        component.handleInput();
+        return Array.from(component.options, option => [component.suggestionPrefix(option), option.value, option.desc]);
+    };
+
+    // Values already listed aren't offered again, and the pick joins the others.
+    assert.deepEqual(suggest('coffee in:media,'), [
+        ['in:media,', 'text', 'Also the tweet\u2019s own text'],
+        ['in:media,', 'description', 'Also tag descriptions'],
+    ]);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'coffee in:media,text ');
+    assert.deepEqual(suggest('-has:image,vid').map(([prefix, value]) => prefix + value), ['-has:image,video']);
+    // Picking a value in the middle keeps those after it.
+    assert.deepEqual(suggest('is:re,quote cats', 5).map(([, value]) => value), ['reply', 'retweet', 'resurrected']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'is:reply,quote  cats');
+
+    const pause = () => new Promise(resolve => setTimeout(resolve, 150));
+    suggest('tag:"home cooking,travel"', 24);
+    await pause();
+    assert.deepEqual(calls.splice(0), ['/api/v1/tags?q=home%20cooking%2Ctravel', '/api/v1/tags?q=travel']);
+    assert.deepEqual(Array.from(component.options, option => option.value), ['travel']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'tag:"home cooking,travel" ');
+    await pause();
+    calls.length = 0;
+    // A tag with a comma in its own name is still found, and replaces what was typed.
+    suggest('tag:"paris, f');
+    await pause();
+    assert.deepEqual(Array.from(component.options, option => option.value), ['Paris, France']);
+    component.selectOptionIndex(0);
+    assert.equal(component.searchQuery, 'tag:"Paris, France" ');
+
+    const drawn = query => component.searchPartsHtml(component.parseSearchParts(query));
+    const comma = '<span class="capsule-comma">,</span>';
+    for (const [query, value] of [['in:media,text', `media${comma}text`], ['from:Alice,bob', `Alice${comma}bob`]]) {
+        assert.ok(drawn(query).includes(`<span class="capsule-value">${value}</span>`), query);
+        assert.match(drawn(query), /search-capsule valid-capsule/, query);
+    }
+    assert.match(drawn('in:media,tags'), /invalid-capsule/);
+    assert.match(drawn('has:,'), /invalid-capsule/);
+    assert.ok(drawn('tag:"home cooking,travel"').includes(`home&nbsp;cooking${comma}travel`));
+    assert.doesNotMatch(drawn('tag:"home cooking,travel"'), /is-unknown/);
+    assert.match(drawn('tag:travel,nowhere'), /is-unknown/);
+    // A comma in a tag's own name isn't a separator.
+    assert.doesNotMatch(drawn('tag:"Paris, France"'), /capsule-comma/);
+});
+
 test('autocomplete leaves out filters the archive has nothing for, without asking for them', () => {
     const context = browserContext();
     let requests = 0;
     context.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
-    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})');
     const component = immediateComponent(searchAutocomplete());
     component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
     const suggest = query => {
@@ -276,7 +340,7 @@ test('autocomplete leaves out filters the archive has nothing for, without askin
 
 test('autocomplete offers to: only once it is being typed', () => {
     const { searchAutocomplete } = loadScripts(
-        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
     component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
@@ -297,7 +361,7 @@ test('autocomplete offers to: only once it is being typed', () => {
 test('autocomplete keeps the menu open with a note when a lookup finds nothing', async () => {
     const context = browserContext();
     context.fetch = async () => ({ ok: true, json: async () => ({ authors: [], tags: [] }) });
-    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})');
+    const { searchAutocomplete } = loadScripts(context, ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})');
     const component = immediateComponent(searchAutocomplete());
     component.$refs.searchInput = { isContentEditable: false, selectionStart: 0 };
 
@@ -318,7 +382,7 @@ test('autocomplete keeps the menu open with a note when a lookup finds nothing',
 
 test('Tab completes a suggestion or capsule and otherwise leaves the editor', () => {
     const { searchAutocomplete } = loadScripts(
-        browserContext(), ['core/html.js', 'autocomplete.js'], '({searchAutocomplete})',
+        browserContext(), ['core/html.js', 'search-filters.js', 'autocomplete.js'], '({searchAutocomplete})',
     );
     const component = searchAutocomplete();
     const events = [];
@@ -349,7 +413,7 @@ test('autocomplete keyboard navigation wraps and scrolls selected option', () =>
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     let scrolled = 0;
@@ -378,7 +442,7 @@ test('autocomplete quotes selected multi-word values and keeps caret position', 
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     let selection = null;
@@ -416,7 +480,7 @@ test('autocomplete keeps unfinished quoted values together across spaces', async
     };
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -451,7 +515,7 @@ test('autocomplete keeps tag values in capsules without quotes', async () => {
     };
     const { searchAutocomplete, SEARCH_CARET, BOX_START, BOX_END } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete, SEARCH_CARET, BOX_START, BOX_END})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -511,7 +575,7 @@ test('autocomplete replaces the whole capsule value when a tag is picked', () =>
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -557,7 +621,7 @@ test('autocomplete fetches author and tag suggestions with encoded queries', asy
     };
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -667,7 +731,7 @@ test('autocomplete calendar handles leap years and month boundaries', () => {
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = searchAutocomplete();
@@ -692,7 +756,7 @@ test('autocomplete calendar inserts the picked date without mutating the picker 
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -714,7 +778,7 @@ test('autocomplete calendar follows caret moves into and out of date filters', (
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());
@@ -754,7 +818,7 @@ test('autocomplete calendar shows the whole date when the caret is inside it', (
     const context = browserContext();
     const { searchAutocomplete } = loadScripts(
         context,
-        ['core/html.js', 'autocomplete.js'],
+        ['core/html.js', 'search-filters.js', 'autocomplete.js'],
         '({searchAutocomplete})',
     );
     const component = immediateComponent(searchAutocomplete());

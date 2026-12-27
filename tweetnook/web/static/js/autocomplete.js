@@ -6,10 +6,6 @@
 // the next request waits for a pause this long, so a burst sends one more.
 const SUGGESTION_DELAY_MS = 100;
 
-// Filters whose value is edited inside its capsule, so spaces stay part of the
-// value without typing quotes.
-const BOX_FILTER_KEYS = ['tag'];
-
 // Private-use markers for the caret and capsule edges while the editor is
 // read back and re-rendered.
 const SEARCH_CARET = '\uE000';
@@ -159,6 +155,21 @@ function searchAutocomplete() {
             return cursor + text.substring(cursor).match(/^[^\s"]*/)[0].length;
         },
 
+        // The value being edited in a filter that lists several, and those on either side of
+        // it. `text` is everything after the colon, and `cursor` an offset in it.
+        listAround(prefix, text, cursor) {
+            if (!isListFilter(prefix)) return { before: [], after: [] };
+            const next = text.indexOf(',', cursor);
+            const start = text.slice(0, cursor).lastIndexOf(',') + 1;
+            const values = part => listedValues(part.replace(/"/g, ''));
+            return { before: values(text.slice(0, start)), after: next === -1 ? [] : values(text.slice(next)) };
+        },
+
+        // What a suggestion's row shows before its value: the filter and the values already listed.
+        suggestionPrefix(opt) {
+            return opt.prefix + (opt.before || []).map(value => `${value},`).join('');
+        },
+
         // Capsule validation and the suggestion list can ask about the same text,
         // so they share one request per query. Both endpoints ignore case.
         lookupSuggestions(path, query) {
@@ -176,7 +187,8 @@ function searchAutocomplete() {
 
         // A response that arrives after newer input is discarded instead of
         // replacing the current suggestions.
-        fetchSuggestions(path, query, toOptions, emptyNote = null) {
+        // `fallback` is asked for when the query finds nothing.
+        fetchSuggestions(path, query, toOptions, emptyNote = null, fallback = null) {
             const request = ++this.suggestionRequest;
             const send = () => {
                 if (request !== this.suggestionRequest) return;
@@ -184,7 +196,9 @@ function searchAutocomplete() {
                     .then(data => {
                         if (request !== this.suggestionRequest) return;
                         this.options = toOptions(data || {});
-                        if (this.options.length === 0) {
+                        if (this.options.length === 0 && fallback) {
+                            this.fetchSuggestions(path, fallback.query, fallback.toOptions, fallback.emptyNote);
+                        } else if (this.options.length === 0) {
                             this.emptyNote = emptyNote;
                             if (!emptyNote) this.showDropdown = false;
                         }
@@ -242,16 +256,27 @@ function searchAutocomplete() {
                 const parts = currentWord.split(':');
                 const rawPrefix = parts[0] + ':';
                 const basePrefix = rawPrefix.startsWith('-') ? rawPrefix.substring(1) : rawPrefix;
-                const val = parts.slice(1).join(':').replace(/^"/, '').replace(/"$/, '').toLowerCase();
+                const whole = parts.slice(1).join(':').replace(/^"/, '').replace(/"$/, '').toLowerCase();
                 const negated = rawPrefix.startsWith('-');
-                const valueOption = o => ({ ...o, prefix: rawPrefix, negated, desc: negated ? o.excludeDesc : o.desc });
+                const valueStart = tokenStart + rawPrefix.length;
+                const list = this.listAround(rawPrefix, this.searchQuery.substring(
+                    valueStart, this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart),
+                ), this.cursorPos - valueStart);
+                const listed = [...list.before, ...list.after].map(value => value.toLowerCase());
+                const val = isListFilter(rawPrefix) ? whole.slice(whole.lastIndexOf(',') + 1).trimStart() : whole;
+                const unlisted = value => !listed.includes(value.toLowerCase());
+                // "Only images" stops being true of a value that joins others.
+                const describe = o => (negated ? o.excludeDesc : listed.length ? o.desc.replace(/^Only /, 'Also ') : o.desc);
+                const valueOption = o => ({ ...o, ...list, prefix: rawPrefix, negated, desc: describe(o) });
+                const valueOptions = options => this.usable(options)
+                    .filter(o => o.value.startsWith(val) && unlisted(o.value)).map(valueOption);
                 
                 if (basePrefix === 'has:') {
-                    this.options = this.usable(this.hasOptions).filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = valueOptions(this.hasOptions);
                 } else if (basePrefix === 'is:') {
-                    this.options = this.usable(this.isOptions).filter(o => o.value.startsWith(val)).map(valueOption);
+                    this.options = valueOptions(this.isOptions);
                 } else if (basePrefix === 'in:') {
-                    this.options = this.usable(this.inOptions).filter(o => o.value.startsWith(val) && (!negated || o.excludeDesc)).map(valueOption);
+                    this.options = valueOptions(this.inOptions.filter(o => !negated || o.excludeDesc));
                 } else if (basePrefix === 'since:' || basePrefix === 'until:') {
                     // The whole date, so a caret inside it keeps the same day shown.
                     const tokenEnd = this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart);
@@ -271,7 +296,8 @@ function searchAutocomplete() {
                             authorsList.forEach(a => this.knownAuthors.add(a.username.toLowerCase()));
                             // The capsule being typed is validated by this reply.
                             if (this.knownAuthors.has(val)) this.refreshEditor();
-                            return authorsList.map(a => ({
+                            return authorsList.filter(a => unlisted(a.username)).map(a => ({
+                                ...list,
                                 isAuthor: true,
                                 prefix: rawPrefix,
                                 value: a.username,
@@ -285,20 +311,29 @@ function searchAutocomplete() {
                         this.showDropdown = false;
                     }
                 } else if (basePrefix === 'tag:') {
-                    this.fetchSuggestions('/api/v1/tags', val, data => {
+                    const tagOptions = (query, around) => data => {
                         const tags = data.tags || [];
                         if (!this.knownTags) this.knownTags = new Set();
                         tags.forEach(t => this.knownTags.add(t.tag.toLowerCase()));
-                        if (this.knownTags.has(val)) this.refreshEditor();
-                        return tags.map(t => ({
+                        if (this.knownTags.has(query)) this.refreshEditor();
+                        // Beside other values, a tag with a comma in its name would read as two.
+                        return tags.filter(t => !around || (unlisted(t.tag) && !t.tag.includes(','))).map(t => ({
+                            ...around,
                             isTag: true,
                             prefix: rawPrefix,
                             value: t.tag,
                             count: t.count.toLocaleString(),
                             total: t.count,
-                            query: val
+                            query
                         }));
-                    }, { noun: 'tags', query: val });
+                    };
+                    const note = { noun: 'tags', query: val };
+                    // The commas can belong to one tag's name, so that is looked up first.
+                    if (!listed.length) this.fetchSuggestions('/api/v1/tags', whole, tagOptions(whole), { noun: 'tags', query: whole });
+                    else {
+                        this.fetchSuggestions('/api/v1/tags', whole, tagOptions(whole), null,
+                            { query: val, toOptions: tagOptions(val, list), emptyNote: note });
+                    }
                 } else {
                     this.options = [];
                     this.showDropdown = false;
@@ -370,7 +405,7 @@ function searchAutocomplete() {
             const tokenStart = this.currentSearchTokenStart(textToCursor);
             const textAfterCursor = this.searchQuery.substring(this.currentSearchTokenEnd(this.searchQuery, this.cursorPos, tokenStart));
             
-            let valueToInsert = opt.value;
+            let valueToInsert = opt.value && [...(opt.before || []), opt.value, ...(opt.after || [])].join(',');
             if (valueToInsert && valueToInsert.includes(' ')) {
                 valueToInsert = `"${valueToInsert}"`;
             }
@@ -724,6 +759,12 @@ function searchAutocomplete() {
             return { query, caret, starts };
         },
 
+        // Escaped value text, with the commas between listed values set apart from them.
+        capsuleValueHtml(text, isList) {
+            const escaped = escapeHTML(text).replace(/ /g, '&nbsp;');
+            return isList ? escaped.replaceAll(',', '<span class="capsule-comma">,</span>') : escaped;
+        },
+
         searchPartsHtml(parts) {
             const { query, starts } = this.serializeSearchParts(parts);
             const validBooleanOffsets = this.validBooleanOperatorOffsets(query);
@@ -740,17 +781,22 @@ function searchAutocomplete() {
             const { key, value } = this.filterBoxText(part);
             let classes = 'filter-box';
             if (part.neg) classes += ' negative';
+            const wholeTag = this.isKnownTag(part.value);
             if (!part.value.trim()) {
                 classes += ' is-empty';
-            } else if (part.key === 'tag' && !this.isKnownTag(part.value)) {
-                classes += ' is-unknown';
+            } else if (!wholeTag) {
+                const values = listedValues(part.value);
+                const unknown = values.filter(value => !this.isKnownTag(value));
+                if (unknown.length || !values.length) classes += ' is-unknown';
                 // A value still being typed is checked by its suggestion reply.
-                if (part.caret !== part.value.length) this.validateTagAsync(part.value.trim());
+                if (unknown.length && part.caret !== part.value.length) {
+                    new Set([part.value.trim(), ...unknown]).forEach(value => this.validateTagAsync(value));
+                }
             }
             // An empty value has no text node, so its caret goes right after the colon.
             const keyCaret = part.caret !== -1 && !part.value ? SEARCH_CARET : '';
             return `<span class="${classes}"><span class="capsule-key">${key}${keyCaret}</span>`
-                + `<span class="capsule-value">${part.value ? escapeHTML(value).replace(/ /g, '&nbsp;') : ''}</span></span>`;
+                + `<span class="capsule-value">${part.value ? this.capsuleValueHtml(value, !wholeTag) : ''}</span></span>`;
         },
 
         // Plain query text starting at `start` in the full query, with capsules for
@@ -784,24 +830,25 @@ function searchAutocomplete() {
                             cleanValue = cleanValue.substring(1, cleanValue.length - 1);
                         }
 
+                        const isList = isListFilter(prefix);
+                        const values = listedValues(cleanValue.toLowerCase());
+                        const allIn = known => values.length > 0 && values.every(each => known.includes(each));
+                        const offered = options => allIn(options.map(option => option.value));
+
                         if (prefix.toLowerCase().endsWith('has:')) {
-                            isValid = this.hasOptions.some(option => option.value === cleanValue.toLowerCase());
+                            isValid = offered(this.hasOptions);
                         } else if (prefix.toLowerCase().endsWith('is:')) {
-                            isValid = this.isOptions.some(option => option.value === cleanValue.toLowerCase());
+                            isValid = offered(this.isOptions);
                         } else if (prefix.toLowerCase().endsWith('in:')) {
-                            isValid = this.inOptions.some(option => option.value === cleanValue.toLowerCase());
+                            isValid = offered(this.inOptions);
                         } else if (prefix.toLowerCase().endsWith('filter:')) {
-                            isValid = ['articles', 'media', 'images', 'videos', 'native_video', 'links', 'replies', 'quote', 'nativeretweets', 'self_threads', 'threads', 'verified'].includes(cleanValue.toLowerCase());
+                            isValid = allIn(['articles', 'media', 'images', 'videos', 'native_video', 'links', 'replies', 'quote', 'nativeretweets', 'self_threads', 'threads', 'verified']);
                         } else if (prefix.toLowerCase().endsWith('from:') || prefix.toLowerCase().endsWith('to:')) {
-                            if (this.knownAuthors && this.knownAuthors.has(cleanValue.toLowerCase())) {
-                                isValid = true;
-                            } else {
-                                isValid = false;
-                                // A value still being typed is checked by its suggestion reply.
-                                if (cleanValue.length > 0 && !trailingCaret) {
-                                    this.validateAuthorAsync(cleanValue);
-                                }
-                            }
+                            const unknown = values.filter(each => !this.knownAuthors?.has(each));
+                            isValid = values.length > 0 && unknown.length === 0;
+                            // The value still being typed, the last, is checked by its suggestion reply.
+                            const typed = trailingCaret && !cleanValue.endsWith(',') ? values.at(-1) : null;
+                            unknown.filter(each => each !== typed).forEach(each => this.validateAuthorAsync(each));
                         } else if (prefix.toLowerCase().endsWith('since:') || prefix.toLowerCase().endsWith('until:')) {
                             isValid = /^\d{4}-\d{2}-\d{2}$/.test(cleanValue);
                         }
@@ -813,9 +860,9 @@ function searchAutocomplete() {
                         if (isValid) {
                             if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) {
                                 const innerValue = value.substring(1, value.length - 1);
-                                html += `<span class="search-capsule valid-capsule${negativeClass}"><span class="capsule-key">${prefix}</span><span class="hidden-quote">"</span><span class="capsule-value">${escapeHTML(innerValue).replace(/ /g, '&nbsp;')}</span><span class="hidden-quote">"</span></span>`;
+                                html += `<span class="search-capsule valid-capsule${negativeClass}"><span class="capsule-key">${prefix}</span><span class="hidden-quote">"</span><span class="capsule-value">${this.capsuleValueHtml(innerValue, isList)}</span><span class="hidden-quote">"</span></span>`;
                             } else {
-                                html += `<span class="search-capsule valid-capsule${negativeClass}"><span class="capsule-key">${prefix}</span><span class="capsule-value">${escapeHTML(value)}</span></span>`;
+                                html += `<span class="search-capsule valid-capsule${negativeClass}"><span class="capsule-key">${prefix}</span><span class="capsule-value">${this.capsuleValueHtml(value, isList)}</span></span>`;
                             }
                         } else {
                             html += `<span class="search-capsule invalid-capsule${negativeClass}"><span class="capsule-key">${prefix}</span></span><span class="capsule-invalid-value">${escapeHTML(value)}</span>`;
@@ -947,8 +994,30 @@ function searchAutocomplete() {
             this.leaveFilterBox(current.box);
         },
 
+        // Finishing a filter leaves a space after it. A comma typed there goes on with that
+        // filter's list, rather than being a word of its own.
+        continueList() {
+            const input = this.$refs.searchInput;
+            if (!input?.isContentEditable || this.isComposing || !window.getSelection()?.isCollapsed) return false;
+            const { query, caret } = this.readEditorCaret(input);
+            if (caret === -1) return false;
+            const token = query.slice(0, caret).match(/(?:^|\s)(-?\w+:)("[^"]+"|[^\s"]+) $/);
+            if (!token || !isListFilter(token[1]) || /^\S/.test(query.slice(caret))) return false;
+            const quoted = token[2].endsWith('"');
+            const before = query.slice(0, caret - (quoted ? 2 : 1)) + ',';
+            const after = (quoted ? '"' : '') + query.slice(caret);
+            this.searchQuery = before + after;
+            this.formatRichText(before + SEARCH_CARET + after);
+            this.handleInput();
+            return true;
+        },
+
         // Quotes would end a capsule's value early, so they are not typed into one.
         handleBeforeInput(event) {
+            if (event.data === ',' && this.continueList()) {
+                event.preventDefault();
+                return;
+            }
             if (!event.data || !event.data.includes('"')) return;
             const current = this.caretFilterBox();
             if (!current || !current.inValue) return;
