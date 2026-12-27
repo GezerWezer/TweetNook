@@ -8,11 +8,13 @@ This is an optional add-on. It sends selected text, surrounding context, tagging
 
 ## Setup
 
-Choose Automated tagging when running the installer, or rerun the installer to add it to an existing installation. For an environment you manage yourself:
+The one-step installer doesn't include automated tagging. Add it with the Python that runs TweetNook:
 
 ```bash
 python -m pip install 'tweetnook[automated-tagging]'
 ```
+
+If you used the installer, replace `python` with `sudo /opt/tweetnook/venv/bin/python` for the Linux service, or `~/.local/share/tweetnook-runtime/venv/bin/python` for a personal installation. Updates leave the add-on in place.
 
 Restart TweetNook after adding the package; Settings lists Automated tagging only where it's installed. Open Settings > Add-ons > Automated tagging, enter your Gemini API key and select **Turn on**. Tagging starts on Free usage with the default model, and the add-on's page then has the rest of its settings. Choose Free or Paid usage there. In the Model list, Load more models shows the choices available to that key; select one and a thinking level. A model appearing in the list doesn't promise that every media type or processing option will work with it; check Google's model documentation for the combination you want.
 

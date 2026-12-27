@@ -8,7 +8,7 @@ The one-step installer supports macOS and Linux and can install the Python versi
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)"
 ```
 
-It asks how you'd like TweetNook to start, who can access it (this computer only or other devices on your network), then lets you choose add-ons. Automated tagging is optional and can be added later. The migration add-on is only needed if you're bringing over an older TweetNook archive.
+It asks how you'd like TweetNook to start and who can access it (this computer only or other devices on your network). If you're bringing over an older TweetNook archive, you also need the [migration add-on](maintenance.md#migration).
 
 On Linux with systemd, the first choice installs a background service and asks for administrator access. The service starts after installation and at boot. On macOS and systems without systemd, start TweetNook yourself:
 
@@ -23,7 +23,7 @@ You can choose the install mode without prompts:
 ```bash
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --no-service
 # Linux with systemd:
-bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --service --automated-tagging
+bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --service
 ```
 
 The server runs on macOS or Linux; pip does not add native Windows support. You can browse it from other operating systems. For a Python environment you already manage, install with `python -m pip install tweetnook`. Python 3.12 or newer is required. Use `python -m pip install 'tweetnook[automated-tagging]'` if you want the tagging add-on.

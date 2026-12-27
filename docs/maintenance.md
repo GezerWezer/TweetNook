@@ -125,11 +125,10 @@ The first start after an update can upgrade the archive. On a large archive this
 
 The upgrade needs free disk space of about twice the size of `archive.db` while it runs. With less, TweetNook leaves the archive unchanged and shows how much it needs in the web app. Free up space, then restart TweetNook to try again.
 
-You can also rerun the installer to update an installation it created or add optional features. It keeps your startup mode, paths, existing add-ons, archive, and settings. A background service is stopped and restarted for you; stop manually started TweetNook processes before updating.
+You can also rerun the installer to update an installation it created. It keeps your startup mode, paths, existing add-ons, archive, and settings. A background service is stopped and restarted for you; stop manually started TweetNook processes before updating.
 
 ```bash
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)"
-bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --automated-tagging
 ```
 
 `--reinstall` reinstalls the current version, while `--version VERSION` chooses an exact published version. They aren't used together to change versions.
