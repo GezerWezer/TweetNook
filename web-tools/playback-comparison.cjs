@@ -18,8 +18,9 @@ const pageScripts = [...pageHtml(web).matchAll(/<script\b[^>]*\bsrc="\/static\/j
 const defaults = vm.runInNewContext(pageScripts.slice(0,pageScripts.indexOf('app.js')+1).map(name=>fs.readFileSync(path.join(web,'static/js',name),'utf8')).join('\n')+'\ntweetApp()', {window:{}});
 let scenario;
 const tweet = (id,media=[])=>({tweet_id:String(id), text: `Playback fixture ${id}`, created_at:'2026-09-05T00:00:00Z', author:{id:'42',username:'fixture',display_name:'Offline fixture'},collections:[{name:'likes',added_at:'2026-09-05T00:00:00Z',synced_at:'2026-09-05T00:00:00Z',folder_id:null}],media,raw_json:{}});
-const media=(id)=>({type:'video',width:720,height:1280,duration_millis:10000,download:{local_path:`fixture/video${id}.mp4`}});
-function feed(){if(scenario.popin)return [...Array.from({length:30},(_,i)=>tweet(400+i)),tweet(500,[{...media(1),download:{...media(1).download,thumbnail_local_path:'fixture/image5.jpeg'}}]),...Array.from({length:10},(_,i)=>tweet(600+i))];let ids=scenario.reverse?[3,2,1]:[1,2,3];if(scenario.count===1)ids=[1];return [...ids.flatMap((id,i)=>[tweet(100+i, [media(id)]),tweet(200+i)]),...Array.from({length:9},(_,i)=>tweet(300+i))];}
+const media=(id)=>({type:'video',width:720,height:1280,duration_millis:10000,download:{path:`/fixture/video${id}.mp4`}});
+// The video starts well below the screen, but within the 6,000 px past which the feed drops cards.
+function feed(){if(scenario.popin)return [...Array.from({length:20},(_,i)=>tweet(400+i)),tweet(500,[{...media(1),download:{...media(1).download,thumbnail_path:'/fixture/image5.jpeg'}}]),...Array.from({length:10},(_,i)=>tweet(600+i))];let ids=scenario.reverse?[3,2,1]:[1,2,3];if(scenario.count===1)ids=[1];return [...ids.flatMap((id,i)=>[tweet(100+i, [media(id)]),tweet(200+i)]),...Array.from({length:9},(_,i)=>tweet(300+i))];}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost'),route=url.pathname;let data;
  if(route==='/api/v1/tweets')data={tweets:feed(),next_cursor:null,total:feed().length};
@@ -50,6 +51,7 @@ const server=http.createServer((req,res)=>{
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(origin);await page.locator('.feed-card video').first().waitFor();
+  assert.equal(await page.locator('.feed-card video').count(),count,'every fixture video renders a player');
   await page.evaluate(()=>{window.fixtureApp=Alpine.$data(document.querySelector('[x-data="tweetApp()"]'));fixtureApp.videoMuted=false;document.querySelectorAll('video').forEach(v=>fixtureApp.applyVideoAudio(v));});
   const first=page.locator('.feed-card video').first();
   // Put the first video fully below the fixed header, preserving actual feed dimensions.
@@ -110,9 +112,11 @@ const server=http.createServer((req,res)=>{
     constructor(...args){super(...args);this.targets=new Set();fixtureObservers.push(this);}
     observe(target){this.targets.add(target);super.observe(target);}
     unobserve(target){this.targets.delete(target);super.unobserve(target);}
+    disconnect(){this.targets.clear();super.disconnect();}
    };
   });
-  const page=await context.newPage();await page.goto(origin);await page.locator('.feed-card video').waitFor({state:'attached'});
+  const page=await context.newPage();await page.goto(origin);await page.locator('.feed-card video').first().waitFor({state:'attached'});
+  assert.equal(await page.locator('.feed-card video').count(),1,'the fixture video renders a player');
   await page.evaluate(()=>{
    for(const card of document.querySelectorAll('.feed-card'))if(!card.querySelector('video'))card.style.contentVisibility='visible';
   });
