@@ -192,6 +192,12 @@ def test_tagging_backoff_is_persistent_indexed_and_preserves_tags(paths):
     store = open_archive_store(paths, create=True)
     _seed_tag_candidate(store, "newest", created_at_ts=30, with_media=False)
     _seed_tag_candidate(store, "older", created_at_ts=20, with_media=False)
+    # Closing saves planner statistics. When they show only a couple of posts, SQLite 3.46 sorts
+    # them instead of walking the index, which it doesn't do for an archive of a few more.
+    for index in range(20):
+        _seed_tag_candidate(
+            store, f"filler-{index}", created_at_ts=index, enrichment_state="pending"
+        )
     store.set_post_tags("newest", ["Manual"])
     store.defer_tagging_failure(["newest", "older"])
     store.defer_tagging_failure(["older"])
