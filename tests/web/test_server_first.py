@@ -423,7 +423,7 @@ def test_real_offline_import_worker_attaches_archive(first_run, tmp_path, monkey
         (run_dir,) = first_run.activity_runs_dir.iterdir()
         steps = json.loads((run_dir / "final.json").read_text())["steps"]
         keys = [step["key"] for step in steps]
-        assert keys[-3:] == ["archive-auth", "archive-enrich", "media"]
+        assert keys[-3:] == ["archive-media", "archive-enrich", "media"]
         assert steps[-1]["state"] in {"complete", "skipped"}  # Skipped: files came in the ZIP.
         assert first_run.media_dir.exists()
 

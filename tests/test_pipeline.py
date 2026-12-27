@@ -176,6 +176,23 @@ def test_render_uses_determinate_twitter_blue_progress_with_useful_metadata() ->
     assert TWITTER_BLUE == "#1DA1F2"
 
 
+def test_finding_a_steps_items_does_not_slow_its_rate(monkeypatch) -> None:
+    now = [1000.0]
+    monkeypatch.setattr("tweetnook.jobs.pipeline.time.monotonic", lambda: now[0])
+    reporter = PipelineReporter(_console(StringIO()), "media", interactive=False)
+    with reporter:
+        reporter.add_step("media", "Media", total=1, unit="items")
+        reporter.start_step("media", activity="Finding media to download")
+        now[0] += 40
+        reporter.add_step("media", "Media", total=100, unit="items")
+        reporter.start_step("media", activity="Downloading photo")
+        now[0] += 5
+        reporter.update_step("media", completed=10)
+        step = reporter.steps[0]
+        assert step.elapsed == 45  # The step's own time still counts the search.
+        assert step.eta == 45  # 90 left at two a second.
+
+
 def test_a_step_estimate_replaces_the_rate_and_counts_down(monkeypatch) -> None:
     clock = [1000.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])

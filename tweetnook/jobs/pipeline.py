@@ -255,6 +255,9 @@ class PipelineStep:
     recoverable: bool = False
     metrics: dict[str, int] = field(default_factory=dict)
     started_at: float | None = None
+    # When its counted items began. A step that starts by looking for its items starts again
+    # once it has them, so the search doesn't make each item look slow.
+    work_started_at: float | None = None
     finished_at: float | None = None
     # Wall-clock time `completed` last changed, so a viewer can tell a fresh item from a stall.
     progress_at: float | None = None
@@ -273,9 +276,11 @@ class PipelineStep:
 
     @property
     def rate(self) -> float | None:
-        if not self.show_rate or self.completed <= 0 or self.elapsed <= 0:
+        started = self.work_started_at or self.started_at
+        if not self.show_rate or self.completed <= 0 or started is None:
             return None
-        return self.completed / self.elapsed
+        elapsed = (self.finished_at or time.monotonic()) - started
+        return self.completed / elapsed if elapsed > 0 else None
 
     @property
     def eta(self) -> float | None:
@@ -568,6 +573,8 @@ class PipelineReporter:
             step.detail = detail
         if step.started_at is None:
             step.started_at = time.monotonic()
+        if step.completed <= 0:
+            step.work_started_at = time.monotonic()
         fields = [activity]
         if step.show_progress and step.total > 0:
             fields.append(f"total={step.total:,} {step.unit}")

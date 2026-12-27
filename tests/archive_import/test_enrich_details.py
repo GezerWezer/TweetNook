@@ -7,12 +7,14 @@ import pytest
 import tweetnook.importer.archive as archive_import
 import tweetnook.importer.archive_enrich as archive_enrich
 from tests.archive_import.conftest import (
+    _console,
     _detail_entry_payload,
     _empty_detail_entry_payload,
     seed_tweet_objects,
     tweet_object_rows,
 )
 from tests.conftest import make_tweet_detail_response, make_tweet_result
+from tweetnook.jobs.pipeline import PipelineReporter
 
 
 def _available(tweet_id: str, text: str) -> dict[str, object]:
@@ -56,6 +58,28 @@ def test_enrich_pending_rows_uses_full_snapshot_or_explicit_limit(
     states = [row["enrichment_state"] for row in tweet_object_rows(paths).values()]
     assert states.count("done") == expected_attempts
     assert states.count("pending") == total_rows - expected_attempts
+
+
+@pytest.mark.parametrize("pending", [["1"], []])
+def test_enrichment_shows_its_step_while_it_looks_for_posts(
+    paths, detail_enrichment, monkeypatch: pytest.MonkeyPatch, pending
+) -> None:
+    seed_tweet_objects(paths, ["done"], enrichment_state="done")
+    seed_tweet_objects(paths, pending)
+    reporter = PipelineReporter(_console(), "tweetnook import enrich", interactive=False)
+    seen: list[tuple[str | None, str]] = []
+    select = archive_import.ArchiveStore.list_tweet_objects_for_enrichment
+
+    def watched(self, **kwargs):
+        step = reporter.steps[0]
+        seen.append((step.state, step.activity))
+        return select(self, **kwargs)
+
+    monkeypatch.setattr(archive_import.ArchiveStore, "list_tweet_objects_for_enrichment", watched)
+    with reporter:
+        detail_enrichment.run(lambda tweet_id, _request: _available(tweet_id, "available"))
+        assert seen == [("active", "Checking which posts need details")]
+        assert reporter.step_state("archive-enrich") == ("complete" if pending else "skipped")
 
 
 def test_enrich_pending_rows_uses_command_start_time_for_stable_snapshot(

@@ -14,7 +14,11 @@ from tweetnook.auth import ResolvedAuthBundle
 from tweetnook.config import AppConfig, XDGPaths
 from tweetnook.core.exceptions import ConfigError
 from tweetnook.core.utils import utc_now
-from tweetnook.importer.archive_enrich import ArchiveEnrichResult, run_import_followup
+from tweetnook.importer.archive_enrich import (
+    ArchiveEnrichResult,
+    remaining_details_note,
+    run_import_followup,
+)
 from tweetnook.importer.archive_input import ArchiveInput
 from tweetnook.importer.archive_manifests import manifest_counts, manifest_warnings
 from tweetnook.importer.archive_progress import archive_status_printer, runner_console_for
@@ -32,7 +36,6 @@ from tweetnook.jobs.context import (
 )
 from tweetnook.jobs.interactive import emit_status
 from tweetnook.jobs.pipeline import current_pipeline
-from tweetnook.jobs.steps import ARCHIVE_AUTH
 from tweetnook.storage import ArchiveStore
 from tweetnook.sync.steps import sync_step_keys
 
@@ -112,13 +115,28 @@ def _ingest_unless_duplicate(run: ImportRun, store: ArchiveStore, *, regen: bool
         raise
 
 
+def _imported_note(saved: dict[str, int], remaining: int) -> str:
+    """Say what the archive now holds from this export, leaving out what it had none of."""
+    counted = [
+        f"{count:,} {one if count == 1 else many}"
+        for key, one, many in (
+            ("authored_tweets", "tweet", "tweets"),
+            ("deleted_authored_tweets", "deleted tweet", "deleted tweets"),
+            ("likes", "like", "likes"),
+            ("media_files_copied", "media file", "media files"),
+        )
+        if (count := saved.get(key) or 0)
+    ]
+    imported = f"Imported {' · '.join(counted)}." if counted else "Import finished."
+    return f"{imported} {remaining_details_note(remaining)}".rstrip()
+
+
 def _raise_warning(run: ImportRun, warning: str) -> None:
     run.pipeline.issue(warning, dedupe_key=f"archive-import:{warning.split(':', 1)[0]}")
 
 
 def _skip_duplicate_followup_steps(run: ImportRun) -> None:
-    sync_keys = (key for collection in FOLLOWUP_COLLECTIONS for key in sync_step_keys(collection))
-    for step_key in (ARCHIVE_AUTH.key, *sync_keys):
+    for step_key in (key for name in FOLLOWUP_COLLECTIONS for key in sync_step_keys(name)):
         if run.pipeline.has_step(step_key):
             run.pipeline.skip_step(step_key, "the duplicate archive having no requested follow-up")
 
@@ -259,16 +277,6 @@ async def import_x_archive(
         saved = followup.saved_counts
         return _finish_run(
             run,
-            f"Imported totals: {saved.get('authored_tweets', 0):,} authored · "
-            f"{saved.get('deleted_authored_tweets', 0):,} deleted · "
-            f"{saved.get('likes', 0):,} likes · "
-            f"{saved.get('media_files_copied', 0):,} media copied. "
-            f"Enrichment queue: {followup.pending_untouched:,} pending untouched · "
-            f"{followup.transient_due:,} due · {followup.transient_delayed:,} delayed."
-            + (
-                " Live sync deferred to the separate Setup first-sync task."
-                if defer_followup
-                else ""
-            ),
+            _imported_note(saved, followup.pending_enrichment),
             followup=followup,
         )

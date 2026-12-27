@@ -648,4 +648,4 @@ async def test_run_auto_followups_does_not_add_archive_queue_note_to_pipeline(
         )
 
     assert not reporter.has_final_note
-    assert "Archive enrichment queue" not in buffer.getvalue()
+    assert "imported post" not in buffer.getvalue()

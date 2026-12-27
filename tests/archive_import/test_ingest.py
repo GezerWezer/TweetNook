@@ -19,6 +19,7 @@ from tests.archive_import.conftest import (
 from tweetnook.auth import ResolvedAuthBundle
 from tweetnook.config import AppConfig
 from tweetnook.importer.archive import import_x_archive
+from tweetnook.importer.archive_steps import plan_archive_import
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.storage import open_archive_store
 
@@ -89,11 +90,15 @@ def test_setup_deferred_import_enriches_without_live_sync(paths, tmp_path, monke
             )
         )
     summary = reporter._state_snapshot()["summary"]
-    assert ("Live sync deferred to the separate Setup" in summary) is deferred
+    if deferred:
+        # The export holds one tweet, one deleted tweet, one like and one media file.
+        assert summary == (
+            "Imported 1 tweet · 1 deleted tweet · 1 like · 1 media file. "
+            "1 imported post still needs details."
+        )
     assert ("skipped (offline)" in summary) is not deferred
     # Without an account, enrichment still ran through FxTwitter (offline in tests).
     assert reporter.has_step("archive-enrich") is deferred
-    assert reporter.step_state("archive-auth") == ("skipped" if deferred else None)
 
 
 @pytest.mark.parametrize("deferred", [False, True])
@@ -129,22 +134,27 @@ def test_import_without_account_under_replay_enriches_through_replay_source(
     assert len(bundles) == 1 and bundles[0] is not None
     assert bundles[0].auth_token_source == "replay"
     assert not any("enrichment skipped" in warning for warning in result.warnings)
-    if deferred:
-        assert reporter.step_state("archive-auth") == "skipped"
 
 
-def test_existing_archive_auth_completes_declared_step(monkeypatch):
-    bundle = ResolvedAuthBundle(
-        auth_token="synthetic", ct0="synthetic", auth_token_source="test", ct0_source="test"
-    )
-    reporter = PipelineReporter(_console(), "archive enrich", interactive=False)
-    monkeypatch.setattr(
-        archive_enrich, "resolve_auth_bundle", lambda _: pytest.fail("Already resolved")
-    )
+def test_import_without_an_account_fails_at_the_first_step_that_needs_it(
+    paths, tmp_path, monkeypatch
+):
+    archive_dir = _write_archive_dir(tmp_path)
+    _disable_live_reconciliation(monkeypatch)
+    reporter = PipelineReporter(_console(), "archive import", interactive=False)
     with reporter:
-        reporter.add_step("archive-auth", "Authentication", total=1, unit="session")
-        assert archive_enrich._resolve_archive_followup_auth(AppConfig(), bundle) is bundle
-        assert reporter.step_state("archive-auth") == "complete"
+        plan_archive_import(reporter, regen=False, enrich=True, detail_lookups=0, sample_limit=None)
+        asyncio.run(
+            import_x_archive(archive_dir, config=AppConfig(), paths=paths, console=_console())
+        )
+    snapshot = reporter._state_snapshot()
+    steps = {step["key"]: step for step in snapshot["steps"]}
+    synced = [key for key in steps if key.startswith(("preflight:", "sync:"))]
+    failed = [key for key in synced if steps[key]["state"] == "failed"]
+    assert failed == ["preflight:tweets"]
+    assert steps["preflight:tweets"]["reason"] == "no auth configured"
+    assert {steps[key]["state"] for key in synced if key not in failed} == {"skipped"}
+    assert snapshot["success"] is False
 
 
 def test_import_x_archive_directory_populates_archive_and_copies_media(
