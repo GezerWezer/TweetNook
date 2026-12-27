@@ -242,6 +242,7 @@ function appearanceMethods() {
         ],
 
         verifiedBadges: true, // browser-local appearance
+        tintVerifiedBadges: true, // blue badges take the accent color; browser-local appearance
         mediaGallery: 'date', // 'grid' | 'carousel' | 'date'; browser-local appearance
 
         FONT_OPTIONS: [
@@ -265,6 +266,13 @@ function appearanceMethods() {
 
         applyVerifiedBadges() {
             document.documentElement.classList.toggle('hide-verified-badges', !this.verifiedBadges);
+            document.documentElement.classList.toggle('untinted-verified-badges', !this.tintVerifiedBadges);
+        },
+
+        setTintVerifiedBadges(tint) {
+            this.tintVerifiedBadges = Boolean(tint);
+            localStorage.setItem('tvx-tint-verified-badges', this.tintVerifiedBadges ? 'on' : 'off');
+            this.applyVerifiedBadges();
         },
 
         setMediaGallery(style) {

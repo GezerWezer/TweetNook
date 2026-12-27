@@ -154,6 +154,7 @@ function tweetApp() {
             const savedMediaGallery = localStorage.getItem('tvx-media-gallery');
             this.mediaGallery = ['grid', 'carousel', 'date'].includes(savedMediaGallery) ? savedMediaGallery : 'date';
             this.verifiedBadges = localStorage.getItem('tvx-verified-badges') !== 'off';
+            this.tintVerifiedBadges = localStorage.getItem('tvx-tint-verified-badges') !== 'off';
             this.applyVerifiedBadges();
             this.watchNookMotion();
 

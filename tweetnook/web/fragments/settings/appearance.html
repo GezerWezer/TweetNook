@@ -102,6 +102,10 @@
             <span class="nook-set-copy"><span class="nook-set-label">Verified badges</span></span>
             <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Verified badges" :aria-checked="verifiedBadges" @click="setVerifiedBadges(!verifiedBadges)"><span class="nook-switch"></span></button></span>
         </div>
+        <div class="nook-set-row" data-setting="Tint verified badges" data-setting-words="accent color checkmark tick blue" x-show="verifiedBadges">
+            <span class="nook-set-copy"><span class="nook-set-label">Tint verified badges</span></span>
+            <span class="nook-set-control"><button type="button" role="switch" class="nook-switch-button" aria-label="Tint verified badges" :aria-checked="tintVerifiedBadges" @click="setTintVerifiedBadges(!tintVerifiedBadges)"><span class="nook-switch"></span></button></span>
+        </div>
     </section>
 
     <section class="nook-setting-section" data-settings-section="Motion">

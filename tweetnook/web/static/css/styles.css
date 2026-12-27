@@ -226,8 +226,8 @@ body {
 }
 
 /* X's badge after a name, sized and placed as X's signed-in site does: 1.25em, up to 20px
-   at the default text size, and 2px from the name. X keeps the blue one blue whatever the
-   accent color. A slot is Alpine's wrapper around a badge and takes no space itself. */
+   at the default text size, and 2px from the name. A slot is Alpine's wrapper around a badge
+   and takes no space itself. */
 .verified-badge {
     display: inline-block;
     flex-shrink: 0;
@@ -246,6 +246,14 @@ body {
 /* Repeated to outweigh space-x-1, which gives every item after the first 4px. */
 .space-x-1 > .verified-badge.verified-badge { margin-left: 2px; }
 .hide-verified-badges .verified-badge { display: none; }
+/* A blue badge is a mask so it can take the accent color. High-contrast modes would paint
+   its color over with the page's. */
+.verified-badge-blue {
+    background: var(--accent-color);
+    mask: var(--verified-badge) center / contain no-repeat;
+    forced-color-adjust: none;
+}
+.untinted-verified-badges .verified-badge-blue { background: #1d9bf0; }
 .verified-badge-blue { --verified-badge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231d9bf0' fill-rule='evenodd' d='M12 1.75c1.4 0 2.62.87 3.34 2.19 1.44-.43 2.92-.17 3.91.81s1.24 2.47.81 3.91c1.32.72 2.2 1.94 2.2 3.34s-.88 2.62-2.2 3.34c.43 1.44.18 2.92-.81 3.9-.99 1-2.47 1.25-3.91.82-.72 1.32-1.94 2.19-3.34 2.19s-2.62-.87-3.34-2.2c-1.44.44-2.92.18-3.9-.8-1-.99-1.24-2.47-.82-3.91-1.32-.72-2.19-1.95-2.19-3.34 0-1.4.87-2.62 2.2-3.34-.43-1.44-.18-2.92.8-3.9.99-1 2.47-1.25 3.91-.82.72-1.32 1.95-2.19 3.34-2.19M10.45 13.3l-2.23-2.25-1.42 1.4 3.7 3.75 6.24-6.77-1.47-1.36z'/%3E%3C/svg%3E"); }
 .verified-badge-business { --verified-badge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='url(%23a)' fill-rule='evenodd' d='M14.54 4.2 12 1.75 9.47 4.2l-3.5-.5-.6 3.48-3.12 1.65L3.8 12l-1.55 3.17 3.11 1.65.61 3.48 3.5-.5L12 22.25l2.54-2.45 3.49.5.6-3.48 3.12-1.65L20.2 12l1.55-3.17-3.11-1.65-.61-3.48zM6.8 12.46l3.74 3.74 6.2-6.77-1.47-1.36-4.8 5.23-2.26-2.26z'/%3E%3Cpath fill='url(%23b)' fill-rule='evenodd' d='M14.3 4.95 12 2.73 9.7 4.95 6.56 4.5 6 7.64l-2.82 1.5L4.58 12l-1.4 2.87L6 16.37l.55 3.13 3.16-.44L12 21.27l2.3-2.21 3.15.44.55-3.14 2.82-1.5-1.4-2.86 1.4-2.87L18 7.64l-.55-3.14zm-7.5 7.51 3.74 3.74 6.2-6.77-1.47-1.36-4.8 5.23-2.26-2.26z'/%3E%3Cpath fill='%23d18800' fill-rule='evenodd' d='m6.8 12.46 3.74 3.74 6.2-6.77v1.53l-6.2 6.77-3.74-3.74z'/%3E%3Cdefs%3E%3ClinearGradient id='a' x1='4.81' x2='19.73' y1='2.72' y2='23.46' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23f4e72a'/%3E%3Cstop offset='0.54' stop-color='%23cd8105'/%3E%3Cstop offset='0.68' stop-color='%23cb7b00'/%3E%3Cstop offset='1' stop-color='%23f4e72a'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x1='5.84' x2='17.85' y1='3.7' y2='20.87' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%23f9e87f'/%3E%3Cstop offset='0.41' stop-color='%23e2b719'/%3E%3Cstop offset='0.99' stop-color='%23e2b719'/%3E%3C/linearGradient%3E%3C/defs%3E%3C/svg%3E"); }
 .verified-badge-government { --verified-badge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23829aab' fill-rule='evenodd' d='M11.38 2.1a2 2 0 0 1 1.24 0c.46.15.85.54 1.64 1.33l.91.91h1.29c1.12 0 1.68 0 2.1.22q.58.3.88.88c.22.42.22.98.22 2.1v1.29l.9.9c.8.8 1.2 1.2 1.34 1.65a2 2 0 0 1 0 1.24c-.15.45-.54.85-1.33 1.64l-.91.91v1.28c0 1.12 0 1.69-.22 2.11a2 2 0 0 1-.88.88c-.42.21-.98.21-2.1.21h-1.29l-.9.91c-.8.8-1.2 1.2-1.65 1.34a2 2 0 0 1-1.24 0c-.45-.15-.85-.54-1.64-1.34l-.91-.9H7.55c-1.12 0-1.69 0-2.11-.22a2 2 0 0 1-.88-.88c-.22-.42-.22-.99-.22-2.1v-1.29l-.9-.9c-.8-.8-1.2-1.2-1.34-1.65a2 2 0 0 1 0-1.24c.15-.46.54-.85 1.34-1.64l.9-.91V7.54c0-1.12 0-1.68.22-2.1a2 2 0 0 1 .88-.88c.42-.22.99-.22 2.1-.22h1.29l.9-.9c.8-.8 1.2-1.2 1.65-1.34m-.87 11.17-2.2-2.2-1.38 1.38 3.65 3.65 6.04-6.6-1.43-1.33z'/%3E%3C/svg%3E"); }
