@@ -713,7 +713,7 @@ check_archive_version() {
     # start and answer all the same. Look before the current version is stopped or replaced.
     local archive=$1 supported saved reader=("$python")
     download_dir=$(mktemp -d "${TMPDIR:-/tmp}/tweetnook-package.XXXXXX")
-    "$python" -I -m pip --isolated download --disable-pip-version-check --no-deps \
+    "$python" -I -m pip --isolated download --quiet --disable-pip-version-check --no-deps \
         --only-binary :all: --dest "$download_dir" "tweetnook==$version"
     supported=$("$python" -I - "$download_dir" <<'PACKAGE'
 import re
