@@ -34,6 +34,7 @@ _FETCHES = 6
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 IMAGE_SIZE = 1024
+MAX_SHOWN = 20
 
 INSTRUCTIONS = """\
 TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
@@ -53,9 +54,10 @@ TweetNook.
 """
 
 _CARDS_INSTRUCTION = """
-Show the posts your answer is about with show_posts, which the user sees as cards in the chat,
-one call per post. Skip it when the answer is a count, summary or analysis rather than
-particular posts.
+Show the posts your answer is about with show_posts: one call with all of them, best first,
+which the user sees as a card in the chat with arrows to step through them. Some apps don't
+draw it, so link the posts in your answer too. Skip it when the answer is a count, summary or
+analysis rather than particular posts.
 """
 
 _IMAGE_TEXT_INSTRUCTION = """\
@@ -356,19 +358,27 @@ class ArchiveTools:
         return [
             Tool(
                 "show_posts",
-                "Show one post to the user as TweetNook's card in the chat, with its pictures. "
-                "Call once per post; you get the post's text back.",
+                f"Show up to {MAX_SHOWN} posts to the user in one card in the chat, with their "
+                "pictures and arrows to step through them. Pass them all in one call, in the "
+                "order to show them; you get their text back.",
                 {
                     "type": "object",
                     "properties": {
-                        "post_id": {"type": "string", "description": "A post's numeric ID."},
+                        "ids": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "minItems": 1,
+                            "maxItems": MAX_SHOWN,
+                            "description": "The posts' numeric IDs.",
+                        },
                     },
-                    "required": ["post_id"],
+                    "required": ["ids"],
                 },
                 self.show_posts,
                 meta={"ui": {"resourceUri": cards.RESOURCE_URI}},
                 listed=self._views_open,
             ),
+            cards.pictures_tool(self.archive, self._views_open),
             cards.video_tool(self.archive, self._views_open),
         ]
 
@@ -413,21 +423,31 @@ class ArchiveTools:
         return text("\n\n".join(blocks))
 
     async def show_posts(self, args: dict[str, Any]) -> Result:
-        tweet_id = _post_id(args)
-        posts = (await self.archive.get(f"{API}/tweets/lookup", ids=tweet_id))["tweets"]
+        ids = _ids(args)
+        if len(ids) > MAX_SHOWN:
+            raise ToolError(f"show at most {MAX_SHOWN} posts at a time")
+        found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(ids))
+        posts = [cards.without_article_body(post) for post in found["tweets"]]
+        missing = ", ".join(found.get("missing") or [])
         if not posts:
-            raise ToolError(f"post {tweet_id} isn't in the archive")
+            raise ToolError(f"not in the archive: {missing}")
         base = str(self.archive.http.base_url).rstrip("/")
-        meta = {
-            cards.META_KEY: {
-                "posts": posts,
-                "images": await cards.images(self.archive, posts),
-                "post_url": base + "/post/{id}",
-            }
+        first = posts[0]
+        shown = {
+            "posts": posts,
+            # The view asks for the others' as it comes to them.
+            "pictures": {first["tweet_id"]: await cards.images(self.archive, [first])},
+            "post_url": base + "/post/{id}",
         }
-        return Result(
-            text("Shown to the user as a card:\n\n" + post_text(posts[0], brief=True)), meta
-        )
+        count = "1 post" if len(posts) == 1 else f"{len(posts)} posts"
+        blocks = [
+            f"Sent {count} to the chat as a card. Some apps don't draw it, so link the posts in "
+            "your answer too.",
+            *(post_text(post, brief=True) for post in posts),
+        ]
+        if missing:
+            blocks.append(f"Not in the archive: {missing}")
+        return Result(text("\n\n".join(blocks)), {cards.META_KEY: shown})
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
         thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")

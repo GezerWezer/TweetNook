@@ -52,6 +52,11 @@ class Resource:
     name: str
     mime_type: str
     read: Callable[[], Awaitable[str]]
+    # What the URIs of its other versions start with, which it answers for too.
+    older: str | None = None
+
+    def answers(self, uri: Any) -> bool:
+        return uri == self.uri or bool(self.older and str(uri).startswith(self.older))
 
 
 @dataclass
@@ -111,11 +116,11 @@ class Server:
                 ]
             }
         if method == "resources/read" and self.resources:
-            resource = next((r for r in self.resources if r.uri == params.get("uri")), None)
+            resource = next((r for r in self.resources if r.answers(params.get("uri"))), None)
             if resource is None:
                 raise LookupError(f"unknown resource {params.get('uri')}")
             contents = {
-                "uri": resource.uri,
+                "uri": params["uri"],
                 "mimeType": resource.mime_type,
                 "text": await resource.read(),
             }

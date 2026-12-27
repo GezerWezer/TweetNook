@@ -17,7 +17,7 @@
     /* The app's column width: a host's wide or full-screen view would otherwise stretch the
        pictures far past the size the cards are laid out for. */
     .chat-cards { max-width: 600px; margin-inline: auto; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 16px; overflow: hidden; }
-    .chat-cards > .feed-card:last-child, .chat-cards > .chat-quoted:last-child > .feed-card { border-bottom: 0; }
+    .chat-body > .feed-card:last-child, .chat-body > .chat-quoted:last-child > .feed-card { border-bottom: 0; }
     /* The feed skips laying out cards outside the viewport, sizing them by estimate; a chat
        frame takes its height from its content, so every card is laid out. */
     .chat-cards .feed-card { content-visibility: visible; contain-intrinsic-size: none; }
@@ -41,16 +41,16 @@
         color: var(--accent-color);
         background: color-mix(in srgb, var(--accent-color) 12%, transparent);
     }
-    /* A first run's sample: a bar to step through its cards or list them, above the card with
-       what the agent wrote about it below, or the list. The bar stays put as the height under
-       it changes. */
-    .sample-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); }
-    .sample-pager { display: flex; align-items: center; gap: 2px; font-size: 14px; }
-    .sample-pager .nook-icon-button:disabled { opacity: .35; cursor: default; }
-    /* The list has nothing to step through; the button's own display would outrank hidden. */
-    .sample-pager .nook-icon-button[hidden] { display: none; }
-    .sample-count { min-width: 64px; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-    [hidden] + .sample-count { margin-left: 4px; text-align: start; }
+    /* The bar to step through several posts sits above the card, so it stays put as the height
+       under it changes. */
+    .chat-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-color); }
+    .chat-pager { display: flex; align-items: center; gap: 2px; font-size: 14px; }
+    .chat-pager .nook-icon-button:disabled { opacity: .35; cursor: default; }
+    /* A sample's list has nothing to step through; the button's own display would outrank hidden. */
+    .chat-pager .nook-icon-button[hidden] { display: none; }
+    .chat-count { min-width: 64px; text-align: center; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    [hidden] + .chat-count { margin-left: 4px; text-align: start; }
+    /* A first run's sample: what the agent wrote about a post, below its card, or the list. */
     .sample-notes { padding: 12px 16px 16px; font-size: 15px; line-height: 20px; }
     .sample-notes > :first-child { margin-top: 0; }
     .sample-notes .sample-description { color: var(--text-primary); font-size: 15px; }
@@ -88,7 +88,7 @@
     /* The user's note on the card's post, part of the card; what sends every post's feedback is
        set apart below it. */
     .sample-note { padding: 0 16px 16px; }
-    .sample-note[hidden], .sample-body:has(.chat-quoted) ~ .sample-note { display: none; }
+    .sample-note[hidden], .chat-body:has(.chat-quoted) ~ .sample-note { display: none; }
     .sample-feedback { display: grid; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border-color); }
     :is(.sample-note, .sample-feedback) .nook-field { min-height: 0; padding: 8px 12px; }
     .sample-feedback .nook-field[hidden] { display: none; }
@@ -186,7 +186,7 @@ const tweetNookSeekVideoText = () => {};
         return fetched.get(path);
     }
 
-    // A sample post's pictures, by archive path, as a show_posts result carries them.
+    // A post's pictures, by archive path.
     async function fetchPictures(postId) {
         const result = await request('tools/call', { name: 'post_pictures', arguments: { post_id: postId } });
         const images = result?._meta?.['tweetnook/cards']?.images;
@@ -234,28 +234,45 @@ const tweetNookSeekVideoText = () => {};
         }
     }
 
-    function show(result) {
-        const cards = result?._meta?.['tweetnook/cards'];
-        if (!cards) return;
+    // The posts a result carries for the view. ChatGPT documents a result's _meta only on its
+    // own window.openai, there as it came or inside the whole result.
+    function cardsIn(result) {
+        const extra = window.openai?.toolResponseMetadata;
+        return [result?._meta, extra, extra?.mcp_tool_result?._meta, extra?.call_tool_result?._meta]
+            .map(meta => meta?.['tweetnook/cards']).find(Boolean);
+    }
+
+    // A host may drop what a result carries for the view: Codex cuts a saved result over 64 KB
+    // down to text, so a chat opened again has none. The view then asks for the posts itself.
+    let toolInput = null;
+    let drawnCards = false;
+    async function fetchCards() {
+        const ids = (toolInput || window.openai?.toolInput)?.ids;
+        if (!serverTools || !ids) return null;
+        const result = await request('tools/call', { name: 'show_posts', arguments: { ids } });
+        return result?.isError ? null : cardsIn(result);
+    }
+
+    async function show(result) {
+        if (result?.isError) return;
+        const cards = cardsIn(result) || await fetchCards().catch(() => null);
+        if (cards) { draw(cards); return; }
+        if (drawnCards) return;
+        container.innerHTML = '<div class="chat-empty">This app didn\'t pass the posts on to their card.</div>';
+        container.hidden = false;
+    }
+
+    function draw(cards) {
+        drawnCards = true;
         postUrl = cards.post_url || null;
         tweetNookDisposeGalleries(container);
-        if (cards.sample) {
-            showSample(container, {
-                posts: cards.posts,
-                postUrl,
-                fetchPictures: serverTools ? fetchPictures : null,
-                sendMessage: takesMessages ? sendMessage : null,
-                drawn: (body, found) => { quotes = found; setUp(body); },
-            });
-            container.hidden = false;
-            return;
-        }
-        const drawn = renderChatCards(cards.posts || [], cards.images);
-        quotes = drawn.quotes;
-        container.innerHTML = drawn.cards.length
-            ? drawn.cards.join('')
-            : '<div class="chat-empty">No posts to show.</div>';
-        setUp(container);
+        const shown = {
+            posts: cards.posts,
+            fetchPictures: serverTools ? fetchPictures : null,
+            drawn: (body, found) => { quotes = found; setUp(body); },
+        };
+        if (cards.sample) showSample(container, { ...shown, postUrl, sendMessage: takesMessages ? sendMessage : null });
+        else showPosts(container, { ...shown, pictures: cards.pictures });
         container.hidden = false;
     }
 
@@ -367,12 +384,19 @@ const tweetNookSeekVideoText = () => {};
             if (message.error) reject(message.error); else resolve(message.result);
             return;
         }
-        if (message.method === 'ui/notifications/tool-result') show(message.params);
+        if (message.method === 'ui/notifications/tool-input') toolInput = message.params?.arguments;
+        else if (message.method === 'ui/notifications/tool-result') show(message.params);
         else if (message.method === 'ui/notifications/host-context-changed') applyContext(message.params);
         else if (message.id !== undefined && message.method) {
             // Requests the view doesn't serve, such as a teardown, get an empty answer.
             send({ id: message.id, result: {} });
         }
+    });
+
+    // ChatGPT fills in window.openai as it goes, which can be after the result.
+    window.addEventListener('openai:set_globals', () => {
+        const cards = !drawnCards && cardsIn();
+        if (cards) draw(cards);
     });
 
     request('ui/initialize', {

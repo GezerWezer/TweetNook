@@ -3,15 +3,17 @@
 A client that supports MCP Apps shows a tool's `ui://` resource in a sandboxed frame beside
 the tool's result. The page carries the app's own card renderers, and `cards.js` draws the
 posts a result carries with them. That frame can't reach TweetNook, which may sit on a home
-network behind a login, so every picture a card shows arrives in the result too, inlined as
-a downscaled data: URI, and a video arrives whole when the view asks for it. A tagging sample
-has too many posts for one result to carry their pictures, so its view asks for those too.
+network behind a login, so pictures arrive through the host as downscaled data: URIs, and a
+video arrives whole when the view asks for it. A show_posts result carries its first post's
+pictures; clients limit a result's size, so the view asks for the other posts', and for all of
+a tagging sample's.
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 from collections.abc import Awaitable, Callable
 from importlib.resources import files
@@ -20,7 +22,6 @@ from typing import Any
 from .client import ArchiveClient
 from .protocol import Resource, Result, Tool, ToolError, text
 
-RESOURCE_URI = "ui://tweetnook/cards"
 MIME_TYPE = "text/html;profile=mcp-app"
 # The key in a tool result's _meta that carries the posts and their pictures. _meta is for the
 # client, not the model, which reads the result's text instead of megabytes of pictures.
@@ -67,6 +68,7 @@ _SCRIPTS = (
     _WEB / "static" / "js" / "articles.js",
     _WEB / "static" / "js" / "themes.js",
     files("tweetnook.mcp") / "cards.js",
+    files("tweetnook.mcp") / "pager.js",
     files("tweetnook.mcp") / "sample.js",
 )
 
@@ -125,8 +127,7 @@ def pictures_tool(archive: ArchiveClient, listed: Listed | None = None) -> Tool:
 
     return Tool(
         "post_pictures",
-        "Used by the sample's cards to load a post's pictures. "
-        "Returns no information about the post.",
+        "Used by the post cards to load a post's pictures. Returns no information about the post.",
         {
             "type": "object",
             "properties": {"post_id": {"type": "string"}},
@@ -175,7 +176,7 @@ def without_article_body(post: Any) -> Any:
     }
 
 
-async def page() -> str:
+def _page() -> str:
     """The ui:// resource: the frame the host shows, before any cards arrive."""
     css = "\n".join(
         (_WEB / "static" / "css" / name).read_text(encoding="utf-8") for name in _STYLESHEETS
@@ -259,5 +260,15 @@ def _downscaled(content: bytes, size: int) -> bytes | None:
     return buffer.getvalue()
 
 
-# Last, since it names the page's function.
-RESOURCE = Resource(RESOURCE_URI, "Post cards", MIME_TYPE, page)
+_PAGE = _page()
+
+
+async def page() -> str:
+    return _PAGE
+
+
+# Clients cache the page by its URI, so each version of it has its own. One saved in an older
+# chat still names the version of its day, and gets the current page.
+_URI_BASE = "ui://tweetnook/cards"
+RESOURCE_URI = f"{_URI_BASE}/{hashlib.sha256(_PAGE.encode()).hexdigest()[:12]}"
+RESOURCE = Resource(RESOURCE_URI, "Post cards", MIME_TYPE, page, older=_URI_BASE)

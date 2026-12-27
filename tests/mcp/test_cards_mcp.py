@@ -15,8 +15,8 @@ from tweetnook.mcp import cards
 JPEG = "data:image/jpeg;base64,"
 
 
-def _show(client, post_id: str) -> dict:
-    return call(client, ARCHIVE, "show_posts", headers=READER, post_id=post_id)
+def _show(client, *ids: str) -> dict:
+    return call(client, ARCHIVE, "show_posts", headers=READER, ids=list(ids))
 
 
 def _sizes(images: dict[str, str]) -> dict[str, tuple[int, int]]:
@@ -33,14 +33,15 @@ def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
 
     result = _show(client, "1")
 
-    assert texts(result).startswith("Shown to the user as a card:\n\nPost 1 ")
+    assert texts(result).startswith("Sent 1 post to the chat as a card.")
+    assert "\n\nPost 1 " in texts(result)
     # The page reads its posts from this very key (cards.html).
     assert list(result["_meta"]) == ["tweetnook/cards"]
     shown = result["_meta"]["tweetnook/cards"]
     assert [post["tweet_id"] for post in shown["posts"]] == ["1"]
     # The view can't reach the server, so the pictures come along, downscaled; the fixture
     # keeps no avatars.
-    assert _sizes(shown["images"]) == {
+    assert _sizes(shown["pictures"]["1"]) == {
         "/api/v1/tweets/1/media/p1": (cards.MEDIA_SIZE, cards.MEDIA_SIZE // 2)
     }
     assert shown["post_url"] == "http://testserver/post/{id}"
@@ -52,7 +53,9 @@ def test_a_video_brings_its_poster_not_its_file(archive, client) -> None:
     shown = _show(client, "1")["_meta"][cards.META_KEY]
 
     # The fixture's poster is 900 x 600; the view asks for the video itself when it plays.
-    assert _sizes(shown["images"]) == {"/api/v1/tweets/1/media/v/poster": (cards.MEDIA_SIZE, 427)}
+    assert _sizes(shown["pictures"]["1"]) == {
+        "/api/v1/tweets/1/media/v/poster": (cards.MEDIA_SIZE, 427)
+    }
 
 
 def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
@@ -62,7 +65,7 @@ def test_a_quoted_post_brings_its_pictures(archive, client) -> None:
     shown = _show(client, "1")["_meta"][cards.META_KEY]
 
     assert shown["posts"][0]["quoted_tweet"]["tweet_id"] == "2"
-    assert list(shown["images"]) == ["/api/v1/tweets/2/media/p1"]
+    assert list(shown["pictures"]["1"]) == ["/api/v1/tweets/2/media/p1"]
 
 
 def test_an_articles_cover_comes_along_but_not_its_body_pictures() -> None:
@@ -89,7 +92,46 @@ def test_a_post_not_in_the_archive_is_refused(archive, client) -> None:
     result = _show(client, "404")
 
     assert result["isError"] is True
-    assert "404 isn't in the archive" in texts(result)
+    assert "not in the archive: 404" in texts(result)
+
+
+def test_several_posts_share_a_card_in_the_order_asked(archive, client) -> None:
+    for post_id in ("1", "2", "3"):
+        archive.post(post_id, text=f"cat {post_id}", photos=1)
+
+    result = _show(client, "3", "404", "1", "2")
+
+    shown = result["_meta"][cards.META_KEY]
+    assert [post["tweet_id"] for post in shown["posts"]] == ["3", "1", "2"]
+    # Clients limit a result's size, so only the card shown first brings its pictures.
+    assert list(shown["pictures"]) == ["3"]
+    said = texts(result)
+    assert said.startswith("Sent 3 posts to the chat as a card.")
+    assert said.index("cat 3") < said.index("cat 1") < said.index("cat 2")
+    assert said.endswith("Not in the archive: 404")
+
+    # The view asks for the rest, a post at a time.
+    rest = call(client, ARCHIVE, "post_pictures", headers=READER, post_id="1")
+    assert list(rest["_meta"][cards.META_KEY]["images"]) == ["/api/v1/tweets/1/media/p1"]
+
+
+def test_more_posts_than_a_card_holds_are_refused(archive, client) -> None:
+    archive.post("1")
+
+    result = _show(client, *(str(n) for n in range(1, 22)))
+
+    assert result["isError"] is True
+    assert "at most 20 posts" in texts(result)
+
+
+def test_a_card_saved_by_another_version_opens_the_current_page(client) -> None:
+    def read(uri: str) -> dict:
+        return rpc(client, ARCHIVE, "resources/read", {"uri": uri}, headers=READER).json()
+
+    [current] = read(cards.RESOURCE_URI)["result"]["contents"]
+    for uri in ("ui://tweetnook/cards", "ui://tweetnook/cards/000000000000"):
+        assert read(uri)["result"]["contents"] == [{**current, "uri": uri}]
+    assert "error" in read("ui://tweetnook/other")
 
 
 def test_a_saved_video_plays_whole(archive, client) -> None:
@@ -136,7 +178,8 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     plain_tools = rpc(
         client, ARCHIVE, "tools/list", headers=READER, session=plain_init.headers["mcp-session-id"]
     ).json()["result"]["tools"]
-    assert {"show_posts", "play_video"}.isdisjoint({tool["name"] for tool in plain_tools})
+    plain = {tool["name"] for tool in plain_tools}
+    assert plain.isdisjoint({"show_posts", "post_pictures", "play_video"})
 
     # An MCP Apps client gets card instructions on initialize and both card tools in tools/list.
     views_init = rpc(
@@ -154,9 +197,10 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     ]
     [show] = [tool for tool in tools if tool["name"] == "show_posts"]
     assert show["_meta"] == {"ui": {"resourceUri": cards.RESOURCE_URI}}
-    # Only the cards play videos; a host keeps the tool from the model.
-    [play] = [tool for tool in tools if tool["name"] == "play_video"]
-    assert play["_meta"] == {"ui": {"visibility": ["app"]}}
+    # Only the cards load pictures and play videos; a host keeps the tools from the model.
+    for name in ("post_pictures", "play_video"):
+        [own] = [tool for tool in tools if tool["name"] == name]
+        assert own["_meta"] == {"ui": {"visibility": ["app"]}}
 
     # Proxied desktop clients (mcp-proxy) also get card instructions and tools.
     proxied = {**READER, "X-TweetNook-Client": "Claude Desktop"}
@@ -188,6 +232,7 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
         "web/static/js/articles.js",
         "web/static/js/themes.js",
         "mcp/cards.js",
+        "mcp/pager.js",
         "mcp/sample.js",
     ):
         script = (package / name).read_text(encoding="utf-8")

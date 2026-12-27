@@ -5,23 +5,14 @@
 // them as a list to scan. The user can cross out tags and write a note on each post. It all goes
 // to the agent at once, as a chat message of theirs: nothing here changes a tag itself.
 
-// A post's pictures arrive after the post, and until then each is a clear pixel: the app draws a
-// picture it has no source for as one that was never downloaded.
-const CLEAR_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-const PENDING_IMAGES = new Proxy({}, { get: () => CLEAR_PIXEL });
-
-const SAMPLE_BAR = `<div class="sample-bar">
-    <div class="sample-pager">
-        <button type="button" class="nook-icon-button" data-sample-step="-1" aria-label="Previous post"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5 1.4-1.4L10.8 12l5.1-5.1z"/></svg></button>
-        <span class="sample-count" role="status"></span>
-        <button type="button" class="nook-icon-button" data-sample-step="1" aria-label="Next post"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5-1.4-1.4 5.1-5.1-5.1-5.1z"/></svg></button>
-    </div>
+const SAMPLE_BAR = `<div class="chat-bar">
+    ${CHAT_PAGER}
     <div class="nook-segmented" role="group" aria-label="View">
         <button type="button" data-sample-view="cards">Cards</button>
         <button type="button" data-sample-view="list">List</button>
     </div>
 </div>
-<div class="sample-body"></div>`;
+<div class="chat-body"></div>`;
 
 // The note belongs to the card above it, but sits outside the part that is redrawn, which would
 // lose the caret as pictures arrive. Plain fields, since a sandboxed frame may not submit a form.
@@ -182,16 +173,21 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
     container.innerHTML = sendMessage ? SAMPLE_BAR + SAMPLE_FEEDBACK : SAMPLE_BAR;
     const feedback = sendMessage ? { crossed: new Set(), notes: new Map() } : null;
     const box = feedback ? runSampleFeedback(container, { posts, feedback, sendMessage }) : null;
-    const body = container.querySelector('.sample-body');
-    const count = container.querySelector('.sample-count');
-    const steps = [...container.querySelectorAll('[data-sample-step]')];
+    const body = container.querySelector('.chat-body');
+    const count = container.querySelector('.chat-count');
+    const steps = [...container.querySelectorAll('[data-chat-step]')];
     const views = [...container.querySelectorAll('[data-sample-view]')];
-    const pictures = new Map();
-    const asked = new Map();
     let at = 0;
     let listing = false;
 
-    const imagesOf = index => pictures.get(index) || PENDING_IMAGES;
+    const { imagesOf, ask } = postPictures(posts, fetchPictures, index => {
+        if (listing) {
+            const row = body.querySelector(`[data-sample-row="${index}"]`);
+            if (row) keepingFocus(() => { row.outerHTML = renderRow(index); });
+        } else if (index === at) {
+            keepingFocus(drawCard);
+        }
+    });
     const renderRow = index => renderSampleRow(posts[index], imagesOf(index), postUrl, index, feedback);
 
     // Pictures arriving redraw what they belong to, and a tag there keeps the keyboard's focus.
@@ -199,23 +195,6 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
         const held = body.querySelector('[data-sample-tag]:focus')?.dataset.sampleTag;
         redraw();
         if (held) body.querySelector(`[data-sample-tag="${held}"]`)?.focus({ preventScroll: true });
-    }
-
-    // Each post's pictures are asked for once; one that fails is asked for again when the post is
-    // next shown.
-    function ask(index) {
-        if (!fetchPictures || !posts[index] || asked.has(index)) return asked.get(index);
-        const asking = fetchPictures(posts[index].tweet_id).then(images => {
-            pictures.set(index, images);
-            if (listing) {
-                const row = body.querySelector(`[data-sample-row="${index}"]`);
-                if (row) keepingFocus(() => { row.outerHTML = renderRow(index); });
-            } else if (index === at) {
-                keepingFocus(drawCard);
-            }
-        }).catch(() => { asked.delete(index); });
-        asked.set(index, asking);
-        return asking;
     }
 
     // A few at a time, from the top, for as long as the list is open.
@@ -236,7 +215,7 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
         count.textContent = listing ? `${posts.length} posts` : `${at + 1} of ${posts.length}`;
         for (const step of steps) {
             step.hidden = listing;
-            step.disabled = !posts[at + Number(step.dataset.sampleStep)];
+            step.disabled = !posts[at + Number(step.dataset.chatStep)];
         }
         for (const view of views) view.setAttribute('aria-pressed', String((view.dataset.sampleView === 'list') === listing));
         box?.showNote(listing ? null : at);
@@ -253,7 +232,7 @@ function showSample(container, { posts, postUrl, fetchPictures, sendMessage, dra
         askForAll();
     }
 
-    for (const step of steps) step.addEventListener('click', () => { at += Number(step.dataset.sampleStep); draw(); });
+    for (const step of steps) step.addEventListener('click', () => { at += Number(step.dataset.chatStep); draw(); });
     for (const view of views) {
         view.addEventListener('click', () => {
             const list = view.dataset.sampleView === 'list';
