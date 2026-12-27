@@ -126,7 +126,9 @@ function searchAutocomplete() {
         // Leaves out filters nothing in the archive can match. The status the page loads
         // names them; until it arrives, every filter is offered.
         usable(options) {
-            const empty = this.serverStatus?.archive?.empty_filters || [];
+            const empty = [...(this.serverStatus?.archive?.empty_filters || [])];
+            // With only the tweet's text left to choose, in: would do no more than skip author names.
+            if (empty.includes('in:media') && empty.includes('in:description')) empty.push('in:', 'in:text');
             return options.filter(option => !empty.includes(option.prefix + (option.value || '')));
         },
 

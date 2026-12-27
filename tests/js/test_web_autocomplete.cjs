@@ -259,6 +259,15 @@ test('autocomplete leaves out filters the archive has nothing for, without askin
     assert.deepEqual(suggest('-in:'), ['-in:text']);
     assert.ok(!suggest('has:').includes('has:note') && suggest('has:').includes('has:media'));
     assert.deepEqual(suggest('is:hid'), []);
+    // One place besides the text is enough for in: to be worth offering; none isn't.
+    component.serverStatus = { archive: { empty_filters: ['in:description'] } };
+    assert.ok(suggest('').includes('in:'));
+    assert.deepEqual(suggest('in:'), ['in:text', 'in:media']);
+    component.serverStatus = { archive: { empty_filters: ['in:media', 'in:description'] } };
+    assert.ok(!suggest('').includes('in:') && !suggest('-').includes('-in:'));
+    assert.deepEqual(suggest('in:'), []);
+    assert.deepEqual(suggest('-in:'), []);
+    assert.equal(component.serverStatus.archive.empty_filters.length, 2);
     // A search opened from a link keeps its capsules.
     assert.match(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /valid-capsule.*valid-capsule/);
     assert.doesNotMatch(component.plainSearchHtml('in:media is:hidden', 0, new Set()), /invalid-capsule/);
