@@ -111,18 +111,20 @@ async def test_idle_stream_reads_at_its_idle_pace_unless_woken():
 
 async def test_a_running_job_is_read_every_interval():
     reads = 0
+    kept_reading = threading.Event()
 
     def read():
         nonlocal reads
         reads += 1
+        if reads > 3:
+            kept_reading.set()
         return {"status": {"run": {"run_id": "example"}}}, True
 
     stream = EventStream(read, wake_key=lambda: None, interval=0.01, idle_interval=60)
     events = stream.events()
     await anext(events)
     await _next_status(events)
-    await asyncio.sleep(0.1)
-    assert reads > 3
+    assert await asyncio.to_thread(kept_reading.wait, 5)
     await events.aclose()
 
 
@@ -217,7 +219,15 @@ async def test_disconnect_during_read_cannot_publish_stale_state_after_reconnect
 async def test_stream_matches_polling_for_completion_stop_and_crash(tmp_path):
     status_file = tmp_path / "activity-status.json"
     server_state["paths"] = SimpleNamespace(activity_status_file=status_file, data_dir=tmp_path)
-    stream = EventStream(web_status.stream_events_reader(), interval=0.01, idle_interval=0.01)
+    read = web_status.stream_events_reader()
+    busy = None
+
+    def reader():
+        nonlocal busy
+        payload, busy = read()
+        return payload, busy
+
+    stream = EventStream(reader, interval=0.01, idle_interval=0.01)
     events = stream.events()
 
     def save(**changes):
@@ -238,11 +248,13 @@ async def test_stream_matches_polling_for_completion_stop_and_crash(tmp_path):
     running = await _next_status(events)
     assert running == polled()
     assert running["run"]["run_id"] == "example"
+    assert busy is True  # Read at the running pace, and the idle one once it stops.
     save(running=False, stopped=True, success=False)
     stopped = await _next_status(events)
     assert stopped == polled()
     assert stopped["run"] is None
     assert stopped["last_run"]["state"] == "stopped"
+    assert busy is False
     save(running=False, success=True)
     complete = await _next_status(events)
     assert complete == polled()

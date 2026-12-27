@@ -7,6 +7,7 @@ from tweetnook.core.extractor import extract_secondary_objects
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.records import PageBuffer
 from tweetnook.storage.search_query import search_posts
+from tweetnook.web import card_cache
 from tweetnook.web.availability import annotate_web_tweets
 from tweetnook.web.post_model import post_model
 
@@ -64,6 +65,31 @@ def test_link_card_media_survives_feed_thread_quote_and_retweet_presentation(
         main = response.json()["main"]
         assert len(main["media"]) == 1
         assert main["card"]["image"] == image
+
+        # The feed builds and stores its cards apart from the thread.
+        store.merge_rows(
+            [
+                store._record(
+                    row_key=f"tweet:bookmark::{tweet['rest_id']}",
+                    record_type="tweet",
+                    tweet_id=tweet["rest_id"],
+                    collection_type="bookmark",
+                    text=tweet["legacy"]["full_text"],
+                    raw_json=store._json_value(tweet),
+                )
+                for tweet in (raw, quote, nested, repost)
+            ]
+        )
+        feed = {post["tweet_id"]: post for post in client.get("/api/v1/tweets").json()["tweets"]}
+        card_cache._WRITER.submit(lambda: None).result()  # Before the store closes.
+        for node in (
+            feed["1"],
+            feed["2"]["quoted_tweet"],
+            feed["3"]["quoted_tweet"]["quoted_tweet"],
+            feed["4"]["retweeted_tweet"],
+        ):
+            assert node["card"]["image"] == image
+            assert [media["url"] for media in node["media"]] == ["https://x.test/photo"]
 
 
 def test_link_card_images_do_not_match_tweet_media_filters_and_survive_deletion(tmp_path):

@@ -163,20 +163,21 @@ test('tweet overflow menus are wired on list and detail surfaces', () => {
 test('copy raw prefers the stored document prefetched when the menu opens', async () => {
     const context = browserContext();
     const requests = [];
-    let copiedText = null;
+    const copied = [];
     context.fetch = async url => {
         requests.push(url);
         return { ok: true, json: async () => ({ raw_json: { rest_id: '7', full: true } }) };
     };
-    context.navigator = { clipboard: { async writeText(value) { copiedText = value; } } };
+    context.navigator = { clipboard: { async writeText(value) { copied.push(JSON.parse(value)); } } };
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
 
-    app.toggleTweetMenu('list:7');
-    await app.fullRawTweet({ tweet_id: '7' });
+    app.toggleTweetMenu('detail:7');
+    assert.deepEqual(requests, ['/api/tweets/7/raw'], 'opening the menu asks for it');
+    await new Promise(resolve => setImmediate(resolve));
     await app.copyRawTweet({ tweet_id: '7' });
 
-    assert.deepEqual(requests, ['/api/tweets/7/raw']);
-    assert.equal(JSON.parse(copiedText).full, true);
+    assert.equal(requests.length, 1, 'copying asks for nothing more');
+    assert.deepEqual(copied, [{ rest_id: '7', full: true }]);
 
     // Without the stored document there is nothing to copy.
     let alerted = null;
@@ -184,7 +185,7 @@ test('copy raw prefers the stored document prefetched when the menu opens', asyn
     context.fetch = async () => ({ ok: false, json: async () => ({}) });
     await app.copyRawTweet({ tweet_id: '8' });
     assert.equal(alerted, 'No raw tweet data is available.');
-    assert.equal(JSON.parse(copiedText).full, true);
+    assert.equal(copied.length, 1);
 });
 
 test('the full tag list loads only when Tag Management opens', () => {

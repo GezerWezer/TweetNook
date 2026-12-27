@@ -24,6 +24,25 @@ def _jpeg(response) -> Image.Image:
     return Image.open(io.BytesIO(response.content))
 
 
+def _tile(sheet: Image.Image, corner: tuple[int, int]) -> tuple[int, int, int]:
+    """The color in the middle of a sheet's 384x256 tile."""
+    return sheet.convert("RGB").getpixel((corner[0] + 192, corner[1] + 128))
+
+
+def _about(color: tuple[int, int, int], red: int) -> bool:
+    """The fixture photo with this much red, give or take what JPEG loses."""
+    return all(abs(got - want) <= 5 for got, want in zip(color, (red, 80, 120), strict=True))
+
+
+def _label(sheet: Image.Image, corner: tuple[int, int]) -> tuple[bool, ...]:
+    """Which pixels of a tile's label are lit: the shape of the number drawn there."""
+    x, y = corner
+    pixels = sheet.convert("L").crop((x, y, x + 14, y + 16)).tobytes()
+    lit = tuple(value > 128 for value in pixels)
+    assert any(lit), "the tile has no label"
+    return lit
+
+
 def test_an_agent_tags_a_batch_with_the_app_password(archive, client) -> None:
     archive.post("1")
     archive.post("2")
@@ -194,6 +213,21 @@ def test_photos_come_downscaled_and_many_as_a_numbered_sheet(archive, client) ->
     sheet = _jpeg(client.get("/api/agent-tagging/posts/1/sheet?numbers=1,2,3", headers=AGENT))
     # Three tiles of at most 384 pixels, two columns.
     assert sheet.size == (768, 512)
+    # The fixture paints photo N in red N * 20: each tile shows its own photo.
+    for red, corner in ((20, (0, 0)), (40, (384, 0)), (60, (0, 256))):
+        assert _about(_tile(sheet, corner), red)
+
+    # A choice of photos comes in the order asked for, each still under its own number.
+    chosen = _jpeg(client.get("/api/agent-tagging/posts/1/sheet?numbers=3,1", headers=AGENT))
+    assert chosen.size == (768, 256)
+    assert _about(_tile(chosen, (0, 0)), 60) and _about(_tile(chosen, (384, 0)), 20)
+    labels = {
+        "1": (_label(sheet, (0, 0)), _label(chosen, (384, 0))),
+        "2": (_label(sheet, (384, 0)),),
+        "3": (_label(sheet, (0, 256)), _label(chosen, (0, 0))),
+    }
+    assert labels["1"][0] == labels["1"][1] and labels["3"][0] == labels["3"][1]
+    assert len({drawn[0] for drawn in labels.values()}) == 3
 
     missing = client.get("/api/agent-tagging/posts/1/media/9/image", headers=AGENT)
     assert missing.status_code == 404
@@ -216,12 +250,18 @@ def test_a_video_comes_as_a_grid_of_frames_with_their_times(archive, client) -> 
     last = grid.crop((320, 140, 480, 240)).convert("L").getextrema()[1]
     assert first > last + 50
 
-    # Explicit closer frames return a larger 3x3 grid when requested.
+    # Explicit closer frames return a larger 3x3 grid when requested. The clip is larger than
+    # either tile size, so the size asked for shows.
+    archive.video("1.mp4", (800, 600))
+    assert _jpeg(client.get("/api/agent-tagging/posts/1/media/1/frames", headers=AGENT)).size == (
+        3 * 384,
+        2 * 288,
+    )
     closer = client.get("/api/agent-tagging/posts/1/media/1/frames?count=9&cell=512", headers=AGENT)
     closer_grid = _jpeg(closer)
     closer_seconds = [float(at) for at in closer.headers["x-frame-seconds"].split(",")]
     assert len(closer_seconds) == 9 and closer_seconds == sorted(closer_seconds)
-    assert closer_grid.size == (3 * 160, 3 * 120)
+    assert closer_grid.size == (3 * 512, 3 * 384)
 
     # Only the poster of the second video is saved: its still, but no frames.
     assert client.get("/api/agent-tagging/posts/2/media/1/frames", headers=AGENT).status_code == 404

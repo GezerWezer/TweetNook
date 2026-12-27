@@ -5,7 +5,7 @@
 
 const assert = require('node:assert/strict');
 const { pageHtml } = require('./page_scripts.cjs');
-const { browserContext, immediateComponent, loadScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, immediateComponent, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const OCR = { model: { downloaded: false, detector: 'tiny' }, detectors: [], packs: [], download: null, coverage: {} };
@@ -45,6 +45,13 @@ test('the four add-ons are listed, each with its state', () => {
     const rows = [...pageHtml().matchAll(/data-addon="([^"]+)"[^>]* @click="open\('([^']+)'\)"/g)];
     assert.deepEqual(rows.map(row => row[1]), KEYS);
     assert.deepEqual(rows.map(row => row[2]), KEYS);
+    // Each row shows its own state.
+    const list = parseFakeHTML(pageHtml()).flatMap(node => node.querySelectorAll?.('button[data-addon]') || []);
+    assert.deepEqual(list.map(row => row.dataset.addon), KEYS);
+    for (const row of list) {
+        const bound = row.querySelectorAll('[x-text]').map(element => element.getAttribute('x-text'));
+        assert.deepEqual(bound, [`addonState('${row.dataset.addon}').label`]);
+    }
 
     const labels = state => { const { page } = addonsPage(state); return KEYS.map(key => page.addonState(key).label); };
     assert.deepEqual(labels({}), ['Loading…', 'Loading…', 'Loading…', 'Loading…']);
@@ -137,11 +144,13 @@ test("OCR's page asks only for its models, and never counts the archive's langua
 
 test('a link from elsewhere opens an add-on the way its row does, once', async () => {
     const { page, opened } = addonsPage({ ...NOTHING_SET_UP, nookAddonRequested: 'agent-search' });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
     page.openRequested();
-    await Promise.resolve();
+    await settle();
     assert.deepEqual(opened, ['agent-search']);
     assert.equal(page.nookAddonRequested, '');
     page.openRequested();
+    await settle();
     assert.deepEqual(opened, ['agent-search']);
 });
 

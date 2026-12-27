@@ -183,19 +183,24 @@ def test_schedule_endpoints_persist_validated_settings(tmp_path, make_web_client
     )
 
 
+def _reserve(paths, name: str, minute: int, prefix: str) -> None:
+    reserve_run(
+        paths.data_dir,
+        run_id=f"20261209T030000Z-{prefix}0000000000{name}",
+        title="tweetnook sync" if int(name) % 2 == 0 else "tweetnook check",
+        command=["tweetnook"],
+        origin="schedule",
+        started_at=1796785200 + 60 * minute,
+    )
+
+
 def test_runs_page_by_cursor_and_filter_by_job(paths, make_web_client) -> None:
     server_state["paths"] = paths
-    # Five runs a minute apart, alternating sync and check, newest last.
-    started = [1796785200 + 60 * index for index in range(5)]
-    for index, at in enumerate(started):
-        reserve_run(
-            paths.data_dir,
-            run_id=f"20261209T{3:02d}{index:02d}00Z-00000000000{index}",
-            title="tweetnook sync" if index % 2 == 0 else "tweetnook check",
-            command=["tweetnook"],
-            origin="schedule",
-            started_at=at,
-        )
+    # Alternating sync and check, oldest first. Runs 2 and 3 started at the same moment, and
+    # the IDs order the rest differently from their start times.
+    for name, minute, prefix in (("0", 0, "e"), ("1", 1, "a"), ("2", 2, "c"), ("3", 2, "d")):
+        _reserve(paths, name, minute, prefix)
+    _reserve(paths, "4", 4, "b")
     client = make_web_client(activity.router)
 
     first = client.get("/api/v1/runs", params={"limit": 2}).json()

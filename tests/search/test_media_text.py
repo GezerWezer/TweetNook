@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from tests.search.conftest import _real_store, _row
 from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.storage.search_query import count_posts, search_posts
@@ -57,7 +59,26 @@ def test_an_author_narrowed_search_matches_media_text(tmp_path):
 def test_media_text_of_a_post_nobody_saved_is_not_a_result(tmp_path):
     store = _store_with_media_text(tmp_path)
     try:
-        # A quoted post is read too, but search lists saved posts.
+        # Post 4 quotes 99, whose image is read too, but search lists saved posts, by what they
+        # show themselves.
+        store._merge_records(
+            [
+                store._record(
+                    row_key="tweet_object:99",
+                    record_type="tweet_object",
+                    tweet_id="99",
+                    text="the quoted post",
+                    raw_json=json.dumps({"legacy": {}}),
+                ),
+                store._record(
+                    row_key="tweet_relation:4:quote_of:99",
+                    record_type="tweet_relation",
+                    tweet_id="4",
+                    relation_type="quote_of",
+                    target_tweet_id="99",
+                ),
+            ]
+        )
         target = OcrTarget("99", "3_1", 0, OcrPart.IMAGE, "media/99/1.jpg")
         line = OcrLine("coffee to go", 0.9, ((0, 0), (10, 0), (10, 5), (0, 5)))
         store.save_ocr(target, [OcrReading(100, 50, (line,))], reader="test")

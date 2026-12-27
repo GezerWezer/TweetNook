@@ -72,6 +72,11 @@ def test_added_since_takes_the_api_time_form_inclusively(store):
         "4",
     }
     assert set(ids(store, "added_since:2026-05-01T08:30:00-04:00")) == {"1"}
+    # Post 2 was added at exactly midnight: from then on includes it, until then does not.
+    assert ids(store, "added_since:2026-03-02T00:00:00Z added_until:2026-03-02T00:00:01Z") == ["2"]
+    assert "2" not in ids(store, "added_until:2026-03-02T00:00:00Z")
+    # Post 1 was bookmarked half a second after this.
+    assert ids(store, "added_until:2026-05-01T12:30:00Z", collections={"bookmark"}) == ["2"]
 
 
 @pytest.mark.parametrize("value", ["yesterday", "2026-13-01", "2026-05-01T25:00:00Z"])

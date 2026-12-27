@@ -86,6 +86,7 @@ def test_replacing_the_password_disconnects_the_agent_that_used_it(client) -> No
     # The archive takes either password, so one agent connected with each counts.
     replaced = {"Authorization": f"Bearer {server_state['app_password']}"}
     _initialize(client, ARCHIVE, "codex", replaced)
+    assert _connected("archive")["client"] == "codex 2.1"
     server_state["read_only_app_password"] = None
     assert _connected("archive")["client"] == "codex 2.1"
 

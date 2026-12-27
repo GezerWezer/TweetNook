@@ -71,6 +71,13 @@ def test_one_bad_result_is_reported_and_the_rest_are_saved(archive, tagging) -> 
         "tags must be {tag, why} objects, not serialized strings",
         "unknown post_id '999'",
     ]
+    # Only the valid result of post 1 was written, and all of it.
+    assert _saved(archive.store, "1") == {
+        "tags": ["Cats"],
+        "description": "A cat sits in a box far too small for it.",
+    }
+    assert _saved(archive.store, "999") is None
+    assert list(archive.store.agent_tagging_records(["1", "999"])) == ["1"]
 
 
 def test_warnings_name_what_a_result_misses(archive, tagging) -> None:
@@ -222,8 +229,8 @@ def test_a_tagged_quote_is_summed_up_by_its_result(archive, tagging) -> None:
         ({"photos": 5}, "p1", True),
         ({"video": "file"}, "v", True),
         ({"photos": 1, "video": "still"}, "p1", True),
-        # A link card's image isn't sent at all.
-        ({}, "card", True),
+        # A link card's image isn't sent at all, though it would show its text.
+        ({"link_card": True}, "card", True),
     ],
 )
 def test_ocr_text_comes_only_where_the_images_may_not_show_it(
@@ -235,6 +242,7 @@ def test_ocr_text_comes_only_where_the_images_may_not_show_it(
 
     [post] = tagging.tag_batch(5)["posts"]
 
+    assert "card" not in [item["media_key"] for item in post["media"]]
     assert post["image_text"] == ("Potential Shoe Sale" if sent else "")
     # The server reads it either way, to name the tags it mentions.
     assert post["hints"]["named"] == ["Potential Shoe Sale"]

@@ -148,7 +148,7 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
         if (url === '/api/v1/status') requests++;
         return answer(url);
     };
-    const {tweetApp} = loadScripts(context, appScripts(), '({tweetApp})');
+    const {tweetApp, nookSyncPanel} = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
     const app = immediateComponent(tweetApp());
     app.startActivityPolling();
     app.startActivityPolling();
@@ -161,9 +161,12 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     [...intervals.values()][0].callback();
     assert.equal(app.activityNowSeconds, 101);
     assert.equal(app.activity, original);
-    const html = pageHtml();
-    const headerJs = fs.readFileSync(path.join(JS_DIR, 'header.js'), 'utf8');
-    assert.match(headerJs, /this\.formatActivityDuration\(this\.activityNowSeconds - runSeconds\(this\.activity\.started_at\)\)/);
+    // The run started 90 seconds in, and the panel's own time moves with the clock.
+    const panel = nookMergeScope(app, nookSyncPanel());
+    assert.equal(panel.headTime(), '00:11');
+    now = 155000;
+    [...intervals.values()][0].callback();
+    assert.equal(panel.headTime(), '01:05');
 
     data = serverStatus({last_run: serverRun({run_id: 'one', state: 'succeeded'})});
     await app.fetchActivityStatus();
@@ -171,14 +174,14 @@ test('activity polling adapts to idle and visibility while its elapsed clock sta
     context.document.hidden = true;
     context.__state.events.get('document:visibilitychange')();
     assert.equal(timers.size, 0);
-    now = 102000;
+    now = 156000;
     [...intervals.values()][0].callback();
-    assert.equal(app.activityNowSeconds, 101);
+    assert.equal(app.activityNowSeconds, 155, 'the clock stands still while the tab is hidden');
     context.document.hidden = false;
     context.__state.events.get('document:visibilitychange')();
     await app.fetchActivityStatus();
     assert.equal(requests, 3);
-    assert.equal(app.activityNowSeconds, 102);
+    assert.equal(app.activityNowSeconds, 156);
     app.destroy();
     assert.equal(timers.size, 0);
     assert.equal(intervals.size, 0);
@@ -597,10 +600,19 @@ test('notices link to their run log and support bulk dismiss and clearing histor
 
     // A write's answer older than the list on screen (a notice raised meanwhile, already
     // fetched through its event) doesn't replace it.
-    app.notices = [{id: 'new', dismissed: false}];
+    app.notices = [{id: 'seen', dismissed: false}];
+    let answer;
+    context.fetch = (url, options) => new Promise(resolve => {
+        requests.push([url, options?.method, options?.body]);
+        answer = body => resolve({ok: true, json: async () => body});
+    });
+    const dismissing = app.dismissNotices(['seen']);
+    assert.deepEqual(requests.at(-1), ['/api/notices/dismiss', 'POST', '{"ids":["seen"]}']);
+    app.notices = [{id: 'new', dismissed: false}, {id: 'seen', dismissed: true}];
     app.noticesVersion = 9;
-    await app.dismissNotices(['gone']);
-    assert.deepEqual(Array.from(app.notices, n => n.id), ['new']);
+    answer({notices: [{id: 'seen', dismissed: true}], version: 8});
+    await dismissing;
+    assert.deepEqual(Array.from(app.notices, n => n.id), ['new', 'seen']);
     assert.equal(app.noticesVersion, 9);
 
     assert.equal(nookNoticeWhen({}), '');
@@ -856,16 +868,20 @@ test('log restoration shares in-flight reads and ignores responses from a replac
     const restoring = watchers.showSettingsModal();
     assert.equal(pending.length, 2); // No competing poll while the first request is in flight.
     const switching = page.open({run_id: 'new', state: 'running'});
-    const resolve = (start, state, text) => {
-        pending[start].resolve({ok: true, json: async () => ({state})});
+    // Each read asks for the run's details and its log from where the last one ended.
+    const resolve = (start, run, offset, state, text) => {
+        assert.deepEqual(pending.slice(start, start + 2).map(request => request.url),
+            [`/api/v1/runs/${run}`, `/api/activity/runs/${run}/log?offset=${offset}`]);
+        pending[start].resolve({ok: true, json: async () => ({state, summary: `${run} is ${state}`})});
         pending[start + 1].resolve({ok: true, text: async () => text, headers: {get: () => String(text.length)}});
     };
-    resolve(2, 'running', 'New run\n');
+    resolve(2, 'new', 0, 'running', 'New run\n');
     await switching;
-    resolve(0, 'failed', 'Old run failed with a much longer log\n');
+    resolve(0, 'old', 0, 'failed', 'Old run failed with a much longer log\n');
     await Promise.all([opening, restoring]);
     assert.equal(page.nookLogRun.run_id, 'new');
     assert.equal(page.nookLogRun.state, 'running');
+    assert.equal(page.nookLogRun.summary, 'new is running', "the run's details replace what the list had");
     assert.equal(page.logOffset, 8);
     assert.equal(page.nookLogLines.length, 1);
     assert.equal(page.nookLogLines[0].raw, 'New run');
@@ -873,7 +889,7 @@ test('log restoration shares in-flight reads and ignores responses from a replac
     const polling = page.refreshLive('new');
     page.showSettingsModal = false;
     await watchers.showSettingsModal();
-    resolve(4, 'running', '');
+    resolve(4, 'new', 8, 'running', '');
     await polling;
     assert.equal(timers.size, 0);
 });

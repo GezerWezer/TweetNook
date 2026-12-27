@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import json
 from collections.abc import Callable
 
 import httpx
@@ -183,8 +185,15 @@ def test_tag_list_limit_is_bounded(make_web_client, url) -> None:
     assert store.calls == []
 
 
-# Not base64; a one-value list; a (tag, count) pair in the wrong order.
-@pytest.mark.parametrize("cursor", ["not-base64!", "WzFd", "WyJ4IiwgMV0"])
+def _token(value) -> str:
+    return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    ["not-base64!", _token([1]), _token(["tags", "", "x", 1]), _token(["tags", "", 1, 2])],
+    ids=["not base64", "not a cursor", "count and tag swapped", "a number for a tag"],
+)
 def test_tag_list_rejects_cursors_it_did_not_issue(make_web_client, cursor) -> None:
     store = TagStore()
     client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
@@ -194,6 +203,16 @@ def test_tag_list_rejects_cursors_it_did_not_issue(make_web_client, cursor) -> N
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == "invalid_cursor"
     assert store.calls == []
+
+
+def test_tag_list_accepts_a_cursor_of_its_own_form(make_web_client) -> None:
+    store = TagStore()
+    client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
+
+    response = client.get("/api/v1/tags", params={"cursor": _token(["tags", "", 1, "x"])})
+
+    assert response.status_code == 200
+    assert store.calls == [("get_tag_counts", {"query": "", "limit": 51, "after": (1, "x")})]
 
 
 def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web_client):
@@ -212,14 +231,13 @@ def test_tag_list_walks_every_tag_by_cursor_on_a_real_archive(tmp_path, make_web
         client = make_web_client([tag_routes.router, tag_routes.internal_router], store=store)
 
         pages, cursor = [], None
-        while True:
+        for _ in range(3):
             params = {"limit": 2, **({"cursor": cursor} if cursor else {})}
             body = client.get("/api/v1/tags", params=params).json()
             pages.append([(item["tag"].casefold(), item["count"]) for item in body["tags"]])
             cursor = body["next_cursor"]
-            if cursor is None:
-                break
 
+        assert cursor is None
         assert pages == [
             [("sky", 3), ("dog", 2)],
             [("cat", 2), ("bird", 2)],
@@ -260,6 +278,12 @@ def test_merge_answers_with_the_primary_tags_new_count(tmp_path, make_web_client
         assert response.status_code == 200
         assert response.json() == {"tag": "BIRD", "count": 3}
         assert store.get_tag_counts(limit=-1) == [{"tag": "BIRD", "count": 3}]
+        saved = store.saved_tags(["1", "2", "3"])
+        assert {tweet_id: post["tags"] for tweet_id, post in saved.items()} == {
+            "1": ["bird"],
+            "2": ["Bird"],
+            "3": ["BIRD"],
+        }
         unused = client.post("/api/tags/merge", json={"primary_tag": " Unused ", "merge_tags": []})
         assert unused.status_code == 422
         assert store.get_tag_counts(limit=-1) == [{"tag": "BIRD", "count": 3}]
@@ -297,7 +321,6 @@ def test_tag_store_failures_return_500_without_internals(
     assert response.json() == {
         "detail": {"code": "internal_error", "message": "The server failed to handle the request."}
     }
-    assert "tag database unavailable" not in response.text
 
 
 @pytest.mark.parametrize(
@@ -407,6 +430,7 @@ def test_tag_update_returns_saved_unicode_identity_and_description(tmp_path, mak
         # An explicit null clears the description as an empty string does; omitting keeps it.
         nulled = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"], "description": None})
         assert nulled.json() == {"tags": {"tags": ["Kept"], "description": None}}
+        assert store.saved_tags(["42"])["42"] == {"tags": ["Kept"], "description": None}
         store.set_post_tags("42", ["Kept"], description="Again")
         kept = client.put("/api/v1/tweets/42/tags", json={"tags": ["Kept"]})
         assert kept.json() == {"tags": {"tags": ["Kept"], "description": "Again"}}

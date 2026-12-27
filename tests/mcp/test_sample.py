@@ -44,8 +44,12 @@ def _tag(archive, tweet_id: str, tags: list[str], unsure: list[str] | None = Non
 def _finish_passes(client, session: str) -> None:
     """Every pass, with nothing to change."""
     tool = partial(call, client, TAGGING, session=session)
+    audited: set[str] = set()
     while flagged := re.findall(r"^Post (\d+) · ", texts(tool("audit_posts")), re.M):
-        tool("submit_audit", posts=[{"post_id": post, "keep": True} for post in flagged], next=0)
+        assert audited.isdisjoint(flagged), "The audit handed out a post it was done with."
+        audited.update(flagged)
+        kept = [{"post_id": post, "keep": True} for post in flagged]
+        assert "isError" not in tool("submit_audit", posts=kept, next=0)
     tool("cleanup_tags", changes=[])
     named = re.findall(r"^Post (\d+): ", texts(tool("backfill")), re.M)
     if named:
@@ -89,22 +93,24 @@ def test_a_small_archive_never_lists_it(archive, client) -> None:
 
 
 def test_only_an_app_that_may_show_cards_gets_them(large, client) -> None:
-    def shows_cards(**sent) -> bool:
+    def view(**sent) -> tuple[dict | None, set[str]]:
+        """The view show_sample names, and which of the view's own tools are listed."""
         listed = rpc(client, TAGGING, "tools/list", **sent).json()["result"]["tools"]
-        [show] = [tool for tool in listed if tool["name"] == "show_sample"]
-        return "_meta" in show and "post_pictures" in [tool["name"] for tool in listed]
+        tools = {tool["name"]: tool for tool in listed}
+        return tools["show_sample"].get("_meta"), {"post_pictures", "play_video"} & set(tools)
 
+    drawn = ({"ui": {"resourceUri": cards.RESOURCE_URI}}, {"post_pictures", "play_video"})
     plain = _session(client)
-    assert not shows_cards(session=plain)
+    assert view(session=plain) == (None, set())
     assert FIRST_RUN_TABLE in texts(call(client, TAGGING, "status", session=plain))
 
     drawing = _session(client, VIEWS)
-    assert shows_cards(session=drawing)
+    assert view(session=drawing) == drawn
     assert FIRST_RUN_CARDS in texts(call(client, TAGGING, "status", session=drawing))
 
     # A proxy initializes for itself, so the app behind it may show cards without saying so.
     proxied = {**AGENT, "X-TweetNook-Client": "Claude Desktop"}
-    assert shows_cards(headers=proxied, session=plain)
+    assert view(headers=proxied, session=plain) == drawn
 
 
 def test_an_app_without_cards_gets_the_sample_as_text(large, client) -> None:

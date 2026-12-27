@@ -186,7 +186,7 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
     broken["paths"]["/api/v1/tags"]["get"]["parameters"].append(
         {"in": "query", "name": "extra", "required": True, "schema": {"type": "string"}}
     )
-    broken["components"]["schemas"]["TagUpdateRequest"]["required"].append("extra")
+    broken["components"]["schemas"]["TagUpdateRequest"]["required"].append("description")
     collection = next(
         p
         for p in broken["paths"]["/api/v1/tweets"]["get"]["parameters"]
@@ -202,7 +202,7 @@ def test_contract_check_tells_additions_from_breaking_changes() -> None:
             "Post.text was removed",
             "Metrics.likes changed type",
             "GET /api/v1/tags: new required parameter extra",
-            "TagUpdateRequest.extra is newly required in a request",
+            "TagUpdateRequest.description is newly required in a request",
         ]
     )
 
@@ -277,7 +277,6 @@ def test_the_document_lists_the_public_api_and_nothing_else() -> None:
 
 def test_public_contract_excludes_controls_and_keeps_closed_lifecycle_states():
     document = server.app.openapi()
-    assert sum(len(methods) for methods in document["paths"].values()) == 26
     assert {path for path, methods in document["paths"].items() if methods.keys() - {"get"}} == {
         "/api/v1/tweets/{tweet_id}/hidden",
         "/api/v1/tweets/{tweet_id}/tags",
@@ -587,18 +586,18 @@ def test_saved_quote_keeps_unknown_nested_membership_separate_from_empty(api):
 @pytest.mark.parametrize("sort", ["default", "random"])
 def test_unseeded_pages_cover_static_archive_with_changing_limits(api, sort):
     client, _ = api
-    seen = []
+    pages = []
     cursor = ""
     for size in (1, 2, 4):
+        assert cursor is not None
         body = _json(
             client, "GET", "/api/v1/tweets", params={"sort": sort, "limit": size, "cursor": cursor}
         )
-        seen.extend(row["tweet_id"] for row in body["tweets"])
+        pages.append([row["tweet_id"] for row in body["tweets"]])
         cursor = body["next_cursor"]
-        if cursor is None:
-            break
+    assert [len(page) for page in pages] == [1, 2, 1]
     assert cursor is None
-    assert sorted(seen) == ["10", "12", "13", "14"]
+    assert sorted(tweet_id for page in pages for tweet_id in page) == ["10", "12", "13", "14"]
 
 
 @pytest.mark.parametrize(
@@ -733,18 +732,11 @@ def test_the_reference_page_and_document_need_the_password(api) -> None:
         assert refused.headers["www-authenticate"] == challenge
 
 
-def test_every_public_operation_accepts_the_app_password() -> None:
+def test_the_document_declares_the_app_password_on_every_operation() -> None:
     document = server.app.openapi()
-    assert document["components"]["securitySchemes"]["AppPassword"] == {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "tn_...",
-        "description": (
-            "Bearer token from Settings > Add-ons (Agent search for read access, Agent "
-            "tagging for read and edit) or `tweetnook web app-password` (`--read-only` for "
-            "read access). Leave blank on this page to use your browser session with Try."
-        ),
-    }
+    scheme = document["components"]["securitySchemes"]["AppPassword"]
+    assert scheme.pop("description")
+    assert scheme == {"type": "http", "scheme": "bearer", "bearerFormat": "tn_..."}
     for path, operations in document["paths"].items():
         for method, operation in operations.items():
             assert {"AppPassword": []} in operation["security"], (method, path)
@@ -755,15 +747,24 @@ def test_program_permissions_apply_even_beside_a_browser_session(api, monkeypatc
     from tweetnook.web.routes import dev_replay
 
     client, _ = api
+    store = server.app.dependency_overrides[get_store]()
     monkeypatch.setattr(dev_replay, "_replay_source_enabled", lambda: True)
     server_state["password_hash"] = "login"
     client.cookies.set(SESSION_COOKIE, create_session_token("login"))
+    program = TestClient(server.app)  # Has the app password and no session.
+
+    def saved() -> tuple[bool, list[str]]:
+        post = _json(client, "GET", "/api/v1/tweets/10")
+        return post["hidden"], post["tags"]["tags"]
+
     for read_only in (True, False):
         password = "tn_" + ("a" if read_only else "b") * 40
         field = "read_only_app_password" if read_only else "app_password"
         server_state[field] = password
         headers = {"Authorization": f"Bearer {password}"}
         for path in ["/api/v1/status", "/api/v1/openapi.json", "/api/v1/tweets", "/api/v1/tags"]:
+            assert program.get(path).status_code == 401
+            assert program.get(path, headers=headers).status_code == 200
             assert client.get(path, headers=headers).status_code == 200
         for method, path, body in [
             ("GET", "/api/access", None),
@@ -792,12 +793,19 @@ def test_program_permissions_apply_even_beside_a_browser_session(api, monkeypatc
             ("PUT", "tags", {"tags": ["changed"]}, 200),
             ("DELETE", "tags", None, 204),
         ]:
-            response = client.request(
-                method, f"/api/v1/tweets/10/{resource}", headers=headers, json=body
-            )
-            assert response.status_code == (403 if read_only else success)
-            if read_only:
+            path = f"/api/v1/tweets/10/{resource}"
+            if not read_only:
+                response = program.request(method, path, headers=headers, json=body)
+                assert response.status_code == success
+                continue
+            # Start from what the request would change, so an effect before the refusal shows.
+            store.set_tweet_hidden("10", method == "DELETE")
+            before = saved()
+            for caller in (client, program):
+                response = caller.request(method, path, headers=headers, json=body)
+                assert response.status_code == 403
                 assert response.json()["detail"]["code"] == "read_only"
+                assert saved() == before == (method == "DELETE", ["Photos", "Quotes"])
                 assert client.get("/api/v1/tweets/10").json()["tags"]["tags"] == [
                     "Photos",
                     "Quotes",

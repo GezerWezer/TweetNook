@@ -276,26 +276,26 @@ def test_fetch_tweets_lists_every_membership_whatever_the_filter(paths) -> None:
     store._merge_records(
         [
             saved("like", None, "2026-01-03T00:00:00+00:00"),
-            saved("bookmark", "f9", "2026-01-02T00:00:00+00:00"),
-            saved("bookmark", None, "2026-01-01T00:00:00+00:00"),
+            saved("bookmark", "f9", "2026-01-01T00:00:00+00:00"),
+            saved("bookmark", None, "2026-01-02T00:00:00+00:00"),
         ]
     )
 
     (liked,) = store.fetch_tweets_by_ids(["1"], collections={"like"}, include_memberships=True)
     (plain,) = store.fetch_tweets_by_ids(["1"])
 
-    # Row-key order: tweet:bookmark::1, tweet:bookmark:f9:1, tweet:like::1.
+    # Row-key order, whenever each was added: tweet:bookmark::1, tweet:bookmark:f9:1, tweet:like::1.
     assert liked["memberships"] == [
         {
             "type": "bookmark",
             "folder_id": None,
-            "added_at": "2026-01-01T00:00:00+00:00",
+            "added_at": "2026-01-02T00:00:00+00:00",
             "synced_at": "2026-02-01T00:00:00+00:00",
         },
         {
             "type": "bookmark",
             "folder_id": "f9",
-            "added_at": "2026-01-02T00:00:00+00:00",
+            "added_at": "2026-01-01T00:00:00+00:00",
             "synced_at": "2026-02-01T00:00:00+00:00",
         },
         {

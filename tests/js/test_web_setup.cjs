@@ -667,31 +667,33 @@ test('setup completion explains import with enrichment, media, sync and skipped 
     assert.match(importing.stages[1].icon, /data-icon="photo"/);
     const mediaInImport = describe({ ...imported, initialization_state: 'running', media_state: 'running' });
     assert.equal(mediaInImport.stages.map(stage => stage.state).join(','), 'done,active,queued');
-    const media = describe({ ...imported, media_state: 'running', followup_state: 'waiting_for_worker' },
-        { activity: { job: 'media', state: 'running' } });
+    const media = describe({ ...imported, media_state: 'running', followup_state: 'waiting_for_worker' });
     assert.equal(media.stages.map(stage => stage.state).join(','), 'done,active,queued');
     assert.match(media.note, /Media is downloading; the first sync follows automatically/);
     assert.match(media.time, /hours or potentially days.*limits/);
     assert.match(media.usability, /until the first sync finishes/);
     const queued = describe({ ...imported, media_state: 'queued' }, { lastActivity: { job: 'enrich', state: 'succeeded' } });
     assert.equal(queued.stages[2].state, 'queued', 'an older first sync must not complete a new import');
-    const syncing = describe({ ...imported, media_state: 'complete', followup_state: 'running' },
-        { activity: { job: 'enrich', state: 'running' } });
+    const syncing = describe({ ...imported, media_state: 'complete', followup_state: 'running' });
+    // The run is seen before the setup status that reports it.
+    const beforeStatus = run => describe({ ...imported, media_state: 'complete', followup_state: 'not_started' }, run).stages.at(-1).state;
+    assert.equal(beforeStatus({}), 'queued');
+    assert.equal(beforeStatus({ activity: { job: 'enrich', state: 'running' } }), 'active');
+    assert.equal(beforeStatus({ activity: { job: 'media', state: 'running' } }), 'queued', 'another job is not the first sync');
+    assert.equal(beforeStatus({ lastActivity: { job: 'enrich', state: 'succeeded' } }), 'done');
+    assert.equal(beforeStatus({ lastActivity: { job: 'enrich', state: 'failed' } }), 'attention');
     assert.equal(syncing.stages.map(stage => stage.state).join(','), 'done,done,active');
     const failed = describe({ ...imported, media_state: 'complete', followup_state: 'failed',
-        warnings: ['Storage is full. Free disk space, then resume.'] },
-    { lastActivity: { job: 'enrich', state: 'failed' } });
+        warnings: ['Storage is full. Free disk space, then resume.'] });
     assert.equal(failed.stages.at(-1).state, 'attention');
     assert.match(failed.note, /Storage is full/);
-    const done = describe({ ...imported, media_state: 'complete', followup_state: 'complete' },
-        { lastActivity: { job: 'enrich', state: 'succeeded' } });
+    const done = describe({ ...imported, media_state: 'complete', followup_state: 'complete' });
     assert.equal(done.stages.map(stage => stage.state).join(','), 'done,done,done');
     const mediaFailed = describe({ ...imported, media_state: 'failed' });
     assert.equal(mediaFailed.stages[1].state, 'attention');
     assert.match(mediaFailed.note, /Download media again/);
     const stoppedMediaImport = describe({ ...imported, media_state: 'failed', followup_state: 'failed',
-        warnings: ['Storage is full. Free disk space, then run Sync now to resume.'] },
-    { lastActivity: { job: 'import', state: 'failed' } });
+        warnings: ['Storage is full. Free disk space, then run Sync now to resume.'] });
     assert.equal(stoppedMediaImport.stages.map(stage => stage.state).join(','), 'done,attention,attention');
     assert.match(stoppedMediaImport.note, /Storage is full.*Sync now/);
     const importFailed = describe({ ...imported, initialization_state: 'failed' });

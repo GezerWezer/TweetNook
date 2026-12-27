@@ -164,7 +164,10 @@ def test_frames_without_usable_timestamps_keep_the_usual_spacing(
             return self.index < len(stamps), None
 
         def get(self, prop: int) -> float:
-            return fps if prop == cv2.CAP_PROP_FPS else stamps[self.index]
+            if prop == cv2.CAP_PROP_FPS:
+                return fps
+            assert prop == cv2.CAP_PROP_POS_MSEC
+            return stamps[self.index]
 
         def release(self) -> None:
             pass

@@ -4,8 +4,10 @@
 // each on its page in Setup, with its app password on the add-on's page in Settings.
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { pageHtml } = require('./page_scripts.cjs');
-const { browserContext, loadScripts, test, run } = require('./web_harness.cjs');
+const { ROOT, browserContext, loadScripts, parseFakeHTML, test, run } = require('./web_harness.cjs');
 
 const MCP = {
     proxy_version: '9.8.7',
@@ -32,7 +34,7 @@ function mcpApp({ origin = 'http://nook.lan:8000', responses = [], requests = []
         ...Object.getOwnPropertyDescriptors(scripts.mcpSetupMethods()),
     });
     app.accessData = { ...ACCESS };
-    return { app, scripts };
+    return { app, context, scripts };
 }
 
 test('each page connects to its own server with its own app password', () => {
@@ -103,12 +105,21 @@ test('manual configuration names the connection, its endpoint and the pinned pro
     for (const { text } of archive) assert.match(text, /tn_reader/);
     assert.equal(archive[0].text,
         'claude mcp add --transport http --scope user tweetnook-archive http://nook.lan:8000/mcp/archive --header "Authorization: Bearer tn_reader"');
-    assert.match(archive[1].text, /^\[mcp_servers\.tweetnook-archive\]\nurl = "http:\/\/nook\.lan:8000\/mcp\/archive"\n/);
+    assert.equal(archive[1].text, [
+        '[mcp_servers.tweetnook-archive]',
+        'url = "http://nook.lan:8000/mcp/archive"',
+        'http_headers = { Authorization = "Bearer tn_reader" }',
+        'tool_timeout_sec = 120',
+    ].join('\n'));
     const desktop = JSON.parse(archive[2].text).mcpServers['tweetnook-archive'];
+    assert.match(desktop.command, /uvx$/);
     assert.deepEqual(Array.from(desktop.args), ['mcp-proxy==9.8.7', '--transport', 'streamablehttp',
         '--headers', 'X-TweetNook-Client', 'Claude Desktop', 'http://nook.lan:8000/mcp/archive']);
     assert.equal(desktop.env.API_ACCESS_TOKEN, 'tn_reader');
-    assert.equal(JSON.parse(archive[3].text).mcpServers['tweetnook-archive'].headers.Authorization, 'Bearer tn_reader');
+    assert.deepEqual(JSON.parse(archive[3].text), { mcpServers: { 'tweetnook-archive': {
+        type: 'http', url: 'http://nook.lan:8000/mcp/archive', headers: { Authorization: 'Bearer tn_reader' },
+    } } });
+    assert.equal(archive[4].text, 'curl -H "Authorization: Bearer tn_reader" http://nook.lan:8000/api/v1/status');
 
     // Tagging's password is for agents, not scripts.
     const tagging = scripts.nookMcpSnippets('http://nook.lan:8000', MCP, 'tagging', 'tn_editor');
@@ -154,13 +165,21 @@ test('a localhost page offers the network address, and plain HTTP is called out 
 
 test('Setup has each connection once, and each add-on\'s page its app password', () => {
     const html = pageHtml();
-    const count = pattern => (html.match(pattern) || []).length;
-    for (const page of ['search', 'tagging']) {
-        assert.equal(count(new RegExp(`x-data="\\{ mcpPage: '${page}' \\}"`, 'g')), 2, `${page}: Setup's page and the add-on's`);
+    const page = parseFakeHTML(html).flatMap(node => node.querySelectorAll?.('[x-data]') || []);
+    for (const server of ['search', 'tagging']) {
+        const parts = page.filter(element => element.getAttribute('x-data') === `{ mcpPage: '${server}' }`);
+        const having = selector => parts.filter(part => part.querySelectorAll(selector).length === 1);
+        const connect = having('div.nook-mcp.setup-fit');
+        const password = having('[x-text="mcpPasswordLabel(mcpPage)"]');
+        assert.deepEqual([parts.length, connect.length, password.length], [2, 1, 1], server);
+        assert.notEqual(connect[0], password[0], `${server}: Setup's page and the add-on's`);
+        assert.equal(password[0].querySelectorAll('button').filter(button => (
+            [...button.attributeMap.values()].some(value => value.includes('regenerateMcpPassword(mcpPage)')))).length, 1, server);
+        // Each notices an agent connecting while it is open.
+        for (const part of parts) {
+            assert.equal(part.querySelectorAll('[x-init="watchMcpConnection(mcpPage, $el)"]').length, 1, server);
+        }
     }
-    assert.equal(count(/<div class="nook-mcp setup-fit" x-data=/g), 2);
-    assert.equal(count(/x-text="mcpPasswordLabel\(mcpPage\)"/g), 2);
-    assert.equal(count(/regenerateMcpPassword\(mcpPage\)/g), 2);
     // Nothing is shown once, so nothing has to be forgotten.
     assert.doesNotMatch(html, /mcpForget|mcpNewPassword|YOUR_APP_PASSWORD/);
     // Setup's dialog doesn't scroll: manual setup takes the page, its configuration scrolling on its own.
@@ -168,9 +187,8 @@ test('Setup has each connection once, and each add-on\'s page its app password',
 });
 
 test('the block leads with the setup prompt and ends with where it works', () => {
-    const html = pageHtml();
-    const start = html.indexOf('<div class="nook-mcp setup-fit"');
-    const block = html.slice(start, html.indexOf('<p class="nook-mcp-note"', start) + 200);
+    // Both servers' pages include this one fragment.
+    const block = fs.readFileSync(path.join(ROOT, 'tweetnook/web/fragments/settings/mcp-connect.html'), 'utf8');
     const order = ['Copy setup prompt', 'Manual setup', 'Server URL', 'nook-mcp-clients', 'class="nook-mcp-note"'];
     const positions = order.map(text => block.indexOf(text));
     assert.ok(positions.every(position => position > 0), String(positions));
@@ -259,6 +277,45 @@ test('an open page shows an agent connecting, and an answer about an old passwor
     app.accessData = before;
     await app.checkMcpConnection('tagging');
     assert.equal(app.mcpConnectedTitle('tagging'), 'Codex connected');
+});
+
+test('an open page asks every few seconds until an agent connects or the page goes', async () => {
+    const connected = { client: 'codex 1.0', connected_at: 1, last_used_at: 1 };
+    const requests = [];
+    const { app, context } = mcpApp({ requests, responses: [
+        [200, connectedAccess('tagging', null)],
+        [200, connectedAccess('tagging', connected)],
+    ] });
+    const timers = [];
+    context.setTimeout = (callback, ms) => { timers.push({ callback, ms }); };
+    const element = { isConnected: true, offsetParent: {} };
+    const nextPoll = () => {
+        assert.equal(timers.length, 1, 'one check is waiting');
+        const { callback, ms } = timers.pop();
+        assert.equal(ms, 3000);
+        return callback();
+    };
+
+    await app.watchMcpConnection('tagging', element);
+    assert.deepEqual(requests, ['GET /api/access']);
+    // Out of sight, whether the block's or the browser tab's, it keeps time but asks nothing.
+    element.offsetParent = null;
+    await nextPoll();
+    element.offsetParent = {};
+    context.document.hidden = true;
+    await nextPoll();
+    context.document.hidden = false;
+    assert.equal(requests.length, 1);
+
+    await nextPoll();
+    assert.equal(requests.length, 2);
+    assert.equal(app.mcpConnectedTitle('tagging'), 'Codex connected');
+    await nextPoll();
+    assert.equal(requests.length, 2, 'an agent is there: nothing more to ask');
+
+    element.isConnected = false;
+    await nextPoll();
+    assert.equal(timers.length, 0, 'the page is gone, and so is its timer');
 });
 
 test('the connections as they stand never undo a password made meanwhile', async () => {

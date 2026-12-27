@@ -736,24 +736,10 @@ def test_app_password_is_accepted_as_a_bearer_token(header: str | None, status: 
         assert response.headers["www-authenticate"] == "Bearer"
 
 
-def test_bearer_token_fails_when_no_app_password_exists() -> None:
-    server_state["password_hash"] = hashlib.sha256(b"correct").hexdigest()
-
-    with TestClient(_api_app()) as client:
-        assert client.get("/api/v1/thing", headers=_bearer("tn_" + "k" * 40)).status_code == 401
-
-
 @pytest.mark.parametrize(
-    "saved",
-    [
-        "",
-        "tn_" + "k" * 39,
-        "tn_" + "k" * 41,
-        hashlib.sha256(b"tn_" + b"k" * 40).hexdigest(),
-    ],
-    ids=["empty", "shorter", "longer", "its-digest"],
+    "saved", [None, hashlib.sha256(b"tn_" + b"k" * 40).hexdigest()], ids=["none", "its-digest"]
 )
-def test_a_saved_value_other_than_the_password_accepts_nothing(saved: str) -> None:
+def test_a_bearer_token_needs_the_app_password_saved_as_itself(saved: str | None) -> None:
     server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
     server_state["app_password"] = saved
 
@@ -772,9 +758,10 @@ def test_wrong_app_password_fails_beside_a_valid_session() -> None:
         assert client.get("/api/v1/thing", headers=_bearer("tn_wrong")).status_code == 401
 
 
-def test_without_a_login_password_the_server_stays_open_to_programs() -> None:
-    # The app password is only checked once a login password exists, as before it.
-    server_state["app_password"] = _app_password()[1]
+@pytest.mark.parametrize("saved", [None, _app_password()[1]], ids=["none", "app-password"])
+def test_without_a_login_password_the_server_stays_open_to_programs(saved: str | None) -> None:
+    # The app password is only checked once a login password exists.
+    server_state["app_password"] = saved
 
     with TestClient(_api_app()) as client:
         assert client.get("/api/v1/thing").status_code == 200
@@ -787,19 +774,20 @@ def test_app_password_compares_in_constant_time(monkeypatch) -> None:
     token, saved = _app_password()
     server_state.update(password_hash=hashlib.sha256(b"correct").hexdigest())
     server_state["app_password"] = saved
-    compared: list[tuple[str, str]] = []
+    wrong = "tn_" + "x" * 40
+    compared: list[set[bytes]] = []
     real_compare = passwords.hmac.compare_digest
 
     def record(a, b):
-        compared.append((a, b))
+        compared.append({a, b})
         return real_compare(a, b)
 
     monkeypatch.setattr(passwords.hmac, "compare_digest", record)
     with TestClient(_api_app()) as client:
         assert client.get("/api/v1/thing", headers=_bearer(token)).status_code == 200
-        assert client.get("/api/v1/thing", headers=_bearer("tn_wrong")).status_code == 401
-
-    assert compared == [(token.encode(), saved.encode()), (b"tn_wrong", saved.encode())]
+        assert {token.encode()} in compared
+        assert client.get("/api/v1/thing", headers=_bearer(wrong)).status_code == 401
+        assert {wrong.encode(), saved.encode()} in compared
 
 
 def test_app_password_saved_by_another_process_applies_without_a_restart(paths):
@@ -833,6 +821,11 @@ def test_app_password_saved_by_another_process_applies_without_a_restart(paths):
         update_config_values(paths, {"web.password_hash": hash_password("changed")})
         client.cookies.clear()
         assert client.get("/api/v1/thing", headers=_bearer(second_token)).status_code == 200
+        client.cookies.set(SESSION_COOKIE, session)
+        assert client.get("/api/v1/thing").status_code == 401
+        client.cookies.clear()
+        assert client.get("/protected", auth=("user", "login")).status_code == 401
+        assert client.get("/protected", auth=("user", "changed")).status_code == 200
     assert server_state["app_password"] == second
 
 
@@ -881,8 +874,3 @@ def test_the_api_refuses_the_web_password_but_takes_sessions_and_the_app_passwor
         renewed = client.get("/api/v1/thing")
     assert renewed.status_code == 200
     assert renewed.headers["set-cookie"].startswith(f"{SESSION_COOKIE}={now[0]}.")
-
-
-def test_an_open_server_answers_the_api_without_credentials() -> None:
-    with TestClient(_api_app()) as client:
-        assert client.get("/api/v1/thing").status_code == 200

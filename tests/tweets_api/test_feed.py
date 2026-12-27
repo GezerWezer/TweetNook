@@ -62,16 +62,18 @@ def _row(**overrides: Any) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("sort", "effective_sort"),
+    ("sort", "effective_sort", "opening_id"),
     [
-        ("default", "newest"),
-        ("newest", "newest"),
-        ("oldest", "oldest"),
-        ("random", "random"),
-        ("unexpected", "newest"),
+        ("default", "newest", "3"),
+        ("newest", "newest", "3"),
+        ("oldest", "oldest", "1"),
+        ("random", "random", "1"),  # the fake store doesn't shuffle
+        ("unexpected", "newest", "3"),
     ],
 )
-def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effective_sort: str):
+def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(
+    sort: str, effective_sort: str, opening_id: str
+):
     store = ListingStore([_row(tweet_id="1"), _row(tweet_id="2"), _row(tweet_id="3")])
 
     first = _list_tweets(store, collection="likes", sort=sort, limit=1)
@@ -90,6 +92,7 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effect
     }
     assert first["total"] == 3
     # Equal timestamps tie on the id, so the middle post is second in every order.
+    assert [tweet["tweet_id"] for tweet in first["tweets"]] == [opening_id]
     assert [tweet["tweet_id"] for tweet in second["tweets"]] == ["2"]
     assert second["next_cursor"] and second["total"] is None
     opening, continuation = [data for name, data in store.calls if name == "search_tweet_ids"]
@@ -101,6 +104,8 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effect
     # Newest and oldest continue from the last post's keys; other orders by offset.
     if effective_sort == "random":
         assert (continuation["offset"], continuation["after"]) == (1, None)
+        assert opening["random_seed"] is not None
+        assert continuation["random_seed"] == opening["random_seed"]
     else:
         assert continuation["offset"] == 0
         assert continuation["after"]["tweet_id"] == first["tweets"][0]["tweet_id"]
@@ -172,15 +177,18 @@ def test_api_tweets_text_search_browses_past_one_thousand(tmp_path):
                 sort_index=str(tweet_id),
                 raw_json=json.dumps({"legacy": {}}),
             )
-            for tweet_id in range(1, 1206)
+            for tweet_id in range(10_001, 11_206)
         ]
     )
 
-    result = _walk_tweets(store, 51, q="searchable", limit=20)
+    pages = _walk_tweets(store, 51, q="searchable", limit=20)
 
-    assert len(result["tweets"]) == 20
-    assert result["total"] is None
-    assert result["next_cursor"]
+    assert [len(page["tweets"]) for page in pages] == [20] * 51
+    ids = [tweet["tweet_id"] for page in pages for tweet in page["tweets"]]
+    # Every post matches equally well, so they come newest first.
+    assert ids == [str(tweet_id) for tweet_id in range(11_205, 10_185, -1)]
+    assert all(page["total"] is None for page in pages)
+    assert pages[-1]["next_cursor"]
     store.close()
 
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import email
 import hashlib
+import random
 import time
 from contextlib import closing
 from pathlib import Path
@@ -130,7 +132,8 @@ def test_media_is_looked_up_by_post_and_key_and_stays_in_the_media_folder(tmp_pa
 
 def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
-    body = bytes(range(256)) * 12_000  # About 3 MB: several file chunks.
+    # About 3 MB: several file chunks, with no part like another.
+    body = random.Random(1).randbytes(3_000_000)
     (paths.media_dir / "1" / "7_1.mp4").write_bytes(body)
     fresh = deps.create_session_token(PASSWORD_HASH)
     issued = int(time.time()) - SESSION_RENEW_AGE - 60
@@ -155,7 +158,7 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
         refused = get(forged)
         outside = get(fresh, headers={"Range": f"bytes={len(body)}-"})
         malformed = get(fresh, headers={"Range": "invalid"})
-        multiple = get(fresh, headers={"Range": "bytes=0-9,100-119"})
+        multiple = get(fresh, headers={"Range": "bytes=0-9,1048570-1048589"})
 
     assert whole.status_code == 200 and whole.content == body
     assert "set-cookie" not in whole.headers
@@ -171,5 +174,13 @@ def test_media_accepts_session_cookies_and_streams_large_files(tmp_path: Path) -
     assert malformed.status_code == 400
     assert malformed.headers["content-type"].startswith("text/plain")
     assert multiple.status_code == 206
-    assert multiple.headers["content-type"].startswith("multipart/byteranges")
-    assert body[:10] in multiple.content and body[100:120] in multiple.content
+    head = f"Content-Type: {multiple.headers['content-type']}\r\n\r\n".encode()
+    message = email.message_from_bytes(head + multiple.content)
+    assert message.get_content_type() == "multipart/byteranges"
+    assert [
+        (part.get_content_type(), part["content-range"], part.get_payload(decode=True))
+        for part in message.get_payload()
+    ] == [
+        ("video/mp4", f"bytes 0-9/{len(body)}", body[:10]),
+        ("video/mp4", f"bytes 1048570-1048589/{len(body)}", body[1048570:1048590]),
+    ]

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -110,10 +111,6 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
 
 def test_the_browser_words_every_reason_the_server_can_send() -> None:
     # Posts carry only a reason; the card renderer looks up the notice text itself.
-    cards = Path(__file__).resolve().parents[2] / "tweetnook/web/static/js/feed/render/cards.js"
-    table = re.search(r"const UNAVAILABLE_MESSAGES = \{(.*?)\n\};", cards.read_text(), re.S)
-    assert table is not None
-    browser = dict(re.findall(r"^\s+(\w+): '([^']*)',$", table.group(1), re.M))
     server = {reason.key: reason.message for reason in UNAVAILABLE_REASONS}
     details_missing = availability_for_tweet(
         {"tweet_id": "1", "text": "", "raw_json": None}, {"enrichment_state": "pending"}
@@ -121,9 +118,18 @@ def test_the_browser_words_every_reason_the_server_can_send() -> None:
     post_missing = missing_web_tweet("2")["availability"]
     server[details_missing["reason"]] = "Tweet details have not been archived yet."
     server[post_missing["reason"]] = "This tweet was not captured in the local archive."
-    # Text missing from a saved post is the browser's own notice.
-    assert browser.pop("text_not_archived") == "Tweet text was not captured in the local archive."
-    assert browser == server
+    node = shutil.which("node")
+    assert node, "Node is required to render the browser's notices"
+    rendered = subprocess.run(
+        [node, str(Path(__file__).resolve().parents[1] / "js/placeholder_runner.cjs")],
+        input=json.dumps(sorted(server)),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    assert json.loads(rendered.stdout) == server
 
 
 def test_canonical_attached_state_overrides_stale_embedded_payloads(tmp_path) -> None:
@@ -483,32 +489,35 @@ def test_post_endpoints_answer_404_for_ids_the_archive_holds_nothing_about(tmp_p
         with TestClient(app) as client:
             # Saved, a quoted placeholder and a quoting placeholder are posts the app shows.
             for tweet_id in ("1", "8", "5"):
-                for path in ("history", "notes"):
-                    assert client.get(f"/api/v1/tweets/{tweet_id}/{path}").status_code == 200
-                history = client.get(f"/api/v1/tweets/{tweet_id}/history").json()
-                assert history["status"]["state"] == "unknown"
-                assert history["status"]["last_checked_at"] is None
+                assert client.get(f"/api/v1/tweets/{tweet_id}/notes").status_code == 200
+                history = client.get(f"/api/v1/tweets/{tweet_id}/history")
+                assert history.status_code == 200
+                assert history.json()["status"]["state"] == "unknown"
+                assert history.json()["status"]["last_checked_at"] is None
                 assert client.put(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
                 assert client.delete(f"/api/v1/tweets/{tweet_id}/hidden").status_code == 200
             assert client.put("/api/v1/tweets/8/tags", json={"tags": ["x"]}).status_code == 200
+            tags = {"tags": ["x"], "description": "y"}
             for tweet_id in ("7", "abc"):
-                answers = [
-                    client.get(f"/api/v1/tweets/{tweet_id}/history"),
-                    client.get(f"/api/v1/tweets/{tweet_id}/notes"),
-                    client.put(f"/api/v1/tweets/{tweet_id}/hidden"),
-                    client.delete(f"/api/v1/tweets/{tweet_id}/hidden"),
-                    client.put(f"/api/v1/tweets/{tweet_id}/tags", json={"tags": ["x"]}),
-                    client.delete(f"/api/v1/tweets/{tweet_id}/tags"),
-                ]
-                assert [answer.status_code for answer in answers] == [404] * 6
-                assert {answer.json()["detail"]["code"] for answer in answers} == {"not_found"}
-            # A mistyped ID saves nothing.
-            assert (
-                store.conn.execute(
-                    "SELECT COUNT(*) FROM archive WHERE tweet_id IN ('7', 'abc')"
-                ).fetchone()[0]
-                == 0
-            )
+                for method, path, body in (
+                    ("GET", "history", None),
+                    ("GET", "notes", None),
+                    ("PUT", "hidden", None),
+                    ("DELETE", "hidden", None),
+                    ("PUT", "tags", tags),
+                    ("DELETE", "tags", None),
+                ):
+                    url = f"/api/v1/tweets/{tweet_id}/{path}"
+                    answer = client.request(method, url, json=body)
+                    assert answer.status_code == 404
+                    assert answer.json()["detail"]["code"] == "not_found"
+                    # A mistyped ID saves nothing. Each request is checked by itself, since the
+                    # DELETE after a PUT would remove what it left.
+                    for table in ("archive", "post_tags", "post_descriptions", "post_tagging"):
+                        saved = store.conn.execute(
+                            f"SELECT COUNT(*) FROM {table} WHERE tweet_id = ?", (tweet_id,)
+                        ).fetchone()[0]
+                        assert saved == 0, f"{method} {url} left a row in {table}"
     finally:
         store.close()
 
@@ -834,7 +843,7 @@ def test_a_post_shown_from_its_object_never_parses_its_membership_copy(
     assert raw == {"tweet_id": "1", "raw_json": object_raw}
 
 
-def test_a_conversation_parses_each_post_once_and_keeps_video_geometry(
+def test_a_conversation_shows_a_video_in_its_own_shape_from_one_parse(
     tmp_path, monkeypatch
 ) -> None:
     store = ArchiveStore(tmp_path / "archive.db", create=True)

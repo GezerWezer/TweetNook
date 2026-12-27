@@ -38,7 +38,9 @@ test('agent tagging\'s animation draws every layer with Nook\'s rig across its l
         for (const [name, markup] of Object.entries(parts)) {
             assert.doesNotMatch(markup, /NaN|undefined|Infinity/, `${name} at ${t}ms`);
         }
-        assert.match(parts.chars, /stroke-width="4"/, `Nook and the orchestrator are drawn at ${t}ms`);
+        // The orchestrator's head is a circle; Nook's outline is a path in the text color.
+        assert.match(parts.chars, /<circle r="[\d.]+"[^>]* stroke-width="4"/, `the orchestrator is drawn at ${t}ms`);
+        assert.match(parts.chars, /<path[^>]* stroke="#eee" stroke-width="4"/, `Nook is drawn at ${t}ms`);
     }
     // A post leaves Nook, turns into a tag beside its subagent, and the tag comes home.
     const at = t => frame(t, colors, styles);
@@ -47,10 +49,13 @@ test('agent tagging\'s animation draws every layer with Nook\'s rig across its l
     assert.match(at(4200).fx, /#1d9bf0/, 'action lines mark the change');
     assert.match(at(5800).rails, /#1d9bf0/, 'the tags light their way back');
     // Each loop picks three different ways to think, none a slot's previous one.
+    let previous = styles;
     for (let i = 0; i < 50; i++) {
-        const next = setupFigureStyles(styles);
+        // Even steps through 0 to 1, so the picks vary the same way every run.
+        const next = setupFigureStyles(previous, () => (i % 10) / 10);
         assert.equal(new Set(next).size, 3);
-        next.forEach((style, slot) => assert.notEqual(style, styles[slot]));
+        next.forEach((style, slot) => assert.notEqual(style, previous[slot]));
+        previous = next;
     }
 });
 
@@ -60,18 +65,21 @@ test('setup finishes in place and refreshes archive resources and progress witho
     const data = { completed: true, required: false, auth: { verified: true, values: {} },
         web: { password_configured: true }, archive: { ready: true, initialization_mode: 'empty' } };
     context.window.location.reload = () => assert.fail('Setup must not reload');
-    context.fetch = async (url) => {
-        requests.push(url);
-        if (url === '/api/setup/complete') {
+    let refreshed = true;
+    context.fetch = async (url, { method = 'GET' } = {}) => {
+        const route = `${method} ${url}`;
+        requests.push(route);
+        if (route === 'POST /api/setup/complete') {
             data.extras_pending = true;
-            return { ok: true, json: async () => ({ completed: true, reload: false }) };
+            return { ok: true, json: async () => ({ completed: true }) };
         }
-        if (url === '/api/setup/extras/done') {
+        if (route === 'POST /api/setup/extras/done') {
             data.extras_pending = false;
             return { ok: true, json: async () => ({ extras_pending: false }) };
         }
-        assert.equal(url, '/api/setup');
-        return { ok: true, json: async () => data };
+        assert.equal(route, 'GET /api/setup');
+        // A copy each time, as a server sends one: the page keeps its own state.
+        return { ok: refreshed, status: refreshed ? 200 : 503, json: async () => structuredClone(refreshed ? data : {}) };
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
@@ -82,7 +90,7 @@ test('setup finishes in place and refreshes archive resources and progress witho
     app.loadArchiveResources = async () => { resources++; };
     app.fetchActivityStatus = async () => { progress++; };
     await app.finishSetup();
-    assert.deepEqual(requests, ['/api/setup/complete', '/api/setup']);
+    assert.deepEqual(requests, ['POST /api/setup/complete', 'GET /api/setup']);
     assert.equal(resources, 1);
     assert.equal(progress, 1);
     assert.equal(app.setupFinishing, false);
@@ -100,7 +108,8 @@ test('setup finishes in place and refreshes archive resources and progress witho
     assert.equal(app.showSetupModal, true, 'Escape leaves the extras page open');
     assert.equal(app.setupExtrasVisible, true);
     await app.continueFromExtras();
-    assert.equal(requests.at(-1), '/api/setup/extras/done');
+    assert.equal(requests.at(-1), 'POST /api/setup/extras/done');
+    assert.equal(app.setupData.extras_pending, false, 'known before the server is asked again');
     assert.equal(app.setupExtrasVisible, false);
     assert.equal(app.setupCompletionVisible, true);
     app.closeSetup();
@@ -108,14 +117,27 @@ test('setup finishes in place and refreshes archive resources and progress witho
     await app.fetchSetup();
     assert.equal(app.setupCompletionVisible, false, 'polling must not reopen completion');
     assert.equal(app.setupExtrasVisible, false, 'polling must not reopen the extras');
+
+    // The extras stay locked even when the refresh after Finish fails.
+    refreshed = false;
+    const other = withSetupDialog(context, immediateComponent(tweetApp()));
+    other.loadArchiveResources = other.fetchActivityStatus = async () => {};
+    other.setupForced = true;
+    other.setupPassword = other.setupPasswordConfirm = 'test-secret';
+    other.setupData = { web: { password_configured: false } };
+    await other.finishSetup();
+    assert.equal(other.setupExtrasVisible, true);
+    assert.equal(other.setupExtrasLocked(), true);
 });
 
 test('a reload before Continue returns to the extras page, and both completion handoffs work', async () => {
     const context = browserContext();
     const data = { completed: true, required: false, extras_pending: true, auth: { verified: false, values: {} }, archive: { ready: true, initialization_mode: 'empty' } };
-    context.fetch = async (url) => {
-        if (url === '/api/setup/extras/done') data.extras_pending = false;
-        return { ok: true, json: async () => data };
+    context.fetch = async (url, { method = 'GET' } = {}) => {
+        const route = `${method} ${url}`;
+        if (route === 'POST /api/setup/extras/done') data.extras_pending = false;
+        else if (route !== 'GET /api/setup') return { ok: false, status: 404, json: async () => ({}) };
+        return { ok: true, json: async () => structuredClone(data) };
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = withSetupDialog(context, immediateComponent(tweetApp()));
@@ -127,6 +149,7 @@ test('a reload before Continue returns to the extras page, and both completion h
     assert.equal(app.setupExtrasLocked(), true);
     await app.continueFromExtras();
     assert.equal(data.extras_pending, false);
+    assert.equal(app.setupData.extras_pending, false);
     assert.equal(app.setupCompletionVisible, true);
     app.setupCompletionAction();
     assert.equal(app.setupCompletionVisible, false);
@@ -136,6 +159,7 @@ test('a reload before Continue returns to the extras page, and both completion h
     await app.fetchSetup();
     assert.equal(app.showSetupModal, false, 'polling must not reopen a dismissed completion page');
     data.auth.verified = true;
+    await app.fetchSetup();
     app.showSetupCompletion();
     app.setupCompletionAction();
     assert.equal(app.activityDrawerOpen, true);
@@ -145,8 +169,8 @@ test('a reload before Continue returns to the extras page, and both completion h
 
 test('a failed Continue keeps the extras page open with the error', async () => {
     const context = browserContext();
-    context.fetch = async (url) => {
-        assert.equal(url, '/api/setup/extras/done');
+    context.fetch = async (url, { method = 'GET' } = {}) => {
+        assert.equal(`${method} ${url}`, 'POST /api/setup/extras/done');
         return { ok: false, json: async () => ({ detail: { code: 'unavailable', message: 'Setup could not be saved. Check available storage and retry.' } }) };
     };
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
@@ -394,6 +418,8 @@ test('each extra opens from the list and returns to it showing its state, then C
     assert.equal(app.setupCompletionVisible, true);
     assert.equal(app.ocrVisible(), false, 'OCR stops polling once Setup moves on');
     assert.ok(requests.includes('POST /api/ocr/setup'));
+    assert.deepEqual(requests.filter(request => request.includes('/addons/')),
+        ['POST /api/setup/addons/agent-search/done', 'POST /api/setup/addons/agent-tagging/done']);
 });
 
 // Settings > Add-ons opening one extra on its own, as the dialog does once it's shown.
@@ -415,7 +441,10 @@ function addonSetup(key, fetch) {
 }
 
 test('an add-on\'s setup closes back to Settings, and finishing it opens the add-on\'s page', async () => {
-    const { app, requests, at } = addonSetup('agent-tagging', url => (url.endsWith('/done') ? [200, { addons: ['agent-tagging'] }] : null));
+    const { app, requests, at } = addonSetup('agent-tagging', url => {
+        if (url.endsWith('/done')) return [200, { addons: ['agent-tagging'] }];
+        return url.startsWith('/api/access') ? [200, { password_set: true, app_password: 'tn_editor_secret', mcp: MCP }] : null;
+    });
     assert.deepEqual(at(), [true, 'agent-tagging', '']);
     // The dialog's close button leaves, so Back only steps through its pages.
     assert.equal(app.setupExtraBackLabel(), '');
@@ -429,10 +458,17 @@ test('an add-on\'s setup closes back to Settings, and finishing it opens the add
     app.openAddonSetup('agent-tagging');
     app.openSetupExtra(app.setupAddon);
     assert.equal(app.setupTaggingStep, 'intro', 'it starts over');
+    // Done is on the page after the two explainers.
+    app.nextSetupTagging();
+    app.nextSetupTagging();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(app.setupTaggingExplainer(), false);
+    assert.equal(app.mcpPassword('tagging'), 'tn_editor_secret');
     await app.finishSetupAgent();
     assert.deepEqual(at(), [false, '', 'agent-tagging']);
     assert.deepEqual([...app.setupData.addons], ['agent-tagging']);
-    assert.equal(requests.at(-1).method, 'POST');
+    assert.deepEqual(requests.filter(request => request.url.endsWith('/done')),
+        [{ url: '/api/setup/addons/agent-tagging/done', method: 'POST', body: null }]);
 
     // Setup opened the ordinary way afterwards is its own again.
     app.openSetup();
@@ -597,7 +633,7 @@ test('automated tagging\'s setup turns it on with a Gemini key, and keeps a refu
         if (url !== '/api/automated-tagging') return null;
         if (options.method !== 'PUT') return [200, { installed: true, values: { ...values } }];
         if (refuse) return [422, { detail: { code: 'invalid', message: 'That key was refused.' } }];
-        Object.assign(values, JSON.parse(options.body).values);
+        Object.assign(values, JSON.parse(options.body).values, { api_key: '********' });
         return [200, { installed: true, values: { ...values } }];
     });
     const puts = () => requests.filter(request => request.method === 'PUT');
@@ -612,6 +648,7 @@ test('automated tagging\'s setup turns it on with a Gemini key, and keeps a refu
     refuse = false;
     await app.finishSetupGemini();
     assert.deepEqual(puts().at(-1).body, { values: { enabled: true, api_key: 'made-up-key' } });
+    assert.deepEqual({ ...app.automatedTaggingOriginal }, { enabled: true, api_key: '********' }, 'the add-on now shows as on');
     assert.equal(app.setupGeminiKey, '', 'the page does not keep it');
     assert.deepEqual(at(), [false, '', 'automated-tagging']);
 });

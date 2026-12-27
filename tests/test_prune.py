@@ -205,11 +205,12 @@ def test_apply_prune_deletes_rows_files_and_orphaned_urls(paths) -> None:
 
 def test_prune_removes_a_posts_media_text_and_its_index_entry(paths) -> None:
     _seed(paths)
-    line = OcrLine("Harbor sign", 0.9, ((0, 0), (90, 0), (90, 20), (0, 20)))
+    texts = {"200": "Harbor sign", "700": "Station clock"}
     store = open_archive_store(paths, create=False)
     assert store is not None
     try:
         for tweet_id in ("200", "700"):  # quoted by a saved post, and out of scope
+            line = OcrLine(texts[tweet_id], 0.9, ((0, 0), (90, 0), (90, 20), (0, 20)))
             photo = OcrTarget(tweet_id, f"3_{tweet_id}", 0, OcrPart.IMAGE, "media/unused.jpg")
             store.save_ocr(photo, [OcrReading(640, 480, (line,))], reader="test")
 
@@ -219,8 +220,11 @@ def test_prune_removes_a_posts_media_text_and_its_index_entry(paths) -> None:
         for table in ("ocr_parts", "ocr_readings", "ocr_text"):
             rows = store.conn.execute(f"SELECT tweet_id FROM {table}").fetchall()
             assert [row[0] for row in rows] == ["200"], table
-        indexed = "SELECT COUNT(*) FROM ocr_text_fts WHERE ocr_text_fts MATCH 'harbor'"
-        assert store.conn.execute(indexed).fetchone()[0] == 1
+        indexed = "SELECT COUNT(*) FROM ocr_text_fts WHERE ocr_text_fts MATCH ?"
+        found = [
+            store.conn.execute(indexed, (word,)).fetchone()[0] for word in ("harbor", "station")
+        ]
+        assert found == [1, 0]
     finally:
         store.close()
 

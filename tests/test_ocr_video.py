@@ -125,8 +125,14 @@ class TestVideoReader(unittest.TestCase):
     def test_quick_captions_do_not_use_up_the_looks_a_long_video_needs(self):
         times = range(0, 12000, 100)
 
-        def read(max_early: int) -> tuple[int, int]:
+        def read(max_early: int) -> tuple[int, int, list[int]]:
             consumed = []
+            model = FakeEngine()
+            looks = []
+
+            def detect(frame):
+                looks.append(int(frame[0, 0, 0]) * 100)
+                return [np.array(BOX, dtype=np.float32)]
 
             def frames(_path):
                 for t in times:
@@ -135,6 +141,7 @@ class TestVideoReader(unittest.TestCase):
                     frame = np.full((360, 640, 3), 90 + 40 * (t // 1500 % 2), np.uint8)
                     text, y = (("All aboard", 330), ("Mind the gap", 60))[t // 600 % 2]
                     cv2.putText(frame, text, (200, y), 0, 1.4, (255, 255, 255), 4)
+                    frame[0, 0] = t // 100  # tells the detector which frame this is
                     yield t, frame
 
             # Twelve seconds have at most eight looks at the regular pace of one every 1.5 s.
@@ -142,18 +149,22 @@ class TestVideoReader(unittest.TestCase):
                 patch.object(reader, "frames", frames),
                 patch.object(reader, "MAX_SAMPLES", 9),
                 patch.object(reader, "MAX_EARLY", max_early),
+                patch.object(model, "detect", side_effect=detect),
             ):
-                _, samples = reader.read_video(FakeEngine(), Path("captions.avi"))
-            return consumed[-1], samples
+                _, samples = reader.read_video(model, Path("captions.avi"))
+            return consumed[-1], samples, looks
 
         for max_early in (0, 5):
             with self.subTest(max_early=max_early):
-                end, samples = read(max_early)
+                end, samples, looks = read(max_early)
                 self.assertEqual(end, times[-1])
+                self.assertEqual(len(looks), samples)
+                # The regular looks go on to the end, whatever the captions used up.
+                self.assertGreaterEqual(looks[-1], 10500)
                 self.assertGreater(samples, max_early)
                 self.assertLessEqual(samples, 8 + max_early)
         # With room for them, the captions between regular looks are looked at too.
-        end, samples = read(1000)
+        end, samples, _ = read(1000)
         self.assertEqual(end, times[-1])
         self.assertGreater(samples, 16)
 

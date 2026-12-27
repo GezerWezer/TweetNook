@@ -148,6 +148,53 @@ def test_sessions_built_for_ocr_flush_denormals_and_do_not_spin() -> None:
         plain.get_session_config_entry("session.intra_op.allow_spinning")
 
 
+def test_the_engine_loads_every_model_with_its_session_options(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rapidocr = pytest.importorskip("rapidocr", reason="OCR needs its packages")
+    from rapidocr.inference_engine.onnxruntime.main import OrtInferSession
+
+    class Config(dict):
+        enable_cpu_mem_arena = False
+
+    loaded: list[tuple[str, str, str]] = []
+
+    class Rapid:
+        def __init__(self, params) -> None:
+            self.files = {
+                task: Path(params[f"{task}.model_path"]).name
+                for task in ("Det", "Rec")
+                if f"{task}.model_path" in params
+            }
+
+        def _load(self, task: str) -> SimpleNamespace:
+            options = OrtInferSession._init_sess_opts(Config(intra_op_num_threads=3))
+            entry = options.get_session_config_entry
+            loaded.append(
+                (
+                    self.files[task],
+                    entry("session.set_denormal_as_zero"),
+                    entry("session.intra_op.allow_spinning"),
+                )
+            )
+            return SimpleNamespace(rec_image_shape=[3, 48, 320], rec_batch_num=6)
+
+        def _load_det_model(self) -> SimpleNamespace:
+            return self._load("Det")
+
+        def _load_rec_model(self) -> SimpleNamespace:
+            return self._load("Rec")
+
+    monkeypatch.setattr(rapidocr, "RapidOCR", Rapid)
+    reader.RapidOcrEngine(tmp_path, ["korean"])
+
+    assert loaded == [
+        ("PP-OCRv6_det_tiny.onnx", "1", "0"),
+        ("PP-OCRv6_rec_small.onnx", "1", "0"),
+        ("korean_PP-OCRv5_rec_mobile.onnx", "1", "0"),
+    ]
+
+
 def test_lines_read_top_to_bottom_then_left_to_right() -> None:
     lines = [
         OcrLine("second row right", 0.9, _box(300, 52)),
@@ -842,13 +889,16 @@ def _help(*command: str) -> str:
 
 
 def test_ocr_help_documents_every_command_and_option() -> None:
-    group = _help("ocr")
+    group = runner.invoke(cli.app, ["ocr", "--help"]).stdout.replace("│", " ")
+    listed = {line.split()[0] for line in group.splitlines() if line.strip()}
     run = _help("ocr", "run")
+    models = _help("ocr", "models")
     download = _help("ocr", "download")
     remove = _help("ocr", "remove")
     model = _help("ocr", "model")
 
-    assert all(name in group for name in ("run", "models", "model", "download", "remove"))
+    assert {"run", "models", "model", "download", "remove"} <= listed
+    assert "detector sizes, the script packs, and which are downloaded" in models
     assert "--limit" in run and "images, posters and videos" in run
     assert "--no-frames" in run and "only while a clip plays" in run
     assert "--force" in run and "already read" in run
@@ -938,8 +988,14 @@ def test_ocr_run_rereads_for_new_languages_only_when_asked(
     assert "nothing to read" in unchanged.output
     assert "ocr: 4 images, 0 videos" in reread.output
     with closing(ArchiveStore(paths.database_path, create=False)) as store:
-        readers = {key[2]: state[0] for key, state in store.ocr_part_states().items()}
-    assert readers == {"image": f"{READER}+korean", "poster": f"{READER}+korean", "frames": READER}
+        readers = {key: state[0] for key, state in store.ocr_part_states().items()}
+    assert readers == {
+        ("10", "3_a", "image"): f"{READER}+korean",
+        ("10", "3_b", "poster"): f"{READER}+korean",
+        ("10", "3_b", "frames"): READER,
+        ("20", "3_c", "poster"): f"{READER}+korean",
+        ("5", "3_e", "image"): f"{READER}+korean",
+    }
 
 
 def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
@@ -961,8 +1017,16 @@ def test_ocr_run_reads_with_the_chosen_model_and_rereads_only_when_asked(
     assert "ocr: 4 images, 0 videos" in reread.output
     assert built[-1][2] == OcrModel("small")
     with closing(ArchiveStore(paths.database_path, create=False)) as store:
-        readers = {state[0] for state in store.ocr_part_states().values()}
-    assert readers == {model_reader(OcrModel("small"))}
+        readers = {key: state[0] for key, state in store.ocr_part_states().items()}
+    assert readers == {
+        key: model_reader(OcrModel("small"))
+        for key in (
+            ("10", "3_a", "image"),
+            ("10", "3_b", "poster"),
+            ("20", "3_c", "poster"),
+            ("5", "3_e", "image"),
+        )
+    }
 
 
 def test_ocr_model_downloads_a_detector_size_before_saving_it(
@@ -1010,6 +1074,25 @@ def test_ocr_models_lists_a_size_only_where_using_it_downloads_something(
     assert "tiny downloaded (in use). Fastest" in listed
     assert "small no download needed. Reads more" in listed
     assert "medium 62 MB download. Finds" in listed
+
+
+def test_a_detector_that_fails_to_download_leaves_the_saved_one(
+    paths: XDGPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tweetnook.config import load_config_at, update_config_values
+
+    update_config_values(paths, {"ocr.detector": "small"})
+    patch_cli(monkeypatch, "load_config", lambda: load_config_at(paths))
+
+    def fail(_dir, _key):
+        raise ocr_models.ModelDownloadError("Couldn't download medium.onnx: timed out")
+
+    monkeypatch.setattr(ocr_models, "download_models", fail)
+
+    result = runner.invoke(cli.app, ["ocr", "model", "medium"])
+
+    assert result.exit_code == 2 and "Couldn't download medium.onnx" in result.output
+    assert load_config_at(paths)[0].ocr.detector == "small"
 
 
 def test_ocr_run_explains_what_is_missing(

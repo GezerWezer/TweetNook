@@ -100,11 +100,12 @@ test('profile cards show the newest captured profile and cycle through older one
     assert.equal(app.profileCard.id, '42');
     assert.equal(app.profileCard.description, 'New bio');
 
-    // A post on the page by the mentioned account gives the ID without a lookup.
-    app.tweets = [{ tweet_id: '7', author: { id: '42', username: 'Alice' } }];
-    app.openUsernameProfileCard({ currentTarget: anchor }, 'alice');
+    // A post on the page by the mentioned account gives the ID without a lookup. It isn't the
+    // first post, and the ID isn't the one just looked up.
+    app.tweets = [{ tweet_id: '6', author: { id: '41', username: 'bob' } }, { tweet_id: '7', author: { id: '43', username: 'Carol' } }];
+    app.openUsernameProfileCard({ currentTarget: anchor }, 'carol');
     await settle();
-    assert.deepEqual(requests.slice(3), ['/api/v1/authors/42']);
+    assert.deepEqual(requests.slice(3), ['/api/v1/authors/43']);
     assert.equal(app.profileCard.description, 'New bio');
     app.tweets = [];
 

@@ -14,7 +14,12 @@ from tweetnook.config import AppConfig, XDGPaths
 from tweetnook.core.locking import ProcessLock
 from tweetnook.jobs.activity_history import new_run_id, read_run
 from tweetnook.jobs.outcome import Outcome
-from tweetnook.jobs.supervisor import JobCompletion, JobConflictError, JobSupervisor
+from tweetnook.jobs.supervisor import (
+    QUEUE_RETRY_SECONDS,
+    JobCompletion,
+    JobConflictError,
+    JobSupervisor,
+)
 
 
 def _paths(tmp_path):
@@ -420,13 +425,28 @@ def test_requested_job_that_cannot_launch_fails_the_request(tmp_path, monkeypatc
 
 def test_queue_conflict_keeps_the_job_and_retries(tmp_path, monkeypatch):
     world = _QueueWorld(tmp_path, monkeypatch, failing=set())
+    timers: list[threading.Timer] = []
+
+    class Timer(threading.Timer):
+        """Records that it was started; the test decides when its time is up."""
+
+        def start(self):
+            timers.append(self)
+
+    monkeypatch.setattr("tweetnook.jobs.supervisor.threading.Timer", Timer)
     monkeypatch.setattr(world.supervisor, "external_activity_is_running", lambda: True)
     later = world.enqueue("later")
     assert later["position"] == 1
-    assert world.supervisor._retry_timer is not None
-    world.supervisor._retry_timer.cancel()
+    (timer,) = timers
+    assert timer.interval == QUEUE_RETRY_SECONDS
+
+    # Still busy when it looks again, so it waits for another turn.
+    timer.function(*timer.args, **timer.kwargs)
+    assert len(timers) == 2
+    assert world.launched == []
+
     monkeypatch.setattr(world.supervisor, "external_activity_is_running", lambda: False)
-    world.supervisor._start_next()
+    timers[1].function(*timers[1].args, **timers[1].kwargs)
     world.wait_for("later")
     assert world.supervisor.active_run_id == later["run_id"]
     world.finish_events[0].set()

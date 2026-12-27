@@ -26,6 +26,8 @@ function taggingApp(saved = {}) {
         },
         sent: [],
         refuse: '',
+        // What the server makes of the values it is sent, when it doesn't keep them as they are.
+        normalize: values => values,
     };
     const reply = (ok, body) => ({ ok, async json() { return JSON.parse(JSON.stringify(body)); } });
     context.fetch = async (url, options = {}) => {
@@ -35,7 +37,7 @@ function taggingApp(saved = {}) {
             server.sent.push(values);
             await server.answered;
             if (server.refuse) return reply(false, { detail: { message: server.refuse } });
-            Object.assign(server.values, values);
+            Object.assign(server.values, server.normalize(values));
         }
         return reply(true, { installed: true, values: server.values, accounting: {} });
     };
@@ -85,6 +87,11 @@ test('a spend limit is typed for a period and saved as a day\'s', async () => {
     app.setAutomatedTaggingSpendPeriod('week');
     app.setAutomatedTaggingSpendAmount(field('5'));
     await immediate();
+    assert.equal(app.automatedTaggingSpendAmount, 5);
+    assert.deepEqual(server.sent.at(-1), { daily_spend_limit_usd: 0.714286, unlimited_spend: false });
+    app.setAutomatedTaggingSpendPeriod('day');
+    assert.equal(app.automatedTaggingSpendAmount, 0.71);
+    app.setAutomatedTaggingSpendPeriod('week');
     assert.equal(app.automatedTaggingSpendAmount, 5);
 
     const negative = field('-1', false);
@@ -223,8 +230,11 @@ test('an unusable number puts the saved one back', async () => {
     }
     app.changeAutomatedTaggingNumber('free_batch_size', field('20'));
     assert.deepEqual(server.sent, []);
+    server.normalize = () => ({ free_batch_size: 10 });
     app.changeAutomatedTaggingNumber('free_batch_size', field('12'));
     assert.deepEqual(server.sent, [{ free_batch_size: 12 }]);
+    await immediate();
+    assert.equal(app.automatedTagging.free_batch_size, 10, 'the page shows what was saved');
 });
 
 test('models load on request, and the one in use is never swapped for another', async () => {
@@ -235,11 +245,11 @@ test('models load on request, and the one in use is never swapped for another', 
     ]);
     const asked = [];
     context.fetch = async (url, options) => {
-        asked.push([url, JSON.parse(options.body)]);
+        asked.push([`${options.method} ${url}`, JSON.parse(options.body)]);
         return { ok: true, async json() { return { models: [{ id: 'gemini-new', name: 'Gemini New' }] }; } };
     };
     await app.chooseAutomatedTaggingModel('refresh');
-    assert.deepEqual(asked, [['/api/automated-tagging/models', { api_key: '********', api_mode: 'free', processing_tier: 'standard' }]]);
+    assert.deepEqual(asked, [['POST /api/automated-tagging/models', { api_key: '********', api_mode: 'free', processing_tier: 'standard' }]]);
     assert.deepEqual(plain(app.automatedTaggingModelOptions()).map(option => option.value), ['gemini-old', 'gemini-new', 'refresh']);
     assert.equal(app.automatedTagging.model, 'gemini-old');
     assert.deepEqual(server.sent, []);
@@ -298,10 +308,14 @@ test('a test run looks the tweet up first and stops when it is not in the archiv
     await app.fetchAutomatedTagging();
     const asked = [];
     let found = [];
-    context.fetch = async url => {
-        asked.push(url);
-        const body = url.includes('/tweets?') ? { tweets: found } : { success: true, result: { tags: ['maps'] } };
-        return { ok: true, async json() { return body; } };
+    context.fetch = async (url, { method = 'GET', body } = {}) => {
+        const route = `${method} ${url}`;
+        asked.push(body ? [route, JSON.parse(body)] : [route]);
+        const answers = {
+            'GET /api/automated-tagging/tweets?q=123': { tweets: found },
+            'POST /api/automated-tagging/test': { success: true, result: { tags: ['maps'] } },
+        };
+        return { ok: route in answers, async json() { return answers[route] || { detail: { message: `No ${route}` } }; } };
     };
     app.automatedTaggingTweetId = 'abc';
     await app.runAutomatedTaggingTest();
@@ -311,13 +325,18 @@ test('a test run looks the tweet up first and stops when it is not in the archiv
     app.automatedTaggingTweetId = ' 123 ';
     await app.runAutomatedTaggingTest();
     assert.match(app.automatedTaggingTestError, /No archived tweet/);
-    assert.deepEqual(asked, ['/api/automated-tagging/tweets?q=123']);
+    assert.deepEqual(asked, [['GET /api/automated-tagging/tweets?q=123']]);
 
+    asked.length = 0;
     found = [{ tweet_id: '123', text: 'A map' }];
     await app.runAutomatedTaggingTest();
     assert.equal(app.automatedTaggingTestError, '');
     assert.equal(app.automatedTaggingTestTweet.tweet_id, '123');
     assert.deepEqual(plain(app.automatedTaggingTestResult.result.tags), ['maps']);
+    assert.deepEqual(asked, [
+        ['GET /api/automated-tagging/tweets?q=123'],
+        ['POST /api/automated-tagging/test', { tweet_id: '123', values: plain(app.automatedTagging) }],
+    ]);
 });
 
 test('loading tagging settings never discovers provider models implicitly', async () => {

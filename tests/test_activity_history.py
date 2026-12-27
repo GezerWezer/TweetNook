@@ -441,7 +441,7 @@ def test_a_finished_run_is_read_from_disk_once(tmp_path, monkeypatch) -> None:
     reads = _count_reads(monkeypatch)
     first = read_run(tmp_path, run_id)
     assert list_runs(tmp_path) == [{k: v for k, v in first.items() if k != "snapshot"}]
-    assert read_run(tmp_path, run_id) is first
+    assert read_run(tmp_path, run_id) == first
     assert reads.count("metadata.json") == 1
 
 
@@ -455,20 +455,28 @@ def test_a_rewritten_finished_run_is_read_again(tmp_path, monkeypatch) -> None:
 
 
 def test_a_run_changed_within_the_last_second_is_not_cached(tmp_path, monkeypatch) -> None:
-    run_id = _finished_run(tmp_path, age_seconds=0)
+    run_id = _finished_run(tmp_path)
+    changed = 1_800_000_000_000_000_000
+    os.utime(get_run_dir(tmp_path, run_id), ns=(changed, changed))
+    now = changed + 900_000_000
+    monkeypatch.setattr(activity_history.time, "time_ns", lambda: now)
     reads = _count_reads(monkeypatch)
     read_run(tmp_path, run_id)
     read_run(tmp_path, run_id)
     assert reads.count("metadata.json") == 2
 
+    now = changed + 1_100_000_000
+    read_run(tmp_path, run_id)
+    read_run(tmp_path, run_id)
+    assert reads.count("metadata.json") == 3
+
 
 def test_cleanup_forgets_the_runs_it_deletes(tmp_path) -> None:
     kept = _finished_run(tmp_path)
-    deleted = _finished_run(tmp_path, started_at=1.0)
+    _finished_run(tmp_path, started_at=1.0)
     assert len(list_runs(tmp_path)) == 2
     cleanup_runs(tmp_path, max_runs=1, retention_days=180)
     assert [run["run_id"] for run in list_runs(tmp_path)] == [kept]
     root = str(tmp_path.resolve())
     cached = [run_id for key, run_id in activity_history._FINISHED_RUNS if key == root]
     assert cached == [kept]
-    assert deleted not in cached

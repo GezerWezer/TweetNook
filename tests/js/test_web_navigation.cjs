@@ -42,7 +42,11 @@ test('detail routes parse and generate canonical string tweet IDs', () => {
 
 test('single-column thread quote count tolerates route teardown', () => {
     const html = pageHtml();
-    assert.match(html, /threadData\?\.saved_quote_count > 0/);
+    const expression = html.match(/x-if="([^"]*\bthreadData\?\.saved_quote_count[^"]*)"/)[1];
+    const shown = threadData => Boolean(vm.runInNewContext(expression, { threadData }));
+    assert.equal(shown(null), false);
+    assert.equal(shown({ main: null, saved_quote_count: 0 }), false);
+    assert.equal(shown({ main: null, saved_quote_count: 2 }), true);
 });
 
 test('split-panel view counts tolerate conversation teardown during resize', () => {
@@ -348,10 +352,12 @@ test('thread and quote navigation update history, panel state, and network state
         async json() {
             if (url.includes('/quotes')) {
                 quoteRequests.push(url);
-                // Two pages: the second continues from the first page's cursor.
-                return url.includes('cursor=')
-                    ? { tweets: [{ tweet_id: 'q2' }], next_cursor: null, total: null }
-                    : { tweets: [{ tweet_id: 'q1' }], next_cursor: 'c/1', total: 2 };
+                // Three pages, each continuing from the cursor of the one before.
+                return {
+                    '': { tweets: [{ tweet_id: 'q1' }], next_cursor: 'c/1', total: 3 },
+                    'c/1': { tweets: [{ tweet_id: 'q2' }], next_cursor: 'c/2', total: null },
+                    'c/2': { tweets: [{ tweet_id: 'q3' }], next_cursor: null, total: null },
+                }[new URL(url, 'http://localhost').searchParams.get('cursor') || ''];
             }
             threadFetches++;
             return { main: { tweet_id: '42' }, parents: [], replies: [] };
@@ -384,9 +390,11 @@ test('thread and quote navigation update history, panel state, and network state
     assert.equal(context.__state.historyCalls.at(-1)[3], '/post/42/quotes');
     // Scrolling to the end loads the next page by cursor; the last page has none.
     await app.fetchQuotes(true);
-    assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    await app.fetchQuotes(true);
+    assert.deepEqual(Array.from(app.quotesList, tweet => tweet.tweet_id), ['q1', 'q2', 'q3']);
     assert.equal(app.quotesNextCursor, null);
-    assert.deepEqual(quoteRequests, ['/api/v1/tweets/42/quotes', '/api/v1/tweets/42/quotes?cursor=c%2F1']);
+    const pages = ['/api/v1/tweets/42/quotes', '/api/v1/tweets/42/quotes?cursor=c%2F1', '/api/v1/tweets/42/quotes?cursor=c%2F2'];
+    assert.deepEqual(quoteRequests, pages);
     const html = pageHtml();
     assert.ok(html.includes('x-intersect.margin.600px="if(!quotesLoadingMore && quotesNextCursor) fetchQuotes(true)"'));
     assert.ok(html.includes('x-intersect.margin.600px="if(!panelQuotesLoadingMore && panelQuotesNextCursor) fetchPanelQuotes(true)"'));
@@ -414,8 +422,12 @@ test('thread and quote navigation update history, panel state, and network state
     );
     assert.equal(app.panelMode, 'quotes');
     assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
+    assert.equal(app.panelQuotesNextCursor, 'c/2');
+    assert.deepEqual(quoteRequests.slice(3), pages.slice(0, 2), 'coming back asks for nothing');
+    await app.fetchPanelQuotes(true);
+    assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2', 'q3']);
     assert.equal(app.panelQuotesNextCursor, null);
-    assert.equal(quoteRequests.length, 4);
+    assert.deepEqual(quoteRequests.slice(3), pages);
     app.panelGoBack();
     assert.equal(context.__state.historyCalls.at(-1)[0], 'back');
     app.closePanel();
@@ -929,8 +941,8 @@ test('the page requests the first feed page, status and a linked conversation be
     };
     const { context, requests } = run('/post/42');
     const app = immediateComponent(loadScripts(context, appScripts(), 'tweetApp')());
-    assert.deepEqual(requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
-    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl(1)}&cursor=`, '/api/v1/status']);
+    assert.deepEqual(requests, [`${app.feedUrl()}&cursor=`, '/api/v1/status', '/api/v1/tweets/42/thread'], 'matches the app\'s first page');
+    assert.deepEqual(run('/post/42/quotes').requests, [`${app.feedUrl()}&cursor=`, '/api/v1/status']);
     assert.deepEqual(run('/', true).requests, [], 'the static demo has no API');
 
     // A search link asks for that search's first page, exactly as the app will.
@@ -950,7 +962,7 @@ test('the page requests the first feed page, status and a linked conversation be
     assert.deepEqual(run('/search?q=cats&sort=random').requests, ['/api/v1/status'], 'the app picks the random seed');
 
     // The app adopts each early request once instead of asking again.
-    app.requestFeedPage(`${app.feedUrl(1)}&cursor=`, { speculative: true });
+    app.requestFeedPage(`${app.feedUrl()}&cursor=`, { speculative: true });
     app.loadThread('42').catch(() => {});
     app.fetchActivityStatus();
     assert.equal(requests.length, 3);

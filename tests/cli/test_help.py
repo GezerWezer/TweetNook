@@ -131,6 +131,9 @@ def test_sync_all_help_describes_default_followups() -> None:
     assert "--skip-media" in result.stdout
     assert "--skip-unfurl" in result.stdout
     assert "--skip-ocr" in result.stdout
+    # A table column wraps the text; the borders between its lines aren't part of it.
+    words = " ".join(result.stdout.replace("│", " ").split())
+    assert "Skip reading the text in new images and videos after sync" in words
     assert "configured AI tagging and OCR" in " ".join(result.stdout.split())
 
 

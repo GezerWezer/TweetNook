@@ -452,10 +452,10 @@ async function main() {
         store,
         `https://example.test/api/v1/tweets/${ids.quotedStandalone}/quotes?limit=2&cursor=${firstQuote.body.next_cursor}`,
     );
-    assert.deepEqual(
-        [...firstQuote.body.tweets, ...restQuotes.body.tweets].map(tweet => tweet.tweet_id),
-        [ids.textQuote, ids.imageQuotesText, ids.videoQuotesText],
-    );
+    assert.deepEqual(firstQuote.body.tweets.map(tweet => tweet.tweet_id), [ids.textQuote, ids.imageQuotesText]);
+    assert.ok(firstQuote.body.next_cursor);
+    assert.equal(firstQuote.body.total, 3);
+    assert.deepEqual(restQuotes.body.tweets.map(tweet => tweet.tweet_id), [ids.videoQuotesText]);
     assert.deepEqual([restQuotes.body.total, restQuotes.body.next_cursor], [null, null]);
     const videoQuotes = await request(store, `https://example.test/api/v1/tweets/${ids.video}/quotes`);
     assert.deepEqual(
@@ -511,7 +511,9 @@ async function main() {
     // Tags page by cursor, like every list.
     const firstTag = await request(store, 'https://example.test/api/v1/tags?limit=1');
     const secondTag = await request(store, `https://example.test/api/v1/tags?limit=1&cursor=${firstTag.body.next_cursor}`);
-    assert.deepEqual([...firstTag.body.tags, ...secondTag.body.tags], changedTags.body.tags.slice(0, 2));
+    assert.deepEqual(firstTag.body.tags, changedTags.body.tags.slice(0, 1));
+    assert.ok(firstTag.body.next_cursor);
+    assert.deepEqual(secondTag.body.tags, changedTags.body.tags.slice(1, 2));
     const merged = await request(store, 'https://example.test/api/tags/merge', {
         method: 'POST',
         body: JSON.stringify({primary_tag: 'example', merge_tags: ['fresh']}),
@@ -772,7 +774,13 @@ async function main() {
     const dismissed = await request(activityStore, 'https://example.test/api/notices/dismiss', {method: 'POST', body: JSON.stringify({ids: [notices.body.notices[0].id]})});
     assert.equal(dismissed.body.notices[0].dismissed, true);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices')).body, dismissed.body);
-    assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'})).body, dismissed.body);
+    // Dismissing all of them, where the notice is still unread.
+    const unreadStore = api.createStore(fixture, {now: () => clock, config: demoConfig});
+    const unread = (await request(unreadStore, 'https://example.test/api/notices')).body.notices;
+    assert.deepEqual(unread.map(notice => notice.dismissed), [false]);
+    const allDismissed = await request(unreadStore, 'https://example.test/api/notices/dismiss-all', {method: 'POST'});
+    assert.deepEqual(allDismissed.body, {notices: unread.map(notice => ({...notice, dismissed: true})), version: 0});
+    assert.deepEqual((await request(unreadStore, 'https://example.test/api/notices')).body, allDismissed.body);
     assert.deepEqual((await request(activityStore, 'https://example.test/api/notices/dismissed', {method: 'DELETE'})).body, {notices: [], version: 0});
 
     // Configuration: served only when the schema is provided; saves stay in this session.

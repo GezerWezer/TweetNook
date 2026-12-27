@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+from datetime import datetime
 from io import StringIO
 from types import SimpleNamespace
 
 import pytest
 from rich.console import Console
 
-from tweetnook.config import AppConfig, AuthConfig, CheckConfig, ScheduleConfig, XDGPaths
+from tweetnook.config import (
+    AppConfig,
+    AuthConfig,
+    CheckConfig,
+    ScheduleConfig,
+    TaggingConfig,
+    XDGPaths,
+)
 from tweetnook.jobs.catalog import (
     JOBS,
     JOBS_BY_KEY,
@@ -234,7 +242,9 @@ def test_jobs_wait_in_a_queue_behind_the_running_one(tmp_path) -> None:
         supervisor.shutdown(timeout=0)
 
 
-def test_a_deferred_check_shows_as_waiting_and_can_be_skipped(tmp_path) -> None:
+def test_a_deferred_check_shows_as_waiting_and_can_be_skipped(
+    tmp_path, monkeypatch, make_web_client
+) -> None:
     config = AppConfig(
         schedule=ScheduleConfig(timezone="UTC"), check=CheckConfig(enabled=True, cadence="daily")
     )
@@ -249,14 +259,23 @@ def test_a_deferred_check_shows_as_waiting_and_can_be_skipped(tmp_path) -> None:
     manager = ScheduleManager(_paths(tmp_path), config, Busy())
     due = 4 * 3600.0  # 04:00 UTC on day 0, when tonight's check was due
     manager._state["check_next_run_at"] = due
-    manager.tick(now=due + 60)
+    monkeypatch.setattr("tweetnook.jobs.scheduler.time", SimpleNamespace(time=lambda: due + 60))
+    manager.tick()
+    assert manager.check_status()["deferred"] is True
 
-    status = manager.check_status()
-    assert status["deferred"] is True
-    assert manager.skip_deferred_check(expected_retry=0, now=due + 60) is False
-    assert (
-        manager.skip_deferred_check(expected_retry=int(status["next_run_at"]), now=due + 60) is True
-    )
+    server_state.update(paths=_paths(tmp_path), config=config, schedule_manager=manager)
+    client = make_web_client(jobs.router)
+    listed = client.get("/api/jobs").json()["jobs"]
+    waiting = next(job["queue"] for job in listed if job["key"] == "check")
+    # As the page sends it: the time it shows, in seconds. An older page has an earlier one.
+    retry = int(datetime.fromisoformat(waiting["retry_at"]).timestamp())
+    assert retry > due
+    stale = client.delete("/api/jobs/check/queue", params={"retry_at": int(due)})
+    assert (stale.status_code, stale.json()["detail"]["code"]) == (409, "not_queued")
+    assert manager.check_status()["deferred"] is True
+
+    removed = client.delete("/api/jobs/check/queue", params={"retry_at": retry})
+    assert removed.status_code == 204
     assert manager.check_status()["deferred"] is False
     # The next check is tomorrow's, at its usual time.
     assert manager._state["check_next_run_at"] == due + 86_400
@@ -559,6 +578,32 @@ def test_setup_jobs_retain_steps_and_errors_after_finishing(
         assert step["state"] == ("failed" if failed else "complete")
         if failed:
             assert "Replay source unavailable" in step["reason"]
+
+
+def test_tagging_and_ocr_run_with_sync_once_they_are_set_up(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("tweetnook.web.jobs.automated_tagging_installed", lambda: True)
+
+    def with_sync(config: AppConfig) -> dict[str, bool]:
+        payload = jobs_payload(
+            config=config,
+            data_dir=tmp_path,
+            active=None,
+            queue=[],
+            schedule={},
+            check={},
+            sync_deferred=False,
+        )
+        return {
+            job["key"]: job["with_sync"]
+            for job in payload["jobs"]
+            if job["key"] in {"tagging", "ocr"}
+        }
+
+    on = AppConfig(tagging=TaggingConfig(enabled=True))
+    assert with_sync(AppConfig()) == {"tagging": False, "ocr": False}
+    assert with_sync(on) == {"tagging": True, "ocr": False}
+    monkeypatch.setattr("tweetnook.web.jobs.missing_reason", lambda _dir, _model: None)
+    assert with_sync(AppConfig()) == {"tagging": False, "ocr": True}
 
 
 def test_a_first_sync_shows_the_jobs_it_covers_as_running() -> None:

@@ -421,6 +421,7 @@ def test_programmatic_depth_override_preserves_other_sync_settings():
         ["--skip-media"],
         ["--skip-unfurl"],
         ["--skip-threads"],
+        ["--skip-ocr"],
         ["--max-linked-depth", "3"],
         ["--reply-linked-depth", "0"],
     ],
@@ -456,7 +457,8 @@ def test_sync_modifiers_at_the_execution_command_are_preserved(paths, monkeypatc
 
     patch_cli(monkeypatch, "sync_all", fake_sync)
     patch_cli(monkeypatch, "sync_collection", fake_sync)
-    result = runner.invoke(cli.app, ["sync", *subcommand, "--full", "--skip-media", "--limit", "0"])
+    options = ["--full", "--skip-media", "--skip-ocr", "--limit", "0"]
+    result = runner.invoke(cli.app, ["sync", *subcommand, *options])
 
     assert result.exit_code == 0, result.output
     if subcommand in ([], ["all"]):
@@ -465,6 +467,7 @@ def test_sync_modifiers_at_the_execution_command_are_preserved(paths, monkeypatc
         assert forwarded["full"] is True
     assert forwarded["limit"] == 0
     assert forwarded["followups"].media is False
+    assert forwarded["followups"].ocr is False
     assert forwarded["followups"].threads is True
     if subcommand and subcommand != ["all"]:
         assert forwarded["collection"] == subcommand[0]

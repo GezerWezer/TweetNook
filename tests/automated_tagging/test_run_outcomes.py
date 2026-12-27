@@ -64,8 +64,35 @@ def tagging_rows(store: ArchiveStore) -> list[tuple[str, str]]:
     ).fetchall()
 
 
+def saved_result(paths, tweet_id: str) -> tuple:
+    """A post's tags, description and tagging record as a new connection reads them."""
+    archive = ArchiveStore(paths.database_path, create=False)
+    try:
+        record = archive.conn.execute(
+            "SELECT tagger, state FROM post_tagging WHERE tweet_id = ?", (tweet_id,)
+        ).fetchone()
+        return archive.saved_tags([tweet_id]).get(tweet_id), record and tuple(record)
+    finally:
+        archive.close()
+
+
+OLDER_RESULT = (
+    {"tags": [], "description": "An older description"},
+    ("older-model", "done"),
+)
+
+
+def leave_an_older_result(store: ArchiveStore, tweet_id: str) -> None:
+    """A post an earlier tagger finished, up for tagging again since its only tag was deleted."""
+    store.save_tagging_result(
+        tweet_id, tags=["Dropped"], description="An older description", tagger="older-model"
+    )
+    store.delete_global_tag("Dropped")
+
+
 def fill_disk_on_tag_write(store: ArchiveStore) -> None:
-    # Fails the provider response's own result write, after the request has been paid for.
+    # Fails the provider response's own result write, after the request has been paid for. The
+    # tagging record is written last, after the post's new tags and description.
     store.conn.execute(
         "CREATE TRIGGER full_disk BEFORE INSERT ON post_tagging"
         " BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
@@ -231,6 +258,8 @@ async def test_free_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
 ) -> None:
     models = FakeModels([free_response([{"id": "5", "tags": TAGS}])])
     install_fake_client(monkeypatch, models=models, interactions=FakeInteractions([]))
+    leave_an_older_result(store, "5")
+    assert saved_result(paths, "5") == OLDER_RESULT
     fill_disk_on_tag_write(store)
 
     with pytest.raises(StorageExhaustedError, match="Free or add disk space"):
@@ -242,7 +271,8 @@ async def test_free_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
         )
 
     assert len(models.generate_calls) == 1
-    assert tagging_rows(store) == []
+    store.close()
+    assert saved_result(paths, "5") == OLDER_RESULT
 
 
 async def test_paid_result_write_on_a_full_disk_stops_the_run_as_storage_exhaustion(
@@ -251,6 +281,7 @@ async def test_paid_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
     install_paid_pricing(monkeypatch)
     interactions = FakeInteractions([paid_response({"tags": TAGS})])
     install_fake_client(monkeypatch, models=FakeModels([]), interactions=interactions)
+    leave_an_older_result(store, "5")
     fill_disk_on_tag_write(store)
 
     with pytest.raises(StorageExhaustedError, match="Free or add disk space"):
@@ -259,7 +290,8 @@ async def test_paid_result_write_on_a_full_disk_stops_the_run_as_storage_exhaust
         )
 
     assert len(interactions.calls) == 1
-    assert tagging_rows(store) == []
+    store.close()
+    assert saved_result(paths, "5") == OLDER_RESULT
 
 
 @pytest.mark.parametrize(

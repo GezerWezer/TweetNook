@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import threading
@@ -202,11 +203,29 @@ def test_api_query_validation_rejects_out_of_bounds_pagination(url: str):
     assert response.status_code == 422
 
 
-# Not base64; a list of two values; a number instead of a post ID.
-@pytest.mark.parametrize("cursor", ["bad!", "WyJhIiwiYiJd", "WzFd"])
-def test_quotes_reject_cursors_they_did_not_issue(cursor: str):
-    response = _api_client(ListingStore([])).get(f"/api/v1/tweets/1/quotes?cursor={cursor}")
-    assert response.status_code == 400
+def _token(value: Any) -> str:
+    return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+
+# A quotes cursor names the post whose quotes it lists and the last quoting post's ID.
+@pytest.mark.parametrize(
+    ("cursor", "status"),
+    [
+        ("bad!", 400),
+        (_token(["a", "b"]), 400),
+        (_token(["quotes", "2", "5"]), 400),
+        (_token(["quotes", "1", 1]), 400),
+        (_token(["quotes", "1", "5"]), 200),
+    ],
+    ids=["not base64", "not a cursor", "another post", "a number for an ID", "its own"],
+)
+def test_quotes_reject_cursors_they_did_not_issue(tmp_path, cursor: str, status: int):
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    try:
+        response = _api_client(store).get(f"/api/v1/tweets/1/quotes?cursor={cursor}")
+        assert response.status_code == status
+    finally:
+        store.close()
 
 
 def test_authors_search_endpoint_forwards_query_and_limit():
@@ -392,11 +411,3 @@ def test_api_hide_and_unhide_tweet_controls_list_membership_and_flag(tmp_path):
     ]
     assert client.get("/api/v1/tweets/2/thread").json()["main"]["hidden"] is False
     store.close()
-
-
-@pytest.mark.parametrize("path", ["/api/v1/tweets", "/api/v1/tweets/count"])
-def test_unknown_collection_is_rejected_before_any_query(path: str) -> None:
-    response = _api_client(ListingStore([])).get(path, params={"collection": "favorites"})
-
-    assert response.status_code == 422
-    assert [issue["loc"] for issue in response.json()["detail"]] == [["query", "collection"]]
