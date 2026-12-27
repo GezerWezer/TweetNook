@@ -57,28 +57,22 @@ particular posts.
 """
 
 _STRINGS = {"type": "array", "items": {"type": "string"}}
-# Every operator the search parser accepts except the legacy filter: forms, which has: and
-# is: cover; tests hold the two in step. Kept terse: the model reads it on every request.
+# X's own operators go unlisted beyond a few examples, since models know them; tests hold the
+# rest in step with the parser. Kept terse: the model reads it on every request.
 _QUERY = {
     "type": "string",
     "description": (
-        "Omit to list all posts. Words all must match, in post text, author names or text read "
-        "from images; in:text, in:media (image and video text) or in:description (saved "
-        "descriptions) looks only there, two in: look in both, -in:media leaves it out. "
-        '"exact phrase"; word* prefix. -x or NOT x excludes. a OR b: either; OR joins only the two '
-        "clauses beside it, no parentheses (a OR b c = (a or b) and c). AND optional. "
-        "OR/AND/NOT uppercase. A post ID or link finds that post. "
-        "from:/to:/mentions:handle. #x or hashtag:x. tag:x (saved tags). "
-        'Quote values with spaces: tag:"a b". '
-        "since:/until:YYYY-MM-DD (posted, UTC, until exclusive); "
-        "since_time:/until_time:unix; added_since:/added_until: date or UTC time (when "
-        "saved). url:domain lang:en source:client card_name:type conversation_id:ID "
-        "quoted_tweet_id:ID (its quotes) since_id:/max_id:ID "
-        "min_faves:/min_retweets:/min_replies:N. has:image|video|media|links|article|note "
-        "(Community Note). is:reply|quote|retweet|thread (self-reply)|verified|missing "
-        "(gone from X)|resurrected (back on X)|hidden|uncaptured (no content); hidden and "
-        "uncaptured are left out unless named. "
-        "Commas in a filter mean or: from:a,b has:image,video; repeat the filter to need both."
+        "Omit to list all posts. Takes X's advanced search operators (from: since: min_faves: "
+        'url: lang: "exact phrase" -x OR ...), but no parentheses: OR joins only the two clauses '
+        "beside it (a OR b c = (a or b) and c). Every word must match, in post text, author "
+        "names or text read from images. im finds i'm, but cat doesn't find cats: use cat*. "
+        "A post ID or link finds that post. "
+        "Also: in:text|media (image and video text)|description (saved descriptions) looks only "
+        'there. mentions:handle. tag:x (saved tags), tag:"a b". added_since:/added_until: date '
+        "or UTC time (when saved). has:image|video|media|links|article|note (Community Note). "
+        "is:reply|quote|retweet|thread (self-reply)|verified|missing (gone from X)|resurrected "
+        "(back on X)|hidden|uncaptured (no content); hidden and uncaptured are left out unless "
+        "named. Commas in a filter mean or: from:a,b; repeat the filter to need both."
     ),
 }
 _COLLECTION = {
@@ -122,7 +116,7 @@ class ArchiveTools:
             *self._card_tools(),
             Tool(
                 "search_posts",
-                "Search or list saved posts, newest first unless sorted otherwise.",
+                "Search or list saved posts: by relevance with search words, else newest first.",
                 schema(
                     {
                         "query": _QUERY,

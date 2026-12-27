@@ -44,18 +44,53 @@ def _query_help(client) -> str:
     return search["inputSchema"]["properties"]["query"]["description"]
 
 
-def test_the_query_describes_every_search_operator(client) -> None:
-    # The model learns the syntax only from this text, so it must name everything the parser
-    # takes, other than the legacy filter: forms that has: and is: cover.
+# Operators X's own search has, which the description leaves to what a model already knows.
+X_OPERATORS = {
+    "from",
+    "to",
+    "since",
+    "until",
+    "since_time",
+    "until_time",
+    "since_id",
+    "max_id",
+    "min_retweets",
+    "min_faves",
+    "min_replies",
+    "conversation_id",
+    "quoted_tweet_id",
+    "url",
+    "source",
+    "card_name",
+    "lang",
+    "filter",
+}
+
+
+def _values(described: str, key: str) -> set[str]:
+    """The values the description lists for a filter, as key:a|b (a note)|c."""
+    listed = re.search(rf"(?<![-\w]){key}:(\w+(?: \([^)]*\))?(?:\|\w+(?: \([^)]*\))?)*)", described)
+    return set(re.sub(r" \([^)]*\)", "", listed[1]).split("|")) if listed else set()
+
+
+def test_the_query_describes_every_operator_x_does_not_have(client) -> None:
+    # The model learns these only from this text. hashtag: is another way to write #.
     described = _query_help(client)
-    for key in search_query._FILTER_KEYS - {"filter"}:
+    assert "X's advanced search operators" in described
+    for key in search_query._FILTER_KEYS - X_OPERATORS - {"hashtag"}:
         assert re.search(rf"(?<![\w]){key}:", described), key
-    values = search_query._FILTER_VALUES
-    has = re.search(r"has:([\w|]+)", described)[1]
-    assert set(has.split("|")) == values["has"]
-    listed = re.sub(r" \([^)]*\)", "", re.search(r"is:([^;.]+)", described)[1])
-    assert set(listed.split("|")) == values["is"]
-    assert set(re.findall(r"(?<![-\w])in:(\w+)", described)) == values["in"]
+    for key in ("has", "is", "in"):
+        assert _values(described, key) == search_query._FILTER_VALUES[key], key
+
+
+def test_search_takes_the_x_operators_the_query_leaves_out(archive, client) -> None:
+    assert X_OPERATORS <= search_query._FILTER_KEYS
+    archive.post("1", text="I'm fond of cats")
+    tool = _agent(client)
+
+    for query in ("im", "cat*", "dogs OR cats -birds since:2023-11-20 until:2023-11-21"):
+        assert "Post 1 " in texts(tool("search_posts", query=query)), query
+    assert "No posts." in texts(tool("search_posts", query="cat"))
 
 
 def test_facets_names_only_operators_search_accepts(client) -> None:
