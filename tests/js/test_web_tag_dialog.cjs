@@ -193,7 +193,7 @@ test('caption spans overlap across readings, and a timed row seeks inside even a
     });
     await settle();
     const markup = dialog.tagMediaStageHtml();
-    assert.deepEqual([...markup.matchAll(/data-from="(\d+)" data-to="(\d+)"[^>]*><rect data-line="([^"]+)"/g)].map(match => match.slice(1)), [
+    assert.deepEqual([...markup.matchAll(/data-from="(\d+)" data-to="(\d+)".*?<rect data-line="([^"]+)"/gs)].map(match => match.slice(1)), [
         ['200', '4000', 'persistent'], ['400', '900', 'early'], ['1800', '2200', 'later'],
     ]);
     dialog.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: 2, paused: true } });

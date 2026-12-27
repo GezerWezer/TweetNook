@@ -19,9 +19,26 @@
 const MEDIA_TEXT_FRAME_MS = 1000;
 const MEDIA_TEXT_FRAME_LEAD_MS = 250;
 
-// The box reaches past the detector's line box by this share of the line's height, so the
-// outline doesn't sit on the letters.
-const MEDIA_TEXT_PAD = 0.12;
+// The detector's line box leaves room around the letters that grows with them: on large text
+// it reached well into the lines above and below. These shares of the line's height are the
+// room nearly every line has (measured on 550 lines), so a box cut by them still holds its
+// letters. Below, it depends on whether a letter hangs under the baseline, and a character
+// not listed here is taken to.
+const MEDIA_TEXT_TRIM = { top: 0.1, bottom: 0.1, descender: 0.04, end: 0.07 };
+const MEDIA_TEXT_ON_BASELINE = /^[a-fhik-or-xzA-PR-Z0-9 .'"!?:#%&*+-]*$/;
+// The recogniser places words too far right by about 5% of the line's height; the rest keeps
+// a first letter off the outline.
+const MEDIA_TEXT_WORD_LEAD = 0.07;
+// Between the letters' box and the middle of its outline, and the outline's width, in screen
+// pixels: a share of the text's size would cover small text and reach far past large text.
+// The spaces beside a word under MEDIA_TEXT_SMALL pixels tall are only 3 or so wide, so its
+// outline is thinner and closer (`is-small` in media-text.css).
+const MEDIA_TEXT_OUTLINE = { gap: 2, width: 2 };
+const MEDIA_TEXT_SMALL_OUTLINE = { gap: 1, width: 1.5 };
+const MEDIA_TEXT_SMALL = 16;
+// A line this many times taller than wide reads downwards (the detector's own threshold).
+// The reader's word positions run across the line, so they can't cut one that does.
+const MEDIA_TEXT_UPRIGHT = 1.5;
 
 // A picture and the box its overlays are placed in are both observed: the viewer centres a
 // photo it doesn't resize, which moves the picture without changing its size.
@@ -54,9 +71,10 @@ function mediaTextCardKey(image) {
     return match ? decodeURIComponent(match[1]) : null;
 }
 
-// One rectangle per run of matched words: a phrase is one box. A line whose words the
-// reader couldn't place is boxed whole, and so is a line with no `matched` list: the tag
-// dialog draws every line read, not a search's matches. Each box keeps its line's index.
+// One rectangle around the letters of each run of matched words: a phrase is one box. A line
+// whose words the reader couldn't place is boxed whole, and so is a line with no `matched`
+// list: the tag dialog draws every line read, not a search's matches. Each box keeps its
+// line's index.
 function mediaTextBoxes(reading) {
     const boxes = [];
     for (const [lineIndex, line] of (reading.lines || []).entries()) {
@@ -67,26 +85,27 @@ function mediaTextBoxes(reading) {
         const down = [bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]];
         const length = Math.hypot(...along), height = Math.hypot(...down);
         if (!length || !height) continue;
-        const angle = Math.atan2(along[1], along[0]) * 180 / Math.PI;
-        const words = Array.isArray(line.words) ? line.words : null;
-        const matched = [...new Set(line.matched || [])].sort((a, b) => a - b);
+        const box = { line: lineIndex, x: topLeft[0], y: topLeft[1], angle: Math.atan2(along[1], along[0]) * 180 / Math.PI };
+        const matched = Array.isArray(line.matched) ? [...new Set(line.matched)].sort((a, b) => a - b) : null;
+        if (matched && !matched.length) continue;
+        if (height > length * MEDIA_TEXT_UPRIGHT) {
+            boxes.push({ ...box, left: 0, top: 0, width: length, height });
+            continue;
+        }
         const spans = [];
-        if (!words || !Array.isArray(line.matched)) spans.push({start: 0, end: 1});
-        else for (const index of matched) {
-            const word = words[index];
+        if (!matched || !Array.isArray(line.words)) {
+            const end = Math.min(MEDIA_TEXT_TRIM.end * height, length / 4);
+            spans.push({ start: end, end: length - end });
+        } else for (const index of matched) {
+            const word = line.words[index];
             if (!word) continue;
             const last = spans[spans.length - 1];
-            if (last && last.last === index - 1) Object.assign(last, {end: word[1], last: index});
-            else spans.push({start: word[0], end: word[1], last: index});
+            if (last && last.last === index - 1) Object.assign(last, { end: word[1] * length, last: index });
+            else spans.push({ start: word[0] * length - MEDIA_TEXT_WORD_LEAD * height, end: word[1] * length, last: index });
         }
-        const pad = height * MEDIA_TEXT_PAD;
-        for (const {start, end} of spans) {
-            boxes.push({
-                line: lineIndex, x: topLeft[0], y: topLeft[1], angle,
-                left: start * length - pad, top: -pad,
-                width: (end - start) * length + 2 * pad, height: height + 2 * pad,
-            });
-        }
+        const top = MEDIA_TEXT_TRIM.top * height;
+        const bottom = height * (MEDIA_TEXT_ON_BASELINE.test(line.text) ? MEDIA_TEXT_TRIM.bottom : MEDIA_TEXT_TRIM.descender);
+        for (const { start, end } of spans) boxes.push({ ...box, left: start, top, width: end - start, height: height - top - bottom });
     }
     return boxes;
 }
@@ -96,12 +115,14 @@ const mediaTextRound = value => Math.round(value * 10) / 10;
 
 // kind: 'image' for a photo or card image, 'poster' and 'frame' for a video. A frame's
 // overlay shows while the video is from `from` to `to` ms in, and its button seeks to `at`.
+// Each box is an outline inside a thin line of the colour it contrasts with; they get their
+// size once the overlay is placed (sizeMediaTextBoxes).
 function renderMediaTextOverlay(reading, kind, { from, to, at, lineKey } = {}) {
     const boxes = mediaTextBoxes(reading);
     if (!boxes.length || !(reading.width > 0) || !(reading.height > 0)) return '';
     const timing = kind === 'frame' ? html` data-from="${from}" data-to="${to}" data-at="${at}"` : '';
-    const rects = boxes.map(box => html`<rect${lineKey ? html` data-line="${lineKey(reading.lines[box.line])}"` : ''} x="${mediaTextRound(box.left)}" y="${mediaTextRound(box.top)}" width="${mediaTextRound(box.width)}" height="${mediaTextRound(box.height)}" rx="${mediaTextRound(box.height * 0.2)}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"></rect>`);
-    return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${rects}</svg>`);
+    const marks = boxes.map(box => html`<g data-box="${[box.left, box.top, box.width, box.height].map(mediaTextRound).join(' ')}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"><rect class="media-text-edge"></rect><rect${lineKey ? html` data-line="${lineKey(reading.lines[box.line])}"` : ''}></rect></g>`);
+    return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${marks}</svg>`);
 }
 
 function mediaTextTimeLabel(timeMs) {
@@ -192,6 +213,34 @@ function mediaTextContainer(overlay) {
     return null;
 }
 
+// Draws an overlay's boxes for the size its picture is shown at: an outline is measured in
+// screen pixels, and the overlay's units are the picture's. Runs with a video's time updates,
+// so an unchanged size does nothing.
+function sizeMediaTextBoxes(overlay, width, height, fit) {
+    const [, , pictureWidth, pictureHeight] = overlay.getAttribute('viewBox').split(' ').map(Number);
+    const across = pictureWidth / width, down = pictureHeight / height;
+    // The picture's pixels in one screen pixel.
+    const unit = String(Number((fit.endsWith('slice') ? Math.min(across, down) : Math.max(across, down)).toPrecision(4)));
+    if (overlay.dataset.unit === unit) return;
+    overlay.dataset.unit = unit;
+    overlay.style.setProperty('--media-text-unit', unit);
+    overlay.querySelectorAll('g').forEach(mark => {
+        const [left, top, boxWidth, boxHeight] = mark.dataset.box.split(' ').map(Number);
+        const small = boxHeight / unit < MEDIA_TEXT_SMALL;
+        const outline = small ? MEDIA_TEXT_SMALL_OUTLINE : MEDIA_TEXT_OUTLINE;
+        mark.classList.toggle('is-small', small);
+        mark.querySelectorAll('rect').forEach(rect => {
+            const edge = rect.classList.contains('media-text-edge');
+            // The line around the outline is 1 pixel wide. Each is centred on its rect.
+            const gap = (outline.gap + (edge ? outline.width / 2 + 0.5 : 0)) * unit;
+            rect.setAttribute('x', mediaTextRound(left - gap));
+            rect.setAttribute('y', mediaTextRound(top - gap));
+            rect.setAttribute('width', mediaTextRound(boxWidth + 2 * gap));
+            rect.setAttribute('height', mediaTextRound(boxHeight + 2 * gap));
+        });
+    });
+}
+
 // Covers the picture's own box with the overlay, in the coordinates of the overlay's
 // positioned ancestor. A scaled ancestor (the viewer's opening flight) scales both.
 function placeMediaTextOverlay(overlay, media) {
@@ -207,7 +256,9 @@ function placeMediaTextOverlay(overlay, media) {
     overlay.style.top = `${mediaTextRound((box.top - frame.top) / scale - parent.clientTop)}px`;
     overlay.style.width = `${mediaTextRound(box.width / scale)}px`;
     overlay.style.height = `${mediaTextRound(box.height / scale)}px`;
-    overlay.setAttribute('preserveAspectRatio', mediaTextFit(media));
+    const fit = mediaTextFit(media);
+    overlay.setAttribute('preserveAspectRatio', fit);
+    sizeMediaTextBoxes(overlay, box.width / scale, box.height / scale, fit);
     showMediaTextOverlay(overlay, true);
 }
 
