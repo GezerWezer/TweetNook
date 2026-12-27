@@ -552,6 +552,48 @@ def test_matching_lines_follow_the_index_tokenizer(tmp_path: Path) -> None:
     assert set(matches) == {"1"}  # only the posts asked about
 
 
+def _saved_words(tmp_path: Path, line: OcrLine, term: str) -> list[list[float]]:
+    """The places a search and the post's own text give a saved line's words."""
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        reading = OcrReading(640, 360, (line,))
+        store.save_ocr(_target("1", "3_p", OcrPart.IMAGE), [reading], reader=READER)
+        [match] = store.ocr_matching_lines(["1"], [term])["1"]
+        text = store.ocr_post_text("1")
+    assert text is not None
+    [found], [read] = match["lines"], text["readings"][0]["lines"]
+    assert found["words"] == read["words"]
+    return found["words"]
+
+
+def test_words_read_as_one_piece_are_told_apart_by_their_letters(tmp_path: Path) -> None:
+    # The recogniser places "one-two" as a whole. Six letters at 1 and a hyphen at 0.55 fill
+    # 0.2 to 0.855, a tenth of the line each.
+    line = OcrLine(
+        "so one-two go", 0.9, _box(0, 0), ((0, 0.1), (0.2, 0.855), (0.2, 0.855), (0.9, 1))
+    )
+    assert _saved_words(tmp_path, line, "two") == [
+        [0, 0.1],
+        pytest.approx([0.2, 0.5], abs=0.001),
+        pytest.approx([0.555, 0.855], abs=0.001),
+        [0.9, 1],
+    ]
+
+
+def test_marks_around_words_read_as_one_piece_take_up_room_too(tmp_path: Path) -> None:
+    # Two marks at 0.55, one between the words and one before them, and four letters at 1.
+    line = OcrLine("(no/on", 0.9, _box(0, 0), ((0, 1), (0, 1)))
+    assert _saved_words(tmp_path, line, "no") == [
+        pytest.approx([0.55 / 5.1, 2.55 / 5.1], abs=0.001),
+        pytest.approx([3.1 / 5.1, 1], abs=0.001),
+    ]
+
+
+def test_a_line_that_reads_downwards_keeps_the_places_it_was_saved_with(tmp_path: Path) -> None:
+    # Its words lie one under another, so the parts of its width would be wrong.
+    line = OcrLine("low-noise", 0.9, _box(0, 0, 20, 100), ((0, 1), (0, 1)))
+    assert _saved_words(tmp_path, line, "noise") == [[0, 1], [0, 1]]
+
+
 def test_a_video_line_keeps_when_it_is_on_screen(tmp_path: Path) -> None:
     line = OcrLine("garden party", 0.9, _box(0, 0), span=(1250, 2400))
     with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:

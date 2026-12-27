@@ -20,6 +20,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from enum import StrEnum
+from itertools import accumulate, groupby
+from math import dist
+from operator import ne
 from typing import Any
 
 from tweetnook.core.utils import utc_now
@@ -292,6 +295,62 @@ def _matched_words(words: list[str], patterns: list[tuple[list[str], bool]]) -> 
     return sorted(matched)
 
 
+# Rough letter widths in a proportional typeface, against a lowercase letter's 1.
+_NARROW = frozenset("fijlrtI1 .,:;'\u2019`\"!|()[]{}/\\-_·")
+_WIDE = frozenset("mwMWGOQ@%&")
+
+# A line this many times taller than wide was turned on its side to be read (RapidOCR's own
+# threshold), so its words' places don't run along its box.
+_TURNED = 1.5
+
+
+def _letter_width(letter: str) -> float:
+    if letter in _NARROW:
+        return 0.55
+    if letter in _WIDE:
+        return 1.45
+    return 1.2 if letter.isupper() else 1.0
+
+
+def _place_words(line: dict[str, Any]) -> dict[str, Any]:
+    """A saved line with a place of its own for each word that shares one.
+
+    The recogniser places text between spaces as a whole, so the words of "GUCCI'D" or
+    "end-to-end" are all saved with the extent of the whole. Each gets the part its letters
+    take up, estimated from rough widths: usually within a tenth of the line's height. This
+    is done to saved lines, since reading an archive's media again takes most of a day.
+    """
+    places = line.get("words")
+    words = line_words(line["text"])
+    if not places or len(places) != len(words) or all(map(ne, places, places[1:])):
+        return line
+    top_left, top_right, _, bottom_left = line["box"]
+    if dist(top_left, bottom_left) > dist(top_left, top_right) * _TURNED:
+        return line
+    text = line["text"]
+    placed = []
+    for _place, group in groupby(range(len(words)), key=lambda i: tuple(places[i])):
+        first, *rest = group
+        if not rest:
+            placed.append(places[first])
+            continue
+        last = rest[-1]
+        # The piece is the run of text between spaces, up to the words placed apart from it.
+        start = words[first - 1].end() if first else 0
+        start = max(start, text.rfind(" ", 0, words[first].start()) + 1)
+        end = words[last + 1].start() if last + 1 < len(words) else len(text)
+        space = text.find(" ", words[last].end(), end)
+        end = space if space >= 0 else end
+        offsets = [0.0, *accumulate(map(_letter_width, text[start:end]))]
+        left, right = places[first]
+        scale = (right - left) / offsets[-1]
+        placed += [
+            [round(left + offsets[at - start] * scale, 3) for at in words[i].span()]
+            for i in (first, *rest)
+        ]
+    return {**line, "words": placed}
+
+
 class OcrMixin(ConnectionMixin):
     # What to read ------------------------------------------------------------------------
 
@@ -440,7 +499,7 @@ class OcrMixin(ConnectionMixin):
             "text": self.ocr_post_texts([tweet_id]).get(tweet_id, ""),
             "parts": [dict(part) for part in parts],
             "readings": [
-                _reading_payload(row, json.loads(row["lines"]))
+                _reading_payload(row, list(map(_place_words, json.loads(row["lines"]))))
                 for row in self._ocr_readings([tweet_id])
             ],
         }
@@ -471,7 +530,7 @@ class OcrMixin(ConnectionMixin):
             for line in json.loads(row["lines"]):
                 matched = _matched_words(_words(line["text"]), patterns)
                 if matched:
-                    lines.append({**line, "matched": matched})
+                    lines.append({**_place_words(line), "matched": matched})
             if lines:
                 matches.setdefault(row["tweet_id"], []).append(_reading_payload(row, lines))
         return matches
