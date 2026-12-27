@@ -271,4 +271,8 @@ async def page() -> str:
 # chat still names the version of its day, and gets the current page.
 _URI_BASE = "ui://tweetnook/cards"
 RESOURCE_URI = f"{_URI_BASE}/{hashlib.sha256(_PAGE.encode()).hexdigest()[:12]}"
-RESOURCE = Resource(RESOURCE_URI, "Post cards", MIME_TYPE, page, older=_URI_BASE)
+# Antigravity otherwise stops a card at 800px and scrolls the rest inside it.
+_CLIENT_SETTINGS = {"com.google.antigravity/ui": {"scrollable": False}}
+RESOURCE = Resource(
+    RESOURCE_URI, "Post cards", MIME_TYPE, page, older=_URI_BASE, meta=_CLIENT_SETTINGS
+)

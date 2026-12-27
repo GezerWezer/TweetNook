@@ -214,6 +214,8 @@ def test_the_tool_names_the_view_the_client_shows(client) -> None:
     read = rpc(client, ARCHIVE, "resources/read", {"uri": cards.RESOURCE_URI}, headers=READER)
     [page] = read.json()["result"]["contents"]
     assert page["mimeType"] == "text/html;profile=mcp-app"
+    # Antigravity's own setting for a card as tall as its content.
+    assert page["_meta"] == {"com.google.antigravity/ui": {"scrollable": False}}
     text = page["text"]
     assert ".feed-card" in text and "/*STYLES*/" not in text
     # The view draws the cards with the app's renderers and plays videos in its player.

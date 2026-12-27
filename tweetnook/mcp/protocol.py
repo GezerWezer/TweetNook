@@ -54,6 +54,8 @@ class Resource:
     read: Callable[[], Awaitable[str]]
     # What the URIs of its other versions start with, which it answers for too.
     older: str | None = None
+    # Settings for the client that shows it.
+    meta: dict[str, Any] | None = None
 
     def answers(self, uri: Any) -> bool:
         return uri == self.uri or bool(self.older and str(uri).startswith(self.older))
@@ -119,11 +121,13 @@ class Server:
             resource = next((r for r in self.resources if r.answers(params.get("uri"))), None)
             if resource is None:
                 raise LookupError(f"unknown resource {params.get('uri')}")
-            contents = {
+            contents: dict[str, Any] = {
                 "uri": params["uri"],
                 "mimeType": resource.mime_type,
                 "text": await resource.read(),
             }
+            if resource.meta:
+                contents["_meta"] = resource.meta
             return {"contents": [contents]}
         raise LookupError(f"unknown method {method}")
 
