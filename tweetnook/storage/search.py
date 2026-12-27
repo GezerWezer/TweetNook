@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from tweetnook.storage.search_query import ParsedSearchQuery, SearchClause
 from .reads import ReadsMixin
 from .tags import TagsMixin
+from .word_matches import place_score, word_matches
 
 SEARCH_KIND_POST = "post"
 SEARCH_KIND_ARTICLE = "article"
@@ -297,13 +298,18 @@ class SearchMixin(ReadsMixin, TagsMixin):
             ):
                 continue
             matched = dict(row)
-            matched["match_score"] = float(
-                sum(
-                    occurrences(clause, words)
-                    for group in parsed.groups
-                    for clause in group
-                    if not clause.negated
+            # Scored as posts are, so the two kinds sort together: an Article's words are its
+            # own text, and each group counts its best alternative.
+            matched["match_score"] = sum(
+                max(
+                    (
+                        place_score("text", found)
+                        for clause in group
+                        if not clause.negated and (found := occurrences(clause, words))
+                    ),
+                    default=0.0,
                 )
+                for group in parsed.groups
             )
             matches.append(matched)
         matches.sort(
@@ -726,78 +732,23 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     alias = f"text_match_{text_index}"
                     text_index += 1
                     compiled["alias"] = alias
-                    where = f"archive.record_type = '{RecordType.TWEET}'"
-                    if collection_expr.sql:
-                        where += f" AND {collection_expr.sql}"
-                    id_where = where
-                    rank = "MIN(archive_fts.rank)" if sort == "relevance" else "0.0"
-                    text_from = "archive_fts JOIN archive ON archive.rowid = archive_fts.rowid"
-                    if narrow_ids is not None:
-                        # Include every membership of the selected logical IDs:
-                        # text and author predicates may match different rows.
-                        text_from = (
-                            "structured_candidates CROSS JOIN archive "
-                            "INDEXED BY idx_archive_tweet_id "
-                            "ON archive.tweet_id = structured_candidates.tweet_id "
-                            "CROSS JOIN archive_fts ON archive_fts.rowid = archive.rowid"
-                        )
-                        if sort == "relevance":
-                            # BM25 initialization per row is costly for common
-                            # terms. Scan FTS once, intersect before aggregation,
-                            # and rank only matching authors' membership rows.
-                            text_from = (
-                                "archive_fts CROSS JOIN archive "
-                                "ON archive.rowid = archive_fts.rowid"
-                            )
-                            where += (
-                                " AND archive.tweet_id IN "
-                                "(SELECT tweet_id FROM structured_candidates)"
-                            )
-                    text_select = (
-                        f"SELECT archive.tweet_id AS tweet_id, {rank} AS rank "
-                        f"FROM {text_from} "
-                        f"WHERE archive_fts MATCH ? AND {where} "
-                        "GROUP BY archive.tweet_id"
+                    matching = word_matches(
+                        prepared,
+                        membership=and_clauses(
+                            f"archive.record_type = '{RecordType.TWEET}'", collection_expr
+                        ),
+                        ranked=sort == "relevance",
+                        # Most searches match no media text, and then need no relation for it.
+                        media=self.conn.execute(
+                            "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
+                            (prepared,),
+                        ).fetchone()
+                        is not None,
+                        narrowed=narrow_ids is not None,
+                        tweet_id=compiled.get("tweet_id"),
                     )
-                    params.append(prepared)
-                    params.extend(collection_expr.params)
-                    # Text read from a post's images and videos matches as its own text does.
-                    # Most searches match none, and then need no second relation to merge.
-                    if self.conn.execute(
-                        "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
-                        (prepared,),
-                    ).fetchone():
-                        media_where = id_where
-                        if narrow_ids is not None:
-                            media_where += (
-                                " AND archive.tweet_id IN "
-                                "(SELECT tweet_id FROM structured_candidates)"
-                            )
-                        media_rank = "MIN(ocr_text_fts.rank)" if sort == "relevance" else "0.0"
-                        text_select = (
-                            f"SELECT tweet_id, MIN(rank) FROM ({text_select} UNION ALL "
-                            f"SELECT archive.tweet_id, {media_rank} FROM ocr_text_fts "
-                            "CROSS JOIN ocr_text ON ocr_text.rowid = ocr_text_fts.rowid "
-                            "CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
-                            "ON archive.tweet_id = ocr_text.tweet_id "
-                            f"WHERE ocr_text_fts MATCH ? AND {media_where} "
-                            "GROUP BY archive.tweet_id) GROUP BY tweet_id"
-                        )
-                        params.append(prepared)
-                        params.extend(collection_expr.params)
-                    if compiled.get("tweet_id") is not None:
-                        # A post ID or link also matches that post. Folding it into
-                        # the text relation keeps the search FTS-led, and its rank
-                        # beats any BM25 score so the post leads relevance order.
-                        id_rank = "-1000000.0" if sort == "relevance" else "0.0"
-                        text_select = (
-                            f"SELECT tweet_id, MIN(rank) FROM ({text_select} "
-                            f"UNION ALL SELECT archive.tweet_id, {id_rank} FROM archive "
-                            f"WHERE archive.tweet_id = ? AND {id_where}) GROUP BY tweet_id"
-                        )
-                        params.append(compiled["tweet_id"])
-                        params.extend(collection_expr.params)
-                    ctes.append(f"{alias}(tweet_id, rank) AS MATERIALIZED ({text_select})")
+                    params.extend(matching.params)
+                    ctes.append(f"{alias}(tweet_id, rank) AS MATERIALIZED ({matching.sql})")
                 compiled_group.append(compiled)
             compiled_groups.append(compiled_group)
 

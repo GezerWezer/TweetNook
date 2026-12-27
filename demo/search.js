@@ -305,6 +305,10 @@
         }));
     }
 
+    // Where a word is found comes first and BM25 only orders posts within each place, as in
+    // the archive (storage/word_matches.py). The columns are textColumns' own.
+    const wordPlaces = [{score: 30, columns: [2, 3]}, {score: 20, columns: [0, 1]}];
+
     function relevanceScores(corpus, groups) {
         // SQLite indexes one document per membership, including hidden entries;
         // filtering before computing corpus statistics changes BM25 result order.
@@ -317,22 +321,25 @@
         for (const group of groups) {
             const alternatives = new Map();
             for (const token of group.filter(token => token.kind === 'text' && !token.negated)) {
-                const total = documents.map(() => 0);
-                for (const term of token.spellings) {
-                    const spec = phraseSpec(term);
-                    const frequencies = documents.map(doc => phraseFrequency(doc.columns, spec));
-                    const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
-                    const log = Math.log((size - hits + 0.5) / (hits + 0.5));
-                    const idf = log <= 0 ? 0.000001 : log;
+                for (const place of wordPlaces) {
+                    const total = documents.map(() => 0);
+                    for (const term of token.spellings) {
+                        const spec = phraseSpec(term);
+                        const frequencies = documents.map(doc => phraseFrequency(place.columns.map(column => doc.columns[column]), spec));
+                        const hits = frequencies.reduce((sum, frequency, i) => sum + (frequency ? documents[i].weight : 0), 0);
+                        const log = Math.log((size - hits + 0.5) / (hits + 0.5));
+                        const idf = log <= 0 ? 0.000001 : log;
+                        documents.forEach((doc, i) => {
+                            const frequency = frequencies[i];
+                            if (frequency) total[i] += idf * frequency * 2.2
+                                / (frequency + 1.2 * (0.25 + 0.75 * doc.columns.flat().length / average));
+                        });
+                    }
                     documents.forEach((doc, i) => {
-                        const frequency = frequencies[i];
-                        if (frequency) total[i] += idf * frequency * 2.2
-                            / (frequency + 1.2 * (0.25 + 0.75 * doc.columns.flat().length / average));
+                        const score = total[i] ? place.score + total[i] / (1 + total[i]) : 0;
+                        alternatives.set(doc.tweet.tweet_id, Math.max(alternatives.get(doc.tweet.tweet_id) || 0, score));
                     });
                 }
-                documents.forEach((doc, i) => {
-                    alternatives.set(doc.tweet.tweet_id, Math.max(alternatives.get(doc.tweet.tweet_id) || 0, total[i]));
-                });
             }
             for (const [id, score] of alternatives) scores.set(id, scores.get(id) + score);
         }
