@@ -5,6 +5,7 @@
 // parser and the test runner. Each test file registers tests with test() and calls run().
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -12,6 +13,16 @@ const { appScripts, appScriptsWith, pageHtml, pageScripts, readScripts } = requi
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const JS_DIR = path.join(ROOT, 'tweetnook', 'web', 'static', 'js');
+
+// The app formats numbers and dates for the reader's locale, and tests expect US English. Node
+// takes its locale from the environment at startup, so elsewhere the test file runs again in it.
+const US_ENGLISH = 'en_US.UTF-8';
+if (require.main && process.env.LC_ALL !== US_ENGLISH && new Intl.NumberFormat().resolvedOptions().locale !== 'en-US') {
+    const { status } = spawnSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+        stdio: 'inherit', env: { ...process.env, LC_ALL: US_ENGLISH },
+    });
+    process.exit(status ?? 1);
+}
 
 function browserContext(url = '/') {
     const stored = new Map();
