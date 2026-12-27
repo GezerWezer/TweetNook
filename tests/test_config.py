@@ -206,11 +206,28 @@ mmap_size_bytes = 64
     assert config.database.cache_size_kb == 32
 
 
+def test_environment_address_replaces_the_saved_one_without_saving_it(tmp_path: Path) -> None:
+    env = _xdg_env(tmp_path)
+    paths = ensure_paths(resolve_paths(env))
+    saved = '[web]\nhost = "127.0.0.1"\nport = 9000\nfetch_avatars = false\n'
+    paths.config_file.write_text(saved, encoding="utf-8")
+    assert load_config(env)[0].web_address_from_env is False
+
+    env.update({"TWEETNOOK_WEB_HOST": "0.0.0.0", "TWEETNOOK_WEB_PORT": "8000"})
+    config, _ = load_config(env)
+
+    assert (config.web.host, config.web.port) == ("0.0.0.0", 8000)
+    assert config.web.fetch_avatars is False
+    assert config.web_address_from_env is True
+    assert paths.config_file.read_text(encoding="utf-8") == saved
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
         ("TWEETNOOK_PAGE_DELAY", "not-a-float"),
         ("TWEETNOOK_MAX_RETRIES", "2.5"),
+        ("TWEETNOOK_WEB_PORT", "70000"),
     ],
 )
 def test_load_config_rejects_invalid_numeric_environment_values(

@@ -39,6 +39,7 @@ Existing failures should be recorded with their command and scope. Targeted test
 | Public API (`/api/v1`) | `tests/web/test_api_contract.py`: the OpenAPI contract, and responses checked against the models in `web/schemas/`. A change to a public response updates its model and `docs/openapi-v1.json`. `tests/web/test_errors.py`: the error shape |
 | Replay and server lifecycle | `tests/test_dev_replay.py`, `tests/web/test_dev_replay_routes.py`, `tests/web/test_server_first.py`, `tests/web/test_deps_server.py` |
 | Chirp font download and route | `tests/web/test_chirp_font.py` |
+| Docker image | `scripts/check_docker_image.sh IMAGE`, after `docker build -t IMAGE .`. It starts the image twice with `compose.yaml`, on one volume and a free port, and checks the user, libraries, published port, health check, saved settings and shutdown. CI runs it on both architectures |
 | Installer or release | Installer/system-install/service, package and demo tests |
 
 Use the actual filenames under `tests/` when selecting a command. The [module reference](module-reference.md) maps operations to their owners.

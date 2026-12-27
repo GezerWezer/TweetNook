@@ -1,0 +1,22 @@
+# Start with `docker compose up -d`, then open http://localhost:8000.
+# Guide: https://github.com/gezerwezer/tweetnook/blob/main/docs/docker.md
+services:
+  tweetnook:
+    image: ghcr.io/gezerwezer/tweetnook:latest
+    restart: unless-stopped
+    init: true
+    # A running job needs up to 90 seconds to save its place and stop.
+    stop_grace_period: 90s
+    ports:
+      # Use "127.0.0.1:8000:8000" to open TweetNook on this computer only.
+      - "8000:8000"
+    environment:
+      # Schedules run in this timezone, such as America/Detroit.
+      TZ: Etc/UTC
+      # Behind an HTTPS reverse proxy, set the address its requests come from.
+      # FORWARDED_ALLOW_IPS: 172.18.0.0/16
+    volumes:
+      - tweetnook:/data
+
+volumes:
+  tweetnook:

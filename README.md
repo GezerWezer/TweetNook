@@ -43,6 +43,15 @@ python -m pip install tweetnook
 tweetnook serve
 ```
 
+### Run with Docker
+
+```bash
+curl -fLO https://github.com/gezerwezer/tweetnook/releases/latest/download/compose.yaml
+docker compose up -d
+```
+
+Then open `http://localhost:8000`. The [Docker guide](docs/docker.md) covers storage, updates and running behind a reverse proxy.
+
 You can use the web app from a browser on other operating systems, including Windows. Native Windows server installations are not supported. See the [getting started guide](docs/getting-started.md) for installation and connection steps, including [command-line setup](docs/getting-started.md#command-line-setup).
 
 ## Imports
@@ -67,7 +76,7 @@ For a managed Linux background service, run:
 tweetnook update
 ```
 
-TweetNook updates and restarts the service, keeping your archive, settings, and installed add-ons. For macOS or manual installations, follow the [update steps](docs/maintenance.md#updates-and-add-ons).
+TweetNook updates and restarts the service, keeping your archive, settings, and installed add-ons. For macOS or manual installations, follow the [update steps](docs/maintenance.md#updates-and-add-ons). For Docker, see [its updates](docs/docker.md#updates).
 
 ## Syncing
 

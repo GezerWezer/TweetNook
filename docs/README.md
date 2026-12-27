@@ -5,6 +5,7 @@ If this is your first time here, [install TweetNook and complete Setup](getting-
 | I want to… | Read |
 | --- | --- |
 | Install TweetNook or connect my account | [Getting started](getting-started.md) |
+| Run TweetNook with Docker | [Docker](docker.md) |
 | Bring in the archive I downloaded from X | [Imports](importing.md) |
 | Sync posts, download media, or check availability | [Syncing](syncing.md) |
 | Read posts, change the layout, manage jobs, or organize tags | [Browsing](web-app.md) |

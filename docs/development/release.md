@@ -35,13 +35,24 @@ A pushed `v*` tag triggers `.github/workflows/release.yml`:
 1. Run the CI workflow (`.github/workflows/ci.yml`); nothing below starts unless it passes.
 2. Build distributions and run Twine validation.
 3. Publish through the protected PyPI environment using trusted publishing.
-4. Create a GitHub Release with distributions and `install.sh`.
-5. Build and deploy the static demonstration site to GitHub Pages.
+4. Create a GitHub Release with distributions, `install.sh` and `compose.yaml`.
+5. Build, check and publish the [Docker image](#docker-image).
+6. Build and deploy the static demonstration site to GitHub Pages.
 
 Release notes are extracted from the matching changelog version's Upgrade notes, Added, Changed and Fixed sections. The workflow rejects an empty extraction and doesn't publish a Highlights section. Include a comparison link to the preceding tag when one exists.
 
+## Docker image
+
+`.github/workflows/docker.yml` builds the `Dockerfile` for amd64 and arm64 on runners of each architecture and runs `scripts/check_docker_image.sh` on both. CI stops there. Given a version, it pushes each image without a tag and then tags them together as `ghcr.io/gezerwezer/tweetnook`, so a tag never points at an image that only passed on one architecture. A release gets its version, its minor version and `latest`; a pre-release gets only its version.
+
+The build installs the package from the checked-out tag with the versions in `uv.lock`, not from PyPI, so `docker build .` in a checkout makes the same image.
+
+`.github/workflows/docker-rebuild.yml` runs weekly. It compares the base image's digest with the one recorded in the published image's annotations and, when they differ, rebuilds the latest release's tag and moves its minor version and `latest` to the result. The exact version keeps the image it was released with. Fixes in the locked Python packages still need a release. GitHub runs scheduled workflows only from `main`, and turns them off after 60 days without repository activity; turn it back on from the Actions tab. It can be started from there by hand too.
+
+Both workflows sign in with the job's own token, so no registry secret is stored. The release job and the rebuild share a concurrency group, because a rebuild finishing during a release could move `latest` back.
+
 ## After publishing
 
-Confirm the intended version appears on PyPI and the GitHub release, distribution assets and installer are attached, the workflow completed, and the public demo loads under its repository base path. Test a clean install from the published package separately from a source checkout.
+Confirm the intended version appears on PyPI and the GitHub release, distribution assets and installer are attached, the workflow completed, `docker run --rm ghcr.io/gezerwezer/tweetnook:VERSION --version` works without signing in to GHCR, and the public demo loads under its repository base path. Test a clean install from the published package separately from a source checkout.
 
 If publication partly succeeds, inspect which registry/artifact step completed before retrying. Don't assume an upload can be overwritten or replace an existing version's contents. Keep release credentials outside the repository.

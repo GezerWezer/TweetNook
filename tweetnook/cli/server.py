@@ -44,5 +44,10 @@ def serve_daemon_internal(
     config, paths = load_config()
 
     web = config.web
-    Console().print(f"Open TweetNook at {display_web_url(web.host, web.port)}", markup=False)
+    if config.web_address_from_env:
+        # The address people open may be mapped to this one outside, as Docker does.
+        message = f"TweetNook is listening on port {web.port}"
+    else:
+        message = f"Open TweetNook at {display_web_url(web.host, web.port)}"
+    Console().print(message, markup=False)
     run_server(config, paths, web.host, web.port, web.password_hash)

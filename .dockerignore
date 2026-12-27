@@ -1,0 +1,10 @@
+# Only what the image is built from. A checkout can hold a real archive, session files and
+# gigabytes of other work, none of which may reach a build.
+*
+!LICENSE
+!README.md
+!pyproject.toml
+!tweetnook
+!uv.lock
+**/.DS_Store
+**/__pycache__

@@ -80,6 +80,7 @@ def test_access_reports_the_app_passwords_and_address(paths, client, monkeypatch
         "app_password": "tn_" + "a" * 40,
         "host": "0.0.0.0",
         "port": 8000,
+        "address_from_env": False,
         "network_url": "http://192.0.2.7:8000",
         "read_only_app_password": None,
         "mcp": {
@@ -100,6 +101,25 @@ def test_access_reports_the_app_passwords_and_address(paths, client, monkeypatch
             },
         },
     }
+
+
+def test_access_does_not_guess_the_network_address_of_a_container(
+    paths, client, monkeypatch
+) -> None:
+    env = {
+        "XDG_CONFIG_HOME": str(paths.config_dir.parent),
+        "TWEETNOOK_WEB_HOST": "0.0.0.0",
+        "TWEETNOOK_WEB_PORT": "8000",
+    }
+    monkeypatch.setattr("tweetnook.web.routes.access.load_config", lambda: load_config(env))
+    # The container's own address, which only its host can open.
+    monkeypatch.setattr("tweetnook.web.address._discover_device_address", lambda _: "172.17.0.2")
+
+    data = client.get("/api/access").json()
+
+    assert (data["host"], data["port"]) == ("0.0.0.0", 8000)
+    assert data["address_from_env"] is True
+    assert data["network_url"] is None
 
 
 def test_opening_makes_the_app_password_once_and_regenerating_replaces_it(paths, client) -> None:

@@ -37,9 +37,13 @@ def _access() -> dict[str, object]:
         "read_only_app_password": server_state.get("read_only_app_password"),
         "host": config.web.host,
         "port": config.web.port,
+        "address_from_env": config.web_address_from_env,
         # What a page can't learn from its own address: where other devices reach the
-        # server, for a page opened as localhost.
-        "network_url": network_web_url(config.web.host, config.web.port),
+        # server, for a page opened as localhost. In a container this machine's address is
+        # the container's own, which other devices can't open.
+        "network_url": None
+        if config.web_address_from_env
+        else network_web_url(config.web.host, config.web.port),
         "mcp": {
             "proxy_version": MCP_PROXY_VERSION,
             **{
