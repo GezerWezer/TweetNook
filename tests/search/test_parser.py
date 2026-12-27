@@ -46,7 +46,7 @@ def test_parser_preserves_text_and_filter_negation() -> None:
 
 
 @pytest.mark.parametrize(
-    "query", ["OR cats", "cats OR", "cats AND", "unknown:value", 'description:"* *"']
+    "query", ["OR cats", "cats OR", "cats AND", "unknown:value", "description:red"]
 )
 def test_parser_rejects_malformed_or_unknown_operators(query: str) -> None:
     with pytest.raises(SearchQueryError):
@@ -56,7 +56,7 @@ def test_parser_rejects_malformed_or_unknown_operators(query: str) -> None:
 def test_highlight_terms_preserve_phrases_and_prefixes_and_exclude_negative_filters():
     query = (
         'gif is:reply "night sky" gif* OR cats -dogs NOT "bad phrase" '
-        "from:alice #python -#hidden tag:gift description:red"
+        "from:alice #python -#hidden tag:gift"
     )
     assert parse_search_query(query).highlight_terms() == [
         "gif",

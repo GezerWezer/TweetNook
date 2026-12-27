@@ -106,8 +106,8 @@ def test_text_in_images_and_descriptions_match_either_spelling(tmp_path):
         terms = parse_search_query("i'm").media_terms()
         [reading] = store.ocr_matching_lines(["1"], terms)["1"]
         assert [line["matched"] for line in reading["lines"]] == [[1]]
-        assert _texts_found(store, 'description:"panic dont"') == {"a photo"}
-        assert _texts_found(store, 'description:"dont shout"') == set()
+        assert _texts_found(store, "panic dont in:description") == {"a photo"}
+        assert _texts_found(store, "dont shout in:description") == set()
     finally:
         store.close()
 

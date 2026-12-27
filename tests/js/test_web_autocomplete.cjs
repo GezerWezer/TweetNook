@@ -413,7 +413,7 @@ test('autocomplete keeps unfinished quoted values together across spaces', async
     assert.match(component.$refs.searchInput.innerHTML, /capsule-value">word&nbsp;1</);
 });
 
-test('autocomplete keeps description and tag values in capsules without quotes', async () => {
+test('autocomplete keeps tag values in capsules without quotes', async () => {
     const context = browserContext();
     const tagLookups = [];
     context.fetch = async url => {
@@ -429,8 +429,6 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     const read = marked => component.serializeSearchParts(component.parseSearchParts(marked));
     const box = text => BOX_START + text + BOX_END;
 
-    assert.ok(component.allFilters.some(option => option.prefix === 'description:'));
-
     // Typing the colon opens an empty capsule with the caret inside.
     const opened = component.parseSearchParts(`cat tag:${SEARCH_CARET}`);
     assert.equal(opened[1].key, 'tag');
@@ -440,8 +438,8 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     assert.equal(read(`cat tag:${SEARCH_CARET}`).caret, 8);
 
     // Spaces stay in the value; the query gets quotes and trimmed values.
-    assert.equal(read(`${box(`description:red car${SEARCH_CARET}`)} after`).query, 'description:"red car" after');
-    assert.equal(read(`${box(`description:red car${SEARCH_CARET}`)}`).caret, 'description:"red car'.length);
+    assert.equal(read(`${box(`tag:red car${SEARCH_CARET}`)} after`).query, 'tag:"red car" after');
+    assert.equal(read(`${box(`tag:red car${SEARCH_CARET}`)}`).caret, 'tag:"red car'.length);
     assert.equal(read(box(`tag:cars ${SEARCH_CARET}`)).query, 'tag:cars');
     assert.equal(read(box('-tag:  street   photography ')).query, '-tag:"street photography"');
 
@@ -464,16 +462,16 @@ test('autocomplete keeps description and tag values in capsules without quotes',
     const input = { innerHTML: '' };
     component.$refs.searchInput = input;
     component.globalTags = [{ tag: 'cars' }];
-    component.formatRichText('tag:cars OR tag:"no such" -description:"red car" tag: x');
+    component.formatRichText('tag:cars OR tag:"no such" -tag:"red car" tag: x');
     assert.match(input.innerHTML, /<span class="filter-box"><span class="capsule-key">tag:<\/span><span class="capsule-value">cars<\/span>/);
     assert.match(input.innerHTML, /boolean-capsule">OR</);
     assert.match(input.innerHTML, /filter-box is-unknown"><span class="capsule-key">tag:<\/span><span class="capsule-value">no&nbsp;such</);
-    assert.match(input.innerHTML, /filter-box negative"><span class="capsule-key">-description:<\/span><span class="capsule-value">red&nbsp;car</);
+    assert.match(input.innerHTML, /filter-box negative is-unknown"><span class="capsule-key">-tag:<\/span><span class="capsule-value">red&nbsp;car</);
     assert.match(input.innerHTML, /filter-box is-empty"><span class="capsule-key">tag:<\/span><span class="capsule-value"><\/span>/);
     assert.doesNotMatch(input.innerHTML, /&quot;/);
 
     // Unknown tags are looked up once; a tag the archive has turns blue.
-    assert.deepEqual(tagLookups, ['/api/v1/tags?q=no%20such']);
+    assert.deepEqual(tagLookups, ['/api/v1/tags?q=no%20such', '/api/v1/tags?q=red%20car']);
     component.formatRichText('tag:"known later"');
     await new Promise(resolve => setTimeout(resolve, 0));
     component.formatRichText('tag:"known later"');

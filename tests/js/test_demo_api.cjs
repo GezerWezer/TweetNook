@@ -271,11 +271,13 @@ async function main() {
 
     assert.deepEqual(await resultIds(store, '"something I tweeted"'), [ids.ownerRoot]);
     assert.deepEqual(await resultIds(store, 'tag:anything'), []);
-    const fishDescriptions = await resultIds(store, 'description:"Board fish"');
+    const fishDescriptions = await resultIds(store, 'Board fish in:description');
     assert.deepEqual(fishDescriptions, [ids.gifQuotesVideo, ids.textQuotesNestedMedia]);
-    assert.deepEqual(await resultIds(store, 'description:fis*'), fishDescriptions);
-    assert.deepEqual(await resultIds(store, 'description:"fish cat"'), []);
-    assert.equal((await resultIds(store, '-description:fish')).includes(ids.gifQuotesVideo), false);
+    assert.deepEqual(await resultIds(store, 'fis* in:description'), fishDescriptions);
+    // Its own description has the fish and the quoted tweet's has the cat.
+    assert.deepEqual(await resultIds(store, 'fish cat in:description'), [ids.gifQuotesVideo]);
+    assert.deepEqual(await resultIds(store, '"fish cat" in:description'), []);
+    assert.equal((await resultIds(store, '-fish in:description')).includes(ids.gifQuotesVideo), false);
     assert.deepEqual(await resultIds(store, '#anything'), []);
     assert.deepEqual(await resultIds(store, 'has:links'), []);
 

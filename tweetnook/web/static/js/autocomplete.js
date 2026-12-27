@@ -8,7 +8,7 @@ const SUGGESTION_DELAY_MS = 100;
 
 // Filters whose value is edited inside its capsule, so spaces stay part of the
 // value without typing quotes.
-const BOX_FILTER_KEYS = ['description', 'tag'];
+const BOX_FILTER_KEYS = ['tag'];
 
 // Private-use markers for the caret and capsule edges while the editor is
 // read back and re-rendered.
@@ -89,8 +89,7 @@ function searchAutocomplete() {
             { prefix: 'since:', glyph: 'calendar', desc: 'On or after YYYY-MM-DD', excludeDesc: 'Hide tweets on or after a date (YYYY-MM-DD)' },
             { prefix: 'until:', glyph: 'calendar', desc: 'Before YYYY-MM-DD', excludeDesc: 'Hide tweets before a date (YYYY-MM-DD)' },
             { prefix: 'url:', glyph: 'link', desc: 'Contains a specific URL', excludeDesc: 'Hide tweets containing a specific URL' },
-            { prefix: 'tag:', glyph: 'sticker', desc: 'Matches media tag', excludeDesc: 'Hide tweets with a media tag' },
-            { prefix: 'description:', glyph: 'edit', desc: 'Tag description text', excludeDesc: 'Hide tweets with these words in a tag description' }
+            { prefix: 'tag:', glyph: 'sticker', desc: 'Matches media tag', excludeDesc: 'Hide tweets with a media tag' }
         ],
         
         hasOptions: [
@@ -729,7 +728,7 @@ function searchAutocomplete() {
             )).join('');
         },
 
-        // A description: or tag: capsule. Its value is plain text, so the caret moves
+        // A tag: capsule. Its value is plain text, so the caret moves
         // through it like any other text. Quotes are left out of the display.
         filterBoxHtml(part) {
             const { key, value } = this.filterBoxText(part);

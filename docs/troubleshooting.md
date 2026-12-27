@@ -83,7 +83,7 @@ Another active job can prevent a scheduled sync from starting. Notifications and
 
 ## Tags and search
 
-Try All collections, reduce the query, and check `is:hidden`. Use `tag:` for tag names and `description:` for generated descriptions. Search only covers posts already in the archive.
+Try All collections, reduce the query, and check `is:hidden`. Use `tag:` for tag names and `in:description` to look in saved descriptions. Search only covers posts already in the archive.
 
 For automated tagging, check that the add-on is installed and enabled, the API key works, and the model supports the options you chose. A test run helps you review one archived post. Reaching quota or a spending limit leaves the remaining work for a later run.
 

@@ -54,7 +54,6 @@ _FILTER_KEYS = frozenset(
         "source",
         "card_name",
         "tag",
-        "description",
         "hashtag",
         "lang",
         "in",
@@ -208,16 +207,8 @@ class ParsedSearchQuery:
         return list(dict.fromkeys(self._words_in("media")))
 
     def description_terms(self) -> list[str]:
-        """Words to mark in a description: those looked for there, and description: words."""
-        named = [
-            term
-            for clause in self._positive()
-            if clause.key == "description"
-            for word in clause.value.split()
-            if word.rstrip("*")
-            for term in (word, *other_spellings(word))
-        ]
-        return list(dict.fromkeys([*self._words_in("description"), *named]))
+        """Words to mark in a post's description."""
+        return list(dict.fromkeys(self._words_in("description")))
 
 
 @dataclass(slots=True)
@@ -285,8 +276,6 @@ def _validate_filter(key: str, value: str) -> int | float | None:
     if allowed is not None and value not in allowed:
         choices = ", ".join(sorted(allowed))
         raise SearchQueryError(f"Unsupported {key}: value {value!r}. Expected one of: {choices}.")
-    if key == "description" and not _description_match(value):
-        raise SearchQueryError("Search filter description: requires a word to match.")
     if key in {"since", "until"} and _parse_twitter_date(value) is None:
         raise SearchQueryError(f"Search filter {key}: expects YYYY-MM-DD.")
     if key in {"added_since", "added_until"}:
@@ -458,24 +447,6 @@ def _hashtag_match(value: str) -> Clause:
     return _fact_list_contains("hashtags", value.replace("#", "").casefold(), fold_stored=True)
 
 
-def _description_match(value: str) -> str:
-    """FTS5 query matching every word of a description: value, in any order.
-
-    Each word is quoted so FTS operators are matched literally; a trailing * keeps
-    prefix matching.
-    """
-
-    def phrase(word: str) -> str:
-        prefix = "*" if word.endswith("*") else ""
-        return '"' + word.rstrip("*").replace('"', '""') + '"' + prefix
-
-    return " AND ".join(
-        "(" + " OR ".join(map(phrase, (word, *other_spellings(word)))) + ")"
-        for word in value.split()
-        if word.rstrip("*")
-    )
-
-
 def _with_quoting_posts(matching_tweet_ids: str, params: tuple[Any, ...] = ()) -> Clause:
     """Match selected tweets and their direct quoting posts, like tag searches."""
     sql = (
@@ -632,13 +603,6 @@ def _normalized_filter_expr(
         expression = _with_quoting_posts(
             "SELECT tweet_id FROM post_tags WHERE tag_key = ?",
             (tag_key(value),),
-        )
-    elif key == "description":
-        expression = _with_quoting_posts(
-            "SELECT described.tweet_id FROM post_description_fts "
-            "JOIN post_descriptions described ON described.rowid = post_description_fts.rowid "
-            "WHERE post_description_fts MATCH ?",
-            (_description_match(value),),
         )
     elif key == "hashtag":
         expression = _hashtag_match(value)

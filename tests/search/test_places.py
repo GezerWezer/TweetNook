@@ -67,7 +67,6 @@ def store(tmp_path):
         ("from:alice coffee in:media", {"3"}),
         ("from:alice coffee in:description", {"4", "5"}),
         ("from:coffee coffee in:text", set()),
-        ("description:cup in:text", {"4", "5"}),
         # Without words there is nothing to look for, so every post is listed.
         ("in:media", {"1", "2", "3", "4", "5"}),
         # Each word can be in a different place.
@@ -80,6 +79,13 @@ def test_words_are_looked_for_where_in_says(store, query, found, sort):
     assert {row["tweet_id"] for row in search_posts(store, query, sort=sort).rows} == found
     assert count_posts(store, query) == len(found)
     assert facet_posts(store, query, by="year").total == len(found)
+
+
+def test_each_word_can_be_in_a_different_description(store):
+    store.set_post_tags("5", [], description="Rain on a street")
+    found = search_posts(store, "rain window in:description").rows
+    assert [row["tweet_id"] for row in found] == ["5"]
+    assert search_posts(store, '"rain window" in:description').rows == []
 
 
 def test_description_matches_rank_below_the_rest(store):
@@ -111,7 +117,7 @@ def test_words_are_marked_only_where_they_were_looked_for():
     assert marked("tea in:text") == (["tea"], [], [])
     assert marked("tea #cup in:media") == (["#cup"], ["tea"], [])
     assert marked("tea in:description") == ([], [], ["tea"])
-    assert marked('tea -milk description:"red cup*"') == (["tea"], ["tea"], ["red", "cup*"])
+    assert marked('-milk "red cup*" in:description') == ([], [], ['"red cup*"'])
 
 
 def test_articles_have_no_places(store):

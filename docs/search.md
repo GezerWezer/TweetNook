@@ -75,15 +75,14 @@ Entries without captured content are hidden from feeds and searches by default. 
 
 `has:note` includes saved note history, even removed notes, and notes on directly quoted posts outside your collections. It does not follow further levels of quotes. Use `-has:note` to exclude the same posts.
 
-## Tags and descriptions
+## Tags
 
 ```text
 tag:travel
 tag:"home cooking"
-description:"red bicycle"
 ```
 
-`tag:` matches an assigned tag, including tags on a quoted post. `description:` searches your saved local descriptions, whether written manually or generated; all its words must match, and each word can end in `*`. Descriptions and tags have their own filters, so use those when the words don't appear in the original post.
+`tag:` matches an assigned tag, including tags on a quoted post. An ordinary word doesn't look at tags, so use it when the word isn't in the post itself. To search the descriptions saved with tags, whether you wrote them or they were generated, add [`in:description`](#where-words-are-looked-for).
 
 ## Advanced filters
 

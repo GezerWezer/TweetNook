@@ -17,7 +17,6 @@ _POSTS = f"SELECT 1 FROM archive WHERE record_type = '{RecordType.TWEET_OBJECT}'
 # every second, so each must be answered by its first index entry whether or not there is one.
 _NEEDS = {
     "tag:": "SELECT 1 FROM post_tags",
-    "description:": "SELECT 1 FROM post_descriptions",
     "in:media": "SELECT 1 FROM ocr_text",
     "in:description": "SELECT 1 FROM post_descriptions",
     "has:article": f"SELECT 1 FROM archive WHERE record_type = '{RecordType.ARTICLE}'",

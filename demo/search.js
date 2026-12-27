@@ -6,7 +6,7 @@
         'from', 'to', 'mentions', 'since', 'until', 'since_time', 'until_time',
         'since_id', 'max_id', 'has', 'is', 'filter', 'min_retweets', 'min_faves',
         'min_replies', 'conversation_id', 'quoted_tweet_id', 'url', 'source',
-        'card_name', 'tag', 'description', 'hashtag', 'in',
+        'card_name', 'tag', 'hashtag', 'in',
     ]);
     function fixtureDate(value) {
         const timestamp = Date.parse(value);
@@ -62,9 +62,6 @@
         if (!value) throw new SearchError(`Search filter ${key}: requires a value.`);
         if (filterValues[key] && !filterValues[key].includes(value)) {
             throw new SearchError(`Unsupported ${key}: value '${value}'. Expected one of: ${[...filterValues[key]].sort().join(', ')}.`);
-        }
-        if (key === 'description' && !value.split(/\s+/).some(word => word.replace(/\*+$/, ''))) {
-            throw new SearchError('Search filter description: requires a word to match.');
         }
         if (['since', 'until'].includes(key) && dateBoundary(value) === null) {
             throw new SearchError(`Search filter ${key}: expects YYYY-MM-DD.`);
@@ -311,17 +308,6 @@
         if (key === 'card_name') return String(tweet._demo?.card_name || '') === value;
         if (key === 'tag') return [tweet.tags, tweet.quoted_tweet?.tags].some(metadata =>
             (metadata?.tags || []).some(tag => casefold(tag.trim()) === casefold(value.trim())));
-        if (key === 'description') {
-            return [tweet.tags, tweet.quoted_tweet?.tags].some(metadata => {
-                const columns = [normalizedWords(metadata?.description)];
-                return value.split(/\s+/).filter(term => term.replace(/\*+$/, '')).every(term => {
-                    return [term, ...otherSpellings(term)].some(word => {
-                        const spec = {words: normalizedWords(word.replace(/\*+$/, '')), prefix: word.endsWith('*')};
-                        return phraseFrequency(columns, spec) > 0;
-                    });
-                });
-            });
-        }
         if (key === 'hashtag') return (tweet._demo?.hashtags || []).some(tag =>
             casefold(tag) === casefold(value.replaceAll('#', '')));
         return false;
@@ -333,8 +319,7 @@
         const some = (key, value) => tweets.some(tweet => matchesFilter(tweet, key, value));
         const carries = field => tweets.some(tweet => [tweet, tweet.quoted_tweet].some(post => post?.tags?.[field]?.length));
         const present = {
-            'tag:': carries('tags'), 'description:': carries('description'),
-            'in:media': false, 'in:description': carries('description'),
+            'tag:': carries('tags'), 'in:media': false, 'in:description': carries('description'),
             'has:article': some('has', 'article'), 'has:note': some('has', 'note'),
             'is:resurrected': some('is', 'resurrected'), 'is:missing': some('is', 'missing'),
             'is:uncaptured': some('is', 'uncaptured'), 'is:hidden': some('is', 'hidden'),
@@ -559,13 +544,10 @@
         }
         const wanted = groups.flat().filter(token => !token.negated);
         const wordsIn = place => wanted.filter(token => token.places?.includes(place)).flatMap(token => token.spellings);
-        const described = wanted.filter(token => token.key === 'description')
-            .flatMap(token => token.value.split(/\s+/)).filter(word => word.replace(/\*+$/, ''))
-            .flatMap(word => [word, ...otherSpellings(word)]);
         return {tweets: rows, next_cursor: nextCursor, total,
             highlight_terms: [...new Set(wanted.flatMap(token => token.key === 'hashtag' ? [`#${token.value}`]
                 : token.places?.includes('text') ? token.spellings : []))],
-            description_terms: [...new Set([...wordsIn('description'), ...described])]};
+            description_terms: [...new Set(wordsIn('description'))]};
     }
 
     global.TweetNookDemoSearch = {parseQuery, searchableText, matchesQuery, search, randomKey, emptyFilters};

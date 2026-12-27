@@ -11,7 +11,6 @@ from tweetnook.storage.search_query import search_posts
 
 EVERY = {
     "tag:",
-    "description:",
     "in:media",
     "in:description",
     "has:article",
@@ -89,7 +88,7 @@ def _uncaptured(store):
     ("change", "usable", "search"),
     [
         (_tag, {"tag:"}, "tag:drinks"),
-        (_describe, {"description:", "in:description"}, "cup in:description"),
+        (_describe, {"in:description"}, "cup in:description"),
         (_read_image, {"in:media"}, "beans in:media"),
         (_article, {"has:article"}, "has:article"),
         (_note, {"has:note"}, "has:note"),
