@@ -152,6 +152,14 @@ function nookSyncCollectionsLabel(app) {
 function nookSyncStepCopy(step, state) {
   const key = step.key || '', collection = { bookmarks: 'Bookmarks', likes: 'Likes', tweets: 'your posts' }[key.split(':')[1]];
   const copies = {
+    'archive-inspect': ['Check your archive', 'check your downloaded archive', 'Checking your downloaded archive.', 'Checked your downloaded archive.'],
+    'archive-regen': ['Clear the earlier import', 'clear what the earlier import saved', 'Clearing what the earlier import saved.', 'Cleared what the earlier import saved.'],
+    'archive-source': ['Read your archive', 'read the posts and likes in your archive', 'Reading the posts and likes in your archive.', 'Read the posts and likes in your archive.'],
+    'archive-tweets': ['Import your posts', 'save the posts you’ve written', 'Saving the posts you’ve written.', 'Saved the posts you’ve written.'],
+    'archive-deleted': ['Import deleted posts', 'save the posts you’ve deleted', 'Saving the posts you’ve deleted.', 'Saved the posts you’ve deleted.'],
+    'archive-likes': ['Import your likes', 'save the posts you’ve liked', 'Saving the posts you’ve liked.', 'Saved the posts you’ve liked.'],
+    'archive-media': ['Copy archive media', 'copy the photos and videos in your archive', 'Copying the photos and videos in your archive.', 'Copied the photos and videos in your archive.'],
+    // Runs saved before imports and first syncs dropped this step still show it.
     'archive-auth': ['Connect to X', 'connect your Twitter/X account', 'Connecting your Twitter/X account.', 'Connected your Twitter/X account.'],
     'archive-enrich': ['Enrich saved posts', 'fill in missing details for posts in your archive', 'Filling in missing details for posts in your archive.', 'Filled in missing details for posts in your archive.'],
     threads: ['Expand conversations', 'find replies and quotes for saved posts', 'Finding replies and quotes for saved posts.', 'Found replies and quotes for saved posts.'],
@@ -171,6 +179,12 @@ function nookSyncStepCopy(step, state) {
   if (!copy) return { title: step.title || 'Activity step', explanation: { pending: 'This step will run after earlier steps finish.', active: 'Processing this step.', complete: 'This step finished.', skipped: 'This step was not needed.', paused: 'This step is paused.', failed: 'This step could not finish.', cancelled: 'This step stopped before completion.' }[state] || 'Processing this step.' };
   const [title, action, active, complete] = copy;
   return { title, explanation: { pending: `Will ${action}.`, active, complete, skipped: `Would ${action}.`, paused: 'This step is paused.', failed: `Could not ${action}.`, cancelled: 'This step stopped before completion.' }[state] || active };
+}
+// The worker's activity line names files and post IDs for its log; the panel says what they are.
+function nookSyncActivity(activity) {
+  return activity.replace(/^Fetching live details for tweet\b.*$/i, 'Fetching live post details').replace(/^Fetching thread context$/i, 'Fetching conversation context').replace(/^Downloading animated gif$/i, 'Downloading GIF')
+    .replace(/^(?:Preparing|Importing) authored tweet\b.*$/i, 'Saving posts').replace(/^(?:Preparing|Importing) deleted tweet\b.*$/i, 'Saving deleted posts').replace(/^(?:Preparing|Importing) liked tweet\b.*$/i, 'Saving likes')
+    .replace(/^(?:Preparing exported media copy|Copying data\/.*)$/i, 'Copying photos and videos').replace(/^Hashing .*$/i, 'Checking files').replace(/^(?:Parsing|Preserving) data\/.*$/i, 'Reading files');
 }
 function nookSyncStats(text) {
   return String(text || '').split(' · ').map(part => {
@@ -249,7 +263,7 @@ function nookSyncBreakdown(model) {
   const cells = nookSyncCells(bars);
   const label = slots.length ? slots.map(slot => `${slot.value} ${slot.label}`).join(', ') : model.status;
   if (!slots.length) slots = [{ value: '—', label: { pending: 'Not started', skipped: 'Skipped', active: 'Starting', paused: 'Paused', cancelled: 'Nothing counted', failed: 'Nothing counted', complete: 'Nothing to count' }[model.state] || 'Nothing to count', num: null, kind: 'plain' }];
-  return { ...model, slots: slots.map(slot => ({ ...slot, label: ({ 'already known': 'Known', 'posts saved': 'Saved' }[slot.label] || slot.label.replace(/^./, c => c.toUpperCase())) })), bars, cells, label };
+  return { ...model, slots: slots.map(slot => ({ ...slot, label: ({ 'already known': 'Known', 'posts saved': 'Saved', transient: 'Will retry' }[slot.label] || slot.label.replace(/^./, c => c.toUpperCase())) })), bars, cells, label };
 }
 // Edge styles with segmented meters draw the bar as a fixed row of whole blocks, each
 // one colour, instead of cutting the smooth parts into stripes. Each part ends on the
@@ -291,7 +305,7 @@ const NOOK_JOB_ICONS = {
   remove: 'M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z',
   history: 'M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5 M13 11.59l3.2 3.2-1.4 1.42-3.8-3.8V8h2z',
 };
-const NOOK_JOB_VERBS = { sync: 'Syncing', check: 'Checking', threads: 'Expanding conversations', articles: 'Refreshing articles', media: 'Downloading media', urls: 'Refreshing link previews', tagging: 'Tagging posts', ocr: 'Reading text in images', import: 'Importing archive', enrich: 'Enriching archive' };
+const NOOK_JOB_VERBS = { sync: 'Syncing', check: 'Checking', threads: 'Expanding conversations', articles: 'Refreshing articles', media: 'Downloading media', urls: 'Refreshing link previews', tagging: 'Tagging posts', ocr: 'Reading text in images', import: 'Importing archive', enrich: 'First sync' };
 // A run's headline is computed by the panel's own caption logic against that run.
 let nookRunOverride;
 // These take the API's ISO times.
@@ -527,7 +541,7 @@ function nookSyncPanel() {
       const last = this.displayActivity;
       const job = this.jobBy(this.shownKey());
       if (job && !job.scheduled) {
-        const name = {import: 'Import', enrich: 'Enrichment'}[job.key] || job.name;
+        const name = {import: 'Import'}[job.key] || job.name;
         return !last ? `${name} not run yet` : `${name} ${{ stopped: 'stopped', failed: 'failed', succeeded: 'finished' }[last.state] || 'interrupted'}`;
       }
       if (!last) return this.shownKey() === 'check' ? 'Not checked yet' : 'Not synced yet';
@@ -562,7 +576,7 @@ function nookSyncPanel() {
       return this.tabLabelFor(this.steps()[index]);
     },
     tabLabelFor(step) {
-      const labels = { 'archive-auth': 'Connect', 'archive-enrich': 'Enrichment', threads: 'Conversations', resurrection: 'Retry', articles: 'Articles', media: 'Media', urls: 'Links', 'check:saves': 'Saved', 'check:unavailable': 'Unavailable', 'check:context': 'Context' };
+      const labels = { 'archive-inspect': 'Check', 'archive-regen': 'Clear', 'archive-source': 'Read', 'archive-tweets': 'Posts', 'archive-deleted': 'Deleted', 'archive-likes': 'Likes', 'archive-media': 'Archive media', 'archive-auth': 'Connect', 'archive-enrich': 'Enrichment', threads: 'Conversations', resurrection: 'Retry', articles: 'Articles', media: 'Media', urls: 'Links', 'check:saves': 'Saved', 'check:unavailable': 'Unavailable', 'check:context': 'Context' };
       if (step.key?.startsWith('preflight:')) return 'Access';
       return labels[step.key] || step.title;
     },
@@ -652,10 +666,11 @@ function nookSyncPanel() {
       const state = this.stepState(step), copy = nookSyncStepCopy(step, state), summary = String(step.summary || ''), counters = String(step.counters || ''), activity = String(step.activity || '');
       const count = value => Number(value || 0).toLocaleString();
       const pageCounts = counters.match(/^([\d,]+) pages? · ([\d,]+) tweets? saved$/), pageActivity = activity.match(/page\s+([\d,]+)/i);
-      let detail = state === 'complete' ? summary || counters : counters;
+      // Enrichment's summary adds queue totals meant for the log; its counters are the outcomes.
+      let detail = state === 'complete' && step.key !== 'archive-enrich' ? summary || counters : counters;
       if (pageCounts) detail = `${pageCounts[2]} posts saved · ${pageCounts[1]} pages`;
       const model = { left: copy.title, sub: copy.explanation, right: '', detail, status: '', detailLabel: state === 'complete' ? 'Result' : 'Progress' };
-      if (state === 'active') return { ...model, right: pageActivity ? `Page ${count(pageActivity[1].replace(/,/g, ''))}` : pageCounts ? `${pageCounts[2]} posts` : this.indeterminate(step) ? 'Working' : `${count(step.completed)} / ${count(step.total)}`, status: activity.replace(/^Fetching live details for tweet\b.*$/i, 'Fetching live post details').replace(/^Fetching thread context$/i, 'Fetching conversation context').replace(/^Downloading animated gif$/i, 'Downloading GIF') || 'Working…' };
+      if (state === 'active') return { ...model, right: pageActivity ? `Page ${count(pageActivity[1].replace(/,/g, ''))}` : pageCounts ? `${pageCounts[2]} posts` : this.indeterminate(step) ? 'Working' : `${count(step.completed)} / ${count(step.total)}`, status: nookSyncActivity(activity) || 'Working…' };
       if (state === 'pending') return { ...model, right: 'Waiting', detail: '', status: 'Waiting for earlier steps to finish.', detailLabel: 'Status' };
       if (state === 'skipped') return { ...model, right: 'Skipped', detail: '', status: String(step.reason || summary || 'Not needed for this run.').replace(/^skipped due to /i, '').replace(/^./, c => c.toUpperCase()), detailLabel: 'Skipped' };
       if (state === 'paused' || state === 'failed' || state === 'cancelled') return { ...model, right: { paused: 'Paused', failed: 'Failed', cancelled: 'Canceled' }[state], danger: state === 'failed', status: String(step.reason || summary || (state === 'paused' ? 'This step will resume on a later run.' : 'Stopped before this step finished.')), detailLabel: 'Status' };
@@ -672,6 +687,8 @@ function nookSyncPanel() {
     // The run summary shown on the Overview tab, also used as a job row's last result.
     overview() {
       if (this.activityStartPending && !this.focusKey && nookRunOverride === undefined) return { left: 'Connecting to X…', right: '', sub: 'Preparing to sync your selected collections.', detailLabel: 'Status', status: 'Waiting for the sync to start.', detail: '' };
+      // A worker takes a moment to report its steps; until then there is nothing to count.
+      if (this.live() && nookRunOverride === undefined && !this.steps().length) return { left: 'Getting ready…', right: '', sub: '', detailLabel: 'Status', status: 'Starting', detail: '' };
       if (!this.displayActivity) {
         const job = this.jobBy(this.shownKey());
         if (job && !job.scheduled) return { left: `${job.name} hasn’t run yet`, right: '', sub: job.description || '', detailLabel: 'Status', status: 'Choose run options to get started.', detail: '' };
@@ -687,7 +704,8 @@ function nookSyncPanel() {
       const detail = [['complete', 'complete'], ['skipped', 'skipped'], ['failed', 'failed'], ['cancelled', 'canceled'], ['paused', 'paused'], ['pending', 'not run']].filter(([key]) => tally[key] || ['complete', 'skipped', 'failed'].includes(key)).map(([key, label]) => `${tally[key] || 0} ${label}`).join(' · ');
       const stopped = this.displayActivity.state !== 'succeeded';
       const job = this.jobBy(this.displayActivity.job);
-      if (job && !job.scheduled) {
+      // A first sync adds posts like any sync, so a finished one leads with what it added.
+      if (job && !job.scheduled && (job.key !== 'enrich' || stopped || !parts.length)) {
         const headline = job.key === 'ocr' ? nookOcrHeadline(this.steps().find(item => item.key === 'ocr')) : '';
         return { left: headline || this.displayActivity.summary || `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${job.name} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
       }
@@ -699,7 +717,7 @@ function nookSyncPanel() {
         const changes = [missing && `${missing.toLocaleString()} missing`, restored && `${restored.toLocaleString()} restored`].filter(Boolean);
         parts.splice(0, parts.length, ...changes);
       }
-      return { left: parts.length ? `${parts.join(' and ')}${this.activityIsCheck() ? '' : ' added'}` : this.activityIsCheck() ? 'Everything still on X' : 'Nothing new', right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${this.activityIsCheck() ? 'Check' : 'Sync'} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
+      return { left: parts.length ? `${parts.join(' and ')}${this.activityIsCheck() ? '' : ' added'}` : this.activityIsCheck() ? 'Everything still on X' : 'Nothing new', right: issues ? `${issues} issue${issues === 1 ? '' : 's'}` : 'No issues', danger: Boolean(issues), sub: `${this.activityIsCheck() ? 'Check' : job?.key === 'enrich' ? job.name : 'Sync'} ${stopped ? 'stopped before all steps finished.' : 'finished.'}`, detailLabel: 'Run result', detail, status: stopped ? this.displayActivity.summary || 'Stopped before all steps finished.' : 'All steps finished.' };
     },
     detail() {
       const step = this.selectedStep(), caption = this.caption(), last = this.displayActivity;
@@ -752,8 +770,10 @@ function nookSyncPanel() {
     },
     scheduledJobs() { return this.jobs.filter(job => job.scheduled); },
     onDemandJobs() { return this.jobs.filter(job => !job.scheduled); },
-    // Only job-level failures need attention while On demand is collapsed.
-    onDemandShown() { return this.moreOpen ? this.onDemandJobs() : this.onDemandJobs().filter(job => job.state === 'failed'); },
+    // Collapsed, On demand still shows what runs now, what comes next and what failed. Setup's
+    // import and first sync are on-demand jobs, and without their rows nothing here says they
+    // are running or offers to stop them.
+    onDemandShown() { return this.moreOpen ? this.onDemandJobs() : this.onDemandJobs().filter(job => ['running', 'queued', 'failed'].includes(job.state)); },
     moreLabel() { return this.moreOpen ? 'Show less' : `${this.onDemandJobs().length - this.onDemandShown().length} more`; },
     isFocused(job) { return job.key === this.shownKey(); },
     focus(key) { this.focusKey = key === this.defaultFocus() && !this.activity ? null : key; this.selected = null; this.$nextTick(() => this.revealStepTab()); },
@@ -774,16 +794,24 @@ function nookSyncPanel() {
       const who = origin === 'schedule' ? 'Scheduled' : origin === 'cli' ? 'Started from the command line' : 'Started by you';
       return at ? `${who} · ${nookClock(at)}` : who;
     },
+    // A job that runs as a step of the current one: syncs and first syncs run several.
+    partOfText() { return `Part of ${this.jobBy(this.runningKey())?.name || 'Sync'}`; },
     jobSub(job) {
       if (!job.available) return job.unavailable_reason || 'Unavailable';
       if (job.state === 'running') return this.isFocused(job) ? this.startedBy() : `Running · ${this.liveProgress()}`;
-      if (job.state === 'in_sync') return 'Running now as part of Sync';
+      if (job.state === 'in_sync') return this.partOfText();
       if (job.state === 'queued') {
         const running = this.jobBy(this.runningKey());
-        return running ? `Waiting for ${running.name} to finish` : 'Waiting for another command to finish';
+        // The run is reported a moment before the job list stops calling it queued.
+        if (running?.key === job.key) return 'Starting';
+        return running ? `Starts after ${running.name}` : 'Starts after another command';
       }
       const last = job.last_run;
-      if (!last) return 'Never run';
+      if (!last) {
+        // A first sync collects everything Sync does, under its own job.
+        const first = job.key === 'sync' ? this.jobBy('enrich')?.last_run : null;
+        return first?.state === 'succeeded' ? `${nookJobWhen(first.finished_at || first.started_at)} · First sync finished` : 'Never run';
+      }
       const when = nookJobWhen(last.finished_at || last.started_at);
       if (last.state === 'stopped') return `${when} · Stopped`;
       const result = job.scheduled ? this.headline(job) : '';
@@ -791,7 +819,7 @@ function nookSyncPanel() {
       return result ? `${when} · ${result}` : `${when} · Finished`;
     },
     jobNext(job) {
-      if (job.state === 'running') return 'Now';
+      if (job.state === 'running' || job.state === 'in_sync') return 'Now';
       if (job.state === 'queued') return job.queue?.retry_at ? nookClock(job.queue.retry_at) : 'Next';
       if (job.next_run_at) return nookJobNextTime(job.next_run_at);
       return job.with_sync ? 'With sync' : job.scheduled ? 'Off' : '';
@@ -899,11 +927,11 @@ function nookSyncPanel() {
     optNote() {
       const job = this.optJob();
       if (!job) return '';
-      if (job.state === 'in_sync') return 'Running now as part of Sync';
+      if (job.state === 'in_sync') return this.partOfText();
       const running = this.jobBy(this.runningKey());
       return this.activity ? `Starts after ${running?.name || 'the current job'}` : '';
     },
-    optRunLabel() { const job = this.optJob(); return job?.state === 'in_sync' ? 'Running in Sync' : job?.state === 'queued' ? 'Queued' : this.activity ? 'Queue run' : 'Run'; },
+    optRunLabel() { const job = this.optJob(); return job?.state === 'in_sync' ? 'Running now' : job?.state === 'queued' ? 'Queued' : this.activity ? 'Queue run' : 'Run'; },
     optRunDisabled() {
       const job = this.optJob();
       if (!job || !job.available || this.jobBusy || this.uploadPct !== null || ['in_sync', 'queued', 'running'].includes(job.state)) return true;

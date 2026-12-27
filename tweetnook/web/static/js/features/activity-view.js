@@ -96,9 +96,9 @@ function activityViewMethods() {
             const command = rawTitle.replace(/^tweetnook\s+/i, '').trim().toLowerCase();
             const labels = {
                 sync: 'Archive Sync',
-                enrich: 'Archive Preparation',
+                enrich: 'First Sync',
                 import: 'Archive Import',
-                'import enrich': 'Archive Preparation',
+                'import enrich': 'First Sync',
                 'import x-archive': 'Archive Import',
                 'threads expand': 'Thread Expansion',
                 check: 'Availability Check',
@@ -126,7 +126,7 @@ function activityViewMethods() {
         activityHeaderText() {
             if (this.activity || this.activityStartPending) return this.activityCommandLabel() + ' in progress…';
             const last = this.lastActivity;
-            const noun = this.activityIsCheck(last) ? 'Check' : !last?.command || last.job === 'sync' ? 'Sync' : 'Job';
+            const noun = this.activityIsCheck(last) ? 'Check' : !last?.command || ['sync', 'enrich'].includes(last.job) ? 'Sync' : 'Job';
             if (last?.state === 'stopped') return `${noun} stopped — open Activity`;
             if (last?.state === 'failed') return `${noun} failed — open Activity`;
             if (last && last.state !== 'succeeded') return `${noun} interrupted — open Activity`;

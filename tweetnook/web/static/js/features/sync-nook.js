@@ -13,7 +13,7 @@
 
 // The loop for each kind of step. Keys match the pipeline's step keys; a prefix ends in ':'.
 const NOOK_SYNC_STEP_LOOP = {
-    'archive-auth': 'setup-connect-test', 'preflight:': 'setup-connect-test',
+    'preflight:': 'setup-connect-test',
     'sync:': 'syncing-pages-pile',
     'check:': 'searching-detective',
     resurrection: 'searching-detective-trail',

@@ -350,14 +350,14 @@ test('activity issues, stage states, drawer toggling and command labels', () => 
     assert.equal(app.activityCommandLabel(), 'Archive Sync');
 
     app.activity.command = 'tweetnook import enrich';
-    assert.equal(app.activityCommandLabel(), 'Archive Preparation');
+    assert.equal(app.activityCommandLabel(), 'First Sync');
     app.activity.command = 'tweetnook media download';
     assert.equal(app.activityCommandLabel(), 'Media Download');
     app.activity.command = 'tweetnook ocr run';
     assert.equal(app.activityCommandLabel(), 'OCR');
     app.activityStartPending = true;
     app.activityStartingKind = 'enrich';
-    assert.equal(app.activityCommandLabel(), 'Archive Preparation');
+    assert.equal(app.activityCommandLabel(), 'First Sync');
 
     app.activity = null;
     app.lastActivity = serverRun({
@@ -793,20 +793,20 @@ test('timestamped worker logs show local times', async () => {
     assert.equal(nookLogParse('Older log without a timestamp\n')[0].time, '');
 });
 
-test('combined archive preparation keeps its name through enrichment, sync, media and history', () => {
+test('the first sync keeps its name through enrichment, sync, media and history', () => {
     const context = browserContext();
     const { tweetApp, nookRunTitle } = loadScripts(context, appScriptsWith('settings.js'), '({tweetApp, nookRunTitle})');
     const app = immediateComponent(tweetApp());
     for (const key of ['archive-enrich', 'sync:likes:head', 'media']) {
         app.activity = serverRun({ job: 'enrich', command: 'tweetnook import enrich', steps: [{key, state: 'active'}] });
-        assert.equal(app.activityHeaderText(), 'Archive Preparation in progress…');
-        assert.equal(nookRunTitle(app.activity.command), 'Archive preparation');
+        assert.equal(app.activityHeaderText(), 'First Sync in progress…');
+        assert.equal(nookRunTitle(app.activity.command), 'First sync');
     }
     app.activity = null;
     app.activityStartPending = true;
     app.activityStartingKind = 'enrich';
-    assert.equal(app.activityCommandLabel(), 'Archive Preparation');
-    assert.equal(nookRunTitle('tweetnook enrich'), 'Archive preparation');
+    assert.equal(app.activityCommandLabel(), 'First Sync');
+    assert.equal(nookRunTitle('tweetnook enrich'), 'First sync');
     assert.equal(nookRunTitle('tweetnook rehydrate'), 'Archive enrichment');
     assert.equal(nookRunTitle('tweetnook sync'), 'Archive sync');
 });

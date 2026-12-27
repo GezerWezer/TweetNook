@@ -728,7 +728,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             });
             panel.jobs = [
                 {key: 'sync', command: 'tweetnook sync', name: 'Sync', scheduled: true, state: 'never'},
-                {key, command: title, name: key === 'import' ? 'Import X archive' : 'Enrich archive', scheduled: false, state: 'running'},
+                {key, command: title, name: key === 'import' ? 'Import X archive' : 'First sync', scheduled: false, state: 'running'},
                 {key: 'media', command: 'tweetnook media download', name: 'Download media', scheduled: false, state: 'never'},
             ];
             app.activity = {...snapshot, state: 'running'};
@@ -743,7 +743,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             panel.jobs[1] = {...panel.jobs[1], state: success ? 'succeeded' : 'failed', last_run: snapshot};
             assert.equal(panel.displayActivity.run_id, snapshot.run_id);
             assert.equal(panel.steps()[0].key, 'archive-enrich');
-            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} ${{succeeded: 'finished', failed: 'failed', interrupted: 'interrupted'}[result]}`);
+            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'First sync'} ${{succeeded: 'finished', failed: 'failed', interrupted: 'interrupted'}[result]}`);
             assert.equal(panel.overview().status, success ? 'All steps finished.' : snapshot.summary);
             assert.ok(!/Sync|Nothing new/.test(panel.overview().left));
             assert.equal(panel.onDemandShown().length, success ? 0 : 1);
@@ -761,7 +761,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             assert.equal(panel.shownKey(), success ? 'media' : key);
             snapshot.state = 'stopped';
             panel.focus(key);
-            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'Enrichment'} stopped`);
+            assert.equal(panel.headTitle(), `${key === 'import' ? 'Import' : 'First sync'} stopped`);
             panel.focusKey = null;
             assert.equal(panel.shownKey(), 'media');
             panel.jobs[1] = {...panel.jobs[1], last_run: null, state: 'never'};
@@ -774,7 +774,7 @@ test('jobs panel retains import and enrichment results and keeps them selectable
     }
 });
 
-test('collapsed On demand shows only failed jobs and expands to all run options', () => {
+test('collapsed On demand shows running, queued and failed jobs and expands to all run options', () => {
     const context = browserContext();
     const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
     const panel = nookMergeScope(immediateComponent(tweetApp()), nookSyncPanel());
@@ -789,18 +789,83 @@ test('collapsed On demand shows only failed jobs and expands to all run options'
         {key: 'import', state: 'stopped', last_run: serverRun({job: 'import', state: 'stopped'})},
         {key: 'rehydrate', state: 'interrupted', last_run: serverRun({job: 'rehydrate', state: 'interrupted'})},
     ];
-    assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['media']);
-    assert.equal(panel.moreLabel(), '7 more');
+    assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['media', 'articles', 'enrich']);
+    assert.equal(panel.moreLabel(), '5 more');
     panel.moreOpen = true;
     assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), panel.jobs.slice(1).map(job => job.key));
     assert.equal(panel.moreLabel(), 'Show less');
     panel.moreOpen = false;
-    // Retrying a failed run removes its exception; its saved failure stays accessible on expansion.
-    panel.jobs[2].state = 'running';
+    // Jobs that have ended without failing leave the list again.
+    for (const job of panel.jobs.slice(1)) job.state = 'succeeded';
     assert.equal(panel.onDemandShown().length, 0);
     assert.equal(panel.moreLabel(), '8 more');
-    panel.jobs[2].state = 'succeeded';
-    assert.equal(panel.onDemandShown().length, 0);
+});
+
+test('an import and the first sync after it say what runs now and what comes next', () => {
+    const context = browserContext();
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    const app = immediateComponent(tweetApp());
+    const panel = nookMergeScope(app, nookSyncPanel());
+    const row = fields => ({ available: true, scheduled: false, last_run: null, next_run_at: null, ...fields });
+    const sync = row({ key: 'sync', name: 'Sync', scheduled: true, state: 'never' });
+    const imported = row({ key: 'import', name: 'Import X archive', state: 'running' });
+    const first = row({ key: 'enrich', name: 'First sync', state: 'queued', queue: { removable: false } });
+    panel.jobs = [sync, imported, first];
+    const step = (key, state, fields = {}) => ({ key, title: key, state, total: 1, completed: 0, ...fields });
+
+    app.activity = serverRun({ job: 'import', command: 'tweetnook import x-archive', steps: [
+        step('archive-likes', 'active', { total: 400, completed: 10, counters: '10 imported', activity: 'Importing liked tweet 1681541604568600582' }),
+    ] });
+    assert.equal(panel.headTitle(), 'Import your likes');
+    assert.equal(panel.headLine(), 'Saving the posts you’ve liked.');
+    assert.equal(panel.detail().status, 'Saving likes');
+    assert.equal(panel.jobSub(first), 'Starts after Import X archive');
+    assert.equal(panel.jobNext(first), 'Next');
+    assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['import', 'enrich']);
+
+    // The worker has started but reported no steps: nothing about X or the account.
+    app.activity = serverRun({ run_id: 'first', job: 'enrich', command: 'tweetnook import enrich', summary: 'Starting worker process', steps: [] });
+    // The job list still calls it queued until its next refresh.
+    assert.equal(panel.jobSub(first), 'Starting');
+    first.state = 'running';
+    sync.state = 'in_sync';
+    assert.equal(panel.headTitle(), 'First sync');
+    assert.equal(panel.caption().left, 'Getting ready…');
+    assert.deepEqual(Array.from(panel.detail().slots, slot => slot.label), ['Starting']);
+    assert.equal(panel.jobSub(sync), 'Part of First sync');
+    assert.equal(panel.jobNext(sync), 'Now');
+    assert.equal(panel.jobActionDisabled(sync), true);
+
+    // Enrichment's outcomes, without the queue totals its summary keeps for the log.
+    const enriched = step('archive-enrich', 'complete', { total: 400, completed: 400,
+        counters: '400 checked · 342 enriched · 57 unavailable · 1 transient',
+        summary: '342 enriched (0 via FxTwitter) · 57 unavailable · 1 transient · 0 pending untouched · 1 due · 0 delayed' });
+    app.activity = serverRun({ run_id: 'first', job: 'enrich', command: 'tweetnook import enrich', steps: [enriched] });
+    panel.pick(0);
+    assert.deepEqual(Array.from(panel.detail().slots, slot => `${slot.value} ${slot.label}`), ['342 Enriched', '57 Unavailable', '1 Will retry']);
+
+    // Sync's own job never ran, but the first sync collected everything it would.
+    app.activity = null;
+    sync.state = 'never';
+    assert.equal(panel.jobSub(sync), 'Never run');
+    const finished = new Date();
+    finished.setDate(finished.getDate() - 1);
+    first.last_run = serverRun({ job: 'enrich', state: 'succeeded', finished_at: finished.toISOString() });
+    assert.equal(panel.jobSub(sync), 'Yesterday · First sync finished');
+
+    first.state = 'succeeded';
+    const checked = 'Every imported post has been checked for missing details.';
+    const firstRun = added => serverRun({ job: 'enrich', state: 'succeeded', finished_at: finished.toISOString(),
+        summary: checked, steps: [step('sync:likes', 'complete', { metrics: { new_tweets: added } })] });
+    first.last_run = firstRun(1200);
+    panel.focusKey = 'enrich';
+    panel.pick(null);
+    assert.equal(panel.headTitle(), 'First sync finished');
+    assert.equal(panel.caption().sub, 'First sync finished.');
+    assert.equal(panel.caption().left, '1,200 likes added');
+    // With nothing added, the run's own summary says what it did instead.
+    first.last_run = firstRun(0);
+    assert.equal(panel.caption().left, checked);
 });
 
 test('job rows, run history and Logs read run states and ISO times', () => {

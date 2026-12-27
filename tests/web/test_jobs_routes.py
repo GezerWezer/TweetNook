@@ -603,6 +603,26 @@ def test_tagging_and_ocr_run_with_sync_once_they_are_set_up(tmp_path, monkeypatc
     assert with_sync(AppConfig()) == {"tagging": False, "ocr": True}
 
 
+def test_a_first_sync_shows_the_jobs_it_covers_as_running() -> None:
+    def states(title: str, step: str) -> dict[str, str]:
+        payload = jobs_payload(
+            config=AppConfig(),
+            data_dir=None,
+            active={"title": title, "steps": [{"key": step, "state": "active"}]},
+            queue=[],
+            schedule={"enabled": False, "next_run_at": None},
+            check={"deferred": False, "next_run_at": None},
+            sync_deferred=False,
+        )
+        return {job["key"]: job["state"] for job in payload["jobs"]}
+
+    first = states("tweetnook import enrich", "threads")
+    assert (first["enrich"], first["sync"]) == ("running", "in_sync")
+    assert (first["threads"], first["media"]) == ("in_sync", "never")
+    # An import only saves the archive; collecting from X comes after it.
+    assert states("tweetnook import x-archive", "archive-likes")["sync"] == "never"
+
+
 def test_deferred_runs_show_as_queued_jobs_without_a_place_in_line() -> None:
     payload = jobs_payload(
         config=AppConfig(),

@@ -284,8 +284,8 @@ class SetupCoordinator:
         except OSError:
             self.notices.add(
                 f"enrich-{run_id}",
-                "Enrichment could not start",
-                "Run Enrich archive from Jobs to try again.",
+                "First sync could not start",
+                "Run First sync from Jobs to try again.",
             )
 
     def reconcile(self):
@@ -401,8 +401,7 @@ class SetupCoordinator:
                         f"import-followup-{self.state.archive_init_run_id}",
                         "Archive preparation failed",
                         (run.get("snapshot") or {}).get("summary")
-                        or "Imported posts are kept. Run Sync now or Enrich archive from Jobs "
-                        "to resume.",
+                        or "Imported posts are kept. Run Sync or First sync from Jobs to resume.",
                         run_id=self.state.archive_init_run_id,
                     )
             media_run = self._run(self.state.media_run_id)
@@ -447,9 +446,9 @@ class SetupCoordinator:
             ):
                 self.notices.add(
                     f"enrich-{self.state.auto_enrich_run_id}",
-                    "Enrichment failed",
+                    "First sync failed",
                     ((enrich_run or {}).get("snapshot") or {}).get("summary")
-                    or "Saved progress is kept. Check disk space, then run Enrich archive from "
+                    or "Saved progress is kept. Check disk space, then run First sync from "
                     "Jobs to resume.",
                     run_id=self.state.auto_enrich_run_id,
                 )
