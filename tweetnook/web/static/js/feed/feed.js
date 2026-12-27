@@ -759,7 +759,9 @@ function feedMethods() {
         },
 
         search() { 
-            const list = this.feedListFor({ query: this.searchQuery, collection: this.collectionFilter, sort: this.sortOrder });
+            const list = this.feedListFor({
+                query: this.searchQuery, collection: this.collectionFilter, sort: this.sortOrder, title: this.searchTitle,
+            });
             const route = { viewMode: 'list' };
             // A new search, or one made from a post, gets its own history entry, so Back
             // returns to what the reader was looking at. Another tab or order of the same

@@ -37,7 +37,7 @@ function withHistory(context) {
         back: () => go(-1),
         forward: () => go(1),
     };
-    return { entries, url: () => location.pathname + location.search };
+    return { entries, url: () => location.pathname + location.search, back: () => go(-1) };
 }
 
 // An app on a loaded default feed whose server names each post after its list:
@@ -83,12 +83,13 @@ test('search links name the query, and the collection and order only when they a
         return list && { ...list };
     };
     for (const [url, list] of [
-        ['/', { query: '', collection: 'likes', sort: 'liked_latest', seed: null }],
-        ['/search?q=cats', { query: 'cats', collection: 'all', sort: 'newest', seed: null }],
-        ['/search?q=cats&collection=likes', { query: 'cats', collection: 'likes', sort: 'liked_latest', seed: null }],
-        ['/search?q=cats&collection=likes&sort=newest', { query: 'cats', collection: 'likes', sort: 'newest', seed: null }],
-        ['/search?q=cats&sort=default', { query: 'cats', collection: 'all', sort: 'default', seed: null }],
-        ['/search?q=tag%3A%22a+%26+b%22+%23x+%F0%9F%90%88', { query: 'tag:"a & b" #x 🐈', collection: 'all', sort: 'newest', seed: null }],
+        ['/', { query: '', collection: 'likes', sort: 'liked_latest', seed: null, title: '' }],
+        ['/search?q=cats', { query: 'cats', collection: 'all', sort: 'newest', seed: null, title: '' }],
+        ['/search?q=cats&collection=likes', { query: 'cats', collection: 'likes', sort: 'liked_latest', seed: null, title: '' }],
+        ['/search?q=cats&collection=likes&sort=newest', { query: 'cats', collection: 'likes', sort: 'newest', seed: null, title: '' }],
+        ['/search?q=cats&sort=default', { query: 'cats', collection: 'all', sort: 'default', seed: null, title: '' }],
+        ['/search?q=1+OR+2&title=Cats+%26+dogs', { query: '1 OR 2', collection: 'all', sort: 'newest', seed: null, title: 'Cats & dogs' }],
+        ['/search?q=tag%3A%22a+%26+b%22+%23x+%F0%9F%90%88', { query: 'tag:"a & b" #x 🐈', collection: 'all', sort: 'newest', seed: null, title: '' }],
     ]) {
         assert.deepEqual(parse(url), list, url);
         assert.equal(app.listUrl(list), url);
@@ -99,6 +100,8 @@ test('search links name the query, and the collection and order only when they a
     assert.deepEqual(parse('/search?q=cats&collection=bookmarks&sort=liked_latest').sort, 'newest', 'only likes have a like order');
     assert.deepEqual(parse('/search?q=+&collection=bookmarks'), parse('/'));
     assert.deepEqual(parse('/search'), parse('/'));
+    assert.deepEqual(parse('/search?title=Cats'), parse('/'), 'only a search has a title');
+    assert.equal(parse(`/search?q=cats&title=+a%0A++b${'c'.repeat(100)}`).title, `a b${'c'.repeat(77)}`);
     assert.equal(parse('/post/123?q=cats'), null, 'a post link names no list');
     assert.equal(app.parseRoute('/search/other'), null);
 });
@@ -131,6 +134,25 @@ test('opening a search link fills the search box and loads that search', () => {
     assert.ok(requests.includes('/api/v1/tweets?collection=bookmarks&sort=newest&q=from%3Aalice&cursor='));
     assert.deepEqual(context.__state.historyCalls.map(call => call[0]), ['replace']);
     assert.equal(context.location.pathname + context.location.search, '/search?q=from%3Aalice&collection=bookmarks');
+});
+
+test("a link's title stands for its query until the query is edited", async () => {
+    const { app, history, submit } = await searchApp();
+    app.setActiveList(app.parseList({ pathname: '/search', search: '?q=1+OR+2&title=Cats' }));
+    app.pushRoute({ viewMode: 'list' });
+    assert.equal(app.searchTitle, 'Cats');
+
+    // Another order is the same search.
+    await app.selectFeedOption('sort', 'oldest');
+    await flush();
+    assert.equal(history.url(), '/search?q=1+OR+2&sort=oldest&title=Cats');
+
+    app.searchQuery = '1 OR 2 OR 3';
+    assert.equal(app.searchTitle, '');
+    await submit('1 OR 2 OR 3');
+    assert.equal(history.url(), '/search?q=1+OR+2+OR+3&sort=oldest');
+    await history.back();
+    assert.equal(app.searchTitle, 'Cats', 'Back returns to the titled search');
 });
 
 test('each search gets a history entry, and Back and Forward return to it with every page loaded', async () => {
@@ -267,7 +289,7 @@ test('history can store the list although Alpine wraps it in a proxy', () => {
     assert.throws(() => structuredClone(app.activeList), { name: 'DataCloneError' });
     assert.deepEqual(
         structuredClone(app.historyStateForRoute({ viewMode: 'thread', tweetId: '1' })).list,
-        { query: '', collection: 'likes', sort: 'liked_latest', seed: null },
+        { query: '', collection: 'likes', sort: 'liked_latest', seed: null, title: '' },
     );
 });
 

@@ -3,10 +3,11 @@
             <div class="nook-feed-tools">
             <div class="nook-search-wrap relative" x-data="searchAutocomplete()" @click.away="showDropdown = false"
                  @focusout="if ($event.relatedTarget && !$el.contains($event.relatedTarget)) showDropdown = false">
-                <div class="nook-search nook-search-field">
+                <div class="nook-search nook-search-field" :class="searchTitle && 'has-title'">
                     <span class="nook-search-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M10.75 1.75a9 9 0 0 1 7.03 14.62l4.43 4.42-1.42 1.42-4.42-4.43a9 9 0 1 1-5.62-16.03m0 2a7 7 0 1 0 0 14 7 7 0 0 0 0-14" />
 </svg></span>
+                    <div class="nook-search-title"><span dir="auto" x-text="searchTitle"></span></div>
                     <div contenteditable="true" spellcheck="false" autocorrect="off"
                          @input="handleInput" 
                          @focus="showDropdown = true; handleInput()" 
@@ -35,7 +36,7 @@
                 </div>
                 
                 <div x-ref="dropdownMenu" id="nook-suggest" role="listbox" aria-label="Search suggestions"
-                     hidden :hidden="!showDropdown || (!options.length && !emptyNote)"
+                     hidden :hidden="!showDropdown || !!searchTitle || (!options.length && !emptyNote)"
                      :class="options[0]?.isDatePicker && 'is-calendar'" class="nook-popover nook-suggest">
                     <!-- The date picker gets its own key: reusing a suggestion row's element for it
                          left that row's class and aria-selected bindings behind, so the calendar

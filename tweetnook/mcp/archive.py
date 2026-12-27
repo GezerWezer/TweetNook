@@ -17,6 +17,7 @@ import io
 from collections.abc import Set
 from datetime import datetime
 from typing import Any, cast
+from urllib.parse import urlencode
 
 from tweetnook import __version__
 
@@ -50,7 +51,8 @@ results.
 so an import or first sync dates many at once.
 
 Link a post as https://x.com/{handle}/status/{id}, or as {base}/post/{id} to open it in
-TweetNook. {base}/search?q={id}+OR+{id} opens several there as one list.
+TweetNook. {base}/search?q={id}+OR+{id}&title=Cat+drawings opens several
+there as one list, under a short title of yours for what they are.
 """
 
 _CARDS_INSTRUCTION = """
@@ -371,6 +373,12 @@ class ArchiveTools:
                             "maxItems": MAX_SHOWN,
                             "description": "The posts' numeric IDs.",
                         },
+                        "title": {
+                            "type": "string",
+                            "description": "For two or more posts: what they are, in a few "
+                            "words, such as Cat drawings. Shown over them where the link you "
+                            "get back opens.",
+                        },
                     },
                     "required": ["ids"],
                 },
@@ -443,7 +451,10 @@ class ArchiveTools:
         if len(posts) == 1:
             count, link = "1 post", f"{base}/post/{saved[0]}"
         else:
-            count, link = f"{len(posts)} posts", f"{base}/search?q={'+OR+'.join(saved)}"
+            count = f"{len(posts)} posts"
+            # The title stands in the search box for a long row of IDs.
+            title = str(args.get("title") or "").strip() or count
+            link = f"{base}/search?" + urlencode({"q": " OR ".join(saved), "title": title})
         blocks = [
             f"Sent {count} to the chat as a card. Some apps don't draw it, and you can't tell, so "
             f"also give the user this link to see them in TweetNook: {link}",

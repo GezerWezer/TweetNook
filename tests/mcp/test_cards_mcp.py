@@ -99,7 +99,14 @@ def test_several_posts_share_a_card_in_the_order_asked(archive, client) -> None:
     for post_id in ("1", "2", "3"):
         archive.post(post_id, text=f"cat {post_id}", photos=1)
 
-    result = _show(client, "3", "404", "1", "2")
+    result = call(
+        client,
+        ARCHIVE,
+        "show_posts",
+        headers=READER,
+        ids=["3", "404", "1", "2"],
+        title="Cats & dogs",
+    )
 
     shown = result["_meta"][cards.META_KEY]
     assert [post["tweet_id"] for post in shown["posts"]] == ["3", "1", "2"]
@@ -109,7 +116,7 @@ def test_several_posts_share_a_card_in_the_order_asked(archive, client) -> None:
     assert said.startswith("Sent 3 posts to the chat as a card.")
     # Where the app draws no card, one link lists the same posts, by a search TweetNook answers.
     link = next(word for word in said.split() if "/search?" in word)
-    assert link == "http://testserver/search?q=3+OR+1+OR+2"
+    assert link == "http://testserver/search?q=3+OR+1+OR+2&title=Cats+%26+dogs"
     listed = client.get(link.replace("/search?", "/api/v1/tweets?"), headers=READER).json()
     assert {post["tweet_id"] for post in listed["tweets"]} == {"1", "2", "3"}
     assert said.index("cat 3") < said.index("cat 1") < said.index("cat 2")
