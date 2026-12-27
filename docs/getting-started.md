@@ -2,7 +2,7 @@
 
 ## Installation
 
-The one-step installer supports macOS and Linux and can install the Python version it needs.
+The one-step installer supports macOS and Linux and can install the Python version it needs. TweetNook needs a 64-bit Intel, AMD or ARM computer with macOS 13 or later, or a Linux distribution other than Alpine.
 
 ```bash
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)"

@@ -67,6 +67,40 @@ def test_preflight_errors_leave_runtime_untouched(installation, args, changes, m
     assert not installation.runtime.exists()
 
 
+@pytest.mark.parametrize(
+    ("system", "message"),
+    [
+        ({"TEST_OS": "Linux", "TEST_MACHINE": "armv7l", "TEST_BITS": "32"}, "32-bit systems"),
+        # Raspberry Pi OS runs its 32-bit system on a 64-bit kernel.
+        ({"TEST_OS": "Linux", "TEST_MACHINE": "aarch64", "TEST_BITS": "32"}, "32-bit systems"),
+        ({"TEST_OS": "Linux", "TEST_MACHINE": "riscv64"}, "processor (riscv64)"),
+        ({"TEST_OS": "Linux", "TEST_LIBC": "musl libc (x86_64)"}, "Alpine Linux"),
+        ({"TEST_MACOS": "12.7.6"}, "macOS 13 or later"),
+    ],
+)
+def test_unsupported_system_is_refused_before_anything_changes(
+    installation, tmp_path, system, message
+):
+    result = installation.run(**system)
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert not installation.runtime.exists()
+    assert not installation.events()
+
+
+@pytest.mark.parametrize(
+    "system",
+    [
+        {"TEST_OS": "Linux", "TEST_MACHINE": "aarch64"},
+        {"TEST_MACHINE": "arm64", "TEST_MACOS": "13.0"},
+        {"TEST_MACOS": ""},
+    ],
+)
+def test_supported_systems_are_not_refused(installation, system):
+    result = installation.run(**system)
+    assert result.returncode == 0, result.stderr
+
+
 def test_fresh_manual_install_rerun_and_launcher_preserve_data(installation):
     archive = installation.runtime.parent / "tweetnook/archive.db"
     archive.parent.mkdir(parents=True)

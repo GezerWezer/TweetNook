@@ -45,8 +45,9 @@ Options:
   --details              Show file locations and maintenance commands after installation.
   -h, --help             Show this help and exit.
 
-Requires tar and curl or wget only when uv must be downloaded. uv downloads a private
-Python. The environment includes pip for TweetNook's existing service updater.
+Supports 64-bit Intel, AMD, and ARM computers with macOS 13 or later, or Linux other than
+Alpine. Requires tar and curl or wget only when uv must be downloaded. uv downloads
+a private Python. The environment includes pip for TweetNook's existing service updater.
 Existing archives/configuration are kept in their normal locations, outside the runtime.
 Run service installation as root or allow sudo. It creates a dedicated tweetnook
 account, with data in /var/lib/tweetnook, config in /etc/tweetnook, and cache in
@@ -145,6 +146,25 @@ done
 
 os=$(uname -s)
 case "$os" in Darwin|Linux) ;; *) die 'TweetNook currently supports macOS and Linux.' ;; esac
+# Some of TweetNook's packages are published only for these systems. Elsewhere pip would
+# fail partway through with an error about a package nobody asked for.
+machine=$(uname -m)
+# A 64-bit kernel can run a 32-bit system, as Raspberry Pi OS does, so uname isn't enough.
+if [[ $(getconf LONG_BIT 2>/dev/null || true) == 32 ]]; then
+    die "TweetNook doesn't support 32-bit systems. On a Raspberry Pi, install the 64-bit Raspberry Pi OS."
+fi
+case "$machine" in
+    x86_64|amd64|aarch64|arm64) ;;
+    *) die "TweetNook doesn't support this computer's processor ($machine). It needs a 64-bit Intel, AMD, or ARM one." ;;
+esac
+if [[ $os == Linux && $(ldd --version 2>&1 || true) == *musl* ]]; then
+    die "TweetNook doesn't support Alpine Linux. Use Debian, Ubuntu, or Fedora, for example. In a container, start from a Debian-based image."
+fi
+if [[ $os == Darwin ]]; then
+    macos=$(sw_vers -productVersion 2>/dev/null || true)
+    macos=${macos%%.*}
+    if [[ $macos =~ ^[0-9]+$ ]] && (( macos < 13 )); then die 'TweetNook needs macOS 13 or later.'; fi
+fi
 validate_path() {
     [[ $1 == /* && $1 != / && $1 != *[[:cntrl:]]* ]] || die 'Installation paths must be absolute directories without control characters.'
 }

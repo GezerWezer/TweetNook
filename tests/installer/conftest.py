@@ -149,7 +149,17 @@ def installation(tmp_path):
     events = tmp_path / "events.jsonl"
     fake_python = executable(tmp_path / "fake-python", FAKE_PYTHON, python=True)
     fake_uv = executable(commands / "uv", FAKE_UV, python=True)
-    executable(commands / "uname", 'printf "%s\\n" "${TEST_OS:-Darwin}"\n')
+    executable(
+        commands / "uname",
+        """\
+if [[ $1 == -m ]]; then echo "${TEST_MACHINE:-x86_64}"
+else echo "${TEST_OS:-Darwin}"
+fi
+""",
+    )
+    executable(commands / "getconf", 'echo "${TEST_BITS:-64}"\n')
+    executable(commands / "ldd", 'echo "${TEST_LIBC:-ldd (GNU libc) 2.41}"\n')
+    executable(commands / "sw_vers", 'echo "${TEST_MACOS:-15.2}"\n')
     executable(
         commands / "id",
         'if [[ $1 == -u ]]; then echo "${TEST_UID:-1000}"; else echo archiver; fi\n',
