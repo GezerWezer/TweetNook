@@ -368,8 +368,7 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
                 None if proposed else ((captured or {}).get("subtitle") or {}).get("text")
             )
             versions = observation.texts | ({captured_text} if captured_text else set())
-            history = observation.removed or len(versions) > 1
-            if history:
+            if observation.removed or len(versions) > 1:
                 tweet["note_history"] = True
             if raw is None:
                 continue
@@ -381,10 +380,6 @@ def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
                     raw = {**raw, "birdwatch_pivot": pivot}
             elif captured and not proposed:
                 raw = {key: value for key, value in raw.items() if key != "birdwatch_pivot"}
-            shown = raw.get("birdwatch_pivot")
-            if history and isinstance(shown, dict):
-                # Gives the note's header a history button.
-                raw = {**raw, "birdwatch_pivot": {**shown, "note_history": True}}
             if raw is not original:
                 tweet["raw_json"] = raw
 

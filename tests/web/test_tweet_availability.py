@@ -700,19 +700,19 @@ def test_checked_note_with_the_saved_text_keeps_the_saved_links(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("saved_note", "recorded", "history"),
+    ("saved_note", "recorded", "shown", "history"),
     [
-        # Seen unchanged since it was saved: nothing to show.
-        ("Note", [{"text": "Note"}], False),
+        # Seen unchanged since it was saved: no history to show.
+        ("Note", [{"text": "Note"}], "Note", False),
         # The check saw a different note than the one saved with the tweet.
-        ("Old", [{"text": "New"}], True),
+        ("Old", [{"text": "New"}], "New", True),
         # The only recorded version was taken down.
-        (None, [{"text": "Note"}, None], True),
+        (None, [{"text": "Note"}, None], None, True),
         # Two recorded versions.
-        (None, [{"text": "v1"}, {"text": "v2"}], True),
+        (None, [{"text": "v1"}, {"text": "v2"}], "v2", True),
     ],
 )
-def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
+def test_note_history_needs_a_change(tmp_path, saved_note, recorded, shown, history):
     raw = {"rest_id": "1", "legacy": {"full_text": "one"}}
     if saved_note:
         raw["birdwatch_pivot"] = {"subtitle": {"text": saved_note, "entities": []}}
@@ -734,10 +734,9 @@ def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
     try:
         (tweet,) = store.fetch_tweets_by_ids(["1"], include_objects=True)
         annotate_web_tweets(store, [tweet])
-        assert tweet.get("note_history", False) is history
-        pivot = tweet["raw_json"].get("birdwatch_pivot")
-        if pivot:
-            assert pivot.get("note_history", False) is history
+        model = post_model(tweet)
+        assert (model["note"] and model["note"]["text"]) == shown
+        assert model["display"]["note_history"] is history
     finally:
         store.close()
 

@@ -114,7 +114,6 @@ def test_articles_attach_to_quotes_nested_quotes_retweets_and_context(tmp_path):
         for article_tweet in (direct, nested, repost):
             assert article_tweet["article"]["title"] == "Article title"
             assert article_tweet["media"] == []
-        assert tweets[0]["quoted_tweet"]["media"] == []
 
 
 def test_deleted_article_keeps_saved_body_with_unavailable_warning(tmp_path):
