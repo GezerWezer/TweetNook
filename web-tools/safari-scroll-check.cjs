@@ -19,7 +19,7 @@ const tweets = Array.from({length: 12}, (_, i) => ({
     created_at: '2026-09-05T00:00:00Z', collections: [{name: 'likes', added_at: '2026-09-05T00:00:00Z', synced_at: '2026-09-05T00:00:00Z', folder_id: null}], raw_json: {},
     author: {id: '42', username: 'fixture', display_name: 'Offline fixture'},
     media: [{type: 'video', width: i % 2 ? 1280 : 720, height: i % 2 ? 720 : 1280,
-        download: {local_path: `fixture/video${i % 3 + 1}.mp4`}}],
+        download: {path: `/fixture/video${i % 3 + 1}.mp4`}}],
 }));
 const server = http.createServer((req, res) => {
     const route = new URL(req.url, 'http://localhost').pathname;
