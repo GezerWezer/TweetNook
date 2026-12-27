@@ -120,9 +120,10 @@ SIZES: tuple[OcrSize, ...] = ("tiny", "small", "medium")
 # Korean, a bigger detector found and read more, while the medium recogniser read no better
 # than the small one at several times the cost, and the tiny one read clearly worse.
 RECOGNIZER: OcrSize = "small"
-# Download sizes in MB, to show before downloading; the catalog doesn't record them.
-DETECTOR_MB: dict[OcrSize, float] = {"tiny": 1.7, "small": 9.5, "medium": 59.2}
-RECOGNIZER_MB = 20.3
+# Download sizes in millions of bytes, like the packs', to show before downloading and to total
+# a download's files before the server names their sizes; the catalog doesn't record them.
+DETECTOR_MB: dict[OcrSize, float] = {"tiny": 1.8, "small": 9.9, "medium": 62.1}
+RECOGNIZER_MB = 21.2
 _MODEL_PREFIX = "model:"
 
 
@@ -191,6 +192,7 @@ class ModelFile:
     filename: str
     url: str
     sha256: str
+    megabytes: float  # as listed; the server names the exact size
 
 
 def model_filenames(key: str) -> tuple[str, ...]:
@@ -206,7 +208,9 @@ def model_filenames(key: str) -> tuple[str, ...]:
     return (f"{PACKS_BY_KEY[key].key}_PP-OCRv5_rec_mobile.onnx",)
 
 
-def _catalog_file(task: Task, filename: str, version: str, model_type: str, lang: str) -> ModelFile:
+def _catalog_file(
+    task: Task, filename: str, version: str, model_type: str, lang: str, megabytes: float
+) -> ModelFile:
     from rapidocr.inference_engine.base import FileInfo, InferSession
     from rapidocr.utils.typings import EngineType, ModelType, OCRVersion, TaskType
 
@@ -219,7 +223,7 @@ def _catalog_file(task: Task, filename: str, version: str, model_type: str, lang
             model_type=ModelType(model_type),
         )
     )
-    return ModelFile(task, filename, str(info["model_dir"]), str(info["SHA256"]))
+    return ModelFile(task, filename, str(info["model_dir"]), str(info["SHA256"]), megabytes)
 
 
 def model_files(key: str) -> tuple[ModelFile, ...]:
@@ -231,10 +235,13 @@ def model_files(key: str) -> tuple[ModelFile, ...]:
     model = model_from_key(key)
     if model is not None:
         return (
-            _catalog_file("det", names[0], "PP-OCRv6", model.detector, "ch"),
-            _catalog_file("rec", names[1], "PP-OCRv6", model.recognizer, "ch"),
+            _catalog_file(
+                "det", names[0], "PP-OCRv6", model.detector, "ch", DETECTOR_MB[model.detector]
+            ),
+            _catalog_file("rec", names[1], "PP-OCRv6", model.recognizer, "ch", RECOGNIZER_MB),
         )
-    return (_catalog_file("rec", names[0], "PP-OCRv5", "mobile", key),)
+    pack = PACKS_BY_KEY[key]
+    return (_catalog_file("rec", names[0], "PP-OCRv5", "mobile", key, pack.megabytes),)
 
 
 def model_path(models_dir: Path, file: ModelFile) -> Path:
@@ -340,15 +347,20 @@ def download_models(
 
     Each file is checked against the catalog's checksum and published only once complete, so
     an interrupted download leaves nothing that looks installed. progress sees the bytes of
-    all the files together.
+    all the files together, with the files still to come counted at their listed sizes.
     """
     files = [file for file in model_files(key) if not model_path(models_dir, file).is_file()]
+    # Copies the package ships are instant, so they go first and the bar ends with the download.
+    files.sort(key=lambda file: _bundled(file) is None)
     finished = 0
-    for file in files:
+    for index, file in enumerate(files):
+        later = round(sum(waiting.megabytes for waiting in files[index + 1 :]) * 1e6)
 
-        def file_progress(done: int, total: int | None, before: int = finished) -> None:
+        def file_progress(
+            done: int, total: int | None, before: int = finished, after: int = later
+        ) -> None:
             if progress is not None:
-                progress(before + done, None if total is None else before + total)
+                progress(before + done, None if total is None else before + total + after)
 
         try:
             _fetch(file, model_path(models_dir, file), file_progress, transport)

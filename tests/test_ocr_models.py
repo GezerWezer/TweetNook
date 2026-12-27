@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -32,7 +33,8 @@ KOREAN = b"korean weights"
 
 
 def _file(task, name: str, body: bytes) -> ModelFile:
-    return ModelFile(task, name, f"https://models.test/{name}", hashlib.sha256(body).hexdigest())
+    digest = hashlib.sha256(body).hexdigest()
+    return ModelFile(task, name, f"https://models.test/{name}", digest, len(body) / 1e6)
 
 
 BASE = DEFAULT_MODEL.key  # the tiny detector and small recogniser
@@ -91,11 +93,28 @@ def test_download_saves_each_missing_file_once_with_progress_across_files(tmp_pa
         "/det_tiny.onnx",
         "/rec_small.onnx",
     ]  # the second call had nothing to fetch
+    # The total counts the recogniser from the start, so the bar isn't full after the detector.
     total = len(DET) + len(REC)
-    assert len(DET) in [done for done, _ in seen]
-    assert seen[-1] == (total, total)
-    assert [done for done, _ in seen] == sorted(done for done, _ in seen)
+    assert seen == [(len(DET), total), (total, total)]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["det_tiny.onnx", "rec_small.onnx"]
+
+
+def test_progress_ends_on_the_real_size_when_the_listed_one_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    listed = [replace(file, megabytes=0.02) for file in _catalog(BASE)]
+    monkeypatch.setattr(ocr_models, "model_files", lambda _key: listed)
+    seen: list[tuple[int, int | None]] = []
+
+    download_models(
+        tmp_path,
+        BASE,
+        progress=lambda done, total: seen.append((done, total)),
+        transport=_server(BODIES, []),
+    )
+
+    total = len(DET) + len(REC)
+    assert seen == [(len(DET), len(DET) + 20_000), (total, total)]
 
 
 def test_a_file_that_fails_its_checksum_is_not_kept(tmp_path: Path):
@@ -131,6 +150,25 @@ def test_a_bundled_copy_is_used_when_it_matches(tmp_path: Path, monkeypatch: pyt
     assert requested == ["/det_tiny.onnx"]  # the bundled detector didn't match, so it was fetched
     assert (tmp_path / "models" / "rec_small.onnx").read_bytes() == REC
     assert (tmp_path / "models" / "det_tiny.onnx").read_bytes() == DET
+
+
+def test_bundled_copies_come_first_so_progress_ends_with_the_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    copy = tmp_path / "rec_small.onnx"
+    copy.write_bytes(REC)
+    monkeypatch.setattr(ocr_models, "_bundled", lambda file: copy if file.task == "rec" else None)
+    seen: list[tuple[int, int | None]] = []
+
+    download_models(
+        tmp_path / "models",
+        BASE,
+        progress=lambda done, total: seen.append((done, total)),
+        transport=_server(BODIES, []),
+    )
+
+    total = len(DET) + len(REC)
+    assert seen == [(len(REC), total), (total, total)]
 
 
 def test_installed_packs_and_what_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

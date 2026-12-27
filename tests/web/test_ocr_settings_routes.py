@@ -25,7 +25,7 @@ def _catalog(key: str) -> tuple[ocr_models.ModelFile, ...]:
         else [f"det_{model.detector}.onnx", f"rec_{model.recognizer}.onnx"]
     )
     return tuple(
-        ocr_models.ModelFile("rec", name, "https://models.test", "0" * 64) for name in names
+        ocr_models.ModelFile("rec", name, "https://models.test", "0" * 64, 1.0) for name in names
     )
 
 
@@ -98,7 +98,7 @@ def _install(models_dir: Path, *keys: str) -> None:
 
 def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, models_dir):
     _install(models_dir, BALANCED.key, "korean")
-    (models_dir / "det_medium.onnx").write_bytes(b"x" * 1048576)
+    (models_dir / "det_medium.onnx").write_bytes(b"x" * 1_000_000)
     client = make_web_client(ocr_settings.router, store=store)
 
     body = client.get("/api/ocr").json()
@@ -112,7 +112,7 @@ def test_settings_list_the_detector_sizes_and_packs(make_web_client, store, mode
     sizes = {detector["size"]: detector for detector in body["detectors"]}
     assert list(sizes) == ["tiny", "small", "medium"]
     assert sizes["tiny"]["downloaded"] and not sizes["small"]["downloaded"]
-    assert sizes["medium"]["megabytes"] == 80  # 59.2 + 20.3
+    assert sizes["medium"]["megabytes"] == 83  # 62.1 + 21.2
     assert sizes["medium"]["model_key"] == "model:medium-small"
     assert body["unused_megabytes"] == 1.0  # the medium detector
     by_key = {pack["key"]: pack for pack in body["packs"]}

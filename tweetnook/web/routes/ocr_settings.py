@@ -160,7 +160,7 @@ def get_ocr_settings(_auth: Annotated[bool, Depends(verify_credentials)]):
                 }
                 for detector in DETECTORS
             ],
-            "unused_megabytes": round(sum(path.stat().st_size for path in unused) / 1048576, 1),
+            "unused_megabytes": round(sum(path.stat().st_size for path in unused) / 1e6, 1),
             "packs": [
                 {
                     "key": pack.key,
