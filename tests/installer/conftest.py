@@ -21,7 +21,10 @@ INSTALLER = Path(__file__).resolve().parents[2] / "install.sh"
 FAKE_PYTHON = """\
 import json
 import os
+import shutil
 import sys
+import time
+import zipfile
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -31,11 +34,7 @@ if args[:1] == ['-I']:
     args = args[1:]
 root = Path(sys.argv[0]).parent.parent
 if args[:1] == ['-c']:
-    if 'find_spec' in args[1]:
-        assert args[2:] == ['lancedb'], args
-        extras = (root / 'extras').read_text().split(',') if (root / 'extras').exists() else []
-        sys.exit(0 if 'legacy-migration' in extras else 1)
-    elif 'importlib.metadata' in args[1]:
+    if 'importlib.metadata' in args[1]:
         state = root / 'installed-version'
         if not state.exists():
             sys.exit(1)
@@ -54,9 +53,21 @@ elif args[:2] == ['-m', 'pip']:
     requirement = args[-1]
     latest = os.environ.get('TEST_LATEST', '9.8.7')
     version = requirement.split('==')[-1] if '==' in requirement else latest
+    if 'download' in args:
+        wheel = Path(args[args.index('--dest') + 1]) / f'tweetnook-{version}-py3-none-any.whl'
+        with zipfile.ZipFile(wheel, 'w') as package:
+            package.writestr('tweetnook/storage/schema.py', 'SCHEMA_VERSION = 15')
+        sys.exit()
+    if os.environ.get('TEST_PAUSE_UPDATE') and '--upgrade' in args:
+        time.sleep(3)
     (root / 'installed-version').write_text(version)
-    if '[' in requirement:
-        (root / 'extras').write_text(requirement.split('[', 1)[1].split(']', 1)[0])
+    packages = root / 'lib/python3.12/site-packages'
+    for old in packages.glob('tweetnook-*.dist-info'):
+        shutil.rmtree(old)
+    (packages / f'tweetnook-{version}.dist-info').mkdir(parents=True)
+    (packages / f'tweetnook-{version}.dist-info/METADATA').touch()
+    if '[legacy-migration]' in requirement:
+        (packages / 'lancedb').mkdir(exist_ok=True)
 elif args[:1] == ['-m'] and args[1] in ('tweetnook', 'tweetnook.system_install'):
     if args[2:] == ['--version']:
         print('tweetnook ' + (root / 'installed-version').read_text())
@@ -80,6 +91,7 @@ elif args[:1] == ['-']:
             sys.exit(4)
         print(os.environ.get('TEST_WEB_STATUS', 'network http://192.0.2.10:8000 8000'))
     else:
+        sys.argv = args
         exec(compile(source, '<installer-check>', 'exec'))
 else:
     raise AssertionError(args)
@@ -99,12 +111,17 @@ if os.environ.get('TEST_PAUSE_UV'):
     time.sleep(4)
 with open(os.environ['TEST_EVENTS'], 'a') as log:
     log.write(json.dumps(['uv', *args, os.environ.get('UV_PYTHON_INSTALL_DIR')]) + '\\n')
+with open(os.environ['TEST_EVENTS'] + '.preference', 'a') as log:
+    log.write(os.environ.get('UV_PYTHON_PREFERENCE', 'any') + '\\n')
+if os.environ.get('TEST_NO_MANAGED_PYTHON') and 'UV_PYTHON_PREFERENCE' in os.environ:
+    sys.exit(2)
 if 'venv' in args:
     root = Path(args[-1])
     root.mkdir(exist_ok='--allow-existing' in args)
     if os.environ.get('TEST_FAIL_SEED'):
         sys.exit(8)
-    (root / 'bin').mkdir()
+    (root / 'bin').mkdir(exist_ok=True)
+    (root / 'bin/python').unlink(missing_ok=True)
     (root / 'pyvenv.cfg').write_text('home = fake\\n')
     shutil.copy(os.environ['TEST_PYTHON'], root / 'bin/python')
     (root / 'pip-ready').touch()
@@ -141,6 +158,10 @@ def installation(tmp_path):
         commands / "systemctl",
         """\
 if [[ $* == *LoadState* ]]; then echo "${TEST_UNIT_STATE:-not-found}"
+elif [[ $* == *ExecStart* ]]; then
+    if [[ ${TEST_UNIT_PYTHON:-} ]]; then
+        echo "{ path=$TEST_UNIT_PYTHON ; argv[]=$TEST_UNIT_PYTHON -m tweetnook serve ; pid=0 }"
+    fi
 elif [[ $* == *Version* ]]; then
     [[ ${TEST_SYSTEMD:-no} == yes ]] || exit 1
     echo 256
@@ -152,7 +173,11 @@ fi
     )
     executable(
         commands / "sudo",
-        'printf "sudo\\n" >> "$TEST_ADMIN_EVENTS"\nexec env TEST_UID=0 "$@"\n',
+        """\
+printf "sudo\\n" >> "$TEST_ADMIN_EVENTS"
+unset http_proxy https_proxy
+exec env TEST_UID=0 PATH="${TEST_SUDO_PATH:-$PATH}" "$@"
+""",
     )
     executable(
         commands / "getent",
@@ -173,6 +198,10 @@ fi
         'printf "install %s\\n" "$*" >> "$TEST_ADMIN_EVENTS"\n',
     )
     executable(commands / "nologin", "exit 1\n")
+    executable(
+        commands / "runuser",
+        '[[ $1 == -u && $3 == -- ]] || exit 98\nshift 3\nexec "$@"\n',
+    )
     executable(
         commands / "stat",
         """\
@@ -221,7 +250,9 @@ fi
             return args
 
         def run(self, *args, **changes):
-            args = self.system_args(args, changes)
+            return self.run_exactly(*self.system_args(args, changes), **changes)
+
+        def run_exactly(self, *args, **changes):
             return subprocess.run(
                 ["/bin/bash", str(INSTALLER), *args],
                 env={**env, **changes},
@@ -256,12 +287,34 @@ fi
                 cwd=tmp_path,
             )
 
-        def interactive(self, choice, *, interrupt_at=None, **changes):
+        def hang_up_at(self, text, **changes):
+            """Close a real controlling terminal mid-run, as a dropped SSH connection does."""
+            args = self.system_args((), changes)
+            pid, master = pty.fork()
+            if pid == 0:
+                os.chdir(tmp_path)
+                environment = {**env, "TERM": "xterm", **changes}
+                os.execve(
+                    "/bin/bash", ["/bin/bash", str(INSTALLER), "--service", *args], environment
+                )
+            output = b""
+            while text not in output.decode(errors="ignore"):
+                output += os.read(master, 4096)
+            time.sleep(0.5)
+            os.close(master)
+            os.waitpid(pid, 0)
+            # The installer's own shell outlives the one that was reading the script.
+            deadline = time.monotonic() + 10
+            while (self.system_runtime / ".install-lock").exists():
+                assert time.monotonic() < deadline, "The installer never cleaned up."
+                time.sleep(0.1)
+
+        def interactive(self, choice, *, interrupt_at=None, args=(), **changes):
             master, slave = pty.openpty()
             process = None
             try:
                 process = subprocess.Popen(
-                    ["/bin/bash", str(INSTALLER), *self.system_args((), changes)],
+                    ["/bin/bash", str(INSTALLER), *self.system_args(args, changes)],
                     env={**env, **changes},
                     stdin=slave,
                     stdout=slave,
@@ -321,3 +374,6 @@ fi
             return path.read_text().splitlines() if path.exists() else []
 
     return Installation()
+
+
+ROOT_LINUX = {"TEST_OS": "Linux", "TEST_SYSTEMD": "yes", "TEST_UID": "0"}

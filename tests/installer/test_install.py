@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tomllib
 
 import pytest
 
-from tests.installer.conftest import INSTALLER, executable
+from tests.installer.conftest import INSTALLER, ROOT_LINUX, executable
 
 
 def test_help_is_available_without_python_or_root_permissions(installation):
@@ -651,3 +652,97 @@ def test_refused_sudo_stops_the_install_and_removes_the_handoff(installation, tm
         assert "PARENT_ALIVE:7:" in result.stdout
     assert not installation.system_runtime.exists()
     assert not list(tmp_path.glob("tweetnook-install-source.*"))
+
+
+def test_private_python_is_preferred_with_a_fallback(installation, tmp_path):
+    preferences = tmp_path / "events.jsonl.preference"
+    result = installation.run("--no-service", TEST_NO_MANAGED_PYTHON="1")
+    assert result.returncode == 0, result.stderr
+    assert preferences.read_text().split() == ["only-managed", "any"]
+
+
+def test_requested_python_may_be_any_installed_one(installation, tmp_path):
+    result = installation.run("--no-service", "--python", "/usr/bin/python3.13")
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "events.jsonl.preference").read_text().split() == ["any"]
+
+
+def test_service_account_matches_through_a_linked_directory(installation, tmp_path):
+    # Red Hat's sudo finds /sbin/nologin where a root shell finds /usr/sbin/nologin.
+    (tmp_path / "sbin").symlink_to(tmp_path / "commands")
+    account = f"tweetnook:x:999:999::/var/lib/tweetnook:{tmp_path / 'sbin/nologin'}"
+    result = installation.run(TEST_ACCOUNT=account, **ROOT_LINUX)
+    assert result.returncode == 0, result.stderr
+    assert "TweetNook is running" in result.stdout
+
+
+def test_missing_tar_is_named(installation, tmp_path):
+    commands = tmp_path / "commands"
+    (commands / "uv").unlink()
+    # A PATH without the system's own directories, where every Unix has tar.
+    for name in ("bash", "cat", "sed", "tail", "wc", "mktemp", "mkdir", "rmdir", "rm", "dirname"):
+        (commands / name).symlink_to(shutil.which(name))
+    (commands / "basename").symlink_to(shutil.which("basename"))
+    result = installation.run("--no-service", PATH=str(commands))
+    assert result.returncode != 0
+    assert "Install tar, then rerun this installer." in result.stderr
+
+
+def test_sudo_keeps_proxy_settings_without_showing_them(installation, tmp_path):
+    proxy = "http://user:p$ss@proxy.example:3128"
+    executable(tmp_path / "commands/nologin", "exit 1\n")
+    # The first command only the elevated copy runs records what reached it.
+    executable(
+        tmp_path / "commands/useradd",
+        f'printf "%s" "$https_proxy" > {shlex.quote(str(tmp_path / "proxy"))}\n'
+        'touch "$TEST_ACCOUNT_CREATED"\n',
+    )
+    sudo = tmp_path / "commands/sudo"
+    sudo.write_text(
+        sudo.read_text().replace("unset", 'printf "%s\\n" "$*" >> "$TEST_ADMIN_EVENTS"\nunset')
+    )
+    result = installation.run(TEST_OS="Linux", TEST_SYSTEMD="yes", https_proxy=proxy)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "proxy").read_text() == proxy
+    assert not any("proxy.example" in event for event in installation.admin_events())
+
+
+def test_path_hint_uses_the_users_path_not_sudos(installation, tmp_path):
+    commands = f"{tmp_path / 'commands'}{os.pathsep}{os.defpath}"
+    installation.system_bin.mkdir()
+    linux = {"TEST_OS": "Linux", "TEST_SYSTEMD": "yes", "TEST_SUDO_PATH": commands}
+    result = installation.run(PATH=f"{installation.system_bin}{os.pathsep}{commands}", **linux)
+    assert result.returncode == 0, result.stderr
+    assert "add its directory to PATH" not in result.stdout
+
+
+def test_early_error_has_its_own_line_and_no_empty_log(installation, tmp_path):
+    assert installation.run("--no-service").returncode == 0
+    (installation.runtime / ".install-lock").mkdir()
+    code, output = installation.interactive("\n\n", TERM="xterm-256color")
+    assert code == 1
+    error = next(line for line in output.splitlines() if "Another installer" in line)
+    assert "Check requirements" not in error
+    assert "Diagnostic log" not in output
+    assert not list(tmp_path.glob("tweetnook-install.*"))
+
+
+@pytest.mark.parametrize(
+    ("status", "warned"),
+    [
+        ("network http://192.0.2.10:8000 8000 open", True),
+        ("network http://192.0.2.10:8000 8000 password", False),
+        ("local http://127.0.0.1:8000 8000 open", False),
+    ],
+)
+def test_open_network_service_says_no_password_is_set(installation, status, warned):
+    result = installation.run(TEST_WEB_STATUS=status, **ROOT_LINUX)
+    assert result.returncode == 0, result.stderr
+    assert ("No password is set yet" in result.stdout) == warned
+
+
+@pytest.mark.parametrize("access", ["local", "network"])
+def test_new_personal_install_open_to_the_network_mentions_a_password(installation, access):
+    result = installation.run("--no-service", "--access", access)
+    assert result.returncode == 0, result.stderr
+    assert ("Until you add a password" in result.stdout) == (access == "network")

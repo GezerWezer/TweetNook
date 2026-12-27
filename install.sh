@@ -45,8 +45,8 @@ Options:
   --details              Show file locations and maintenance commands after installation.
   -h, --help             Show this help and exit.
 
-Requires curl or wget only when uv must be downloaded. Missing Python is downloaded
-by uv. The environment includes pip for TweetNook's existing service updater.
+Requires tar and curl or wget only when uv must be downloaded. uv downloads a private
+Python. The environment includes pip for TweetNook's existing service updater.
 Existing archives/configuration are kept in their normal locations, outside the runtime.
 Run service installation as root or allow sudo. It creates a dedicated tweetnook
 account, with data in /var/lib/tweetnook, config in /etc/tweetnook, and cache in
@@ -57,7 +57,13 @@ A service unit this installer did not create is never replaced; use its own upda
 HELP
 }
 
-die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+step_active=false
+die() {
+    # During a step, cleanup shows the message under the failed row.
+    if $step_active; then printf 'Error: %s\n' "$*" >> "$log_file"
+    else printf 'Error: %s\n' "$*" >&2; fi
+    exit 1
+}
 say() { printf '  %s\n' "$*"; }
 quote_command() { printf '  '; printf '%q ' "$@"; printf '\n'; }
 styled() {
@@ -80,11 +86,10 @@ ask() {
         say "$hint"
     done
 }
-step_active=false
 start_step() {
     step_label=$1
     step_active=true
-    if [[ -n ${log_file:-} ]]; then step_log_start=$(( $(wc -l < "$log_file") + 1 )); fi
+    step_log_start=$(( $(wc -l < "$log_file") + 1 ))
     if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '  \302\267 %s\342\200\246' "$step_label"; fi
 }
 finish_step() {
@@ -100,6 +105,8 @@ mode_option=false
 install_dir_option=false
 bin_dir_option=false
 original_args=("$@")
+# sudo changes PATH, so the elevated copy is given the user's own for the final hint.
+user_path=${user_path:-$PATH}
 migration=false
 access=
 access_option=false
@@ -108,6 +115,7 @@ reinstall=false
 details=false
 version=
 python_request=3.12
+python_option=false
 install_dir=${XDG_DATA_HOME:-${HOME:-}/.local/share}/tweetnook-runtime
 bin_dir=${HOME:-}/.local/bin
 while [[ $# -gt 0 ]]; do
@@ -124,7 +132,7 @@ while [[ $# -gt 0 ]]; do
             [[ $# -ge 2 && -n $2 && $2 != --* ]] || die "$1 requires a value."
             case "$1" in
                 --version) version=$2 ;;
-                --python) python_request=$2 ;;
+                --python) python_request=$2; python_option=true ;;
                 --install-dir) install_dir=$2; install_dir_option=true ;;
                 --bin-dir) bin_dir=$2; bin_dir_option=true ;;
                 --access) access=$2; access_option=true ;;
@@ -147,14 +155,45 @@ if [[ -n $version && ! $version =~ ^[0-9][a-zA-Z0-9.!+_-]*$ ]]; then
     die '--version must be a version number, not a package name, URL, or path.'
 fi
 
+personal_marker=tweetnook-installer-v1
+system_marker=tweetnook-system-installer-v1
 installer_marker() { cat "$1/.tweetnook-installer" 2>/dev/null || true; }
+# Read from file names, not by running the environment's Python, so an installation whose
+# Python has disappeared is still recognized and can be repaired.
 installed_version_in() {
-    [[ ! -L $1/venv && -f $1/venv/pyvenv.cfg && -x $1/venv/bin/python ]] || return 1
-    "$1/venv/bin/python" -I -c 'from importlib.metadata import version; print(version("tweetnook"))' 2>/dev/null
+    local info found=
+    for info in "$1"/venv/lib/python*/site-packages/tweetnook-*.dist-info; do
+        if [[ -f $info/METADATA ]]; then found=${info##*/tweetnook-}; found=${found%.dist-info}; fi
+    done
+    printf '%s' "$found"
 }
-has_module() {
-    "$1" -I -c 'import importlib.util, sys
-sys.exit(0 if importlib.util.find_spec(sys.argv[1]) else 1)' "$2" 2>/dev/null
+has_module_in() {
+    local module
+    for module in "$1"/venv/lib/python*/site-packages/"$2"; do
+        if [[ -d $module ]]; then return 0; fi
+    done
+    return 1
+}
+launcher_for() {
+    # Only the parent has to exist, so a launcher outlives a runtime that was deleted by hand.
+    local parent entrypoint=tweetnook
+    parent=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) || return 1
+    if [[ $2 == service ]]; then entrypoint=tweetnook.system_install; fi
+    printf '#!/usr/bin/env bash\n# Managed by the TweetNook installer.\nexec %q -I -m %s "$@"\n' \
+        "$parent/$(basename "$1")/venv/bin/python" "$entrypoint"
+}
+is_launcher_for() {
+    local expected
+    [[ -f $1 && ! -L $1 ]] && expected=$(launcher_for "$2" "$3") && [[ $(cat "$1") == "$expected" ]]
+}
+on_path() {
+    local entry entries
+    IFS=: read -r -a entries <<< "$user_path"
+    for entry in "${entries[@]}"; do
+        # Compares directories, not names: Fedora's /usr/local/sbin is a link to bin.
+        if [[ $entry -ef $1 ]]; then return 0; fi
+    done
+    return 1
 }
 
 existing=
@@ -168,19 +207,29 @@ if [[ $os == Linux ]] && command -v systemctl >/dev/null 2>&1; then
     if [[ -n $unit_state && $unit_state != not-found ]]; then
         existing_runtime=/opt/tweetnook
         if $install_dir_option; then existing_runtime=$install_dir; fi
-        if [[ $(installer_marker "$existing_runtime") == tweetnook-system-installer-v1 ]] \
-            && existing_version=$(installed_version_in "$existing_runtime"); then
-            existing=service
-        else
+        # The unit names the runtime it was installed with, including a custom one.
+        unit_python=$(systemctl show tweetnook.service --property=ExecStart --value 2>/dev/null || true)
+        unit_python=${unit_python#*path=}
+        unit_python=${unit_python%% ; argv*}
+        case "$unit_python" in /*/venv/bin/python) existing_runtime=${unit_python%/venv/bin/python} ;; esac
+        if [[ $(installer_marker "$existing_runtime") != "$system_marker" ]]; then
             die 'A tweetnook.service unit already exists that this installer did not create. Use tweetnook update from that installation; do not install a second copy. See README.md for migration guidance.'
         fi
+        if $install_dir_option && [[ ! $install_dir -ef $existing_runtime ]]; then
+            die "TweetNook is already installed in $existing_runtime. Rerun without --install-dir to update it."
+        fi
+        existing=service
+        install_dir=$existing_runtime
+        existing_version=$(installed_version_in "$existing_runtime")
     fi
     if systemctl show --property=Version --value >/dev/null 2>&1; then systemd=true; fi
 fi
-if [[ -z $existing && $(installer_marker "$install_dir") == tweetnook-installer-v1 ]] \
-    && existing_version=$(installed_version_in "$install_dir"); then
-    existing=manual
-    existing_runtime=$install_dir
+if [[ -z $existing && $(installer_marker "$install_dir") == "$personal_marker" ]]; then
+    existing_version=$(installed_version_in "$install_dir")
+    if [[ -n $existing_version ]]; then
+        existing=manual
+        existing_runtime=$install_dir
+    fi
 fi
 existing_migration=false
 if [[ -n $existing ]]; then
@@ -192,7 +241,9 @@ if [[ -n $existing ]]; then
     fi
     mode=$existing
     # Updates must keep a previously installed migration add-on and refresh its dependencies.
-    if has_module "$existing_runtime/venv/bin/python" lancedb; then existing_migration=true; fi
+    if has_module_in "$existing_runtime" lancedb; then existing_migration=true; fi
+    # Without a version there is nothing to repeat: the package itself is missing.
+    if $reinstall && [[ -z $existing_version ]]; then reinstall=false; fi
     if $reinstall && [[ -n $version && $version != "$existing_version" ]]; then
         die "--reinstall keeps the installed version ($existing_version). Use --version without --reinstall to change versions."
     fi
@@ -209,13 +260,10 @@ prompt=false
 if [[ -t 0 && -t 1 ]] && ! $mode_option; then prompt=true; fi
 trap cancel INT
 if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then heading $'TweetNook \302\267 Install'; fi
-if $prompt && [[ $action == update ]]; then
+# A requested version or a missing package leaves nothing to choose.
+if $prompt && [[ $action == update && -z $version && -n $existing_version ]]; then
     heading "TweetNook $existing_version is already installed"
-    if [[ -n $version ]]; then
-        styled 1 "1. Install version $version (recommended)"
-    else
-        styled 1 '1. Update to the latest version (recommended)'
-    fi
+    styled 1 '1. Update to the latest version (recommended)'
     say '   Keeps your archive, settings, and add-ons.'
     printf '\n'
     say "2. Reinstall $existing_version"
@@ -282,18 +330,21 @@ needs_sudo=false
 if [[ $mode == service ]]; then
     $systemd || die '--service requires Linux with running systemd. Use --no-service for manual startup.'
     for candidate in "$install_dir" "${XDG_DATA_HOME:-${HOME:-}/.local/share}/tweetnook-runtime"; do
-        if [[ -f $candidate/.tweetnook-installer && $(cat "$candidate/.tweetnook-installer") == tweetnook-installer-v1 ]]; then
+        if [[ $(installer_marker "$candidate") == "$personal_marker" ]]; then
             die 'An existing personal installation was found. Keep its current paths and use tweetnook update; migration must be explicit.'
         fi
     done
+    if [[ $existing != service ]] && ! $install_dir_option; then install_dir=/opt/tweetnook; fi
+    $bin_dir_option || bin_dir=/usr/local/bin
     if [[ $(id -u) != 0 ]]; then
-        # Never turn an existing personal install into a different, empty archive.
-        [[ $existing == service || -z $(command -v tweetnook || true) ]] || die 'TweetNook is already on PATH. Keep using that installation; do not install a second copy.'
+        # Never turn an existing personal install into a different, empty archive. A command
+        # left by this service, for example after `tweetnook service uninstall`, is its own.
+        existing_command=$(command -v tweetnook || true)
+        [[ $existing == service || -z $existing_command ]] || is_launcher_for "$existing_command" "$install_dir" service \
+            || die 'TweetNook is already on PATH. Keep using that installation; do not install a second copy.'
         command -v sudo >/dev/null 2>&1 || die 'Run service installation as root or install sudo.'
         needs_sudo=true
     fi
-    $install_dir_option || install_dir=/opt/tweetnook
-    $bin_dir_option || bin_dir=/usr/local/bin
     PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
     export PATH
     umask 022
@@ -304,6 +355,15 @@ else
     [[ $(id -u) != 0 ]] || die 'Run personal/manual installation as your regular user, without sudo. Root installation requires Linux with systemd and --service.'
     [[ -n ${HOME:-} && $HOME == /* ]] || die 'HOME must be an absolute path.'
 fi
+# Keep the command an installation already has, wherever an earlier --bin-dir put it.
+bin_dir_found=false
+if ! $bin_dir_option; then
+    existing_command=$(command -v tweetnook || true)
+    if is_launcher_for "$existing_command" "$install_dir" "$mode"; then
+        bin_dir=$(dirname "$existing_command")
+        bin_dir_found=true
+    fi
+fi
 validate_path "$install_dir"
 validate_path "$bin_dir"
 
@@ -313,7 +373,7 @@ if [[ ${TWEETNOOK_INSTALL_REVIEWED:-} != 1 ]]; then
     if [[ $mode == service ]]; then startup='Background service'; fi
     case "$action" in
         install) heading 'Ready to install'; say "$startup"$' \302\267 '"$release" ;;
-        update) heading 'Ready to update'; say "$startup"$' \302\267 '"$existing_version"$' \342\206\222 '"$release" ;;
+        update) heading 'Ready to update'; say "$startup"$' \302\267 '"${existing_version:-incomplete installation}"$' \342\206\222 '"$release" ;;
         reinstall) heading 'Ready to reinstall'; say "$startup"$' \302\267 '"$existing_version" ;;
     esac
     if [[ $mode == service ]]; then
@@ -340,6 +400,7 @@ fi
 if $needs_sudo; then
     $mode_option || original_args+=(--service)
     if $access_chosen; then original_args+=(--access "$access"); fi
+    if $bin_dir_found; then original_args+=(--bin-dir "$bin_dir"); fi
     if [[ $action == reinstall ]]; then original_args+=(--reinstall); fi
     say 'Requesting administrator access...'
     # This marker only avoids repeating the reviewed UI; explicit flags already
@@ -348,9 +409,18 @@ if $needs_sudo; then
     # string to sudo would copy the whole script into its log, so write it down instead.
     elevated_source=$(mktemp "${TMPDIR:-/tmp}/tweetnook-install-source.XXXXXX")
     trap 'rm -f -- "$elevated_source"' EXIT
+    trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    printf '%s\n' "$BASH_EXECUTION_STRING" > "$elevated_source"
+    {
+        # sudo drops these too. They go in this private file because proxy addresses can hold
+        # passwords, which would otherwise show in sudo's log and the process list.
+        for name in http_proxy https_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY; do
+            if [[ -n ${!name:-} ]]; then printf 'export %s=%q\n' "$name" "${!name}"; fi
+        done
+        printf 'user_path=%q\n' "$user_path"
+        printf '%s\n' "$BASH_EXECUTION_STRING"
+    } > "$elevated_source"
     elevated_status=0
     sudo env TWEETNOOK_INSTALL_REVIEWED=1 bash "$elevated_source" "${original_args[@]}" || elevated_status=$?
     exit "$elevated_status"
@@ -362,37 +432,46 @@ log_file=$(mktemp "${TMPDIR:-/tmp}/tweetnook-install.XXXXXX")
 exec 3>&1 4>&2
 lock_dir=
 download_file=
+download_dir=
 launcher_temp=
+log_shown=false
 service_attempted=false
 service_stopped=false
 cleanup() {
-    local status=$?
+    local status=$? restarted=
+    # The terminal may be gone, for example after a dropped SSH connection. A message that
+    # can't be printed must not keep the service stopped or leave the lock behind.
+    set +e
+    trap '' HUP INT TERM PIPE
+    if [[ $status != 0 ]] && $service_stopped; then
+        if systemctl start tweetnook.service >> "$log_file" 2>&1; then restarted=yes; else restarted=no; fi
+    fi
+    [[ -z $download_file ]] || rm -f "$download_file"
+    [[ -z $download_dir ]] || rm -rf "$download_dir"
+    [[ -z $launcher_temp ]] || rm -f "$launcher_temp"
+    [[ -z $lock_dir ]] || rmdir "$lock_dir"
     exec 1>&3 2>&4 3>&- 4>&-
     finish_step "$status"
-    if [[ $status != 0 ]]; then
-        heading 'Installation needs attention' >&2
-        if [[ -s $log_file ]]; then
-            sed -n "${step_log_start:-1},\$p" "$log_file" | tail -n 12 >&2
-        fi
-        if $service_stopped; then
-            if systemctl start tweetnook.service >> "$log_file" 2>&1; then
-                printf '\n  The background service was started again.\n' >&2
-            else
-                printf '\n  The background service could not be started again.\n' >&2
-            fi
-        fi
-        printf '\n  Diagnostic log:\n  %s\n' "$log_file" >&2
-        if $service_attempted; then
-            printf '  Check the service:\n' >&2
-            quote_command "$launcher" service status >&2
-            printf '  View the error log:\n  journalctl -u tweetnook -n 50 --no-pager\n' >&2
-        fi
+    if [[ $status == 0 ]]; then rm -f "$log_file"; return; fi
+    heading 'Installation needs attention' >&2
+    if [[ -s $log_file ]]; then
+        sed -n "${step_log_start:-1},\$p" "$log_file" | tail -n 12 >&2
+    fi
+    case "$restarted" in
+        yes) printf '\n  The background service was started again.\n' >&2 ;;
+        no) printf '\n  The background service could not be started again.\n' >&2 ;;
+    esac
+    # Until a command has run, the log holds only the error shown above.
+    if $log_shown; then printf '\n  Diagnostic log:\n  %s\n' "$log_file" >&2
     else rm -f "$log_file"; fi
-    [[ -z $download_file ]] || rm -f "$download_file"
-    [[ -z $launcher_temp ]] || rm -f "$launcher_temp"
-    [[ -z $lock_dir ]] || rmdir "$lock_dir" || true
+    if $service_attempted; then
+        printf '  Check the service:\n' >&2
+        quote_command "$launcher" service status >&2
+        printf '  View the error log:\n  journalctl -u tweetnook -n 50 --no-pager\n' >&2
+    fi
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -426,20 +505,17 @@ fi
 venv_dir=$install_dir/venv
 python=$venv_dir/bin/python
 launcher=$bin_dir/tweetnook
-entrypoint=tweetnook
-if [[ $mode == service ]]; then entrypoint=tweetnook.system_install; fi
-launcher_text=$(printf '#!/usr/bin/env bash\n# Managed by the TweetNook installer.\nexec %q -I -m %s "$@"\n' "$python" "$entrypoint")
 if [[ -e $launcher || -L $launcher ]]; then
-    [[ -f $launcher && ! -L $launcher && $(cat "$launcher") == "$launcher_text" ]] || die "Refusing to replace an existing command: $launcher. Keep using that installation, or choose another --bin-dir."
+    is_launcher_for "$launcher" "$install_dir" "$mode" || die "Refusing to replace an existing command: $launcher. Keep using that installation, or choose another --bin-dir."
 fi
 existing_command=$(command -v tweetnook || true)
-if [[ -n $existing_command && $existing_command != "$launcher" ]]; then
+if [[ -n $existing_command && ! $existing_command -ef $launcher ]]; then
     die "TweetNook is already on PATH at $existing_command. Keep using it, or remove its PATH entry before installing a separate environment. Your archive does not need to move."
 fi
 
 marker=$install_dir/.tweetnook-installer
-marker_value=tweetnook-installer-v1
-if [[ $mode == service ]]; then marker_value=tweetnook-system-installer-v1; fi
+marker_value=$personal_marker
+if [[ $mode == service ]]; then marker_value=$system_marker; fi
 if [[ -e $install_dir ]]; then
     [[ -d $install_dir && -O $install_dir && -f $marker && ! -L $marker && $(cat "$marker") == "$marker_value" ]] || die "Refusing to modify an unmanaged runtime directory: $install_dir"
 else
@@ -449,6 +525,7 @@ fi
 mkdir "$install_dir/.install-lock" 2>/dev/null || die "Another installer may be running. If it was interrupted, remove the empty $install_dir/.install-lock directory before retrying."
 lock_dir=$install_dir/.install-lock
 finish_step
+log_shown=true
 
 ensure_uv() {
     if [[ -x $install_dir/bootstrap/uv ]]; then
@@ -456,6 +533,8 @@ ensure_uv() {
     elif command -v uv >/dev/null 2>&1; then
         uv=$(command -v uv)
     else
+        # uv's own installer needs it, and minimal Red Hat-based systems don't have it.
+        command -v tar >/dev/null 2>&1 || die 'Install tar, then rerun this installer.'
         say 'Downloading uv from astral.sh to prepare the private Python environment...'
         download_file=$(mktemp "${TMPDIR:-/tmp}/tweetnook-uv.XXXXXX")
         if command -v curl >/dev/null 2>&1; then
@@ -471,6 +550,10 @@ ensure_uv() {
     fi
 }
 
+create_environment() {
+    UV_PYTHON_INSTALL_DIR="$install_dir/python" "$uv" --no-config venv --no-project \
+        --allow-existing --seed --python "$python_request" "$venv_dir"
+}
 prepare_environment() {
     [[ ! -L $venv_dir ]] || die 'The private environment must not be a symbolic link.'
     if [[ ! -f $venv_dir/pyvenv.cfg || ! -x $python ]]; then
@@ -478,8 +561,13 @@ prepare_environment() {
         say "Creating the private Python environment in $venv_dir ..."
         # This is a normal venv, not a uv tool environment; pip remains its package manager.
         # Resume an interrupted creation without clearing unrelated diagnostic files.
-        UV_PYTHON_INSTALL_DIR="$install_dir/python" "$uv" --no-config venv --no-project \
-            --allow-existing --seed --python "$python_request" "$venv_dir"
+        # Prefer a private Python: one that belongs to the system disappears when the system
+        # moves to a newer version. The system's is the fallback where downloads are blocked.
+        if $python_option; then create_environment
+        elif ! UV_PYTHON_PREFERENCE=only-managed create_environment; then
+            say 'Could not download Python. Using one already on this computer ...'
+            create_environment
+        fi
     fi
     [[ -f $venv_dir/pyvenv.cfg && -x $python ]] || die "The private environment is incomplete: $venv_dir. Preserve it for diagnosis and choose a new --install-dir to retry."
     "$python" -I -c 'import sys; assert sys.version_info >= (3, 12), "Python 3.12 or newer is required"; assert sys.prefix != sys.base_prefix, "Expected a virtual environment"'
@@ -528,9 +616,54 @@ pip_install() { "$python" -I -m pip --isolated install --disable-pip-version-che
 read_version() {
     "$python" -I -c 'from importlib.metadata import version; print(version("tweetnook"))' 2>/dev/null || true
 }
+archive_file() {
+    if [[ $mode == service ]]; then printf '/var/lib/tweetnook/archive.db'
+    elif [[ -n ${XDG_DATA_HOME:-} ]]; then printf '%s/tweetnook/archive.db' "$XDG_DATA_HOME"
+    elif [[ $os == Darwin ]]; then printf '%s/Library/Application Support/tweetnook/archive.db' "$HOME"
+    else printf '%s/.local/share/tweetnook/archive.db' "$HOME"; fi
+}
+check_archive_version() {
+    # An archive upgraded by a newer release can't be opened by an older one, which would
+    # start and answer all the same. Look before the current version is stopped or replaced.
+    local archive=$1 supported saved reader=("$python")
+    download_dir=$(mktemp -d "${TMPDIR:-/tmp}/tweetnook-package.XXXXXX")
+    "$python" -I -m pip --isolated download --quiet --disable-pip-version-check --no-deps \
+        --only-binary :all: --dest "$download_dir" "tweetnook==$version"
+    supported=$("$python" -I - "$download_dir" <<'PACKAGE'
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+for wheel in Path(sys.argv[1]).glob("*.whl"):
+    with zipfile.ZipFile(wheel) as package:
+        for name in package.namelist():
+            if name.startswith("tweetnook/storage/") and name.endswith(".py"):
+                found = re.search(rb"^SCHEMA_VERSION = (\d+)", package.read(name), re.M)
+                if found:
+                    print(int(found[1]))
+                    raise SystemExit
+PACKAGE
+    )
+    # Read as the archive's owner: SQLite can create files beside it even when reading.
+    if [[ $mode == service ]]; then reader=(runuser -u tweetnook -- "$python"); fi
+    saved=$("${reader[@]}" -I - "$archive" <<'ARCHIVE'
+import sqlite3
+import sys
+from pathlib import Path
+
+connection = sqlite3.connect(f"{Path(sys.argv[1]).as_uri()}?mode=ro", uri=True)
+print(connection.execute("PRAGMA user_version").fetchone()[0])
+ARCHIVE
+    )
+    if [[ -n $supported ]] && (( saved > supported )); then
+        die "TweetNook $version can't open your archive, because a newer version has upgraded it. To go back, restore a backup made before that upgrade."
+    fi
+}
 install_package() {
     installed_version=$(read_version)
     if [[ -n $existing ]]; then
+        installed_version=${installed_version:-$existing_version}
         # Any background service was stopped above; a remaining process would keep
         # old code loaded while its files change underneath it.
         check_stopped
@@ -558,6 +691,12 @@ install_package() {
     "$python" -I -m tweetnook --help >/dev/null
     new_version=$(read_version)
 }
+archive=$(archive_file)
+if [[ -n $version && $version != "$existing_version" && -e $archive ]]; then
+    start_step "Check that $version can open your archive"
+    check_archive_version "$archive" >> "$log_file" 2>&1
+    finish_step
+fi
 if [[ $existing == service ]]; then
     start_step 'Stop background service'
     service_stopped=true
@@ -584,7 +723,7 @@ setup_service_account() {
         account=$(getent passwd tweetnook)
     fi
     IFS=: read -r account_name _ account_uid account_gid _ account_home account_shell <<< "$account"
-    [[ $account_name == tweetnook && $account_uid =~ ^[0-9]+$ && $account_gid =~ ^[0-9]+$ && $account_home == /var/lib/tweetnook && $account_shell == "$nologin" ]] || die 'An incompatible tweetnook account already exists; it was left unchanged.'
+    [[ $account_name == tweetnook && $account_uid =~ ^[0-9]+$ && $account_gid =~ ^[0-9]+$ && $account_home == /var/lib/tweetnook && ( $account_shell == "$nologin" || $account_shell -ef $nologin ) ]] || die 'An incompatible tweetnook account already exists; it was left unchanged.'
     (( 10#$account_uid > 0 )) || die 'An incompatible tweetnook account already exists (UID 0); it was left unchanged.'
     # Refuse to chown existing unrelated directories or follow state symlinks.
     for directory in /var/lib/tweetnook /etc/tweetnook /var/cache/tweetnook; do
@@ -639,7 +778,7 @@ ACCESS
 publish_launcher() {
     if [[ ! -e $launcher ]]; then
         launcher_temp=$(mktemp "$bin_dir/.tweetnook.XXXXXX")
-        printf '%s\n' "$launcher_text" > "$launcher_temp"
+        launcher_for "$install_dir" "$mode" > "$launcher_temp"
         chmod 755 "$launcher_temp"
         # Hard-link publication is atomic and refuses a command created in the meantime.
         ln "$launcher_temp" "$launcher" || die "Could not create $launcher; an existing command was left untouched."
@@ -663,12 +802,10 @@ fi
 
 command_name=tweetnook
 path_missing=false
-case ":$PATH:" in
-    *":$bin_dir:"*) ;;
-    *)
-        command_name=$launcher
-        path_missing=true ;;
-esac
+if ! on_path "$bin_dir"; then
+    command_name=$launcher
+    path_missing=true
+fi
 
 service_web_status() {
     # Self-contained so this installer can also check older published packages.
@@ -781,7 +918,7 @@ def main():
         raise ValueError("The TweetNook service stopped or restarted during its web startup check.")
     if failure := archive_upgrade_failure(paths.data_dir):
         raise SystemExit(failure)
-    print(*setup_address(config.host, config.port))
+    print(*setup_address(config.host, config.port), "password" if config.password_hash else "open")
 
 
 if __name__ == "__main__":
@@ -808,7 +945,7 @@ if [[ $mode == service ]]; then
     start_step 'Check web server (upgrading a large archive can take several minutes)'
     systemctl is-active --quiet tweetnook.service >> "$log_file" 2>&1 || die 'The service did not remain active.'
     web_status=$(service_web_status 2>> "$log_file")
-    read -r web_scope web_url web_port <<< "$web_status"
+    read -r web_scope web_url web_port web_login <<< "$web_status"
     case "$web_scope" in
         network|local|unknown) ;;
         *) die 'The web startup check returned an invalid address.' ;;
@@ -835,6 +972,11 @@ if [[ $mode == service ]]; then
             say "On the server itself: $web_url" ;;
     esac
     printf '\n'
+    if [[ $web_login == open && $web_scope != local ]]; then
+        say 'No password is set yet. Until you add one in Setup, anyone who can reach'
+        say 'this address can open TweetNook.'
+        printf '\n'
+    fi
     say 'Starts automatically when the server boots.'
 else
     case "$action" in
@@ -848,6 +990,10 @@ else
     printf '\n'
     say "Then open the address it shows$finish_setup."
     say 'Keep that terminal open while using TweetNook.'
+    if [[ -z $existing && $access == network ]]; then
+        printf '\n'
+        say 'Until you add a password in Setup, anyone on your network can open it.'
+    fi
 fi
 
 if $path_missing; then
