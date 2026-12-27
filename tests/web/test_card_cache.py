@@ -206,18 +206,19 @@ def test_resolving_a_note_link_retires_the_card_that_shows_it(store, client, bui
 
 
 def test_a_card_built_before_a_write_is_never_stored_or_served(store) -> None:
-    for tweet_id in ("1", "2", "3"):
-        _member(store, tweet_id, f"post {tweet_id}", int(tweet_id))
+    _member(store, "1", "post 1", 1)
+    _like(store, "2", make_tweet_result("2", "post 2", quoted_tweet=make_tweet_result("7", "x")))
+    _member(store, "3", "post 3", 3)
     scope = card_cache.CARD_FORMAT
     generation, stored = store.web_cards(["1", "2", "3"], scope)
     assert stored == {}
-    cards, _ = card_cache.build_feed_cards(store, ["1", "2", "3"])
+    cards, sources = card_cache.build_feed_cards(store, ["1", "2", "3"])
 
-    # Writes that land while the cards are built: one to a post, one to a post that
-    # the second card shows.
+    # Writes that land while the cards are built: one to a post, one to the post that
+    # the second card quotes.
     _member(store, "1", "post 1, edited", 1)
-    _member(store, "7", "shown in post 2", 7)
-    write_web_cards(store.db_path, scope, generation, cards, {"1": set(), "2": {"7"}, "3": set()})
+    _write(store, "UPDATE archive SET text = 'edited' WHERE row_key = 'tweet_object:7'")
+    write_web_cards(store.db_path, scope, generation, cards, sources)
 
     _, stored = store.web_cards(["1", "2", "3"], scope)
     assert stored == {"3": cards["3"]}
@@ -225,11 +226,12 @@ def test_a_card_built_before_a_write_is_never_stored_or_served(store) -> None:
     assert [row[0] for row in rows] == ["3"]
 
 
-def test_opening_an_archive_with_the_previous_card_triggers_replaces_them(tmp_path) -> None:
+def test_opening_an_archive_with_older_card_triggers_replaces_them(tmp_path) -> None:
     db_path = tmp_path / "archive.db"
     ArchiveStore(db_path, create=True).close()
-    # The archive as the previous release leaves it: triggers that only advance the
-    # generation, and stored cards with no record of what they show.
+    # A current archive given v1.6.0's card tables and triggers: they only advance the
+    # generation, cover the three tables cards were built from then, and stored cards have
+    # no record of what they show. test_release_upgrades.py upgrades a real one.
     conn = sqlite3.connect(db_path)
     with conn:
         for (name,) in conn.execute(
@@ -239,7 +241,7 @@ def test_opening_an_archive_with_the_previous_card_triggers_replaces_them(tmp_pa
             conn.execute(f'DROP TRIGGER "{name}"')
         conn.execute("DROP TABLE tweetnook_web_card_changes")
         conn.execute("DROP TABLE tweetnook_web_card_sources")
-        for table in CARD_TABLES:
+        for table in ("archive", "community_notes", "tweet_checks"):
             for event in ("INSERT", "UPDATE", "DELETE"):
                 conn.execute(
                     f"CREATE TRIGGER tweetnook_web_cards_{table}_{event.lower()} "
@@ -264,13 +266,19 @@ def test_opening_an_archive_with_the_previous_card_triggers_replaces_them(tmp_pa
     }
     assert store.conn.execute("SELECT COUNT(*) FROM tweetnook_web_cards").fetchone()[0] == 0
     generation, _ = store.web_cards([], "post-2:all")
-    write_web_cards(db_path, "post-2:all", generation, {"1": b"{}"}, {"1": set()})
+    cards = {tweet_id: b"{}" for tweet_id in ("1", "2", "3")}
+    write_web_cards(db_path, "post-2:all", generation, cards, {"1": set(), "2": set(), "3": set()})
     store.close()
 
     # Once the triggers are current, opening the archive keeps what it stored.
     store = ArchiveStore(db_path, create=False)
     try:
-        assert store.web_cards(["1"], "post-2:all")[1] == {"1": b"{}"}
+        assert store.web_cards(["1", "2", "3"], "post-2:all")[1] == cards
+        # The tables v1.6.0 didn't have retire cards too.
+        store.set_post_tags("1", ["Nature"])
+        assert store.web_cards(["1", "2", "3"], "post-2:all")[1].keys() == {"2", "3"}
+        store.set_post_tags("2", [], description="A field")
+        assert store.web_cards(["1", "2", "3"], "post-2:all")[1].keys() == {"3"}
     finally:
         store.close()
 
@@ -282,14 +290,24 @@ def test_the_first_cards_a_process_stores_delete_other_formats(store, client, mo
     generation, _ = store.web_cards([], current)
     # Older formats, among them the per-list scopes cards were once stored under, and
     # names that start with the current one.
-    for scope in ("post-1:all", "post-2:like", f"{current}:all", f"{current}0"):
-        write_web_cards(store.db_path, scope, generation, {"1": b"{}"}, {"1": {"7"}})
+    older = {"post-1:all", "post-2:like", f"{current}:all", f"{current}0"}
+    for scope in {*older, current}:
+        # Posts the page doesn't list, and for the older formats the one it does.
+        cards = {"8": b"{}"} if scope == current else {"1": b"{}", "8": b"{}"}
+        write_web_cards(
+            store.db_path, scope, generation, cards, {tweet_id: {"7"} for tweet_id in cards}
+        )
+
+    def stored(table: str) -> set[tuple[str, str]]:
+        rows = store.conn.execute(f"SELECT scope, tweet_id FROM {table}").fetchall()
+        return {(row["scope"], row["tweet_id"]) for row in rows}
+
+    both = {(scope, tweet_id) for scope in older for tweet_id in ("1", "8")} | {(current, "8")}
+    assert stored("tweetnook_web_cards") == stored("tweetnook_web_card_sources") == both
 
     _page(client)
-    cards = store.conn.execute("SELECT scope FROM tweetnook_web_cards").fetchall()
-    sources = store.conn.execute("SELECT scope FROM tweetnook_web_card_sources").fetchall()
-    assert [row[0] for row in cards] == [current]
-    assert sources == []
+    assert stored("tweetnook_web_cards") == {(current, "1"), (current, "8")}
+    assert stored("tweetnook_web_card_sources") == {(current, "8")}
 
 
 def test_search_and_browse_pages_serve_the_same_stored_cards(store, client, builds) -> None:

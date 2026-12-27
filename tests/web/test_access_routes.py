@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import tomllib
 from pathlib import Path
 
@@ -56,6 +57,15 @@ def _saved_web(paths) -> dict:
 def _login(password: str = "login") -> str:
     server_state["password_hash"] = hash_password(password)
     return password
+
+
+def _other_browser(client: TestClient) -> TestClient:
+    """A second browser that signed in a minute before this one, still welcome."""
+    issued = int(time.time()) - 60
+    token = f"{issued}.{deps._session_signature(issued, server_state['password_hash'])}"
+    browser = TestClient(client.app, cookies={SESSION_COOKIE: token})
+    assert browser.get("/api/access").status_code == 200
+    return browser
 
 
 def test_access_reports_the_app_passwords_and_address(paths, client, monkeypatch) -> None:
@@ -145,7 +155,7 @@ def test_the_app_password_cannot_change_access(paths, client) -> None:
 def test_changing_the_login_keeps_this_browser_and_signs_out_others(paths, client) -> None:
     _login("old")
     assert client.get("/api/access", auth=("", "old")).status_code == 200
-    other_browser = client.cookies[SESSION_COOKIE]
+    other_browser = _other_browser(client)
     app_password = client.post("/api/access/app-password").json()["app_password"]
 
     response = client.post(
@@ -157,9 +167,7 @@ def test_changing_the_login_keeps_this_browser_and_signs_out_others(paths, clien
     new_session = client.cookies[SESSION_COOKIE]
     assert deps.session_age(new_session, server_state["password_hash"]) is not None
     assert client.get("/api/access").status_code == 200  # This browser's new cookie.
-    client.cookies.clear()
-    client.cookies.set(SESSION_COOKIE, other_browser)
-    assert client.get("/api/access").status_code == 401
+    assert other_browser.get("/api/access").status_code == 401
     client.cookies.clear()
     # Programs keep working: the app password is separate.
     bearer = {"Authorization": f"Bearer {app_password}"}
@@ -227,7 +235,7 @@ def test_setup_refuses_a_password_change_made_with_the_app_password(paths) -> No
 def test_signing_out_other_browsers_keeps_this_one_and_programs(paths, client) -> None:
     _login()
     assert client.get("/api/access", auth=("", "login")).status_code == 200
-    other_browser = client.cookies[SESSION_COOKIE]
+    other_browser = _other_browser(client)
     app_password = client.post("/api/access/app-password").json()["app_password"]
     old_key = paths.web_session_key_file.read_bytes()
 
@@ -238,15 +246,10 @@ def test_signing_out_other_browsers_keeps_this_one_and_programs(paths, client) -
     assert len(new_key) == 32 and new_key != old_key
     assert paths.web_session_key_file.stat().st_mode & 0o777 == 0o600
     assert client.get("/api/access").status_code == 200  # This browser got a new cookie.
-    this_browser = client.cookies[SESSION_COOKIE]
-    client.cookies.clear()
-    client.cookies.set(SESSION_COOKIE, other_browser)
-    assert client.get("/api/access").status_code == 401
+    assert other_browser.get("/api/access").status_code == 401
     # A restarted server reads the new key, so the old sessions stay out.
     server_state.pop("session_key")
-    assert client.get("/api/access").status_code == 401
-    client.cookies.clear()
-    client.cookies.set(SESSION_COOKIE, this_browser)
+    assert other_browser.get("/api/access").status_code == 401
     assert client.get("/api/access").status_code == 200
     client.cookies.clear()
     bearer = {"Authorization": f"Bearer {app_password}"}

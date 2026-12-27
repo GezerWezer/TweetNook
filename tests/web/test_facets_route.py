@@ -20,22 +20,23 @@ def client(tmp_path):
     store._merge_records(
         [
             store._record(
-                row_key=f"tweet:like::{tweet_id}",
+                row_key=f"tweet:{collection}::{tweet_id}",
                 record_type="tweet",
                 tweet_id=tweet_id,
-                collection_type="like",
+                collection_type=collection,
                 text=f"needle {tweet_id}",
                 author_id=author_id,
                 author_username=f"user{author_id}",
                 author_display_name=f"User {author_id}",
-                # 2025-06-01 and 2026-06-01 UTC.
+                # The first of June 2024, 2025 and 2026, UTC.
                 created_at_ts=ts,
                 raw_json=json.dumps({"legacy": {}}),
             )
-            for tweet_id, author_id, ts in (
-                ("1", "7", 1748736000),
-                ("2", "7", 1780272000),
-                ("3", "8", 1780272000),
+            for tweet_id, author_id, ts, collection in (
+                ("1", "7", 1748736000, "like"),
+                ("2", "7", 1780272000, "like"),
+                ("3", "8", 1780272000, "like"),
+                ("4", "7", 1717200000, "bookmark"),
             )
         ]
     )
@@ -54,11 +55,11 @@ def test_facets_answer_with_buckets_and_their_authors(client) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "by": "author",
-        "total": 3,
+        "total": 4,
         "buckets": [
             {
                 "key": "7",
-                "count": 2,
+                "count": 3,
                 "author": {"id": "7", "username": "user7", "display_name": "User 7"},
             }
         ],

@@ -42,8 +42,10 @@ def broken() -> None:
 
 
 @router.get("/limited")
-def limited(limit: Annotated[int, Query(ge=1, le=10)] = 5) -> dict[str, int]:
-    return {"limit": limit}
+def limited(
+    limit: Annotated[int, Query(ge=1, le=10)] = 5, page: Annotated[int, Query(ge=1)] = 1
+) -> dict[str, int]:
+    return {"limit": limit, "page": page}
 
 
 @router.get("/needs-store")
@@ -82,12 +84,12 @@ def test_an_unexpected_failure_is_raised_after_its_answer(make_web_client) -> No
 
 
 def test_a_rejected_parameter_names_it_and_lists_every_problem(make_web_client) -> None:
-    response = make_web_client(router).get("/limited", params={"limit": 50})
+    response = make_web_client(router).get("/limited", params={"limit": 50, "page": 0})
     assert response.status_code == 422
     detail = response.json()["detail"]
     assert detail["code"] == "invalid_request"
     assert detail["message"].startswith("query.limit: ")
-    assert [issue["loc"] for issue in detail["errors"]] == [["query", "limit"]]
+    assert [issue["loc"] for issue in detail["errors"]] == [["query", "limit"], ["query", "page"]]
 
 
 def test_the_archive_dependency_keeps_its_code(make_web_client) -> None:
