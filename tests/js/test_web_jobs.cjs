@@ -769,7 +769,8 @@ test('jobs panel retains import and enrichment results and keeps them selectable
             assert.match(panel.overview().left, /hasn’t run yet/);
             assert.equal(panel.onDemandShown().length, 0);
             panel.moreOpen = true;
-            assert.equal(panel.onDemandShown().length, 2);
+            // First sync leaves the list when there is nothing for it to do.
+            assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), key === 'import' ? ['import', 'media'] : ['media']);
         }
     }
 });
@@ -798,7 +799,7 @@ test('collapsed On demand shows running, queued and failed jobs and expands to a
     // Jobs that have ended without failing leave the list again.
     for (const job of panel.jobs.slice(1)) job.state = 'succeeded';
     assert.equal(panel.onDemandShown().length, 0);
-    assert.equal(panel.moreLabel(), '8 more');
+    assert.equal(panel.moreLabel(), '7 more');
 });
 
 test('an import and the first sync after it say what runs now and what comes next', () => {
@@ -866,6 +867,32 @@ test('an import and the first sync after it say what runs now and what comes nex
     // With nothing added, the run's own summary says what it did instead.
     first.last_run = firstRun(0);
     assert.equal(panel.caption().left, checked);
+
+    imported.state = 'succeeded';
+    // It is the import's second half, so with nothing to do it isn't offered as a job.
+    const listed = () => { panel.moreOpen = true; return Array.from(panel.onDemandJobs(), job => job.key); };
+    for (const state of ['never', 'succeeded', 'stopped']) {
+        first.state = state;
+        assert.deepEqual(listed(), ['import'], state);
+    }
+    panel.moreOpen = false;
+    assert.equal(panel.moreLabel(), '1 more');
+    // A failed one stays in view until it, or a later Sync, finishes.
+    first.last_run = serverRun({ job: 'enrich', state: 'failed', started_at: finished.toISOString(), finished_at: finished.toISOString() });
+    for (const state of ['failed', 'interrupted']) {
+        first.state = state;
+        assert.deepEqual(Array.from(panel.onDemandShown(), job => job.key), ['enrich'], state);
+    }
+    const syncRun = (state, at) => serverRun({ job: 'sync', state, started_at: new Date(at).toISOString(), finished_at: new Date(at).toISOString() });
+    sync.last_run = syncRun('succeeded', finished.getTime() - 60000);
+    assert.deepEqual(listed(), ['import', 'enrich']);
+    sync.last_run = syncRun('failed', finished.getTime() + 60000);
+    assert.deepEqual(listed(), ['import', 'enrich']);
+    sync.last_run = syncRun('succeeded', finished.getTime() + 60000);
+    assert.deepEqual(listed(), ['import']);
+    // "Continue enrichment" starts it before the job list catches up.
+    app.activity = serverRun({ run_id: 'again', job: 'enrich', command: 'tweetnook import enrich', steps: [] });
+    assert.deepEqual(listed(), ['import', 'enrich']);
 });
 
 test('job rows, run history and Logs read run states and ISO times', () => {

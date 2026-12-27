@@ -71,7 +71,7 @@ Use the individual Jobs tasks for missing conversations, Articles, media, or lin
 | Media or link previews still pending after a stop | Rerun that task to continue. |
 | Media or link previews marked failed | Resolve the error, then enable retry failures or use `media download --retry-failed` / `unfurl --retry-failed`. Normal syncs skip these failures. |
 | Media incomplete after importing without X | Use Download media; it can fetch saved public URLs without X credentials. |
-| Imported posts need account-only details | Connect X, then run First sync. That job and Sync require credentials. |
+| Imported posts need account-only details | Connect X, then choose Continue enrichment above the feed. |
 
 Saved text, media, and Articles remain visible with a warning when a post is deleted or becomes unavailable on X. This also applies to saved quotes and reposts. A post placeholder means there is no saved content to show. An availability check can revisit posts whose recorded reason allows retries.
 

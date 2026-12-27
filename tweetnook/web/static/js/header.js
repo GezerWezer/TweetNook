@@ -769,11 +769,19 @@ function nookSyncPanel() {
       }
     },
     scheduledJobs() { return this.jobs.filter(job => job.scheduled); },
-    onDemandJobs() { return this.jobs.filter(job => !job.scheduled); },
+    onDemandJobs() { return this.jobs.filter(job => !job.scheduled && (job.key !== 'enrich' || this.firstSyncShown(job))); },
+    // The second half of an import, not something to choose: it is listed only while it waits,
+    // runs, or needs another try. A later Sync that finished has done its work.
+    firstSyncShown(job) {
+      if (job.key === this.runningKey() || ['running', 'queued'].includes(job.state)) return true;
+      if (!['failed', 'interrupted'].includes(job.state)) return false;
+      const sync = this.jobBy('sync')?.last_run;
+      return !(sync?.state === 'succeeded' && (runSeconds(sync.started_at) || 0) > (runSeconds(job.last_run?.started_at) || 0));
+    },
     // Collapsed, On demand still shows what runs now, what comes next and what failed. Setup's
     // import and first sync are on-demand jobs, and without their rows nothing here says they
     // are running or offers to stop them.
-    onDemandShown() { return this.moreOpen ? this.onDemandJobs() : this.onDemandJobs().filter(job => ['running', 'queued', 'failed'].includes(job.state)); },
+    onDemandShown() { return this.moreOpen ? this.onDemandJobs() : this.onDemandJobs().filter(job => job.key === 'enrich' || ['running', 'queued', 'failed'].includes(job.state)); },
     moreLabel() { return this.moreOpen ? 'Show less' : `${this.onDemandJobs().length - this.onDemandShown().length} more`; },
     isFocused(job) { return job.key === this.shownKey(); },
     focus(key) { this.focusKey = key === this.defaultFocus() && !this.activity ? null : key; this.selected = null; this.$nextTick(() => this.revealStepTab()); },

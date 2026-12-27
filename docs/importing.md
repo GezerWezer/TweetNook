@@ -59,13 +59,13 @@ tweetnook media download --retry-failed
 
 This downloads saved public media URLs without an X connection. Normal syncs and downloads leave previously failed items alone unless retrying is enabled.
 
-To continue post completion and fill collection gaps, connect X and choose First sync or run:
+If some imported posts still lack details, the feed shows how many remain. Connect X and choose Continue enrichment there, or run:
 
 ```bash
 tweetnook import enrich
 ```
 
-Both First sync and Sync require X credentials. `import enrich --limit 100` completes at most 100 eligible imported posts before syncing your configured collections; the limit doesn't cap that sync. Without credentials, you can continue browsing and downloading media. A deferred import can also fill public details through FxTwitter, but posts needing account access must wait until you connect.
+This finishes those posts, then syncs your collections. It runs as First sync, which Jobs lists while it's waiting or running and after it fails, so you can start it again. Both First sync and Sync require X credentials. `import enrich --limit 100` completes at most 100 eligible imported posts before syncing your configured collections; the limit doesn't cap that sync. Without credentials, you can continue browsing and downloading media. A deferred import can also fill public details through FxTwitter, but posts needing account access must wait until you connect.
 
 First sync reads your likes back to where the last finished Likes sync began. If there hasn't been one, it stops after two consecutive pages contain only likes from a complete export. Use `tweetnook sync likes --backfill` to look for gaps further back. You can request the shortcut explicitly with `tweetnook sync likes --catch-up`. Other collections, and partial or sampled exports with no finished sync before them, keep the full history walk.
 
