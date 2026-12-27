@@ -50,14 +50,14 @@ results.
 so an import or first sync dates many at once.
 
 Link a post as https://x.com/{handle}/status/{id}, or as {base}/post/{id} to open it in
-TweetNook.
+TweetNook. {base}/search?q={id}+OR+{id} opens several there as one list.
 """
 
 _CARDS_INSTRUCTION = """
 Show the posts your answer is about with show_posts: one call with all of them, best first,
 which the user sees as a card in the chat with arrows to step through them. Some apps don't
-draw it, so link the posts in your answer too. Skip it when the answer is a count, summary or
-analysis rather than particular posts.
+draw it, so your answer also gives the link to them that show_posts returns. Skip it when the
+answer is a count, summary or analysis rather than particular posts.
 """
 
 _IMAGE_TEXT_INSTRUCTION = """\
@@ -192,7 +192,7 @@ class ArchiveTools:
         }
         instructions = INSTRUCTIONS
         for name, value in values.items():
-            instructions = instructions.replace(name, value, 1)
+            instructions = instructions.replace(name, value)
         return instructions
 
     async def _tags_exist(self) -> bool:
@@ -439,10 +439,14 @@ class ArchiveTools:
             "pictures": {first["tweet_id"]: await cards.images(self.archive, [first])},
             "post_url": base + "/post/{id}",
         }
-        count = "1 post" if len(posts) == 1 else f"{len(posts)} posts"
+        saved = [post["tweet_id"] for post in posts]
+        if len(posts) == 1:
+            count, link = "1 post", f"{base}/post/{saved[0]}"
+        else:
+            count, link = f"{len(posts)} posts", f"{base}/search?q={'+OR+'.join(saved)}"
         blocks = [
-            f"Sent {count} to the chat as a card. Some apps don't draw it, so link the posts in "
-            "your answer too.",
+            f"Sent {count} to the chat as a card. Some apps don't draw it, and you can't tell, so "
+            f"also give the user this link to see them in TweetNook: {link}",
             *(post_text(post, brief=True) for post in posts),
         ]
         if missing:

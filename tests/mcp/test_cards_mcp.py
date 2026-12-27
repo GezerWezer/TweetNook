@@ -34,7 +34,7 @@ def test_posts_arrive_with_their_pictures_inline(archive, client) -> None:
     result = _show(client, "1")
 
     assert texts(result).startswith("Sent 1 post to the chat as a card.")
-    assert "\n\nPost 1 " in texts(result)
+    assert "http://testserver/post/1\n\nPost 1 " in texts(result)
     # The page reads its posts from this very key (cards.html).
     assert list(result["_meta"]) == ["tweetnook/cards"]
     shown = result["_meta"]["tweetnook/cards"]
@@ -107,6 +107,11 @@ def test_several_posts_share_a_card_in_the_order_asked(archive, client) -> None:
     assert list(shown["pictures"]) == ["3"]
     said = texts(result)
     assert said.startswith("Sent 3 posts to the chat as a card.")
+    # Where the app draws no card, one link lists the same posts, by a search TweetNook answers.
+    link = next(word for word in said.split() if "/search?" in word)
+    assert link == "http://testserver/search?q=3+OR+1+OR+2"
+    listed = client.get(link.replace("/search?", "/api/v1/tweets?"), headers=READER).json()
+    assert {post["tweet_id"] for post in listed["tweets"]} == {"1", "2", "3"}
     assert said.index("cat 3") < said.index("cat 1") < said.index("cat 2")
     assert said.endswith("Not in the archive: 404")
 
