@@ -159,6 +159,7 @@ class ConversationsMixin(TagsMixin):
                 "width",
                 "height",
                 "duration_millis",
+                "alt_text",
                 "local_path",
                 "thumbnail_local_path",
             ],
@@ -200,6 +201,8 @@ class ConversationsMixin(TagsMixin):
         for row in col_rows:
             row["raw_json"] = payloads.get(row.pop("row_key"))
 
+        if media:
+            self.attach_caption_metadata(media)
         return ThreadObservations(objs, media, col_rows, tags)
 
     def knows_tweet(self, tweet_id: str) -> bool:

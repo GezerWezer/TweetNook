@@ -2020,6 +2020,224 @@
         }
       }
     },
+    "/api/v1/tweets/{tweet_id}/captions": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Tweet Captions",
+        "description": "Return subtitle tracks, transcript and on-screen text with repeated speech removed.",
+        "operationId": "getTweetCaptions",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Numeric X post ID.",
+              "title": "Tweet Id"
+            },
+            "description": "Numeric X post ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostCaptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials (code `unauthorized`). Provide a valid bearer app password or browser session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Archive is still opening or initializing (code `archive_not_ready`). Retry shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Requested resource not found (code `not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request parameters or body failed validation (code `invalid_request`). See `detail.errors` for per-field details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (code `internal_error`). Check the server log for the traceback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Initial Setup has not been completed (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tweets/{tweet_id}/media/{media_key}/captions": {
+      "get": {
+        "tags": [
+          "Media"
+        ],
+        "summary": "Media Captions",
+        "description": "Download WebVTT by zero-based track index, defaulting to the preferred track.",
+        "operationId": "getMediaCaptions",
+        "security": [
+          {
+            "AppPassword": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Numeric X post ID.",
+              "title": "Tweet Id"
+            },
+            "description": "Numeric X post ID."
+          },
+          {
+            "name": "media_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Media item's `media_key` from the post response (for example, `3_5678`).",
+              "title": "Media Key"
+            },
+            "description": "Media item's `media_key` from the post response (for example, `3_5678`)."
+          },
+          {
+            "name": "track",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Track"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/vtt": {}
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials (code `unauthorized`). Provide a valid bearer app password or browser session cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Archive is still opening or initializing (code `archive_not_ready`). Retry shortly.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Requested resource not found (code `not_found`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request parameters or body failed validation (code `invalid_request`). See `detail.errors` for per-field details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error (code `internal_error`). Check the server log for the traceback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Initial Setup has not been completed (code `setup_required`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tweets/{tweet_id}/media/{media_key}": {
       "get": {
         "tags": [
@@ -3247,6 +3465,129 @@
         "title": "Availability",
         "description": "Whether the post is still reachable on X. Call `/history` for the underlying checks."
       },
+      "CaptionMatch": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "media_key": {
+            "type": "string",
+            "title": "Media Key"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "matched": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Matched",
+            "description": "Indexes of the words of `text` that matched. Words are runs of letters and digits, as search splits text."
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text",
+          "media_key",
+          "index",
+          "matched"
+        ],
+        "title": "CaptionMatch"
+      },
+      "CaptionMetadata": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "auto": {
+            "type": "boolean",
+            "title": "Auto"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "language",
+          "auto"
+        ],
+        "title": "CaptionMetadata"
+      },
+      "CaptionTrack": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "auto": {
+            "type": "boolean",
+            "title": "Auto"
+          },
+          "media_key": {
+            "type": "string",
+            "title": "Media Key"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "cues": {
+            "items": {
+              "$ref": "#/components/schemas/Cue"
+            },
+            "type": "array",
+            "title": "Cues"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "language",
+          "auto",
+          "media_key",
+          "index",
+          "cues"
+        ],
+        "title": "CaptionTrack"
+      },
+      "Cue": {
+        "properties": {
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "start_ms",
+          "end_ms",
+          "text"
+        ],
+        "title": "Cue"
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -3776,6 +4117,21 @@
             "title": "Media Id",
             "description": "Numeric X media ID."
           },
+          "captions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CaptionMetadata"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captions",
+            "description": "Saved tracks in playback preference order."
+          },
           "alt_text": {
             "anyOf": [
               {
@@ -4181,6 +4537,12 @@
       },
       "OcrLine": {
         "properties": {
+          "repeats_caption": {
+            "type": "boolean",
+            "title": "Repeats Caption",
+            "description": "The line repeats speech near this frame.",
+            "default": false
+          },
           "text": {
             "type": "string",
             "title": "Text",
@@ -4243,8 +4605,7 @@
           "score",
           "box"
         ],
-        "title": "OcrLine",
-        "description": "One line of text read from an image or video frame."
+        "title": "OcrLine"
       },
       "OcrMatch": {
         "properties": {
@@ -4304,6 +4665,12 @@
       },
       "OcrMatchLine": {
         "properties": {
+          "repeats_caption": {
+            "type": "boolean",
+            "title": "Repeats Caption",
+            "description": "The line repeats speech near this frame.",
+            "default": false
+          },
           "text": {
             "type": "string",
             "title": "Text",
@@ -4794,6 +5161,38 @@
         ],
         "title": "Post",
         "description": "An archived X post."
+      },
+      "PostCaptions": {
+        "properties": {
+          "tweet_id": {
+            "type": "string",
+            "title": "Tweet Id"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/CaptionTrack"
+            },
+            "type": "array",
+            "title": "Tracks"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "image_text": {
+            "type": "string",
+            "title": "Image Text"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "tweet_id",
+          "tracks",
+          "text",
+          "image_text"
+        ],
+        "title": "PostCaptions"
       },
       "PostOcr": {
         "properties": {
@@ -6097,6 +6496,17 @@
             "type": "array",
             "title": "Highlight Terms",
             "description": "Search terms clients may highlight in matching post text."
+          },
+          "caption_matches": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/CaptionMatch"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Caption Matches",
+            "description": "Matching speech cues by the ID of the post whose media they are in: for a repost, the reposted post."
           },
           "ocr_matches": {
             "additionalProperties": {

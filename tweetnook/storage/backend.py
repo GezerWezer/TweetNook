@@ -13,6 +13,7 @@ from tweetnook.config import DatabaseConfig, XDGPaths
 
 from .agent_tagging import AgentTaggingMixin
 from .authors import AuthorsMixin
+from .captions import CaptionsMixin
 from .checks import ChecksMixin
 from .connection import SerializedConnection
 from .conversations import ConversationsMixin
@@ -71,6 +72,7 @@ class ArchiveStore(
     AgentTaggingMixin,
     TagsMixin,
     OcrMixin,
+    CaptionsMixin,
     PruneMixin,
     WebCardsMixin,
     ConnectionMixin,

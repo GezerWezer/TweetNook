@@ -21,11 +21,19 @@ from tweetnook.web.routes.tweets import (  # noqa: E402
 
 
 class ListingStore(PresentationMixin):
+    def attach_caption_metadata(self, media):
+        for row in media:
+            if row.get("media_type") == "video":
+                row["captions"] = [{"language": "en", "auto": True}]
+
     def note_observations(self, tweet_ids):
         return {}
 
     def saved_tags(self, tweet_ids):
         # Listed rows carry their own tags; nested posts here have none saved.
+        return {}
+
+    def caption_matching_cues(self, tweet_ids, highlight_terms):
         return {}
 
     def ocr_matching_lines(self, tweet_ids, highlight_terms):

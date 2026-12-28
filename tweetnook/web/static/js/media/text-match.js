@@ -1,7 +1,8 @@
 /**
  * Search matches in the text read from images and videos: a box over each matched word
  * of a photo, a link card's image or a video's poster, and for a video the frames that
- * show one, with a button that seeks to them and marks on the seek bar.
+ * show one, with a button that seeks to them and marks on the seek bar. Matches in a
+ * video's captions have a button of their own, and are marked in the caption as it shows.
  *
  * The server sends the matching lines with each search page (`ocr_matches`), each line's
  * box in the pixels of the picture read and where each word lies along it. A box is an
@@ -15,9 +16,26 @@
 // a frame's time.
 const MEDIA_TEXT_FRAME_LEAD_MS = 250;
 
-// The box reaches past the detector's line box by this share of the line's height, so the
-// outline doesn't sit on the letters.
-const MEDIA_TEXT_PAD = 0.12;
+// The detector's line box leaves room around the letters that grows with them: on large text
+// it reached well into the lines above and below. These shares of the line's height are the
+// room nearly every line has (measured on 550 lines), so a box cut by them still holds its
+// letters. Below, it depends on whether a letter hangs under the baseline, and a character
+// not listed here is taken to.
+const MEDIA_TEXT_TRIM = { top: 0.1, bottom: 0.1, descender: 0.04, end: 0.07 };
+const MEDIA_TEXT_ON_BASELINE = /^[a-fhik-or-xzA-PR-Z0-9 .'"!?:#%&*+-]*$/;
+// The recogniser places words too far right by about 5% of the line's height; the rest keeps
+// a first letter off the outline.
+const MEDIA_TEXT_WORD_LEAD = 0.07;
+// Between the letters' box and the middle of its outline, and the outline's width, in screen
+// pixels: a share of the text's size would cover small text and reach far past large text.
+// The spaces beside a word under MEDIA_TEXT_SMALL pixels tall are only 3 or so wide, so its
+// outline is thinner and closer (`is-small` in media-text.css).
+const MEDIA_TEXT_OUTLINE = { gap: 2, width: 2 };
+const MEDIA_TEXT_SMALL_OUTLINE = { gap: 1, width: 1.5 };
+const MEDIA_TEXT_SMALL = 16;
+// A line this many times taller than wide reads downwards (the detector's own threshold).
+// The reader's word positions run across the line, so they can't cut one that does.
+const MEDIA_TEXT_UPRIGHT = 1.5;
 
 // A picture and the box its overlays are placed in are both observed: the viewer centres a
 // photo it doesn't resize, which moves the picture without changing its size.
@@ -50,11 +68,13 @@ function mediaTextCardKey(image) {
     return match ? decodeURIComponent(match[1]) : null;
 }
 
-// One rectangle per run of matched words: a phrase is one box. A line whose words the
-// reader couldn't place is boxed whole.
+// One rectangle around the letters of each run of matched words: a phrase is one box. A line
+// whose words the reader couldn't place is boxed whole, and so is a line with no `matched`
+// list: the tag dialog draws every line read, not a search's matches. Each box keeps its
+// line's index.
 function mediaTextBoxes(reading) {
     const boxes = [];
-    for (const line of reading.lines || []) {
+    for (const [lineIndex, line] of (reading.lines || []).entries()) {
         const corners = line.box;
         if (!Array.isArray(corners) || corners.length !== 4) continue;
         const [topLeft, topRight, , bottomLeft] = corners;
@@ -62,26 +82,27 @@ function mediaTextBoxes(reading) {
         const down = [bottomLeft[0] - topLeft[0], bottomLeft[1] - topLeft[1]];
         const length = Math.hypot(...along), height = Math.hypot(...down);
         if (!length || !height) continue;
-        const angle = Math.atan2(along[1], along[0]) * 180 / Math.PI;
-        const words = Array.isArray(line.words) ? line.words : null;
-        const matched = [...new Set(line.matched || [])].sort((a, b) => a - b);
+        const box = { line: lineIndex, x: topLeft[0], y: topLeft[1], angle: Math.atan2(along[1], along[0]) * 180 / Math.PI };
+        const matched = Array.isArray(line.matched) ? [...new Set(line.matched)].sort((a, b) => a - b) : null;
+        if (matched && !matched.length) continue;
+        if (height > length * MEDIA_TEXT_UPRIGHT) {
+            boxes.push({ ...box, left: 0, top: 0, width: length, height });
+            continue;
+        }
         const spans = [];
-        if (!words) spans.push({start: 0, end: 1});
-        else for (const index of matched) {
-            const word = words[index];
+        if (!matched || !Array.isArray(line.words)) {
+            const end = Math.min(MEDIA_TEXT_TRIM.end * height, length / 4);
+            spans.push({ start: end, end: length - end });
+        } else for (const index of matched) {
+            const word = line.words[index];
             if (!word) continue;
             const last = spans[spans.length - 1];
-            if (last && last.last === index - 1) Object.assign(last, {end: word[1], last: index});
-            else spans.push({start: word[0], end: word[1], last: index});
+            if (last && last.last === index - 1) Object.assign(last, { end: word[1] * length, last: index });
+            else spans.push({ start: word[0] * length - MEDIA_TEXT_WORD_LEAD * height, end: word[1] * length, last: index });
         }
-        const pad = height * MEDIA_TEXT_PAD;
-        for (const {start, end} of spans) {
-            boxes.push({
-                x: topLeft[0], y: topLeft[1], angle,
-                left: start * length - pad, top: -pad,
-                width: (end - start) * length + 2 * pad, height: height + 2 * pad,
-            });
-        }
+        const top = MEDIA_TEXT_TRIM.top * height;
+        const bottom = height * (MEDIA_TEXT_ON_BASELINE.test(line.text) ? MEDIA_TEXT_TRIM.bottom : MEDIA_TEXT_TRIM.descender);
+        for (const { start, end } of spans) boxes.push({ ...box, left: start, top, width: end - start, height: height - top - bottom });
     }
     return boxes;
 }
@@ -91,12 +112,14 @@ const mediaTextRound = value => Math.round(value * 10) / 10;
 
 // kind: 'image' for a photo or card image, 'poster' and 'frame' for a video. A frame's
 // overlay shows while the video is from `from` to `to` ms in, and its button seeks to `at`.
-function renderMediaTextOverlay(reading, kind, { from, to, at } = {}) {
+// Each box is an outline inside a thin line of the colour it contrasts with; they get their
+// size once the overlay is placed (sizeMediaTextBoxes).
+function renderMediaTextOverlay(reading, kind, { from, to, at, lineKey } = {}) {
     const boxes = mediaTextBoxes(reading);
     if (!boxes.length || !(reading.width > 0) || !(reading.height > 0)) return '';
     const timing = kind === 'frame' ? html` data-from="${from}" data-to="${to}" data-at="${at}"` : '';
-    const rects = boxes.map(box => html`<rect x="${mediaTextRound(box.left)}" y="${mediaTextRound(box.top)}" width="${mediaTextRound(box.width)}" height="${mediaTextRound(box.height)}" rx="${mediaTextRound(box.height * 0.2)}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"></rect>`);
-    return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${rects}</svg>`);
+    const marks = boxes.map(box => html`<g data-box="${[box.left, box.top, box.width, box.height].map(mediaTextRound).join(' ')}" transform="translate(${mediaTextRound(box.x)} ${mediaTextRound(box.y)}) rotate(${mediaTextRound(box.angle)})"><rect class="media-text-edge"></rect><rect${lineKey ? html` data-line="${lineKey(reading.lines[box.line])}"` : ''}></rect></g>`);
+    return String(html`<svg class="media-text-match" data-text-match="${kind}"${timing} viewBox="0 0 ${reading.width} ${reading.height}" aria-hidden="true" hidden>${marks}</svg>`);
 }
 
 function mediaTextTimeLabel(timeMs) {
@@ -119,39 +142,97 @@ function videoTextGroups(reading) {
     return [...groups.values()];
 }
 
-// A video's overlays and its seek button. Frame matches start where the video shows the
-// text, which a resting poster doesn't, so the button names when.
-function renderVideoTextMatches(readings, { jump = true } = {}) {
-    const poster = readings.find(reading => reading.part === 'poster');
-    const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
-    const overlays = [poster && renderMediaTextOverlay(poster, 'poster'), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', group))]
-        .filter(Boolean).join('');
-    if (!overlays) return '';
-    const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).sort((a, b) => a - b)[0];
-    const button = jump && first !== undefined ? html`<button type="button" class="media-text-jump" data-video-action="text-match" aria-label="Show the search text at ${mediaTextTimeLabel(first)}" title="Show the search text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg><span data-text-match-time>${mediaTextTimeLabel(first)}</span></button>` : '';
-    return overlays + String(button);
+// Where a seek shows a caption: slightly inside it, since a browser can land just short of
+// the time asked for.
+function captionSeekMs(cue) {
+    const start = Math.max(0, Number(cue?.start_ms) || 0);
+    const end = Number(cue?.end_ms) || 0;
+    if (end > start + 100) return start + 50;
+    if (end > start + 1) return Math.min(end - 1, start + 1);
+    return start;
 }
 
-// The times a video's seek button shows its matches at, from its rendered overlays.
-function videoTextTimes(player) {
-    return [...player.querySelectorAll('svg[data-text-match="frame"]')]
+// A caption with its matched words marked, a run of them as one. `matched` counts words as the
+// server splits them (line_words in storage/ocr.py): runs of letters and digits.
+function captionMarkup(text, matched = []) {
+    const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+    const runs = [];
+    for (const index of matched) {
+        const word = words[index], run = runs[runs.length - 1];
+        if (!word) continue;
+        const end = word.index + word[0].length;
+        if (run?.last === index - 1) Object.assign(run, { end, last: index });
+        else runs.push({ start: word.index, end, last: index });
+    }
+    let offset = 0;
+    const parts = runs.map(({ start, end }) => {
+        const before = text.slice(offset, start);
+        offset = end;
+        return html`${before}<mark>${text.slice(start, end)}</mark>`;
+    });
+    return String(html`${parts}${text.slice(offset)}`);
+}
+
+// The buttons that seek to a video's matches: one for text on screen and one for speech, since
+// a video often shows a word at one time and says it at another. `matches` selects the elements
+// that carry each kind's times.
+const MEDIA_TEXT_JUMPS = {
+    'text-match': {
+        matches: 'svg[data-text-match="frame"]', label: 'Show the search text',
+        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg>',
+    },
+    'caption-match': {
+        matches: '[data-caption-match]', label: 'Show the matching caption',
+        get icon() { return videoIcon('captions'); },
+    },
+};
+
+function renderMediaTextJump(action, times) {
+    if (!times.length) return '';
+    const { label, icon } = MEDIA_TEXT_JUMPS[action];
+    const time = mediaTextTimeLabel(Math.min(...times));
+    return html`<button type="button" class="media-text-jump" data-video-action="${action}" aria-label="${label} at ${time}" title="${label}">${rawHTML(icon)}<span data-text-match-time>${time}</span></button>`;
+}
+
+// A video's overlays and its seek buttons. Matches start where the video shows or says the
+// words, which a resting poster doesn't, so each button names when.
+function renderVideoTextMatches(readings, { jump = true, lineKey } = {}) {
+    const poster = readings.find(reading => reading.part === 'poster');
+    const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
+    const captions = readings.filter(reading => reading.part === 'captions');
+    const speech = captions.map(cue => html`<span hidden data-from="${cue.start_ms}" data-to="${cue.end_ms}" data-at="${captionSeekMs(cue)}" data-caption-match="${cue.text}" data-matched="${(cue.matched || []).join(' ')}"></span>`).join('');
+    const overlays = speech + [poster && renderMediaTextOverlay(poster, 'poster', { lineKey }), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', { ...group, lineKey }))]
+        .filter(Boolean).join('');
+    if (!overlays) return '';
+    if (!jump) return overlays;
+    const buttons = [
+        renderMediaTextJump('text-match', groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at)),
+        renderMediaTextJump('caption-match', captions.map(captionSeekMs)),
+    ].filter(Boolean);
+    return overlays + (buttons.length ? String(html`<div class="media-text-jumps">${buttons}</div>`) : '');
+}
+
+// The times of a video's matches, all of them or one button's, from its rendered overlays.
+function videoTextTimes(player, action = null) {
+    const kinds = action ? [MEDIA_TEXT_JUMPS[action]] : Object.values(MEDIA_TEXT_JUMPS);
+    return [...player.querySelectorAll(kinds.map(kind => kind.matches).join(', '))]
         .map(overlay => Number(overlay.dataset.at))
         .filter((time, index, times) => Number.isFinite(time) && times.indexOf(time) === index)
         .sort((a, b) => a - b);
 }
 
 // The match after the current position, or the first again from the last.
-function nextVideoTextTime(video, player) {
-    const times = videoTextTimes(player);
+function nextVideoTextTime(video, player, action) {
+    const times = videoTextTimes(player, action);
     if (!times.length) return null;
     const now = (Number(video.currentTime) || 0) * 1000;
     const started = now > 0 || !video.paused;
     return times.find(time => started ? time > now + MEDIA_TEXT_FRAME_LEAD_MS : time >= now) ?? times[0];
 }
 
-function tweetNookSeekVideoText(video) {
+function tweetNookSeekVideoText(video, action = 'text-match') {
     const player = tweetNookVideoPlayer(video);
-    const time = player && nextVideoTextTime(video, player);
+    const time = player && nextVideoTextTime(video, player, action);
     if (time === null || time === undefined) return;
     // A resting feed video loads nothing (preload="none"), and seeking one that has no
     // data only moves where it would start.
@@ -161,7 +242,9 @@ function tweetNookSeekVideoText(video) {
     // held as one the reader paused.
     heldAutoplayVideos.add(video);
     if (!video.paused) video.pause();
+    video.captionJump = action === 'caption-match' ? String(time) : null;
     video.currentTime = time / 1000;
+    if (video.dataset?.captions) syncVideoCaptions(video, player);
     tweetNookSyncMediaText(video);
 }
 
@@ -187,6 +270,34 @@ function mediaTextContainer(overlay) {
     return null;
 }
 
+// Draws an overlay's boxes for the size its picture is shown at: an outline is measured in
+// screen pixels, and the overlay's units are the picture's. Runs with a video's time updates,
+// so an unchanged size does nothing.
+function sizeMediaTextBoxes(overlay, width, height, fit) {
+    const [, , pictureWidth, pictureHeight] = overlay.getAttribute('viewBox').split(' ').map(Number);
+    const across = pictureWidth / width, down = pictureHeight / height;
+    // The picture's pixels in one screen pixel.
+    const unit = String(Number((fit.endsWith('slice') ? Math.min(across, down) : Math.max(across, down)).toPrecision(4)));
+    if (overlay.dataset.unit === unit) return;
+    overlay.dataset.unit = unit;
+    overlay.style.setProperty('--media-text-unit', unit);
+    overlay.querySelectorAll('g').forEach(mark => {
+        const [left, top, boxWidth, boxHeight] = mark.dataset.box.split(' ').map(Number);
+        const small = boxHeight / unit < MEDIA_TEXT_SMALL;
+        const outline = small ? MEDIA_TEXT_SMALL_OUTLINE : MEDIA_TEXT_OUTLINE;
+        mark.classList.toggle('is-small', small);
+        mark.querySelectorAll('rect').forEach(rect => {
+            const edge = rect.classList.contains('media-text-edge');
+            // The line around the outline is 1 pixel wide. Each is centred on its rect.
+            const gap = (outline.gap + (edge ? outline.width / 2 + 0.5 : 0)) * unit;
+            rect.setAttribute('x', mediaTextRound(left - gap));
+            rect.setAttribute('y', mediaTextRound(top - gap));
+            rect.setAttribute('width', mediaTextRound(boxWidth + 2 * gap));
+            rect.setAttribute('height', mediaTextRound(boxHeight + 2 * gap));
+        });
+    });
+}
+
 // Covers the picture's own box with the overlay, in the coordinates of the overlay's
 // positioned ancestor. A scaled ancestor (the viewer's opening flight) scales both.
 function placeMediaTextOverlay(overlay, media) {
@@ -202,7 +313,9 @@ function placeMediaTextOverlay(overlay, media) {
     overlay.style.top = `${mediaTextRound((box.top - frame.top) / scale - parent.clientTop)}px`;
     overlay.style.width = `${mediaTextRound(box.width / scale)}px`;
     overlay.style.height = `${mediaTextRound(box.height / scale)}px`;
-    overlay.setAttribute('preserveAspectRatio', mediaTextFit(media));
+    const fit = mediaTextFit(media);
+    overlay.setAttribute('preserveAspectRatio', fit);
+    sizeMediaTextBoxes(overlay, box.width / scale, box.height / scale, fit);
     showMediaTextOverlay(overlay, true);
 }
 
@@ -234,7 +347,7 @@ function tweetNookPlaceMediaText(media) {
 }
 
 // Shows a video's poster boxes until it starts and then the boxes of the frame on screen,
-// keeps the seek button pointing at the next match, and marks the matches on the seek
+// keeps each seek button pointing at its next match, and marks the matches on the seek
 // bar once the player has one. Runs with the player's own time updates.
 function tweetNookSyncMediaText(video) {
     if (!video?.hasAttribute?.('data-search-text')) return;
@@ -255,34 +368,34 @@ function tweetNookSyncMediaText(video) {
         else placeMediaTextOverlay(overlay, kind === 'poster' && posterShown ? posterImage : video);
     });
     avoidVideoTextBoxes(player);
-    const next = nextVideoTextTime(video, player);
-    const label = player.querySelector('[data-text-match-time]');
-    if (label && next !== null) {
-        const text = mediaTextTimeLabel(next);
-        if (label.textContent !== text) {
-            label.textContent = text;
-            label.parentElement.setAttribute('aria-label', `Show the search text at ${text}`);
-        }
-    }
+    player.querySelectorAll('.media-text-jump').forEach(button => {
+        const action = button.dataset.videoAction;
+        const next = nextVideoTextTime(video, player, action);
+        const time = button.querySelector('[data-text-match-time]');
+        const text = next === null ? time.textContent : mediaTextTimeLabel(next);
+        if (time.textContent === text) return;
+        time.textContent = text;
+        button.setAttribute('aria-label', `${MEDIA_TEXT_JUMPS[action].label} at ${text}`);
+    });
     syncVideoTextMarks(video, player);
 }
 
-// The seek button rests in the top corner, where a screen recording's address bar is,
-// and drops to the bottom one while a box on screen would be under it there.
+// The seek buttons rest in the top corner, where a screen recording's address bar is,
+// and drop to the bottom one while a box on screen would be under them there.
 function avoidVideoTextBoxes(player) {
-    const button = player.querySelector('.media-text-jump');
-    if (!button) return;
+    const buttons = player.querySelector('.media-text-jumps');
+    if (!buttons) return;
     const frame = player.getBoundingClientRect();
     const top = {
-        left: frame.left + button.offsetLeft, right: frame.left + button.offsetLeft + button.offsetWidth,
-        top: frame.top + 12, bottom: frame.top + 12 + button.offsetHeight,
+        left: frame.left + buttons.offsetLeft, right: frame.left + buttons.offsetLeft + buttons.offsetWidth,
+        top: frame.top + 12, bottom: frame.top + 12 + buttons.offsetHeight,
     };
     const shown = [...player.querySelectorAll('svg[data-text-match]')].filter(overlay => !overlay.hasAttribute('hidden'));
     const covered = shown.flatMap(overlay => [...overlay.querySelectorAll('rect')]).some(rect => {
         const box = rect.getBoundingClientRect();
         return box.left < top.right && box.right > top.left && box.top < top.bottom && box.bottom > top.top;
     });
-    button.classList.toggle('is-low', covered);
+    buttons.classList.toggle('is-low', covered);
 }
 
 function syncVideoTextMarks(video, player) {

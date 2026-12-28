@@ -85,6 +85,7 @@ def test_api_tweets_fast_path_uses_bounded_pagination_and_sort(sort: str, effect
         "total",
         "highlight_terms",
         "ocr_matches",
+        "caption_matches",
         "description_terms",
     }
     assert first["total"] == 3

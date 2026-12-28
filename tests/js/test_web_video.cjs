@@ -264,6 +264,67 @@ test('video duration uses loaded metadata and shows only while the control bar i
     assert.ok(!classes.has(hidden));
 });
 
+test('captions stay off on muted autoplay until explicitly enabled', () => {
+    const context = browserContext();
+    const { syncVideoCaptions } = loadScripts(context, appScripts(), '({syncVideoCaptions})');
+    const overlay = { firstChild: { innerHTML: '' } };
+    const player = {
+        querySelector(selector) { return selector === '.video-captions' ? overlay : null; },
+        querySelectorAll() { return []; },
+    };
+    const video = {
+        dataset: { captions: '/captions' }, muted: true, paused: false, currentTime: 1,
+        captionTrack: { cues: [{start_ms: 0, end_ms: 2000, text: 'Hello'}] },
+    };
+    syncVideoCaptions(video, player);
+    assert.equal(overlay.hidden, true);
+    assert.equal(overlay.firstChild.innerHTML, '');
+    const reopened = browserContext();
+    reopened.localStorage.setItem('tweetnook.captions', 'on');
+    const restored = loadScripts(reopened, appScripts(), 'syncVideoCaptions');
+    restored(video, player);
+    assert.equal(overlay.hidden, false);
+    assert.equal(overlay.firstChild.innerHTML, 'Hello');
+});
+
+test('captions that failed to load are asked for again only when turned off and on', async () => {
+    const context = browserContext();
+    context.localStorage.setItem('tweetnook.captions', 'on');
+    const { syncVideoCaptions, tweetNookPlayerAction } = loadScripts(
+        context, appScripts(), '({syncVideoCaptions, tweetNookPlayerAction})');
+    const overlay = { firstChild: { innerHTML: '' } };
+    const player = {
+        classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+        querySelector: selector => (selector === '.video-captions' ? overlay : null),
+        querySelectorAll: () => [],
+    };
+    const video = {
+        dataset: { captions: '/api/v1/tweets/1/captions', mediaKey: '7_1' }, paused: false, currentTime: 1,
+        closest: () => player, parentElement: player,
+    };
+    context.document.querySelectorAll = selector => (selector === 'video[data-captions]' ? [video] : []);
+    context.setTimeout = () => 1;
+    let up = false, requests = 0;
+    context.fetch = async () => {
+        requests++;
+        if (!up) throw new Error('offline');
+        return { ok: true, json: async () => ({ tracks: [{ media_key: '7_1', index: 0, cues: [{ start_ms: 0, end_ms: 2000, text: 'Hello' }] }] }) };
+    };
+    const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+    for (let update = 0; update < 3; update++) { syncVideoCaptions(video, player); await settle(); }
+    assert.equal(requests, 1, 'playing on does not repeat the failed request');
+    assert.equal(overlay.hidden, true);
+
+    up = true;
+    tweetNookPlayerAction(video, 'captions');
+    tweetNookPlayerAction(video, 'captions');
+    await settle();
+    assert.equal(requests, 2);
+    assert.equal(overlay.firstChild.innerHTML, 'Hello');
+    assert.equal(overlay.hidden, false);
+});
+
 test('custom players retain native fallback, seek, toggle sound, and isolate keyboard shortcuts', async () => {
     const context = browserContext();
     context.setTimeout = () => 1;

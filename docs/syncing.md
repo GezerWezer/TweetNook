@@ -48,6 +48,8 @@ Recent-only mode fetches new posts and clears the saved place in older history. 
 
 Optional automated tagging runs when it's installed and enabled. To leave it out, disable it in Settings > Add-ons > Automated tagging; there is no `--skip-tagging` flag.
 
+Media also checks X video playlists for captions, including videos already downloaded. `--skip-media` skips this check.
+
 Once OCR is set up, in Setup or Settings > Add-ons > OCR, each sync ends by reading the text in the images and videos not yet read. `--skip-ocr` leaves it for later.
 
 ## Sync status

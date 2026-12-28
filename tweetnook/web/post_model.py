@@ -85,6 +85,7 @@ _MEDIA_FIELDS = (
     "duration_millis",
     "aspect_ratio",
     "alt_text",
+    "captions",
 )
 # Numbers in the API, but text in the archive's media rows.
 _MEDIA_NUMBERS = ("width", "height", "duration_millis")

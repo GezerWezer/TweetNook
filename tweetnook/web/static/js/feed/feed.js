@@ -1,3 +1,11 @@
+function combinedMediaMatches(data) {
+    const matches = { ...data.ocr_matches };
+    for (const [id, cues] of Object.entries(data.caption_matches || {})) {
+        matches[id] = [...(matches[id] || []), ...cues.map(cue => ({ ...cue, part: 'captions', lines: [] }))];
+    }
+    return matches;
+}
+
 /**
  * The post list: the collection and sort menu, search, loading pages (the first page
  * cached briefly by URL and prefetched while idle), rendering cards into the list and
@@ -467,7 +475,7 @@ function feedMethods() {
                     const tweets = loaded.concat(added);
                     this.tweets = tweets;
                     indexedTweets = tweets;
-                    this.searchTextMatches = Object.freeze({...this.searchTextMatches, ...data.ocr_matches});
+                    this.searchTextMatches = Object.freeze({...this.searchTextMatches, ...combinedMediaMatches(data)});
                     await this.appendFeedCards(added, requestId);
                     if (requestId !== this.feedRequestId) return;
                     pageLoadMs += (Date.now() - requestedAt - pageLoadMs) * 0.3;
@@ -475,7 +483,7 @@ function feedMethods() {
                     this.tweets = data.tweets;
                     if (contentRevision === this.feedContentRevision) this.feedUpdateAvailable = false;
                     this.searchHighlightTerms = data.highlight_terms || [];
-                    this.searchTextMatches = Object.freeze({...data.ocr_matches});
+                    this.searchTextMatches = Object.freeze({...combinedMediaMatches(data)});
                     this.searchDescriptionTerms = data.description_terms || [];
                     this.renderFeedList(data.tweets);
                     this.restoreFeedHeights();

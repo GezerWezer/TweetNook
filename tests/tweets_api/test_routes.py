@@ -35,6 +35,11 @@ class QuotesConnection:
 
 
 class QuotesStore(ConversationsMixin, PresentationMixin):
+    def attach_caption_metadata(self, media):
+        for row in media:
+            if row.get("media_type") == "video":
+                row["captions"] = [{"language": "en", "auto": True}]
+
     def note_observations(self, tweet_ids):
         return {}
 

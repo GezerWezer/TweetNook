@@ -183,7 +183,11 @@ class ReplayTransport(httpx.AsyncBaseTransport, httpx.BaseTransport):
         headers["authorization"] = source_auth_header(self.settings.password)
         if failure is not None:
             headers[FAILURE_HEADER] = failure
-        if self.settings.placeholder_media and is_media_host(host):
+        if (
+            self.settings.placeholder_media
+            and is_media_host(host)
+            and not request.url.path.endswith((".m3u8", ".vtt"))
+        ):
             headers[MEDIA_HEADER] = PLACEHOLDER_MEDIA
         return httpx.Request(
             request.method,

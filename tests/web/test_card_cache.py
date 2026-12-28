@@ -16,6 +16,7 @@ from tweetnook.web.routes.tweets import router as tweets_router
 NOTE_LINK = "https://t.co/note1"
 DESTINATION = "https://example.org/fact-sheets/2026/a-long-path"
 CARD_TABLES = (
+    "captions",
     "archive",
     "community_notes",
     "tweet_checks",

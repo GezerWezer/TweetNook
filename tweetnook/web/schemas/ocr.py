@@ -8,6 +8,7 @@ from tweetnook.web.schemas.common import ApiModel, Time
 
 
 class OcrLine(ApiModel):
+    repeats_caption: bool = Field(False, description="The line repeats speech near this frame.")
     """One line of text read from an image or video frame."""
 
     text: str = Field(description="The line's text.")

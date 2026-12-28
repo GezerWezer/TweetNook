@@ -245,6 +245,7 @@ def api_tweets(
                 "next_cursor": result.next_cursor,
                 "total": result.total,
                 "highlight_terms": words.highlight_terms(),
+                "caption_matches": store.caption_matching_cues(tweet_ids, words.media_terms()),
                 "ocr_matches": store.ocr_matching_lines(tweet_ids, words.media_terms()),
                 "description_terms": words.description_terms(),
             }

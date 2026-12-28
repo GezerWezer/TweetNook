@@ -25,6 +25,7 @@ from urllib.parse import parse_qs
 
 from tweetnook.config import DB_FILENAME
 from tweetnook.core import fastjson
+from tweetnook.core.captions import webvtt
 from tweetnook.core.dev_replay import (
     FAILURE_HEADER,
     MEDIA_HEADER,
@@ -441,7 +442,41 @@ class ReplayArchive:
             self._media = (now, index)
         return index
 
+    def subtitles(self, host: str, path: str) -> ReplayResult:
+        # Replay a synthetic master and a single VTT segment per saved rendition.
+        with replay_connection(self.db_path) as conn:
+            for variants, tracks in replay_reads.caption_playlists(conn):
+                for variant in fastjson.loads(variants):
+                    key = _media_key_from_url(variant.get("url"))
+                    if not key or not key.endswith(".m3u8"):
+                        continue
+                    items = fastjson.loads(tracks) if tracks else []
+                    master = ["#EXTM3U"]
+                    for i, track in enumerate(items):
+                        segment = f"{key}.{i}.vtt"
+                        if host + path == segment:
+                            return ReplayResult(
+                                200,
+                                "hit",
+                                body=webvtt(track["cues"]).encode(),
+                                media_type="text/vtt",
+                            )
+                        name = "Auto" if track["auto"] else "Manual"
+                        master.append(
+                            f'#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="cc",NAME="{name} {i}",LANGUAGE="{track["language"]}",URI="https://{segment}"'
+                        )
+                    if host + path == key:
+                        return ReplayResult(
+                            200,
+                            "hit",
+                            body="\n".join(master).encode(),
+                            media_type="application/vnd.apple.mpegurl",
+                        )
+        return miss_result(host, path, "No subtitle playlist")
+
     def media(self, host: str, path: str, query: str, *, placeholder: bool) -> ReplayResult:
+        if host == "video.twimg.com" and path.endswith((".m3u8", ".vtt")):
+            return self.subtitles(host, path)
         if placeholder:
             media_type = placeholder_media_type(host, path, query)
             return ReplayResult(

@@ -14,7 +14,7 @@ Separate words mean that each word must match. Put a phrase in double quotes to 
 
 Contractions match with or without the apostrophe, so `im` also finds "I'm" and `don't` also finds "dont". Put a word in quotes to match only that spelling.
 
-Words match a post's text and its author's name. They also match text in its images and videos, such as a meme's caption or a screenshot's text, once [`tweetnook ocr run`](cli-reference.md#post-details-and-checks) has read them. Use [`in:`](#where-words-are-looked-for) to look in fewer places, or in descriptions.
+Words match a post's text and its author's name. They also match author-provided alt text, saved video captions and text that [`tweetnook ocr run`](cli-reference.md#post-details-and-checks) reads from images and videos. Use [`in:`](#where-words-are-looked-for) to look in fewer places, or in descriptions.
 
 ```text
 "home office" -has:video
@@ -31,9 +31,9 @@ To find a post you have a link to, paste the link (an x.com or twitter.com post 
 | Search | Looks in |
 | --- | --- |
 | `coffee in:text` | Only the post's own text. |
-| `coffee in:media` | Only text read from its images and videos. |
+| `coffee in:media` | Only media alt text, video captions and text read from images and videos. |
 | `coffee in:description` | Only its saved description, or that of a post it quotes. |
-| `coffee -in:media` | The usual places, without text in images and videos. |
+| `coffee -in:media` | The usual places, without media text. |
 
 `in:` applies to every word in the search, wherever you put it, and two of them look in both places: `coffee in:text in:description`. It doesn't change filters such as `from:` or `tag:`, and it can't be one side of an `OR`.
 
@@ -46,7 +46,7 @@ Put a comma between values to match any of them:
 | `has:image,video` | Posts with a photo, a video, or both. |
 | `from:alice,bob` | Posts by either account. |
 | `tag:"home cooking,travel"` | Posts with either tag. |
-| `coffee in:text,media` | "coffee" in a post's own text or in its images and videos. |
+| `coffee in:text,media` | "coffee" in a post's own text or media text. |
 | `-is:reply,quote` | Posts that are neither replies nor quote posts. |
 
 To need every value, repeat the filter: `has:image has:video` finds posts with both.

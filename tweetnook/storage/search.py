@@ -32,6 +32,7 @@ from .reads import ReadsMixin
 from .tags import TagsMixin
 from .word_matches import (
     DEFAULT_PLACES,
+    MEDIA_TABLES,
     closeness,
     place_bonus,
     word_matches,
@@ -778,8 +779,12 @@ class SearchMixin(ReadsMixin, TagsMixin):
                     if len(places) > 1 and "media" in places:
                         # Most searches match no media text, and then need no relation for it.
                         in_media = self.conn.execute(
-                            "SELECT 1 FROM ocr_text_fts WHERE ocr_text_fts MATCH ? LIMIT 1",
-                            (prepared,),
+                            " UNION ALL ".join(
+                                f"SELECT 1 FROM {table}_fts WHERE {table}_fts MATCH ?"
+                                for table in MEDIA_TABLES
+                            )
+                            + " LIMIT 1",
+                            (prepared,) * len(MEDIA_TABLES),
                         ).fetchone()
                         places -= set() if in_media else {"media"}
                     matching = word_matches(

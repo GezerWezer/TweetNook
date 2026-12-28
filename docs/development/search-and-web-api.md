@@ -16,6 +16,8 @@ The [user search guide](../search.md) lists supported operators. Hidden posts ar
 
 Posts without captured content are excluded from list/count results unless any clause names `is:uncaptured`. The write-maintained `archive_tweet_content` flags cover memberships and context objects. Separate saved media and Article records also count, even when post text and raw media metadata are absent. An ID is uncaptured only when none of these records has content. Tombstones, system text and metadata-only post rows do not count on their own. Feed totals subtract the union of hidden and uncaptured members once; detail/raw/quote routes retain access to placeholders.
 
+Speech and alt text use separate indexes, `caption_text_fts` and `alt_text_fts`. Each matches the media owner's post. The feed response includes `caption_matches`: each matching cue with its times and, in `matched`, the indexes of its matching words. The feed marks them on the video's seek bar, gives them a CC button that seeks to the next one, and highlights the matched words when the caption shows. The captions endpoint returns ordered tracks, the transcript and on-screen text with repeated speech filtered out. The media route serves WebVTT by zero-based track index.
+
 A text clause also matches the text OCR read from a post's media. `ocr_text_fts` uses the archive index's tokenizer, so the clause's prepared FTS query runs against both, and search folds the posts it finds there into the clause's matches: each word can match the post's text or its media. `GET /api/v1/tweets` returns, in `ocr_matches`, the lines on that page's posts that contain a highlight term, matched word by word as the index tokenizes, with the indexes of the matching words in `matched`. The feed draws them over the picture they were read from (`static/js/media/text-match.js`): a box over each run of matched words on a photo, a link card's image or a video's poster, and for a video the boxes of each matching line while it is on screen (its `span`), marks on its seek bar and a button that seeks to just after the next match comes on. Each line is saved with the detector's box, which leaves room around the letters, and the recogniser's place for each word. The feed trims that room by shares measured on real pictures and then keeps the outline a fixed distance from the letters in screen pixels. Words with no space between them (`end-to-end`) are saved with one shared place, so `storage/ocr.py` estimates each one's part from its letters when it reads the line. The boxes take `--media-text-match`, which defaults to the theme's accent, inside a line of `--media-text-match-text`, the colour that contrasts with it.
 
 `has:note` matches captured Community Note text or any `community_notes` version, including removed notes. It also includes direct `quote_of` sources using indexed relations, including quoted targets outside collections. It does not follow deeper quotes.
@@ -110,6 +112,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tweets/{tweet_id}/quotes` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/history` | `tweets.py` |
 | GET | `/api/v1/tweets/{tweet_id}/notes` | `tweets.py` |
+| GET | `/api/v1/tweets/{tweet_id}/captions` | `media.py` |
 | GET | `/api/v1/tweets/{tweet_id}/ocr` | `ocr.py` |
 | PUT | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
 | DELETE | `/api/v1/tweets/{tweet_id}/hidden` | `tweets.py` |
@@ -120,6 +123,7 @@ The public API is versioned under `/api/v1` (`API_V1` in `web/deps.py`) and chan
 | GET | `/api/v1/tags` | `tags.py` |
 | GET | `/api/v1/authors/{user_id}/avatar` | `avatars.py` |
 | GET | `/api/v1/tweets/{tweet_id}/media/{media_key}` | `media.py` |
+| GET | `/api/v1/tweets/{tweet_id}/media/{media_key}/captions` | `media.py` |
 | GET | `/api/v1/tweets/{tweet_id}/media/{media_key}/poster` | `media.py` |
 | GET | `/api/v1/status` | `status.py` |
 | GET | `/api/v1/events` | `status.py` |

@@ -332,6 +332,35 @@ def test_answered_suggestions_are_not_offered_again(archive) -> None:
     assert backfill.backfill_page(store, Vocabulary.load(store)) == ([], None)
 
 
+def test_backfill_takes_a_multi_word_tag_from_one_caption_not_across_a_transcript(archive) -> None:
+    from tweetnook.core.captions import Track
+
+    archive.post("1", text="my weekend", video="still")
+    archive.store.set_post_tags("1", ["Vlog"])
+    archive.store.set_post_tags("99", ["Red Kite", "Street Food", "Shoe Sale", "Winter Market"])
+    lines = [
+        "we ate a red apple on the train",
+        "my kite broke last year",
+        "that street in the old town",
+        "had some cold food",
+        "a sale on that shoe",
+        "then the winter",
+        "market opened",
+    ]
+    cues = [
+        {"start_ms": at * 60_000, "end_ms": at * 60_000 + 3000, "text": line}
+        for at, line in enumerate(lines)
+    ]
+    archive.store.save_captions("1", "v", "saved", [Track("en", True, cues)])
+
+    vocabulary = Vocabulary.load(archive.store)
+
+    # Said within one caption, or word for word across two; never from words minutes apart.
+    assert backfill.suggestions_for(archive.store, vocabulary, ["1"]) == {
+        "1": ["Winter Market", "Shoe Sale"]
+    }
+
+
 def test_backfill_pages_continue_from_the_string_cursor(archive) -> None:
     store = archive.store
     archive.post("1")

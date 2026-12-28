@@ -333,6 +333,9 @@ class ObjectsMixin(RecordsMixin):
                 media.duration_millis,
                 prefer_incoming=prefer_incoming,
             ),
+            alt_text=self._merge_by_source_precedence(
+                context, "alt_text", media.alt_text, prefer_incoming=prefer_incoming
+            ),
             variants_json=self._merge_by_source_precedence(
                 context,
                 "variants_json",

@@ -159,6 +159,22 @@ def test_a_search_of_descriptions_shows_them(archive, client) -> None:
     assert "Description" not in plain
 
 
+def test_captions_in_post_and_media_text(archive, client):
+    from tweetnook.core.captions import Track
+
+    archive.post("1", video="still")
+    archive.store.save_captions(
+        "1",
+        "v",
+        "saved",
+        [Track("en", False, [{"start_ms": 0, "end_ms": 1000, "text": "Hello world"}])],
+    )
+    _read_image(archive, "1", "Menu")
+    agent = _agent(client)
+    assert "Captions: Hello world" in texts(agent("get_posts", ids=["1"]))
+    assert texts(agent("media_text", post_id="1")) == "Captions: Hello world\nOn-screen text: Menu"
+
+
 def test_reading_a_post_includes_its_image_text(archive, client, monkeypatch) -> None:
     archive.post("1", photos=1)
     archive.post("2", photos=1)

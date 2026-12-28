@@ -16,6 +16,7 @@ from tweetnook.config import AI_USAGE_SUBDIR
 from tweetnook.core.exceptions import ArchiveUpgradeError
 
 from .agent_tagging import create_agent_tables
+from .captions import create_caption_tables, create_media_indexes
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_text_sql
 from .db import ConnectionMixin, connect_read_only, error_code, is_busy
 from .ocr import create_ocr_tables, create_ocr_text_index
@@ -123,6 +124,7 @@ ARCHIVE_COLUMNS = [
     "updated_at",
     "key",
     "value",
+    "alt_text",
 ]
 
 # Fields a merged media row takes together, keyed by the first: one file's metadata, or a blank
@@ -430,7 +432,8 @@ class SchemaMixin(ConnectionMixin):
         v11 computed those flags from an incomplete list of placeholder texts. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
         store's author, like-order and feed-card tables. v15 and older keep tags in archive
-        rows and lack the OCR tables.
+        rows, lack the OCR and caption tables, and have indexes that were later dropped or
+        narrowed.
         """
         with self.transaction():
             if current_version < 13:
@@ -577,11 +580,24 @@ class SchemaMixin(ConnectionMixin):
         if updates:
             self.conn.executemany("UPDATE archive SET created_at_ts = ? WHERE row_key = ?", updates)
 
+    def _add_media_text(self) -> None:
+        create_caption_tables(self.conn)
+        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(archive)")}
+        if "alt_text" not in columns:
+            self.conn.execute("ALTER TABLE archive ADD COLUMN alt_text TEXT")
+        self.conn.execute(f"""
+            UPDATE archive SET alt_text = json_extract(raw_json, '$.ext_alt_text')
+            WHERE record_type = '{RecordType.MEDIA}' AND alt_text IS NULL
+            AND CASE WHEN json_valid(raw_json)
+                THEN json_type(raw_json, '$.ext_alt_text') = 'text' END
+        """)
+
     def _create_canonical_tables(self) -> None:
         """Saved data beside the archive table, which no rebuild of derived state may touch."""
         create_tag_tables(self.conn)
         create_agent_tables(self.conn)
         create_ocr_tables(self.conn)
+        self._add_media_text()
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "
@@ -724,6 +740,7 @@ class SchemaMixin(ConnectionMixin):
         self._create_tweet_content()
         create_description_index(self.conn)
         create_ocr_text_index(self.conn)
+        create_media_indexes(self.conn)
         self._create_cache_revisions()
 
     def _create_search_indexes(self) -> None:
@@ -915,3 +932,9 @@ class SchemaMixin(ConnectionMixin):
         with self.transaction():
             self._backfill_created_at_timestamps()
             self._rebuild_fts_schema()
+            # Rows copied from a LanceDB archive have their alt text only in the raw payload. Filled
+            # in while the index exists, since the triggers write to it.
+            self._add_media_text()
+            for name in ("caption_text_fts", "alt_text_fts"):
+                self.conn.execute(f"DROP TABLE IF EXISTS {name}")
+            create_media_indexes(self.conn)

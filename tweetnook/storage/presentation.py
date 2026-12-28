@@ -141,10 +141,12 @@ class PresentationMixin(ChecksMixin, TagsMixin):
                 "width",
                 "height",
                 "duration_millis",
+                "alt_text",
                 "local_path",
                 "thumbnail_local_path",
             ],
         )
+        self.attach_caption_metadata(media)
         return AttachmentObservations(objects, media, self.saved_tags(tweet_ids))
 
     def article_observations(self, tweet_ids: list[str]) -> ArticleObservations:

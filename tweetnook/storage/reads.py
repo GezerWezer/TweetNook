@@ -53,6 +53,10 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                 "error": row.get("download_error"),
             },
         }
+        if row.get("alt_text"):
+            payload["alt_text"] = row["alt_text"]
+        if row.get("captions"):
+            payload["captions"] = row["captions"]
         aspect_ratio = aspect_ratio_for_media(raw_tweet, row.get("position"), row.get("media_type"))
         if aspect_ratio is not None:
             payload["aspect_ratio"] = aspect_ratio
@@ -378,6 +382,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
             "height",
             "duration_millis",
             "variants_json",
+            "alt_text",
             "download_state",
             "local_path",
             "sha256",
@@ -463,6 +468,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                 continue
             if playable and isinstance(raw_tweet, dict):
                 raw_tweet_by_id[row["tweet_id"]] = raw_tweet
+        self.attach_caption_metadata(media_rows)
         for row in sorted(
             media_rows,
             key=position_order,

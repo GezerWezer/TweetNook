@@ -25,6 +25,7 @@ from math import dist
 from operator import ne
 from typing import Any
 
+from tweetnook.core.captions import repeats_speech
 from tweetnook.core.utils import utc_now
 
 from .common import clause_in, create_text_index
@@ -87,7 +88,7 @@ class OcrTarget:
 
 
 # The archive's core posts, as a WITH clause naming them core(tweet_id).
-_CORE_POSTS = f"""
+CORE_POSTS = f"""
     WITH saved(tweet_id) AS (
         SELECT DISTINCT tweet_id FROM archive
         WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
@@ -116,8 +117,7 @@ class OcrLine:
     place them.
 
     span is when a line read from a video is on screen, as (from, until) milliseconds: from
-    its first frame showing it to the frame after its last. None for a still image, and for
-    video lines read before the reader followed captions.
+    its first frame showing it to the frame after its last. None for a still image.
     """
 
     text: str
@@ -363,7 +363,7 @@ class OcrMixin(ConnectionMixin):
         """
         rows = self.conn.execute(
             f"""
-            {_CORE_POSTS}
+            {CORE_POSTS}
             SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path,
                    duration_millis
             FROM archive
@@ -402,7 +402,7 @@ class OcrMixin(ConnectionMixin):
         """
         rows = self.conn.execute(
             f"""
-            {_CORE_POSTS},
+            {CORE_POSTS},
             with_media(tweet_id) AS (
                 SELECT DISTINCT tweet_id FROM archive
                 WHERE record_type = '{RecordType.MEDIA}'
@@ -482,6 +482,56 @@ class OcrMixin(ConnectionMixin):
         posts = clause_in("reading.tweet_id", tweet_ids)
         return self.conn.execute(_READINGS_SQL.format(posts=posts.sql), posts.params).fetchall()
 
+    def deduped_ocr_texts(self, ids: Iterable[str]) -> dict[str, str]:
+        texts = self.ocr_post_texts(ids)
+        tracks = self.caption_tracks(texts)
+        for tweet_id, items in tracks.items():
+            cues = {t["media_key"]: t["cues"] for t in reversed(items)}
+            rows = self._ocr_readings([tweet_id])
+            played = {row["media_key"] for row in rows if row["part"] == OcrPart.FRAMES}
+            lines = []
+            for row in sorted(rows, key=lambda r: _PART_ORDER[OcrPart(r["part"])]):
+                if row["part"] == OcrPart.POSTER and row["media_key"] in played:
+                    continue
+                for line in json.loads(row["lines"]):
+                    text = line["text"]
+                    if not repeats_speech(text, cues.get(row["media_key"], []), line.get("span")):
+                        lines.append(text)
+            texts[tweet_id] = "\n".join(merge_lines(lines))
+        return texts
+
+    def caption_matching_cues(self, ids: Sequence[str], terms: Iterable[str]) -> dict:
+        """Cues with a searched word, by the post whose media they are in: a repost's card shows
+        the reposted post's media. Each lists the indexes of its matching words in `matched`."""
+        patterns = _term_patterns(terms)
+        matches = {}
+        if patterns:
+            for tweet_id, tracks in self.caption_tracks(self._shown_posts(ids)).items():
+                for track in tracks:
+                    for cue in track["cues"]:
+                        if matched := _matched_words(_words(cue["text"]), patterns):
+                            matches.setdefault(tweet_id, []).append(
+                                {
+                                    **cue,
+                                    "media_key": track["media_key"],
+                                    "index": track["index"],
+                                    "matched": matched,
+                                }
+                            )
+        return matches
+
+    def _shown_posts(self, ids: Sequence[str]) -> set[str]:
+        posts = clause_in("tweet_id", ids)
+        reposted = dict(
+            self.conn.execute(
+                "SELECT tweet_id, target_tweet_id FROM archive INDEXED BY idx_archive_tweet_id "
+                f"WHERE record_type = '{RecordType.TWEET_RELATION}' "
+                f"AND relation_type = 'retweet_of' AND {posts.sql}",
+                posts.params,
+            ).fetchall()
+        )
+        return {reposted.get(tweet_id, tweet_id) for tweet_id in ids}
+
     def ocr_post_text(self, tweet_id: str) -> dict[str, Any] | None:
         """A post's media text: its merged text, the parts read, and each reading's lines.
 
@@ -494,14 +544,20 @@ class OcrMixin(ConnectionMixin):
         ).fetchall()
         if not parts:
             return None
+        tracks = self.caption_tracks([tweet_id]).get(tweet_id, [])
+        cues = {t["media_key"]: t["cues"] for t in reversed(tracks)}
+        readings = []
+        for row in self._ocr_readings([tweet_id]):
+            lines = list(map(_place_words, json.loads(row["lines"])))
+            for line in lines:
+                if repeats_speech(line["text"], cues.get(row["media_key"], []), line.get("span")):
+                    line["repeats_caption"] = True
+            readings.append(_reading_payload(row, lines))
         return {
             "tweet_id": tweet_id,
             "text": self.ocr_post_texts([tweet_id]).get(tweet_id, ""),
             "parts": [dict(part) for part in parts],
-            "readings": [
-                _reading_payload(row, list(map(_place_words, json.loads(row["lines"]))))
-                for row in self._ocr_readings([tweet_id])
-            ],
+            "readings": readings,
         }
 
     def ocr_post_texts(self, tweet_ids: Iterable[str]) -> dict[str, str]:

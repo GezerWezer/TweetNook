@@ -26,6 +26,7 @@ from tweetnook.enrichment.avatars import (
     download_core_avatar,
     prepare_core_avatars,
 )
+from tweetnook.enrichment.captions import download_captions
 from tweetnook.jobs.context import locked_archive_job
 from tweetnook.jobs.interactive import emit_status, progress_callback, status_printer
 from tweetnook.jobs.pipeline import current_pipeline
@@ -275,7 +276,12 @@ async def download_media(
             emit_status(status, f"kept {avatar_plan.adopted} cached avatars")
         if avatar_plan.released:
             emit_status(status, f"returned {avatar_plan.released} avatars to the cache")
-        total = len(rows) + len(avatar_targets)
+        targets = [] if photos_only else store.caption_targets(limit, retry_failed=retry_failed)
+        queued_media = {(row["tweet_id"], row["media_key"]) for row in rows}
+        extra_targets = sum(
+            (row["tweet_id"], row["media_key"]) not in queued_media for row in targets
+        )
+        total = len(rows) + len(avatar_targets) + extra_targets
         result = MediaDownloadResult()
         if not total:
             with suppress(OSError):
@@ -302,7 +308,11 @@ async def download_media(
             MEDIA.declare(pipeline, total=total, detail=scope)
             pipeline.start_step(
                 step_key,
-                activity=_media_activity(rows[0]) if rows else _AVATAR_ACTIVITY,
+                activity=_media_activity(rows[0])
+                if rows
+                else _AVATAR_ACTIVITY
+                if avatar_targets
+                else "Fetching captions",
             )
 
         async with httpx.AsyncClient(
@@ -397,6 +407,25 @@ async def download_media(
                         )
                         if progress is not None:
                             progress(index, total)
+                if targets:
+                    emit_status(status, f"checking captions for {len(targets)} videos")
+                    completed = len(rows) + len(avatar_targets)
+
+                    def caption_progress(row):
+                        nonlocal completed
+                        if (row["tweet_id"], row["media_key"]) in queued_media:
+                            return
+                        completed += 1
+                        pipeline.update_step(
+                            step_key, completed=completed, activity="Fetching captions"
+                        )
+                        if progress is not None:
+                            progress(completed, total)
+
+                    if not await download_captions(store, client, targets, caption_progress):
+                        emit_status(
+                            status, "X is limiting caption requests; the next run gets the rest"
+                        )
         pipeline.complete_step(
             step_key,
             _pipeline_outcomes(result),

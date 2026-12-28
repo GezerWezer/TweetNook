@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from tweetnook.web.schemas.archive import AuthorMatch
+from tweetnook.web.schemas.captions import CaptionMatch, CaptionMetadata
 from tweetnook.web.schemas.common import ApiModel, OpenModel, Time
 from tweetnook.web.schemas.ocr import OcrMatch
 
@@ -99,6 +100,9 @@ class Media(ApiModel):
     )
     media_key: str | None = Field(None, description="Stable media key used in media download URLs.")
     media_id: str | None = Field(None, description="Numeric X media ID.")
+    captions: list[CaptionMetadata] | None = Field(
+        None, description="Saved tracks in playback preference order."
+    )
     alt_text: str | None = Field(None, description="Accessibility alt text provided by the author.")
     download: MediaDownload | None = Field(
         None, description="Local archive download paths, when tracked."
@@ -305,6 +309,11 @@ class TweetPage(ApiModel):
     )
     highlight_terms: list[str] = Field(
         description="Search terms clients may highlight in matching post text."
+    )
+    caption_matches: dict[str, list[CaptionMatch]] = Field(
+        default_factory=dict,
+        description="Matching speech cues by the ID of the post whose media they are in: for a "
+        "repost, the reposted post.",
     )
     ocr_matches: dict[str, list[OcrMatch]] = Field(
         description="For each post on this page whose media text contains a highlight term, "

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from tests.search.conftest import _real_store, _row
+from tweetnook.core.captions import Cue, Track
 from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.storage.search_query import search_posts
 
@@ -36,6 +37,32 @@ def test_post_text_leads_author_names_then_image_text(tmp_path):
         _read_image(store, "3", "coffee")
         assert _ranked(store, "coffee") == ["1", "2", "3"]
         assert _ranked(store, "coffee OR nothing") == ["4", "1", "2", "3"]
+    finally:
+        store.close()
+
+
+def test_captions_image_text_and_alt_text_rank_level(tmp_path):
+    store = _real_store(
+        tmp_path, [_row("1", "a video"), _row("2", "a photo"), _row("3", "a sign"), _row("4", "hi")]
+    )
+    try:
+        # Each is the best match of its own index, so none leads for where it is and the newer
+        # post does, though the video only says the word in passing.
+        cue = Cue(start_ms=0, end_ms=1, text="they walked past a coffee stand on their way home")
+        store.save_captions("1", "7_1", "saved", [Track("en", True, [cue])])
+        store._merge_records(
+            [
+                store._record(
+                    row_key="media:2:3_2",
+                    record_type="media",
+                    tweet_id="2",
+                    media_key="3_2",
+                    alt_text="coffee",
+                )
+            ]
+        )
+        _read_image(store, "3", "coffee")
+        assert _ranked(store, "coffee") == ["3", "2", "1"]
     finally:
         store.close()
 

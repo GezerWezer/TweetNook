@@ -15,6 +15,7 @@ from .record_types import RecordType
 # the URL, which the Community Note links of a card read.
 _CARD_TABLES = (
     "archive",
+    "captions",
     "community_notes",
     "tweet_checks",
     "post_tags",

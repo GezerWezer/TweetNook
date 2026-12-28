@@ -229,6 +229,9 @@ def media_payload(row: dict[str, Any], raw_tweet: dict[str, Any] | None = None) 
             "thumbnail_local_path": row.get("thumbnail_local_path"),
         },
     }
+    for name in ("alt_text", "captions"):
+        if row.get(name):
+            payload[name] = row[name]
     aspect_ratio = aspect_ratio_for_media(raw_tweet, row.get("position"), row.get("media_type"))
     if aspect_ratio is not None:
         payload["aspect_ratio"] = aspect_ratio
