@@ -64,7 +64,8 @@ def _flagged(
     saved = store.agent_saved_tags([*ids, *quotes.values()])
     objects = store.agent_post_objects(ids)
     media = store.agent_post_media(ids)
-    image_text = store.ocr_post_texts(ids)
+    image_text = store.deduped_ocr_texts(ids)
+    captions = store.caption_texts(ids)
     for record in records:
         tweet_id = record["tweet_id"]
         if tweet_id not in objects:
@@ -75,7 +76,11 @@ def _flagged(
             quoted_tags=(saved.get(quotes.get(tweet_id, "")) or {}).get("tags") or [],
             text=objects[tweet_id].get("text") or "",
             media=media.get(tweet_id, []),
-            has_image_text=bool(image_text.get(tweet_id)),
+            has_image_text=bool(
+                image_text.get(tweet_id)
+                or captions.get(tweet_id)
+                or any(m.get("alt_text") for m in media.get(tweet_id, []))
+            ),
             broad=broad,
             vocabulary=vocabulary,
         )

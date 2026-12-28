@@ -596,3 +596,63 @@
 .media-gif-indicator.is-paused .media-gif-play-icon {
     display: block;
 }
+
+.media-video-player:not(.has-captions) .video-cc { display: none; }
+.video-cc[aria-pressed="true"] rect { fill: currentColor; }
+.video-cc[aria-pressed="true"] path { stroke: #222; }
+.video-captions {
+    position: absolute;
+    z-index: 2;
+    left: 3%;
+    right: 3%;
+    bottom: 66px;
+    pointer-events: none;
+    text-align: center;
+    font: 500 clamp(13px, 4cqi, 32px)/1.24 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: white;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    transition: bottom .15s ease;
+}
+.has-captions { container-type: inline-size; }
+.video-captions span {
+    background: rgb(0 0 0 / 55%);
+    border-radius: .55em;
+    padding: .08em .22em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+.is-native-ui-hidden .video-captions { bottom: 9%; }
+@media (max-width: 768px) {
+    .media-video-player:not(.lightbox-video-player):not(:fullscreen) .video-captions { bottom: 48px; }
+    .lightbox-video-player .video-captions { bottom: calc(88px + var(--video-controls-bottom, 0px)); }
+    .lightbox-video-player.is-native-ui-hidden .video-captions { bottom: calc(72px + var(--video-controls-bottom, 0px)); }
+}
+.media-alt {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 3;
+    padding: 0 8px;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 65%);
+    color: white;
+    font: 700 13px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.media-alt:hover, .media-alt:focus-visible { background: #111; }
+.media-description {
+    position: fixed;
+    margin: 0;
+    padding: 32px;
+    width: min(360px, calc(100vw - 24px));
+    max-height: min(70vh, 540px);
+    border: 0;
+    border-radius: 16px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    box-shadow: 0 2px 18px #0003;
+}
+.media-description::backdrop { background: transparent; }
+.media-description h2 { font-size: 25px; font-weight: 700; line-height: 1.2; }
+.media-description p { margin: 10px 0 20px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-secondary); font-size: 15px; line-height: 20px; }
+.media-description button { width: 100%; padding: 10px; background: var(--text-primary); color: var(--bg-primary); border-radius: 24px; font-weight: 700; }

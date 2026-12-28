@@ -153,6 +153,27 @@
                             </div>
                         </template>
 
+                        <section class="nook-td-section" x-show="tagCaptionTrack()" @click="tagMediaClick($event)">
+                            <div class="nook-td-section-head">
+                                <h3>Captions</h3>
+                                <span class="nook-td-badge" x-text="tagCaptionTrack()?.language + (tagCaptionTrack()?.auto ? ' · Auto' : '')"></span>
+                                <button type="button" class="nook-button is-sm" data-tag-act="copy-cc">Copy</button>
+                            </div>
+                            <ol class="nook-td-lines">
+                                <template x-for="(cue, index) in tagCaptionCues()" :key="index">
+                                    <li><button type="button" class="nook-td-cue" @click="tagMediaSeek(cue.start_ms)"
+                                        :class="{ 'is-active': tagCaptionTime >= cue.start_ms && tagCaptionTime < cue.end_ms }">
+                                        <span x-text="mediaTextTimeLabel(cue.start_ms)"></span><span x-text="cue.text"></span>
+                                    </button></li>
+                                </template>
+                            </ol>
+                        </section>
+                        <section class="nook-td-section" x-show="tagMediaSelected()?.m?.alt_text" @click="tagMediaClick($event)">
+                            <div class="nook-td-section-head"><h3>Alt text</h3>
+                                <button type="button" class="nook-button is-sm" data-tag-act="copy-alt">Copy</button>
+                            </div>
+                            <p class="nook-td-description" x-text="tagMediaSelected()?.m?.alt_text"></p>
+                        </section>
                         <!-- The text read from the item on the stage -->
                         <template x-if="tagMediaItems.length">
                             <section class="nook-td-section nook-td-text" aria-labelledby="nook-td-text-heading" x-show="tagMediaSelected() && !tagMediaSelected().quoteCard"

@@ -247,7 +247,13 @@ class ConnectionMixin:
         self.conn.execute("VACUUM")
         self.conn.execute("PRAGMA optimize=0x10002")
         with self.transaction():
-            for index in ("archive_fts", "post_description_fts", "ocr_text_fts"):
+            for index in (
+                "archive_fts",
+                "post_description_fts",
+                "ocr_text_fts",
+                "caption_text_fts",
+                "alt_text_fts",
+            ):
                 self.conn.execute(f"INSERT INTO {index}({index}) VALUES ('optimize')")
 
     def checkpoint(self) -> None:

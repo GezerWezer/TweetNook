@@ -322,6 +322,7 @@ class MediaData:
     raw_json: dict[str, Any]
     source: str | None = None
     article_id: str | None = None
+    alt_text: str | None = None
 
 
 @dataclass(slots=True)
@@ -412,6 +413,7 @@ class ExtractedTweetGraph:
             height=_coalesce(item.height, existing.height),
             duration_millis=_coalesce(item.duration_millis, existing.duration_millis),
             variants=item.variants or existing.variants,
+            alt_text=item.alt_text or existing.alt_text,
             raw_json=item.raw_json or existing.raw_json,
             source=_coalesce(item.source, existing.source),
             article_id=_coalesce(item.article_id, existing.article_id),
@@ -749,6 +751,9 @@ def _media_entries(tweet: dict[str, Any]) -> list[MediaData]:
                 height=height,
                 duration_millis=_as_int((item.get("video_info") or {}).get("duration_millis")),
                 variants=variants,
+                alt_text=item["ext_alt_text"]
+                if isinstance(item.get("ext_alt_text"), str)
+                else None,
                 raw_json=item,
                 source="tweet_media",
             )

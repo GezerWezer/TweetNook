@@ -63,7 +63,8 @@ answer is a count, summary or analysis rather than particular posts.
 """
 
 _IMAGE_TEXT_INSTRUCTION = """\
-get_posts includes up to 1,000 characters of image text, search_posts only the lines that
+get_posts includes up to 1,000 characters of image text and 1,200 of captions.
+search_posts returns only the lines that
 matched, and media_text all of it.
 """
 
@@ -245,7 +246,7 @@ class ArchiveTools:
             Tool(
                 "get_posts",
                 "Read posts in full by ID, up to 100: text, links, media, quoted post, "
-                + ("image text, " if image_text else "")
+                + ("image text, captions, " if image_text else "")
                 + ("tags " if tags else "")
                 + "and where they were saved.",
                 schema({"ids": _STRINGS}, "ids"),
@@ -339,7 +340,7 @@ class ArchiveTools:
             ),
             Tool(
                 "media_text",
-                "All the text read from a post's images and video frames; get_posts cuts it "
+                "Video captions and on-screen text from a post; get_posts cuts image text "
                 f"at {IMAGE_TEXT_CHARS:,} characters.",
                 schema({"post_id": post_id}, "post_id"),
                 self.media_text,
@@ -413,6 +414,9 @@ class ArchiveTools:
                 post,
                 brief=True,
                 image_text=_matched_lines(matched, post),
+                captions=" ".join(
+                    c["text"] for c in page.get("caption_matches", {}).get(_own_id(post), [])
+                ),
                 # What a search of descriptions matched, so the result doesn't look unrelated.
                 description=bool(page.get("description_terms")),
             )
@@ -425,7 +429,14 @@ class ArchiveTools:
     async def get_posts(self, args: dict[str, Any]) -> Content:
         found = await self.archive.get(f"{API}/tweets/lookup", ids=",".join(_ids(args)[:100]))
         read = await self._image_texts(found["tweets"])
-        blocks = [post_text(post, image_text=read.get(_own_id(post))) for post in found["tweets"]]
+        blocks = [
+            post_text(
+                post,
+                image_text=read.get(_own_id(post), {}).get("image_text"),
+                captions=read.get(_own_id(post), {}).get("text"),
+            )
+            for post in found["tweets"]
+        ]
         if found.get("missing"):
             blocks.append("Not in the archive: " + ", ".join(found["missing"]))
         return text("\n\n".join(blocks))
@@ -545,21 +556,26 @@ class ArchiveTools:
         response = await self.archive.request("GET", path)
         return [image(_downscaled(response.content))]
 
-    async def _image_texts(self, posts: list[dict[str, Any]]) -> dict[str, str]:
+    async def _image_texts(self, posts: list[dict[str, Any]]) -> dict[str, dict]:
         """Each post's text read from its images, keyed by the ID of the post that owns them."""
         limit = asyncio.Semaphore(_FETCHES)
 
-        async def read(tweet_id: str) -> tuple[str, str]:
+        async def read(tweet_id: str) -> tuple[str, dict]:
             async with limit:
-                found = await self.archive.get(f"{API}/tweets/{tweet_id}/ocr")
-            return tweet_id, found.get("text") or ""
+                found = await self.archive.get(f"{API}/tweets/{tweet_id}/captions")
+            return tweet_id, found
 
         ids = {_own_id(post) for post in posts if cards.all_media(post)}
         return dict(await asyncio.gather(*map(read, ids)))
 
     async def media_text(self, args: dict[str, Any]) -> Content:
-        reading = await self.archive.get(f"{API}/tweets/{_post_id(args)}/ocr")
-        return text(reading.get("text") or "No text read from this post's media.")
+        reading = await self.archive.get(f"{API}/tweets/{_post_id(args)}/captions")
+        lines = []
+        if reading.get("text"):
+            lines.append(f"Captions: {reading['text']}")
+        if reading.get("image_text"):
+            lines.append(f"On-screen text: {reading['image_text']}")
+        return text("\n".join(lines) or "No text read from this post's media.")
 
     async def archive_status(self, _args: dict[str, Any]) -> Content:
         status = await self.archive.get(f"{API}/status")
@@ -578,6 +594,7 @@ def post_text(
     *,
     brief: bool = False,
     image_text: str | None = None,
+    captions: str | None = None,
     description: bool = False,
 ) -> str:
     """A post as compact text; ``brief`` caps long text, for lists of posts. ``image_text`` is
@@ -586,7 +603,11 @@ def post_text(
     if post.get("retweeted_tweet"):
         reposter = _handle(post.get("author") or {})
         reposted = post_text(
-            post["retweeted_tweet"], brief=brief, image_text=image_text, description=description
+            post["retweeted_tweet"],
+            brief=brief,
+            image_text=image_text,
+            captions=captions,
+            description=description,
         )
         return f"Repost by {reposter} of:\n{reposted}"
     author = post.get("author") or {}
@@ -616,6 +637,8 @@ def post_text(
     media = [_media(item) for item in post.get("media") or []]
     if media:
         lines.append("Media: " + "; ".join(media))
+    if captions:
+        lines.append(f"Captions: {_clipped(captions, 1200)}")
     if image_text:
         label = "Matched in image text" if brief else "Image text"
         lines.append(f"{label}: {_clipped(image_text, IMAGE_TEXT_CHARS)}")

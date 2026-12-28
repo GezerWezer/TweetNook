@@ -246,6 +246,26 @@ def test_ocr_text_comes_only_where_the_images_may_not_show_it(
     assert post["hints"]["named"] == ["Potential Shoe Sale"]
 
 
+def test_speech_and_alt_text_reach_the_agent_with_a_readable_photo(archive, tagging):
+    from tweetnook.core.captions import Track
+
+    archive.post("1", photos=1, video="still")
+    with archive.store.transaction():
+        archive.store.conn.execute("UPDATE archive SET alt_text='Red kite' WHERE media_key='p1'")
+    archive.store.save_captions(
+        "1",
+        "v",
+        "saved",
+        [Track("en", True, [{"start_ms": 0, "end_ms": 1000, "text": "Blue sky " * 200}], "WEBVTT")],
+    )
+    archive.store.set_post_tags("99", ["Red kite", "Blue sky"])
+    [post] = tagging.tag_batch(5)["posts"]
+    assert post["media"][0]["alt_text"] == "Red kite"
+    assert len(post["captions"]) == 1200
+    assert post["captions"].startswith("Blue sky")
+    assert set(post["hints"]["named"]) == {"Red kite", "Blue sky"}
+
+
 def test_a_photo_whose_file_is_gone_comes_with_its_ocr_text(archive, tagging) -> None:
     archive.post("1", photos=2)
     archive.ocr("1", "p1", "Closing down sale")

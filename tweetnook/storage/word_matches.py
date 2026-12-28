@@ -18,6 +18,7 @@ from .record_types import RecordType
 
 # A description is written about a post rather than part of it, and the card doesn't show it,
 # so a match there would look like a mistake to someone who didn't ask for it.
+MEDIA_TABLES = ("ocr_text", "caption_text", "alt_text")
 DEFAULT_PLACES = frozenset({"text", "author", "media"})
 
 # The places from best to worst. For one word a whole step apart, more than any match is worth;
@@ -88,10 +89,8 @@ def word_matches(
         )
         if ranked:
             # FTS5 negates BM25 so that the lowest is the best match, and so does this.
-            found = (
-                f"SELECT tweet_id, -(rank / MIN(rank) OVER ()) - {place_bonus(place, words)} "
-                f"AS rank FROM ({found})"
-            )
+            bonus = place_bonus(place, words) + (0.01 if index == "caption_text_fts" else 0)
+            found = f"SELECT tweet_id, -(rank / MIN(rank) OVER ()) - {bonus} AS rank FROM ({found})"
         selects.append(Clause(found, (*queries, *membership.params)))
 
     in_post = [place for place in _POST_COLUMNS if place in places]
@@ -124,15 +123,17 @@ def word_matches(
             )
         )
     if "media" in places:
-        add(
-            "media",
-            "ocr_text_fts",
-            "ocr_text_fts CROSS JOIN ocr_text ON ocr_text.rowid = ocr_text_fts.rowid "
-            "CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
-            "ON archive.tweet_id = ocr_text.tweet_id",
-            "ocr_text_fts MATCH ? AND ",
-            query,
-        )
+        for table in MEDIA_TABLES:
+            index = f"{table}_fts"
+            add(
+                "media",
+                index,
+                f"{index} CROSS JOIN {table} ON {table}.rowid = {index}.rowid "
+                f"CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
+                f"ON archive.tweet_id = {table}.tweet_id",
+                f"{index} MATCH ? AND ",
+                query,
+            )
     if "description" in places:
         add(
             "description",
@@ -188,14 +189,15 @@ def words_together(
                 )
             )
         if "media" in places:
-            selects.append(
-                Clause(
-                    f"SELECT ocr_text.tweet_id AS tweet_id, {score} AS score FROM ocr_text_fts "
-                    "CROSS JOIN ocr_text ON ocr_text.rowid = ocr_text_fts.rowid "
-                    "WHERE ocr_text_fts MATCH ?",
-                    (expression,),
+            for table in MEDIA_TABLES:
+                selects.append(
+                    Clause(
+                        f"SELECT {table}.tweet_id AS tweet_id, {score} AS score FROM {table}_fts "
+                        f"CROSS JOIN {table} ON {table}.rowid = {table}_fts.rowid "
+                        f"WHERE {table}_fts MATCH ?",
+                        (expression,),
+                    )
                 )
-            )
         if "description" in places:
             selects.append(
                 Clause(

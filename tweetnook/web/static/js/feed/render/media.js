@@ -239,7 +239,8 @@ function tweetMediaMethods() {
                 return rawHTML(item.textMatches.map(reading => renderMediaTextOverlay(reading, 'image')).join(''));
             };
             // Marks a video whose player holds overlays, so its time updates sync them.
-            const videoText = item => item.textMatches ? html` data-search-text` : '';
+            const videoText = item => html`${item.textMatches ? html` data-search-text` : ''}${item.captions ? html` data-captions="${item.captions}" data-media-key="${item.m.media_key}"` : ''}`;
+            const altBadge = item => item.m.alt_text ? html`<button type="button" class="media-alt" aria-label="Image description" onclick="window.tweetNookDescribeImage(event, this)" data-description="${item.m.alt_text}">ALT</button>` : '';
             const posterImage = (poster, item) => html`<img ${poster ? html`src="${poster}"` : html`hidden`} data-video-poster${textLoad(item)} loading="lazy" decoding="async" alt="" aria-hidden="true">`;
 
             const allMedia = mediaList.map(m => {
@@ -248,7 +249,8 @@ function tweetMediaMethods() {
                 const duration = m.duration_millis;
                 const isShort = duration && duration <= 60000;
                 const readings = textMatches ? mediaTextReadings(textMatches, m.media_key) : [];
-                return { m, src: getSrc(m), preview: this.mediaPreview(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
+                const captions = m.captions?.length ? "/api/v1/tweets/" + encodeURIComponent(tweet.tweet_id) + "/captions" : null;
+                return { m, captions, src: getSrc(m), preview: this.mediaPreview(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
             });
             
             if (allMedia.length === 0) return '';
@@ -288,7 +290,7 @@ function tweetMediaMethods() {
                             </div>`);
                 } else if (type === 'photo') {
                     return wrap(html`<div class="relative max-w-full rounded-2xl border border-[var(--border-color)] overflow-hidden block media-photo ${frameClass}" ${mediaAttr} @click.stop>
-                                <img src="${preview || src}" loading="lazy" decoding="async"${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">${textOverlay(item)}
+                                <img src="${preview || src}" loading="lazy" decoding="async"${item.m.alt_text ? html` alt="${item.m.alt_text}"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, 0)" class="media-frame-image object-cover cursor-pointer block">${textOverlay(item)}${altBadge(item)}
                             </div>`);
                 } else {
                     const loopAttr = (isGif || isShort) ? html`loop` : '';
@@ -340,8 +342,8 @@ function tweetMediaMethods() {
                     const currentDlIdx = downloadedIdx++;
                     if (type === 'photo') {
                         parts.push(html`<div class="relative w-full h-full bg-[var(--border-color)] ${itemClass} media-photo" ${hidden}>
-                                    <img src="${preview || src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${carousel || largeGrid ? html`alt="Image ${idx + 1}" tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">${textOverlay(item)}
-                                    ${more}
+                                    <img src="${preview || src}" loading="lazy" decoding="async" ${more ? html`inert` : ''} ${item.m.alt_text ? html`alt="${item.m.alt_text}" ` : ''}${carousel || largeGrid ? html`${item.m.alt_text ? '' : html`alt="Image ${idx + 1}" `}tabindex="0" role="button" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); window.tweetNookOpenLightbox(this, ${currentDlIdx}); }"` : ''}${textLoad(item)} onclick="window.tweetNookOpenLightbox(this, ${currentDlIdx})" class="absolute inset-0 w-full h-full object-cover cursor-pointer">${textOverlay(item)}
+                                    ${more || altBadge(item)}
                                 </div>`);
                     } else {
                         const loopAttr = (isGif || isShort) ? html`loop` : '';
@@ -400,3 +402,29 @@ function tweetMediaMethods() {
 }
 
 window.tweetNookExpandPhotoGrid = tweetNookExpandPhotoGrid;
+
+window.tweetNookDescribeImage = function (event, button) {
+    event.stopPropagation();
+    const popup = document.createElement('dialog');
+    popup.className = 'media-description';
+    popup.innerHTML = '<h2>Image description</h2><p></p><button type="button">Dismiss</button>';
+    popup.setAttribute('aria-label', 'Image description');
+    popup.querySelector('p').textContent = button.dataset.description;
+    popup.querySelector('button').onclick = () => popup.close();
+    popup.addEventListener('keydown', e => e.stopPropagation());
+    popup.addEventListener('close', () => popup.remove());
+    popup.addEventListener('click', e => {
+        if (e.target === popup) {
+            const box = popup.getBoundingClientRect();
+            if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) popup.close();
+        }
+    });
+    document.body.append(popup);
+    popup.showModal();
+    const anchor = button.getBoundingClientRect();
+    const left = Math.max(12, Math.min(innerWidth - popup.offsetWidth - 12, anchor.left + anchor.width / 2 - popup.offsetWidth / 2));
+    const below = anchor.bottom + 10;
+    const top = below + popup.offsetHeight < innerHeight - 12 ? below : Math.max(12, anchor.top - popup.offsetHeight - 10);
+    popup.style.left = left + 'px';
+    popup.style.top = top + 'px';
+};

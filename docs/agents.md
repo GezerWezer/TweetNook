@@ -102,8 +102,8 @@ the server public:
 ## Tagging with an agent
 
 Ask a connected agent to tag your archive. The tagging server gives it the tagging rules, then hands
-out posts five at a time with their text, images, video frames and the posts they quote. With
-OCR on, videos and images too dense to read at the size sent also come with the text read
+out posts five at a time with their text, images, video frames and the posts they quote.
+When available, agents receive video captions and the author’s alt text for each media item. With OCR on, videos and images too dense to read at the size sent also come with the text read
 from them. The agent researches what it doesn't recognise, and each result is saved as it
 comes back. An agent that can start subagents splits the work between up to three of them.
 They never get the same post, and a post a stopped agent was working on is handed out again

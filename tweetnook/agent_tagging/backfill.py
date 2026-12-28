@@ -177,7 +177,8 @@ def _suggestions(
     saved = store.saved_tags([*ids, *quotes.values()])
     objects = store.agent_post_objects(ids)
     media = store.agent_post_media(ids)
-    image_text = store.ocr_post_texts(ids)
+    image_text = store.deduped_ocr_texts(ids)
+    captions = store.caption_texts(ids)
     for tweet_id in ids:
         tweet = objects.get(tweet_id)
         if tweet is None:
@@ -189,7 +190,15 @@ def _suggestions(
         names = [
             name
             for name in index.names(
-                " ".join([text, image_text.get(tweet_id, ""), description]),
+                " ".join(
+                    [
+                        text,
+                        image_text.get(tweet_id, ""),
+                        captions.get(tweet_id, ""),
+                        *(m.get("alt_text") or "" for m in media.get(tweet_id, [])),
+                        description,
+                    ]
+                ),
                 description,
                 carried,
                 own["tags"],

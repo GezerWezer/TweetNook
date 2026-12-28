@@ -17,6 +17,7 @@ from tweetnook.core.exceptions import ArchiveUpgradeError
 from tweetnook.core.extractor import VERIFIED_TYPES
 
 from .agent_tagging import create_agent_tables
+from .captions import create_caption_tables, create_media_indexes
 from .common import SOURCE_RANK, numeric_media_id, parse_created_at, saved_post_text_sql
 from .db import ConnectionMixin, connect_read_only, error_code, is_busy
 from .ocr import create_ocr_tables, create_ocr_text_index
@@ -124,6 +125,7 @@ ARCHIVE_COLUMNS = [
     "updated_at",
     "key",
     "value",
+    "alt_text",
 ]
 
 # Fields a merged media row takes together, keyed by the first: one file's metadata, or a blank
@@ -603,6 +605,15 @@ class SchemaMixin(ConnectionMixin):
         create_tag_tables(self.conn)
         create_agent_tables(self.conn)
         create_ocr_tables(self.conn)
+        create_caption_tables(self.conn)
+        if "alt_text" not in {row[1] for row in self.conn.execute("PRAGMA table_info(archive)")}:
+            self.conn.execute("ALTER TABLE archive ADD COLUMN alt_text TEXT")
+        self.conn.execute(f"""
+            UPDATE archive SET alt_text = json_extract(raw_json, '$.ext_alt_text')
+            WHERE record_type = '{RecordType.MEDIA}' AND alt_text IS NULL
+            AND CASE WHEN json_valid(raw_json)
+                THEN json_type(raw_json, '$.ext_alt_text') = 'text' END
+        """)
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "
@@ -745,6 +756,7 @@ class SchemaMixin(ConnectionMixin):
         self._create_tweet_content()
         create_description_index(self.conn)
         create_ocr_text_index(self.conn)
+        create_media_indexes(self.conn)
         self._create_cache_revisions()
 
     def _create_search_indexes(self) -> None:
@@ -936,3 +948,6 @@ class SchemaMixin(ConnectionMixin):
         with self.transaction():
             self._backfill_created_at_timestamps()
             self._rebuild_fts_schema()
+            for name in ("caption_text_fts", "alt_text_fts"):
+                self.conn.execute(f"DROP TABLE IF EXISTS {name}")
+            create_media_indexes(self.conn)

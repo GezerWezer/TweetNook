@@ -206,6 +206,7 @@ def test_api_cursor_response_continuation_and_errors(store):
             "total",
             "highlight_terms",
             "ocr_matches",
+            "caption_matches",
             "description_terms",
         }
         assert not {row["tweet_id"] for row in first["tweets"]} & {

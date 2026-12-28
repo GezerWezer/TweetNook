@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
 
 from .agent_tagging import AGENT_POST_TABLES
+from .captions import CAPTION_POST_TABLES
 from .db import ConnectionMixin
 from .ocr import OCR_POST_TABLES
 from .record_types import RecordType
@@ -34,6 +35,7 @@ POST_TABLES = (
     "post_tagging",
     *AGENT_POST_TABLES,
     *OCR_POST_TABLES,
+    *CAPTION_POST_TABLES,
 )
 # The row count a plan gives for pruned posts that carry tags or a description.
 TAGGED_POSTS = "tagged_posts"

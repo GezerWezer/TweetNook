@@ -15,8 +15,15 @@ from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
 from tweetnook.config import XDGPaths
-from tweetnook.web.deps import API_V1, require_store, server_state, verify_api_credentials
+from tweetnook.web.deps import (
+    API_V1,
+    require_known_tweet,
+    require_store,
+    server_state,
+    verify_api_credentials,
+)
 from tweetnook.web.media_preview import PREVIEW_MIN_BYTES, read_preview
+from tweetnook.web.schemas.captions import PostCaptions
 from tweetnook.web.schemas.common import PostId, errors
 
 router = APIRouter(prefix=API_V1, tags=["Media"], responses=errors(401, 503))
@@ -77,6 +84,47 @@ _FILE_RESPONSES: dict[int | str, dict[str, Any]] = {
         },
     ),
 }
+
+
+@router.get(
+    "/tweets/{tweet_id}/captions",
+    response_model=PostCaptions,
+    operation_id="getTweetCaptions",
+    responses=errors(404),
+)
+def tweet_captions(
+    tweet_id: PostId,
+    store: Annotated[Any, Depends(require_store)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
+):
+    """Return subtitle tracks, transcript and on-screen text with repeated speech removed."""
+    require_known_tweet(store, tweet_id)
+    return {
+        "tweet_id": tweet_id,
+        "tracks": store.caption_tracks([tweet_id]).get(tweet_id, []),
+        "text": store.caption_texts([tweet_id]).get(tweet_id, ""),
+        "image_text": store.deduped_ocr_texts([tweet_id]).get(tweet_id, ""),
+    }
+
+
+@router.get(
+    "/tweets/{tweet_id}/media/{media_key}/captions",
+    operation_id="getMediaCaptions",
+    response_class=Response,
+    responses={200: {"content": {"text/vtt": {}}}, **errors(404)},
+)
+def media_captions(
+    tweet_id: PostId,
+    media_key: MediaKey,
+    store: Annotated[Any, Depends(require_store)],
+    _auth: Annotated[bool, Depends(verify_api_credentials)],
+    track: int = Query(0, ge=0),
+):
+    """Download WebVTT by zero-based track index, defaulting to the preferred track."""
+    for item in store.caption_tracks([tweet_id], include_vtt=True).get(tweet_id, []):
+        if item["media_key"] == media_key and item["index"] == track:
+            return Response(item["vtt"], media_type="text/vtt")
+    raise HTTPException(404, "Caption track not found")
 
 
 class MediaFileResponse(FileResponse):

@@ -43,7 +43,8 @@ class PostReader:
         objects = self.store.agent_post_objects(related)
         media = self.store.agent_post_media(related)
         saved = self.store.agent_saved_tags(related)
-        image_text = self.store.ocr_post_texts(related)
+        image_text = self.store.deduped_ocr_texts(related)
+        captions = self.store.caption_texts(related)
         views: list[dict[str, Any]] = []
         for index, tweet_id in enumerate(tweet_ids):
             tweet = objects.get(tweet_id)
@@ -55,6 +56,7 @@ class PostReader:
             )
             quoted = objects.get(quoted_id) if quoted_id else None
             view = self._post(tweet, media.get(tweet_id, []), image_text.get(tweet_id, ""))
+            view["captions"] = _image_text(captions.get(tweet_id, ""))
             view["kind"] = (
                 "quote"
                 if quoted
@@ -63,6 +65,9 @@ class PostReader:
                 else "post"
             )
             hint_text = [view["text"], _image_text(image_text.get(tweet_id, ""))]
+            hint_text.extend(
+                [view["captions"], *(item.get("alt_text", "") for item in view["media"])]
+            )
             view["quoted"] = None
             if quoted is not None:
                 shown = quoted_id in tweet_ids[:index]
@@ -70,10 +75,21 @@ class PostReader:
                 summary = self._post(
                     quoted, media.get(quoted_id, []), image_text.get(quoted_id, "")
                 )
+                summary["captions"] = _image_text(captions.get(quoted_id, ""))
+                hint_text.extend(
+                    [
+                        summary["captions"],
+                        summary["image_text"],
+                        *(item.get("alt_text", "") for item in summary["media"]),
+                    ]
+                )
                 summary.update(shown_above=shown, tagged=tagged)
                 if shown or tagged:
                     # Its images are in this batch already, or its result sums it up.
-                    summary.update(media=[], image_text="")
+                    summary.update(
+                        media=[item for item in summary["media"] if item.get("alt_text")],
+                        image_text="",
+                    )
                 else:
                     hint_text.append(summary["text"])
                 view["quoted"] = summary
@@ -114,6 +130,8 @@ class PostReader:
     def _media(self, number: int, row: dict[str, Any]) -> dict[str, Any]:
         kind = row.get("media_type") or "photo"
         item: dict[str, Any] = {"number": number, "type": kind, "media_key": row["media_key"]}
+        if row.get("alt_text"):
+            item["alt_text"] = row["alt_text"]
         item["file"] = saved_media_file(self.paths, row.get("local_path")) is not None
         if kind != "photo":
             item["still"] = (
@@ -171,4 +189,4 @@ def _image_text(text: str) -> str:
 
 
 def _cap(text: str, limit: int) -> str:
-    return text[:limit] + ("…" if len(text) > limit else "")
+    return text[: limit - 1] + "…" if len(text) > limit else text

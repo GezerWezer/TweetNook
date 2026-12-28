@@ -47,6 +47,8 @@ async def test_saved_link_cards_backfill_download_and_retry_without_refetch(path
     requested = []
 
     def handler(request):
+        if request.url.path.endswith(".m3u8"):
+            return httpx.Response(200, text="#EXTM3U")
         requested.append(str(request.url))
         if "/card_img/" in str(request.url):
             return httpx.Response(503)
@@ -202,6 +204,7 @@ async def test_media_limit_and_progress_count_video_with_poster_as_one_item(path
         )
 
     assert result.processed == result.downloaded == 1
+    assert requests.pop() == "https://video.twimg.com/video.m3u8"
     assert len(requests) == 2
     assert len([p for p in paths.media_dir.rglob("*") if p.is_file()]) == 2
     step = reporter._step_by_key["media"]
@@ -221,6 +224,7 @@ async def test_media_shows_its_step_while_it_looks_for_files(paths, config, monk
         return []
 
     monkeypatch.setattr(ArchiveStore, "list_media_rows", watched)
+    monkeypatch.setattr(ArchiveStore, "caption_targets", lambda *_args: [])
     monkeypatch.setattr(media_module, "prepare_core_avatars", lambda *_args: CoreAvatarPlan())
     with reporter:
         await download_media(config=config, paths=paths, console=Console(file=StringIO()))
@@ -234,6 +238,8 @@ async def test_download_media_updates_rows_and_files(paths, config) -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
+        if url.endswith(".m3u8"):
+            return httpx.Response(200, text="#EXTM3U")
         if url.endswith(".mp4"):
             return httpx.Response(
                 200, content=b"video-bytes", headers={"content-type": "video/mp4"}
@@ -306,7 +312,7 @@ async def test_each_media_row_is_saved_before_the_next_is_downloaded(paths, conf
     assert result.downloaded == 3
     assert done_when_requested[0] == 0
     # The last row's request comes after the other two rows were committed.
-    assert done_when_requested[-1] == 2
+    assert done_when_requested[-2:] == [2, 3]
 
 
 @pytest.mark.asyncio
@@ -585,6 +591,8 @@ class _AssetServer:
         self.requested: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".m3u8"):
+            return httpx.Response(200, text="#EXTM3U")
         is_video = request.url.path.endswith(_VIDEO_URL_SUFFIX)
         self.requested.append("video" if is_video else "poster")
         status = self.video_status if is_video else self.poster_status

@@ -302,7 +302,7 @@ class AgentTaggingMixin(TagsMixin):
         ids = clause_in("tweet_id", tweet_ids)
         media: dict[str, list[dict[str, Any]]] = {}
         for row in self.conn.execute(
-            "SELECT tweet_id, media_key, media_type, local_path, thumbnail_local_path, "
+            "SELECT tweet_id, media_key, media_type, alt_text, local_path, thumbnail_local_path, "
             "duration_millis FROM archive INDEXED BY idx_archive_tweet_id "
             f"WHERE record_type = '{RecordType.MEDIA}' AND {ids.sql} "
             "AND COALESCE(source, '') != 'link_card' "

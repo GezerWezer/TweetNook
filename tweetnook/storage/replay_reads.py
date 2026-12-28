@@ -95,6 +95,14 @@ def downloaded_media(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def caption_playlists(conn: sqlite3.Connection):
+    return conn.execute("""
+        SELECT a.variants_json,c.tracks FROM archive a
+        LEFT JOIN captions c USING(tweet_id,media_key)
+        WHERE a.media_type='video' AND a.variants_json LIKE '%.m3u8%'
+    """)
+
+
 def capture_counts(conn: sqlite3.Connection, operations: Sequence[str]) -> dict[str, int]:
     """Successful captures per operation."""
     return {

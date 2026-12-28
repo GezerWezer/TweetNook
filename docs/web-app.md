@@ -24,7 +24,7 @@ Open the post's `…` menu and choose **Tags**. The dialog shows the post's tags
 
 You can also write a local description, edit an existing one, or clear all tags and the description. Both text-only and media posts support manual tags. Empty tags are ignored, and names that differ only in capitalization count as duplicates.
 
-For posts with media, Tags also shows the pictures and videos of the post and its quoted post. Any text OCR has read from the selected item appears alongside the tags. You can copy the text, show its boxes on the media, and click a timed line to seek to it in the video.
+For posts with media, Tags also shows the pictures and videos of the post and its quoted post. Click ALT on a photo to read its description. For videos with captions, use CC or press C with the player focused. The player remembers your choice. Tags lists the selected item's captions and alt text with Copy controls. Click a cue to seek. Show all reveals OCR lines that repeat nearby speech. Any text OCR has read from the selected item appears alongside the tags. You can copy the text, show its boxes on the media, and click a timed line to seek to it in the video.
 
 Remove a tag from the same dialog when it no longer fits. Removing a tag changes the organization of that post and leaves the post itself in your archive.
 

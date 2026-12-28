@@ -623,6 +623,14 @@ class TaggingTools:
         parts = text(f"{heading}\n{post['text']}")
         parts += await self._media(post["id"], post["media"], "")
         tail: list[str] = []
+        for item, label in ((post, ""), (post.get("quoted"), "Quoted ")):
+            if not item:
+                continue
+            if item.get("captions"):
+                tail.append(f"{label}Captions: {item['captions']}")
+            for medium in item["media"]:
+                if medium.get("alt_text"):
+                    tail.append(f"{label}Alt text {medium['number']}: {medium['alt_text']}")
         if post["image_text"]:
             # Named as OCR, and fallible, so the agent believes the image over it.
             videos = post["media"] and all(item["type"] != "photo" for item in post["media"])

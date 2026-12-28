@@ -372,6 +372,7 @@ const VIDEO_ICONS = {
     muted: '<g><path d="M16 22h-2.35l-.275-.219-3.842-3.073 1.424-1.424L14 19.72v-5.477l2-2V22z"/><path clip-rule="evenodd" d="M16 6.586l4.293-4.293 1.414 1.414-18 18-1.414-1.414 2.657-2.658C3.795 17.063 3 15.875 3 14.5v-5C3 7.567 4.567 6 6.5 6h2.148l4.727-3.781.274-.219H16v4.586zM9.625 7.78L9.351 8H6.5C5.672 8 5 8.672 5 9.5v5c0 .828.672 1.5 1.5 1.5h.086L14 8.586V4.28l-4.375 3.5z" fill-rule="evenodd"/></g>',
     mobileMuted: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="m17 10 4 4m0-4-4 4"/></g>',
     mobileSound: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></g>',
+    captions: '<rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M10 10a2.5 2.5 0 1 0 0 4m8-4a2.5 2.5 0 1 0 0 4" stroke="currentColor" fill="none" stroke-width="2"/>',
     fullscreen: '<g><path d="M13 3h8v8h-2V6.41l-5.043 5.05-1.414-1.42L17.586 5H13V3zm-1.543 10.96L6.414 19H11v2H3v-8h2v4.59l5.043-5.05 1.414 1.42z"/></g>',
     exitFullscreen: '<g><path d="M21.457 3.96L16.414 9H21v2h-8V3h2v4.59l5.043-5.05 1.414 1.42zM3 13h8v8H9v-4.59l-5.043 5.05-1.414-1.42L7.586 15H3v-2z"/></g>',
     poster: '<g><circle cx="30" cy="30.4219" fill="#333333" opacity="0.6" r="30"/><path d="M22.2275 17.1971V43.6465L43.0304 30.4218L22.2275 17.1971Z" fill="white"/></g>',
@@ -395,6 +396,65 @@ function renderVideoControls() {
     </div>`;
 }
 
+const captionTracks = new Map();
+let captionPreference = null;
+try { captionPreference = localStorage.getItem('tweetnook.captions'); } catch {}
+
+function loadVideoCaptions(path) {
+    if (!captionTracks.has(path)) {
+        const request = fetch(path).then(response => {
+            if (!response.ok) throw new Error('Unable to load captions');
+            return response.json();
+        }).then(data => data.tracks).catch(() => {
+            captionTracks.delete(path);
+            return [];
+        });
+        captionTracks.set(path, request);
+        if (captionTracks.size > 32) captionTracks.delete(captionTracks.keys().next().value);
+    }
+    return captionTracks.get(path);
+}
+
+function playerCaptionEnabled(video) {
+    return captionPreference === null ? video.muted : captionPreference === 'on';
+}
+
+function syncVideoCaptions(video, player) {
+    if (!video.dataset?.captions) return;
+    const enabled = playerCaptionEnabled(video);
+    const button = player.querySelector('[data-video-action="captions"]');
+    if (button) {
+        button.setAttribute('aria-pressed', String(enabled));
+        const label = enabled ? 'Hide captions' : 'Show captions';
+        button.title = label + ' (C)';
+        button.setAttribute('aria-label', label);
+    }
+    let overlay = player.querySelector('.video-captions');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'video-captions';
+        overlay.innerHTML = '<span></span>';
+        player.append(overlay);
+    }
+    const now = video.currentTime * 1000;
+    const match = [...player.querySelectorAll('[data-caption-match]')].find(node =>
+        now >= Number(node.dataset.at) && now < Number(node.dataset.end));
+    const forced = match && video.captionJump === match.dataset.at;
+    if (!forced) video.captionJump = null;
+    const show = (enabled || forced) && (now > 0 || !video.paused || forced);
+    if (show && !video.captionTrack && !video.captionLoading) {
+        video.captionLoading = true;
+        loadVideoCaptions(video.dataset.captions).then(tracks => {
+            video.captionTrack = tracks.find(t => t.media_key === video.dataset.mediaKey && t.index === 0) || {cues: []};
+            syncVideoCaptions(video, player);
+        });
+    }
+    const text = show ? (forced ? match.dataset.captionMatch : video.captionTrack?.cues
+        .filter(cue => now >= cue.start_ms && now < cue.end_ms).map(cue => cue.text).join('\n')) : '';
+    if (overlay.firstChild.textContent !== (text || '')) overlay.firstChild.textContent = text || '';
+    overlay.hidden = !text;
+}
+
 function renderVideoControlBar() {
     return `<span class="video-scrub-time" data-video-scrub-time aria-hidden="true">0:00 / 0:00</span>
             <div class="video-seek-wrap">
@@ -405,6 +465,7 @@ function renderVideoControlBar() {
                 ${videoControlButton('play', 'Play video', 'play')}
                 <span class="video-time" data-video-time>0:00 / 0:00</span>
                 <span class="video-time video-mobile-time" data-video-remaining-time>-0:00</span>
+                ${videoControlButton('captions', 'Show captions', 'captions', 'video-cc')}
                 <div class="video-volume-group">${videoControlButton('mute', 'Mute', 'sound')}
                     <input class="video-volume" data-video-volume type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
                 </div>
@@ -453,6 +514,7 @@ function tweetNookSyncPlayerControls(video) {
     const duration = Number.isFinite(video.duration) ? Math.max(0, video.duration) : 0;
     const time = Math.max(0, videoScrubStates.get(video)?.targetTime ?? video.currentTime ?? 0);
     const bar = tweetNookVideoControlBar(video, player);
+    syncVideoCaptions(video, player);
     if (!bar) {
         if (video.videoWidth && video.videoHeight) player.style.setProperty('--video-aspect', video.videoWidth / video.videoHeight);
         return;
@@ -509,6 +571,13 @@ function tweetNookPlayerAction(video, action) {
     if (action === 'play') {
         if (video.paused || video.ended) video.play()?.catch?.(() => tweetNookSyncVideoUi(video));
         else video.pause();
+    } else if (action === 'captions' && video.dataset.captions) {
+        captionPreference = playerCaptionEnabled(video) ? 'off' : 'on';
+        try { localStorage.setItem('tweetnook.captions', captionPreference); } catch {}
+        document.querySelectorAll('video[data-captions]').forEach(clip => {
+            clip.captionJump = null;
+            syncVideoCaptions(clip, tweetNookVideoPlayer(clip));
+        });
     } else if (action === 'text-match') {
         tweetNookSeekVideoText(video);
     } else if (action === 'mute') {
@@ -542,6 +611,7 @@ function tweetNookInitVideoPlayer(video) {
     const controls = player?.querySelector?.('[data-video-controls]');
     if (!controls || video.hasAttribute('data-video-player')) return;
     video.setAttribute('data-video-player', '');
+    player.classList.toggle('has-captions', Boolean(video.dataset?.captions));
     video.removeAttribute('controls');
     controls.hidden = false;
     player.classList.add('has-custom-controls');
@@ -590,6 +660,12 @@ function tweetNookInitVideoPlayer(video) {
         // The seek slider's native step is 0.1% of the video; arrows seek by seconds instead.
         const onSeek = event.target.hasAttribute?.('data-video-seek');
         const seekBy = {ArrowLeft: -5, ArrowRight: 5, ...(onSeek ? {ArrowDown: -5, ArrowUp: 5} : {})}[event.key];
+        if (event.key.toLowerCase() === 'c' && video.dataset?.captions) {
+            event.preventDefault();
+            event.stopPropagation();
+            tweetNookPlayerAction(video, 'captions');
+            return;
+        }
         if (event.target.closest('input, button') && !(onSeek && seekBy)) {
             if (event.key !== 'Escape') event.stopPropagation();
             return;

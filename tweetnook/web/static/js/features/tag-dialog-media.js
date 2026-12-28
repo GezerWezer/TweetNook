@@ -41,6 +41,9 @@ function tagDialogMediaMethods() {
         tagMediaText: {},
         // Text on screen at the selected video's playhead, including overlapping captions.
         tagMediaActiveLines: [],
+        tagCaptionTracks: {},
+        tagCaptionTime: 0,
+        tagShowAll: false,
         tagMediaBoxes: true,
         tagMediaCopied: false,
         tagPostOpen: false,
@@ -54,6 +57,16 @@ function tagDialogMediaMethods() {
             this.tagMediaItems = this.tagMediaList(tweet);
             this.tagMediaIndex = 0;
             this.tagMediaText = {};
+            this.tagCaptionTracks = {};
+            this.tagCaptionTime = 0;
+            this.tagShowAll = false;
+            for (const item of this.tagMediaItems) {
+                if (!item.m?.captions?.length || item.tweetId in this.tagCaptionTracks) continue;
+                this.tagCaptionTracks[item.tweetId] = [];
+                loadVideoCaptions('/api/v1/tweets/' + encodeURIComponent(item.tweetId) + '/captions').then(tracks => {
+                    if (generation === request) this.tagCaptionTracks[item.tweetId] = tracks;
+                });
+            }
             this.tagMediaActiveLines = [];
             this.tagPostOpen = false;
             this.tagPostClamped = false;
@@ -133,6 +146,8 @@ function tagDialogMediaMethods() {
         tagMediaPick(index) {
             if (index === this.tagMediaIndex || !this.tagMediaItems[index]) return;
             this.tagMediaIndex = index;
+            this.tagCaptionTime = 0;
+            this.tagShowAll = false;
             this.tagMediaActiveLines = [];
             this.tagMediaCopied = false;
         },
@@ -150,6 +165,9 @@ function tagDialogMediaMethods() {
             else if (act === 'next') this.tagMediaStep(1);
             else if (act === 'boxes') this.tagMediaBoxes = !this.tagMediaBoxes;
             else if (act === 'seek') this.tagMediaSeek(Number(button.dataset.time));
+            else if (act === 'all') this.tagShowAll = !this.tagShowAll;
+            else if (act === 'copy-alt') navigator.clipboard.writeText(this.tagMediaSelected().m.alt_text);
+            else if (act === 'copy-cc') navigator.clipboard.writeText(this.tagCaptionCues().map(cue => cue.text).join('\n'));
             else if (act === 'copy') this.tagMediaCopy();
         },
 
@@ -189,6 +207,7 @@ function tagDialogMediaMethods() {
             const video = event.target;
             if (video?.tagName !== 'VIDEO') return;
             const now = (Number(video.currentTime) || 0) * 1000;
+            this.tagCaptionTime = now;
             const readings = this.tagMediaReadingsOf(this.tagMediaSelected());
             const shown = now === 0 && video.paused
                 ? readings.filter(reading => reading.part === 'poster')
@@ -217,6 +236,7 @@ function tagDialogMediaMethods() {
                 const groups = reading.part === 'frames' ? videoTextGroups(reading) : [{ reading }];
                 for (const group of groups) {
                     for (const line of group.reading.lines) {
+                        if (line.repeats_caption && !this.tagShowAll) continue;
                         const key = tagMediaLineKey(line);
                         if (!lines.has(key)) lines.set(key, { ...line, key, times: [], seek: null });
                         if (group.at === undefined) continue;
@@ -275,7 +295,7 @@ function tagDialogMediaMethods() {
             const readings = this.tagMediaReadingsOf(item);
             if (!tagMediaIsMotion(m)) {
                 const boxes = readings.map(reading => renderMediaTextOverlay(reading, 'image', { lineKey: tagMediaLineKey })).join('');
-                return String(html`<div class="nook-td-frame" style="${style}"><img class="nook-td-picture" src="${src}" alt="" decoding="async" onload="window.tweetNookPlaceMediaText(this)">${rawHTML(boxes)}</div>`);
+                return String(html`<div class="nook-td-frame" style="${style}"><img class="nook-td-picture" src="${src}" alt="${m.alt_text || ''}" decoding="async" onload="window.tweetNookPlaceMediaText(this)">${rawHTML(boxes)}</div>`);
             }
             const gif = m.type === 'animated_gif';
             const text = readings.length ? rawHTML(renderVideoTextMatches(readings, { jump: false, lineKey: tagMediaLineKey })) : '';
@@ -288,7 +308,7 @@ function tagDialogMediaMethods() {
                     ${posterImage}${text}${indicator}</div>`);
             }
             return String(html`<div class="nook-td-frame media-video-player" data-video-in-place style="${style}">
-                <video class="nook-td-picture" src="${src}" poster="${poster || ''}" preload="metadata" playsinline data-video-custom data-video-aspect="${aspect}" ${rawHTML(VIDEO_PLAYER_EVENTS)}${searchText}></video>
+                <video class="nook-td-picture" src="${src}" poster="${poster || ''}" preload="metadata" playsinline data-video-custom ${m.captions?.length ? html`data-captions="/api/v1/tweets/${item.tweetId}/captions" data-media-key="${m.media_key}"` : ''} data-video-aspect="${aspect}" ${rawHTML(VIDEO_PLAYER_EVENTS)}${searchText}></video>
                 ${posterImage}${text}${indicator}${rawHTML(renderVideoControls())}</div>`);
         },
 
@@ -344,6 +364,15 @@ function tagDialogMediaMethods() {
 
         // The text read from the item shown, as one more section beside the tags. A
         // quoted post with no media has none, so it shows nothing here.
+        tagCaptionTrack() {
+            const item = this.tagMediaSelected();
+            return this.tagCaptionTracks[item?.tweetId]?.find(track => track.media_key === item.m?.media_key && track.index === 0);
+        },
+
+        tagCaptionCues() {
+            return this.tagCaptionTrack()?.cues || [];
+        },
+
         tagMediaTextHtml() {
             const item = this.tagMediaSelected();
             if (!item || item.quoteCard) return '';
@@ -353,13 +382,15 @@ function tagDialogMediaMethods() {
             const tools = count ? html`<span class="nook-td-text-tools">
                 <button type="button" class="nook-button is-sm nook-td-text-tool" data-tag-act="boxes" aria-pressed="${String(this.tagMediaBoxes)}" title="Outline the text on the ${kind} (T)">${tagMediaIcon('boxes')}<span>Boxes</span></button>
                 <button type="button" class="nook-button is-sm nook-td-text-tool" data-tag-act="copy" title="Copy the text">${tagMediaIcon('copy')}<span>${this.tagMediaCopied ? 'Copied' : 'Copy'}</span></button></span>` : '';
-            const head = html`<div class="nook-td-section-head nook-td-text-head"><h3 id="nook-td-text-heading">${this.tagMediaTextTitle(item)}</h3>${count ? html`<span class="nook-td-badge">${count}</span>` : ''}${tools}</div>`;
+            const repeated = this.tagMediaListed(item).some(reading => reading.lines.some(line => line.repeats_caption));
+            const toggle = repeated ? html`<button type="button" class="nook-button is-sm" data-tag-act="all">${this.tagShowAll ? 'Hide repeats' : 'Show all'}</button>` : '';
+            const head = html`<div class="nook-td-section-head nook-td-text-head">${toggle}<h3 id="nook-td-text-heading">${this.tagMediaTextTitle(item)}</h3>${count ? html`<span class="nook-td-badge">${count}</span>` : ''}${tools}</div>`;
             const note = {
                 loading: 'Loading the text read from it…',
                 failed: `Couldn’t load the text read from this ${kind}.`,
                 unread: `Not read yet. OCR reads saved media once it’s downloaded.`,
                 error: `OCR couldn’t read this ${kind}.`,
-            }[this.tagMediaState(item)] || (count ? '' : `No text found in this ${kind}.`);
+            }[this.tagMediaState(item)] || (count ? '' : repeated ? 'All lines repeat the captions.' : `No text found in this ${kind}.`);
             if (note) return String(html`${head}<p class="nook-td-empty">${note}</p>`);
             const rows = lines.map(line => this.tagMediaRowHtml(line));
             return String(html`${head}<ol class="nook-td-lines">${rows}</ol>`);

@@ -17,7 +17,10 @@ _POSTS = f"SELECT 1 FROM archive WHERE record_type = '{RecordType.TWEET_OBJECT}'
 # every second, so each must be answered by its first index entry whether or not there is one.
 _NEEDS = {
     "tag:": "SELECT 1 FROM post_tags",
-    "in:media": "SELECT 1 FROM ocr_text",
+    "in:media": (
+        "SELECT 1 FROM ocr_text UNION ALL SELECT 1 FROM caption_text UNION ALL "
+        "SELECT 1 FROM archive INDEXED BY idx_archive_alt_text WHERE alt_text > ''"
+    ),
     "in:description": "SELECT 1 FROM post_descriptions",
     "has:article": f"SELECT 1 FROM archive WHERE record_type = '{RecordType.ARTICLE}'",
     "has:note": COMMUNITY_NOTE_TWEET_IDS_SQL,

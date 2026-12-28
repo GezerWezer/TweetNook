@@ -28,6 +28,9 @@ class ListingStore(PresentationMixin):
         # Listed rows carry their own tags; nested posts here have none saved.
         return {}
 
+    def caption_matching_cues(self, tweet_ids, highlight_terms):
+        return {}
+
     def ocr_matching_lines(self, tweet_ids, highlight_terms):
         return {}
 

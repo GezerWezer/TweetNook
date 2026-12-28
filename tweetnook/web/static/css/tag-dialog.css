@@ -201,3 +201,16 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 @media (max-width:599px) {
   .nook-td.has-media { height:100dvh; }
 }
+
+.nook-td-cue {
+    display: flex;
+    gap: 12px;
+    padding: 6px;
+    width: 100%;
+    text-align: left;
+    border-radius: 6px;
+    color: inherit;
+}
+.nook-td-cue span:first-child { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.nook-td-cue:hover, .nook-td-cue.is-active { background: var(--bg-secondary); }
+.nook-td-cue.is-active { font-weight: 600; }
