@@ -264,6 +264,29 @@ test('video duration uses loaded metadata and shows only while the control bar i
     assert.ok(!classes.has(hidden));
 });
 
+test('captions stay off on muted autoplay until explicitly enabled', () => {
+    const context = browserContext();
+    const { syncVideoCaptions } = loadScripts(context, appScripts(), '({syncVideoCaptions})');
+    const overlay = { firstChild: { textContent: '' } };
+    const player = {
+        querySelector(selector) { return selector === '.video-captions' ? overlay : null; },
+        querySelectorAll() { return []; },
+    };
+    const video = {
+        dataset: { captions: '/captions' }, muted: true, paused: false, currentTime: 1,
+        captionTrack: { cues: [{start_ms: 0, end_ms: 2000, text: 'Hello'}] },
+    };
+    syncVideoCaptions(video, player);
+    assert.equal(overlay.hidden, true);
+    assert.equal(overlay.firstChild.textContent, '');
+    const reopened = browserContext();
+    reopened.localStorage.setItem('tweetnook.captions', 'on');
+    const restored = loadScripts(reopened, appScripts(), 'syncVideoCaptions');
+    restored(video, player);
+    assert.equal(overlay.hidden, false);
+    assert.equal(overlay.firstChild.textContent, 'Hello');
+});
+
 test('custom players retain native fallback, seek, toggle sound, and isolate keyboard shortcuts', async () => {
     const context = browserContext();
     context.setTimeout = () => 1;

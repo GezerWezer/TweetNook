@@ -397,8 +397,8 @@ function renderVideoControls() {
 }
 
 const captionTracks = new Map();
-let captionPreference = null;
-try { captionPreference = localStorage.getItem('tweetnook.captions'); } catch {}
+let captionsEnabled = false;
+try { captionsEnabled = localStorage.getItem('tweetnook.captions') === 'on'; } catch {}
 
 function loadVideoCaptions(path) {
     if (!captionTracks.has(path)) {
@@ -415,17 +415,12 @@ function loadVideoCaptions(path) {
     return captionTracks.get(path);
 }
 
-function playerCaptionEnabled(video) {
-    return captionPreference === null ? video.muted : captionPreference === 'on';
-}
-
 function syncVideoCaptions(video, player) {
     if (!video.dataset?.captions) return;
-    const enabled = playerCaptionEnabled(video);
     const button = player.querySelector('[data-video-action="captions"]');
     if (button) {
-        button.setAttribute('aria-pressed', String(enabled));
-        const label = enabled ? 'Hide captions' : 'Show captions';
+        button.setAttribute('aria-pressed', String(captionsEnabled));
+        const label = captionsEnabled ? 'Hide captions' : 'Show captions';
         button.title = label + ' (C)';
         button.setAttribute('aria-label', label);
     }
@@ -441,7 +436,7 @@ function syncVideoCaptions(video, player) {
         now >= Number(node.dataset.at) && now < Number(node.dataset.end));
     const forced = match && video.captionJump === match.dataset.at;
     if (!forced) video.captionJump = null;
-    const show = (enabled || forced) && (now > 0 || !video.paused || forced);
+    const show = (captionsEnabled || forced) && (now > 0 || !video.paused || forced);
     if (show && !video.captionTrack && !video.captionLoading) {
         video.captionLoading = true;
         loadVideoCaptions(video.dataset.captions).then(tracks => {
@@ -572,8 +567,8 @@ function tweetNookPlayerAction(video, action) {
         if (video.paused || video.ended) video.play()?.catch?.(() => tweetNookSyncVideoUi(video));
         else video.pause();
     } else if (action === 'captions' && video.dataset.captions) {
-        captionPreference = playerCaptionEnabled(video) ? 'off' : 'on';
-        try { localStorage.setItem('tweetnook.captions', captionPreference); } catch {}
+        captionsEnabled = !captionsEnabled;
+        try { localStorage.setItem('tweetnook.captions', captionsEnabled ? 'on' : 'off'); } catch {}
         document.querySelectorAll('video[data-captions]').forEach(clip => {
             clip.captionJump = null;
             syncVideoCaptions(clip, tweetNookVideoPlayer(clip));
