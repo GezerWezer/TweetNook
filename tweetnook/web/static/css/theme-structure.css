@@ -209,7 +209,8 @@
 [data-edge="bevel"] .nook-field,
 [data-edge="bevel"] .nook-input,
 [data-edge="bevel"] .nook-search,
-[data-edge="bevel"] .nook-select-trigger {
+[data-edge="bevel"] .nook-select-trigger,
+[data-edge="bevel"] .nook-td-track-btn {
     border: 1px solid;
     border-color: var(--bevel-sunken);
     background: var(--field-bg);
@@ -242,7 +243,8 @@
     [data-edge="bevel"] .nook-select.is-compact .nook-select-trigger { min-height: 36px; }
 }
 [data-edge="bevel"] .nook-select-value { font-size: 15px; line-height: 20px; }
-[data-edge="bevel"] .nook-select-chevron {
+[data-edge="bevel"] .nook-select-chevron,
+[data-edge="bevel"] .nook-td-track-btn svg {
     align-self: stretch;
     align-items: center;
     justify-content: center;
@@ -253,7 +255,8 @@
     color: var(--button-text);
     box-shadow: var(--bevel-raised-inner);
 }
-[data-edge="bevel"] .nook-select-trigger:is(:active, [aria-expanded="true"]) .nook-select-chevron {
+[data-edge="bevel"] .nook-select-trigger:is(:active, [aria-expanded="true"]) .nook-select-chevron,
+[data-edge="bevel"] .nook-td-track-btn:is(:active, [aria-expanded="true"]) svg {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
@@ -289,22 +292,30 @@
     box-shadow: var(--bevel-sunken-inner);
 }
 
-/* A post's tag chips are buttons like the rest, rather than X's tinted
-   pills, and an activity log is a sunken text well, like a field. */
-[data-edge="bevel"] .nook-td-chip {
+/* The tag dialog uses raised buttons for its tags, actions and arrows. */
+[data-edge="bevel"] :is(.nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
+    border: 1px solid;
+    border-radius: 0;
+}
+[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
     border-color: var(--bevel-raised);
     background: var(--button-bg);
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
     font-weight: 400;
 }
-[data-edge="bevel"] .nook-td-chip:hover {
+[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link):hover {
+    text-decoration: none;
     background: var(--button-bg);
     color: var(--selected-text);
 }
-[data-edge="bevel"] .nook-td-chip:active {
+[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete):active {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] .nook-td :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab, .nook-td-track-btn):focus-visible {
+    outline: 1px var(--bevel-focus-style) currentColor;
+    outline-offset: -3px;
 }
 [data-edge="bevel"] .nook-log-panel {
     border-color: var(--bevel-sunken);
@@ -365,55 +376,84 @@
 /* Recursively recolour highlighted rows, including nested match text,
    handles, counts and checkmarks. All share the same selection surface. */
 [data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active),
-[data-edge="bevel"] .nook-td-line:hover {
+[data-edge="bevel"] .nook-td-line:is(:hover, :focus-within, .is-on) {
     --text-primary: var(--option-active-label);
     --text-secondary: var(--option-active-text);
     --accent-color: var(--option-active-label);
     --destructive-color: var(--option-active-text);
     color: var(--option-active-label);
 }
-[data-edge="bevel"] .nook-td-line.is-on:hover {
+[data-edge="bevel"] .nook-td-line:is(:focus-within, .is-on) {
     background: var(--option-active-bg);
 }
-[data-edge="bevel"] .nook-td-line.is-on:hover .nook-td-line-time {
+[data-edge="bevel"] .nook-td-line.is-on .nook-td-line-time {
     background: transparent;
 }
 [data-edge="bevel"] .nook-td-text-head .nook-td-badge { color: var(--option-active-text); }
+/* Keep tab widths stable as the selection and the copy icon change. */
 [data-edge="bevel"] .nook-td-tabs .nook-tab .nook-td-badge {
-    min-width: 0;
-    padding: 0 2px;
+    min-width: 17px;
+    padding: 1px 4px;
     background: transparent;
     color: var(--text-secondary);
 }
 [data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] .nook-td-badge {
-    min-width: 18px;
-    padding: 1px 6px;
     background: var(--option-active-bg);
     color: var(--option-active-text);
 }
 [data-edge="bevel"] .nook-td-text-head.is-tabbed {
+    align-items: flex-end;
+    min-height: 0;
+    padding: 0;
     border-bottom: 0;
-    padding: 6px 12px 0 12px;
     box-shadow: inset 0 -1px 0 var(--edge-light);
 }
-[data-edge="bevel"] .nook-td-tabs {
+[data-edge="bevel"] .nook-tabs.nook-td-tabs {
     padding: 0;
+    gap: 2px;
     box-shadow: none;
 }
 [data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm {
-    height: 28px;
+    --tab-pad: 7px;
+    height: var(--caption-button);
+    font-size: 13px;
+}
+[data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] { height: calc(var(--caption-button) + 3px); }
+[data-edge="bevel"] .nook-td-tabs .nook-tab-label { gap: 4px; }
+@media (max-width: 640px), (pointer: coarse) {
+    [data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm { --tab-pad: 4px; }
+    [data-edge="bevel"] .nook-td-tabs .nook-tab-label { gap: 2px; }
+    [data-edge="bevel"] .nook-td-tabs .nook-tab .nook-td-badge { padding-inline: 2px; }
+}
+/* On the narrowest phones keep all three labels beside the tools.
+   The counts remain part of each tab's accessible name. */
+@media (max-width: 375px) {
+    [data-edge="bevel"] .nook-td-tabs:has(> :nth-child(3)) .nook-td-badge {
+        position: absolute;
+        clip-path: inset(50%);
+    }
 }
 [data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tools {
+    gap: 4px;
     padding-bottom: 4px;
 }
-[data-edge="bevel"] .nook-td-track-menu {
-    padding: 2px;
+[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tool.nook-button {
+    padding: 0;
+    width: var(--caption-button);
+    height: var(--caption-button);
+    min-height: 0;
+}
+[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tool span { display: none; }
+[data-edge="bevel"] .nook-td-text-tool.nook-button:is([aria-pressed="true"], .is-copied) {
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
     background: var(--field-bg);
+    color: var(--accent-color);
 }
-[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-td-track-menu, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
-[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-td-track-menu, .nook-suggest:not(.is-calendar)) {
     background: var(--field-bg);
 }
 [data-edge="bevel"] .nook-select-menu ul { padding: 0; }
