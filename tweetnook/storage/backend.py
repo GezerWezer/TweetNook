@@ -32,7 +32,7 @@ from .record_types import RecordType
 from .records import RecordsMixin
 from .relations import RelationsMixin
 from .report_facts import ReportFactsMixin
-from .schema import SCHEMA_VERSION, MigrationReport, SchemaMixin
+from .schema import SCHEMA_VERSION, MigrationReport, SchemaMixin, needs_caption_upgrade
 from .sql_functions import (
     register_export_functions,
     register_identity_functions,
@@ -308,6 +308,6 @@ def _database_requires_schema_migration(db_path: Path) -> bool:
     connection = sqlite3.connect(db_path)
     try:
         version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-        return version != SCHEMA_VERSION
+        return version != SCHEMA_VERSION or needs_caption_upgrade(connection)
     finally:
         connection.close()

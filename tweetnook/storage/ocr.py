@@ -88,7 +88,7 @@ class OcrTarget:
 
 
 # The archive's core posts, as a WITH clause naming them core(tweet_id).
-_CORE_POSTS = f"""
+CORE_POSTS = f"""
     WITH saved(tweet_id) AS (
         SELECT DISTINCT tweet_id FROM archive
         WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
@@ -364,7 +364,7 @@ class OcrMixin(ConnectionMixin):
         """
         rows = self.conn.execute(
             f"""
-            {_CORE_POSTS}
+            {CORE_POSTS}
             SELECT tweet_id, media_key, position, media_type, local_path, thumbnail_local_path,
                    duration_millis
             FROM archive
@@ -403,7 +403,7 @@ class OcrMixin(ConnectionMixin):
         """
         rows = self.conn.execute(
             f"""
-            {_CORE_POSTS},
+            {CORE_POSTS},
             with_media(tweet_id) AS (
                 SELECT DISTINCT tweet_id FROM archive
                 WHERE record_type = '{RecordType.MEDIA}'

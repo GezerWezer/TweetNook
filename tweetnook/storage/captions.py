@@ -11,6 +11,7 @@ from tweetnook.core.utils import utc_now
 
 from .common import clause_in, create_text_index
 from .db import ConnectionMixin
+from .ocr import CORE_POSTS
 from .record_types import RecordType
 
 CAPTION_POST_TABLES = ("captions", "caption_text")
@@ -86,9 +87,11 @@ class CaptionsMixin(ConnectionMixin):
     def caption_targets(self, limit: int | None = None) -> list[sqlite3.Row]:
         return self.conn.execute(
             f"""
+            {CORE_POSTS}
             SELECT a.tweet_id, a.media_key, a.variants_json FROM archive a
             LEFT JOIN captions c USING (tweet_id,media_key)
             WHERE a.record_type='{RecordType.MEDIA}' AND a.media_type='video'
+            AND a.tweet_id IN (SELECT tweet_id FROM core)
             AND a.variants_json LIKE '%https://video.twimg.com/%.m3u8%'
             AND (c.status IS NULL OR c.status IN ('failed','unavailable'))
             ORDER BY c.checked_at, a.rowid LIMIT ?

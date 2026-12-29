@@ -81,9 +81,14 @@ def _track(attrs: dict[str, str], cues: list[Cue]) -> Track:
 
 async def fetch_captions(client: httpx.AsyncClient, master: str) -> tuple[str, list[Track]]:
     remaining = _LIMIT
+    next_request = 0.0
 
     async def read(url: str) -> str:
-        nonlocal remaining
+        nonlocal remaining, next_request
+        loop = asyncio.get_running_loop()
+        if next_request > loop.time():
+            await asyncio.sleep(next_request - loop.time())
+        next_request = loop.time() + 0.12
         async with client.stream("GET", url, follow_redirects=False) as response:
             response.raise_for_status()
             data = bytearray()
@@ -133,7 +138,7 @@ async def fetch_captions(client: httpx.AsyncClient, master: str) -> tuple[str, l
         code = error.response.status_code
         if code == 429:
             delay = error.response.headers.get("Retry-After", "")
-            await asyncio.sleep(min(120, int(delay)) if delay.isdigit() else 30)
+            await asyncio.sleep(min(120, int(delay)) if delay.isdigit() else 60)
         return ("unavailable" if code in (403, 404, 410) else "failed"), []
     except (httpx.HTTPError, ValueError, KeyError, IndexError):
         return "failed", []

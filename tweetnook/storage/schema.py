@@ -182,6 +182,11 @@ def archive_upgrade_message(current_version: int) -> str:
     )
 
 
+def needs_caption_upgrade(conn: sqlite3.Connection) -> bool:
+    """The first development build of v16 shipped OCR before the media text additions."""
+    return not any(row[1] == "alt_text" for row in conn.execute("PRAGMA table_info(archive)"))
+
+
 def pending_upgrade_version(db_path: Path) -> int | None:
     """The schema version the archive at db_path will be upgraded from, or None.
 
@@ -196,6 +201,8 @@ def pending_upgrade_version(db_path: Path) -> int | None:
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'archive'"
         ).fetchone()
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if has_archive and version == SCHEMA_VERSION and needs_caption_upgrade(conn):
+            return version
     finally:
         conn.close()
     return version if has_archive and version < SCHEMA_VERSION else None
@@ -340,6 +347,10 @@ class SchemaMixin(ConnectionMixin):
                 f"({SCHEMA_VERSION})."
             )
         if current_version == SCHEMA_VERSION:
+            if needs_caption_upgrade(self.conn):
+                with self.transaction():
+                    self._add_media_text()
+                    create_media_indexes(self.conn)
             return
 
         if not self._archive_table_exists():
@@ -600,13 +611,9 @@ class SchemaMixin(ConnectionMixin):
         if updates:
             self.conn.executemany("UPDATE archive SET created_at_ts = ? WHERE row_key = ?", updates)
 
-    def _create_canonical_tables(self) -> None:
-        """Saved data beside the archive table, which no rebuild of derived state may touch."""
-        create_tag_tables(self.conn)
-        create_agent_tables(self.conn)
-        create_ocr_tables(self.conn)
+    def _add_media_text(self) -> None:
         create_caption_tables(self.conn)
-        if "alt_text" not in {row[1] for row in self.conn.execute("PRAGMA table_info(archive)")}:
+        if needs_caption_upgrade(self.conn):
             self.conn.execute("ALTER TABLE archive ADD COLUMN alt_text TEXT")
         self.conn.execute(f"""
             UPDATE archive SET alt_text = json_extract(raw_json, '$.ext_alt_text')
@@ -614,6 +621,13 @@ class SchemaMixin(ConnectionMixin):
             AND CASE WHEN json_valid(raw_json)
                 THEN json_type(raw_json, '$.ext_alt_text') = 'text' END
         """)
+
+    def _create_canonical_tables(self) -> None:
+        """Saved data beside the archive table, which no rebuild of derived state may touch."""
+        create_tag_tables(self.conn)
+        create_agent_tables(self.conn)
+        create_ocr_tables(self.conn)
+        self._add_media_text()
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS community_notes ("
             "tweet_id TEXT NOT NULL, text_hash TEXT NOT NULL, text TEXT NOT NULL, "

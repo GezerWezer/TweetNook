@@ -268,7 +268,7 @@ def test_current_schema_open_skips_checks_repairs_and_schema_maintenance(
     current.close()
 
 
-def test_current_schema_lock_probe_reads_only_user_version(
+def test_current_schema_lock_probe_checks_the_v16_layout(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -286,7 +286,7 @@ def test_current_schema_lock_probe_reads_only_user_version(
     monkeypatch.setattr(storage_backend.sqlite3, "connect", tracing_connect)
 
     assert storage_backend._database_requires_schema_migration(db_path) is False
-    assert statements == ["PRAGMA user_version"]
+    assert statements == ["PRAGMA user_version", "PRAGMA table_info(archive)"]
 
 
 def test_schema_v5_upgrade_adds_later_indexes_and_reports_migration(tmp_path: Path) -> None:
