@@ -1,6 +1,7 @@
 """Timed speech and comparison with on-screen text."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import TypedDict
@@ -34,26 +35,52 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold())
 
 
-def repeats_speech(text: str, time_ms: int | None, cues: list[Cue]) -> bool:
+def _match_joined(word: str, available: list[str]) -> bool:
+    for start, first in enumerate(available):
+        if not first or not word.startswith(first):
+            continue
+        joined = first
+        for end in range(start + 1, len(available)):
+            part = available[end]
+            if not part or not word.startswith(part, len(joined)):
+                break
+            joined += part
+            if joined == word:
+                available[start : end + 1] = [""] * (end - start + 1)
+                return True
+    return False
+
+
+def repeats_speech(
+    text: str, time_ms: int | None, cues: list[Cue], span: Sequence[int] | None = None
+) -> bool:
     """Match each word at most once, allowing small OCR errors near a cue boundary."""
-    if time_ms is None:
+    if span is not None:
+        start_ms, end_ms = span
+    elif time_ms is not None:
+        start_ms = end_ms = time_ms
+    else:
         return False
     words = _words(text)
     available = [
         word
         for cue in cues
-        if cue["start_ms"] - 1500 <= time_ms <= cue["end_ms"] + 1500
+        if cue["end_ms"] >= start_ms - 1500 and cue["start_ms"] <= end_ms + 1500
         for word in _words(cue["text"])
     ]
     matches = []
+    # Leave gaps for consumed words so a join can't bridge unrelated words.
     for word in words:
         if word in available:
-            available.remove(word)
+            available[available.index(word)] = ""
             matches.append(word)
         elif len(word) >= 4:
-            for other in available:
+            if _match_joined(word, available):
+                matches.append(word)
+                continue
+            for i, other in enumerate(available):
                 if len(other) >= 4 and SequenceMatcher(None, word, other).ratio() >= 0.8:
-                    available.remove(other)
+                    available[i] = ""
                     matches.append(word)
                     break
     return len(matches) * 4 >= len(words) * 3 and any(

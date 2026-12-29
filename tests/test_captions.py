@@ -1,11 +1,14 @@
 """Offline X subtitles and the independent media search indexes."""
 
+from contextlib import closing
+
 import httpx
 import pytest
 
 from tests.search.conftest import _real_store, _row
 from tweetnook.core.captions import Track, repeats_speech
 from tweetnook.enrichment.captions import fetch_captions
+from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 from tweetnook.storage.search_query import search_posts
 
 MASTER = "https://video.twimg.com/v/master.m3u8"
@@ -66,6 +69,46 @@ def test_overlap_respects_time_and_content():
     assert not repeats_speech("the", 2000, [CUE])
     assert not repeats_speech("open menu", 2000, [CUE])
     assert not repeats_speech("open window", None, [CUE])
+
+
+def test_overlap_uses_full_line_span():
+    cue = {"start_ms": 5000, "end_ms": 6000, "text": "Open the window"}
+    assert repeats_speech(cue["text"], 1000, [cue], span=[1000, 3500])
+    assert not repeats_speech(cue["text"], 1000, [cue], span=[1000, 3499])
+    assert repeats_speech(cue["text"], None, [cue], span=[7500, 8000])
+    assert not repeats_speech(cue["text"], 5500, [cue], span=[7501, 8000])
+
+
+@pytest.mark.parametrize(
+    "text,spoken",
+    [("devoted fanbase.", "extremely devoted fan base"), ("the wayof", "the way of")],
+)
+def test_joined_words_match_split_cue_words(text, spoken):
+    assert repeats_speech(text, 2000, [{**CUE, "text": spoken}])
+
+
+def test_joined_words_count_only_once():
+    cue = {**CUE, "text": "devoted fan base"}
+    assert not repeats_speech("devoted fanbase fan", 2000, [cue])
+
+
+def test_ocr_uses_each_lines_span_for_caption_deduplication(tmp_path):
+    cue = {**CUE, "start_ms": 5000, "end_ms": 6000}
+    target = OcrTarget("1", "0", 0, OcrPart.FRAMES, "media/clip.mp4")
+    box = ((0, 0), (100, 0), (100, 20), (0, 20))
+    lines = (
+        OcrLine(cue["text"], 0.9, box, span=(1000, 5000)),
+        OcrLine("Open the window", 0.9, box, span=(1000, 2000)),
+    )
+    with closing(_real_store(tmp_path, [_row("1", "clip", media=[{"type": "video"}])])) as store:
+        store.save_captions("1", "0", "saved", [Track("en", True, [cue], "WEBVTT")])
+        store.save_ocr(target, [OcrReading(640, 360, lines, time_ms=1000)], reader="test")
+        post = store.ocr_post_text("1")
+        assert post is not None
+        first, second = post["readings"][0]["lines"]
+        assert first["repeats_caption"] is True
+        assert "repeats_caption" not in second
+        assert store.deduped_ocr_texts(["1"]) == {"1": "Open the window"}
 
 
 def test_search_rebuild_and_prune(tmp_path):

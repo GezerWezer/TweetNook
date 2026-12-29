@@ -496,7 +496,9 @@ class OcrMixin(ConnectionMixin):
                     continue
                 for line in json.loads(row["lines"]):
                     text = line["text"]
-                    if not repeats_speech(text, row["time_ms"], cues.get(row["media_key"], [])):
+                    if not repeats_speech(
+                        text, row["time_ms"], cues.get(row["media_key"], []), span=line.get("span")
+                    ):
                         lines.append(text)
             texts[tweet_id] = "\n".join(merge_lines(lines))
         return texts
@@ -532,7 +534,12 @@ class OcrMixin(ConnectionMixin):
         for row in self._ocr_readings([tweet_id]):
             lines = list(map(_place_words, json.loads(row["lines"])))
             for line in lines:
-                if repeats_speech(line["text"], row["time_ms"], cues.get(row["media_key"], [])):
+                if repeats_speech(
+                    line["text"],
+                    row["time_ms"],
+                    cues.get(row["media_key"], []),
+                    span=line.get("span"),
+                ):
                     line["repeats_caption"] = True
             readings.append(_reading_payload(row, lines))
         return {
