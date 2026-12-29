@@ -63,6 +63,17 @@ class RecordContext:
 
 
 class RecordsMixin(ConnectionMixin):
+    def attach_caption_metadata(self, media: list[dict[str, Any]]) -> None:
+        from .captions import caption_metadata
+
+        videos = {row["tweet_id"] for row in media if row.get("media_type") == "video"}
+        if not videos:
+            return
+        metadata = caption_metadata(self.conn, videos)
+        for row in media:
+            if tracks := metadata.get((row["tweet_id"], row["media_key"])):
+                row["captions"] = tracks
+
     def _record(self, **overrides: Any) -> dict[str, Any]:
         record = {field: None for field in ARCHIVE_COLUMNS}
         record.update(overrides)

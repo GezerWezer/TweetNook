@@ -468,11 +468,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                 continue
             if playable and isinstance(raw_tweet, dict):
                 raw_tweet_by_id[row["tweet_id"]] = raw_tweet
-        from .captions import caption_metadata
-
-        metadata = caption_metadata(self.conn, playable_ids)
-        for row in media_rows:
-            row["captions"] = metadata.get((row["tweet_id"], row["media_key"]))
+        self.attach_caption_metadata(media_rows)
         for row in sorted(
             media_rows,
             key=position_order,

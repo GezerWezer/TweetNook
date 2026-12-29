@@ -605,10 +605,11 @@
     z-index: 2;
     left: 3%;
     right: 3%;
-    bottom: 66px;
+    bottom: 56px;
     pointer-events: none;
     text-align: center;
-    font: 500 clamp(13px, 4cqi, 32px)/1.24 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    /* X scales the inline cue to the shorter dimension of the picture. */
+    font: 400 clamp(12px, min(5cqi, 5cqi / var(--video-aspect, 1)), 30px)/1.16 Arial, sans-serif;
     color: white;
     white-space: pre-line;
     overflow-wrap: anywhere;
@@ -616,9 +617,9 @@
 }
 .has-captions { container-type: inline-size; }
 .video-captions span {
-    background: rgb(0 0 0 / 55%);
-    border-radius: .55em;
-    padding: .08em .22em;
+    background: rgb(0 0 0 / 50%);
+    border-radius: .6em;
+    padding: .04em .12em;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
 }
@@ -627,6 +628,14 @@
     .media-video-player:not(.lightbox-video-player):not(:fullscreen) .video-captions { bottom: 48px; }
     .lightbox-video-player .video-captions { bottom: calc(88px + var(--video-controls-bottom, 0px)); }
     .lightbox-video-player.is-native-ui-hidden .video-captions { bottom: calc(72px + var(--video-controls-bottom, 0px)); }
+}
+.media-video-player:fullscreen .video-captions {
+    bottom: max(64px, 6.25vh);
+    font-size: 5vh;
+}
+.media-video-player:fullscreen .video-captions span {
+    border-radius: 0;
+    padding: 0 .08em;
 }
 .media-alt {
     position: absolute;

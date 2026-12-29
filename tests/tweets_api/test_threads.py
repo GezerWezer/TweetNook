@@ -74,6 +74,11 @@ def _thread_object(
 
 
 class ThreadStore(ConversationsMixin, PresentationMixin):
+    def attach_caption_metadata(self, media):
+        for row in media:
+            if row.get("media_type") == "video":
+                row["captions"] = [{"language": "en", "auto": True}]
+
     def note_observations(self, tweet_ids):
         return {}
 
@@ -230,6 +235,7 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
             "width",
             "height",
             "duration_millis",
+            "alt_text",
             "local_path",
             "thumbnail_local_path",
         ]
@@ -259,6 +265,8 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
     assert quoted["tags"] == {"tags": ["Quoted Topic"], "description": None}
     assert quoted["media"][0]["download"]["path"] == "/api/v1/tweets/quoted/media/7_9"
     assert quoted["media"][0]["aspect_ratio"] == [3, 4]
+    assert quoted["media"][0]["captions"] == [{"language": "en", "auto": True}]
+    assert result["main"]["media"][0]["captions"] == [{"language": "en", "auto": True}]
     assert result["main"]["media"][0]["aspect_ratio"] == [3, 4]
     assert [tweet["tweet_id"] for tweet in result["parents"]] == ["parent"]
     assert result["parents"][0]["media"][0]["aspect_ratio"] == [3, 4]
@@ -309,6 +317,7 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
             "width",
             "height",
             "duration_millis",
+            "alt_text",
             "local_path",
             "thumbnail_local_path",
         },
