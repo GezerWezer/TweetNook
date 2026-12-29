@@ -148,8 +148,10 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 .nook-td-thumb:hover > :is(img,video),.nook-td-thumb[aria-pressed="true"] > :is(img,video) { opacity:1; }
 .nook-td-thumb[aria-pressed="true"]::after { box-shadow:inset 0 0 0 2px var(--accent-color); }
 .nook-td-thumb.is-quote { gap:2px; align-content:center; font-size:10px; line-height:12px; font-weight:700; }
-.nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines,.nook-td-thumb-quoted) { position:absolute; display:inline-flex; align-items:center; gap:1px; border-radius:4px; background:rgba(0,0,0,.77); color:#fff; font-size:11px; line-height:15px; font-weight:700; }
+.nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines,.nook-td-thumb-meta,.nook-td-thumb-quoted) { position:absolute; display:inline-flex; align-items:center; gap:1px; border-radius:4px; background:rgba(0,0,0,.77); color:#fff; font-size:11px; line-height:15px; font-weight:700; }
 .nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines) { padding:0 4px 0 2px; }
+.nook-td-thumb-meta { bottom:3px; right:3px; padding:0 3px; font-size:10px; line-height:14px; letter-spacing:.02em; }
+.nook-td-thumb-meta.is-top { top:3px; right:auto; bottom:auto; left:3px; }
 .nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines,.nook-td-thumb-quoted) svg { width:11px; height:11px; fill:currentColor; }
 .nook-td-thumb-kind { top:3px; left:3px; }
 .nook-td-thumb-lines { bottom:3px; left:3px; }
@@ -158,22 +160,42 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 
 /* The text read from the item shown: a section like Tags and Description, each line
    once, a row's hover the menus' highlight and its boxes lit on the picture. */
-.nook-td-text { margin-top:8px; padding-top:8px; border-top:1px solid var(--border-color); }
-/* A long list keeps its heading and tools in view while it scrolls. */
-.nook-td-text-head { position:sticky; top:0; z-index:1; min-height:48px; margin:0 -16px; padding:0 16px; background:var(--dialog-bg); }
+.nook-td-text { margin-top:8px; padding-top:0; border-top:1px solid var(--border-color); }
+/* A long list keeps its heading or tabs and tools in view while it scrolls. */
+.nook-td-text-head { position:sticky; top:0; z-index:2; min-height:48px; margin:0 -16px; padding:0 16px; background:var(--dialog-bg); }
+.nook-td-text-head.is-tabbed { align-items:stretch; min-height:40px; gap:4px; padding:0 12px 0 6px; border-bottom:1px solid var(--border-color); }
 /* The line count is a fact about the picture, so it is quieter than the Tags count. */
-.nook-td-text-head .nook-td-badge { background:var(--option-active-bg); color:var(--text-secondary); }
+.nook-td-text-head .nook-td-badge { background:var(--option-active-bg); color:var(--text-secondary); font-variant-numeric:tabular-nums; }
 .nook-td-text-head h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.nook-td-text-tools { flex:none; display:flex; gap:8px; margin-left:auto; }
+.nook-td-tabs { display:flex; align-items:stretch; flex:1 1 auto; min-width:0; }
+.nook-td-tabs .nook-tab.is-sm { --tab-pad:10px; height:40px; }
+.nook-td-tabs .nook-tab-label { gap:6px; }
+.nook-td-tabs .nook-tab[aria-selected="true"] .nook-td-badge { background:color-mix(in srgb,var(--accent-color) 14%,transparent); color:var(--accent-color); }
+.nook-td-text-tools { flex:none; display:flex; align-items:center; gap:6px; margin-left:auto; }
 .nook-td-text-tool.nook-button { min-width:0; gap:4px; padding:0 12px 0 10px; }
+.nook-td-text-head.is-tabbed .nook-td-text-tool.nook-button { height:30px; padding:0 7px; }
+.nook-td-text-head.is-tabbed .nook-td-text-tool:not(.is-copied) span { display:none; }
+.nook-td-text-head.is-tabbed .nook-td-text-tool.is-copied { padding:0 10px 0 8px; }
+.nook-td-text-tool.is-copied { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
 .nook-td-text-tool svg { width:16px; height:16px; fill:currentColor; }
 .nook-td-text-tool[aria-pressed="true"] { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
+.nook-td-subnote { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; color:var(--text-secondary); font-size:13px; line-height:18px; }
+.nook-td-subnote .nook-td-link { flex:none; font-size:13px; font-weight:600; }
+.nook-td-track-picker { position:relative; display:inline-flex; }
+.nook-td-track-btn { display:inline-flex; align-items:center; gap:4px; padding:2px 6px 2px 0; border:0; border-radius:var(--radius-md); background:none; color:var(--text-secondary); font-size:13px; line-height:18px; font-weight:600; cursor:pointer; }
+.nook-td-track-btn:hover { color:var(--text-primary); }
+.nook-td-track-btn svg { width:16px; height:16px; fill:currentColor; }
+.nook-td-track-menu { position:absolute; top:calc(100% + 4px); left:0; z-index:4; min-width:180px; margin:0; padding:4px 0; list-style:none; }
+.nook-td-track-menu .nook-option { padding:8px 12px; font-size:14px; }
+.nook-td-alt { margin:10px 0 0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nook-td-lines { margin:6px -8px 0; padding:0; list-style:none; }
 .nook-td-line { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 8px; border-radius:var(--radius-md); }
 .nook-td-line:hover { background:var(--option-active-bg); }
+.nook-td-line.is-on { background:color-mix(in srgb,var(--accent-color) 8%,transparent); }
+.nook-td-line.is-on:hover { background:color-mix(in srgb,var(--accent-color) 13%,transparent); }
 .nook-td-line.is-seek { cursor:pointer; }
 .nook-td-line-text { flex:1 1 auto; min-width:0; padding:6px 0; overflow-wrap:anywhere; }
-.nook-td-line.is-unsure .nook-td-line-text { color:var(--text-secondary); }
+.nook-td-line.is-unsure .nook-td-line-text,.nook-td-line.is-repeat .nook-td-line-text { color:var(--text-secondary); }
 .nook-td-line-score { flex:none; color:var(--text-secondary); font-size:13px; line-height:16px; font-variant-numeric:tabular-nums; }
 /* A video's line names when it first shows; the lines on screen now have theirs tinted. */
 .nook-td-line-time { flex:none; height:24px; padding:0 8px; border:0; border-radius:var(--radius-full); background:none; color:var(--accent-color); font-size:13px; font-weight:600; line-height:24px; font-variant-numeric:tabular-nums; cursor:pointer; }
@@ -194,23 +216,10 @@ video.nook-td-picture { background:#000; cursor:pointer; }
   .nook-td-media.is-single .nook-td-stage { height:auto; }
   .nook-td-media.is-single .nook-td-stage-inner { container-type:inline-size; height:auto; }
   .nook-td-media.is-single .nook-td-frame { width:min(100cqw,60svh * var(--nook-td-aspect)); }
-  .nook-td-text-tool span { display:none; }
-  .nook-td-text-tool.nook-button { padding:0 8px; }
+  .nook-td-text-tool:not(.is-copied) span { display:none; }
+  .nook-td-text-tool.nook-button:not(.is-copied) { padding:0 8px; }
 }
 /* Phones use a full-screen sheet. */
 @media (max-width:599px) {
   .nook-td.has-media { height:100dvh; }
 }
-
-.nook-td-cue {
-    display: flex;
-    gap: 12px;
-    padding: 6px;
-    width: 100%;
-    text-align: left;
-    border-radius: 6px;
-    color: inherit;
-}
-.nook-td-cue span:first-child { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.nook-td-cue:hover, .nook-td-cue.is-active { background: var(--bg-secondary); }
-.nook-td-cue.is-active { font-weight: 600; }

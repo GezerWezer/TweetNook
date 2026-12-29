@@ -42,7 +42,7 @@
                         </template>
                         <template x-if="tagMediaItems.length">
                             <div class="nook-td-media" :class="{ 'is-single': tagMediaItems.length === 1 }" @click="tagMediaClick($event)">
-                                <div class="nook-td-stage" :class="{ 'is-boxes-off': !tagMediaBoxes }" @timeupdate.capture="tagMediaTime($event)">
+                                <div class="nook-td-stage" :class="{ 'is-boxes-off': !tagMediaBoxesVisible() }" @timeupdate.capture="tagMediaTime($event)">
                                     <div class="nook-td-stage-inner" x-html="tagMediaStageHtml()" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
                                     <template x-if="tagMediaItems.length > 1">
                                         <div class="nook-td-steps">
@@ -153,31 +153,10 @@
                             </div>
                         </template>
 
-                        <section class="nook-td-section" x-show="tagCaptionTrack()" @click="tagMediaClick($event)">
-                            <div class="nook-td-section-head">
-                                <h3>Captions</h3>
-                                <span class="nook-td-badge" x-text="tagCaptionTrack()?.language + (tagCaptionTrack()?.auto ? ' · Auto' : '')"></span>
-                                <button type="button" class="nook-button is-sm" data-tag-act="copy-cc">Copy</button>
-                            </div>
-                            <ol class="nook-td-lines">
-                                <template x-for="(cue, index) in tagCaptionCues()" :key="index">
-                                    <li><button type="button" class="nook-td-cue" @click="tagMediaSeek(cue.start_ms)"
-                                        :class="{ 'is-active': tagCaptionTime >= cue.start_ms && tagCaptionTime < cue.end_ms }">
-                                        <span x-text="mediaTextTimeLabel(cue.start_ms)"></span><span x-text="cue.text"></span>
-                                    </button></li>
-                                </template>
-                            </ol>
-                        </section>
-                        <section class="nook-td-section" x-show="tagMediaSelected()?.m?.alt_text" @click="tagMediaClick($event)">
-                            <div class="nook-td-section-head"><h3>Alt text</h3>
-                                <button type="button" class="nook-button is-sm" data-tag-act="copy-alt">Copy</button>
-                            </div>
-                            <p class="nook-td-description" x-text="tagMediaSelected()?.m?.alt_text"></p>
-                        </section>
-                        <!-- The text read from the item on the stage -->
+                        <!-- Captions, alt text and on-screen text for the item on the stage -->
                         <template x-if="tagMediaItems.length">
-                            <section class="nook-td-section nook-td-text" aria-labelledby="nook-td-text-heading" x-show="tagMediaSelected() && !tagMediaSelected().quoteCard"
-                                     x-html="tagMediaTextHtml()" @click="tagMediaClick($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)"></section>
+                            <section class="nook-td-section nook-td-text" aria-label="Media text" x-show="tagMediaSelected() && !tagMediaSelected().quoteCard"
+                                     x-html="tagMediaTextHtml()" @click="tagMediaClick($event)" @keydown="tagMediaTextKeydown($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)"></section>
                         </template>
 
                         <!-- Kept at the foot of the column, below the read text -->

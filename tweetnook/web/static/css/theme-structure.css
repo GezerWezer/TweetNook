@@ -372,7 +372,44 @@
     --destructive-color: var(--option-active-text);
     color: var(--option-active-label);
 }
+[data-edge="bevel"] .nook-td-line.is-on:hover {
+    background: var(--option-active-bg);
+}
+[data-edge="bevel"] .nook-td-line.is-on:hover .nook-td-line-time {
+    background: transparent;
+}
 [data-edge="bevel"] .nook-td-text-head .nook-td-badge { color: var(--option-active-text); }
+[data-edge="bevel"] .nook-td-tabs .nook-tab .nook-td-badge {
+    min-width: 0;
+    padding: 0 2px;
+    background: transparent;
+    color: var(--text-secondary);
+}
+[data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] .nook-td-badge {
+    min-width: 18px;
+    padding: 1px 6px;
+    background: var(--option-active-bg);
+    color: var(--option-active-text);
+}
+[data-edge="bevel"] .nook-td-text-head.is-tabbed {
+    border-bottom: 0;
+    padding: 6px 12px 0 12px;
+    box-shadow: inset 0 -1px 0 var(--edge-light);
+}
+[data-edge="bevel"] .nook-td-tabs {
+    padding: 0;
+    box-shadow: none;
+}
+[data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm {
+    height: 28px;
+}
+[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tools {
+    padding-bottom: 4px;
+}
+[data-edge="bevel"] .nook-td-track-menu {
+    padding: 2px;
+    background: var(--field-bg);
+}
 [data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
