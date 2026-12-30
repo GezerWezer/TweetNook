@@ -162,6 +162,28 @@ def test_summary_uses_empty_defaults(tmp_path, make_web_client) -> None:
     }
 
 
+def test_storage_views_both_add_up_to_the_same_total(tmp_path, make_web_client) -> None:
+    store = _stats_store(tmp_path)
+    _seed_tag_stats_tweet(store, "t1", media=False)
+    (tmp_path / "media").mkdir()
+    (tmp_path / "media" / "stray.mp4").write_bytes(b"x" * 5_000)
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "server.log").write_bytes(b"x" * 700)
+    client = make_web_client(stats_routes.router, store=store)
+
+    data = _snapshot_section(client, "storage")
+
+    simplified = {segment["id"]: segment["bytes"] for segment in data["simplified_segments"]}
+    detailed = {segment["id"]: segment["bytes"] for segment in data["segments"]}
+    assert set(simplified) == {"database", "media", "app_data"}
+    assert (simplified["media"], simplified["app_data"]) == (5_000, 700)
+    assert (detailed["unreferenced_media"], detailed["app_data"]) == (5_000, 700)
+    assert sum(simplified.values()) == sum(detailed.values()) == data["total_bytes"]
+    # What the page binds in each row.
+    for segment in data["segments"] + data["simplified_segments"]:
+        assert {"name", "formatted_size", "percent", "count", "unit", "description"} <= set(segment)
+
+
 def test_cached_snapshot_serves_old_data_during_manual_refresh(
     tmp_path,
     make_web_client,

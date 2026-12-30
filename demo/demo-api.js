@@ -644,34 +644,46 @@
                     };
                 });
             const assetBytes = metadata.asset_bytes || {};
-            const groups = {core_media: new Set(), context_media: new Set(), supplementary_media: new Set(), avatars: new Set()};
             const savedOrQuoted = new Set(tweets.filter(tweet => tweet.collections.length).map(tweet => tweet.tweet_id));
             for (const tweet of state.tweets) if (tweet.quoted_tweet_id) savedOrQuoted.add(tweet.quoted_tweet_id);
+            const files = {videos: {saved: new Set(), context: new Set()}, photos: {saved: new Set(), context: new Set()}};
+            const posters = new Set();
+            const avatars = new Set();
             for (const tweet of tweets) {
-                const target = savedOrQuoted.has(tweet.tweet_id) ? groups.core_media : groups.context_media;
+                const owner = savedOrQuoted.has(tweet.tweet_id) ? 'saved' : 'context';
                 for (const media of [...tweet.media, ...(tweet.article?.media || [])]) {
-                    if (media.url) target.add(media.url);
-                    for (const field of ['thumbnail_url', 'poster_url']) if (media[field]) groups.supplementary_media.add(media[field]);
+                    const kind = ['video', 'animated_gif'].includes(media.type) ? 'videos' : 'photos';
+                    if (media.url) files[kind][owner].add(media.url);
+                    for (const field of ['thumbnail_url', 'poster_url']) if (media[field]) posters.add(media[field]);
                 }
                 const avatar = authors.get(String(tweet.author.id))?.avatar_url;
-                if (avatar) groups.avatars.add(avatar);
+                if (avatar) avatars.add(avatar);
             }
             // Shared assets count once, under their first applicable category.
             const counted = new Set();
-            const definitions = [
-                ['core_media', 'Saved & Quoted Media', 'Attachments and article images on saved or quoted posts.'],
-                ['context_media', 'Conversation Media', 'Attachments and article images on other conversation posts.'],
-                ['supplementary_media', 'Video Posters & Thumbnails', 'Supporting images for GIFs and videos.'],
-                ['avatars', 'Author Avatars', 'Profile images used by the curated archive.'],
+            const measure = paths => {
+                const fresh = [...paths].filter(path => !counted.has(path));
+                for (const path of fresh) counted.add(path);
+                return {count: fresh.length, bytes: fresh.reduce((sum, path) => sum + (assetBytes[path] || 0), 0)};
+            };
+            const mediaTypeSegment = (id, name, description) => {
+                const saved = measure(files[id].saved);
+                const context = measure(files[id].context);
+                return {id, name, description, group: 'media', unit: 'files', bytes: saved.bytes + context.bytes,
+                    count: saved.count + context.count, formatted_count: `${saved.count} saved · ${context.count} thread context`};
+            };
+            const fileSegment = (id, name, description, paths) => {
+                const {count, bytes} = measure(paths);
+                return {id, name, description, group: 'media', unit: 'files', bytes, count, formatted_count: `${count} files`};
+            };
+            const segments = [
+                mediaTypeSegment('videos', 'Videos & GIFs', 'Videos and GIFs attached to the demo posts.'),
+                mediaTypeSegment('photos', 'Photos & Images', 'Photos, link card images and article images on the demo posts.'),
+                fileSegment('posters', 'Posters & Thumbnails', 'Still images shown for videos and GIFs before they play.', posters),
+                fileSegment('avatars', 'Author Avatars', 'Profile images used by the curated archive.', avatars),
             ];
-            const segments = definitions.map(([id, name, description]) => {
-                const paths = [...groups[id]].filter(path => !counted.has(path));
-                for (const path of paths) counted.add(path);
-                return {id, name, description, group: 'media', bytes: paths.reduce((sum, path) => sum + (assetBytes[path] || 0), 0),
-                    count: paths.length, unit: 'files', formatted_count: `${paths.length} files`};
-            });
             const dataBytes = metadata.fixture_bytes ?? new TextEncoder().encode(JSON.stringify(fixture)).length;
-            segments.push({id: 'core_db', name: 'Demo Data (JSON)', group: 'database',
+            segments.push({id: 'core', name: 'Demo Data (JSON)', group: 'database',
                 description: 'The published fixture, including posts, profiles, tags and article text.',
                 bytes: dataBytes, count: tweets.length, unit: 'records', formatted_count: `${tweets.length} archive records`});
             const totalBytes = segments.reduce((sum, segment) => sum + segment.bytes, 0);
