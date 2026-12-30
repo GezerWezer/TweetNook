@@ -315,6 +315,18 @@ def test_search_rebuild_and_prune(tmp_path):
     store.close()
 
 
+def test_an_index_rebuild_fills_alt_text_from_saved_payloads(tmp_path):
+    """A LanceDB migration copies media rows without the column, then rebuilds the index."""
+    with closing(_real_store(tmp_path, [_row("1", "photo", media=[{"type": "photo"}])])) as store:
+        with store.transaction():
+            store.conn.execute(
+                "UPDATE archive SET raw_json=? WHERE row_key='media:1:0'",
+                ('{"ext_alt_text":"red tulips"}',),
+            )
+        store.rebuild_search_index()
+        assert [row["tweet_id"] for row in search_posts(store, "tulips in:media").rows] == ["1"]
+
+
 def test_early_v16_backfills_descriptions_without_losing_ocr(tmp_path):
     from tweetnook.storage.schema import pending_upgrade_version
 

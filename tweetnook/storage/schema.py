@@ -176,8 +176,14 @@ REDEFINED_INDEXES = ("idx_archive_search_attachment", "idx_archive_membership")
 
 
 def archive_upgrade_message(current_version: int) -> str:
+    # An early v16 archive only gains the media text added before v16 was released.
+    versions = (
+        f" from schema v{current_version} to v{SCHEMA_VERSION}"
+        if current_version < SCHEMA_VERSION
+        else ""
+    )
     return (
-        f"Upgrading the archive from schema v{current_version} to v{SCHEMA_VERSION}. "
+        f"Upgrading the archive{versions}. "
         "This can take several minutes on a large archive; don't stop TweetNook."
     )
 
@@ -962,6 +968,9 @@ class SchemaMixin(ConnectionMixin):
         with self.transaction():
             self._backfill_created_at_timestamps()
             self._rebuild_fts_schema()
+            # Rows copied from a LanceDB archive have their alt text only in the raw payload. Filled
+            # in while the index exists, since the triggers write to it.
+            self._add_media_text()
             for name in ("caption_text_fts", "alt_text_fts"):
                 self.conn.execute(f"DROP TABLE IF EXISTS {name}")
             create_media_indexes(self.conn)
