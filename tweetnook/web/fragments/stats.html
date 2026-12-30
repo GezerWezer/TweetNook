@@ -504,6 +504,8 @@
                             <div class="stats-card nook-skeleton nook-row-empty">Computing disk space and database breakdown...</div>
                         </template>
 
+                        <!-- Parts are keyed by view, so one that both views show is replaced with the
+                             rest instead of animating, or toggling its chevron, on its own. -->
                         <template x-if="!storageLoading && storageData">
                             <div class="nook-stack">
                                 <div class="stats-card">
@@ -511,8 +513,8 @@
                                     <div class="nook-bar-line">
                                         <div class="stats-value" x-text="storageData.formatted_total"></div>
                                         <div class="nook-bar-divider" aria-hidden="true"></div>
-                                        <div class="nook-segments" :class="storageGapsCollapsed && 'is-joined'">
-                                            <template x-for="(seg, i) in getActiveStorageSegments()" :key="seg.id">
+                                        <div class="nook-segments">
+                                            <template x-for="(seg, i) in getActiveStorageSegments()" :key="storageDetailedView + seg.id">
                                                 <div class="nook-segment storage-bar-seg" :style="'width: ' + getSegmentWidth(seg) + '%'"
                                                      :class="{ 'is-active': hoveredStorageId === seg.id, 'is-clickable': storageDetailedView }"
                                                      @mouseenter="setHoveredStorage(seg.id)"
@@ -524,7 +526,7 @@
                                 </div>
 
                                 <div class="stats-card nook-rows-card">
-                                    <template x-for="(seg, i) in getActiveStorageSegments()" :key="seg.id">
+                                    <template x-for="(seg, i) in getActiveStorageSegments()" :key="storageDetailedView + seg.id">
                                         <div class="storage-row" :class="{ 'is-active': hoveredStorageId === seg.id }"
                                              @mouseenter="setHoveredStorage(seg.id)"
                                              @mouseleave="clearHoveredStorage()">

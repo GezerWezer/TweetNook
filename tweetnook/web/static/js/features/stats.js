@@ -81,8 +81,6 @@ function statsDialog() {
         storageData: null,
         storageLoading: false,
         storageDetailedView: false,
-        storageGapsCollapsed: false,
-        animatingStorageToggle: false,
         hoveredStorageId: null,
         expandedStorageId: null,
 
@@ -295,24 +293,8 @@ function statsDialog() {
             return Math.max(minFloor, normalizedWidth);
         },
         toggleStorageDetailView() {
-            if (this.animatingStorageToggle) return;
-            this.animatingStorageToggle = true;
-
-            // Phase 1: Collapse all segment gaps so the bar becomes solid.
-            this.storageGapsCollapsed = true;
-
-            // Phase 2: After the bar becomes solid, flip state and reopen the gaps.
-            setTimeout(() => {
-                this.storageDetailedView = !this.storageDetailedView;
-                this.expandedStorageId = null;
-
-                this.$nextTick(() => {
-                    this.storageGapsCollapsed = false;
-                    setTimeout(() => {
-                        this.animatingStorageToggle = false;
-                    }, 600);
-                });
-            }, 250);
+            this.storageDetailedView = !this.storageDetailedView;
+            this.expandedStorageId = null;
         },
         toggleExpandStorage(id) {
             if (!this.storageDetailedView) return; // Only detailed view allows row expansion
