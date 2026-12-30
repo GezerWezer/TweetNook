@@ -279,7 +279,7 @@ async def download_media(
             emit_status(status, f"kept {avatar_plan.adopted} cached avatars")
         if avatar_plan.released:
             emit_status(status, f"returned {avatar_plan.released} avatars to the cache")
-        targets = [] if photos_only else store.caption_targets(limit)
+        targets = [] if photos_only else store.caption_targets(limit, retry_failed=retry_failed)
         queued_media = {(row["tweet_id"], row["media_key"]) for row in rows}
         extra_targets = sum(
             (row["tweet_id"], row["media_key"]) not in queued_media for row in targets
@@ -425,7 +425,10 @@ async def download_media(
                         if progress is not None:
                             progress(completed, total)
 
-                    await download_captions(store, client, targets, caption_progress)
+                    if not await download_captions(store, client, targets, caption_progress):
+                        emit_status(
+                            status, "X is limiting caption requests; the next run gets the rest"
+                        )
         pipeline.complete_step(
             step_key,
             _pipeline_outcomes(result),

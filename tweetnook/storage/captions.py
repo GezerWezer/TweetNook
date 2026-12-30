@@ -4,6 +4,7 @@ import json
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tweetnook.core.captions import Track
@@ -15,6 +16,15 @@ from .ocr import CORE_POSTS
 from .record_types import RecordType
 
 CAPTION_POST_TABLES = ("captions", "caption_text")
+
+# X can add automatic captions after a video is posted, so one without any is looked at again
+# until it has been checked this long after its post.
+_CAPTIONS_ADDED_WITHIN = timedelta(days=3)
+_RECHECK_AFTER = timedelta(hours=12)
+# A failed check may be a passing problem, but some playlists never read.
+_RETRY_FAILED_AFTER = timedelta(days=3)
+# A post's ID holds when it was posted, in milliseconds since X's own epoch.
+_POSTED_AT = "((CAST(a.tweet_id AS INTEGER) >> 22) + 1288834974657) / 1000"
 
 
 def create_caption_tables(conn: sqlite3.Connection) -> None:
@@ -84,19 +94,46 @@ def caption_metadata(conn: sqlite3.Connection, ids: Iterable[str]) -> dict:
 
 
 class CaptionsMixin(ConnectionMixin):
-    def caption_targets(self, limit: int | None = None) -> list[sqlite3.Row]:
+    def caption_targets(
+        self, limit: int | None = None, *, retry_failed: bool = False
+    ) -> list[sqlite3.Row]:
+        """Videos to look for captions on: those of core posts, and of the posts they repost,
+        whose media a repost's card shows. ``retry_failed`` adds every video that couldn't be
+        read, deleted ones included."""
+        now = datetime.now(UTC)
         return self.conn.execute(
             f"""
             {CORE_POSTS}
             SELECT a.tweet_id, a.media_key, a.variants_json FROM archive a
             LEFT JOIN captions c USING (tweet_id,media_key)
             WHERE a.record_type='{RecordType.MEDIA}' AND a.media_type='video'
-            AND a.tweet_id IN (SELECT tweet_id FROM core)
+            AND a.tweet_id IN (
+                SELECT tweet_id FROM core
+                UNION
+                SELECT target_tweet_id FROM archive
+                WHERE record_type='{RecordType.TWEET_RELATION}' AND relation_type='retweet_of'
+                AND tweet_id IN (SELECT tweet_id FROM saved)
+            )
             AND a.variants_json LIKE '%https://video.twimg.com/%.m3u8%'
-            AND (c.status IS NULL OR c.status IN ('failed','unavailable'))
-            ORDER BY c.checked_at, a.rowid LIMIT ?
+            AND (
+                c.status IS NULL
+                OR (:retry_failed AND c.status IN ('failed','unavailable'))
+                OR (c.status='failed' AND c.checked_at < :retry_before)
+                OR (
+                    c.status='no_track' AND c.checked_at < :recheck_before
+                    AND CAST(strftime('%s', c.checked_at) AS INTEGER)
+                        < {_POSTED_AT} + :captions_added_within
+                )
+            )
+            ORDER BY c.checked_at, a.rowid LIMIT :limit
         """,
-            (-1 if limit is None else limit,),
+            {
+                "retry_failed": retry_failed,
+                "retry_before": (now - _RETRY_FAILED_AFTER).isoformat(),
+                "recheck_before": (now - _RECHECK_AFTER).isoformat(),
+                "captions_added_within": _CAPTIONS_ADDED_WITHIN.total_seconds(),
+                "limit": -1 if limit is None else limit,
+            },
         ).fetchall()
 
     def save_captions(
@@ -133,9 +170,7 @@ class CaptionsMixin(ConnectionMixin):
                     "INSERT INTO caption_text VALUES (?,?)", (tweet_id, "\n".join(lines))
                 )
 
-    def caption_tracks(
-        self, ids: Iterable[str], *, include_vtt: bool = False
-    ) -> dict[str, list[dict[str, Any]]]:
+    def caption_tracks(self, ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
         posts = clause_in("c.tweet_id", ids)
         rows = self.conn.execute(
             f"""
@@ -150,9 +185,15 @@ class CaptionsMixin(ConnectionMixin):
         result = {}
         for tweet_id, key, data in rows:
             for index, track in enumerate(json.loads(data)):
-                if not include_vtt:
-                    del track["vtt"]
-                result.setdefault(tweet_id, []).append(dict(track, media_key=key, index=index))
+                result.setdefault(tweet_id, []).append(
+                    {
+                        "language": track["language"],
+                        "auto": track["auto"],
+                        "cues": track["cues"],
+                        "media_key": key,
+                        "index": index,
+                    }
+                )
         return result
 
     def caption_texts(self, ids: Iterable[str]) -> dict[str, str]:

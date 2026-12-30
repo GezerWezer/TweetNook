@@ -167,7 +167,7 @@ def test_captions_in_post_and_media_text(archive, client):
         "1",
         "v",
         "saved",
-        [Track("en", False, [{"start_ms": 0, "end_ms": 1000, "text": "Hello world"}], "WEBVTT")],
+        [Track("en", False, [{"start_ms": 0, "end_ms": 1000, "text": "Hello world"}])],
     )
     _read_image(archive, "1", "Menu")
     agent = _agent(client)

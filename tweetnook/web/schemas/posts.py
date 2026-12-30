@@ -314,7 +314,9 @@ class TweetPage(ApiModel):
         description="Search terms clients may highlight in matching post text."
     )
     caption_matches: dict[str, list[CaptionMatch]] = Field(
-        default_factory=dict, description="Matching speech cues by post ID."
+        default_factory=dict,
+        description="Matching speech cues by the ID of the post whose media they are in: for a "
+        "repost, the reposted post.",
     )
     ocr_matches: dict[str, list[OcrMatch]] = Field(
         description="For each post on this page whose media text contains a highlight term, "

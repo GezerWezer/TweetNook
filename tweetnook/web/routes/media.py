@@ -15,6 +15,7 @@ from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
 from tweetnook.config import XDGPaths
+from tweetnook.core.captions import webvtt
 from tweetnook.web.deps import (
     API_V1,
     require_known_tweet,
@@ -121,9 +122,9 @@ def media_captions(
     track: int = Query(0, ge=0),
 ):
     """Download WebVTT by zero-based track index, defaulting to the preferred track."""
-    for item in store.caption_tracks([tweet_id], include_vtt=True).get(tweet_id, []):
+    for item in store.caption_tracks([tweet_id]).get(tweet_id, []):
         if item["media_key"] == media_key and item["index"] == track:
-            return Response(item["vtt"], media_type="text/vtt")
+            return Response(webvtt(item["cues"]), media_type="text/vtt")
     raise HTTPException(404, "Caption track not found")
 
 

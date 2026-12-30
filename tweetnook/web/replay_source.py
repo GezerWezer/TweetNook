@@ -25,6 +25,7 @@ from urllib.parse import parse_qs
 
 from tweetnook.config import DB_FILENAME
 from tweetnook.core import fastjson
+from tweetnook.core.captions import webvtt
 from tweetnook.core.dev_replay import (
     FAILURE_HEADER,
     MEDIA_HEADER,
@@ -455,7 +456,10 @@ class ReplayArchive:
                         segment = f"{key}.{i}.vtt"
                         if host + path == segment:
                             return ReplayResult(
-                                200, "hit", body=track["vtt"].encode(), media_type="text/vtt"
+                                200,
+                                "hit",
+                                body=webvtt(track["cues"]).encode(),
+                                media_type="text/vtt",
                             )
                         name = "Auto" if track["auto"] else "Manual"
                         master.append(

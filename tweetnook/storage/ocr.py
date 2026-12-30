@@ -504,10 +504,12 @@ class OcrMixin(ConnectionMixin):
         return texts
 
     def caption_matching_cues(self, ids: Sequence[str], terms: Iterable[str]) -> dict:
+        """Cues with a searched word, by the post whose media they are in: a repost's card shows
+        the reposted post's media."""
         patterns = _term_patterns(terms)
         matches = {}
         if patterns:
-            for tweet_id, tracks in self.caption_tracks(ids).items():
+            for tweet_id, tracks in self.caption_tracks(self._shown_posts(ids)).items():
                 for track in tracks:
                     for cue in track["cues"]:
                         if _matched_words(_words(cue["text"]), patterns):
@@ -515,6 +517,18 @@ class OcrMixin(ConnectionMixin):
                                 {**cue, "media_key": track["media_key"], "index": track["index"]}
                             )
         return matches
+
+    def _shown_posts(self, ids: Sequence[str]) -> set[str]:
+        posts = clause_in("tweet_id", ids)
+        reposted = dict(
+            self.conn.execute(
+                "SELECT tweet_id, target_tweet_id FROM archive INDEXED BY idx_archive_tweet_id "
+                f"WHERE record_type = '{RecordType.TWEET_RELATION}' "
+                f"AND relation_type = 'retweet_of' AND {posts.sql}",
+                posts.params,
+            ).fetchall()
+        )
+        return {reposted.get(tweet_id, tweet_id) for tweet_id in ids}
 
     def ocr_post_text(self, tweet_id: str) -> dict[str, Any] | None:
         """A post's media text: its merged text, the parts read, and each reading's lines.

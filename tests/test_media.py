@@ -224,7 +224,7 @@ async def test_media_shows_its_step_while_it_looks_for_files(paths, config, monk
         return []
 
     monkeypatch.setattr(ArchiveStore, "list_media_rows", watched)
-    monkeypatch.setattr(ArchiveStore, "caption_targets", lambda *_args: [])
+    monkeypatch.setattr(ArchiveStore, "caption_targets", lambda *_args, **_options: [])
     monkeypatch.setattr(media_module, "prepare_core_avatars", lambda *_args: CoreAvatarPlan())
     with reporter:
         await download_media(config=config, paths=paths, console=Console(file=StringIO()))

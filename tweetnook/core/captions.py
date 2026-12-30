@@ -1,5 +1,6 @@
 """Timed speech and comparison with on-screen text."""
 
+import html
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -18,7 +19,24 @@ class Track:
     language: str
     auto: bool
     cues: list[Cue]
-    vtt: str
+
+
+def _stamp(ms: int) -> str:
+    seconds, fraction = divmod(ms, 1000)
+    minutes, second = divmod(seconds, 60)
+    hours, minute = divmod(minutes, 60)
+    return f"{hours:02}:{minute:02}:{second:02}.{fraction:03}"
+
+
+def webvtt(cues: list[Cue]) -> str:
+    """A track as a WebVTT file. Players that don't decode character references show them as
+    they are, so quotes and apostrophes, which WebVTT allows, stay plain."""
+    blocks = [
+        f"{_stamp(cue['start_ms'])} --> {_stamp(cue['end_ms'])}\n"
+        f"{html.escape(cue['text'], quote=False)}"
+        for cue in cues
+    ]
+    return "WEBVTT\n\n" + "\n\n".join(blocks) + "\n"
 
 
 _STOP = frozenset(
