@@ -340,7 +340,10 @@ def test_like_pagination_uses_indexed_membership_probes(store):
         store.conn.set_trace_callback(None)
     query = next(statement for statement in statements if "SELECT ordering.tweet_id" in statement)
     plan = store.conn.execute("EXPLAIN QUERY PLAN " + query).fetchall()
-    assert any("USING INDEX idx_archive_tweet_id (tweet_id=?)" in row[3] for row in plan)
+    assert any(
+        "USING INDEX idx_archive_tweet_record (tweet_id=? AND record_type=?)" in row[3]
+        for row in plan
+    )
     assert any("latest_position>?" in row[3] for row in plan)
     assert not any("TEMP B-TREE" in row[3] for row in plan)
 

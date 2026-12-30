@@ -30,7 +30,7 @@ async def test_owned_client_closes_on_success_and_sql_setup_failure(paths, monke
     closed = []
     client.close = lambda: closed.append(True)
     if failure:
-        store.conn.execute("DROP INDEX idx_archive_tweet_id")
+        store.conn.execute("DROP INDEX idx_archive_tweet_record")
         with pytest.raises(Exception, match="no such index"):
             await tagging.tag_media_tweets(
                 store, config(), paths, console()[0], ["1"], content_type="text"

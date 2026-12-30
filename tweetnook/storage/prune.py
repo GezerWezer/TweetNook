@@ -68,7 +68,8 @@ def _load_prune_rows(store: ConnectionMixin, pruned_tweet_ids: Iterable[str]) ->
         INSERT OR IGNORE INTO temp.prune_rows
         SELECT owned.rowid, owned.record_type, owned.tweet_id, NULL
         FROM temp.prune_ids AS pruned
-        JOIN archive AS owned INDEXED BY idx_archive_tweet_id ON owned.tweet_id = pruned.tweet_id
+        JOIN archive AS owned INDEXED BY idx_archive_tweet_record
+          ON owned.tweet_id = pruned.tweet_id
         WHERE owned.record_type IN ({record_types})
         """
     )

@@ -415,6 +415,28 @@ def test_retry_predicates_seek_eligibility_and_classify_unknown_as_permanent(tmp
         store.close()
 
 
+def test_unavailable_posts_and_captures_are_read_through_their_own_indexes(tmp_path):
+    """Those indexes hold only their rows, and SQLite passes over one a query doesn't spell out."""
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    reads = {
+        "idx_archive_dead_author (record_type=? AND enrichment_state=? AND author_id=?": (
+            lambda: store.list_same_author_resurrection_tweets("7")
+        ),
+        "idx_archive_resurrection_reason_due (record_type=? AND enrichment_state=?": (
+            lambda: store.list_due_resurrection_tweets(reasons={"Suspended"})
+        ),
+        "idx_archive_capture_target (record_type=? AND cursor_in=?": (
+            lambda: store.list_target_captures("1", ("TweetDetail",))
+        ),
+        # Read from the table, each capture would cost a page of a large row.
+        "COVERING INDEX idx_archive_capture_target (record_type=?": store.first_archived_at,
+    }
+    for expected, read in reads.items():
+        _result, statements = _statements(store, read)
+        assert any(expected in _plan(store, sql) for sql in statements), expected
+    store.close()
+
+
 def test_note_checks_do_not_take_the_write_lock_for_no_ops(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     try:

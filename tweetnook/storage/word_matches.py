@@ -109,7 +109,7 @@ def word_matches(
         # A narrowed search includes every membership of its candidates: text and author
         # predicates may match different rows.
         source = (
-            "structured_candidates CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
+            "structured_candidates CROSS JOIN archive INDEXED BY idx_archive_tweet_record "
             "ON archive.tweet_id = structured_candidates.tweet_id "
             "CROSS JOIN archive_fts ON archive_fts.rowid = archive.rowid"
             if narrowed
@@ -129,7 +129,7 @@ def word_matches(
                 "media",
                 index,
                 f"{index} CROSS JOIN {table} ON {table}.rowid = {index}.rowid "
-                f"CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
+                f"CROSS JOIN archive INDEXED BY idx_archive_tweet_record "
                 f"ON archive.tweet_id = {table}.tweet_id",
                 f"{index} MATCH ? AND ",
                 query,
@@ -138,7 +138,7 @@ def word_matches(
         add(
             "description",
             "found",
-            f"{_DESCRIBED} CROSS JOIN archive INDEXED BY idx_archive_tweet_id "
+            f"{_DESCRIBED} CROSS JOIN archive INDEXED BY idx_archive_tweet_record "
             "ON archive.tweet_id = found.tweet_id",
             "",
             query,

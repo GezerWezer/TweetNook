@@ -184,9 +184,10 @@ class SyncStateMixin(RecordsMixin):
 
         row = self.conn.execute(
             "SELECT min(at) FROM ("
-            "SELECT min(captured_at) AS at FROM archive WHERE record_type = ? "
-            "UNION ALL SELECT min(import_started_at) FROM archive WHERE record_type = ?)",
-            (RecordType.RAW_CAPTURE, RecordType.IMPORT_MANIFEST),
+            "SELECT min(captured_at) AS at FROM archive "
+            f"WHERE record_type = '{RecordType.RAW_CAPTURE}' "
+            "UNION ALL SELECT min(import_started_at) FROM archive "
+            f"WHERE record_type = '{RecordType.IMPORT_MANIFEST}')"
         ).fetchone()
         return row[0] if row else None
 

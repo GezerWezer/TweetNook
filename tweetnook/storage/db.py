@@ -44,7 +44,7 @@ _WARM_READ_QUERIES = (
     f"WHERE record_type = '{RecordType.TWEET}'",
     "SELECT SUM(LENGTH(object.raw_json)) "
     "FROM archive AS membership INDEXED BY idx_archive_membership "
-    "JOIN archive AS object INDEXED BY idx_archive_tweet_id "
+    "JOIN archive AS object INDEXED BY idx_archive_tweet_record "
     "ON object.tweet_id = membership.tweet_id "
     f"WHERE membership.record_type = '{RecordType.TWEET}' AND object.record_type = "
     f"'{RecordType.TWEET_OBJECT}'",
@@ -154,7 +154,6 @@ class ConnectionMixin:
         indexed_by: str | None = None,
     ) -> list[dict[str, Any]]:
         allowed_indexes = {
-            "idx_archive_tweet_id",
             "idx_archive_tweet_record",
             "idx_archive_target_tweet_id",
         }

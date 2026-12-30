@@ -38,7 +38,7 @@ def test_schema_creates_fts_triggers_and_page_indexes(paths) -> None:
     assert {
         ("index", "idx_archive_record_page"),
         ("index", "idx_archive_record_collection_page"),
-        ("index", "idx_archive_tweet_id"),
+        ("index", "idx_archive_tweet_record"),
         ("index", "idx_archive_search_attachment"),
     } <= objects
     post_objects = {

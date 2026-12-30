@@ -385,7 +385,7 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
             related_rows = self.conn.execute(
                 f"""
                 SELECT target_tweet_id
-                FROM archive INDEXED BY idx_archive_tweet_id
+                FROM archive INDEXED BY idx_archive_tweet_record
                 WHERE tweet_id IN ({placeholders})
                   AND record_type = '{RecordType.TWEET_RELATION}'
                   AND relation_type IN ('quote_of', 'quoted', 'links_to_status')

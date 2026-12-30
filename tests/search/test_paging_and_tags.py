@@ -252,5 +252,5 @@ def test_tag_search_matches_tags_on_a_quoted_original(tmp_path) -> None:
     assert "post_tags" in count_sql, count_sql
     assert "CROSS JOIN archive relation INDEXED BY idx_archive_target_tweet_id" in count_sql
     assert "SEARCH relation USING INDEX idx_archive_target_tweet_id (target_tweet_id=?)" in plan
-    assert "SCAN relation USING INDEX idx_archive_tweet_id" not in plan
+    assert "SCAN relation USING INDEX idx_archive_tweet_record" not in plan
     store.close()

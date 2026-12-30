@@ -46,7 +46,7 @@ class RelationsMixin(ConnectionMixin):
             )
             SELECT expansion.tweet_id, expansion.captured_at
             FROM latest_expansions AS expansion
-            LEFT JOIN archive AS object INDEXED BY idx_archive_tweet_id
+            LEFT JOIN archive AS object INDEXED BY idx_archive_tweet_record
               ON object.record_type = '{RecordType.TWEET_OBJECT}'
              AND object.tweet_id = expansion.tweet_id
             WHERE object.enrichment_state IS NULL
@@ -107,7 +107,7 @@ class RelationsMixin(ConnectionMixin):
                         AS conversation_id,
                     COALESCE(NULLIF(object.author_id, ''), membership.author_id) AS author_id
                 FROM archive AS membership INDEXED BY idx_archive_membership
-                LEFT JOIN archive AS object INDEXED BY idx_archive_tweet_id
+                LEFT JOIN archive AS object INDEXED BY idx_archive_tweet_record
                   ON object.tweet_id = membership.tweet_id
                  AND object.record_type = '{RecordType.TWEET_OBJECT}'
                 WHERE membership.record_type = '{RecordType.TWEET}'

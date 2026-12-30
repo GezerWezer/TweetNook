@@ -524,7 +524,7 @@ class OcrMixin(ConnectionMixin):
         posts = clause_in("tweet_id", ids)
         reposted = dict(
             self.conn.execute(
-                "SELECT tweet_id, target_tweet_id FROM archive INDEXED BY idx_archive_tweet_id "
+                "SELECT tweet_id, target_tweet_id FROM archive INDEXED BY idx_archive_tweet_record "
                 f"WHERE record_type = '{RecordType.TWEET_RELATION}' "
                 f"AND relation_type = 'retweet_of' AND {posts.sql}",
                 posts.params,

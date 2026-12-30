@@ -546,7 +546,7 @@ def _normalized_filter_expr(
 ) -> Clause | None:
     """Translate filters backed by archive columns or JSON into SQLite predicates."""
     condition = None
-    related_index = "idx_archive_tweet_id"
+    related_index = "idx_archive_tweet_record"
     if (key, value) in {("has", "media"), ("filter", "media")}:
         condition = f"related.record_type = '{RecordType.MEDIA}'"
     elif (key, value) in {("has", "image"), ("filter", "images")}:
