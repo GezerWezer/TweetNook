@@ -31,11 +31,13 @@ FX_MAX_RETRY_AFTER_SECONDS = 60.0
 # A tombstone is evidence only in a final answer. A rate limit or server error that happens
 # to carry one says the provider failed, however the body is shaped.
 FX_TOMBSTONE_HTTP_STATUSES = frozenset({200, 401, 403, 404, 410})
+# The tombstone reason that names no cause.
+FX_VAGUE_REASON = "unavailable"
 
 
 @dataclass(slots=True)
 class FxLookup:
-    """One ``/2/status/{id}`` outcome.
+    """What FxTwitter says about one post.
 
     ``tombstone`` carries FxTwitter's reason (deleted, suspended, private, blocked,
     unavailable); ``not_found`` is a 404 without one; ``protected`` is a 401, which
@@ -89,7 +91,7 @@ def classify_fx_response(tweet_id: str, http_status: int, payload: Any) -> FxLoo
                 detail=f"FxTwitter answered with a tombstone for post {answered_id}",
                 payload=payload,
             )
-        reason = str(status.get("reason") or "unavailable")
+        reason = str(status.get("reason") or FX_VAGUE_REASON)
         return FxLookup(
             tweet_id,
             "tombstone",
@@ -113,19 +115,20 @@ def classify_fx_response(tweet_id: str, http_status: int, payload: Any) -> FxLoo
     )
 
 
-async def fetch_fx_status(
+async def _fetch_lookup(
     client: httpx.AsyncClient,
+    endpoint: Literal["status", "thread"],
     tweet_id: str,
     *,
-    attempts: int = FX_RETRY_ATTEMPTS,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    attempts: int,
+    sleep: Callable[[float], Awaitable[None]],
 ) -> FxLookup:
-    """Look up one post, retrying rate limits, server errors, and transport failures."""
+    """Ask one endpoint about a post, retrying rate limits, server errors and lost connections."""
 
     last: FxLookup | None = None
     for attempt in range(attempts):
         try:
-            response = await client.get(f"/2/status/{tweet_id}")
+            response = await client.get(f"/2/{endpoint}/{tweet_id}")
         except httpx.TransportError as exc:
             last = FxLookup(tweet_id, "error", None, detail=f"{exc.__class__.__name__}: {exc}")
             if attempt + 1 < attempts:
@@ -135,6 +138,9 @@ async def fetch_fx_status(
             payload = response.json()
         except ValueError:
             payload = None
+        if endpoint == "thread" and isinstance(payload, dict):
+            # Leaves the shape /2/status answers with, so a saved capture holds one post.
+            payload = {**payload, "thread": None}
         if response.status_code == 429 or response.status_code >= 500:
             last = classify_fx_response(tweet_id, response.status_code, payload)
             if attempt + 1 < attempts:
@@ -143,6 +149,28 @@ async def fetch_fx_status(
         return classify_fx_response(tweet_id, response.status_code, payload)
     assert last is not None
     return last
+
+
+async def fetch_fx_status(
+    client: httpx.AsyncClient,
+    tweet_id: str,
+    *,
+    attempts: int = FX_RETRY_ATTEMPTS,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> FxLookup:
+    """Look up one post.
+
+    ``/2/status`` calls many posts "unavailable" that are still up, often sensitive ones, and
+    can answer differently minutes later. ``/2/thread`` reads those, so it has the last word.
+    """
+
+    lookup = await _fetch_lookup(client, "status", tweet_id, attempts=attempts, sleep=sleep)
+    if lookup.kind != "tombstone" or lookup.reason != FX_VAGUE_REASON:
+        return lookup
+    second = await _fetch_lookup(client, "thread", tweet_id, attempts=attempts, sleep=sleep)
+    # A 404 says less than the tombstone. A failure is passed on: the tombstone alone isn't
+    # evidence, so the post stays due.
+    return lookup if second.kind == "not_found" else second
 
 
 async def iter_fx_statuses(

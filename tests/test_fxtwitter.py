@@ -184,6 +184,74 @@ def test_fetch_fx_status_caps_retry_after_and_skips_the_last_wait() -> None:
     assert sleeps == [fxtwitter.FX_MAX_RETRY_AFTER_SECONDS] * (fxtwitter.FX_RETRY_ATTEMPTS - 1)
 
 
+def _fetch(handler) -> fxtwitter.FxLookup:
+    async def run() -> fxtwitter.FxLookup:
+        async with httpx.AsyncClient(
+            base_url="https://fx.test", transport=httpx.MockTransport(handler)
+        ) as client:
+            return await fxtwitter.fetch_fx_status(client, "9", sleep=_no_sleep)
+
+    return asyncio.run(run())
+
+
+VAGUE = {"type": "tombstone", "id": "9", "reason": "unavailable"}
+
+
+@pytest.mark.parametrize(
+    ("thread", "expected"),
+    [
+        (ok(fx_status("9", "still up")), ("available", None)),
+        ((401, {"code": 401}), ("protected", None)),
+        (ok({**VAGUE, "reason": "suspended"}), ("tombstone", "suspended")),
+        ((404, {"code": 404, "status": VAGUE}), ("tombstone", "unavailable")),
+        ((404, {"code": 404}), ("tombstone", "unavailable")),
+        ((503, {"code": 503}), ("error", None)),
+    ],
+    ids=["readable", "private", "suspended", "still-vague", "bare-404", "failing"],
+)
+def test_a_vague_tombstone_is_settled_by_the_thread_lookup(thread, expected) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        status, body = (
+            thread if request.url.path == "/2/thread/9" else (404, {"code": 404, "status": VAGUE})
+        )
+        return httpx.Response(status, json=body)
+
+    lookup = _fetch(handler)
+
+    assert (lookup.kind, lookup.reason) == expected
+
+
+def test_only_a_vague_tombstone_costs_a_second_lookup() -> None:
+    for answer in (
+        ok(fx_status("9")),
+        (404, {"code": 404}),
+        (401, {"code": 401}),
+        ok({"type": "tombstone", "id": "9", "reason": "suspended"}),
+    ):
+        paths: list[str] = []
+
+        def handler(request: httpx.Request, answer=answer, paths=paths) -> httpx.Response:
+            paths.append(request.url.path)
+            return httpx.Response(answer[0], json=answer[1])
+
+        _fetch(handler)
+
+        assert paths == ["/2/status/9"]
+
+
+def test_a_thread_answer_is_saved_without_the_rest_of_the_thread() -> None:
+    post = fx_status("9", "still up")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/2/status/9":
+            return httpx.Response(404, json={"code": 404, "status": VAGUE})
+        return httpx.Response(
+            200, json={"code": 200, "status": post, "thread": [fx_status("8"), post]}
+        )
+
+    assert _fetch(handler).payload == {"code": 200, "status": post, "thread": None}
+
+
 def test_fx_is_off_for_replay_installs() -> None:
     config = AppConfig()
     assert config.fx_enabled
