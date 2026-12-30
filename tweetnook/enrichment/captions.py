@@ -8,7 +8,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from tweetnook.core.captions import Cue, Track
+from tweetnook.core.captions import Cue, Track, without_notes
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.common import numeric_media_id
 
@@ -75,7 +75,7 @@ def _track(attrs: dict[str, str], cues: list[Cue]) -> Track:
     auto = (
         "auto" in (attrs.get("NAME", "") + attrs.get("CHARACTERISTICS", "") + attrs["URI"]).lower()
     )
-    return Track(attrs.get("LANGUAGE", "und"), auto, cues)
+    return Track(attrs.get("LANGUAGE", "und"), auto, without_notes(cues) if auto else cues)
 
 
 def _failure(error: Exception) -> str:
@@ -149,8 +149,9 @@ async def fetch_captions(client: httpx.AsyncClient, master: str) -> tuple[str, l
             continue
         # One broken or empty rendition must not cost the video its other languages.
         try:
-            if cues := await read_track(attrs):
-                tracks.append(_track(attrs, cues))
+            track = _track(attrs, await read_track(attrs))
+            if track.cues:
+                tracks.append(track)
         except _READ_ERRORS as error:
             # A failure that may pass outranks one that won't, so the video is tried again.
             if failure != "failed":

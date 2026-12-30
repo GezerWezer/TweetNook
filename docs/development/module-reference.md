@@ -63,7 +63,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `enrichment/articles.py` | Article body refresh. |
 | `enrichment/avatars.py` | Profile-picture format checks, size variants and cache publication, shared by the avatar route. |
 | `enrichment/resurrection.py`, `enrichment/check.py` | Authenticated retry policy and public availability checks. |
-| `enrichment/captions.py`, `storage/captions.py`, `core/captions.py` | HLS subtitle downloads, saved tracks and speech search, and time-aligned comparison with OCR. |
+| `enrichment/captions.py`, `storage/captions.py`, `core/captions.py` | HLS subtitle downloads, without the notes X adds to automatic tracks; saved tracks and speech search; and time-aligned comparison with OCR. |
 | `enrichment/ocr.py` | Reading text in images with the local OCR model and script packs, finding and reading lines for `ocr_video.py`, the rules for which lines to keep, and reading a list of files. |
 | `enrichment/ocr_video.py` | Reading text in videos: when to look for new lines, following each line through the frames, and reading it once from its clearest ones. |
 | `enrichment/ocr_lines.py` | Comparing lines read from video frames by place, time and letters, and merging one video's lines that are one line read more than once. |

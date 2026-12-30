@@ -21,6 +21,22 @@ class Track:
     cues: list[Cue]
 
 
+# Any language: X translates its notes, and keeps each on a line of its own.
+_NOTE = re.compile(r"\s*\([^()]*\)\s*")
+
+
+def without_notes(cues: list[Cue]) -> list[Cue]:
+    """An automatic track without the lines X adds in round brackets: that captions are
+    auto-generated, and where it couldn't transcribe the audio. Only for automatic tracks:
+    in an uploaded one, such a line can describe a sound."""
+    spoken = []
+    for cue in cues:
+        lines = [line for line in cue["text"].split("\n") if not _NOTE.fullmatch(line)]
+        if text := "\n".join(lines).strip():
+            spoken.append(Cue(start_ms=cue["start_ms"], end_ms=cue["end_ms"], text=text))
+    return spoken
+
+
 def _stamp(ms: int) -> str:
     seconds, fraction = divmod(ms, 1000)
     minutes, second = divmod(seconds, 60)

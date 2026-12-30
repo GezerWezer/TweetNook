@@ -99,6 +99,50 @@ async def test_a_broken_track_keeps_the_others(english, spanish, status, languag
     assert (found, [track.language for track in tracks]) == (status, languages)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "name,vtt,status,texts",
+    [
+        (
+            "Auto",
+            "00:01.000 --> 00:03.000\n(Captions are auto-generated)\nHi, ladies.\n\n"
+            "00:04.000 --> 00:05.000\n(could not transcribe the audio)\n\n"
+            "00:06.000 --> 00:07.000\n(yes) or (no)\n",
+            "saved",
+            [(1000, "Hi, ladies."), (6000, "(yes) or (no)")],
+        ),
+        (
+            "Auto",
+            "00:01.000 --> 00:03.000\n(Untertitel werden automatisch generiert)\n"
+            "(Audiotranskription war nicht möglich)\n",
+            "no_track",
+            [],
+        ),
+        ("Auto", "00:01.000 --> 00:03.000\n(音声をテキストに変換できません)\n", "no_track", []),
+        (
+            "English",
+            "00:01.000 --> 00:03.000\n(door creaks)\nHello?\n",
+            "saved",
+            [(1000, "(door creaks)\nHello?")],
+        ),
+    ],
+)
+async def test_x_notes_are_left_out_of_automatic_tracks(name, vtt, status, texts):
+    files = {
+        "/v/master.m3u8": f'#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="{name}",'
+        'LANGUAGE="en",URI="cc.vtt"',
+        "/v/cc.vtt": f"WEBVTT\n\n{vtt}",
+    }
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text=files[request.url.path])
+        )
+    ) as client:
+        found, tracks = await fetch_captions(client, MASTER)
+    cues = [(cue["start_ms"], cue["text"]) for track in tracks for cue in track.cues]
+    assert (found, cues) == (status, texts)
+
+
 def test_subtitle_files_keep_quotes_and_apostrophes_readable():
     cue = {"start_ms": 0, "end_ms": 1500, "text": """don't say "hi" <now> & then"""}
     assert webvtt([cue]) == (
