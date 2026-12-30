@@ -370,32 +370,3 @@ def test_an_index_rebuild_fills_alt_text_from_saved_payloads(tmp_path):
             )
         store.rebuild_search_index()
         assert [row["tweet_id"] for row in search_posts(store, "tulips in:media").rows] == ["1"]
-
-
-def test_early_v16_backfills_descriptions_without_losing_ocr(tmp_path):
-    from tweetnook.storage.schema import pending_upgrade_version
-
-    store = _real_store(tmp_path, [_row("1", "photo", media=[{"type": "photo"}])])
-    with store.transaction():
-        store.conn.execute("INSERT INTO ocr_text(tweet_id,text) VALUES ('1','sign')")
-        store.conn.execute(
-            "UPDATE archive SET raw_json=? WHERE row_key='media:1:0'",
-            ('{"ext_alt_text":"red tulips"}',),
-        )
-        for trigger in ("alt_text_INSERT", "alt_text_UPDATE", "alt_text_DELETE"):
-            store.conn.execute(f"DROP TRIGGER {trigger}")
-        store.conn.execute("DROP VIEW alt_text")
-        store.conn.execute("DROP INDEX idx_archive_alt_text")
-        store.conn.execute("DROP TABLE alt_text_fts")
-        store.conn.execute("DROP TABLE caption_text_fts")
-        store.conn.execute("DROP TABLE caption_text")
-        store.conn.execute("DROP TABLE captions")
-        store.conn.execute("ALTER TABLE archive DROP COLUMN alt_text")
-    path = store.db_path
-    store.close()
-    assert pending_upgrade_version(path) == 16
-    store = ArchiveStore(path, create=False)
-    assert store.ocr_post_texts(["1"]) == {"1": "sign"}
-    assert [row["tweet_id"] for row in search_posts(store, "tulips in:media").rows] == ["1"]
-    assert pending_upgrade_version(path) is None
-    store.close()

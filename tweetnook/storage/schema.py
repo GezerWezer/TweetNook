@@ -189,21 +189,10 @@ REMOVED_INDEXES = (
 
 
 def archive_upgrade_message(current_version: int) -> str:
-    # An early v16 archive only gains the media text added before v16 was released.
-    versions = (
-        f" from schema v{current_version} to v{SCHEMA_VERSION}"
-        if current_version < SCHEMA_VERSION
-        else ""
-    )
     return (
-        f"Upgrading the archive{versions}. "
+        f"Upgrading the archive from schema v{current_version} to v{SCHEMA_VERSION}. "
         "This can take several minutes on a large archive; don't stop TweetNook."
     )
-
-
-def needs_caption_upgrade(conn: sqlite3.Connection) -> bool:
-    """The first development build of v16 shipped OCR before the media text additions."""
-    return not any(row[1] == "alt_text" for row in conn.execute("PRAGMA table_info(archive)"))
 
 
 def pending_upgrade_version(db_path: Path) -> int | None:
@@ -220,8 +209,6 @@ def pending_upgrade_version(db_path: Path) -> int | None:
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'archive'"
         ).fetchone()
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
-        if has_archive and version == SCHEMA_VERSION and needs_caption_upgrade(conn):
-            return version
     finally:
         conn.close()
     return version if has_archive and version < SCHEMA_VERSION else None
@@ -373,10 +360,6 @@ class SchemaMixin(ConnectionMixin):
                 f"({SCHEMA_VERSION})."
             )
         if current_version == SCHEMA_VERSION:
-            if needs_caption_upgrade(self.conn):
-                with self.transaction():
-                    self._add_media_text()
-                    create_media_indexes(self.conn)
             return
 
         if not self._archive_table_exists():
@@ -639,7 +622,8 @@ class SchemaMixin(ConnectionMixin):
 
     def _add_media_text(self) -> None:
         create_caption_tables(self.conn)
-        if needs_caption_upgrade(self.conn):
+        columns = {row["name"] for row in self.conn.execute("PRAGMA table_info(archive)")}
+        if "alt_text" not in columns:
             self.conn.execute("ALTER TABLE archive ADD COLUMN alt_text TEXT")
         self.conn.execute(f"""
             UPDATE archive SET alt_text = json_extract(raw_json, '$.ext_alt_text')

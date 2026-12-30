@@ -491,6 +491,43 @@ def _insert_media(connection: sqlite3.Connection, row_key: str, **columns: objec
     )
 
 
+@pytest.mark.parametrize("version", [5, 12, 15])
+def test_upgrade_makes_saved_alt_text_searchable(tmp_path: Path, version: int) -> None:
+    db_path = tmp_path / "released.db"
+    released_archive(db_path, version)
+    connection = sqlite3.connect(db_path)
+    try:
+        for media_key, payload in (
+            ("3_1", '{"ext_alt_text": "red tulips"}'),
+            ("3_2", '{"ext_alt_text": null}'),
+            ("3_3", "not JSON"),
+        ):
+            _insert_media(
+                connection,
+                f"media:100:{media_key}",
+                media_key=media_key,
+                media_type="photo",
+                raw_json=payload,
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+    store = ArchiveStore(db_path, create=False)
+    try:
+        saved = store.conn.execute(
+            "SELECT media_key, alt_text FROM archive WHERE record_type = 'media' ORDER BY media_key"
+        )
+        assert [tuple(row) for row in saved] == [
+            ("3_1", "red tulips"),
+            ("3_2", None),
+            ("3_3", None),
+        ]
+        assert [row["tweet_id"] for row in search_posts(store, "tulips in:media").rows] == ["100"]
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize("version", BEFORE_SCHEMA_13)
 def test_upgrade_merges_duplicate_media_and_keeps_saved_files(tmp_path: Path, version: int) -> None:
     db_path = tmp_path / "released.db"

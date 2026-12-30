@@ -482,10 +482,10 @@ def test_finish_update_starts_the_service_and_waits_for_its_web_app(tmp_path, mo
     assert "TweetNook service restarted." in result.output
 
 
-def write_archive(path, version, columns="row_key TEXT, alt_text TEXT"):
+def write_archive(path, version):
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
-    conn.execute(f"CREATE TABLE archive ({columns})")
+    conn.execute("CREATE TABLE archive (row_key TEXT)")
     conn.execute(f"PRAGMA user_version = {version}")
     conn.commit()
     conn.close()
@@ -499,15 +499,6 @@ def test_finish_update_announces_a_pending_archive_upgrade(tmp_path, monkeypatch
     assert f"Upgrading the archive from schema v13 to v{SCHEMA_VERSION}." in result.output
     assert "don't stop TweetNook" in result.output
     assert systemctl_calls == [("start", service.UNIT_NAME)]
-
-
-def test_finish_update_announces_the_upgrade_of_an_early_v16_archive(tmp_path, monkeypatch):
-    data_dir, _, _ = prepare_finish(tmp_path, monkeypatch)
-    write_archive(data_dir / "archive.db", 16, columns="row_key TEXT")
-    result = CliRunner().invoke(app, ["service", "finish-update", "--from-version", "0.0.1"])
-    assert result.exit_code == 0, result.output
-    assert "Upgrading the archive. This can take" in result.output
-    assert "v16 to v16" not in result.output
 
 
 def test_finish_update_skips_the_notice_for_a_current_archive(tmp_path, monkeypatch):
