@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from typing import Any
@@ -47,11 +48,36 @@ class TaggingFacts:
 
 
 @dataclass(slots=True)
+class DatabaseSizes:
+    """What the database's pages hold. The parts never add up to more than total_bytes;
+    the rest is the archive table's indexes, lookup tables, free pages and page overhead."""
+
+    total_bytes: int
+    free_bytes: int
+    parts: dict[str, int]
+
+
+@dataclass(slots=True)
+class MediaTextCounts:
+    ocr_parts: int
+    ocr_readings: int
+    caption_checks: int
+    caption_tracks: int
+    alt_texts: int
+
+    @property
+    def items(self) -> int:
+        return self.ocr_parts + self.caption_checks + self.alt_texts
+
+
+@dataclass(slots=True)
 class StorageFacts:
     core_tweet_ids: set[str]
     media_rows: list[Any]
-    payloads: dict[str, tuple[int, int]]
-    profiles_count: int
+    database: DatabaseSizes
+    counts: dict[str, int]
+    context_posts: int
+    media_text: MediaTextCounts
 
 
 @dataclass(slots=True)
@@ -88,6 +114,54 @@ class StatisticsFacts:
     tagging: TaggingFacts | None = None
     storage: StorageFacts | None = None
     insights: InsightFacts | None = None
+
+
+# The archive rows each part of the storage breakdown holds. A part counts its first type; the
+# others describe those rows.
+_ARCHIVE_PARTS = {
+    "core": (RecordType.TWEET,),
+    "raw_captures": (RecordType.RAW_CAPTURE,),
+    "threads": (
+        RecordType.TWEET_OBJECT,
+        RecordType.TWEET_RELATION,
+        RecordType.MEDIA,
+        RecordType.URL,
+        RecordType.URL_REF,
+    ),
+    "articles": (RecordType.ARTICLE,),
+}
+# The part a table or index outside the archive rows counts toward, by the start of its name or
+# its table's. Anything else is overhead: search and archive indexes, and lookup tables.
+_TABLE_PARTS = (
+    ("tweetnook_authors", "core"),
+    ("community_notes", "core"),
+    ("tweet_check", "core"),
+    ("ocr_", "media_text"),
+    ("caption", "media_text"),
+    ("alt_text", "media_text"),
+    ("idx_archive_alt_text", "media_text"),
+    ("post_tag", "tags"),
+    ("post_descriptions", "tags"),
+    ("agent_", "tags"),
+    ("tweetnook_web_card", "web_cards"),
+)
+# SQLite's page-usage table, which not every build includes.
+_DBSTAT = "dbstat"
+
+
+def _table_part(name: str, table: str) -> str | None:
+    for prefix, part in _TABLE_PARTS:
+        if name.startswith(prefix) or table.startswith(prefix):
+            return part
+    return None
+
+
+def _byte_length(column: str) -> str:
+    # length() counts a text's characters. octet_length() (SQLite 3.43) also answers from the
+    # row header, so a large value's overflow pages aren't read.
+    if sqlite3.sqlite_version_info >= (3, 43):
+        return f'ifnull(octet_length("{column}"), 0)'
+    return f'ifnull(length(CAST("{column}" AS BLOB)), 0)'
 
 
 def _iso_date(timestamp: int | None) -> str | None:
@@ -128,6 +202,21 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
             """
         ).fetchone()
         return (int(row[0] or 0), int(row[1] or 0)) if row else (0, 0)
+
+    def context_post_count(self) -> int:
+        """Post objects that no collection membership saved."""
+        return int(
+            self.conn.execute(
+                f"""
+                SELECT count(*) FROM archive
+                WHERE record_type = '{RecordType.TWEET_OBJECT}'
+                  AND tweet_id NOT IN (
+                      SELECT tweet_id FROM archive INDEXED BY idx_archive_membership
+                      WHERE record_type = '{RecordType.TWEET}'
+                  )
+                """
+            ).fetchone()[0]
+        )
 
     def overview_facts(self) -> OverviewFacts:
         conn = self.conn
@@ -172,16 +261,6 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
         latest_capture = latest_capture_row[0] if latest_capture_row else None
         latest_sync = latest_sync_row[0] if latest_sync_row else None
         archive_tweets, missing_archive_tweets = self.availability_counts()
-        context_posts = count(
-            f"""
-            SELECT count(*) FROM archive
-            WHERE record_type = '{RecordType.TWEET_OBJECT}'
-              AND tweet_id NOT IN (
-                  SELECT tweet_id FROM archive INDEXED BY idx_archive_membership
-                  WHERE record_type = '{RecordType.TWEET}'
-              )
-            """
-        )
         return OverviewFacts(
             unique_posts,
             collection_memberships,
@@ -196,7 +275,7 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
             latest_sync,
             archive_tweets,
             missing_archive_tweets,
-            context_posts,
+            self.context_post_count(),
         )
 
     def collection_facts(self) -> list[ArchiveCollectionStats]:
@@ -289,20 +368,6 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
         )
 
     def storage_facts(self) -> StorageFacts:
-        def get_db_stats(record_type: str, *columns: str) -> tuple[int, int]:
-            # Exact UTF-8 byte totals: length() of a blob counts bytes, where length() of
-            # text counts characters.
-            payload = " + ".join(f"ifnull(length(CAST({column} AS BLOB)), 0)" for column in columns)
-            count, payload_bytes = self.conn.execute(
-                f"""
-                SELECT count(*), sum({payload})
-                FROM archive INDEXED BY idx_archive_record_page
-                WHERE record_type = ?
-                """,
-                (record_type,),
-            ).fetchone()
-            return int(count or 0), int(payload_bytes or 0)
-
         core_tweet_ids = {
             str(row[0])
             for row in self.conn.execute(
@@ -337,37 +402,132 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
             WHERE record_type = '{RecordType.MEDIA}'
             """
         ).fetchall()
-        core_db_count, core_db_bytes = get_db_stats("tweet", "raw_json", "text")
-        threads_count, threads_bytes = get_db_stats("tweet_object", "raw_json")
-        articles_count, articles_bytes = get_db_stats("article", "content_text", "summary_text")
-        tags_count, tags_bytes = self.conn.execute(
-            "SELECT COUNT(DISTINCT tweet_id), SUM(size) FROM ("
-            "SELECT tweet_id, length(CAST(tag AS BLOB)) AS size FROM post_tags "
-            "UNION ALL SELECT tweet_id, length(CAST(description AS BLOB)) FROM post_descriptions)"
-        ).fetchone()
-        tags_count, tags_bytes = int(tags_count or 0), int(tags_bytes or 0)
-        _tweet_count, profiles_bytes = get_db_stats(
-            "tweet", "author_username", "author_display_name"
-        )
-        profiles_count = int(
-            self.conn.execute(
-                """
-                SELECT count(DISTINCT author_id)
-                FROM archive
-                WHERE author_id IS NOT NULL AND author_id != ''
-                """
-            ).fetchone()[0]
-            or 0
-        )
+        row_counts, row_bytes = self._archive_row_sizes()
+        media_text = self._media_text_counts(row_counts.pop("media_text"))
+        counts = {
+            **row_counts,
+            "media_text": media_text.items,
+            "tags": self._count_of(
+                "(SELECT tweet_id FROM post_tags UNION SELECT tweet_id FROM post_descriptions)"
+            ),
+            "web_cards": self._count_of("tweetnook_web_cards"),
+        }
         return StorageFacts(
             core_tweet_ids,
             list(media_rows),
-            {
-                "core": (core_db_count, core_db_bytes),
-                "threads": (threads_count, threads_bytes),
-                "articles": (articles_count, articles_bytes),
-                "tags": (tags_count, tags_bytes),
-                "profiles": (_tweet_count, profiles_bytes),
-            },
-            profiles_count,
+            self._database_sizes(counts, row_bytes),
+            counts,
+            self.context_post_count(),
+            media_text,
         )
+
+    def _count_of(self, source: str) -> int:
+        return int(self.conn.execute(f"SELECT count(*) FROM {source}").fetchone()[0])
+
+    def _media_text_counts(self, alt_texts: int) -> MediaTextCounts:
+        caption_checks, caption_tracks = self.conn.execute(
+            "SELECT count(*), sum(json_array_length(metadata)) FILTER (WHERE status = 'saved') "
+            "FROM captions"
+        ).fetchone()
+        return MediaTextCounts(
+            ocr_parts=self._count_of("ocr_parts"),
+            ocr_readings=self._count_of("ocr_readings"),
+            caption_checks=int(caption_checks),
+            caption_tracks=int(caption_tracks or 0),
+            alt_texts=alt_texts,
+        )
+
+    def _archive_row_sizes(self) -> tuple[dict[str, int], dict[str, int]]:
+        """Each part's rows in the archive table, and the bytes they hold.
+
+        Every type is measured in one pass in table order: by type, an index would seek to
+        each row of a table that rarely fits in memory.
+        """
+        columns = [row[1] for row in self.conn.execute("PRAGMA table_info(archive)")]
+        # A row's header spends at least a byte on each column, empty ones included.
+        size = " + ".join([str(len(columns)), *map(_byte_length, columns)])
+        names, aggregates = [], []
+        for part, types in _ARCHIVE_PARTS.items():
+            names.append(part)
+            aggregates.append(f"count(*) FILTER (WHERE record_type = '{types[0]}')")
+            in_part = ", ".join(f"'{record_type}'" for record_type in types)
+            aggregates.append(f"sum(size) FILTER (WHERE record_type IN ({in_part}))")
+        named = ", ".join(f"'{t}'" for types in _ARCHIVE_PARTS.values() for t in types)
+        row = self.conn.execute(
+            f"""
+            SELECT {", ".join(aggregates)},
+                count(*) FILTER (WHERE alt_bytes > 0), sum(alt_bytes),
+                0, sum(size) FILTER (WHERE record_type NOT IN ({named}))
+            FROM (
+                SELECT record_type, {_byte_length("alt_text")} AS alt_bytes, {size} AS size
+                FROM archive NOT INDEXED
+            )
+            """
+        ).fetchone()
+        values = [int(value or 0) for value in row]
+        names += ["media_text", "other"]
+        counts = dict(zip(names, values[::2], strict=True))
+        sizes = dict(zip(names, values[1::2], strict=True))
+        # Alt text sits in the media rows, which the threads part holds.
+        sizes["threads"] -= sizes["media_text"]
+        return counts, sizes
+
+    def _table_pages(self, *names: str) -> int | None:
+        """The bytes of a table's or index's pages, or None when SQLite can't tell."""
+        try:
+            return sum(
+                int(
+                    self.conn.execute(
+                        f"SELECT sum(pgsize) FROM {_DBSTAT} WHERE name = ? AND aggregate = 1",
+                        (name,),
+                    ).fetchone()[0]
+                    or 0
+                )
+                for name in names
+            )
+        except sqlite3.OperationalError as exc:
+            if f"no such table: {_DBSTAT}" not in str(exc):
+                raise
+            return None
+
+    def _table_content(self, table: str) -> int:
+        columns = [row[1] for row in self.conn.execute(f'PRAGMA table_info("{table}")')]
+        size = " + ".join(map(_byte_length, columns))
+        return int(self.conn.execute(f'SELECT sum({size}) FROM "{table}"').fetchone()[0] or 0)
+
+    def _database_sizes(self, counts: dict[str, int], row_bytes: dict[str, int]) -> DatabaseSizes:
+        """Attribute the database's pages to what they hold.
+
+        Tables and indexes are measured by their pages. The archive table holds several parts,
+        so its pages are shared out by the bytes in each part's rows; its size is what the
+        other tables leave, because walking it would read most of the database. Without page
+        usage every part counts only the content it stores, and the rest reads as overhead.
+        """
+        page_size, page_count, free_pages = (
+            int(self.conn.execute(f"PRAGMA {name}").fetchone()[0])
+            for name in ("page_size", "page_count", "freelist_count")
+        )
+        exact = (schema_pages := self._table_pages("sqlite_schema", "sqlite_master")) is not None
+        remaining = (page_count - free_pages) * page_size - (schema_pages or 0)
+        parts: dict[str, int] = {}
+        for kind, name, table in self.conn.execute(
+            "SELECT type, name, tbl_name FROM sqlite_master WHERE rootpage > 0 "
+            "AND name != 'archive'"
+        ).fetchall():
+            part = _table_part(name, table)
+            if exact:
+                size = self._table_pages(name) or 0
+            elif part and kind == "table":
+                size = self._table_content(name)
+            else:
+                continue
+            remaining -= size
+            # A feature that was never used still has its empty tables, which are overhead.
+            if part and counts[part]:
+                parts[part] = parts.get(part, 0) + size
+        content = sum(row_bytes.values())
+        archive_bytes = max(0, remaining if exact else min(content, remaining))
+        for part, size in row_bytes.items():
+            if part != "other" and size:
+                parts[part] = parts.get(part, 0) + archive_bytes * size // content
+        return DatabaseSizes(page_count * page_size, free_pages * page_size, parts)

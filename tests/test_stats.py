@@ -207,7 +207,7 @@ def test_cli_detailed_renderer_swaps_in_full_storage_and_hidden_rows(tmp_path) -
     assert "TweetNook statistics" in output
     assert "View detailed" in output
     assert "Core Tweet Database" in output
-    assert "Supplementary Media Files" in output
+    assert "Posters & Thumbnails" in output
     assert "Protected account" in output
     assert "Enrichment pending" in output
     assert "awaiting first attempt" in output

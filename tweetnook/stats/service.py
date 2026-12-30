@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from tweetnook.config import XDGPaths
 from tweetnook.core.unavailability import UNAVAILABLE_REASONS
 from tweetnook.stats.models import (
     StatsReport,
@@ -18,7 +20,7 @@ from tweetnook.stats.models import (
 )
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.insight_facts import ActivitySeries, ContextFacts, GoneFacts
-from tweetnook.storage.report_facts import HealthFacts, StatisticsFacts
+from tweetnook.storage.report_facts import HealthFacts, StatisticsFacts, StorageFacts
 
 UNAVAILABLE_REASON_LABELS = tuple((reason.key, reason.label) for reason in UNAVAILABLE_REASONS)
 
@@ -228,19 +230,15 @@ def _collect_tags(context: _StatsContext, spec: StatsSectionSpec) -> StatsSectio
     )
 
 
-def _base_name(path: str) -> str:
-    return os.path.basename(str(path).rstrip("/"))
-
-
-def _media_files(media_dir: Path) -> Iterator[tuple[str, int, bool]]:
-    """Yield (name, size, under avatars/) for every file below the media folder.
+def _files(root: Path) -> Iterator[tuple[str, int]]:
+    """Yield (path below root, size) for every file under it.
 
     A large archive holds hundreds of thousands of files; scandir entries carry their
     type and pathlib's per-file objects dominated the time this walk took.
     """
-    pending = [(str(media_dir), False)]
+    pending = [(str(root), "")]
     while pending:
-        folder, in_avatars = pending.pop()
+        folder, prefix = pending.pop()
         try:
             entries = os.scandir(folder)
         except (FileNotFoundError, NotADirectoryError):
@@ -248,235 +246,367 @@ def _media_files(media_dir: Path) -> Iterator[tuple[str, int, bool]]:
         with entries:
             for entry in entries:
                 if entry.is_dir(follow_symlinks=False):
-                    nested = in_avatars or (folder == str(media_dir) and entry.name == "avatars")
-                    pending.append((entry.path, nested))
-                elif entry.is_file():
-                    yield entry.name, entry.stat().st_size, in_avatars
+                    pending.append((entry.path, f"{prefix}{entry.name}/"))
+                    continue
+                try:
+                    size = entry.stat().st_size if entry.is_file() else None
+                except FileNotFoundError:
+                    # Downloads and log rotation rename files while this walks.
+                    continue
+                if size is not None:
+                    yield f"{prefix}{entry.name}", size
+
+
+@dataclass(slots=True)
+class _Tally:
+    count: int = 0
+    bytes: int = 0
+
+    def add(self, size: int) -> None:
+        self.count += 1
+        self.bytes += size
+
+    def __add__(self, other: _Tally) -> _Tally:
+        return _Tally(self.count + other.count, self.bytes + other.bytes)
+
+
+@dataclass(slots=True)
+class _MediaUsage:
+    """Files in the media folder. Photos and videos are split by whether a saved or quoted
+    tweet shows them or only its thread context does."""
+
+    saved_videos: _Tally = field(default_factory=_Tally)
+    context_videos: _Tally = field(default_factory=_Tally)
+    saved_photos: _Tally = field(default_factory=_Tally)
+    context_photos: _Tally = field(default_factory=_Tally)
+    posters: _Tally = field(default_factory=_Tally)
+    avatars: _Tally = field(default_factory=_Tally)
+    unreferenced: _Tally = field(default_factory=_Tally)
+
+    @property
+    def videos(self) -> _Tally:
+        return self.saved_videos + self.context_videos
+
+    @property
+    def photos(self) -> _Tally:
+        return self.saved_photos + self.context_photos
+
+    @property
+    def total(self) -> _Tally:
+        return self.videos + self.photos + self.posters + self.avatars + self.unreferenced
+
+
+_VIDEO_TYPES = frozenset({"video", "animated_gif"})
+_VIDEO_SUFFIXES = (".mp4", ".mov", ".m3u8", ".ts", ".webm")
+
+
+def _measure_media(data_dir: Path, facts: StorageFacts) -> _MediaUsage:
+    # Whether a saved tweet uses each file, and whether it is a video. Posts can share a file.
+    files: dict[str, tuple[bool, bool]] = {}
+    posters: set[str] = set()
+    for tweet_id, local_path, poster_path, media_type in facts.media_rows:
+        if poster_path:
+            posters.add(poster_path)
+        if not local_path:
+            continue
+        saved = tweet_id in facts.core_tweet_ids or files.get(local_path, (False,))[0]
+        is_video = (
+            media_type in _VIDEO_TYPES
+            if media_type
+            else local_path.lower().endswith(_VIDEO_SUFFIXES)
+        )
+        files[local_path] = (saved, is_video)
+    usage = _MediaUsage()
+    tallies = {
+        (True, True): usage.saved_videos,
+        (True, False): usage.saved_photos,
+        (False, True): usage.context_videos,
+        (False, False): usage.context_photos,
+    }
+    for name, size in _files(data_dir / "media"):
+        # Rows store paths from the data folder. Matching the whole path keeps a leftover
+        # copy apart from the file of the same name under another tweet.
+        path = f"media/{name}"
+        if name.startswith("avatars/"):
+            usage.avatars.add(size)
+        elif path in files:
+            tallies[files[path]].add(size)
+        elif path in posters:
+            usage.posters.add(size)
+        else:
+            usage.unreferenced.add(size)
+    return usage
+
+
+def _measure_app_data(data_dir: Path) -> dict[str, _Tally]:
+    """What the data folder holds besides the archive and its media, by label."""
+    # Only the data folder's own paths are read.
+    paths = XDGPaths(config_dir=data_dir, data_dir=data_dir, cache_dir=data_dir)
+    usage: dict[str, _Tally] = {}
+    for label, folder in (
+        ("OCR models", paths.ocr_models_dir),
+        ("Server logs", paths.server_log_file.parent),
+        ("Job history", paths.activity_runs_dir),
+        ("AI usage history", paths.ai_usage_dir),
+    ):
+        usage[label] = tally = _Tally()
+        for _name, size in _files(folder):
+            tally.add(size)
+    usage["X archive waiting to import"] = staged = _Tally()
+    with suppress(FileNotFoundError, NotADirectoryError):
+        staged.add(paths.staged_archive_file.stat().st_size)
+    return {label: tally for label, tally in usage.items() if tally.count}
+
+
+def _segment(
+    segment_id: str,
+    group: str,
+    name: str,
+    size: int,
+    count: int,
+    unit: str,
+    description: str,
+    contents: str | None = None,
+) -> dict[str, Any]:
+    segment = {
+        "id": segment_id,
+        "group": group,
+        "name": name,
+        "bytes": size,
+        "count": count,
+        "unit": unit,
+        "description": description,
+    }
+    if contents:
+        segment["formatted_count"] = contents
+    return segment
+
+
+def _counted(*parts: tuple[int, str]) -> str:
+    return " · ".join(f"{count:,} {label}" for count, label in parts if count)
+
+
+def _media_type_segment(
+    segment_id: str, name: str, lead: str, saved: _Tally, context: _Tally
+) -> dict[str, Any]:
+    total = saved + context
+    return _segment(
+        segment_id,
+        "media",
+        name,
+        total.bytes,
+        total.count,
+        "files",
+        f"{lead} Saved and quoted tweets use {format_bytes(saved.bytes)}, and thread context "
+        f"{format_bytes(context.bytes)}.",
+        _counted((saved.count, "saved"), (context.count, "thread context")),
+    )
+
+
+def _media_segments(media: _MediaUsage) -> list[dict[str, Any]]:
+    return [
+        _media_type_segment(
+            "videos",
+            "Videos & GIFs",
+            "Downloaded videos and GIFs.",
+            media.saved_videos,
+            media.context_videos,
+        ),
+        _media_type_segment(
+            "photos",
+            "Photos & Images",
+            "Downloaded photos, link card images and article images.",
+            media.saved_photos,
+            media.context_photos,
+        ),
+        _segment(
+            "posters",
+            "media",
+            "Posters & Thumbnails",
+            media.posters.bytes,
+            media.posters.count,
+            "images",
+            "Still images shown for videos and GIFs before they play.",
+        ),
+        _segment(
+            "avatars",
+            "media",
+            "Avatar Image Cache",
+            media.avatars.bytes,
+            media.avatars.count,
+            "avatars",
+            "Locally cached author profile images.",
+        ),
+        _segment(
+            "unreferenced_media",
+            "media",
+            "Unreferenced Media Files",
+            media.unreferenced.bytes,
+            media.unreferenced.count,
+            "files",
+            "Files in the media folder that no tweet in the archive uses, such as copies left "
+            "behind when duplicate media was merged.",
+        ),
+    ]
+
+
+# Free space worth pointing out; every busy archive has a few free pages.
+_RECLAIMABLE_BYTES = 1024 * 1024
+
+
+def _database_segments(facts: StorageFacts, total_bytes: int) -> list[dict[str, Any]]:
+    database, counts, text = facts.database, facts.counts, facts.media_text
+
+    def segment(part: str, name: str, unit: str, description: str, contents: str | None = None):
+        size = database.parts.get(part, 0)
+        return _segment(part, "database", name, size, counts[part], unit, description, contents)
+
+    overhead = "Full-text and database indexes, lookup tables, page overhead and SQLite's sidecars."
+    if database.free_bytes >= _RECLAIMABLE_BYTES:
+        overhead += (
+            f" Includes {format_bytes(database.free_bytes)} of free space that running "
+            "tweetnook optimize reclaims."
+        )
+    return [
+        segment(
+            "core",
+            "Core Tweet Database",
+            "tweets",
+            "Saved tweets with their raw data, author names, Community Notes and "
+            "availability checks.",
+        ),
+        segment(
+            "raw_captures",
+            "Raw Sync Captures",
+            "captures",
+            "Original responses and imported files, kept so tweets can be rebuilt from them.",
+        ),
+        segment(
+            "threads",
+            "Thread Extensions & Context",
+            "objects",
+            "Full post objects for saved tweets and their threads, with their relations, links "
+            "and media details.",
+            _counted((counts["threads"], "post objects"), (facts.context_posts, "thread context")),
+        ),
+        segment(
+            "media_text",
+            "Media Text (OCR, Captions & Alt Text)",
+            "items",
+            "Text read from images and videos, caption tracks and image descriptions, with "
+            "their search indexes.",
+            _counted(
+                (text.ocr_readings, "OCR readings"),
+                (text.caption_tracks, "caption tracks"),
+                (text.alt_texts, "alt texts"),
+            )
+            or "No text found so far",
+        ),
+        segment(
+            "articles",
+            "Article Content & Cards",
+            "articles",
+            "Article bodies, previews and cards.",
+        ),
+        segment(
+            "tags",
+            "Tagging & Topic Metadata",
+            "tagged tweets",
+            "Tags and descriptions, with the tagging history behind them.",
+        ),
+        segment(
+            "web_cards",
+            "Web Card Cache",
+            "cards",
+            "Prepared feed cards that make browsing faster. They are rebuilt when needed.",
+        ),
+        _segment(
+            "search_index",
+            "database",
+            "Search Indexes & DB Overhead",
+            total_bytes - sum(database.parts.values()),
+            1,
+            "index",
+            overhead,
+            "Search, indexes and SQLite overhead",
+        ),
+    ]
+
+
+def _app_data_segment(app_data: dict[str, _Tally]) -> dict[str, Any]:
+    total = sum(app_data.values(), _Tally())
+    breakdown = sorted(app_data.items(), key=lambda item: item[1].bytes, reverse=True)
+    return _segment(
+        "app_data",
+        "app",
+        "App Data & Models",
+        total.bytes,
+        total.count,
+        "files",
+        " · ".join(f"{label} {format_bytes(tally.bytes)}" for label, tally in breakdown),
+    )
+
+
+def _finished_segments(segments: list[dict[str, Any]], total_bytes: int) -> list[dict[str, Any]]:
+    """Drop empty segments, put the largest first and add their display values."""
+    shown = [segment for segment in segments if segment["bytes"] or segment["count"]]
+    shown.sort(key=lambda segment: segment["bytes"], reverse=True)
+    for segment in shown:
+        segment["formatted_size"] = format_bytes(segment["bytes"])
+        segment["percent"] = round(segment["bytes"] / total_bytes * 100, 2) if total_bytes else 0.0
+    return shown
 
 
 def _collect_storage(context: _StatsContext, spec: StatsSectionSpec) -> StatsSection:
-    store = context.store
-    segments: list[dict[str, Any]] = []
     facts = context.facts.storage
     assert facts is not None
-    core_tweet_ids, media_rows = facts.core_tweet_ids, facts.media_rows
-    core_media_rows = [row for row in media_rows if row[0] in core_tweet_ids]
-    context_media_rows = [row for row in media_rows if row[0] not in core_tweet_ids]
-    core_primary_types = {_base_name(row[1]): row[3] for row in core_media_rows if row[1]}
-    context_primary_types = {_base_name(row[1]): row[3] for row in context_media_rows if row[1]}
-    supplementary_file_names = {_base_name(row[2]) for row in media_rows if row[2]}
-
-    def is_supplementary(name: str) -> bool:
-        stem = os.path.splitext(name)[0].lower()
-        return name in supplementary_file_names or stem.endswith(
-            ("-poster", "_poster", "-thumbnail", "_thumbnail", "-thumb", "_thumb")
-        )
-
-    media_dir = store.db_path.parent / "media"
-    core_photos = core_videos = core_bytes = 0
-    context_photos = context_videos = context_bytes = 0
-    supplementary_count = supplementary_bytes = 0
-    avatars_count = avatars_file_bytes = 0
-    for name, size, in_avatars in _media_files(media_dir):
-        if in_avatars:
-            avatars_count += 1
-            avatars_file_bytes += size
-            continue
-        if is_supplementary(name):
-            supplementary_count += 1
-            supplementary_bytes += size
-            continue
-        if name in core_primary_types:
-            is_video = core_primary_types[name] in {"video", "animated_gif"}
-            core_bytes += size
-            core_videos += int(is_video)
-            core_photos += int(not is_video)
-        else:
-            media_type = context_primary_types.get(name)
-            is_video = media_type in {"video", "animated_gif"} or (
-                media_type is None
-                and os.path.splitext(name)[1].lower() in {".mp4", ".mov", ".m3u8", ".ts", ".webm"}
-            )
-            context_bytes += size
-            context_videos += int(is_video)
-            context_photos += int(not is_video)
-    if core_photos == 0 and core_videos == 0 and core_media_rows:
-        for row in core_media_rows:
-            core_videos += int(row[3] in {"video", "animated_gif"})
-            core_photos += int(row[3] not in {"video", "animated_gif"})
-    if context_photos == 0 and context_videos == 0 and context_media_rows:
-        for row in context_media_rows:
-            context_videos += int(row[3] in {"video", "animated_gif"})
-            context_photos += int(row[3] not in {"video", "animated_gif"})
-    if supplementary_count == 0 and supplementary_file_names:
-        supplementary_count = len(supplementary_file_names)
-
-    core_total_files = core_photos + core_videos
-    context_total_files = context_photos + context_videos
-    segments.extend(
-        [
-            {
-                "id": "core_media",
-                "group": "media",
-                "name": "Core Media (Bookmarked & Quoted)",
-                "bytes": core_bytes,
-                "count": core_total_files,
-                "unit": "files",
-                "formatted_count": f"{core_photos:,} photos · {core_videos:,} videos/gifs",
-                "description": "Downloaded media attached to saved and quoted tweets.",
-            },
-            {
-                "id": "context_media",
-                "group": "media",
-                "name": "Context Media (Thread Extensions)",
-                "bytes": context_bytes,
-                "count": context_total_files,
-                "unit": "files",
-                "formatted_count": f"{context_photos:,} photos · {context_videos:,} videos/gifs",
-                "description": "Downloaded media from surrounding thread context.",
-            },
-            {
-                "id": "supplementary_media",
-                "group": "media",
-                "name": "Supplementary Media Files",
-                "bytes": supplementary_bytes,
-                "count": supplementary_count,
-                "unit": "files",
-                "formatted_count": f"{supplementary_count:,} supporting files",
-                "description": "Video posters, thumbnails, and other derived supporting files.",
-            },
-        ]
+    db_path = context.store.db_path
+    data_dir = db_path.parent
+    media = _measure_media(data_dir, facts)
+    app_data = _app_data_segment(_measure_app_data(data_dir))
+    file_bytes = 0
+    for suffix in ("", "-wal", "-shm"):
+        with suppress(FileNotFoundError):
+            file_bytes += db_path.with_name(db_path.name + suffix).stat().st_size
+    # Pages of a caller's open transaction may not have reached the disk yet.
+    database_bytes = max(file_bytes, facts.database.total_bytes)
+    total_bytes = media.total.bytes + database_bytes + app_data["bytes"]
+    media_split = " · ".join(
+        f"{tally.count:,} {label} ({format_bytes(tally.bytes)})"
+        for tally, label in ((media.photos, "photos"), (media.videos, "videos & GIFs"))
+        if tally.count
     )
-    core_db_count, core_db_bytes = facts.payloads["core"]
-    threads_count, threads_bytes = facts.payloads["threads"]
-    articles_count, articles_bytes = facts.payloads["articles"]
-    tags_count, tags_bytes = facts.payloads["tags"]
-    _tweet_count, profiles_bytes = facts.payloads["profiles"]
-    profiles_count = facts.profiles_count
-    segments.extend(
-        [
-            {
-                "id": "core_db",
-                "group": "database",
-                "name": "Core Tweet Database",
-                "bytes": core_db_bytes,
-                "count": core_db_count,
-                "unit": "tweets",
-                "description": "Stored size of saved tweet records and raw data.",
-            },
-            {
-                "id": "threads",
-                "group": "database",
-                "name": "Thread Extensions & Context",
-                "bytes": threads_bytes,
-                "count": threads_count,
-                "unit": "objects",
-                "description": "Stored size of fetched conversation context.",
-            },
-            {
-                "id": "articles",
-                "group": "database",
-                "name": "Article Content & Cards",
-                "bytes": articles_bytes,
-                "count": articles_count,
-                "unit": "articles",
-                "description": "Stored size of article bodies, previews, and cards.",
-            },
-            {
-                "id": "tags",
-                "group": "database",
-                "name": "Tagging & Topic Metadata",
-                "bytes": tags_bytes,
-                "count": tags_count,
-                "unit": "tags",
-                "description": "Stored size of search tags and topic metadata.",
-            },
-            {
-                "id": "user_profiles",
-                "group": "database",
-                "name": "User Profiles & Handles",
-                "bytes": profiles_bytes,
-                "count": profiles_count,
-                "unit": "profiles",
-                "description": "Stored size of author names and handles.",
-            },
-            {
-                "id": "avatars",
-                "group": "media",
-                "name": "Avatar Image Cache",
-                "bytes": avatars_file_bytes,
-                "count": avatars_count,
-                "unit": "avatars",
-                "description": "Locally cached author profile images.",
-            },
-        ]
-    )
-    total_db_bytes = store.db_path.stat().st_size
-    for suffix in ("-wal", "-shm"):
-        sidecar = store.db_path.with_name(store.db_path.name + suffix)
-        if sidecar.exists():
-            total_db_bytes += sidecar.stat().st_size
-    sum_db_segments = core_db_bytes + threads_bytes + articles_bytes + tags_bytes + profiles_bytes
-    segments.append(
-        {
-            "id": "search_index",
-            "group": "database",
-            "name": "Search Index & DB Overhead",
-            "bytes": max(0, total_db_bytes - sum_db_segments),
-            "count": 1,
-            "unit": "index",
-            "description": "SQLite indexes, FTS data, structural overhead, and active sidecars.",
-        }
-    )
-    total_bytes = (
-        total_db_bytes + core_bytes + context_bytes + supplementary_bytes + avatars_file_bytes
-    )
-    segments = [segment for segment in segments if segment["bytes"] > 0 or segment["count"] > 0]
-    segments.sort(key=lambda segment: segment["bytes"], reverse=True)
-    for segment in segments:
-        segment["formatted_size"] = format_bytes(segment["bytes"])
-        segment["percent"] = round(segment["bytes"] / total_bytes * 100, 2) if total_bytes else 0.0
-    media_bytes = core_bytes + context_bytes + supplementary_bytes + avatars_file_bytes
-    simplified_segments: list[dict[str, Any]] = []
-    if total_db_bytes > 0:
-        simplified_segments.append(
-            {
-                "id": "database",
-                "name": "Database & Indexes",
-                "bytes": total_db_bytes,
-                "count": core_db_count,
-                "unit": "records",
-                "formatted_count": "SQLite Archive & Full-Text Search Indexes",
-                "formatted_size": format_bytes(total_db_bytes),
-                "percent": round(total_db_bytes / total_bytes * 100, 2) if total_bytes else 0.0,
-                "description": "Primary SQLite archive, full-text indexes, and active sidecars.",
-            }
-        )
-    media_count = core_total_files + context_total_files + supplementary_count + avatars_count
-    if media_bytes > 0 or media_count > 0:
-        simplified_segments.append(
-            {
-                "id": "media",
-                "name": "Media Files & Avatars",
-                "bytes": media_bytes,
-                "count": media_count,
-                "unit": "files",
-                "formatted_count": (
-                    f"{core_photos + context_photos:,} photos · "
-                    f"{core_videos + context_videos:,} videos · "
-                    f"{supplementary_count:,} supplementary · {avatars_count:,} avatars"
-                ),
-                "formatted_size": format_bytes(media_bytes),
-                "percent": round(media_bytes / total_bytes * 100, 2) if total_bytes else 0.0,
-                "description": "Downloaded tweet media, thread attachments, and cached avatars.",
-            }
-        )
-    simplified_segments.sort(key=lambda segment: segment["bytes"], reverse=True)
+    simplified = [
+        _segment(
+            "database",
+            "database",
+            "Database & Indexes",
+            database_bytes,
+            facts.counts["core"],
+            "records",
+            "Primary SQLite archive, full-text indexes, and active sidecars.",
+            "SQLite Archive & Full-Text Search Indexes",
+        ),
+        _segment(
+            "media",
+            "media",
+            "Media Files & Avatars",
+            media.total.bytes,
+            media.total.count,
+            "files",
+            "Downloaded tweet media, thread attachments, and cached avatars.",
+            media_split,
+        ),
+        dict(app_data),
+    ]
     data = {
         "total_bytes": total_bytes,
         "formatted_total": format_bytes(total_bytes),
-        "segments": segments,
-        "simplified_segments": simplified_segments,
+        "segments": _finished_segments(
+            [*_media_segments(media), *_database_segments(facts, database_bytes), app_data],
+            total_bytes,
+        ),
+        "simplified_segments": _finished_segments(simplified, total_bytes),
     }
     return StatsSection(
         id=spec.id,
