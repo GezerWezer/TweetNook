@@ -39,7 +39,7 @@ MEDIA_LIMIT_HELP = (
 )
 MEDIA_PHOTOS_ONLY_HELP = "Only download photo rows and skip video or animated GIF media."
 RETRY_FAILED_HELP = "Retry rows that previously failed instead of only untouched pending rows."
-UNFURL_LIMIT_HELP = "Maximum number of saved URL rows to fetch metadata for."
+UNFURL_LIMIT_HELP = "Maximum number of saved links to look up."
 TAG_LIMIT_HELP = "Maximum number of independent Gemini requests to tag in this run."
 TAG_BATCH_HELP = (
     "Override the Free-mode tweets-per-request batch size. Paid requests remain sequential "
@@ -301,10 +301,12 @@ def unfurl_archive(
                 )
             )
             if pipeline.step_state(URLS.key) == "pending":
-                prefix = "No saved URLs require metadata. " if result.processed == 0 else ""
+                idle = result.processed == 0 and result.named == 0
+                prefix = "No saved URLs require metadata. " if idle else ""
                 pipeline.final_note(
                     prefix + f"unfurl: {result.processed} processed, "
                     f"{result.updated} updated, {result.failed} failed"
+                    + (f", {result.authors_named}" if result.named else "")
                 )
     except ConfigError as exc:
         console.print(f"[red]{exc}[/red]")

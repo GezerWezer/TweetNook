@@ -31,8 +31,21 @@ from tweetnook.sync.collection import SyncMode
             "unfurl_urls",
             "unfurl_archive",
             {"limit": 10, "retry_failed": True},
-            {"processed": 2, "updated": 2, "failed": 0},
-            "unfurl: 2 processed, 2 updated, 0 failed",
+            {"processed": 2, "updated": 2, "failed": 0, "named": 0},
+            "unfurl: 2 processed, 2 updated, 0 failed\n",
+        ),
+        (
+            "unfurl_urls",
+            "unfurl_archive",
+            {},
+            {
+                "processed": 0,
+                "updated": 0,
+                "failed": 0,
+                "named": 3,
+                "authors_named": "3 authors named",
+            },
+            "unfurl: 0 processed, 0 updated, 0 failed, 3 authors named",
         ),
     ],
 )
@@ -69,7 +82,7 @@ def test_refresh_archived_articles_reports_runner_result(paths, monkeypatch) -> 
         assert kwargs["targets"] == ["https://x.com/example/status/2026531440414925307"]
         assert kwargs["preview_only"] is True
         captured["detail_delay"] = kwargs["config"].sync.detail_delay
-        return SimpleNamespace(processed=1, updated=1, failed=0)
+        return SimpleNamespace(processed=1, updated=1, failed=0, named=0)
 
     patch_cli(monkeypatch, "refresh_articles", fake_refresh_articles)
 

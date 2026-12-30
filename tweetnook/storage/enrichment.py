@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from tweetnook.core import fastjson
 from tweetnook.core.extractor import (
+    UrlData,
+    canonicalize_url,
     extract_secondary_objects,
     link_card_has_image,
     link_card_identity,
     link_card_lacks_image,
     note_link_urls,
     restore_link_card_image,
+    url_hash,
 )
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
 from tweetnook.core.utils import utc_now
@@ -406,6 +410,35 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
                 "AND final_url LIKE 'https://t.co/%'",
                 (utc_now(),),
             ).rowcount
+
+    def saved_link_destination(self, url: str) -> tuple[bool, str | None]:
+        """Whether a t.co link has been followed, and where it leads if anywhere."""
+        canonical_url = canonicalize_url(url) or url
+        row = self._get_row(self._row_key_for_url(url_hash(canonical_url))) or {}
+        destination = row.get("final_url")
+        # Fetched as a page, t.co answers for itself, which says nothing about the link.
+        followed = bool(row.get("last_fetched_at")) and destination != canonical_url
+        return followed, destination if followed else None
+
+    def save_link_destination(self, url: str, destination: str | None, *, http_status: int) -> None:
+        """Keep where a t.co link redirects to, so unfurling has no need to fetch it."""
+        canonical_url = canonicalize_url(url) or url
+        record = self._url_record(
+            UrlData(
+                url_hash=url_hash(canonical_url),
+                canonical_url=canonical_url,
+                expanded_url=canonical_url,
+                host=urlsplit(canonical_url).hostname,
+                raw_json={"url": url},
+            )
+        )
+        record.update(
+            final_url=destination,
+            http_status=http_status,
+            unfurl_state="done",
+            last_fetched_at=utc_now(),
+        )
+        self.merge_rows([record])
 
     def build_url_unfurl_update(
         self,

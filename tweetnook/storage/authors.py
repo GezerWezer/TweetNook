@@ -6,12 +6,34 @@ import json
 from typing import Any
 
 from tweetnook.core.extractor import extract_verified_type
+from tweetnook.core.utils import utc_now
 
 from .db import ConnectionMixin
 from .record_types import RecordType
 
 
 class AuthorsMixin(ConnectionMixin):
+    def list_unnamed_missing_posts(self) -> list[dict[str, Any]]:
+        """Missing posts whose author isn't known at all but whose text has a t.co link."""
+        return self._query(
+            f"record_type = '{RecordType.TWEET_OBJECT}' "
+            "AND enrichment_state = 'terminal_unavailable' "
+            "AND author_id IS NULL AND author_username IS NULL "
+            "AND text LIKE '%https://t.co/%'",
+            cols=["tweet_id", "text"],
+            order_by="tweet_id",
+        )
+
+    def save_author_name(self, tweet_id: str, username: str) -> None:
+        """Name a post's author wherever it is saved without one. Any captured author wins."""
+        with self.transaction():
+            self.conn.execute(
+                "UPDATE archive SET author_username = ?, updated_at = ? WHERE tweet_id = ? "
+                f"AND record_type IN ('{RecordType.TWEET}', '{RecordType.TWEET_OBJECT}') "
+                "AND author_id IS NULL AND author_username IS NULL",
+                (username, utc_now(), tweet_id),
+            )
+
     def avatar_source_urls(self, author_id: str, *, limit: int = 8) -> list[str]:
         """Return distinct captured profile URLs, newest first, using the author index."""
         rows = self.conn.execute(

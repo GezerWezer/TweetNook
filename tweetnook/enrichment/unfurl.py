@@ -18,6 +18,11 @@ from tweetnook.core.dev_replay import client_transport
 from tweetnook.core.exceptions import error_text
 from tweetnook.core.extractor import canonicalize_url
 from tweetnook.core.utils import utc_now
+from tweetnook.enrichment.author_links import (
+    AuthorLinkResult,
+    find_unnamed_posts,
+    name_missing_authors,
+)
 from tweetnook.enrichment.short_links import is_short_link, resolve_short_link
 from tweetnook.jobs.context import locked_archive_job
 from tweetnook.jobs.interactive import emit_status, progress_callback, status_printer
@@ -37,10 +42,17 @@ class UrlUnfurlResult:
     processed: int = 0
     updated: int = 0
     failed: int = 0
+    # Missing posts whose author a link named; not counted as processed URLs.
+    named: int = 0
+
+    @property
+    def authors_named(self) -> str:
+        return f"{self.named} author{'' if self.named == 1 else 's'} named"
 
 
 def _pipeline_outcomes(result: UrlUnfurlResult) -> str:
-    return f"{result.updated} updated · {result.failed} failed"
+    named = f" · {result.authors_named}" if result.named else ""
+    return f"{result.updated} updated · {result.failed} failed{named}"
 
 
 def _url_host(url: object) -> str:
@@ -50,6 +62,16 @@ def _url_host(url: object) -> str:
         return urlsplit(str(url)).netloc or str(url)
     except ValueError:
         return str(url)
+
+
+def _request_url(row: dict[str, Any]) -> Any:
+    """The most resolved address a URL row has."""
+    return (
+        row.get("final_url")
+        or row.get("expanded_url")
+        or row.get("canonical_url")
+        or row.get("url")
+    )
 
 
 class _MetadataParser(HTMLParser):
@@ -234,37 +256,62 @@ async def unfurl_urls(
         if requeued:
             emit_status(status, f"queued {requeued} t.co links whose destination is missing")
         emit_status(status, "loading saved URL rows")
-        rows = store.list_url_rows(states=states, limit=limit)
+        # Named first: each is one small request, and a large archive's pages take hours.
+        unnamed = find_unnamed_posts(store, limit=limit)
+        rows = store.list_url_rows(
+            states=states, limit=None if limit is None else limit - len(unnamed)
+        )
         result = UrlUnfurlResult()
-        if not rows:
+        if not rows and not unnamed:
             emit_status(status, "no URL rows pending unfurl")
             pipeline.skip_step(step_key, "no saved URLs requiring metadata")
             return result
         mode_suffix = " (including failed)" if retry_failed else ""
         limit_suffix = "" if limit is None else f" (limit {limit})"
-        emit_status(
-            status,
-            f"fetching metadata for {len(rows)} saved URLs{mode_suffix}{limit_suffix}",
-        )
+        if unnamed:
+            emit_status(status, f"looking for the authors of {len(unnamed)} missing posts")
+        if rows:
+            emit_status(
+                status,
+                f"fetching metadata for {len(rows)} saved URLs{mode_suffix}{limit_suffix}",
+            )
         if pipeline.active:
             scope = "saved URLs · redirects followed · canonical metadata persisted"
             if retry_failed:
                 scope += " · retrying failed rows"
-            first_url = (
-                rows[0].get("final_url")
-                or rows[0].get("expanded_url")
-                or rows[0].get("canonical_url")
-                or rows[0].get("url")
-                or "unknown URL"
-            )
-            first_host = _url_host(first_url)
-            URLS.declare(pipeline, total=len(rows), detail=scope)
+            URLS.declare(pipeline, total=len(unnamed) + len(rows), detail=scope)
             pipeline.start_step(
                 step_key,
-                activity=f"Fetching {first_host}",
+                activity=(
+                    "Finding who wrote missing posts"
+                    if unnamed
+                    else f"Fetching {_url_host(_request_url(rows[0]) or 'unknown URL')}"
+                ),
             )
 
         client_timeout = max(config.sync.timeout, _MIN_CLIENT_TIMEOUT)
+        if unnamed:
+            checked = 0
+
+            def on_post(authors: AuthorLinkResult) -> None:
+                nonlocal checked
+                checked += 1
+                result.named = authors.named
+                pipeline.update_step(
+                    step_key, completed=checked, counters=_pipeline_outcomes(result)
+                )
+
+            authors = await name_missing_authors(
+                store, unnamed, client_timeout=client_timeout, transport=transport, on_post=on_post
+            )
+            result.named = authors.named
+            emit_status(status, result.authors_named)
+            if authors.stopped:
+                pipeline.issue(
+                    f"t.co stopped answering ({authors.stopped}); "
+                    "the remaining authors wait for the next run.",
+                    dedupe_key="urls:author-links",
+                )
         deadline = client_timeout * _DEADLINE_TIMEOUTS
         async with httpx.AsyncClient(
             follow_redirects=True,
@@ -289,17 +336,12 @@ async def unfurl_urls(
                 for index, row in enumerate(rows, start=1):
                     try:
                         result.processed += 1
-                        request_url = (
-                            row.get("final_url")
-                            or row.get("expanded_url")
-                            or row.get("canonical_url")
-                            or row.get("url")
-                        )
+                        request_url = _request_url(row)
                         if pipeline.active:
                             host = _url_host(request_url) if request_url else "missing URL"
                             pipeline.update_step(
                                 step_key,
-                                completed=index - 1,
+                                completed=len(unnamed) + index - 1,
                                 activity=f"Fetching {host}",
                                 counters=_pipeline_outcomes(result),
                             )
@@ -376,7 +418,7 @@ async def unfurl_urls(
                     finally:
                         pipeline.update_step(
                             step_key,
-                            completed=index,
+                            completed=len(unnamed) + index,
                             counters=_pipeline_outcomes(result),
                         )
                         if progress is not None:
@@ -388,6 +430,7 @@ async def unfurl_urls(
             metrics={
                 "updated": result.updated,
                 "failed": result.failed,
+                "named": result.named,
             },
         )
         return result
