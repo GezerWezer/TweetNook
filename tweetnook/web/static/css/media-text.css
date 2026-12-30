@@ -91,13 +91,15 @@
 .lightbox-video-player .media-text-jumps,
 .lightbox-video-player .media-text-jumps.is-low { top: auto; bottom: calc(80px + var(--video-controls-bottom, 0px)); }
 
-/* The matched words of a caption, filled rather than tinted: an accent can be too dark to
-   read on the caption's own background, and it always contrasts with its text colour. */
+/* The matched words of a caption. Most accents are too dark to read as text over a
+   video, so they are lightened. A browser without relative colors keeps the caption's white,
+   underlined. */
 .video-captions mark {
-    border-radius: 0.15em;
-    background: var(--media-text-match);
-    box-shadow: 0 0 0 0.08em var(--media-text-match);
-    color: var(--media-text-match-text);
+    background: none;
+    color: oklch(from var(--media-text-match) max(l, 0.86) c h);
+    text-decoration: underline;
+    text-decoration-thickness: 0.08em;
+    text-underline-offset: 0.1em;
 }
 
 /* Where the matches are along the seek bar, over its track. */
