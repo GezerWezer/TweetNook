@@ -84,7 +84,7 @@ function feedCardMethods() {
                 ? html`${[
                     html`<div class="tweet-repost-context text-[13px] text-[var(--text-secondary)] font-bold mb-1 flex items-center space-x-2 ml-8">`,
                     html`<span class="tweet-icon tweet-icon-reposted w-4 h-4" aria-hidden="true"></span>`,
-                    html`<span>${`${tweetObj.author?.display_name || 'Unknown'} Reposted`}</span></div>`,
+                    html`<span>${`${tweetObj.author?.display_name || tweetObj.author?.username || 'Unknown'} Reposted`}</span></div>`,
                 ]}`
                 : '';
             // A post X can't show has no author or date to draw: grey stand-ins keep the
@@ -111,7 +111,7 @@ function feedCardMethods() {
                 html`</div>`,
             ]}` : html`${[
                 html`<div class="tweet-byline tweet-byline-feed flex items-start text-[15px]${missing ? ' has-missing' : ''}"><div class="flex items-center space-x-1 min-w-0">`,
-                html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || 'Unknown'}</span>`,
+                html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || author.username || 'Unknown'}</span>`,
                 rawHTML(this.verifiedBadge(author)),
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.username || 'unknown'}`}</span>`,
                 html`<span class="text-[var(--text-secondary)]">·</span>`,
@@ -283,7 +283,7 @@ function feedCardMethods() {
         getQuoteAuthor(qt) {
             const author = qt?.author;
             if (!author) return { name: 'Unknown', screen_name: 'unknown', id: 'x', initial: '?', verified_type: null };
-            const name = author.display_name || 'Unknown';
+            const name = author.display_name || author.username || 'Unknown';
             return {
                 name,
                 screen_name: author.username || 'unknown',
