@@ -258,7 +258,6 @@
   --history-rail-quiet:color-mix(in srgb,var(--history-quiet) 65%,var(--bg-primary));
 }
 .nook-post-history .nook-td-head { gap:20px; padding-top:4px; padding-bottom:4px; border-bottom:0; }
-.nook-post-history .nook-td-title { font-weight:800; }
 .nook-post-history .nook-td-body { padding-bottom:0; }
 /* The body drops its padding for the status list's own rule; an error box
    in its place needs the gap back. */

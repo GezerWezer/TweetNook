@@ -323,6 +323,7 @@
 [data-edge="bevel"] .nook-td-tweet.is-post { gap: 9px; padding: 9px 10px; }
 [data-edge="bevel"] .nook-td-media { margin-top: 8px; }
 [data-edge="bevel"] .nook-td-stage {
+    --stage-inset: 5px;
     padding: 5px;
     border: 1px solid;
     border-color: var(--bevel-sunken);
@@ -407,8 +408,10 @@
 /* The list scrolls with the column so the sticky tab strip and tools
    stay within reach even on long transcripts. */
 [data-edge="bevel"] .nook-td-text { padding-top: 0; border-top: 0; margin-top: 12px; }
-[data-edge="bevel"] .nook-td-text-head { margin: 0; padding: 0; min-height: 36px; }
-[data-edge="bevel"] .nook-td-text-tools { order: 1; }
+[data-edge="bevel"] .nook-td-text-head { margin: 0; padding: 0; min-height: 28px; }
+[data-edge="bevel"] .nook-td-text [role="tabpanel"] { padding-top: 0; }
+[data-edge="bevel"] .nook-td-text :is(.nook-td-track, .nook-td-empty) { margin-top: 6px; }
+[data-edge="bevel"] .nook-td-text-tools { order: 1; margin-block: 0; }
 [data-edge="bevel"] :is(.nook-td-lines, .nook-td-description, .nook-td-alt) {
     margin: 6px 0 0;
     padding: 7px 9px;
@@ -424,6 +427,7 @@
         min-height: 40px;
     }
     [data-edge="bevel"] .nook-td-step { width: 40px; height: 40px; margin-top: -20px; }
+    [data-edge="bevel"] .nook-td-stage-quote { padding-inline: 56px; }
 }
 
 /* The close box and utility buttons are raised even at rest. Back buttons in

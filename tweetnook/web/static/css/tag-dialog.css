@@ -13,7 +13,7 @@
   @keyframes nook-td-pop { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 }
 .nook-td-head { flex:none; display:flex; align-items:center; gap:16px; min-height:53px; padding:0 16px 0 8px; border-bottom:1px solid var(--border-color); }
-.nook-td-title { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:20px; line-height:24px; font-weight:700; }
+.nook-td-title { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:20px; line-height:24px; font-weight:800; }
 .nook-td-save[aria-disabled="true"] { opacity:.5; cursor:default; }
 .nook-td-body { flex:1; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding-bottom:8px; }
 .nook-td-error { display:flex; align-items:flex-start; gap:8px; margin:12px 16px 0; padding:12px; border:1px solid color-mix(in srgb,var(--destructive-color) 40%,transparent); border-radius:var(--radius-lg); background:color-mix(in srgb,var(--destructive-color) 8%,transparent); font-size:14px; line-height:18px; }
@@ -117,7 +117,7 @@
 
 /* The stage fits the picture whatever its shape: a size container, and a frame as wide
    as the smaller of its width and its height times the picture's aspect. */
-.nook-td-stage { grid-area:stage; position:relative; min-height:0; padding:12px 16px; }
+.nook-td-stage { --stage-inset:16px; grid-area:stage; position:relative; min-height:0; padding:12px var(--stage-inset); }
 .nook-td-stage-inner { container-type:size; display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
 .nook-td-frame { position:relative; width:min(100cqw,100cqh * var(--nook-td-aspect)); aspect-ratio:var(--nook-td-aspect); overflow:hidden; border:1px solid var(--border-color); border-radius:var(--radius-xl); background:var(--bg-secondary); }
 .nook-td-picture { display:block; width:100%; height:100%; object-fit:contain; }
@@ -127,14 +127,16 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 .nook-td-stage.is-boxes-off .media-text-match { visibility:hidden; }
 .nook-td-stage .media-text-match rect { transition:fill .12s; }
 .nook-td-stage .media-text-match rect.is-hot { fill:color-mix(in srgb,var(--media-text-match) 45%,transparent); stroke-width:3px; }
-.nook-td-stage-quote { display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+/* The card keeps clear of the arrows, which would cover its text on a narrow stage. */
+.nook-td-stage-quote { display:flex; align-items:center; justify-content:center; width:100%; height:100%; padding-inline:48px; }
 .nook-td-stage-quote .nook-td-tweet { width:min(100%,520px); margin:0; }
 .nook-td-quote-text { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nook-td-quote-tags { margin:8px 0 0; color:var(--text-secondary); font-size:13px; line-height:16px; }
 .nook-td-step { position:absolute; top:50%; z-index:5; display:grid; place-items:center; width:32px; height:32px; margin-top:-16px; padding:0; border:0; border-radius:50%; background:rgba(15,20,25,.75); color:#fff; cursor:pointer; backdrop-filter:blur(6px); transition:opacity .15s; }
 .nook-td-step svg { width:20px; height:20px; fill:currentColor; }
-.nook-td-step.is-previous { left:12px; }
-.nook-td-step.is-next { right:12px; }
+/* Inside the edge of a picture that fills the stage's width. */
+.nook-td-step.is-previous { left:calc(var(--stage-inset) + 8px); }
+.nook-td-step.is-next { right:calc(var(--stage-inset) + 8px); }
 @media (hover:hover) {
   .nook-td-stage:not(:hover):not(:focus-within) .nook-td-step { opacity:0; }
 }
@@ -161,26 +163,32 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 /* The text read from the item shown: a section like Tags and Description, each line
    once, a row's hover the menus' highlight and its boxes lit on the picture. */
 .nook-td-text { margin-top:8px; padding-top:0; border-top:1px solid var(--border-color); }
-/* A long list keeps its heading or tabs and tools in view while it scrolls. */
-.nook-td-text-head { position:sticky; top:0; z-index:2; min-height:48px; margin:0 -16px; padding:0 16px; background:var(--dialog-bg); }
-.nook-td-text-head.is-tabbed { align-items:stretch; min-height:40px; gap:4px; padding:0 12px 0 6px; border-bottom:1px solid var(--border-color); }
+/* A long list keeps its heading or tabs and tools in view while it scrolls. The heading
+   sits as far from the rule above and the text below as Description's does. */
+.nook-td-text-head { position:sticky; top:0; z-index:2; margin:0 -16px; padding:12px 16px 6px; background:var(--dialog-bg); }
+.nook-td-text-head.is-tabbed { align-items:stretch; min-height:40px; gap:4px; padding:0 16px 0 6px; border-bottom:1px solid var(--border-color); }
 .nook-td-text-head h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nook-td-tabs { display:flex; align-items:stretch; flex:1 1 auto; min-width:0; }
 .nook-td-tabs .nook-tab.is-sm { --tab-pad:10px; height:40px; }
 /* The accent bar marks the open tab, so its label keeps the others' weight and width. */
 .nook-td-tabs .nook-tab { font-weight:500; }
-.nook-td-text-tools { flex:none; display:flex; align-items:center; gap:6px; margin-left:auto; }
+/* The button reaches into the heading's padding, so the row is as tall without it. */
+.nook-td-text-tools { flex:none; display:flex; align-items:center; gap:6px; margin:-6px 0 -6px auto; }
 .nook-td-text-tool.nook-button { min-width:0; gap:4px; padding:0 12px 0 10px; }
 .nook-td-text-head.is-tabbed .nook-td-text-tool.nook-button { height:30px; padding:0 7px; }
 .nook-td-text-head.is-tabbed .nook-td-text-tool span { display:none; }
 .nook-td-text-tool svg { width:16px; height:16px; fill:currentColor; }
 .nook-td-text-tool[aria-pressed="true"] { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
 /* The caption language's dropdown, as wide as its label. */
-.nook-td-track { display:flex; margin-top:8px; }
+.nook-td-track { display:flex; margin:4px 0 6px; }
 .nook-td-track .nook-select.is-compact { flex:0 1 auto; }
 .nook-td-track .nook-select.is-compact .nook-select-menu { right:auto; left:0; }
-.nook-td-alt { margin:10px 0 0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-.nook-td-lines { margin:6px -8px 0; padding:0; list-style:none; }
+.nook-td-alt,.nook-td-text .nook-td-empty { margin:0; }
+.nook-td-alt { white-space:pre-wrap; overflow-wrap:anywhere; }
+/* Under tabs, plain text starts level with a list's first line. */
+.nook-td-text [role="tabpanel"] { padding-top:6px; }
+.nook-td-text [role="tabpanel"] :is(.nook-td-alt,.nook-td-empty) { margin-top:6px; }
+.nook-td-lines { margin:0 -8px; padding:0; list-style:none; }
 .nook-td-line { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 8px; border-radius:var(--radius-md); }
 .nook-td-line:hover { background:var(--option-active-bg); }
 .nook-td-line.is-on { background:color-mix(in srgb,var(--accent-color) 8%,transparent); }
@@ -189,8 +197,9 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 .nook-td-line-text { flex:1 1 auto; min-width:0; padding:6px 0; overflow-wrap:anywhere; }
 .nook-td-line.is-unsure .nook-td-line-text { color:var(--text-secondary); }
 .nook-td-line-score { flex:none; color:var(--text-secondary); font-size:13px; line-height:16px; font-variant-numeric:tabular-nums; }
-/* A video's line names when it first shows; the lines on screen now have theirs tinted. */
-.nook-td-line-time { flex:none; height:24px; padding:0 8px; border:0; border-radius:var(--radius-full); background:none; color:var(--accent-color); font-size:13px; font-weight:600; line-height:24px; font-variant-numeric:tabular-nums; cursor:pointer; }
+/* A video's line names when it first shows; the lines on screen now have theirs tinted.
+   The tint hangs into the row's padding, so the time ends where the sections above do. */
+.nook-td-line-time { flex:none; height:24px; margin-right:-4px; padding:0 4px; border:0; border-radius:var(--radius-full); background:none; color:var(--accent-color); font-size:13px; font-weight:600; line-height:24px; font-variant-numeric:tabular-nums; cursor:pointer; }
 .nook-td-line-time:hover { background:color-mix(in srgb,var(--accent-color) 12%,transparent); }
 .nook-td-line.is-on .nook-td-line-time { background:color-mix(in srgb,var(--accent-color) 14%,transparent); }
 .nook-td-line.is-on .nook-td-line-time:hover { background:color-mix(in srgb,var(--accent-color) 24%,transparent); }
