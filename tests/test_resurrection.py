@@ -12,6 +12,7 @@ from rich.console import Console
 
 import tweetnook.client.detail as client_detail
 import tweetnook.enrichment.resurrection as resurrection
+from tests.archive_import.conftest import _empty_detail_entry_payload
 from tests.conftest import make_tweet_detail_response, make_tweet_result, request_details
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment.availability import resurrection_retry_schedule
@@ -53,6 +54,7 @@ def _terminal_row(
     author_id: str | None = "42",
     retry_eligible: int = 1,
     next_retry_at: str | None = "2026-01-01T00:00:00+00:00",
+    checked_at: str = "2025-01-01T00:00:00+00:00",
     deleted_at: str | None = None,
 ):
     return store._record(
@@ -65,7 +67,7 @@ def _terminal_row(
         enrichment_retry_eligible=retry_eligible,
         enrichment_retry_count=0,
         enrichment_next_retry_at=next_retry_at,
-        enrichment_checked_at="2025-01-01T00:00:00+00:00",
+        enrichment_checked_at=checked_at,
         deleted_at=deleted_at,
     )
 
@@ -951,3 +953,92 @@ def test_candidate_predicate_keeps_a_row_with_no_reason_or_future_retry(paths) -
         assert set(store.current_resurrection_candidates(["1"])) == {"1"}
     finally:
         store.close()
+
+
+MISSING_ACCOUNT = "This Post is from an account that no longer exists."
+
+
+@pytest.mark.parametrize(
+    ("previous_reason", "days_since", "answer", "expected_reason", "final"),
+    [
+        ("account_missing", 91, MISSING_ACCOUNT, "account_missing", True),
+        # X gives an empty result for many of these posts, which doesn't contradict it.
+        ("account_missing", 91, None, "account_missing", True),
+        # A retry that came early, as one does when another post by the author is restored.
+        ("account_missing", 40, MISSING_ACCOUNT, "account_missing", False),
+        ("unavailable_unknown", 91, MISSING_ACCOUNT, "account_missing", False),
+        (
+            "account_missing",
+            91,
+            "This Post is from a suspended account.",
+            "suspended_account",
+            False,
+        ),
+        ("suspended_account", 91, None, "suspended_account", False),
+    ],
+    ids=["still-missing", "empty-answer", "early", "newly-missing", "now-suspended", "suspended"],
+)
+@pytest.mark.asyncio
+async def test_an_account_missing_for_a_whole_interval_is_final(
+    paths, config, auth_bundle, previous_reason, days_since, answer, expected_reason, final
+) -> None:
+    checked_at = (datetime.now(UTC) - timedelta(days=days_since)).isoformat()
+    _seed_due(paths, ("1", previous_reason, {"checked_at": checked_at}))
+    payload = make_tweet_detail_response(
+        [{"__typename": "TweetUnavailable", "rest_id": "1", "reason": answer}]
+    )
+    if answer is None:
+        payload = _empty_detail_entry_payload("tweet-1")
+
+    result = await resurrection.resurrect_due_tweets(
+        budget=1,
+        config=config,
+        paths=paths,
+        auth_bundle=auth_bundle,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json=payload, request=request)
+        ),
+        sleep=_no_sleep,
+    )
+
+    assert result.still_unavailable == 1
+    row = _state_of(paths, "1")
+    assert (row["enrichment_state"], row["enrichment_reason"]) == (
+        "terminal_unavailable",
+        expected_reason,
+    )
+    assert row["enrichment_retry_eligible"] == (0 if final else 1)
+    assert (row["enrichment_next_retry_at"] is None) == final
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+    try:
+        # Neither the weekly check nor a later login run picks a final post up again.
+        assert store.list_final_unavailable_tweet_ids() == ({"1"} if final else set())
+        assert len(store.list_retryable_unavailable_rows()) == (0 if final else 1)
+        assert store.count_due_resurrection_tweets(now="2099-01-01T00:00:00+00:00") == (
+            0 if final else 1
+        )
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_a_failed_lookup_never_makes_a_missing_account_final(
+    paths, config, auth_bundle
+) -> None:
+    _seed_due(paths, ("1", "account_missing", {}))
+
+    def offline(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=request)
+
+    result = await resurrection.resurrect_due_tweets(
+        budget=1,
+        config=config,
+        paths=paths,
+        auth_bundle=auth_bundle,
+        transport=httpx.MockTransport(offline),
+        sleep=_no_sleep,
+    )
+
+    assert result.transient_failures == 1
+    assert _state_of(paths, "1")["enrichment_retry_eligible"] == 1
