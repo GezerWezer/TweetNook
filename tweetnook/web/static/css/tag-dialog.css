@@ -181,12 +181,8 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 .nook-td-text-tool[aria-pressed="true"] { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
 .nook-td-subnote { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-td-subnote .nook-td-link { flex:none; font-size:13px; font-weight:600; }
-.nook-td-track-picker { position:relative; display:inline-flex; }
-.nook-td-track-btn { display:inline-flex; align-items:center; gap:4px; padding:2px 6px 2px 0; border:0; border-radius:var(--radius-md); background:none; color:var(--text-secondary); font-size:13px; line-height:18px; font-weight:600; cursor:pointer; }
-.nook-td-track-btn:hover { color:var(--text-primary); }
-.nook-td-track-btn svg { width:16px; height:16px; fill:currentColor; }
-.nook-td-track-menu { position:absolute; top:calc(100% + 4px); left:0; z-index:4; min-width:180px; margin:0; padding:4px 0; list-style:none; }
-.nook-td-track-menu .nook-option { padding:8px 12px; font-size:14px; }
+.nook-td-track.nook-select { flex:0 1 auto; max-width:100%; }
+.nook-td-track.nook-select .nook-select-menu { right:auto; left:0; }
 .nook-td-alt { margin:10px 0 0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nook-td-lines { margin:6px -8px 0; padding:0; list-style:none; }
 .nook-td-line { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 8px; border-radius:var(--radius-md); }

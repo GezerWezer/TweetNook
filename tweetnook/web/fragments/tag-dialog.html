@@ -156,7 +156,20 @@
                         <!-- Captions, alt text and on-screen text for the item on the stage -->
                         <template x-if="tagMediaItems.length">
                             <section class="nook-td-section nook-td-text" aria-label="Media text" x-show="tagMediaSelected() && !tagMediaSelected().quoteCard"
-                                     x-html="tagMediaTextHtml()" @click="tagMediaClick($event)" @keydown="tagMediaTextKeydown($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)"></section>
+                                     @click="tagMediaClick($event)" @keydown="tagMediaTextKeydown($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)">
+                                <div style="display: contents" x-html="tagMediaTextHeadHtml()"></div>
+                                <div id="nook-td-panel" :role="tagMediaTabs().length > 1 ? 'tabpanel' : null" :aria-labelledby="tagMediaTabs().length > 1 ? 'nook-td-tab-' + tagMediaActiveTab() : null">
+                                    <!-- Outside the rendered list, so choosing a track keeps focus on the dropdown -->
+                                    <template x-if="tagCaptionTrackOptions().length > 1">
+                                        <div class="nook-td-subnote">
+                                            <div class="nook-select is-compact nook-td-track" x-data="nookSelect({ label: 'Caption track', options: () => tagCaptionTrackOptions(), value: () => tagCaptionTrack()?.index, choose: index => tagCaptionPickTrack(index) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                                <!-- include settings/select-body.html -->
+                                            </div>
+                                        </div>
+                                    </template>
+                                    <div x-html="tagMediaTextBodyHtml()"></div>
+                                </div>
+                            </section>
                         </template>
 
                         <!-- Kept at the foot of the column, below the read text -->

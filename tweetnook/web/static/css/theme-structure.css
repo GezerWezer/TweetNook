@@ -209,8 +209,7 @@
 [data-edge="bevel"] .nook-field,
 [data-edge="bevel"] .nook-input,
 [data-edge="bevel"] .nook-search,
-[data-edge="bevel"] .nook-select-trigger,
-[data-edge="bevel"] .nook-td-track-btn {
+[data-edge="bevel"] .nook-select-trigger {
     border: 1px solid;
     border-color: var(--bevel-sunken);
     background: var(--field-bg);
@@ -243,8 +242,7 @@
     [data-edge="bevel"] .nook-select.is-compact .nook-select-trigger { min-height: 36px; }
 }
 [data-edge="bevel"] .nook-select-value { font-size: 15px; line-height: 20px; }
-[data-edge="bevel"] .nook-select-chevron,
-[data-edge="bevel"] .nook-td-track-btn svg {
+[data-edge="bevel"] .nook-select-chevron {
     align-self: stretch;
     align-items: center;
     justify-content: center;
@@ -255,8 +253,7 @@
     color: var(--button-text);
     box-shadow: var(--bevel-raised-inner);
 }
-[data-edge="bevel"] .nook-select-trigger:is(:active, [aria-expanded="true"]) .nook-select-chevron,
-[data-edge="bevel"] .nook-td-track-btn:is(:active, [aria-expanded="true"]) svg {
+[data-edge="bevel"] .nook-select-trigger:is(:active, [aria-expanded="true"]) .nook-select-chevron {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
@@ -313,7 +310,7 @@
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
-[data-edge="bevel"] .nook-td :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab, .nook-td-track-btn):focus-visible {
+[data-edge="bevel"] .nook-td :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab):focus-visible {
     outline: 1px var(--bevel-focus-style) currentColor;
     outline-offset: -3px;
 }
@@ -450,10 +447,10 @@
     background: var(--field-bg);
     color: var(--accent-color);
 }
-[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-td-track-menu, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
-[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-td-track-menu, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     background: var(--field-bg);
 }
 [data-edge="bevel"] .nook-select-menu ul { padding: 0; }

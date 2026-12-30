@@ -4,7 +4,7 @@
 // and how a video's lines are grouped. Layout, playback and box placement need a browser.
 
 const assert = require('node:assert/strict');
-const { appScripts } = require('./page_scripts.cjs');
+const { appScripts, pageHtml } = require('./page_scripts.cjs');
 const {
     browserContext,
     immediateComponent,
@@ -32,6 +32,7 @@ function dialogWith(tweets) {
     return { context, dialog, requests, open };
 }
 
+const textHtml = dialog => dialog.tagMediaTextHeadHtml() + dialog.tagMediaTextBodyHtml();
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const itemKeys = dialog => Array.from(dialog.tagMediaItems, item => (item.quoteCard ? 'quote card' : `${item.quoted ? 'quoted ' : ''}${item.m.media_key}`));
 
@@ -133,7 +134,7 @@ test('a video lists each line once, with when it first shows, and lights the lin
     const rows = html => [...html.matchAll(/<li class="nook-td-line([^"]*)"( data-line="([^"]*)")?[^>]*>\s*<span class="nook-td-line-text">([^<]*)</g)]
         .map(match => [match[4], match[1].replace('is-seek', '').trim(), match[3] ?? null]);
     dialog.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: 0.5, paused: false } });
-    const first = dialog.tagMediaTextHtml();
+    const first = textHtml(dialog);
     assert.match(first, /<h3 id="nook-td-text-heading">Text in video<\/h3><span class="nook-td-badge">3<\/span>/);
     assert.deepEqual(rows(first), [
         ['BREAKING NEWS', 'is-on', 'breaking news'], ['Low', 'is-unsure is-on', 'low'], ['Weather', '', 'weather'],
@@ -171,7 +172,7 @@ test('a video lists each line once, with when it first shows, and lights the lin
     assert.doesNotMatch(first, /Poster only/);
 
     dialog.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: 2, paused: true } });
-    assert.deepEqual(rows(dialog.tagMediaTextHtml()), [
+    assert.deepEqual(rows(textHtml(dialog)), [
         ['BREAKING NEWS', 'is-on', 'breaking news'], ['Low', 'is-unsure', 'low'], ['Weather', 'is-on', 'weather'],
     ]);
 });
@@ -200,10 +201,10 @@ test('caption spans overlap across readings, and a timed row seeks inside even a
     assert.deepEqual(Array.from(dialog.tagMediaActiveLines), ['persistent', 'later']);
     dialog.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: 5, paused: true } });
     assert.deepEqual(Array.from(dialog.tagMediaActiveLines), []);
-    assert.match(dialog.tagMediaTextHtml(), /data-line="early" data-tag-act="seek" data-time="650"/);
-    assert.match(dialog.tagMediaTextHtml(), /data-line="later" data-tag-act="seek" data-time="2000"/);
+    assert.match(textHtml(dialog), /data-line="early" data-tag-act="seek" data-time="650"/);
+    assert.match(textHtml(dialog), /data-line="later" data-tag-act="seek" data-time="2000"/);
     dialog.tagMediaText['1'].readings.pop();
-    assert.match(dialog.tagMediaTextHtml(), /data-line="persistent" data-tag-act="seek" data-time="450"/);
+    assert.match(textHtml(dialog), /data-line="persistent" data-tag-act="seek" data-time="450"/);
 });
 
 test('a picture lists a repeated line once and lights every box it was read in', async () => {
@@ -214,7 +215,7 @@ test('a picture lists a repeated line once and lights every box it was read in',
         readings: [{ media_key: 'a', part: 'image', width: 100, height: 100, lines: [line('SALE'), line('Shoes'), line('sale')] }],
     });
     await settle();
-    const markup = dialog.tagMediaTextHtml();
+    const markup = textHtml(dialog);
     assert.deepEqual([...markup.matchAll(/data-line="([^"]*)">\s*<span class="nook-td-line-text">([^<]*)</g)].map(match => [match[2], match[1]]),
         [['SALE', 'sale'], ['Shoes', 'shoes']]);
     const stage = parseFakeHTML(`<div class="nook-td-stage">${dialog.tagMediaStageHtml()}</div>`)[0];
@@ -234,7 +235,7 @@ test('a quoted post without media shows no text section', () => {
     const { dialog, open } = dialogWith([{ tweet_id: '1', media: [photo('a')], quoted_tweet: { tweet_id: '2', text: 'words' } }]);
     open('1');
     dialog.tagMediaPick(1);
-    assert.equal(dialog.tagMediaTextHtml(), '');
+    assert.equal(textHtml(dialog), '');
 });
 
 test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and copies the active tab', async () => {
@@ -271,12 +272,12 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     // Captions is the default tab; stage OCR boxes stay hidden until On-screen is active.
     assert.equal(dialog.tagMediaActiveTab(), 'captions');
     assert.equal(dialog.tagMediaBoxesVisible(), false);
-    const ccHtml = dialog.tagMediaTextHtml();
+    const ccHtml = textHtml(dialog);
     assert.match(ccHtml, /role="tablist"/);
     assert.match(ccHtml, /id="nook-td-tab-captions"[^>]*aria-selected="true"/);
     assert.match(ccHtml, /id="nook-td-tab-ocr"[^>]*aria-selected="false"/);
     assert.match(ccHtml, /English · Auto-generated/);
-    assert.match(ccHtml, /<li class="nook-td-line is-seek" data-tag-act="seek-cc" data-time="50">/);
+    assert.match(ccHtml, /<li class="nook-td-line is-seek" data-tag-act="seek-cc" data-time="50" data-from="0"/);
     assert.doesNotMatch(ccHtml, /data-tag-act="boxes"/, 'Boxes tool is only shown on the On-screen tab');
 
     // Clicking a cue seeks slightly inside it and highlights the row immediately.
@@ -292,8 +293,7 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     const cueRow = { tagName: 'LI', dataset: { tagAct: 'seek-cc', time: '50' } };
     dialog.tagMediaClick({ target: { closest: () => cueRow } });
     assert.deepEqual(seeks, [0.05]);
-    assert.equal(dialog.tagCaptionTime, 50);
-    assert.match(dialog.tagMediaTextHtml(), /<li class="nook-td-line is-seek is-on" data-tag-act="seek-cc" data-time="50">/);
+    assert.match(textHtml(dialog), /<li class="nook-td-line is-seek is-on" data-tag-act="seek-cc" data-time="50" data-from="0"/);
 
     // Drag-selecting text on a cue row does not seek.
     const origSel = context.window.getSelection;
@@ -322,7 +322,7 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     assert.equal(dialog.tagMediaBoxesVisible(), true);
 
     // On-screen shows the repeat summary subnote and toggles repeated lines cleanly.
-    const ocrHtml = dialog.tagMediaTextHtml();
+    const ocrHtml = textHtml(dialog);
     assert.match(ocrHtml, /2 lines repeated in captions hidden/);
     assert.match(ocrHtml, /data-tag-act="all">Show all</);
     assert.match(ocrHtml, /data-tag-act="boxes"/);
@@ -330,7 +330,7 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     assert.doesNotMatch(ocrHtml, /Look at the chart/);
 
     dialog.tagMediaClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { tagAct: 'all' } }) } });
-    const allHtml = dialog.tagMediaTextHtml();
+    const allHtml = textHtml(dialog);
     assert.match(allHtml, /Showing 2 lines repeated in captions/);
     assert.match(allHtml, /data-tag-act="all">Hide repeats</);
     assert.match(allHtml, /is-repeat[^>]*data-line="look at the chart"/);
@@ -367,7 +367,7 @@ test('alt text hides an empty On-screen tab, shows tabs when OCR has lines, and 
     await settle();
 
     // Photo A: Alt text only (0 OCR lines) -> single-source heading, no tab bar.
-    const aHtml = dialog.tagMediaTextHtml();
+    const aHtml = textHtml(dialog);
     assert.doesNotMatch(aHtml, /role="tablist"/);
     assert.match(aHtml, /<h3 id="nook-td-text-heading">Alt text<\/h3>/);
     assert.match(aHtml, /A golden retriever on a beach/);
@@ -381,8 +381,8 @@ test('alt text hides an empty On-screen tab, shows tabs when OCR has lines, and 
     // Photo B: Alt text + 2 OCR lines -> tabbed, defaulting to Alt text.
     dialog.tagMediaPick(1);
     assert.equal(dialog.tagMediaActiveTab(), 'alt');
-    assert.match(dialog.tagMediaTextHtml(), /role="tablist"/);
-    assert.match(dialog.tagMediaTextHtml(), /id="nook-td-tab-ocr"/);
+    assert.match(textHtml(dialog), /role="tablist"/);
+    assert.match(textHtml(dialog), /id="nook-td-tab-ocr"/);
 
     // Video V: all OCR lines repeat captions, so On-screen tab still appears for Show all.
     dialog.tagMediaSwitchTab('ocr');
@@ -394,7 +394,7 @@ test('alt text hides an empty On-screen tab, shows tabs when OCR has lines, and 
     assert.deepEqual(Array.from(dialog.tagMediaTabs(), t => t.id), ['captions', 'ocr']);
 });
 
-test('multiple caption tracks use a custom listbox instead of a native select', async () => {
+test('multiple caption tracks use the shared dropdown', async () => {
     const { dialog, requests, open } = dialogWith([{
         tweet_id: '1',
         media: [{ ...video('v'), captions: [{ language: 'en', auto: true }, { language: 'es', auto: false }] }],
@@ -406,24 +406,50 @@ test('multiple caption tracks use a custom listbox instead of a native select', 
             { media_key: 'v', index: 1, language: 'es', auto: false, cues: [{ start_ms: 0, end_ms: 1000, text: 'Hola' }] },
         ],
     });
-    requests.find(r => r.url.endsWith('/ocr')).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [] });
+    requests.find(r => r.url.endsWith('/ocr')).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [{ media_key: 'v', part: 'frames', time_ms: 0, lines: [line('Sign')] }] });
     await settle();
 
-    const closed = dialog.tagMediaTextHtml();
-    assert.doesNotMatch(closed, /<select/i);
-    assert.match(closed, /data-tag-act="track-menu"/);
-    assert.match(closed, /Hello/);
+    assert.match(textHtml(dialog), /Hello/);
+    assert.deepEqual(Array.from(dialog.tagCaptionTrackOptions(), option => ({ ...option })), [
+        { value: 0, label: 'English · Auto-generated' }, { value: 1, label: 'Spanish' },
+    ]);
+    // The dropdown is a component of its own beside the list, so it keeps focus and its keys.
+    const page = pageHtml();
+    assert.match(page, /x-if="tagCaptionTrackOptions\(\)\.length > 1"[\s\S]{0,400}x-data="nookSelect\(\{ label: 'Caption track'/);
+    assert.equal(dialog.tagMediaKeydown({ key: 'ArrowRight', target: { closest: s => (s.includes('.nook-select') ? {} : null) } }), false);
 
-    dialog.tagMediaClick({ target: { closest: s => (s === '[data-tag-act]' ? { tagName: 'BUTTON', dataset: { tagAct: 'track-menu' } } : {}) } });
-    const opened = dialog.tagMediaTextHtml();
-    assert.match(opened, /role="listbox"/);
-    assert.match(opened, /data-tag-act="track" data-track="1"/);
+    dialog.tagCaptionPickTrack(1);
+    assert.match(textHtml(dialog), /Hola/);
+    assert.equal(dialog.tagCaptionTrack().language, 'es');
 
-    dialog.tagMediaClick({ target: { closest: s => (s === '[data-tag-act]' ? { tagName: 'LI', dataset: { tagAct: 'track', track: '1' } } : {}) } });
-    assert.equal(dialog.tagCaptionMenuOpen, false);
-    assert.equal(dialog.tagCaptionTrackIndex, 1);
-    assert.match(dialog.tagMediaTextHtml(), /Hola/);
-    assert.match(dialog.tagMediaTextHtml(), /Spanish/);
+    dialog.tagMediaSwitchTab('ocr');
+    assert.equal(dialog.tagCaptionTrackOptions().length, 0, 'the dropdown belongs to the Captions tab');
+});
+
+test('playback marks the spoken caption without rendering the transcript again', async () => {
+    const { context, dialog, requests, open } = dialogWith([{
+        tweet_id: '1',
+        media: [{ ...video('v'), captions: [{ language: 'en', auto: false }] }],
+    }]);
+    open('1');
+    requests.find(r => r.url.endsWith('/captions')).answer({
+        tracks: [{ media_key: 'v', index: 0, language: 'en', auto: false, cues: [
+            { start_ms: 1000, end_ms: 2000, text: 'One' }, { start_ms: 2000, end_ms: 3000, text: 'Two' },
+        ] }],
+    });
+    await settle();
+    const rows = parseFakeHTML(`<div>${textHtml(dialog)}</div>`)[0].querySelectorAll('.nook-td-line');
+    context.document.querySelectorAll = selector => (selector === '.nook-td-text .nook-td-line[data-from]' ? rows : []);
+    const marked = () => rows.filter(row => row.classList.contains('is-on')).map(row => row.querySelector('.nook-td-line-text').textContent);
+    // Alpine renders markup again when state it read is written, so playback writes none.
+    const written = [];
+    const watched = new Proxy(dialog, { set(target, key, value) { written.push(key); return Reflect.set(target, key, value); } });
+
+    for (const [time, spoken] of [[0.5, []], [1.2, ['One']], [1.6, ['One']], [2.4, ['Two']], [5, []]]) {
+        watched.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: time, paused: false } });
+        assert.deepEqual(marked(), spoken);
+    }
+    assert.deepEqual(written, []);
 });
 
 run();

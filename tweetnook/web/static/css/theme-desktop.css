@@ -415,24 +415,12 @@
 }
 [data-edge="bevel"] .nook-td-lines { padding: 2px; }
 [data-edge="bevel"] .nook-td-line-time { padding: 0 4px; }
-[data-edge="bevel"] .nook-td-track-picker { max-width: 100%; }
-[data-edge="bevel"] .nook-td-track-btn {
-    min-width: 0;
-    padding: 4px 3px 4px 8px;
-    gap: 10px;
-    color: var(--text-primary);
-    font-weight: 400;
-}
-[data-edge="bevel"] .nook-td-track-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-edge="bevel"] .nook-td-track-btn svg { flex: none; width: 22px; height: auto; padding: 3px; }
-[data-edge="bevel"] .nook-td-track-menu { min-width: 100%; width: max-content; max-width: min(350px, 90vw); }
-[data-edge="bevel"] .nook-td-track-menu .nook-option { padding: 4px 8px; font-size: 13px; }
 
 @media (min-width: 701px) {
     [data-edge="bevel"] .nook-td-body.has-media > .nook-td-side { padding-left: 2px; }
 }
 @media (max-width: 640px), (pointer: coarse) {
-    [data-edge="bevel"] .nook-td-side :is(.nook-td-link, .nook-td-chip, .nook-td-delete, .nook-td-line, .nook-td-track-btn, .nook-td-text-tool) {
+    [data-edge="bevel"] .nook-td-side :is(.nook-td-link, .nook-td-chip, .nook-td-delete, .nook-td-line, .nook-select-trigger, .nook-td-text-tool) {
         min-height: 40px;
     }
     [data-edge="bevel"] .nook-td-step { width: 40px; height: 40px; margin-top: -20px; }
