@@ -473,7 +473,8 @@ class SchemaMixin(ConnectionMixin):
         v11 computed those flags from an incomplete list of placeholder texts. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
         store's author, like-order and feed-card tables. v15 and older keep tags in archive
-        rows and lack the OCR tables.
+        rows, lack the OCR and caption tables, and have indexes that were later dropped or
+        narrowed.
         """
         with self.transaction():
             if current_version < 13:
