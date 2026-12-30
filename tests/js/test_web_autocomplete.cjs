@@ -248,13 +248,13 @@ test('autocomplete offers in: as places to look, and capsules only the ones that
     assert.deepEqual(suggest('coffee in').map(([prefix]) => prefix), ['in:']);
     assert.deepEqual(suggest('coffee in:'), [
         ['in:', 'text', 'Only the tweet\u2019s own text'],
-        ['in:', 'media', 'Only text in images and videos'],
+        ['in:', 'media', 'Only OCR, captions, or alt text'],
         ['in:', 'description', 'Only tag descriptions'],
     ]);
     // Descriptions are left out unless asked for, so there is nothing to exclude.
     assert.deepEqual(suggest('coffee -in:'), [
         ['-in:', 'text', 'Skip the tweet\u2019s own text'],
-        ['-in:', 'media', 'Skip text in images and videos'],
+        ['-in:', 'media', 'Skip OCR, captions, or alt text'],
     ]);
     for (const option of component.inOptions) {
         assert.match(component.suggestionGlyph(option.glyph), /^<svg [^>]*viewBox=/, option.glyph);

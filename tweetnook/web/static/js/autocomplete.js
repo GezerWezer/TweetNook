@@ -117,7 +117,7 @@ function searchAutocomplete() {
         // Descriptions are only looked in on request, so excluding them changes nothing.
         inOptions: [
             { prefix: 'in:', value: 'text', glyph: 'edit', desc: 'Only the tweet\u2019s own text', excludeDesc: 'Skip the tweet\u2019s own text' },
-            { prefix: 'in:', value: 'media', glyph: 'text-in-media', desc: 'Only text in images and videos', excludeDesc: 'Skip text in images and videos' },
+            { prefix: 'in:', value: 'media', glyph: 'text-in-media', desc: 'Only OCR, captions, or alt text', excludeDesc: 'Skip OCR, captions, or alt text' },
             { prefix: 'in:', value: 'description', glyph: 'note-lines', desc: 'Only tag descriptions' }
         ],
 
