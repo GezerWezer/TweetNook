@@ -1,5 +1,7 @@
 """Video subtitles saved with the archive."""
 
+from pydantic import Field
+
 from .common import ApiModel
 
 
@@ -17,6 +19,10 @@ class Cue(ApiModel):
 class CaptionMatch(Cue):
     media_key: str
     index: int
+    matched: list[int] = Field(
+        description="Indexes of the words of `text` that matched. Words are runs of letters and "
+        "digits, as search splits text."
+    )
 
 
 class CaptionTrack(CaptionMetadata):

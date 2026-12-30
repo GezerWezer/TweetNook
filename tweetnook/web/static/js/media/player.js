@@ -432,8 +432,9 @@ function syncVideoCaptions(video, player) {
         player.append(overlay);
     }
     const now = video.currentTime * 1000;
+    const matches = [...player.querySelectorAll('[data-caption-match]')];
     // The caption the jump button went to, while the video is still on it.
-    const forced = video.captionJump && [...player.querySelectorAll('[data-caption-match]')].find(node =>
+    const forced = video.captionJump && matches.find(node =>
         node.dataset.at === video.captionJump && now >= Number(node.dataset.from) && now < Number(node.dataset.to));
     if (!forced) video.captionJump = null;
     const show = (captionsEnabled || forced) && (now > 0 || !video.paused || forced);
@@ -447,10 +448,18 @@ function syncVideoCaptions(video, player) {
             // Turning captions off and on does.
         });
     }
-    const text = show ? (forced ? forced.dataset.captionMatch : video.captionTrack?.cues
-        .filter(cue => now >= cue.start_ms && now < cue.end_ms).map(cue => cue.text).join('\n')) : '';
-    if (overlay.firstChild.textContent !== (text || '')) overlay.firstChild.textContent = text || '';
-    overlay.hidden = !text;
+    const cues = !show ? [] : forced ? [{ start_ms: forced.dataset.from, end_ms: forced.dataset.to, text: forced.dataset.captionMatch }]
+        : (video.captionTrack?.cues || []).filter(cue => now >= cue.start_ms && now < cue.end_ms);
+    const markup = cues.map(cue => {
+        const match = matches.find(node => node.dataset.from === String(cue.start_ms)
+            && node.dataset.to === String(cue.end_ms) && node.dataset.captionMatch === cue.text);
+        return captionMarkup(cue.text, match?.dataset.matched.split(' ').filter(Boolean).map(Number));
+    }).join('\n');
+    if (overlay.captionMarkup !== markup) {
+        overlay.captionMarkup = markup;
+        overlay.firstChild.innerHTML = markup;
+    }
+    overlay.hidden = !markup;
 }
 
 function renderVideoControlBar() {
@@ -577,8 +586,8 @@ function tweetNookPlayerAction(video, action) {
             if (!clip.captionTrack) clip.captionLoading = false;
             syncVideoCaptions(clip, tweetNookVideoPlayer(clip));
         });
-    } else if (action === 'text-match') {
-        tweetNookSeekVideoText(video);
+    } else if (action === 'text-match' || action === 'caption-match') {
+        tweetNookSeekVideoText(video, action);
     } else if (action === 'mute') {
         tweetNookChangeVideoAudio(video, video.volume === 0 ? false : !video.muted, video.volume || 1);
     } else if (action === 'fullscreen') {

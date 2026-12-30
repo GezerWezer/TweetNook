@@ -3503,6 +3503,14 @@
           "index": {
             "type": "integer",
             "title": "Index"
+          },
+          "matched": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Matched",
+            "description": "Indexes of the words of `text` that matched. Words are runs of letters and digits, as search splits text."
           }
         },
         "additionalProperties": true,
@@ -3512,7 +3520,8 @@
           "end_ms",
           "text",
           "media_key",
-          "index"
+          "index",
+          "matched"
         ],
         "title": "CaptionMatch"
       },

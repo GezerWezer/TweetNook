@@ -848,6 +848,8 @@
         color: var(--button-text);
         font-family: inherit;
     }
+    /* This bar is opaque, so captions clear it rather than running over its top edge. */
+    [data-edge="bevel"] .media-video-player:not(.is-native-ui-hidden, :fullscreen) .video-captions { bottom: 68px; }
     [data-edge="bevel"] .video-control-row { gap: 4px; }
     [data-edge="bevel"] .video-control-row .video-button {
         flex-basis: 30px;

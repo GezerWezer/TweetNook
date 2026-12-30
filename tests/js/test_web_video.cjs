@@ -267,7 +267,7 @@ test('video duration uses loaded metadata and shows only while the control bar i
 test('captions stay off on muted autoplay until explicitly enabled', () => {
     const context = browserContext();
     const { syncVideoCaptions } = loadScripts(context, appScripts(), '({syncVideoCaptions})');
-    const overlay = { firstChild: { textContent: '' } };
+    const overlay = { firstChild: { innerHTML: '' } };
     const player = {
         querySelector(selector) { return selector === '.video-captions' ? overlay : null; },
         querySelectorAll() { return []; },
@@ -278,13 +278,13 @@ test('captions stay off on muted autoplay until explicitly enabled', () => {
     };
     syncVideoCaptions(video, player);
     assert.equal(overlay.hidden, true);
-    assert.equal(overlay.firstChild.textContent, '');
+    assert.equal(overlay.firstChild.innerHTML, '');
     const reopened = browserContext();
     reopened.localStorage.setItem('tweetnook.captions', 'on');
     const restored = loadScripts(reopened, appScripts(), 'syncVideoCaptions');
     restored(video, player);
     assert.equal(overlay.hidden, false);
-    assert.equal(overlay.firstChild.textContent, 'Hello');
+    assert.equal(overlay.firstChild.innerHTML, 'Hello');
 });
 
 test('captions that failed to load are asked for again only when turned off and on', async () => {
@@ -292,7 +292,7 @@ test('captions that failed to load are asked for again only when turned off and 
     context.localStorage.setItem('tweetnook.captions', 'on');
     const { syncVideoCaptions, tweetNookPlayerAction } = loadScripts(
         context, appScripts(), '({syncVideoCaptions, tweetNookPlayerAction})');
-    const overlay = { firstChild: { textContent: '' } };
+    const overlay = { firstChild: { innerHTML: '' } };
     const player = {
         classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
         querySelector: selector => (selector === '.video-captions' ? overlay : null),
@@ -321,7 +321,7 @@ test('captions that failed to load are asked for again only when turned off and 
     tweetNookPlayerAction(video, 'captions');
     await settle();
     assert.equal(requests, 2);
-    assert.equal(overlay.firstChild.textContent, 'Hello');
+    assert.equal(overlay.firstChild.innerHTML, 'Hello');
     assert.equal(overlay.hidden, false);
 });
 

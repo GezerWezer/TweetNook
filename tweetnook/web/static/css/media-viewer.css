@@ -624,9 +624,10 @@
     -webkit-box-decoration-break: clone;
 }
 .is-native-ui-hidden .video-captions { bottom: 9%; }
-@media (max-width: 768px) {
+@media (max-width: 640px), (pointer: coarse) {
     .media-video-player:not(.lightbox-video-player):not(:fullscreen) .video-captions { bottom: 48px; }
-    .lightbox-video-player .video-captions { bottom: calc(88px + var(--video-controls-bottom, 0px)); }
+    /* Above the post's action buttons, which would cover all but one line. */
+    .lightbox-video-player .video-captions { bottom: calc(152px + var(--video-controls-bottom, 0px)); }
     .lightbox-video-player.is-native-ui-hidden .video-captions { bottom: calc(72px + var(--video-controls-bottom, 0px)); }
 }
 .media-video-player:fullscreen .video-captions {

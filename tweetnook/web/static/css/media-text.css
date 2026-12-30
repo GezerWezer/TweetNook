@@ -40,15 +40,19 @@
    before the flight would drift off its words, and the seek button would sit at
    the viewer's edge, outside the shrinking picture. */
 .is-video-motion .media-text-match,
-.is-video-motion .media-text-jump { visibility: hidden; }
+.is-video-motion .media-text-jumps { visibility: hidden; }
 
-/* Seeks to the next frame that shows a match, at the time it names. It sits in the
-   corner the duration badge and controls leave free. */
-.media-text-jump {
+/* Each seeks to its next match, at the time it names: one for text on screen, one for
+   captions. They sit in the corner the duration badge and controls leave free. */
+.media-text-jumps {
     position: absolute;
     top: 12px;
     left: 12px;
     z-index: 2;
+    display: flex;
+    gap: 6px;
+}
+.media-text-jump {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -79,13 +83,22 @@
     outline-offset: 2px;
 }
 /* Above the control bar and the duration badge. */
-.media-text-jump.is-low {
+.media-text-jumps.is-low {
     top: auto;
     bottom: 72px;
 }
 /* The phone viewer's top corners hold its close button. */
-.lightbox-video-player .media-text-jump,
-.lightbox-video-player .media-text-jump.is-low { top: auto; bottom: calc(80px + var(--video-controls-bottom, 0px)); }
+.lightbox-video-player .media-text-jumps,
+.lightbox-video-player .media-text-jumps.is-low { top: auto; bottom: calc(80px + var(--video-controls-bottom, 0px)); }
+
+/* The matched words of a caption, filled rather than tinted: an accent can be too dark to
+   read on the caption's own background, and it always contrasts with its text colour. */
+.video-captions mark {
+    border-radius: 0.15em;
+    background: var(--media-text-match);
+    box-shadow: 0 0 0 0.08em var(--media-text-match);
+    color: var(--media-text-match-text);
+}
 
 /* Where the matches are along the seek bar, over its track. */
 .video-text-marks {

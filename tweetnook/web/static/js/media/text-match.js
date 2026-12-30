@@ -1,7 +1,8 @@
 /**
  * Search matches in the text read from images and videos: a box over each matched word
  * of a photo, a link card's image or a video's poster, and for a video the frames that
- * show one, with a button that seeks to them and marks on the seek bar.
+ * show one, with a button that seeks to them and marks on the seek bar. Matches in a
+ * video's captions have a button of their own, and are marked in the caption as it shows.
  *
  * The server sends the matching lines with each search page (`ocr_matches`), each line's
  * box in the pixels of the picture read and where each word lies along it. A box is an
@@ -157,41 +158,87 @@ function captionSeekMs(cue) {
     return start;
 }
 
-// A video's overlays and its seek button. Frame matches start where the video shows the
-// text, which a resting poster doesn't, so the button names when.
+// A caption with its matched words marked, a run of them as one. `matched` counts words as the
+// server splits them (line_words in storage/ocr.py): runs of letters and digits.
+function captionMarkup(text, matched = []) {
+    const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+    const runs = [];
+    for (const index of matched) {
+        const word = words[index], run = runs[runs.length - 1];
+        if (!word) continue;
+        const end = word.index + word[0].length;
+        if (run?.last === index - 1) Object.assign(run, { end, last: index });
+        else runs.push({ start: word.index, end, last: index });
+    }
+    let offset = 0;
+    const parts = runs.map(({ start, end }) => {
+        const before = text.slice(offset, start);
+        offset = end;
+        return html`${before}<mark>${text.slice(start, end)}</mark>`;
+    });
+    return String(html`${parts}${text.slice(offset)}`);
+}
+
+// The buttons that seek to a video's matches: one for text on screen and one for speech, since
+// a video often shows a word at one time and says it at another. `matches` selects the elements
+// that carry each kind's times.
+const MEDIA_TEXT_JUMPS = {
+    'text-match': {
+        matches: 'svg[data-text-match="frame"]', label: 'Show the search text',
+        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg>',
+    },
+    'caption-match': {
+        matches: '[data-caption-match]', label: 'Show the matching caption',
+        get icon() { return videoIcon('captions'); },
+    },
+};
+
+function renderMediaTextJump(action, times) {
+    if (!times.length) return '';
+    const { label, icon } = MEDIA_TEXT_JUMPS[action];
+    const time = mediaTextTimeLabel(Math.min(...times));
+    return html`<button type="button" class="media-text-jump" data-video-action="${action}" aria-label="${label} at ${time}" title="${label}">${rawHTML(icon)}<span data-text-match-time>${time}</span></button>`;
+}
+
+// A video's overlays and its seek buttons. Matches start where the video shows or says the
+// words, which a resting poster doesn't, so each button names when.
 function renderVideoTextMatches(readings, { jump = true, lineKey } = {}) {
     const poster = readings.find(reading => reading.part === 'poster');
     const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
     const captions = readings.filter(reading => reading.part === 'captions');
-    const speech = captions.map(cue => html`<span hidden data-from="${cue.start_ms}" data-to="${cue.end_ms}" data-at="${captionSeekMs(cue)}" data-caption-match="${cue.text}"></span>`).join('');
+    const speech = captions.map(cue => html`<span hidden data-from="${cue.start_ms}" data-to="${cue.end_ms}" data-at="${captionSeekMs(cue)}" data-caption-match="${cue.text}" data-matched="${(cue.matched || []).join(' ')}"></span>`).join('');
     const overlays = speech + [poster && renderMediaTextOverlay(poster, 'poster', { lineKey }), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', { ...group, lineKey }))]
         .filter(Boolean).join('');
     if (!overlays) return '';
-    const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).concat(captions.map(captionSeekMs)).sort((a, b) => a - b)[0];
-    const button = jump && first !== undefined ? html`<button type="button" class="media-text-jump" data-video-action="text-match" aria-label="Show the search text at ${mediaTextTimeLabel(first)}" title="Show the search text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg><span data-text-match-time>${mediaTextTimeLabel(first)}</span></button>` : '';
-    return overlays + String(button);
+    if (!jump) return overlays;
+    const buttons = [
+        renderMediaTextJump('text-match', groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at)),
+        renderMediaTextJump('caption-match', captions.map(captionSeekMs)),
+    ].filter(Boolean);
+    return overlays + (buttons.length ? String(html`<div class="media-text-jumps">${buttons}</div>`) : '');
 }
 
-// The times a video's seek button shows its matches at, from its rendered overlays.
-function videoTextTimes(player) {
-    return [...player.querySelectorAll('svg[data-text-match="frame"], [data-caption-match]')]
+// The times of a video's matches, all of them or one button's, from its rendered overlays.
+function videoTextTimes(player, action = null) {
+    const kinds = action ? [MEDIA_TEXT_JUMPS[action]] : Object.values(MEDIA_TEXT_JUMPS);
+    return [...player.querySelectorAll(kinds.map(kind => kind.matches).join(', '))]
         .map(overlay => Number(overlay.dataset.at))
         .filter((time, index, times) => Number.isFinite(time) && times.indexOf(time) === index)
         .sort((a, b) => a - b);
 }
 
 // The match after the current position, or the first again from the last.
-function nextVideoTextTime(video, player) {
-    const times = videoTextTimes(player);
+function nextVideoTextTime(video, player, action) {
+    const times = videoTextTimes(player, action);
     if (!times.length) return null;
     const now = (Number(video.currentTime) || 0) * 1000;
     const started = now > 0 || !video.paused;
     return times.find(time => started ? time > now + MEDIA_TEXT_FRAME_LEAD_MS : time >= now) ?? times[0];
 }
 
-function tweetNookSeekVideoText(video) {
+function tweetNookSeekVideoText(video, action = 'text-match') {
     const player = tweetNookVideoPlayer(video);
-    const time = player && nextVideoTextTime(video, player);
+    const time = player && nextVideoTextTime(video, player, action);
     if (time === null || time === undefined) return;
     // A resting feed video loads nothing (preload="none"), and seeking one that has no
     // data only moves where it would start.
@@ -199,7 +246,7 @@ function tweetNookSeekVideoText(video) {
     // The button shows the text, which playing on would carry past before it could be read.
     // It pauses as the play button does, so autoplay leaves it paused.
     if (!video.paused) video.pause();
-    video.captionJump = String(time);
+    video.captionJump = action === 'caption-match' ? String(time) : null;
     video.currentTime = time / 1000;
     if (video.dataset?.captions) syncVideoCaptions(video, player);
     tweetNookSyncMediaText(video);
@@ -304,7 +351,7 @@ function tweetNookPlaceMediaText(media) {
 }
 
 // Shows a video's poster boxes until it starts and then the boxes of the frame on screen,
-// keeps the seek button pointing at the next match, and marks the matches on the seek
+// keeps each seek button pointing at its next match, and marks the matches on the seek
 // bar once the player has one. Runs with the player's own time updates.
 function tweetNookSyncMediaText(video) {
     if (!video?.hasAttribute?.('data-search-text')) return;
@@ -325,34 +372,34 @@ function tweetNookSyncMediaText(video) {
         else placeMediaTextOverlay(overlay, kind === 'poster' && posterShown ? posterImage : video);
     });
     avoidVideoTextBoxes(player);
-    const next = nextVideoTextTime(video, player);
-    const label = player.querySelector('[data-text-match-time]');
-    if (label && next !== null) {
-        const text = mediaTextTimeLabel(next);
-        if (label.textContent !== text) {
-            label.textContent = text;
-            label.parentElement.setAttribute('aria-label', `Show the search text at ${text}`);
-        }
-    }
+    player.querySelectorAll('.media-text-jump').forEach(button => {
+        const action = button.dataset.videoAction;
+        const next = nextVideoTextTime(video, player, action);
+        const time = button.querySelector('[data-text-match-time]');
+        const text = next === null ? time.textContent : mediaTextTimeLabel(next);
+        if (time.textContent === text) return;
+        time.textContent = text;
+        button.setAttribute('aria-label', `${MEDIA_TEXT_JUMPS[action].label} at ${text}`);
+    });
     syncVideoTextMarks(video, player);
 }
 
-// The seek button rests in the top corner, where a screen recording's address bar is,
-// and drops to the bottom one while a box on screen would be under it there.
+// The seek buttons rest in the top corner, where a screen recording's address bar is,
+// and drop to the bottom one while a box on screen would be under them there.
 function avoidVideoTextBoxes(player) {
-    const button = player.querySelector('.media-text-jump');
-    if (!button) return;
+    const buttons = player.querySelector('.media-text-jumps');
+    if (!buttons) return;
     const frame = player.getBoundingClientRect();
     const top = {
-        left: frame.left + button.offsetLeft, right: frame.left + button.offsetLeft + button.offsetWidth,
-        top: frame.top + 12, bottom: frame.top + 12 + button.offsetHeight,
+        left: frame.left + buttons.offsetLeft, right: frame.left + buttons.offsetLeft + buttons.offsetWidth,
+        top: frame.top + 12, bottom: frame.top + 12 + buttons.offsetHeight,
     };
     const shown = [...player.querySelectorAll('svg[data-text-match]')].filter(overlay => !overlay.hasAttribute('hidden'));
     const covered = shown.flatMap(overlay => [...overlay.querySelectorAll('rect')]).some(rect => {
         const box = rect.getBoundingClientRect();
         return box.left < top.right && box.right > top.left && box.top < top.bottom && box.bottom > top.top;
     });
-    button.classList.toggle('is-low', covered);
+    buttons.classList.toggle('is-low', covered);
 }
 
 function syncVideoTextMarks(video, player) {

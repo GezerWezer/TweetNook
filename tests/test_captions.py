@@ -241,7 +241,8 @@ def test_a_repost_gets_the_captions_of_the_post_it_shows(tmp_path):
         assert [row["tweet_id"] for row in search_posts(store, "window").rows] == ["2"]
         # The card shows post 1's video, so the cues to jump to are listed under it.
         matches = store.caption_matching_cues(["2"], ["window"])
-        assert matches == {"1": [{**CUE, "media_key": "7_9", "index": 0}]}
+        cue = {**CUE, "media_key": "7_9", "index": 0}
+        assert matches == {"1": [{**cue, "matched": [CUE["text"].split().index("window")]}]}
 
 
 def test_overlap_respects_time_and_content():

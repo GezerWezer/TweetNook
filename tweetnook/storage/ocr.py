@@ -505,16 +505,21 @@ class OcrMixin(ConnectionMixin):
 
     def caption_matching_cues(self, ids: Sequence[str], terms: Iterable[str]) -> dict:
         """Cues with a searched word, by the post whose media they are in: a repost's card shows
-        the reposted post's media."""
+        the reposted post's media. Each lists the indexes of its matching words in `matched`."""
         patterns = _term_patterns(terms)
         matches = {}
         if patterns:
             for tweet_id, tracks in self.caption_tracks(self._shown_posts(ids)).items():
                 for track in tracks:
                     for cue in track["cues"]:
-                        if _matched_words(_words(cue["text"]), patterns):
+                        if matched := _matched_words(_words(cue["text"]), patterns):
                             matches.setdefault(tweet_id, []).append(
-                                {**cue, "media_key": track["media_key"], "index": track["index"]}
+                                {
+                                    **cue,
+                                    "media_key": track["media_key"],
+                                    "index": track["index"],
+                                    "matched": matched,
+                                }
                             )
         return matches
 

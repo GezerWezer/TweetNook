@@ -291,27 +291,85 @@ test('the seek button goes to the next match, then back to the first', () => {
     assert.equal(element.currentTime, 4);
 });
 
-test('the seek button shows each spoken match inside its caption, also where two overlap', () => {
-    const cue = (start_ms, end_ms, text) => ({ media_key: '7_2', part: 'captions', lines: [], start_ms, end_ms, text });
+const cue = (start_ms, end_ms, text, matched = []) => ({ media_key: '7_2', part: 'captions', lines: [], start_ms, end_ms, text, matched });
+
+// A player with captions, and what its caption reads: its markup, or null while none shows.
+function captionedPlayer(app) {
+    const mounted = mountedPlayer(app);
+    mounted.video.dataset.captions = '/api/v1/tweets/1/captions';
+    mounted.video.captionTrack = { cues: [] };
+    mounted.player.insertAdjacentHTML('beforeend', '<div class="video-captions"><span></span></div>');
+    const overlay = mounted.player.querySelector('.video-captions');
+    overlay.firstChild = overlay.querySelector('span');
+    return { ...mounted, shown: () => (overlay.hidden ? null : overlay.captionMarkup) };
+}
+
+test('text on screen and speech each have a button, with its own icon, time and next match', () => {
+    const { app, tweetNookSeekVideoText } = appWithMatches([
+        reading('7_2', 'frames', 4000), reading('7_2', 'frames', 20000), cue(9000, 11000, 'said once', [0]), cue(15000, 16000, 'said twice', [0]),
+    ]);
+    const { player, video: element } = captionedPlayer(app);
+    const buttons = player.querySelectorAll('.media-text-jump');
+    assert.deepEqual(buttons.map(button => button.dataset.videoAction), ['text-match', 'caption-match']);
+    assert.match(app.renderMediaGrid([video], 'feed', { tweet_id: '1', media: [video] }, { highlightSearch: true }),
+        /data-video-action="caption-match"[^>]*><svg[^>]*><rect [^>]*><path d="M10 10a2\.5/, 'the CC icon of the captions control');
+    const labels = () => buttons.map(button => button.querySelector('[data-text-match-time]').textContent);
+    assert.deepEqual(labels(), ['0:04', '0:09']);
+
+    tweetNookSeekVideoText(element, 'caption-match');
+    assert.equal(element.currentTime, 9.05, 'past the text on screen at 0:04');
+    assert.deepEqual(labels(), ['0:20', '0:15']);
+    assert.equal(buttons[1].getAttribute('aria-label'), 'Show the matching caption at 0:15');
+    tweetNookSeekVideoText(element, 'text-match');
+    assert.equal(element.currentTime, 20);
+
+    const only = matches => {
+        const { player: single } = mountedPlayer(appWithMatches(matches).app);
+        return single.querySelectorAll('.media-text-jump').map(button => button.dataset.videoAction);
+    };
+    assert.deepEqual(only([cue(1000, 2000, 'speech', [0])]), ['caption-match']);
+    assert.deepEqual(only([reading('7_2', 'frames', 4000)]), ['text-match']);
+});
+
+test('the matched words of a caption are marked, whether a button or playback shows it', () => {
+    const { app, context, tweetNookSeekVideoText } = appWithMatches([
+        cue(1000, 3000, '\u{1F3B5} Open <the> window, please', [0, 1, 2]), cue(4000, 5000, 'A window & a window', [1, 3]),
+    ]);
+    const { player, video: element, shown } = captionedPlayer(app);
+    const marked = '\u{1F3B5} <mark>Open &lt;the&gt; window</mark>, please';
+    tweetNookSeekVideoText(element, 'caption-match');
+    assert.equal(shown(), marked, 'words next to each other are marked as one, and the text stays escaped');
+    tweetNookSeekVideoText(element, 'caption-match');
+    assert.equal(shown(), 'A <mark>window</mark> &amp; a <mark>window</mark>');
+
+    // Playing with captions on marks the same words, and leaves other captions plain.
+    element.captionTrack = { cues: [
+        { start_ms: 1000, end_ms: 3000, text: '\u{1F3B5} Open <the> window, please' }, { start_ms: 6000, end_ms: 7000, text: 'Nothing here' },
+    ] };
+    vm.runInContext('tweetNookPlayerAction', context)(element, 'captions');
+    const sync = vm.runInContext('syncVideoCaptions', context);
+    element.currentTime = 2;
+    sync(element, player);
+    assert.equal(shown(), marked);
+    element.currentTime = 6.5;
+    sync(element, player);
+    assert.equal(shown(), 'Nothing here');
+});
+
+test('the CC button shows each spoken match inside its caption, also where two overlap', () => {
     const { app, tweetNookSeekVideoText } = appWithMatches([
         cue(1000, 4000, 'first match'), cue(2500, 5000, 'second match'), cue(8000, 8060, 'brief match'),
     ]);
-    const { player, video: element } = mountedPlayer(app);
-    element.dataset.captions = '/api/v1/tweets/1/captions';
-    element.captionTrack = { cues: [] };
-    player.insertAdjacentHTML('beforeend', '<div class="video-captions"><span></span></div>');
-    const overlay = player.querySelector('.video-captions');
-    overlay.firstChild = overlay.querySelector('span');
-    const shown = () => (overlay.hidden ? null : overlay.firstChild.textContent);
+    const { video: element, shown } = captionedPlayer(app);
 
     // A browser can land just short of the time asked for, so a seek goes past the start.
-    tweetNookSeekVideoText(element);
+    tweetNookSeekVideoText(element, 'caption-match');
     assert.equal(element.currentTime, 1.05);
     assert.equal(shown(), 'first match');
-    tweetNookSeekVideoText(element);
+    tweetNookSeekVideoText(element, 'caption-match');
     assert.equal(element.currentTime, 2.55);
     assert.equal(shown(), 'second match');
-    tweetNookSeekVideoText(element);
+    tweetNookSeekVideoText(element, 'caption-match');
     assert.equal(element.currentTime, 8.001);
     assert.equal(shown(), 'brief match');
 });
@@ -319,7 +377,7 @@ test('the seek button shows each spoken match inside its caption, also where two
 test('the seek button drops to the bottom corner while a box on screen is under it', () => {
     const { app, tweetNookSyncMediaText } = appWithMatches([reading('7_2', 'frames', 4000), reading('7_2', 'frames', 12000)]);
     const { player, video: element } = mountedPlayer(app);
-    const button = player.querySelector('.media-text-jump');
+    const button = player.querySelector('.media-text-jumps');
     Object.assign(button, { offsetLeft: 12, offsetWidth: 60, offsetHeight: 24 });
     const [early, late] = player.querySelectorAll('[data-text-match="frame"]');
     early.querySelector('rect').rect = { left: 40, right: 140, top: 20, bottom: 40 };
