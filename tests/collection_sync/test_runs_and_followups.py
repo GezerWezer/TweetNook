@@ -74,7 +74,7 @@ async def test_replay_can_skip_only_link_previews(
 
     async def previews(**kwargs):
         calls.append("previews")
-        return SimpleNamespace(processed=1, updated=1, failed=0)
+        return SimpleNamespace(processed=1, updated=1, failed=0, named=0)
 
     monkeypatch.setattr("tweetnook.enrichment.unfurl.unfurl_urls", previews)
     plan = SyncFollowupPlan(threads=False, resurrection=False, articles=False, media=False)

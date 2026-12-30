@@ -200,7 +200,8 @@ _UNFURL = _Followup(
     "unfurl",
     "tweetnook unfurl",
     _unfurl,
-    lambda r: f"unfurl: {r.processed} processed, {r.updated} updated, {r.failed} failed",
+    lambda r: f"unfurl: {r.processed} processed, {r.updated} updated, {r.failed} failed"
+    + (f", {r.authors_named}" if r.named else ""),
 )
 _TAGGING = _Followup(
     TAGGING,
