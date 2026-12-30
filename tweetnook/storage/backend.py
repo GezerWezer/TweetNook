@@ -146,13 +146,6 @@ class ArchiveStore(
         upgrades recreate them, and an upgrade drops every archive trigger before this runs.
         """
         super()._create_derived_structures()
-        # Hydration looks up one record type for a batch of tweet ids; with the type in
-        # the key it visits only those rows instead of every row sharing the id. It leads
-        # with tweet_id: led by record_type, the planner took it for feed candidate scans
-        # and sorted every post instead of walking the date-ordered page indexes.
-        self.conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_archive_tweet_record ON archive(tweet_id, record_type)"
-        )
         # The derived like sequence persists, keyed by the like-order revision it
         # was built from, so a restart doesn't rebuild it from every capture.
         self.conn.execute(

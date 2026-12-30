@@ -172,7 +172,20 @@ MIGRATION_SPACE_FACTOR = 2
 DERIVED_MIGRATION_SPACE_FACTOR = 0.1
 # Indexes whose definition changed after a release. CREATE INDEX IF NOT EXISTS keeps an old
 # definition, so upgrades drop these before recreating the derived structures.
-REDEFINED_INDEXES = ("idx_archive_search_attachment", "idx_archive_membership")
+REDEFINED_INDEXES = (
+    "idx_archive_search_attachment",
+    "idx_archive_membership",
+    "idx_archive_dead_author",
+    "idx_archive_resurrection_reason_due",
+    "idx_archive_capture_target",
+)
+# Indexes released schemas have that nothing reads, or that another index covers.
+REMOVED_INDEXES = (
+    "idx_archive_tweet_id",
+    "idx_archive_sort",
+    "idx_archive_record_sort",
+    "idx_tweet_checks_checked_at",
+)
 
 
 def archive_upgrade_message(current_version: int) -> str:
@@ -229,19 +242,26 @@ COLUMN_TYPES = {
     )
     for field in ARCHIVE_COLUMNS
 }
+_UNAVAILABLE_POSTS = (
+    f"WHERE record_type = '{RecordType.TWEET_OBJECT}' AND enrichment_state = 'terminal_unavailable'"
+)
+# Reads of unavailable posts and raw captures, which are few among the archive's rows, have
+# indexes of those rows alone. SQLite uses one only for a query that names the same literals.
 ENRICHMENT_INDEXES = {
     "idx_archive_enrichment_due": (
-        "record_type, enrichment_state, enrichment_retry_eligible, enrichment_next_retry_at"
+        "(record_type, enrichment_state, enrichment_retry_eligible, enrichment_next_retry_at)"
     ),
     "idx_archive_dead_author": (
-        "record_type, enrichment_state, author_id, enrichment_retry_eligible, "
-        "enrichment_next_retry_at"
+        "(record_type, enrichment_state, author_id, enrichment_retry_eligible, "
+        f"enrichment_next_retry_at) {_UNAVAILABLE_POSTS}"
     ),
     "idx_archive_resurrection_reason_due": (
-        "record_type, enrichment_state, enrichment_retry_eligible, enrichment_reason, "
-        "enrichment_next_retry_at"
+        "(record_type, enrichment_state, enrichment_retry_eligible, enrichment_reason, "
+        f"enrichment_next_retry_at) {_UNAVAILABLE_POSTS}"
     ),
-    "idx_archive_capture_target": "record_type, cursor_in, captured_at DESC",
+    "idx_archive_capture_target": (
+        f"(record_type, cursor_in, captured_at DESC) WHERE record_type = '{RecordType.RAW_CAPTURE}'"
+    ),
 }
 
 
@@ -445,7 +465,7 @@ class SchemaMixin(ConnectionMixin):
             move_legacy_tag_rows(self.conn)
             mark_gemini_posts(self.conn, self.db_path.parent / AI_USAGE_SUBDIR)
             self._rebuild_fts_schema()
-            self._drop_redefined_indexes()
+            self._drop_outdated_indexes()
             self._create_derived_structures()
             expected = self.conn.execute(
                 f"SELECT COUNT(*) FROM archive WHERE record_type = '{RecordType.TWEET}'"
@@ -479,7 +499,7 @@ class SchemaMixin(ConnectionMixin):
             self._create_canonical_tables()
             move_legacy_tag_rows(self.conn)
             mark_gemini_posts(self.conn, self.db_path.parent / AI_USAGE_SUBDIR)
-            self._drop_redefined_indexes()
+            self._drop_outdated_indexes()
             self._create_derived_structures()
             expected = self.conn.execute(
                 f"SELECT COUNT(*) FROM archive WHERE record_type = '{RecordType.TWEET}' AND "
@@ -497,8 +517,8 @@ class SchemaMixin(ConnectionMixin):
             from_version=current_version, to_version=SCHEMA_VERSION
         )
 
-    def _drop_redefined_indexes(self) -> None:
-        for name in REDEFINED_INDEXES:
+    def _drop_outdated_indexes(self) -> None:
+        for name in (*REDEFINED_INDEXES, *REMOVED_INDEXES):
             self.conn.execute(f"DROP INDEX IF EXISTS {name}")
 
     def _merge_duplicate_media(self) -> None:
@@ -645,9 +665,6 @@ class SchemaMixin(ConnectionMixin):
             "tweet_id TEXT PRIMARY KEY, checked_at TEXT NOT NULL, "
             "outcome TEXT NOT NULL, http_status INTEGER, scope TEXT, reason TEXT)"
         )
-        self.conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_tweet_checks_checked_at ON tweet_checks (checked_at)"
-        )
         # One row per change in a tweet's check result, not one per night.
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS tweet_check_history ("
@@ -740,25 +757,23 @@ class SchemaMixin(ConnectionMixin):
 
     def _create_derived_structures(self) -> None:
         index_sql = {
-            "idx_archive_tweet_id": "tweet_id",
-            "idx_archive_target_tweet_id": "target_tweet_id",
-            "idx_archive_sort": (
-                "collection_type, created_at_ts DESC, CAST(sort_index AS INTEGER) DESC"
-            ),
-            "idx_archive_record_sort": (
-                "record_type, collection_type, created_at_ts DESC, tweet_id DESC"
-            ),
+            # Hydration looks up one record type for a batch of tweet ids; with the type in
+            # the key it visits only those rows instead of every row sharing the id. It leads
+            # with tweet_id: led by record_type, the planner took it for feed candidate scans
+            # and sorted every post instead of walking the date-ordered page indexes.
+            "idx_archive_tweet_record": "(tweet_id, record_type)",
+            "idx_archive_target_tweet_id": "(target_tweet_id)",
             "idx_archive_record_page": (
-                "record_type, created_at_ts DESC, CAST(sort_index AS INTEGER) DESC, tweet_id DESC"
+                "(record_type, created_at_ts DESC, CAST(sort_index AS INTEGER) DESC, tweet_id DESC)"
             ),
             "idx_archive_record_collection_page": (
-                "record_type, collection_type, created_at_ts DESC, "
-                "CAST(sort_index AS INTEGER) DESC, tweet_id DESC"
+                "(record_type, collection_type, created_at_ts DESC, "
+                "CAST(sort_index AS INTEGER) DESC, tweet_id DESC)"
             ),
             **ENRICHMENT_INDEXES,
         }
-        for name, columns in index_sql.items():
-            self.conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON archive({columns})")
+        for name, definition in index_sql.items():
+            self.conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON archive{definition}")
         self._create_search_indexes()
         self.conn.execute(f"""
             CREATE INDEX IF NOT EXISTS idx_archive_search_author

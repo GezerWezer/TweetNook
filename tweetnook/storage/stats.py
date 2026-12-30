@@ -240,7 +240,7 @@ class StatsMixin(SyncStateMixin, RelationsMixin):
                   AND tweet.tweet_id IS NOT NULL
                   AND NOT EXISTS (
                       SELECT 1
-                      FROM archive object INDEXED BY idx_archive_tweet_id
+                      FROM archive object INDEXED BY idx_archive_tweet_record
                       WHERE object.tweet_id = tweet.tweet_id
                         AND object.record_type = '{RecordType.TWEET_OBJECT}'
                   )
@@ -330,7 +330,7 @@ class StatsMixin(SyncStateMixin, RelationsMixin):
                 for row in self.conn.execute(
                     f"""
                     SELECT DISTINCT tweet_id
-                    FROM archive INDEXED BY idx_archive_tweet_id
+                    FROM archive INDEXED BY idx_archive_tweet_record
                     WHERE tweet_id IN ({placeholders})
                       AND record_type = '{RecordType.TWEET_OBJECT}'
                     """,

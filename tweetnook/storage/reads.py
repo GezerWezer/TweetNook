@@ -202,7 +202,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                 f"SELECT ordering.tweet_id, ordering.{position} AS like_position "
                 f"FROM {LIKE_ORDER_TABLE} AS ordering "
                 f"WHERE ordering.{position} > ? AND EXISTS "
-                "(SELECT 1 FROM archive INDEXED BY idx_archive_tweet_id "
+                "(SELECT 1 FROM archive INDEXED BY idx_archive_tweet_record "
                 f"WHERE archive.tweet_id = ordering.tweet_id AND ({filter_expr})) "
                 f"ORDER BY ordering.{position} LIMIT ? OFFSET ?",
                 (-1 if after_position is None else after_position, *params, limit, offset),

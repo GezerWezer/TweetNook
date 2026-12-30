@@ -171,7 +171,7 @@ class AgentTaggingMixin(TagsMixin):
         # Not aliased o: _available_sql's subquery is, and would compare the post to itself.
         ids = clause_in("p.tweet_id", tweet_ids)
         rows = self.conn.execute(
-            f"SELECT DISTINCT p.tweet_id FROM archive p INDEXED BY idx_archive_tweet_id "
+            f"SELECT DISTINCT p.tweet_id FROM archive p INDEXED BY idx_archive_tweet_record "
             f"WHERE p.record_type = '{RecordType.TWEET_OBJECT}' AND {ids.sql} "
             f"AND {_available_sql('p.tweet_id')} "
             f"AND NOT {_DONE_SQL.format(id='p.tweet_id')}",
@@ -289,7 +289,7 @@ class AgentTaggingMixin(TagsMixin):
         ids = clause_in("tweet_id", tweet_ids)
         rows = self.conn.execute(
             "SELECT tweet_id, raw_json, author_display_name, author_username, text, "
-            "created_at_ts FROM archive INDEXED BY idx_archive_tweet_id "
+            "created_at_ts FROM archive INDEXED BY idx_archive_tweet_record "
             f"WHERE record_type = '{RecordType.TWEET_OBJECT}' AND {ids.sql}",
             ids.params,
         )
@@ -303,7 +303,7 @@ class AgentTaggingMixin(TagsMixin):
         media: dict[str, list[dict[str, Any]]] = {}
         for row in self.conn.execute(
             "SELECT tweet_id, media_key, media_type, alt_text, local_path, thumbnail_local_path, "
-            "duration_millis FROM archive INDEXED BY idx_archive_tweet_id "
+            "duration_millis FROM archive INDEXED BY idx_archive_tweet_record "
             f"WHERE record_type = '{RecordType.MEDIA}' AND {ids.sql} "
             "AND COALESCE(source, '') != 'link_card' "
             # Positions are stored as text, so "10" would sort before "2".
@@ -434,7 +434,8 @@ class AgentTaggingMixin(TagsMixin):
         return {
             str(tweet_id): int(ts) if ts is not None else None
             for tweet_id, ts in self.conn.execute(
-                "SELECT tweet_id, MAX(created_at_ts) FROM archive INDEXED BY idx_archive_tweet_id "
+                "SELECT tweet_id, MAX(created_at_ts) FROM archive "
+                "INDEXED BY idx_archive_tweet_record "
                 f"WHERE record_type = '{RecordType.TWEET}' AND {ids.sql} GROUP BY tweet_id",
                 ids.params,
             )

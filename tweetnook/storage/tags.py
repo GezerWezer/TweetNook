@@ -130,7 +130,7 @@ class TagsMixin(ConnectionMixin):
             WHERE t.record_type = '{RecordType.TWEET}'
               AND EXISTS (
                   SELECT 1
-                  FROM archive o INDEXED BY idx_archive_tweet_id
+                  FROM archive o INDEXED BY idx_archive_tweet_record
                   WHERE o.tweet_id = t.tweet_id
                     AND o.record_type = '{RecordType.TWEET_OBJECT}'
                     AND o.enrichment_state IN ({state_placeholders})
@@ -154,12 +154,12 @@ class TagsMixin(ConnectionMixin):
                     AND relation.relation_type = 'quote_of'
                     AND EXISTS (
                         SELECT 1
-                        FROM archive saved INDEXED BY idx_archive_tweet_id
+                        FROM archive saved INDEXED BY idx_archive_tweet_record
                         WHERE saved.tweet_id = relation.tweet_id
                           AND saved.record_type = '{RecordType.TWEET}'
                           AND EXISTS (
                               SELECT 1
-                              FROM archive source_object INDEXED BY idx_archive_tweet_id
+                              FROM archive source_object INDEXED BY idx_archive_tweet_record
                               WHERE source_object.tweet_id = saved.tweet_id
                                 AND source_object.record_type = '{RecordType.TWEET_OBJECT}'
                                 AND source_object.enrichment_state IN ({state_placeholders})
@@ -255,7 +255,7 @@ class TagsMixin(ConnectionMixin):
                 WHERE t.record_type = '{RecordType.TWEET}'
                   AND EXISTS (
                       SELECT 1
-                      FROM archive o INDEXED BY idx_archive_tweet_id
+                      FROM archive o INDEXED BY idx_archive_tweet_record
                       WHERE o.tweet_id = t.tweet_id
                         AND o.record_type = '{RecordType.TWEET_OBJECT}'
                         AND o.enrichment_state IN ({state_placeholders})
@@ -264,13 +264,13 @@ class TagsMixin(ConnectionMixin):
             quoted AS (
                 SELECT DISTINCT relation.target_tweet_id AS tweet_id
                 FROM saved
-                CROSS JOIN archive relation INDEXED BY idx_archive_tweet_id
+                CROSS JOIN archive relation INDEXED BY idx_archive_tweet_record
                 WHERE relation.tweet_id = saved.tweet_id
                   AND relation.record_type = '{RecordType.TWEET_RELATION}'
                   AND relation.relation_type = 'quote_of'
                   AND EXISTS (
                       SELECT 1
-                      FROM archive quoted_object INDEXED BY idx_archive_tweet_id
+                      FROM archive quoted_object INDEXED BY idx_archive_tweet_record
                       WHERE quoted_object.tweet_id = relation.target_tweet_id
                         AND quoted_object.record_type = '{RecordType.TWEET_OBJECT}'
                         AND quoted_object.enrichment_state IN ({state_placeholders})
@@ -519,7 +519,7 @@ class TagsMixin(ConnectionMixin):
         rows = self.conn.execute(
             f"""
             SELECT tweet_id, target_tweet_id
-            FROM archive INDEXED BY idx_archive_tweet_id
+            FROM archive INDEXED BY idx_archive_tweet_record
             WHERE record_type = '{RecordType.TWEET_RELATION}'
               AND relation_type = 'quote_of'
               AND tweet_id IN ({placeholders})
@@ -545,7 +545,7 @@ class TagsMixin(ConnectionMixin):
         rows = self.conn.execute(
             f"""
             SELECT DISTINCT tweet_id
-            FROM archive INDEXED BY idx_archive_tweet_id
+            FROM archive INDEXED BY idx_archive_tweet_record
             WHERE record_type = '{RecordType.MEDIA}' AND tweet_id IN ({placeholders})
               AND COALESCE(source, '') != 'link_card'
             """,
@@ -571,7 +571,7 @@ class TagsMixin(ConnectionMixin):
         for row in self.conn.execute(
             f"""
             SELECT tweet_id, media_key, media_type, local_path
-            FROM archive INDEXED BY idx_archive_tweet_id
+            FROM archive INDEXED BY idx_archive_tweet_record
             WHERE record_type = '{RecordType.MEDIA}' AND tweet_id IN ({placeholders})
               AND COALESCE(source, '') != 'link_card'
             """,
@@ -584,7 +584,7 @@ class TagsMixin(ConnectionMixin):
             for row in self.conn.execute(
                 f"""
                 SELECT tweet_id, raw_json, author_display_name, author_username, text
-                FROM archive INDEXED BY idx_archive_tweet_id
+                FROM archive INDEXED BY idx_archive_tweet_record
                 WHERE record_type = '{RecordType.TWEET_OBJECT}' AND tweet_id IN ({placeholders})
                 """,
                 context_ids,
@@ -633,7 +633,7 @@ class TagsMixin(ConnectionMixin):
             (tweet_id,),
             cols=["tweet_id", "author_display_name", "author_username", "text"],
             limit=1,
-            indexed_by="idx_archive_tweet_id",
+            indexed_by="idx_archive_tweet_record",
         )
         return rows[0] if rows else None
 
@@ -646,6 +646,6 @@ class TagsMixin(ConnectionMixin):
             f"record_type = '{RecordType.MEDIA}' AND {ids.sql}",
             ids.params,
             cols=["DISTINCT tweet_id"],
-            indexed_by="idx_archive_tweet_id",
+            indexed_by="idx_archive_tweet_record",
         )
         return {str(row["tweet_id"]) for row in rows if row.get("tweet_id")}
