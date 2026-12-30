@@ -253,13 +253,17 @@ button.nook-rank-row:disabled { cursor:default; }
 .nook-bar-line { display:flex; align-items:center; gap:16px; min-width:0; margin-top:4px; }
 .nook-bar-line .stats-value { flex-shrink:0; margin-top:0; }
 .nook-bar-divider { flex-shrink:0; width:1px; height:32px; background:var(--border-color); }
-.nook-segments { display:flex; flex:1 1 auto; gap:3px; min-width:0; height:28px; transition:gap 250ms ease; }
-.nook-segments.is-joined { gap:0; }
+.nook-segments { --segment-gap:3px; display:flex; flex:1 1 auto; gap:var(--segment-gap); min-width:0; height:28px; }
+/* The gaps between many small parts would take a third of a phone's bar. */
+@media (max-width:520px) { .nook-segments { --segment-gap:1px; } }
 .nook-segment { height:100%; border-radius:3px; background:var(--text-secondary); opacity:.35; transition:width 500ms ease-out, opacity 120ms ease, background-color 120ms ease; }
 .nook-segment:first-child { border-top-left-radius:8px; border-bottom-left-radius:8px; }
 .nook-segment:last-child { border-top-right-radius:8px; border-bottom-right-radius:8px; }
 .nook-segment.is-active { background:var(--nook-mark); opacity:1; }
 .nook-segment.is-clickable { cursor:pointer; }
+/* A switched view's parts start joined and split, without holding up the switch. */
+.storage-bar-seg { animation:storage-split 160ms ease-out; }
+@keyframes storage-split { from { margin-inline:calc(var(--segment-gap) / -2); } }
 .nook-rows-card { padding:0; overflow:hidden; }
 .nook-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; }
 .nook-rows-card > * + * > .nook-row,.nook-rows-card > .nook-row + .nook-row { border-top:1px solid var(--border-color); }

@@ -411,6 +411,29 @@ test('archive status filters empty reasons and summarizes retry state', () => {
     );
 });
 
+test('switching the storage view shows its rows at once, however quickly it is switched back', () => {
+    const { tweetApp, statsDialog } = loadScripts(
+        browserContext(),
+        appScripts(),
+        '({tweetApp, statsDialog})',
+    );
+    const stats = nookMergeScope(immediateComponent(tweetApp()), statsDialog());
+    stats.storageData = {
+        simplified_segments: [{ id: 'media', bytes: 9 }],
+        segments: [{ id: 'videos', bytes: 6 }, { id: 'photos', bytes: 3 }, { id: 'tags', bytes: 0 }],
+    };
+    const shown = () => Array.from(stats.getActiveStorageSegments(), segment => segment.id);
+
+    stats.toggleStorageDetailView();
+    assert.deepEqual(shown(), ['videos', 'photos']);
+    stats.toggleExpandStorage('photos');
+    assert.equal(stats.expandedStorageId, 'photos');
+
+    stats.toggleStorageDetailView();
+    assert.deepEqual(shown(), ['media']);
+    assert.equal(stats.expandedStorageId, null);
+});
+
 test('analytics markup exposes the Archive status cards and reason breakdown', () => {
     const html = pageHtml();
     const styles = pageCss();

@@ -532,15 +532,12 @@
    per part, lit on its top and left like a filled heat cell; the chosen part
    takes the mark colour. */
 [data-edge="bevel"] .nook-segments {
-    gap: 2px;
+    --segment-gap: 2px;
     padding: 2px;
     border: 1px solid;
     border-color: var(--bevel-sunken);
     background: var(--bevel-meter-bg);
     box-shadow: var(--bevel-sunken-inner);
-}
-[data-edge="bevel"] .nook-segments.is-joined {
-    gap: 0;
 }
 [data-edge="bevel"] .nook-segment {
     border-radius: 0;
