@@ -99,7 +99,7 @@ def create_agent_tables(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS agent_cleanup_plans (id INTEGER PRIMARY KEY, "
         "created_at REAL NOT NULL, client TEXT, changes TEXT NOT NULL, "
-        "state TEXT NOT NULL DEFAULT 'pending', decided_at REAL, outcome TEXT)"
+        "state TEXT NOT NULL, outcome TEXT)"
     )
     # Tags a cleanup has seen, so the next one can tell which are new.
     conn.execute(
@@ -536,13 +536,12 @@ class AgentTaggingMixin(TagsMixin):
         self, client: str, changes: list[dict[str, Any]], outcome: list[dict[str, Any]]
     ) -> int:
         """Record an applied cleanup; returns its ID."""
-        now = time.time()
         with self.transaction():
             cursor = self.conn.execute(
                 "INSERT INTO agent_cleanup_plans "
-                "(created_at, client, changes, state, decided_at, outcome) "
-                "VALUES (?, ?, ?, 'applied', ?, ?)",
-                (now, client, json.dumps(changes), now, json.dumps(outcome)),
+                "(created_at, client, changes, state, outcome) "
+                "VALUES (?, ?, ?, 'applied', ?)",
+                (time.time(), client, json.dumps(changes), json.dumps(outcome)),
             )
         return int(cursor.lastrowid or 0)
 

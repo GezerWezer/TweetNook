@@ -197,7 +197,8 @@ def _fill_database(store: ArchiveStore) -> dict[str, int]:
         [(str(n), b"z" * 40_000) for n in range(20)],
     )
     connection.executemany(
-        "INSERT INTO post_descriptions VALUES (?, ?, 'owner', 1)",
+        "INSERT INTO post_descriptions (tweet_id, description, written_by, updated_at) "
+        "VALUES (?, ?, 'owner', 1)",
         [(str(n), "d" * 40_000) for n in range(10)],
     )
     connection.commit()

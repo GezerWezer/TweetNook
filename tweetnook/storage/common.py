@@ -34,7 +34,8 @@ _NUMERIC_MEDIA_KEY = re.compile(r"\d+_(\d+)")
 def create_text_index(conn: sqlite3.Connection, name: str, *, table: str, column: str) -> None:
     """Full-text index ``{name}_fts`` of one text column, kept current by triggers on its table.
 
-    Rows share the table row's rowid. The index keeps its own copy of the text, so the triggers
+    Rows share the table row's rowid, so the table needs an INTEGER PRIMARY KEY: a VACUUM may
+    renumber the rows of any other table. The index keeps its own copy of the text, so the triggers
     delete by rowid without the old text. Like the archive's other derived structures it is
     rebuilt on upgrade; the triggers are recreated so a changed body reaches old archives.
     """

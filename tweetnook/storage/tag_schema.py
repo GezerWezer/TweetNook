@@ -52,8 +52,9 @@ def create_tag_tables(conn: sqlite3.Connection) -> None:
     # written_by is 'owner' for a description written in the app, the tagger's name for a
     # generated one, and NULL for one saved before schema 16, whose author wasn't recorded.
     conn.execute(
-        "CREATE TABLE IF NOT EXISTS post_descriptions (tweet_id TEXT NOT NULL UNIQUE, "
-        "description TEXT NOT NULL, written_by TEXT, updated_at REAL)"
+        "CREATE TABLE IF NOT EXISTS post_descriptions (id INTEGER PRIMARY KEY, "
+        "tweet_id TEXT NOT NULL UNIQUE, description TEXT NOT NULL, written_by TEXT, "
+        "updated_at REAL)"
     )
     # An agent looked at the post (state 'done'), Gemini tagged it (TAGGED_BY_GEMINI or
     # QUEUED_FOR_RETAG), or Gemini's last attempt failed ('failed') and it waits until

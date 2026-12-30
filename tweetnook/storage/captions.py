@@ -28,17 +28,19 @@ _POSTED_AT = "((CAST(a.tweet_id AS INTEGER) >> 22) + 1288834974657) / 1000"
 
 
 def create_caption_tables(conn: sqlite3.Connection) -> None:
+    # status is saved, no_track, unavailable or failed. The table doesn't enforce it, because
+    # SQLite can't change a constraint without rebuilding the table.
     conn.execute("""
         CREATE TABLE IF NOT EXISTS captions (
             tweet_id TEXT NOT NULL, media_key TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('saved','no_track','unavailable','failed')),
+            status TEXT NOT NULL,
             checked_at TEXT NOT NULL, tracks TEXT NOT NULL, metadata TEXT NOT NULL,
             PRIMARY KEY (tweet_id, media_key)
         ) WITHOUT ROWID
     """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS caption_text (
-            tweet_id TEXT PRIMARY KEY, text TEXT NOT NULL
+            id INTEGER PRIMARY KEY, tweet_id TEXT NOT NULL UNIQUE, text TEXT NOT NULL
         )
     """)
 
@@ -167,7 +169,8 @@ class CaptionsMixin(ConnectionMixin):
             ]
             if lines:
                 self.conn.execute(
-                    "INSERT INTO caption_text VALUES (?,?)", (tweet_id, "\n".join(lines))
+                    "INSERT INTO caption_text (tweet_id, text) VALUES (?,?)",
+                    (tweet_id, "\n".join(lines)),
                 )
 
     def caption_tracks(self, ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:

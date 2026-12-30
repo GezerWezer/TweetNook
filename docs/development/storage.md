@@ -187,7 +187,7 @@ The shared connection is a `SerializedConnection` (`connection.py`), which runs 
 
 `archive_tweet_content` holds `has_content` and `has_note` for membership and context-object row keys. Insert/update/delete triggers maintain these indexed flags. When no membership or context object has captured content, the uncaptured filter also checks separate media and Article records by indexed tweet ID and scalar fields. Feeds and Community Note searches do not need to parse JSON on each read.
 
-`post_description_fts` indexes `post_descriptions` and `ocr_text_fts` indexes `ocr_text`, each keyed by its table's rowid and built by `create_text_index`. Ordinary text clauses also match media text, but only match descriptions when the search says `in:description`.
+`post_description_fts` indexes `post_descriptions` and `ocr_text_fts` indexes `ocr_text`, each keyed by its table's `id` and built by `create_text_index`. A table indexed this way needs that integer key, because a `VACUUM` may renumber the rows of a table without one. Ordinary text clauses also match media text, but only match descriptions when the search says `in:description`.
 
 `idx_archive_tweet_record` leads with the tweet ID, so it serves lookups by ID alone as well as by ID and record type. The indexes for unavailable posts and raw captures hold only those rows, which are a small part of the archive. A query reaches a partial index only by naming the same record type and state as literals.
 
