@@ -392,10 +392,6 @@ test('archive status filters empty reasons and summarizes retry state', () => {
         stats.getUnavailableReasonStatus(stats.statsHealth.enrichment.unavailable.reasons[0]),
         '1 permanent',
     );
-    assert.ok(
-        stats.getUnavailableSegmentWidth(stats.statsHealth.enrichment.unavailable.reasons[1])
-        > stats.getUnavailableSegmentWidth(stats.statsHealth.enrichment.unavailable.reasons[0]),
-    );
 
     stats.showEmptyUnavailableReasons = true;
     assert.equal(stats.getUnavailableReasons().length, 3);
@@ -439,6 +435,9 @@ test('analytics markup exposes the Archive status cards and reason breakdown', (
 
     assert.match(html, /role="switch"[^>]*:aria-checked="showEmptyUnavailableReasons" @click="showEmptyUnavailableReasons = !showEmptyUnavailableReasons"/);
     assert.match(html, /@click="refreshStats\(\)"/);
+    // Both bars are drawn to scale by the sizes themselves.
+    assert.match(html, /archive-status-bar-seg" :style="'flex-grow: ' \+ reason\.count"/);
+    assert.match(html, /storage-bar-seg" :style="'flex-grow: ' \+ seg\.bytes"/);
     assert.match(html, /@keydown\.window\.escape="closeStatsModal\(\)"/);
     assert.match(html, /@click\.self="closeStatsModal\(\)"/);
     assert.match(html, /@click="closeStatsModal\(\)"/);

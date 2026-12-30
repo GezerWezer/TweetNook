@@ -253,10 +253,11 @@ button.nook-rank-row:disabled { cursor:default; }
 .nook-bar-line { display:flex; align-items:center; gap:16px; min-width:0; margin-top:4px; }
 .nook-bar-line .stats-value { flex-shrink:0; margin-top:0; }
 .nook-bar-divider { flex-shrink:0; width:1px; height:32px; background:var(--border-color); }
-.nook-segments { --segment-gap:3px; display:flex; flex:1 1 auto; gap:var(--segment-gap); min-width:0; height:28px; }
+.nook-segments { --segment-gap:3px; --segment-min:4px; display:flex; flex:1 1 auto; gap:var(--segment-gap); min-width:0; height:28px; }
 /* The gaps between many small parts would take a third of a phone's bar. */
-@media (max-width:520px) { .nook-segments { --segment-gap:1px; } }
-.nook-segment { height:100%; border-radius:3px; background:var(--text-secondary); opacity:.35; transition:width 500ms ease-out, opacity 120ms ease, background-color 120ms ease; }
+@media (max-width:520px) { .nook-segments { --segment-gap:1px; --segment-min:2px; } }
+/* Drawn to scale: each part's size is its flex-grow, and one too small to see gets the minimum. */
+.nook-segment { flex:0 1 0; min-width:var(--segment-min); height:100%; border-radius:3px; background:var(--text-secondary); opacity:.35; transition:flex-grow 500ms ease-out, opacity 120ms ease, background-color 120ms ease; }
 .nook-segment:first-child { border-top-left-radius:8px; border-bottom-left-radius:8px; }
 .nook-segment:last-child { border-top-right-radius:8px; border-bottom-right-radius:8px; }
 .nook-segment.is-active { background:var(--nook-mark); opacity:1; }

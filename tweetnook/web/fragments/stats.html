@@ -457,7 +457,7 @@
                                         <div class="nook-bar-divider" aria-hidden="true"></div>
                                         <div class="nook-segments">
                                             <template x-for="(reason, i) in getUnavailableBarReasons()" :key="reason.reason">
-                                                <div class="nook-segment archive-status-bar-seg" :style="'width: ' + getUnavailableSegmentWidth(reason) + '%'"
+                                                <div class="nook-segment archive-status-bar-seg" :style="'flex-grow: ' + reason.count"
                                                      :class="{ 'is-active': hoveredUnavailableReason === reason.reason }"
                                                      @mouseenter="hoveredUnavailableReason = reason.reason"
                                                      @mouseleave="hoveredUnavailableReason = null"></div>
@@ -515,7 +515,7 @@
                                         <div class="nook-bar-divider" aria-hidden="true"></div>
                                         <div class="nook-segments">
                                             <template x-for="(seg, i) in getActiveStorageSegments()" :key="storageDetailedView + seg.id">
-                                                <div class="nook-segment storage-bar-seg" :style="'width: ' + getSegmentWidth(seg) + '%'"
+                                                <div class="nook-segment storage-bar-seg" :style="'flex-grow: ' + seg.bytes"
                                                      :class="{ 'is-active': hoveredStorageId === seg.id, 'is-clickable': storageDetailedView }"
                                                      @mouseenter="setHoveredStorage(seg.id)"
                                                      @mouseleave="clearHoveredStorage()"
