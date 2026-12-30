@@ -31,7 +31,7 @@ function threadReplyMethods() {
                 html`<img src="${this.avatarUrl(author.id)}" class="avatar-image absolute inset-0 w-full h-full object-cover z-10" loading="lazy"></div>`,
                 html`<div class="flex-1 min-w-0 z-10">`,
                 html`<div class="tweet-byline flex items-center space-x-1 text-[15px]">`,
-                html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || 'Unknown'}</span>`,
+                html`<span class="font-bold text-[var(--text-primary)] truncate hover:underline tweet-byline-name" data-action="profile">${author.display_name || author.username || 'Unknown'}</span>`,
                 rawHTML(this.verifiedBadge(author)),
                 html`<span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle">${`@${author.username || 'unknown'}`}</span>`,
                 html`<span class="text-[var(--text-secondary)]">·</span>`,

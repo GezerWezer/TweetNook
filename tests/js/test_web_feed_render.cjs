@@ -727,6 +727,19 @@ test('tweet bylines size dates from the visible label and truncate handles when 
     assert.ok(card.querySelector('.roll-wrapper').classList.contains('tweet-byline-detail'));
 });
 
+test('a post whose author is known only by handle shows the handle as the name', () => {
+    const { app } = feedListApp();
+    const handleOnly = { id: null, username: 'alice', display_name: null };
+    const nobody = { id: null, username: null, display_name: null };
+    const shown = (author) => {
+        const card = parseFakeHTML(app.renderFeedCard({ tweet_id: '1', text: 'x', author }))[0];
+        return [card.querySelector('.tweet-byline-name').textContent, card.querySelector('.avatar-initial').textContent];
+    };
+    assert.deepEqual(shown(handleOnly), ['alice', 'a']);
+    assert.deepEqual(shown(nobody), ['Unknown', '?']);
+    assert.match(app.renderFeedCard({ tweet_id: '1', text: 'x', author: nobody, quoted_tweet: { tweet_id: '2', text: 'q', author: handleOnly } }), />alice</);
+});
+
 test('post models render the markup recorded from the annotated posts', () => {
     // The fixture's markup came from the renderer that read each annotated post and its
     // raw X payload directly; the post model must reproduce it exactly.

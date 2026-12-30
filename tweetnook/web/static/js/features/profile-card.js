@@ -47,7 +47,7 @@ function profileCardMethods() {
                 username = authorInfo.screen_name;
                 id = authorInfo.id;
             } else {
-                name = tweet.author?.display_name || 'Unknown';
+                name = tweet.author?.display_name || tweet.author?.username || 'Unknown';
                 username = tweet.author?.username || 'unknown';
                 id = tweet.author?.id || 'unknown';
             }

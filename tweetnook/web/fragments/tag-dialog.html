@@ -31,7 +31,7 @@
                                 <span class="nook-td-avatar avatar" aria-hidden="true"><span class="avatar-initial" x-text="getInitial(tagModalTweet())"></span><img class="avatar-image absolute inset-0 w-full h-full object-cover" alt="" :src="avatarUrl(tagModalTweet().author?.id)" @load="avatarLoaded($el)" @error="avatarFailed($el)"></span>
                                 <div class="nook-td-tweet-main">
                                     <div class="nook-td-tweet-head">
-                                        <span class="nook-td-name" x-text="tagModalTweet().author?.display_name || 'Unknown'"></span><span class="verified-badge-slot" x-html="verifiedBadge(tagModalTweet().author)"></span>
+                                        <span class="nook-td-name" x-text="tagModalTweet().author?.display_name || tagModalTweet().author?.username || 'Unknown'"></span><span class="verified-badge-slot" x-html="verifiedBadge(tagModalTweet().author)"></span>
                                         <span class="nook-td-handle" x-text="'@' + (tagModalTweet().author?.username || 'unknown') + (tagModalTweet().created_at ? ' · ' + formatDate(tagModalTweet().created_at) : '')"></span>
                                     </div>
                                     <p class="nook-td-tweet-text" :class="{ 'is-open': tagPostOpen }" x-show="tagModalTweet().text" x-text="tagPostText()" x-effect="tagModalTweet().text; tagMediaItems.length; tagPostMeasure($el)"></p>
