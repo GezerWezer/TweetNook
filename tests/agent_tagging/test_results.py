@@ -6,6 +6,8 @@ from __future__ import annotations
 import pytest
 
 from tests.agent_tagging.conftest import MONDAY
+from tweetnook.agent_tagging.posts import PostReader
+from tweetnook.agent_tagging.vocabulary import Vocabulary
 
 
 def _post(post_id: str, tags: list, description: str, **extra) -> dict:
@@ -256,7 +258,7 @@ def test_speech_and_alt_text_reach_the_agent_with_a_readable_photo(archive, tagg
         "1",
         "v",
         "saved",
-        [Track("en", True, [{"start_ms": 0, "end_ms": 1000, "text": "Blue sky " * 200}], "WEBVTT")],
+        [Track("en", True, [{"start_ms": 0, "end_ms": 1000, "text": "Blue sky " * 200}])],
     )
     archive.store.set_post_tags("99", ["Red kite", "Blue sky"])
     [post] = tagging.tag_batch(5)["posts"]
@@ -264,6 +266,29 @@ def test_speech_and_alt_text_reach_the_agent_with_a_readable_photo(archive, tagg
     assert len(post["captions"]) == 1200
     assert post["captions"].startswith("Blue sky")
     assert set(post["hints"]["named"]) == {"Red kite", "Blue sky"}
+
+
+@pytest.mark.parametrize("tagged", [False, True])
+def test_a_quotes_media_text_hints_only_while_it_needs_tagging(archive, tagged) -> None:
+    from tweetnook.core.captions import Track
+
+    archive.post("10", ts=MONDAY - 3, video="still", saved=False)
+    cue = {"start_ms": 0, "end_ms": 1000, "text": "Blue sky"}
+    archive.store.save_captions("10", "v", "saved", [Track("en", True, [cue])])
+    with archive.store.transaction():
+        archive.store.conn.execute("UPDATE archive SET alt_text='Red kite' WHERE media_key='v'")
+    archive.store.set_post_tags("99", ["Red kite", "Blue sky"])
+    if tagged:
+        archive.store.set_post_tags("10", ["Original"])
+    archive.post("11", ts=MONDAY, quotes="10")
+
+    # The quoting post alone, so the quote isn't shown above it.
+    [post] = PostReader(archive.store, archive.paths, Vocabulary.load(archive.store)).views(["11"])
+
+    assert post["quoted"]["shown_above"] is False
+    assert set(post["hints"]["named"]) == (set() if tagged else {"Red kite", "Blue sky"})
+    assert post["quoted"]["captions"] == ("" if tagged else "Blue sky")
+    assert len(post["quoted"]["media"]) == (0 if tagged else 1)
 
 
 def test_a_photo_whose_file_is_gone_comes_with_its_ocr_text(archive, tagging) -> None:

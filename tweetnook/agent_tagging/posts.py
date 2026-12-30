@@ -76,22 +76,19 @@ class PostReader:
                     quoted, media.get(quoted_id, []), image_text.get(quoted_id, "")
                 )
                 summary["captions"] = _image_text(captions.get(quoted_id, ""))
-                hint_text.extend(
-                    [
-                        summary["captions"],
-                        summary["image_text"],
-                        *(item.get("alt_text", "") for item in summary["media"]),
-                    ]
-                )
                 summary.update(shown_above=shown, tagged=tagged)
                 if shown or tagged:
                     # Its images are in this batch already, or its result sums it up.
-                    summary.update(
-                        media=[item for item in summary["media"] if item.get("alt_text")],
-                        image_text="",
-                    )
+                    summary.update(media=[], image_text="", captions="")
                 else:
-                    hint_text.append(summary["text"])
+                    hint_text.extend(
+                        [
+                            summary["text"],
+                            summary["captions"],
+                            summary["image_text"],
+                            *(item.get("alt_text", "") for item in summary["media"]),
+                        ]
+                    )
                 view["quoted"] = summary
             view["hints"] = self.hints(" ".join(hint_text))
             views.append(view)
