@@ -122,8 +122,16 @@ function nookSyncPace({ seamIn, ready, due, wait, cycle, perItem = null }) {
         if (!(cycle > 0) || aim <= 0) return 1;
         if (seamIn / aim > fast) return fast;
         const laps = Math.max(0, (aim - seamIn) / cycle);
-        const rates = [Math.floor(laps), Math.ceil(laps)].map(k => (seamIn + k * cycle) / aim).filter(rate => rate >= slow && rate <= fast);
-        return rates.length ? rates.reduce((a, b) => (Math.abs(b - 1) < Math.abs(a - 1) ? b : a)) : 1;
+        const seams = [Math.floor(laps), Math.ceil(laps)].map(k => seamIn + k * cycle);
+        const rates = seams.map(seam => seam / aim).filter(rate => rate >= slow && rate <= fast);
+        if (rates.length) return rates.reduce((a, b) => (Math.abs(b - 1) < Math.abs(a - 1) ? b : a));
+        // The first seam comes too early even at the slowest speed, and the second too late at the
+        // fastest. A loop already playing at one of those limits can slip just past it as frames
+        // round, so it keeps the limit while that still lands close; at normal speed its seam
+        // would come before the item and start another wait.
+        if (aim - seams[0] / slow <= NOOK_SYNC_LATE) return slow;
+        if (seams[1] / fast - aim <= NOOK_SYNC_LATE) return fast;
+        return 1;
     }
     if (due <= 0) return slow;
     const rate = seamIn / due;

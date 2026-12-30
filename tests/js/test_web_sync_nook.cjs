@@ -108,6 +108,14 @@ test('a wait loop aims the seam nearest normal speed at just after the next item
     assert.equal(wait(100, 1000), 1);
     // This seam can't come soon enough: as fast as allowed.
     assert.equal(wait(2400, 500), 1.5);
+    // Seams at 2395 and 4795ms against 3200ms need 0.748x and 1.498x: the second is in range.
+    assert.equal(wait(2395, 2900), 4795 / 3200);
+    // Seams at 2100 and 4500ms against 2900ms need 0.724x and 1.552x, both just out of range. At
+    // 0.75x the first lands at 2800ms, still after the item due at 2600ms.
+    assert.equal(wait(2100, 2600), 0.75);
+    // Seams at 1500 and 3900ms against 2400ms: 0.75x lands at 2000ms, before the item due at
+    // 2100ms, and 1.5x at 2600ms, 200ms past the aim.
+    assert.equal(wait(1500, 2100), 1.5);
     // Overdue, or no estimate yet: normal speed.
     assert.equal(wait(2400, -400), 1);
     assert.equal(wait(2400, null), 1);
@@ -116,8 +124,14 @@ test('a wait loop aims the seam nearest normal speed at just after the next item
 // The Jobs panel's Nook on a simulated clock: frames run every 16ms, and the step's progress
 // arrives as moods at chosen times, the way status updates would. `starting` opens on the
 // connection check instead of the articles step; `opening` opens on any other mood.
-async function pacedNook({ starting = false, opening = null } = {}) {
+// `shuffle` fixes the order the work loops play in: for each time they are shuffled, the place
+// each of the step's variants takes.
+async function pacedNook({ starting = false, opening = null, shuffle = null } = {}) {
     const ctx = browserContext();
+    if (shuffle) {
+        const draws = shuffle.flat().map(place => place / 10);
+        ctx.Math = Object.create(Math, { random: { value: () => draws.shift() ?? 0.5 } });
+    }
     let clock = 0;
     let frame = null;
     const node = tag => ({
@@ -208,16 +222,21 @@ test('the connection check hurries to its tick and hands over once the checkmark
 });
 
 test('a wait loop between slow items hands over soon after each one arrives', async () => {
-    const { runTo, mood, loops } = await pacedNook();
-    runTo(4000);
-    // Items arrive every 7000ms, slower than any loop, so Nook waits between them.
-    const arrivals = Array.from({ length: 8 }, (_, i) => 6000 + 7000 * i);
-    runTo(arrivals.at(-1) + 4000, arrivals.map((t, i) => [t, mood(i + 1)]));
-    // Once the pace is learned (two gaps), each work loop starts within 400ms of its item, where
-    // a wait loop at normal speed reaches its seam up to its whole 2700ms later.
-    for (const t of arrivals.slice(3)) {
-        const start = loops.find(([at, id]) => at >= t && id !== 'articles-rate-limit')?.[0];
-        assert.ok(start - t < 400, `work loop ${start - t}ms after the item at ${t}`);
+    // The work loops differ in length, so their order decides how long each wait has to last. In
+    // the second order the last wait needs almost exactly the slowest speed.
+    const orders = { 'as shuffled': null, 'last wait at the slowest speed': [[0, 2, 1], [1, 2, 0], [1, 2, 0]] };
+    for (const [name, shuffle] of Object.entries(orders)) {
+        const { runTo, mood, loops } = await pacedNook({ shuffle });
+        runTo(4000);
+        // Items arrive every 7000ms, slower than any loop, so Nook waits between them.
+        const arrivals = Array.from({ length: 8 }, (_, i) => 6000 + 7000 * i);
+        runTo(arrivals.at(-1) + 4000, arrivals.map((t, i) => [t, mood(i + 1)]));
+        // Once the pace is learned (two gaps), each work loop starts within 400ms of its item, where
+        // a wait loop at normal speed reaches its seam up to its whole 2700ms later.
+        for (const t of arrivals.slice(3)) {
+            const start = loops.find(([at, id]) => at >= t && id !== 'articles-rate-limit')?.[0];
+            assert.ok(start - t < 400, `${name}: work loop ${start - t}ms after the item at ${t}`);
+        }
     }
 });
 
