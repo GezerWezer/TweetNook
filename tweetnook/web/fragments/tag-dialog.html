@@ -160,9 +160,9 @@
                                 <div style="display: contents" x-html="tagMediaTextHeadHtml()"></div>
                                 <div id="nook-td-panel" :role="tagMediaTabs().length > 1 ? 'tabpanel' : null" :aria-labelledby="tagMediaTabs().length > 1 ? 'nook-td-tab-' + tagMediaActiveTab() : null">
                                     <!-- Outside the rendered list, so choosing a track keeps focus on the dropdown -->
-                                    <template x-if="tagCaptionTrackOptions().length > 1">
-                                        <div class="nook-td-subnote">
-                                            <div class="nook-select is-compact nook-td-track" x-data="nookSelect({ label: 'Caption track', options: () => tagCaptionTrackOptions(), value: () => tagCaptionTrack()?.index, choose: index => tagCaptionPickTrack(index) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                    <template x-if="tagCaptionTrackOptions().length">
+                                        <div class="nook-td-track">
+                                            <div class="nook-select is-compact" x-data="nookSelect({ label: 'Caption track', options: () => tagCaptionTrackOptions(), value: () => tagCaptionTrack()?.index, choose: index => tagCaptionPickTrack(index) })" @click.outside="open && close(false)" @keydown="open && key($event)">
                                                 <!-- include settings/select-body.html -->
                                             </div>
                                         </div>

@@ -135,7 +135,8 @@ test('a video lists each line once, with when it first shows, and lights the lin
         .map(match => [match[4], match[1].replace('is-seek', '').trim(), match[3] ?? null]);
     dialog.tagMediaTime({ target: { tagName: 'VIDEO', currentTime: 0.5, paused: false } });
     const first = textHtml(dialog);
-    assert.match(first, /<h3 id="nook-td-text-heading">Text in video<\/h3><span class="nook-td-badge">3<\/span>/);
+    assert.match(first, /<h3 id="nook-td-text-heading">Text in video<\/h3><span class="nook-td-text-tools">/);
+    assert.doesNotMatch(first, /nook-td-badge/, 'the heading carries no count');
     assert.deepEqual(rows(first), [
         ['BREAKING NEWS', 'is-on', 'breaking news'], ['Low', 'is-unsure is-on', 'low'], ['Weather', '', 'weather'],
     ]);
@@ -238,13 +239,11 @@ test('a quoted post without media shows no text section', () => {
     assert.equal(textHtml(dialog), '');
 });
 
-test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and copies the active tab', async () => {
+test('a captioned video with OCR shows tabs, seeks cues, and leaves lines that repeat speech to the captions', async () => {
     const { context, dialog, requests, open } = dialogWith([{
         tweet_id: '1',
         media: [{ ...video('v'), captions: [{ language: 'en', auto: true }] }],
     }]);
-    const copied = [];
-    context.navigator = { clipboard: { writeText: async text => { copied.push(text); } } };
     open('1');
     assert.deepEqual(requests.map(r => r.url).sort(), ['/api/v1/tweets/1/captions', '/api/v1/tweets/1/ocr']);
     requests.find(r => r.url.endsWith('/captions')).answer({
@@ -276,7 +275,8 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     assert.match(ccHtml, /role="tablist"/);
     assert.match(ccHtml, /id="nook-td-tab-captions"[^>]*aria-selected="true"/);
     assert.match(ccHtml, /id="nook-td-tab-ocr"[^>]*aria-selected="false"/);
-    assert.match(ccHtml, /English · Auto-generated/);
+    assert.deepEqual([...ccHtml.matchAll(/<span class="nook-tab-label">([^<]*)<\/span>/g)].map(match => match[1]), ['Captions', 'On-screen'], 'the tabs carry no counts');
+    assert.deepEqual(Array.from(dialog.tagCaptionTrackOptions(), option => option.label), ['English · Auto-generated'], 'the dropdown names a single track too');
     assert.match(ccHtml, /<li class="nook-td-line is-seek" data-tag-act="seek-cc" data-time="50" data-from="0"/);
     assert.doesNotMatch(ccHtml, /data-tag-act="boxes"/, 'Boxes tool is only shown on the On-screen tab');
 
@@ -302,12 +302,6 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
     assert.equal(seeks.length, 1);
     context.window.getSelection = origSel;
 
-    // Copy on Captions copies all cues and sets confirmation state.
-    dialog.tagMediaClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { tagAct: 'copy', source: 'captions' } }) } });
-    await settle();
-    assert.deepEqual(copied, ['Welcome back everyone\nLet us look at the chart']);
-    assert.equal(dialog.tagMediaCopied, true);
-
     // Keyboard arrow inside tablist switches tabs; stage keydown ignores tablist arrows and T on Captions.
     assert.equal(dialog.tagMediaKeydown({ key: 't', target: { closest: () => null } }), false);
     assert.equal(dialog.tagMediaKeydown({ key: 'ArrowRight', target: { closest: s => (s.includes('tablist') ? {} : null) } }), false);
@@ -318,26 +312,12 @@ test('a captioned video with OCR shows tabs, seeks cues, toggles repeats, and co
         stopPropagation() {},
     });
     assert.equal(dialog.tagMediaActiveTab(), 'ocr');
-    assert.equal(dialog.tagMediaCopied, false, 'switching tabs clears the Copied badge');
     assert.equal(dialog.tagMediaBoxesVisible(), true);
 
-    // On-screen shows the repeat summary subnote and toggles repeated lines cleanly.
+    // On-screen lists only what the captions don't say, and Boxes is its one tool.
     const ocrHtml = textHtml(dialog);
-    assert.match(ocrHtml, /2 lines repeated in captions hidden/);
-    assert.match(ocrHtml, /data-tag-act="all">Show all</);
-    assert.match(ocrHtml, /data-tag-act="boxes"/);
-    assert.match(ocrHtml, /LOWER THIRD/);
-    assert.doesNotMatch(ocrHtml, /Look at the chart/);
-
-    dialog.tagMediaClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { tagAct: 'all' } }) } });
-    const allHtml = textHtml(dialog);
-    assert.match(allHtml, /Showing 2 lines repeated in captions/);
-    assert.match(allHtml, /data-tag-act="all">Hide repeats</);
-    assert.match(allHtml, /is-repeat[^>]*data-line="look at the chart"/);
-
-    dialog.tagMediaClick({ target: { closest: () => ({ tagName: 'BUTTON', dataset: { tagAct: 'copy', source: 'ocr' } }) } });
-    await settle();
-    assert.equal(copied[1], 'LOWER THIRD\nWelcome back everyone\nLook at the chart');
+    assert.deepEqual([...ocrHtml.matchAll(/<span class="nook-td-line-text">([^<]*)</g)].map(match => match[1]), ['LOWER THIRD']);
+    assert.deepEqual([...ocrHtml.matchAll(/<button[^>]*data-tag-act="([^"]*)"/g)].map(match => match[1]), ['tab', 'tab', 'boxes', 'seek']);
 });
 
 test('alt text hides an empty On-screen tab, shows tabs when OCR has lines, and thumbs carry CC/ALT badges', async () => {
@@ -384,14 +364,12 @@ test('alt text hides an empty On-screen tab, shows tabs when OCR has lines, and 
     assert.match(textHtml(dialog), /role="tablist"/);
     assert.match(textHtml(dialog), /id="nook-td-tab-ocr"/);
 
-    // Video V: all OCR lines repeat captions, so On-screen tab still appears for Show all.
+    // Video V: every OCR line repeats the captions, so there is nothing for an On-screen tab.
     dialog.tagMediaSwitchTab('ocr');
-    dialog.tagShowAll = true;
     dialog.tagMediaPick(2);
     assert.equal(dialog.tagMediaTab, null, 'switching items resets the selected tab');
-    assert.equal(dialog.tagShowAll, false, 'switching items resets Show all');
     assert.equal(dialog.tagMediaActiveTab(), 'captions');
-    assert.deepEqual(Array.from(dialog.tagMediaTabs(), t => t.id), ['captions', 'ocr']);
+    assert.deepEqual(Array.from(dialog.tagMediaTabs(), t => t.id), ['captions']);
 });
 
 test('multiple caption tracks use the shared dropdown', async () => {
@@ -415,7 +393,7 @@ test('multiple caption tracks use the shared dropdown', async () => {
     ]);
     // The dropdown is a component of its own beside the list, so it keeps focus and its keys.
     const page = pageHtml();
-    assert.match(page, /x-if="tagCaptionTrackOptions\(\)\.length > 1"[\s\S]{0,400}x-data="nookSelect\(\{ label: 'Caption track'/);
+    assert.match(page, /x-if="tagCaptionTrackOptions\(\)\.length"[\s\S]{0,400}class="nook-select is-compact" x-data="nookSelect\(\{ label: 'Caption track'/);
     assert.equal(dialog.tagMediaKeydown({ key: 'ArrowRight', target: { closest: s => (s.includes('.nook-select') ? {} : null) } }), false);
 
     dialog.tagCaptionPickTrack(1);

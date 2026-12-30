@@ -20,8 +20,6 @@ const TAG_MEDIA_ICONS = {
     quote: '<path d="M6.8 5.01a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 5.45 19h-1v-4.58C2.9 13.62 1.5 12 1.5 10v-.25A4.96 4.96 0 0 1 6.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C8.47 7.55 7.7 7 6.43 7zm11.52-2a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 16.45 19h-1v-4.58C13.9 13.62 12.5 12 12.5 10v-.25A4.96 4.96 0 0 1 17.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C19.47 7.55 18.7 7 17.43 7z"/>', // quotes
     play: '<path d="M6 17.93V6.07a2 2 0 0 1 3.05-1.7l9.67 5.92a2 2 0 0 1 0 3.42l-9.67 5.92A2 2 0 0 1 6 17.93"/>', // player-play
     boxes: '<path d="M14.42 21.5H9.58v-2h4.84zm-9.84-4.58c.05.44.13.72.25.94a3 3 0 0 0 1.3 1.31c.23.12.5.2.95.25v2.01a5 5 0 0 1-1.85-.47 5 5 0 0 1-2.19-2.19 5 5 0 0 1-.47-1.85zm16.85 0a5 5 0 0 1-.47 1.85 5 5 0 0 1-2.19 2.19c-.56.28-1.17.4-1.85.47v-2.01c.44-.05.72-.13.94-.25a3 3 0 0 0 1.31-1.3c.12-.23.2-.5.25-.95zM4.5 9.9v4.52h-2V9.58h2zm17 0v4.52h-2V9.58h2zM7.08 4.58a3 3 0 0 0-.94.25 3 3 0 0 0-1.31 1.3c-.12.23-.2.5-.25.95H2.57q.07-1.01.47-1.85a5 5 0 0 1 2.19-2.19 5 5 0 0 1 1.85-.47zm9.84-2.01q1.02.07 1.85.47a5 5 0 0 1 2.19 2.19c.28.56.4 1.17.47 1.85h-2.01a3 3 0 0 0-.25-.94 3 3 0 0 0-1.3-1.31c-.23-.12-.5-.2-.95-.25zm-2.5-.07v2H9.58v-2z"/>', // square-dashed
-    copy: '<path d="M11.2 7q1.23-.01 2.05.04a4 4 0 0 1 1.57.4 4 4 0 0 1 1.74 1.74c.25.49.35 1 .4 1.57q.05.82.04 2.05v3.4q.01 1.23-.04 2.05a4 4 0 0 1-.4 1.57 4 4 0 0 1-1.74 1.74c-.49.25-1 .35-1.57.4q-.82.05-2.05.04H7.8q-1.23.01-2.05-.04a4 4 0 0 1-1.57-.4 4 4 0 0 1-1.74-1.74 4 4 0 0 1-.4-1.57Q2 17.43 2 16.2v-3.4q-.01-1.23.04-2.05a4 4 0 0 1 .4-1.57 4 4 0 0 1 1.74-1.74c.49-.25 1-.35 1.57-.4Q6.57 7 7.8 7zM7.8 9c-.86 0-1.44 0-1.89.04-.44.03-.66.1-.82.18a2 2 0 0 0-.87.87c-.08.16-.15.38-.18.82C4 11.36 4 11.94 4 12.8v3.4c0 .86 0 1.44.04 1.89.03.44.1.66.18.82q.3.57.87.87c.16.08.38.15.82.18.45.04 1.03.04 1.89.04h3.4c.86 0 1.44 0 1.89-.04.44-.03.66-.1.82-.18a2 2 0 0 0 .87-.87c.08-.16.15-.38.18-.82.04-.45.04-1.03.04-1.89v-3.4c0-.86 0-1.44-.04-1.89-.03-.44-.1-.66-.18-.82a2 2 0 0 0-.87-.87 2 2 0 0 0-.82-.18C12.64 9 12.06 9 11.2 9z"/><path d="M16.2 2q1.23-.01 2.05.04a4 4 0 0 1 1.57.4 4 4 0 0 1 1.74 1.74c.25.49.35 1 .4 1.57q.05.82.04 2.05v3.4q.01 1.23-.04 2.05a4 4 0 0 1-.4 1.57 4 4 0 0 1-1.74 1.74q-.4.2-.82.29v-2.12a2 2 0 0 0 .78-.82c.08-.16.15-.38.18-.82.04-.45.04-1.03.04-1.89V7.8c0-.86 0-1.44-.04-1.89-.03-.44-.1-.66-.18-.82a2 2 0 0 0-.87-.87 2 2 0 0 0-.82-.18C17.64 4 17.06 4 16.2 4h-3.4c-.86 0-1.44 0-1.89.04-.44.03-.66.1-.82.18a2 2 0 0 0-.82.78H7.15q.09-.42.29-.82a4 4 0 0 1 1.74-1.74c.49-.25 1-.35 1.57-.4Q11.57 2 12.8 2z"/>', // copy
-    check: '<path d="M9.64 18.952l-5.55-4.861 1.317-1.504 3.951 3.459 8.459-10.948L19.4 6.32 9.64 18.952z"/>',
     missing: '<path d="M15 7a2 2 0 1 1 0 4 2 2 0 0 1 0-4"/><path d="M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zM4.5 15.44q.01.7.05 1.2c.05.61.14.96.28 1.22a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h5.18l-7.12-7.13zM9.9 4.5c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v2.87l3.54-3.14 9.63 9.63.2-.09a3 3 0 0 0 1.3-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05z"/>', // photo
 };
 const tagMediaIcon = name => html`<svg viewBox="0 0 24 24" aria-hidden="true">${rawHTML(TAG_MEDIA_ICONS[name])}</svg>`;
@@ -48,7 +46,6 @@ function tagDialogMediaMethods() {
     let request = 0;
     // The playhead, kept out of Alpine's state so that playing doesn't render the transcript.
     let captionTime = 0;
-    let copiedTimer = null;
     return {
         // The items the pane steps through: { m, tweetId, quoted } for a media item, or
         // { quoteCard, tweet } for a quoted post with no media beside a post with some.
@@ -61,9 +58,7 @@ function tagDialogMediaMethods() {
         tagCaptionTracks: {},
         tagCaptionTrackIndex: 0,
         tagMediaTab: null,
-        tagShowAll: false,
         tagMediaBoxes: true,
-        tagMediaCopied: false,
         tagPostOpen: false,
         // Whether the post's text is cut off by its line clamp, so Show more has more to show.
         tagPostClamped: false,
@@ -79,9 +74,6 @@ function tagDialogMediaMethods() {
             captionTime = 0;
             this.tagCaptionTrackIndex = 0;
             this.tagMediaTab = null;
-            this.tagShowAll = false;
-            clearTimeout(copiedTimer);
-            this.tagMediaCopied = false;
             const captionIds = [...new Set(this.tagMediaItems.filter(item => item.m?.captions?.length).map(item => item.tweetId))];
             captionIds.forEach(async id => {
                 let tracks = null;
@@ -117,8 +109,6 @@ function tagDialogMediaMethods() {
             captionTime = 0;
             this.tagCaptionTrackIndex = 0;
             this.tagMediaTab = null;
-            clearTimeout(copiedTimer);
-            this.tagMediaCopied = false;
         },
 
         tagMediaList(tweet) {
@@ -178,10 +168,7 @@ function tagDialogMediaMethods() {
             captionTime = 0;
             this.tagCaptionTrackIndex = 0;
             this.tagMediaTab = null;
-            this.tagShowAll = false;
             this.tagMediaActiveLines = [];
-            clearTimeout(copiedTimer);
-            this.tagMediaCopied = false;
         },
 
         tagMediaTabs(item = this.tagMediaSelected()) {
@@ -189,12 +176,10 @@ function tagDialogMediaMethods() {
             const tabs = [];
             const hasCaptions = Boolean(item.m?.captions?.length || this.tagCaptionTracksFor(item).length);
             const hasAlt = Boolean(item.m?.alt_text?.trim());
-            const ocrLines = this.tagMediaUniqueLines(item);
-            const ocrHidden = this.tagMediaHiddenRepeatCount(item);
-            const hasOcr = ocrLines.length > 0 || ocrHidden > 0;
-            if (hasCaptions) tabs.push({ id: 'captions', label: 'Captions', count: this.tagCaptionCues(item).length });
-            if (hasAlt) tabs.push({ id: 'alt', label: 'Alt text', count: 0 });
-            if (hasOcr || (!hasCaptions && !hasAlt)) tabs.push({ id: 'ocr', label: 'On-screen', count: ocrLines.length });
+            const hasOcr = this.tagMediaLineCount(item) > 0;
+            if (hasCaptions) tabs.push({ id: 'captions', label: 'Captions' });
+            if (hasAlt) tabs.push({ id: 'alt', label: 'Alt text' });
+            if (hasOcr || (!hasCaptions && !hasAlt)) tabs.push({ id: 'ocr', label: 'On-screen' });
             return tabs;
         },
 
@@ -212,8 +197,6 @@ function tagDialogMediaMethods() {
         tagMediaSwitchTab(tabId) {
             if (!tabId || tabId === this.tagMediaActiveTab()) return;
             this.tagMediaTab = tabId;
-            clearTimeout(copiedTimer);
-            this.tagMediaCopied = false;
             if (tabId !== 'ocr') this.tagMediaHover(null);
         },
 
@@ -231,10 +214,6 @@ function tagDialogMediaMethods() {
             else if (act === 'tab') this.tagMediaSwitchTab(button.dataset.tab);
             else if (act === 'boxes') this.tagMediaBoxes = !this.tagMediaBoxes;
             else if (act === 'seek' || act === 'seek-cc') this.tagMediaSeek(Number(button.dataset.time));
-            else if (act === 'all') this.tagShowAll = !this.tagShowAll;
-            else if (act === 'copy-alt') this.tagMediaCopy('alt');
-            else if (act === 'copy-cc') this.tagMediaCopy('captions');
-            else if (act === 'copy') this.tagMediaCopy(button.dataset.source || this.tagMediaActiveTab());
         },
 
         tagMediaTextKeydown(event) {
@@ -328,17 +307,17 @@ function tagDialogMediaMethods() {
         },
 
         // Each line once, in the order first read, however many frames repeat it, with
-        // the times it was read at. Case and surrounding space don't make a line new.
-        tagMediaUniqueLines(item, { includeRepeated = this.tagShowAll } = {}) {
+        // the times it was read at. Case and surrounding space don't make a line new. Lines
+        // that repeat the captions are left out, since the Captions tab has them.
+        tagMediaUniqueLines(item) {
             const lines = new Map();
             for (const reading of this.tagMediaListed(item)) {
                 const groups = reading.part === 'frames' ? videoTextGroups(reading) : [{ reading }];
                 for (const group of groups) {
                     for (const line of group.reading.lines) {
-                        if (line.repeats_caption && !includeRepeated) continue;
+                        if (line.repeats_caption) continue;
                         const key = tagMediaLineKey(line);
                         if (!lines.has(key)) lines.set(key, { ...line, key, times: [], seek: null });
-                        else if (!line.repeats_caption) lines.get(key).repeats_caption = false;
                         if (group.at === undefined) continue;
                         const entry = lines.get(key);
                         const time = line.span?.[0] ?? reading.time_ms ?? 0;
@@ -349,28 +328,6 @@ function tagDialogMediaMethods() {
                 }
             }
             return [...lines.values()];
-        },
-
-        tagMediaHiddenRepeatCount(item) {
-            const all = this.tagMediaUniqueLines(item, { includeRepeated: true });
-            if (!all.length) return 0;
-            const uniqueOnly = this.tagMediaUniqueLines(item, { includeRepeated: false });
-            return Math.max(0, all.length - uniqueOnly.length);
-        },
-
-        async tagMediaCopy(source = this.tagMediaActiveTab()) {
-            const item = this.tagMediaSelected();
-            if (!item || item.quoteCard) return;
-            const text = source === 'captions'
-                ? this.tagCaptionCues(item).map(cue => cue.text).join('\n')
-                : source === 'alt'
-                    ? (item.m?.alt_text || '')
-                    : this.tagMediaUniqueLines(item).map(line => line.text).join('\n');
-            if (!text) return;
-            try { await navigator.clipboard.writeText(text); } catch (_) { return; }
-            this.tagMediaCopied = true;
-            clearTimeout(copiedTimer);
-            copiedTimer = setTimeout(() => { this.tagMediaCopied = false; }, 1200);
         },
 
         // Blank lines are dropped so the post's short preview is all text.
@@ -506,11 +463,8 @@ function tagDialogMediaMethods() {
                 || tracks[0];
         },
 
-        tagCaptionCues(item = this.tagMediaSelected()) {
-            return this.tagCaptionTrack(item)?.cues || [];
-        },
-
-        // The dropdown's options on the Captions tab.
+        // The dropdown's options on the Captions tab. It shows for a single track too, to name
+        // its language.
         tagCaptionTrackOptions() {
             if (this.tagMediaActiveTab() !== 'captions') return [];
             return this.tagCaptionTracksFor().map(track => ({ value: track.index, label: tagCaptionTrackLabel(track) }));
@@ -518,8 +472,6 @@ function tagDialogMediaMethods() {
 
         tagCaptionPickTrack(index) {
             this.tagCaptionTrackIndex = index;
-            clearTimeout(copiedTimer);
-            this.tagMediaCopied = false;
         },
 
         // Captions, alt text and on-screen OCR for the item shown share one sticky header:
@@ -532,28 +484,19 @@ function tagDialogMediaMethods() {
             const active = this.tagMediaActiveTab(item);
             const tabbed = tabs.length > 1;
             const kind = tagMediaKind(item.m);
-            const ocrLines = this.tagMediaUniqueLines(item);
-            const cues = this.tagCaptionCues(item);
-            const canCopy = active === 'captions' ? cues.length > 0
-                : active === 'alt' ? Boolean(item.m?.alt_text?.trim())
-                    : ocrLines.length > 0;
-            const showBoxes = active === 'ocr' && ocrLines.length > 0;
-            const copyLabel = active === 'captions' ? 'Copy captions' : active === 'alt' ? 'Copy alt text' : 'Copy text';
-            const copyBtn = canCopy ? html`<button type="button" class="nook-button is-sm nook-td-text-tool${this.tagMediaCopied ? ' is-copied' : ''}" data-tag-act="copy" data-source="${active}" title="${this.tagMediaCopied ? 'Copied' : copyLabel}" aria-label="${this.tagMediaCopied ? 'Copied' : copyLabel}">${tagMediaIcon(this.tagMediaCopied ? 'check' : 'copy')}<span>${this.tagMediaCopied ? 'Copied' : 'Copy'}</span></button>` : '';
-            const boxesBtn = showBoxes ? html`<button type="button" class="nook-button is-sm nook-td-text-tool" data-tag-act="boxes" aria-pressed="${String(this.tagMediaBoxes)}" title="Outline the text on the ${kind} (T)" aria-label="Outline the text on the ${kind}">${tagMediaIcon('boxes')}<span>Boxes</span></button>` : '';
-            const tools = (showBoxes || canCopy) ? html`<span class="nook-td-text-tools">${boxesBtn}${copyBtn}</span>` : '';
+            const showBoxes = active === 'ocr' && this.tagMediaLineCount(item) > 0;
+            const tools = showBoxes ? html`<span class="nook-td-text-tools"><button type="button" class="nook-button is-sm nook-td-text-tool" data-tag-act="boxes" aria-pressed="${String(this.tagMediaBoxes)}" title="Outline the text on the ${kind} (T)" aria-label="Outline the text on the ${kind}">${tagMediaIcon('boxes')}<span>Boxes</span></button></span>` : '';
 
             let head;
             if (tabbed) {
                 const tabButtons = tabs.map(tab => {
                     const selected = tab.id === active;
-                    return html`<button type="button" role="tab" class="nook-tab is-sm" id="nook-td-tab-${tab.id}" aria-controls="nook-td-panel" aria-selected="${String(selected)}" tabindex="${selected ? '0' : '-1'}" data-tag-act="tab" data-tab="${tab.id}"><span class="nook-tab-label"><span>${tab.label}</span>${tab.count ? html`<span class="nook-td-badge">${tab.count}</span>` : ''}</span></button>`;
+                    return html`<button type="button" role="tab" class="nook-tab is-sm" id="nook-td-tab-${tab.id}" aria-controls="nook-td-panel" aria-selected="${String(selected)}" tabindex="${selected ? '0' : '-1'}" data-tag-act="tab" data-tab="${tab.id}"><span class="nook-tab-label">${tab.label}</span></button>`;
                 });
                 head = html`<div class="nook-td-section-head nook-td-text-head is-tabbed"><div class="nook-tabs nook-td-tabs" role="tablist" aria-label="Media text">${tabButtons}</div>${tools}</div>`;
             } else {
                 const title = active === 'captions' ? 'Captions' : active === 'alt' ? 'Alt text' : this.tagMediaTextTitle(item);
-                const count = active === 'captions' ? cues.length : active === 'ocr' ? ocrLines.length : 0;
-                head = html`<div class="nook-td-section-head nook-td-text-head"><h3 id="nook-td-text-heading">${title}</h3>${count ? html`<span class="nook-td-badge">${count}</span>` : ''}${tools}</div>`;
+                head = html`<div class="nook-td-section-head nook-td-text-head"><h3 id="nook-td-text-heading">${title}</h3>${tools}</div>`;
             }
 
             return String(head);
@@ -573,13 +516,9 @@ function tagDialogMediaMethods() {
             if (state === 'loading') return html`<p class="nook-td-empty">Loading captions…</p>`;
             const track = this.tagCaptionTrack(item);
             if (!track) return html`<p class="nook-td-empty">Couldn’t load captions for this video.</p>`;
-            const cues = track.cues || [];
-            // With more than one track, the dropdown above the list names it.
-            const meta = this.tagCaptionTracksFor(item).length > 1 ? ''
-                : html`<div class="nook-td-subnote"><span>${tagCaptionTrackLabel(track)}</span></div>`;
-            if (!cues.length) return html`${meta}<p class="nook-td-empty">No captions available.</p>`;
-            const rows = cues.map(cue => this.tagCaptionRowHtml(cue));
-            return html`${meta}<ol class="nook-td-lines">${rows}</ol>`;
+            if (!track.cues?.length) return html`<p class="nook-td-empty">No captions available.</p>`;
+            const rows = track.cues.map(cue => this.tagCaptionRowHtml(cue));
+            return html`<ol class="nook-td-lines">${rows}</ol>`;
         },
 
         tagCaptionRowHtml(cue) {
@@ -592,19 +531,15 @@ function tagDialogMediaMethods() {
 
         tagOcrBodyHtml(item, lines) {
             const kind = tagMediaKind(item.m);
-            const hiddenCount = this.tagMediaHiddenRepeatCount(item);
-            const subnote = hiddenCount ? html`<div class="nook-td-subnote"><span>${this.tagShowAll
-                ? `Showing ${hiddenCount} ${hiddenCount === 1 ? 'line' : 'lines'} repeated in captions`
-                : `${hiddenCount} ${hiddenCount === 1 ? 'line' : 'lines'} repeated in captions hidden`}</span><button type="button" class="nook-td-link" data-tag-act="all">${this.tagShowAll ? 'Hide repeats' : 'Show all'}</button></div>` : '';
             const note = {
                 loading: 'Loading the text read from it…',
                 failed: `Couldn’t load the text read from this ${kind}.`,
                 unread: `Not read yet. OCR reads saved media once it’s downloaded.`,
                 error: `OCR couldn’t read this ${kind}.`,
-            }[this.tagMediaState(item)] || (lines.length ? '' : hiddenCount ? 'All on-screen text repeats the captions.' : `No text found in this ${kind}.`);
-            if (note) return html`${subnote}<p class="nook-td-empty">${note}</p>`;
+            }[this.tagMediaState(item)] || (lines.length ? '' : `No text found in this ${kind}.`);
+            if (note) return html`<p class="nook-td-empty">${note}</p>`;
             const rows = lines.map(line => this.tagMediaRowHtml(line));
-            return html`${subnote}<ol class="nook-td-lines">${rows}</ol>`;
+            return html`<ol class="nook-td-lines">${rows}</ol>`;
         },
 
         // The row and its time button seek to the same point; the button is keyboard accessible.
@@ -612,12 +547,11 @@ function tagDialogMediaMethods() {
             const unsure = line.score < TAG_MEDIA_SURE;
             const score = Math.round(line.score * 100);
             const on = this.tagMediaActiveLines.includes(line.key);
-            const repeat = this.tagShowAll && Boolean(line.repeats_caption);
             const seek = line.seek !== null;
             const label = seek ? mediaTextTimeLabel(line.times[0]) : '';
             const action = seek ? html` data-tag-act="seek" data-time="${line.seek}"` : '';
             const time = seek ? html`<button type="button" class="nook-td-line-time"${action} aria-label="Show ${label}"${line.times.length > 1 ? html` title="First of ${line.times.length} times it was read"` : ''}>${label}</button>` : '';
-            return html`<li class="nook-td-line${unsure ? ' is-unsure' : ''}${repeat ? ' is-repeat' : ''}${on ? ' is-on' : ''}${seek ? ' is-seek' : ''}" data-line="${line.key}"${action}>
+            return html`<li class="nook-td-line${unsure ? ' is-unsure' : ''}${on ? ' is-on' : ''}${seek ? ' is-seek' : ''}" data-line="${line.key}"${action}>
                 <span class="nook-td-line-text">${line.text}</span>${unsure ? html`<span class="nook-td-line-score" title="Read with ${score}% confidence">${score}%</span>` : ''}${time}</li>`;
         },
     };

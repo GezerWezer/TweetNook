@@ -164,25 +164,21 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 /* A long list keeps its heading or tabs and tools in view while it scrolls. */
 .nook-td-text-head { position:sticky; top:0; z-index:2; min-height:48px; margin:0 -16px; padding:0 16px; background:var(--dialog-bg); }
 .nook-td-text-head.is-tabbed { align-items:stretch; min-height:40px; gap:4px; padding:0 12px 0 6px; border-bottom:1px solid var(--border-color); }
-/* The line count is a fact about the picture, so it is quieter than the Tags count. */
-.nook-td-text-head .nook-td-badge { background:var(--option-active-bg); color:var(--text-secondary); font-variant-numeric:tabular-nums; }
 .nook-td-text-head h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nook-td-tabs { display:flex; align-items:stretch; flex:1 1 auto; min-width:0; }
 .nook-td-tabs .nook-tab.is-sm { --tab-pad:10px; height:40px; }
-.nook-td-tabs .nook-tab-label { gap:6px; }
-.nook-td-tabs .nook-tab[aria-selected="true"] .nook-td-badge { background:color-mix(in srgb,var(--accent-color) 14%,transparent); color:var(--accent-color); }
+/* The accent bar marks the open tab, so its label keeps the others' weight and width. */
+.nook-td-tabs .nook-tab { font-weight:500; }
 .nook-td-text-tools { flex:none; display:flex; align-items:center; gap:6px; margin-left:auto; }
 .nook-td-text-tool.nook-button { min-width:0; gap:4px; padding:0 12px 0 10px; }
 .nook-td-text-head.is-tabbed .nook-td-text-tool.nook-button { height:30px; padding:0 7px; }
-.nook-td-text-head.is-tabbed .nook-td-text-tool:not(.is-copied) span { display:none; }
-.nook-td-text-head.is-tabbed .nook-td-text-tool.is-copied { padding:0 10px 0 8px; }
-.nook-td-text-tool.is-copied { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
+.nook-td-text-head.is-tabbed .nook-td-text-tool span { display:none; }
 .nook-td-text-tool svg { width:16px; height:16px; fill:currentColor; }
 .nook-td-text-tool[aria-pressed="true"] { border-color:color-mix(in srgb,var(--accent-color) 50%,transparent); background:color-mix(in srgb,var(--accent-color) 10%,transparent); color:var(--accent-color); }
-.nook-td-subnote { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; color:var(--text-secondary); font-size:13px; line-height:18px; }
-.nook-td-subnote .nook-td-link { flex:none; font-size:13px; font-weight:600; }
-.nook-td-track.nook-select { flex:0 1 auto; max-width:100%; }
-.nook-td-track.nook-select .nook-select-menu { right:auto; left:0; }
+/* The caption language's dropdown, as wide as its label. */
+.nook-td-track { display:flex; margin-top:8px; }
+.nook-td-track .nook-select.is-compact { flex:0 1 auto; }
+.nook-td-track .nook-select.is-compact .nook-select-menu { right:auto; left:0; }
 .nook-td-alt { margin:10px 0 0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nook-td-lines { margin:6px -8px 0; padding:0; list-style:none; }
 .nook-td-line { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 8px; border-radius:var(--radius-md); }
@@ -191,7 +187,7 @@ video.nook-td-picture { background:#000; cursor:pointer; }
 .nook-td-line.is-on:hover { background:color-mix(in srgb,var(--accent-color) 13%,transparent); }
 .nook-td-line.is-seek { cursor:pointer; }
 .nook-td-line-text { flex:1 1 auto; min-width:0; padding:6px 0; overflow-wrap:anywhere; }
-.nook-td-line.is-unsure .nook-td-line-text,.nook-td-line.is-repeat .nook-td-line-text { color:var(--text-secondary); }
+.nook-td-line.is-unsure .nook-td-line-text { color:var(--text-secondary); }
 .nook-td-line-score { flex:none; color:var(--text-secondary); font-size:13px; line-height:16px; font-variant-numeric:tabular-nums; }
 /* A video's line names when it first shows; the lines on screen now have theirs tinted. */
 .nook-td-line-time { flex:none; height:24px; padding:0 8px; border:0; border-radius:var(--radius-full); background:none; color:var(--accent-color); font-size:13px; font-weight:600; line-height:24px; font-variant-numeric:tabular-nums; cursor:pointer; }
@@ -212,8 +208,8 @@ video.nook-td-picture { background:#000; cursor:pointer; }
   .nook-td-media.is-single .nook-td-stage { height:auto; }
   .nook-td-media.is-single .nook-td-stage-inner { container-type:inline-size; height:auto; }
   .nook-td-media.is-single .nook-td-frame { width:min(100cqw,60svh * var(--nook-td-aspect)); }
-  .nook-td-text-tool:not(.is-copied) span { display:none; }
-  .nook-td-text-tool.nook-button:not(.is-copied) { padding:0 8px; }
+  .nook-td-text-tool span { display:none; }
+  .nook-td-text-tool.nook-button { padding:0 8px; }
 }
 /* Phones use a full-screen sheet. */
 @media (max-width:599px) {

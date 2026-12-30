@@ -386,18 +386,6 @@
 [data-edge="bevel"] .nook-td-line.is-on .nook-td-line-time {
     background: transparent;
 }
-[data-edge="bevel"] .nook-td-text-head .nook-td-badge { color: var(--option-active-text); }
-/* Keep tab widths stable as the selection and the copy icon change. */
-[data-edge="bevel"] .nook-td-tabs .nook-tab .nook-td-badge {
-    min-width: 17px;
-    padding: 1px 4px;
-    background: transparent;
-    color: var(--text-secondary);
-}
-[data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] .nook-td-badge {
-    background: var(--option-active-bg);
-    color: var(--option-active-text);
-}
 [data-edge="bevel"] .nook-td-text-head.is-tabbed {
     align-items: flex-end;
     min-height: 0;
@@ -416,19 +404,8 @@
     font-size: 13px;
 }
 [data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] { height: calc(var(--caption-button) + 3px); }
-[data-edge="bevel"] .nook-td-tabs .nook-tab-label { gap: 4px; }
 @media (max-width: 640px), (pointer: coarse) {
     [data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm { --tab-pad: 4px; }
-    [data-edge="bevel"] .nook-td-tabs .nook-tab-label { gap: 2px; }
-    [data-edge="bevel"] .nook-td-tabs .nook-tab .nook-td-badge { padding-inline: 2px; }
-}
-/* On the narrowest phones keep all three labels beside the tools.
-   The counts remain part of each tab's accessible name. */
-@media (max-width: 375px) {
-    [data-edge="bevel"] .nook-td-tabs:has(> :nth-child(3)) .nook-td-badge {
-        position: absolute;
-        clip-path: inset(50%);
-    }
 }
 [data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tools {
     gap: 4px;
@@ -441,7 +418,7 @@
     min-height: 0;
 }
 [data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tool span { display: none; }
-[data-edge="bevel"] .nook-td-text-tool.nook-button:is([aria-pressed="true"], .is-copied) {
+[data-edge="bevel"] .nook-td-text-tool.nook-button[aria-pressed="true"] {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
     background: var(--field-bg);
