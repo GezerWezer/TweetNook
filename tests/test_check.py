@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from io import StringIO
 from itertools import product
 
@@ -994,3 +995,142 @@ def test_untrustworthy_tombstones_leave_a_saved_post_available(config, paths, an
         assert row["enrichment_reason"] is None
     finally:
         store.close()
+
+
+def _profile(user_id: str, *, protected: bool = False) -> tuple[int, dict]:
+    return 200, {"code": 200, "user": {"id": user_id, "protected": protected}}
+
+
+ACCOUNT_ANSWERS = {
+    "public": _profile("300"),
+    "private": _profile("300", protected=True),
+    "suspended": (404, {"code": 404, "reason": "suspended", "message": "User is suspended"}),
+    "gone": (404, {"code": 404, "message": "User not found"}),
+    "blocked": (403, {}),
+}
+READABLE = {"1": ok(fx_status("1", "still up")), "id:100": _profile("100")}
+
+
+def _seed_404s(config, paths, *, prior: str = "not_found", reason: str = "unavailable_unknown"):
+    """Post 1 is readable; post 9, by account 300, has been unavailable since an earlier check."""
+    store = open_archive_store(paths, create=True, config=config)
+    assert store is not None
+    _save(store, "1", "still up")
+    store._merge_records([_unavailable(store, "9", reason)])
+    store.record_tweet_checks(
+        [("9", prior, 404, "unavailable", reason)], checked_at="2025-01-01T00:00:00+00:00"
+    )
+    store.close()
+
+
+def _row_and_reasons(config, paths, tweet_id: str) -> tuple[dict, list[str]]:
+    store = open_archive_store(paths, create=False, config=config)
+    assert store is not None
+    try:
+        reasons = [row["reason"] for row in store.list_tweet_check_history(tweet_id)]
+        return store.get_tweet_object_rows([tweet_id])[tweet_id], reasons
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize(
+    ("account", "reason", "eligible"),
+    [
+        ("public", "deleted_by_author", 0),
+        ("private", "unavailable_unknown", 1),
+        ("suspended", "suspended_account", 1),
+        ("gone", "account_missing", 1),
+        ("blocked", "unavailable_unknown", 1),
+    ],
+)
+def test_the_authors_account_explains_a_repeated_404(
+    config, paths, account, reason, eligible
+) -> None:
+    _seed_404s(config, paths)
+
+    responses = {**READABLE, "id:300": ACCOUNT_ANSWERS[account]}
+    result = _run(config, paths, fx_transport(responses))
+
+    row, reasons = _row_and_reasons(config, paths, "9")
+    assert (row["enrichment_reason"], row["enrichment_retry_eligible"]) == (reason, eligible)
+    assert reasons == list(dict.fromkeys(["unavailable_unknown", reason]))
+    assert result.still_unavailable == 1
+    if account == "gone":
+        # Its 90 days start with this check, not with the login lookup that found no reason.
+        checked = datetime.fromisoformat(row["enrichment_checked_at"])
+        assert datetime.fromisoformat(row["enrichment_next_retry_at"]) - checked == timedelta(90)
+        assert checked.year > 2025
+    elif eligible:
+        assert row["enrichment_next_retry_at"] == "2030-01-01T00:00:00+00:00"
+    else:
+        assert row["enrichment_next_retry_at"] is None
+
+    # The next check's 404 doesn't put "unavailable" back into the history.
+    _run(config, paths, fx_transport(responses))
+    assert _row_and_reasons(config, paths, "9")[1] == reasons
+
+
+def test_a_deleted_post_is_never_looked_up_again(config, paths) -> None:
+    store = open_archive_store(paths, create=True, config=config)
+    assert store is not None
+    _save(store, "1", "still up")
+    _save(store, "2", "deleted later")
+    store.record_tweet_checks([("2", "suspect", 404, "save", None)])
+    store.close()
+    # Both posts are by account 100, which FxTwitter still finds.
+    result = _run(config, paths, fx_transport(READABLE))
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.path)
+        return fx_transport(READABLE).handler(request)
+
+    _run(config, paths, httpx.MockTransport(handler))
+
+    assert result.became_unavailable == 1
+    row, reasons = _row_and_reasons(config, paths, "2")
+    assert (row["enrichment_state"], row["enrichment_reason"]) == (
+        "terminal_unavailable",
+        "deleted_by_author",
+    )
+    assert reasons == ["deleted_by_author"]
+    assert requests == ["/2/status/1"]
+
+
+@pytest.mark.parametrize(
+    ("responses", "prior", "reason"),
+    [
+        # FxTwitter also says the account of a post it just returned is gone.
+        ({**READABLE, "id:100": ACCOUNT_ANSWERS["gone"]}, "not_found", "unavailable_unknown"),
+        ({**READABLE, "id:100": (403, {})}, "not_found", "unavailable_unknown"),
+        # Nothing was readable, so post 9's 404 may be FxTwitter's fault.
+        ({"id:100": READABLE["id:100"]}, "not_found", "unavailable_unknown"),
+        (READABLE, "tombstone", "unavailable_unknown"),
+        (READABLE, "not_found", "withheld"),
+    ],
+    ids=["account-lookup-broken", "account-lookup-blocked", "all-404", "first-404", "reason-known"],
+)
+def test_an_account_explains_nothing_without_enough_evidence(
+    config, paths, responses, prior, reason
+) -> None:
+    _seed_404s(config, paths, prior=prior, reason=reason)
+
+    _run(config, paths, fx_transport({**responses, "id:300": ACCOUNT_ANSWERS["public"]}))
+
+    row, _reasons = _row_and_reasons(config, paths, "9")
+    assert (row["enrichment_reason"], row["enrichment_retry_eligible"]) == (reason, 1)
+    assert row["enrichment_next_retry_at"] == "2030-01-01T00:00:00+00:00"
+
+
+def test_mass_404s_explain_nothing(config, paths) -> None:
+    _seed_404s(config, paths)
+    store = open_archive_store(paths, create=False, config=config)
+    assert store is not None
+    for index in range(60):
+        _save(store, str(100 + index), "saved")
+    store.close()
+
+    result = _run(config, paths, fx_transport({**READABLE, "id:300": ACCOUNT_ANSWERS["public"]}))
+
+    assert any("none were marked missing" in warning for warning in result.warnings)
+    assert _row_and_reasons(config, paths, "9")[0]["enrichment_reason"] == "unavailable_unknown"

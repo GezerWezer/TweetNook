@@ -12,15 +12,30 @@ An authenticated X capture outranks FxTwitter; FxTwitter can fill an archive pla
 
 ## Check scope
 
-The job visits saved memberships and eligible unavailable objects on each run, then a rolling share of context when `check.context_enabled` is true. Saved posts' embedded quotes are processed either way and count toward checked context, so context selection happens after the saved pass. Batch size is approximately the context count times the cadence interval (1/7/31 days), divided by `check.context_days`, bounded by the available context. Deduplicate IDs across scopes.
+The job visits saved memberships and eligible unavailable objects on each run, except posts whose loss is final (below), then a rolling share of context when `check.context_enabled` is true. Saved posts' embedded quotes are processed either way and count toward checked context, so context selection happens after the saved pass. Batch size is approximately the context count times the cadence interval (1/7/31 days), divided by `check.context_days`, bounded by the available context. Deduplicate IDs across scopes.
 
 Context checks are off by default, with a 60-day target cycle when enabled. The authenticated detail budget is 200. `--skip-saves`, `--skip-context`, `--skip-unavailable`, and `--detail-budget` change one invocation. These scope switches apply to public checks. Authenticated restoration runs separately against due unavailable posts; a zero detail budget disables it without disabling public checks.
 
 ## Results
 
-Public lookups distinguish available, not found, protected, explicit tombstone, and transport/error outcomes. A generic 404 needs repeated evidence before an available post is marked unavailable. The run also watches for a broad 404 outage; a broken provider response must not mark an entire archive missing.
+Public lookups distinguish available, not found, protected, explicit tombstone, and transport/error outcomes. A generic 404 needs repeated evidence before an available post is marked unavailable, and it doesn't say why the post is gone. The run also watches for a broad 404 outage; a broken provider response must not mark an entire archive missing.
 
 A protected response for an available post is counted and changes nothing: the check doesn't confirm it with the login, because authenticated lookups only retry unavailable posts. Transport failures remain failures. Record `suspect`/to-recheck states when evidence is insufficient, and keep detailed counters tied to the final outcome after provisional 404s settle.
+
+### Why a post is a 404
+
+X answers a deleted post and a post from a closed account the same way: an empty TweetDetail result, with a bare 404 from FxTwitter. Both are `unavailable_unknown` until something explains them. After a second 404 in a row, the check looks up the post's author through `/2/profile/id:{author_id}`, once per account, at the end of the run:
+
+| Author's account | Recorded reason |
+| --- | --- |
+| Public | `deleted_by_author`, which is final |
+| Suspended | `suspended_account` |
+| Not found | `account_missing`, with its 90 days starting now |
+| Private, or no clear answer | Unchanged |
+
+A post saved only as an ID has no known author, so it stays unknown. The answers count only when the run read at least one post and FxTwitter also finds that post's author: that shows its post and account lookups are both working. A broad 404 outage discards them too. Look accounts up by ID only, because FxTwitter can answer 404 for the username of an account it finds by ID.
+
+A saved reply to the post isn't better evidence. Its thread calls the parent "deleted" in both cases, so it can't tell a deleted post from a closed account that may return.
 
 ## Availability state
 

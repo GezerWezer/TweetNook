@@ -7,9 +7,10 @@ import json
 from typing import Any
 
 from tweetnook.core.fxtwitter_payloads import is_proposed_note
+from tweetnook.core.unavailability import PERMANENT_REASONS
 from tweetnook.core.utils import utc_now
 
-from .common import RESURRECTION_ELIGIBLE_SQL
+from .common import RESURRECTION_ELIGIBLE_SQL, Clause, and_clauses, clause_in
 from .record_types import RecordType
 from .records import RecordsMixin
 from .schema import SchemaMixin
@@ -202,6 +203,17 @@ class ChecksMixin(SchemaMixin, RecordsMixin):
             (checked_before, limit),
         ).fetchall()
         return [str(row[0]) for row in rows if row[0]]
+
+    def list_final_unavailable_tweet_ids(self) -> set[str]:
+        """Unavailable tweets that are never looked up again."""
+
+        permanent = clause_in("enrichment_reason", PERMANENT_REASONS)
+        where = and_clauses(
+            f"record_type = '{RecordType.TWEET_OBJECT}'",
+            "enrichment_state = 'terminal_unavailable'",
+            Clause(f"(enrichment_retry_eligible = 0 OR {permanent.sql})", permanent.params),
+        )
+        return {str(row["tweet_id"]) for row in self._query(*where, cols=["tweet_id"])}
 
     def list_retryable_unavailable_rows(self) -> list[dict[str, Any]]:
         """Every unavailable tweet that may come back, regardless of its retry date."""

@@ -10,9 +10,13 @@ along with it. Results:
 - A sparse (not yet enriched) tweet that FxTwitter returns is enriched from it.
 - A tweet that turns up suspended or deleted is marked unavailable. A bare 404 for a
   tweet that was available only marks it suspect; a second 404 on the next check marks
-  it unavailable and keeps it due for a login lookup until one confirms it. Those marks
-  wait for the end of the run: when many available tweets 404, FxTwitter is assumed
-  broken and none are marked.
+  it unavailable. Those marks wait for the end of the run: when many available tweets
+  404, FxTwitter is assumed broken and none are marked.
+- A bare 404 doesn't say why, and neither does X's own empty answer. After the second one,
+  the author's account decides: a tweet missing from a public account was deleted, which
+  is final, and otherwise the account's own state is the reason. With no answer about the
+  account, the reason stays unknown and the tweet stays due for a login lookup.
+- Tweets that are final (deleted, or an account long gone) are not looked up again.
 - Community notes are versioned; like and view counts are not kept over time.
 
 Protected accounts answer 401 on FxTwitter. An available tweet that answers so is counted
@@ -37,7 +41,12 @@ import httpx
 from rich.console import Console
 
 from tweetnook.client import fxtwitter
-from tweetnook.client.fxtwitter import FxLookup, iter_fx_statuses
+from tweetnook.client.fxtwitter import (
+    FxAccountState,
+    FxLookup,
+    fetch_fx_accounts,
+    iter_fx_statuses,
+)
 from tweetnook.config import AppConfig, XDGPaths
 from tweetnook.core.fxtwitter_payloads import fx_status_to_graphql, fx_timeline_tweet
 from tweetnook.core.unavailability import classify_tweet_unavailability
@@ -73,6 +82,15 @@ FX_TOMBSTONE_REASONS = {
     "deleted": "not_found",
     "blocked": "unavailable_unknown",
     "unavailable": "unavailable_unknown",
+}
+# Reasons that say no more than a bare 404 does.
+UNEXPLAINED_REASONS = frozenset({"unavailable_unknown", "not_found"})
+# Why a tweet is a 404, given its author's account. A private account isn't listed: whoever
+# follows it can still ask with the login.
+ACCOUNT_404_REASONS: dict[FxAccountState, tuple[str, str]] = {
+    "public": ("deleted_by_author", "FxTwitter returned 404, but its author's account is public."),
+    "suspended": ("suspended_account", "FxTwitter returned 404; its author is suspended."),
+    "gone": ("account_missing", "FxTwitter found neither the tweet nor its author's account."),
 }
 
 
@@ -119,6 +137,11 @@ def fx_unavailable_reason(lookup: FxLookup) -> str:
     return FX_TOMBSTONE_REASONS.get(lookup.reason or "", "unavailable_unknown")
 
 
+def _numeric_id(value: Any) -> str | None:
+    text = str(value or "")
+    return text if text.isdecimal() else None
+
+
 class _CheckApplier:
     """Apply FxTwitter outcomes to the archive inside one write buffer."""
 
@@ -140,6 +163,12 @@ class _CheckApplier:
         # Second 404s in a row, marked unavailable at the end of the run unless the run
         # shows FxTwitter 404ing everything; with the step that counted each one.
         self.pending_404s: list[tuple[FxLookup, str, str]] = []
+        # Second 404s in a row for tweets already unavailable for no known reason.
+        self.unexplained_404s: list[tuple[FxLookup, str]] = []
+        # The author of each second 404, where the archive knows who that is.
+        self.authors_404: dict[str, str] = {}
+        # An author FxTwitter returned a tweet by this run, so an account known to exist.
+        self.live_author_id: str | None = None
         self.step_buckets: dict[str, Counter[str]] = {}
 
     def flush(self) -> int:
@@ -169,8 +198,13 @@ class _CheckApplier:
             if lookup.kind in {"tombstone", "not_found", "protected"}
             else None
         )
+        if unavailable and lookup.kind == "not_found":
+            # A 404 takes nothing away from the reason already known.
+            reason = str(row.get("enrichment_reason") or reason)
         if lookup.kind == "available":
             assert lookup.status is not None
+            if self.live_author_id is None:
+                self.live_author_id = _numeric_id((lookup.status.get("author") or {}).get("id"))
             if unavailable or sparse:
                 self.store.persist_fx_status(
                     tweet=fx_timeline_tweet(fx_status_to_graphql(lookup.status)),
@@ -268,43 +302,115 @@ class _CheckApplier:
         self.result.quotes_checked += 1
         self.apply(embedded, row, "quote", step)
 
-    def settle_404s(self) -> Counter[str]:
-        """Mark the run's second 404s unavailable unless FxTwitter looked broken.
+    def detect_mass_404(self) -> None:
+        """Ignore the run's 404s when FxTwitter looked broken."""
+
+        if (
+            self.available_seen < MASS_404_MIN_CHECKED
+            or self.available_404s / self.available_seen <= MASS_404_MAX_SHARE
+        ):
+            return
+        self.mass_404 = True
+        self.result.warnings.append(
+            f"FxTwitter returned 404 for {self.available_404s} of {self.available_seen} "
+            "tweets that were available; none were marked missing."
+        )
+
+    def accounts_to_look_up(self) -> set[str]:
+        """The accounts that can explain this run's second 404s, with one known to exist.
+
+        That one shows whether FxTwitter's account lookups work at all. Without it, or after
+        a mass 404, nothing FxTwitter says about an account would be evidence.
+        """
+
+        if self.mass_404 or self.live_author_id is None or not self.authors_404:
+            return set()
+        return {*self.authors_404.values(), self.live_author_id}
+
+    def settle_404s(self, accounts: dict[str, FxAccountState]) -> Counter[str]:
+        """Mark the run's second 404s unavailable unless FxTwitter looked broken, and record
+        what ``accounts`` says about why.
 
         Returns how many were marked per step.
         """
 
-        if (
-            not self.mass_404
-            and self.available_seen >= MASS_404_MIN_CHECKED
-            and self.available_404s / self.available_seen > MASS_404_MAX_SHARE
-        ):
-            self.mass_404 = True
-            self.result.warnings.append(
-                f"FxTwitter returned 404 for {self.available_404s} of {self.available_seen} "
-                "tweets that were available; none were marked missing."
-            )
         pending, self.pending_404s = self.pending_404s, []
+        unexplained, self.unexplained_404s = self.unexplained_404s, []
         marked: Counter[str] = Counter()
         if self.mass_404:
             self.result.suspect += len(pending)
             return marked
+        if accounts.get(self.live_author_id or "") not in {"public", "private"}:
+            accounts = {}
         for lookup, scope, step in pending:
-            # A second 404 in a row. The fixed detail (not FxTwitter's message) marks it
-            # as unconfirmed, which keeps it due for a login lookup.
+            # Without a reason from the account, the fixed detail (not FxTwitter's message)
+            # marks it as unconfirmed, which keeps it due for a login lookup.
+            reason, detail = self._reason_from_account(lookup, accounts) or (
+                "unavailable_unknown",
+                FX_NOT_FOUND_DETAIL,
+            )
             self._save_unavailable(
                 lookup,
-                reason="unavailable_unknown",
-                detail=FX_NOT_FOUND_DETAIL,
-                schedule=(True, self.now),
+                reason=reason,
+                detail=detail,
+                schedule=(True, self.now) if reason == "unavailable_unknown" else None,
             )
             self.result.became_unavailable += 1
             # Recorded after the provisional "suspect", so this one is kept.
-            self.checks.append(
-                (lookup.tweet_id, "not_found", lookup.http_status, scope, "unavailable_unknown")
-            )
+            self.checks.append((lookup.tweet_id, "not_found", lookup.http_status, scope, reason))
             marked[step] += 1
+        for lookup, scope in unexplained:
+            explained = self._reason_from_account(lookup, accounts)
+            row = self._current_row(lookup.tweet_id)
+            if explained is None or row is None:
+                continue
+            reason, detail = explained
+            self._sharpen_reason(
+                lookup, row, reason, detail, restart_schedule=reason == "account_missing"
+            )
+            self.checks.append((lookup.tweet_id, "not_found", lookup.http_status, scope, reason))
         return marked
+
+    def _reason_from_account(
+        self, lookup: FxLookup, accounts: dict[str, FxAccountState]
+    ) -> tuple[str, str] | None:
+        state = accounts.get(self.authors_404.get(lookup.tweet_id, ""))
+        return ACCOUNT_404_REASONS.get(state) if state else None
+
+    def _sharpen_reason(
+        self,
+        lookup: FxLookup,
+        row: dict[str, Any],
+        reason: str,
+        detail: str | None,
+        *,
+        restart_schedule: bool = False,
+    ) -> None:
+        """Give an unavailable tweet a better reason, leaving its login retry when it was.
+
+        ``restart_schedule`` starts the new reason's retry interval now. A missing account
+        needs that: a login retry that finds it still missing 90 days on is the last.
+        """
+
+        retry_count = int(row.get("enrichment_retry_count") or 0)
+        eligible, scheduled = resurrection_retry_schedule(reason, retry_count, now=self.now)
+        next_retry = scheduled
+        if eligible and not restart_schedule:
+            next_retry = row.get("enrichment_next_retry_at") or scheduled
+        self.store.update_tweet_object_enrichment(
+            lookup.tweet_id,
+            enrichment_state="terminal_unavailable",
+            enrichment_checked_at=(
+                self.now if restart_schedule else row.get("enrichment_checked_at")
+            ),
+            enrichment_http_status=lookup.http_status,
+            enrichment_reason=reason,
+            enrichment_detail=detail,
+            enrichment_retry_count=retry_count,
+            enrichment_next_retry_at=next_retry,
+            enrichment_retry_eligible=eligible,
+            cursor=self.buffer,
+        )
 
     def _apply_unavailable(
         self,
@@ -322,31 +428,26 @@ class _CheckApplier:
         if unavailable:
             # Already unavailable. FxTwitter agreeing never moves the login schedule (the
             # retry count and date belong to login lookups); a tombstone may only sharpen
-            # the reason. A bare 404 adds nothing, and protected accounts are for the login.
+            # the reason. A bare 404 needs the author's account to add anything, and
+            # protected accounts are for the login.
             self.result.still_unavailable += 1
             previous_reason = str(row.get("enrichment_reason") or "unavailable_unknown")
-            if previous_reason == "protected_account" or lookup.kind == "not_found":
+            if lookup.kind == "not_found":
+                if (
+                    previous_reason in UNEXPLAINED_REASONS
+                    and self.prior_outcomes.get(lookup.tweet_id) == "not_found"
+                ):
+                    self._remember_author(row)
+                    self.unexplained_404s.append((lookup, scope))
+                return True
+            if previous_reason == "protected_account":
                 return True
             reason, detail = preserve_reason_confidence(
                 previous_reason, row.get("enrichment_detail"), reason, detail
             )
             if reason == previous_reason:
                 return True
-            retry_count = int(row.get("enrichment_retry_count") or 0)
-            eligible, scheduled = resurrection_retry_schedule(reason, retry_count, now=self.now)
-            next_retry = (row.get("enrichment_next_retry_at") or scheduled) if eligible else None
-            self.store.update_tweet_object_enrichment(
-                lookup.tweet_id,
-                enrichment_state="terminal_unavailable",
-                enrichment_checked_at=row.get("enrichment_checked_at"),
-                enrichment_http_status=lookup.http_status,
-                enrichment_reason=reason,
-                enrichment_detail=detail,
-                enrichment_retry_count=retry_count,
-                enrichment_next_retry_at=next_retry,
-                enrichment_retry_eligible=eligible,
-                cursor=self.buffer,
-            )
+            self._sharpen_reason(lookup, row, reason, detail)
             return True
         if reason == "protected_account":
             # FxTwitter can't see protected accounts the user may follow.
@@ -357,6 +458,7 @@ class _CheckApplier:
             # settle_404s, which skips it when FxTwitter is 404ing everything.
             self.available_404s += 1
             if self.prior_outcomes.get(lookup.tweet_id) == "suspect":
+                self._remember_author(row)
                 self.pending_404s.append((lookup, scope, step))
             else:
                 self.result.suspect += 1
@@ -364,6 +466,10 @@ class _CheckApplier:
         self._save_unavailable(lookup, reason=reason, detail=detail)
         self.result.became_unavailable += 1
         return True
+
+    def _remember_author(self, row: dict[str, Any]) -> None:
+        if author_id := _numeric_id(row.get("author_id")):
+            self.authors_404[str(row["tweet_id"])] = author_id
 
     def _save_unavailable(
         self,
@@ -428,7 +534,12 @@ async def run_check(
     if scopes:
         async with locked_archive_job(config=config, paths=paths, console=console) as job:
             store = job.store
-            saved_ids = store.list_membership_tweet_ids() if saves else []
+            final_ids = store.list_final_unavailable_tweet_ids() if saves else set()
+            saved_ids = (
+                [i for i in store.list_membership_tweet_ids() if i not in final_ids]
+                if saves
+                else []
+            )
             unavailable_ids = (
                 [row["tweet_id"] for row in store.list_retryable_unavailable_rows()]
                 if unavailable
@@ -483,7 +594,18 @@ async def run_check(
                         for _, remaining_step, _ in scopes[index + 1 :]:
                             pipeline.skip_step(remaining_step, "FxTwitter stopped answering")
                         break
-                for step, count in applier.settle_404s().items():
+                applier.detect_mass_404()
+                accounts = (
+                    await fetch_fx_accounts(
+                        client,
+                        applier.accounts_to_look_up(),
+                        concurrency=config.fxtwitter.concurrency,
+                        sleep=sleep,
+                    )
+                    if reachable
+                    else {}
+                )
+                for step, count in applier.settle_404s(accounts).items():
                     buckets = applier.step_buckets[step]
                     buckets["to recheck"] -= count
                     buckets["unavailable"] += count
