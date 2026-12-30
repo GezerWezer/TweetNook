@@ -64,6 +64,21 @@ def resurrection_retry_schedule(
     return True, _after(now=now, days=interval)
 
 
+def account_gone_for_good(row: dict[str, Any], reason: str, *, now: str | None = None) -> bool:
+    """Whether a login lookup of ``row`` that still ends in ``reason`` should be its last.
+
+    X deletes a deactivated account after 30 days, so one still missing a whole retry
+    interval after it was last seen missing won't return. The interval is measured because a
+    restored post by the same author can bring a retry forward.
+    """
+
+    checked_at = row.get("enrichment_checked_at")
+    if reason != "account_missing" or row.get("enrichment_reason") != reason or not checked_at:
+        return False
+    waited = as_utc_datetime(now) - as_utc_datetime(checked_at)
+    return waited >= timedelta(days=RETRY_INTERVAL_DAYS["account_missing"][0])
+
+
 def transient_retry_at(retry_count: int, *, now: str | None = None) -> str:
     hours = TRANSPORT_RETRY_HOURS[min(max(retry_count - 1, 0), len(TRANSPORT_RETRY_HOURS) - 1)]
     return _after(now=now, hours=hours)

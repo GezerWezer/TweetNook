@@ -18,6 +18,7 @@ from tweetnook.config import AppConfig, XDGPaths
 from tweetnook.core.operations import TWEET_DETAIL_RESURRECTION
 from tweetnook.core.timeline_parsing import parse_tweet_detail_tweets
 from tweetnook.enrichment.availability import (
+    account_gone_for_good,
     preserve_reason_confidence,
     record_unavailable,
 )
@@ -207,6 +208,7 @@ class _ResurrectionRun:
                 reason=reason,
                 detail=detail,
                 retry_count=int(row.get("enrichment_retry_count") or 0) + 1,
+                schedule=(False, None) if account_gone_for_good(row, reason) else None,
                 cursor=self.buffer,
             )
             self.result.still_unavailable += 1

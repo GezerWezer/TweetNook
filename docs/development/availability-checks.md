@@ -53,11 +53,13 @@ For unavailable posts, saved canonical content takes precedence over stale embed
 | --- | --- |
 | `protected_account` | 7 days |
 | `suspended_account` | 30 days |
-| `account_missing` | 90 days |
+| `account_missing` | 90 days, once; final if still missing then |
 | `withheld` | 90 days |
 | `not_found` | 180 days |
 | `unavailable_unknown` | 7, 30, 90, then 180 days |
 | `archive_deleted`, `deleted_by_author` | No automatic restoration retry |
+
+X deletes a deactivated account after 30 days, so an account still missing at its 90-day retry won't return. `account_gone_for_good` measures the 90 days since the account was last seen missing, because a restored post by the same author can bring a retry forward. Final posts have `enrichment_retry_eligible = 0`: neither the public check nor the login looks them up again, though a post quoting one can still restore it.
 
 A transport failure on an already unavailable post retries one hour later and keeps its reason and retry count, however many times it repeats, so an outage can't push a post further along its schedule. First-time enrichment of a post escalates through 1, 6, 24, then 72 hours. Account probes can prioritize related unavailable posts when evidence suggests an account returned; all work stays within bounded policy. These intervals are local retry choices, not claims about X retention.
 
