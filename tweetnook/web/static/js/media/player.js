@@ -405,9 +405,9 @@ function loadVideoCaptions(path) {
         const request = fetch(path).then(response => {
             if (!response.ok) throw new Error('Unable to load captions');
             return response.json();
-        }).then(data => data.tracks).catch(() => {
+        }).then(data => data.tracks).catch(error => {
             captionTracks.delete(path);
-            return [];
+            throw error;
         });
         captionTracks.set(path, request);
         if (captionTracks.size > 32) captionTracks.delete(captionTracks.keys().next().value);
@@ -432,9 +432,9 @@ function syncVideoCaptions(video, player) {
         player.append(overlay);
     }
     const now = video.currentTime * 1000;
-    const match = [...player.querySelectorAll('[data-caption-match]')].find(node =>
-        now >= Number(node.dataset.at) && now < Number(node.dataset.end));
-    const forced = match && video.captionJump === match.dataset.at;
+    // The caption the jump button went to, while the video is still on it.
+    const forced = video.captionJump && [...player.querySelectorAll('[data-caption-match]')].find(node =>
+        node.dataset.at === video.captionJump && now >= Number(node.dataset.from) && now < Number(node.dataset.to));
     if (!forced) video.captionJump = null;
     const show = (captionsEnabled || forced) && (now > 0 || !video.paused || forced);
     if (show && !video.captionTrack && !video.captionLoading) {
@@ -442,9 +442,12 @@ function syncVideoCaptions(video, player) {
         loadVideoCaptions(video.dataset.captions).then(tracks => {
             video.captionTrack = tracks.find(t => t.media_key === video.dataset.mediaKey && t.index === 0) || {cues: []};
             syncVideoCaptions(video, player);
+        }, () => {
+            // captionLoading stays set, so playback doesn't ask again with every time update.
+            // Turning captions off and on does.
         });
     }
-    const text = show ? (forced ? match.dataset.captionMatch : video.captionTrack?.cues
+    const text = show ? (forced ? forced.dataset.captionMatch : video.captionTrack?.cues
         .filter(cue => now >= cue.start_ms && now < cue.end_ms).map(cue => cue.text).join('\n')) : '';
     if (overlay.firstChild.textContent !== (text || '')) overlay.firstChild.textContent = text || '';
     overlay.hidden = !text;
@@ -571,6 +574,7 @@ function tweetNookPlayerAction(video, action) {
         try { localStorage.setItem('tweetnook.captions', captionsEnabled ? 'on' : 'off'); } catch {}
         document.querySelectorAll('video[data-captions]').forEach(clip => {
             clip.captionJump = null;
+            if (!clip.captionTrack) clip.captionLoading = false;
             syncVideoCaptions(clip, tweetNookVideoPlayer(clip));
         });
     } else if (action === 'text-match') {

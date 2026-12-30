@@ -147,17 +147,27 @@ function videoTextGroups(reading) {
     return [...groups.values()];
 }
 
+// Where a seek shows a caption: slightly inside it, since a browser can land just short of
+// the time asked for.
+function captionSeekMs(cue) {
+    const start = Math.max(0, Number(cue?.start_ms) || 0);
+    const end = Number(cue?.end_ms) || 0;
+    if (end > start + 100) return start + 50;
+    if (end > start + 1) return Math.min(end - 1, start + 1);
+    return start;
+}
+
 // A video's overlays and its seek button. Frame matches start where the video shows the
 // text, which a resting poster doesn't, so the button names when.
 function renderVideoTextMatches(readings, { jump = true, lineKey } = {}) {
     const poster = readings.find(reading => reading.part === 'poster');
     const groups = readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups);
     const captions = readings.filter(reading => reading.part === 'captions');
-    const speech = captions.map(cue => html`<span hidden data-at="${cue.start_ms}" data-end="${cue.end_ms}" data-caption-match="${cue.text}"></span>`).join('');
+    const speech = captions.map(cue => html`<span hidden data-from="${cue.start_ms}" data-to="${cue.end_ms}" data-at="${captionSeekMs(cue)}" data-caption-match="${cue.text}"></span>`).join('');
     const overlays = speech + [poster && renderMediaTextOverlay(poster, 'poster', { lineKey }), ...groups.map(group => renderMediaTextOverlay(group.reading, 'frame', { ...group, lineKey }))]
         .filter(Boolean).join('');
     if (!overlays) return '';
-    const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).concat(captions.map(cue => cue.start_ms)).sort((a, b) => a - b)[0];
+    const first = groups.filter(group => mediaTextBoxes(group.reading).length).map(group => group.at).concat(captions.map(captionSeekMs)).sort((a, b) => a - b)[0];
     const button = jump && first !== undefined ? html`<button type="button" class="media-text-jump" data-video-action="text-match" aria-label="Show the search text at ${mediaTextTimeLabel(first)}" title="Show the search text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg><span data-text-match-time>${mediaTextTimeLabel(first)}</span></button>` : '';
     return overlays + String(button);
 }

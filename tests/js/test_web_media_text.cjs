@@ -291,6 +291,31 @@ test('the seek button goes to the next match, then back to the first', () => {
     assert.equal(element.currentTime, 4);
 });
 
+test('the seek button shows each spoken match inside its caption, also where two overlap', () => {
+    const cue = (start_ms, end_ms, text) => ({ media_key: '7_2', part: 'captions', lines: [], start_ms, end_ms, text });
+    const { app, tweetNookSeekVideoText } = appWithMatches([
+        cue(1000, 4000, 'first match'), cue(2500, 5000, 'second match'), cue(8000, 8060, 'brief match'),
+    ]);
+    const { player, video: element } = mountedPlayer(app);
+    element.dataset.captions = '/api/v1/tweets/1/captions';
+    element.captionTrack = { cues: [] };
+    player.insertAdjacentHTML('beforeend', '<div class="video-captions"><span></span></div>');
+    const overlay = player.querySelector('.video-captions');
+    overlay.firstChild = overlay.querySelector('span');
+    const shown = () => (overlay.hidden ? null : overlay.firstChild.textContent);
+
+    // A browser can land just short of the time asked for, so a seek goes past the start.
+    tweetNookSeekVideoText(element);
+    assert.equal(element.currentTime, 1.05);
+    assert.equal(shown(), 'first match');
+    tweetNookSeekVideoText(element);
+    assert.equal(element.currentTime, 2.55);
+    assert.equal(shown(), 'second match');
+    tweetNookSeekVideoText(element);
+    assert.equal(element.currentTime, 8.001);
+    assert.equal(shown(), 'brief match');
+});
+
 test('the seek button drops to the bottom corner while a box on screen is under it', () => {
     const { app, tweetNookSyncMediaText } = appWithMatches([reading('7_2', 'frames', 4000), reading('7_2', 'frames', 12000)]);
     const { player, video: element } = mountedPlayer(app);
