@@ -1,4 +1,4 @@
-"""FxTwitter API v2 lookups: cookie-free single-post checks.
+"""FxTwitter API v2 lookups: cookie-free checks of single posts and accounts.
 
 FxTwitter (https://docs.fxembed.com) fetches posts from X through its own accounts, so
 lookups here never touch the user's session or its rate limits. Responses are not X's
@@ -21,6 +21,8 @@ from tweetnook.config import AppConfig
 from tweetnook.core.dev_replay import client_transport
 
 FxLookupKind = Literal["available", "tombstone", "not_found", "protected", "error"]
+# ``gone`` covers accounts closed by their owner and ones X removed.
+FxAccountState = Literal["public", "private", "suspended", "gone", "error"]
 
 FX_USER_AGENT = "tweetnook (+https://github.com/gezerwezer/tweetnook)"
 FX_RETRY_ATTEMPTS = 4
@@ -115,6 +117,43 @@ def classify_fx_response(tweet_id: str, http_status: int, payload: Any) -> FxLoo
     )
 
 
+async def _get(
+    client: httpx.AsyncClient,
+    path: str,
+    *,
+    attempts: int,
+    sleep: Callable[[float], Awaitable[None]],
+) -> tuple[int | None, Any, str | None]:
+    """Ask FxTwitter, retrying rate limits, server errors and lost connections.
+
+    Returns the HTTP status and body of the last answer, or no status and what went wrong
+    when the last attempt got none.
+    """
+
+    http_status: int | None = None
+    payload: Any = None
+    failure: str | None = None
+    for attempt in range(attempts):
+        try:
+            response = await client.get(path)
+        except httpx.TransportError as exc:
+            http_status, payload = None, None
+            failure = f"{exc.__class__.__name__}: {exc}"
+            if attempt + 1 < attempts:
+                await sleep(float(2**attempt))
+            continue
+        http_status, failure = response.status_code, None
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if http_status != 429 and http_status < 500:
+            break
+        if attempt + 1 < attempts:
+            await sleep(_retry_after(response, attempt))
+    return http_status, payload, failure
+
+
 async def _fetch_lookup(
     client: httpx.AsyncClient,
     endpoint: Literal["status", "thread"],
@@ -123,32 +162,15 @@ async def _fetch_lookup(
     attempts: int,
     sleep: Callable[[float], Awaitable[None]],
 ) -> FxLookup:
-    """Ask one endpoint about a post, retrying rate limits, server errors and lost connections."""
-
-    last: FxLookup | None = None
-    for attempt in range(attempts):
-        try:
-            response = await client.get(f"/2/{endpoint}/{tweet_id}")
-        except httpx.TransportError as exc:
-            last = FxLookup(tweet_id, "error", None, detail=f"{exc.__class__.__name__}: {exc}")
-            if attempt + 1 < attempts:
-                await sleep(float(2**attempt))
-            continue
-        try:
-            payload = response.json()
-        except ValueError:
-            payload = None
-        if endpoint == "thread" and isinstance(payload, dict):
-            # Leaves the shape /2/status answers with, so a saved capture holds one post.
-            payload = {**payload, "thread": None}
-        if response.status_code == 429 or response.status_code >= 500:
-            last = classify_fx_response(tweet_id, response.status_code, payload)
-            if attempt + 1 < attempts:
-                await sleep(_retry_after(response, attempt))
-            continue
-        return classify_fx_response(tweet_id, response.status_code, payload)
-    assert last is not None
-    return last
+    http_status, payload, failure = await _get(
+        client, f"/2/{endpoint}/{tweet_id}", attempts=attempts, sleep=sleep
+    )
+    if http_status is None:
+        return FxLookup(tweet_id, "error", None, detail=failure)
+    if endpoint == "thread" and isinstance(payload, dict):
+        # Leaves the shape /2/status answers with, so a saved capture holds one post.
+        payload = {**payload, "thread": None}
+    return classify_fx_response(tweet_id, http_status, payload)
 
 
 async def fetch_fx_status(
@@ -173,7 +195,26 @@ async def fetch_fx_status(
     return lookup if second.kind == "not_found" else second
 
 
-async def iter_fx_statuses(
+async def _iter_finished[Answer](
+    fetch: Callable[[str], Awaitable[Answer]], ids: Iterable[str], *, concurrency: int
+) -> AsyncGenerator[Answer]:
+    semaphore = asyncio.Semaphore(max(concurrency, 1))
+
+    async def one(item: str) -> Answer:
+        async with semaphore:
+            return await fetch(item)
+
+    tasks = [asyncio.ensure_future(one(item)) for item in dict.fromkeys(ids)]
+    try:
+        for finished in asyncio.as_completed(tasks):
+            yield await finished
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def iter_fx_statuses(
     client: httpx.AsyncClient,
     tweet_ids: Iterable[str],
     *,
@@ -182,20 +223,11 @@ async def iter_fx_statuses(
 ) -> AsyncGenerator[FxLookup]:
     """Yield lookups as each finishes, with at most ``concurrency`` requests in flight."""
 
-    semaphore = asyncio.Semaphore(max(concurrency, 1))
-
-    async def one(tweet_id: str) -> FxLookup:
-        async with semaphore:
-            return await fetch_fx_status(client, tweet_id, sleep=sleep)
-
-    tasks = [asyncio.ensure_future(one(tweet_id)) for tweet_id in dict.fromkeys(tweet_ids)]
-    try:
-        for finished in asyncio.as_completed(tasks):
-            yield await finished
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+    return _iter_finished(
+        lambda tweet_id: fetch_fx_status(client, tweet_id, sleep=sleep),
+        tweet_ids,
+        concurrency=concurrency,
+    )
 
 
 async def fetch_fx_statuses(
@@ -225,3 +257,48 @@ async def fetch_fx_statuses(
             if errors >= FX_OUTAGE_ERRORS:
                 return results, True
     return results, False
+
+
+def classify_fx_account(user_id: str, http_status: int | None, payload: Any) -> FxAccountState:
+    body = payload if isinstance(payload, dict) else {}
+    user = body.get("user")
+    user = user if isinstance(user, dict) else {}
+    if http_status == 200 and str(user.get("id")) == user_id:
+        return "private" if user.get("protected") else "public"
+    if http_status == 404:
+        reason = body.get("reason") or user.get("reason")
+        if reason == "suspended":
+            return "suspended"
+        if not reason:
+            return "gone"
+    return "error"
+
+
+async def fetch_fx_accounts(
+    client: httpx.AsyncClient,
+    user_ids: Iterable[str],
+    *,
+    concurrency: int,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> dict[str, FxAccountState]:
+    """Look up accounts by numeric ID, stopping once FxTwitter looks down.
+
+    Usernames won't do: FxTwitter can answer 404 for the name of an account it finds by ID.
+    """
+
+    async def fetch(user_id: str) -> tuple[str, FxAccountState]:
+        http_status, payload, _failure = await _get(
+            client, f"/2/profile/id:{user_id}", attempts=FX_RETRY_ATTEMPTS, sleep=sleep
+        )
+        return user_id, classify_fx_account(user_id, http_status, payload)
+
+    states: dict[str, FxAccountState] = {}
+    errors = 0
+    answers = _iter_finished(fetch, user_ids, concurrency=concurrency)
+    async with aclosing(answers):
+        async for user_id, state in answers:
+            states[user_id] = state
+            errors = errors + 1 if state == "error" else 0
+            if errors >= FX_OUTAGE_ERRORS:
+                break
+    return states

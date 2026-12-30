@@ -156,7 +156,7 @@ The check looks at saved posts and their quotes, revisits unavailable posts, and
 
 ### Privacy
 
-TweetNook uses FxTwitter for public post lookups. Those requests include the post IDs being checked and use the configured FxTwitter service. Your X cookies are used separately when a post needs your account's access. You can change the FxTwitter address to a service you host yourself.
+TweetNook uses FxTwitter for public post lookups. Those requests include the post IDs being checked and use the configured FxTwitter service. When a post is gone, its author's account ID is looked up there too, to tell a deleted post from a closed account. Your X cookies are used separately when a post needs your account's access. You can change the FxTwitter address to a service you host yourself.
 
 Disabling FxTwitter also disables the availability-check job. Normal syncs can still revisit unavailable posts with your X connection. When checks and FxTwitter are both enabled, those rechecks belong to the check job instead.
 

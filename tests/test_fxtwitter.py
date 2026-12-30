@@ -252,6 +252,40 @@ def test_a_thread_answer_is_saved_without_the_rest_of_the_thread() -> None:
     assert _fetch(handler).payload == {"code": 200, "status": post, "thread": None}
 
 
+def test_account_lookups_stop_once_fxtwitter_is_down() -> None:
+    requests: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.path)
+        # A real request waits on the network, which is when the failures get counted.
+        await asyncio.sleep(0.001)
+        return httpx.Response(403, json={})
+
+    async def run() -> dict[str, str]:
+        async with httpx.AsyncClient(
+            base_url="https://fx.test", transport=httpx.MockTransport(handler)
+        ) as client:
+            ids = [str(index) for index in range(1, 41)]
+            return await fxtwitter.fetch_fx_accounts(client, ids, concurrency=1, sleep=_no_sleep)
+
+    states = asyncio.run(run())
+
+    assert set(states.values()) == {"error"}
+    assert len(states) == fxtwitter.FX_OUTAGE_ERRORS
+    assert requests[0] == "/2/profile/id:1"
+    # A request can start before the eighth failure is seen, but not many.
+    assert len(requests) <= fxtwitter.FX_OUTAGE_ERRORS + 2
+
+
+def test_an_answer_about_another_account_is_an_error() -> None:
+    other = {"code": 200, "user": {"id": "8", "protected": False}}
+
+    assert fxtwitter.classify_fx_account("9", 200, other) == "error"
+    assert fxtwitter.classify_fx_account("8", 200, other) == "public"
+    assert fxtwitter.classify_fx_account("9", None, None) == "error"
+    assert fxtwitter.classify_fx_account("9", 404, {"reason": "unavailable"}) == "error"
+
+
 def test_fx_is_off_for_replay_installs() -> None:
     config = AppConfig()
     assert config.fx_enabled
