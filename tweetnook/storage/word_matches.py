@@ -89,7 +89,7 @@ def word_matches(
         )
         if ranked:
             # FTS5 negates BM25 so that the lowest is the best match, and so does this.
-            bonus = place_bonus(place, words) + (0.01 if index == "caption_text_fts" else 0)
+            bonus = place_bonus(place, words)
             found = f"SELECT tweet_id, -(rank / MIN(rank) OVER ()) - {bonus} AS rank FROM ({found})"
         selects.append(Clause(found, (*queries, *membership.params)))
 
