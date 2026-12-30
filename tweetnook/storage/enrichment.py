@@ -401,6 +401,16 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
             limit=limit,
         )
 
+    def requeue_unfollowed_short_links(self) -> int:
+        """Queue the t.co links saved as leading to t.co, whose destination was never read."""
+        with self.transaction():
+            return self.conn.execute(
+                "UPDATE archive SET unfurl_state = 'pending', title = NULL, updated_at = ? "
+                f"WHERE record_type = '{RecordType.URL}' AND unfurl_state = 'done' "
+                "AND final_url LIKE 'https://t.co/%'",
+                (utc_now(),),
+            ).rowcount
+
     def saved_link_destination(self, url: str) -> tuple[bool, str | None]:
         """Whether a t.co link has been followed, and where it leads if anywhere."""
         canonical_url = canonicalize_url(url) or url

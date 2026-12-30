@@ -23,6 +23,7 @@ from tweetnook.enrichment.author_links import (
     find_unnamed_posts,
     name_missing_authors,
 )
+from tweetnook.enrichment.short_links import is_short_link, resolve_short_link
 from tweetnook.jobs.context import locked_archive_job
 from tweetnook.jobs.interactive import emit_status, progress_callback, status_printer
 from tweetnook.jobs.pipeline import current_pipeline
@@ -251,6 +252,9 @@ async def unfurl_urls(
         added = store.backfill_note_link_urls()
         if added:
             emit_status(status, f"queued {added} community note links")
+        requeued = store.requeue_unfollowed_short_links()
+        if requeued:
+            emit_status(status, f"queued {requeued} t.co links whose destination is missing")
         emit_status(status, "loading saved URL rows")
         # Named first: each is one small request, and a large archive's pages take hours.
         unnamed = find_unnamed_posts(store, limit=limit)
@@ -361,6 +365,11 @@ async def unfurl_urls(
                             continue
 
                         try:
+                            if is_short_link(request_url):
+                                request_url = await resolve_short_link(client, request_url)
+                                # Kept even if the page refuses to be read: where the link
+                                # leads is worth more than the page's title.
+                                row["final_url"] = request_url
                             fetched = await _fetch_destination(
                                 client, request_url, row, deadline=deadline
                             )

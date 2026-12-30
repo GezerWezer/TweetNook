@@ -20,10 +20,9 @@ import httpx
 
 from tweetnook.core.dev_replay import client_transport
 from tweetnook.core.extractor import extract_status_id_from_url
+from tweetnook.enrichment.short_links import follow_once
 from tweetnook.storage.backend import ArchiveStore
 
-# t.co answers a browser with a page that forwards it, and anything else with a redirect.
-_USER_AGENT = "tweetnook"
 # Older exports cut long text short, so a link followed by an ellipsis is missing its end.
 _TCO_LINK = re.compile(r"https://t\.co/\w+(?![\w\u2026]|\.\.\.)")
 _USERNAME = re.compile(r"\w{1,15}", re.ASCII)
@@ -80,7 +79,7 @@ async def _follow(client: httpx.AsyncClient, url: str) -> tuple[httpx.Response |
     """One link's answer, or what went wrong."""
 
     try:
-        response = await client.get(url)
+        response = await follow_once(client, url)
     except httpx.HTTPError as exc:
         return None, f"{exc.__class__.__name__}: {exc}"
     if response.status_code not in _SETTLED_STATUSES:
@@ -104,10 +103,7 @@ async def name_missing_authors(
     result = AuthorLinkResult()
     failures = 0
     async with httpx.AsyncClient(
-        follow_redirects=False,
-        timeout=client_timeout,
-        transport=client_transport(transport),
-        headers={"User-Agent": _USER_AGENT},
+        timeout=client_timeout, transport=client_transport(transport)
     ) as client:
         for post in posts:
             for url in post.urls:
