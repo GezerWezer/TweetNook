@@ -234,23 +234,6 @@ function statsDialog() {
             return this.sortUnavailableReasons(reasons.filter(reason => (reason.count || 0) > 0));
         },
 
-        getUnavailableSegmentWidth(reason) {
-            const reasons = this.getUnavailableBarReasons();
-            if (!reasons.length) return 0;
-
-            const minFloor = 1.2;
-            const logWeights = reasons.map(item => Math.log10(Math.max(10, item.count || 0)));
-            const totalLog = logWeights.reduce((total, weight) => total + weight, 0);
-            const rawWeights = reasons.map((item, index) => {
-                const linearPct = item.percent_of_missing || 0;
-                const logPct = totalLog > 0 ? (logWeights[index] / totalLog) * 100 : 0;
-                return Math.max(minFloor, (linearPct * 0.82) + (logPct * 0.18));
-            });
-            const totalWeight = rawWeights.reduce((total, weight) => total + weight, 0);
-            const index = reasons.findIndex(item => item.reason === reason.reason);
-            return index === -1 ? 0 : Math.max(minFloor, (rawWeights[index] / totalWeight) * 100);
-        },
-
         getUnavailableReasonStatus(reason) {
             const parts = [];
             if ((reason.due || 0) > 0) parts.push(`${reason.due.toLocaleString()} due now`);
@@ -270,27 +253,6 @@ function statsDialog() {
             if (!this.storageData) return [];
             const raw = this.storageDetailedView ? this.storageData.segments : this.storageData.simplified_segments;
             return (raw || []).filter(s => (s.bytes || 0) > 0);
-        },
-        getSegmentWidth(seg) {
-            const segments = this.getActiveStorageSegments();
-            if (!segments || !segments.length) return 2;
-            
-            const minFloor = 1.2;
-            const logWeights = segments.map(s => Math.log10(Math.max(10, s.bytes || 0)));
-            const totalLog = logWeights.reduce((a, b) => a + b, 0);
-            
-            const rawWeights = segments.map((s, idx) => {
-                const linearPct = s.percent || 0;
-                const logPct = totalLog > 0 ? (logWeights[idx] / totalLog) * 100 : 0;
-                return Math.max(minFloor, (linearPct * 0.82) + (logPct * 0.18));
-            });
-
-            const totalWeight = rawWeights.reduce((a, b) => a + b, 0);
-            const myIndex = segments.findIndex(s => s.id === seg.id);
-            if (myIndex === -1) return minFloor;
-            
-            const normalizedWidth = (rawWeights[myIndex] / totalWeight) * 100;
-            return Math.max(minFloor, normalizedWidth);
         },
         toggleStorageDetailView() {
             this.storageDetailedView = !this.storageDetailedView;
