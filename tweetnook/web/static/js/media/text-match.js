@@ -244,7 +244,9 @@ function tweetNookSeekVideoText(video, action = 'text-match') {
     // data only moves where it would start.
     if (video.preload === 'none') video.preload = 'auto';
     // The button shows the text, which playing on would carry past before it could be read.
-    // It pauses as the play button does, so autoplay leaves it paused.
+    // Autoplay may be about to start the video, when there is nothing to pause yet, so it is
+    // held as one the reader paused.
+    heldAutoplayVideos.add(video);
     if (!video.paused) video.pause();
     video.captionJump = action === 'caption-match' ? String(time) : null;
     video.currentTime = time / 1000;

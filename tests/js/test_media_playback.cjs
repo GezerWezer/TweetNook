@@ -33,8 +33,8 @@ function fixture(timers = {}) {
         requestAnimationFrame: timers.requestAnimationFrame,
         URL: globalThis.URL,
     };
-    const exports = '\n({feedVideoMethods, feedVideoVisibility, forcedMuteVideos, tweetNookWatchVideoPoster, tweetApp: typeof tweetApp === "function" ? tweetApp : null})';
-    const { tweetApp, feedVideoMethods, feedVideoVisibility, forcedMuteVideos, tweetNookWatchVideoPoster } = vm.runInNewContext((standalone ? videoSource : source) + exports, context);
+    const exports = '\n({feedVideoMethods, feedVideoVisibility, forcedMuteVideos, tweetNookWatchVideoPoster, tweetNookSeekVideoText, tweetApp: typeof tweetApp === "function" ? tweetApp : null})';
+    const { tweetApp, feedVideoMethods, feedVideoVisibility, forcedMuteVideos, tweetNookWatchVideoPoster, tweetNookSeekVideoText } = vm.runInNewContext((standalone ? videoSource : source) + exports, context);
     const app = standalone ? videoHost(feedVideoMethods) : tweetApp();
     app.videoMuted = false;
     app.videoVolume = 1;
@@ -49,7 +49,7 @@ function fixture(timers = {}) {
         videos.push(video);
         return video;
     };
-    return {app, player, window, document, headers, visibility: feedVideoVisibility, forcedMuteVideos, watchPoster: tweetNookWatchVideoPoster};
+    return {app, player, window, document, headers, visibility: feedVideoVisibility, forcedMuteVideos, watchPoster: tweetNookWatchVideoPoster, seekText: tweetNookSeekVideoText};
 }
 const tests = [];
 // wholeApp: the case drives the viewer too, so it needs tweetApp().
@@ -385,6 +385,19 @@ test('manual pause survives scrolling within the viewport and clears only after 
     app.updateAutoplayVisibility(video,true);await settle();video.pause();video.top=140;
     app.autoplayNextVideo();assert.equal(video.playCalls,1);
     video.top=-500;app.autoplayNextVideo();video.top=120;app.autoplayNextVideo();await settle();assert.equal(video.playCalls,2);
+});
+test('a video sought to a search match stays there, even when autoplay had yet to start it', async () => {
+    for (const started of [false,true]) {
+        const {app,player,seekText}=fixture(),video=player(120);
+        video.currentTime=0;
+        video.parentElement={querySelectorAll:()=>[{dataset:{at:'4000'}}]};
+        if (started) {app.updateAutoplayVisibility(video,true);await settle();assert.equal(video.paused,false);}
+        seekText(video,'caption-match');
+        const plays=video.playCalls;
+        app.updateAutoplayVisibility(video,true);await settle();app.autoplayNextVideo();await settle();
+        assert.equal(video.currentTime,4);assert.equal(video.paused,true);assert.equal(video.playCalls,plays);
+        video.play();assert.equal(video.paused,false,'the reader can still play it');
+    }
 });
 test('hidden tabs and blocking overlays stop audio and resume without a manual hold', async () => {
     for(const key of ['hidden','showSettingsModal','showStatsModal','showSetupModal']){
