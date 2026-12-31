@@ -480,7 +480,7 @@ def test_a_video_whose_frames_found_text_leaves_its_poster_out_of_the_post_text(
         post = store.ocr_post_text("1")
 
     assert post is not None and post["text"] == "Title card\nCaption one"
-    # The poster's reading is still saved, for the Tags dialog and search highlights.
+    # The poster's reading is still saved, for Post details and search highlights.
     assert ("3_v", "poster") in [(r["media_key"], r["part"]) for r in post["readings"]]
 
 

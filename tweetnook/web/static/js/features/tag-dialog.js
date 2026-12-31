@@ -1,18 +1,34 @@
 /**
- * The tag dialog: one post's tags and description, viewed and edited. Its own Alpine
- * component (x-data="tagDialog()" in fragments/tag-dialog.html), opened by the app's
- * open-tag-dialog event.
+ * Post details: one post's tags and description, viewed and edited, with tabs for the text in
+ * its media (features/tag-dialog-media.js) and its history (features/post-history.js), in a
+ * popover that points at the post (features/tag-popover.js). The post it quotes opens in
+ * place, as a page to come back from. Its own Alpine component (x-data="tagDialog()" in
+ * fragments/tag-dialog.html), opened by the app's open-tag-dialog event.
  */
+
+// How long closing takes to show: the longest of .is-leaving's transitions.
+const TAG_DIALOG_LEAVE_MS = 200;
 
 function tagDialog() {
     let closeTimer = null;
     let autocompleteRequest = 0;
     let dialogGeneration = 0;
+    // The post as last found, which stays up if the feed reloads under the dialog.
+    let shownTweet = null;
+    // The posts to go back to from a quoted one: what showTagPost() needs for each.
+    const trail = [];
     return {
+        ...tagPopoverMethods(),
         ...tagDialogMediaMethods(),
+        ...postHistoryMethods(),
         tagModalOpen: false,
+        // Closed, but still fading out. One click can close the popover and open it on another
+        // post, which Alpine's own transitions report as an error.
+        tagModalLeaving: false,
         tagModalData: null,
         tagModalTweetId: null,
+        // How many quoted posts deep the page shown is.
+        tagModalDepth: 0,
 
         isEditingTags: false,
         editableTags: [],
@@ -29,20 +45,38 @@ function tagDialog() {
 
         init() {
             window.addEventListener('open-tag-dialog', event => {
-                this.showTagDialog(event.detail.tweetId, event.detail.tagsData);
+                this.showTagDialog(event.detail);
             });
+            this.watchTagPopover();
         },
 
-        showTagDialog(tweetId, tagsData) {
+        showTagDialog({ tweetId, tagsData, tab, section, anchor }) {
+            // The page stays live beside the popover, so another post can ask for it.
+            if (this.tagModalOpen && this.tagHasUnsaved()) {
+                this.keepTagEdits();
+                return;
+            }
+            trail.length = 0;
+            this.tagModalDepth = 0;
+            this.openTagPopover(anchor);
+            this.showTagPost({ tweetId, tagsData, tab, section });
+            this.tagModalOpen = true;
+        },
+
+        // `tweet` stands in for the post while no loaded copy has it.
+        showTagPost({ tweetId, tagsData, tab, section, tweet = null }) {
             dialogGeneration++;
             const normalizedData = {
                 description: typeof tagsData?.description === 'string' ? tagsData.description : '',
                 tags: Array.isArray(tagsData?.tags) ? [...tagsData.tags] : [],
             };
             if (closeTimer) clearTimeout(closeTimer);
+            this.tagModalLeaving = false;
+            shownTweet = tweet;
             this.tagModalTweetId = tweetId;
             this.tagModalData = normalizedData;
             this.openTagMedia(this.tagModalTweet());
+            this.openPostHistory(tab, section);
             this.isEditingTags = false;
             this.editableTags = [...normalizedData.tags];
             this.editableDescription = normalizedData.description;
@@ -53,8 +87,41 @@ function tagDialog() {
             this.tagSaving = false;
             this.tagError = '';
             this.tagConfirmError = '';
-            this.tagModalOpen = true;
-            document.body.style.overflow = 'hidden';
+            for (const page of [this.$refs?.tagDetails, this.$refs?.tagText]) {
+                if (page) page.scrollTop = 0;
+            }
+        },
+
+        openTagQuote() {
+            const quote = this.getQuoteTweet(this.tagModalTweet());
+            const id = this.getTweetId(quote);
+            if (!id) return;
+            trail.push({ tweetId: this.tagModalTweetId, tagsData: this.tagModalData, tweet: shownTweet });
+            this.tagModalDepth = trail.length;
+            this.showTagPost({ tweetId: id, tagsData: quote.tags, tweet: quote });
+            this.slideTagPage(1);
+            this.focusTagDialogControl('nook-td-back');
+        },
+
+        closeTagQuote() {
+            const from = trail.pop();
+            if (!from) return;
+            this.tagModalDepth = trail.length;
+            this.showTagPost(from);
+            this.slideTagPage(-1);
+            this.focusTagDialogControl('nook-td-quote');
+        },
+
+        // The page comes in from the side it was opened towards, and the arrow moves to the post
+        // it's about.
+        slideTagPage(from) {
+            const popover = this.$refs?.tagPopover;
+            popover?.classList.add('is-stepping');
+            setTimeout(() => popover?.classList.remove('is-stepping'), 250);
+            this.pointTagPopover();
+            if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+            this.$refs?.tagPages?.animate?.([{ transform: `translateX(${from * 48}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+                { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
         },
 
         closeTagModal() {
@@ -62,9 +129,13 @@ function tagDialog() {
             this.tagModalOpen = false;
             this.tagSaving = false;
             this.tagDeleteConfirm = false;
-            // Now, not with the rest: a playing video stops as the dialog goes.
             this.closeTagMedia();
+            document.body.style.overflow = '';
+            if (closeTimer) clearTimeout(closeTimer);
+            this.tagModalLeaving = true;
             closeTimer = setTimeout(() => {
+                this.tagModalLeaving = false;
+                this.clearTagMedia();
                 this.tagModalData = null;
                 this.tagModalTweetId = null;
                 this.isEditingTags = false;
@@ -72,22 +143,21 @@ function tagDialog() {
                 this.editableDescription = '';
                 this.tagSearchDropdown = false;
                 this.tagSearchQuery = '';
-                document.body.style.overflow = '';
                 closeTimer = null;
-            }, 300);
+            }, TAG_DIALOG_LEAVE_MS);
         },
 
         tagModalHasContent() {
             return Boolean(this.tagModalData?.tags?.length || this.tagModalData?.description);
         },
 
-        // The loaded post the dialog is tagging, including the original behind a retweet.
+        // The loaded post the dialog is about, which a repost or a quoting post may hold.
         tagModalTweet() {
             if (!this.tagModalTweetId) return null;
             let found = null;
-            this.updateLoadedTweet(this.tagModalTweetId, tweet => { found = found || tweet; });
-            const retweet = found && this.getRetweet(found);
-            return retweet ? this.formatRetweetToTweet(found, retweet) : found;
+            this.eachLoadedCopy(this.tagModalTweetId, (copy, shown) => { found = found || shown; });
+            shownTweet = found || shownTweet;
+            return shownTweet;
         },
 
         tagIsDirty() {
@@ -130,23 +200,37 @@ function tagDialog() {
             this.tagError = '';
         },
 
-        // Unsaved edits keep the dialog open when the backdrop is clicked.
-        tagBackdropClick() {
-            if (this.tagSaving || (this.isEditingTags && this.tagIsDirty())) return;
-            this.closeTagModal();
+        tagHasUnsaved() {
+            return this.tagSaving || (this.isEditingTags && this.tagIsDirty());
         },
 
-        // Escape closes the innermost layer first; Cmd/Ctrl+Enter saves the editor; the
-        // media pane takes the arrow keys and T.
+        // Closes it for a click outside, a pull down or Escape, unless edits would be lost.
+        dismissTagModal() {
+            if (this.tagHasUnsaved()) this.keepTagEdits();
+            else this.closeTagModal();
+        },
+
+        // Shakes its head, and says what to do about the edits.
+        keepTagEdits() {
+            if (this.tagSaving) return;
+            this.tagError = 'Save first, or go back to discard.';
+            if (this.$refs?.tagDetails) this.$refs.tagDetails.scrollTop = 0;
+            if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+            this.$refs?.tagPopover?.animate?.({ translate: ['0', '-6px', '5px', '-3px', '0'] }, { duration: 280, easing: 'ease-out' });
+        },
+
+        // Escape closes the innermost layer first; Cmd/Ctrl+Enter saves the editor.
         tagDialogKeydown(event) {
+            if (this.tagMediaKeydown(event)) {
+                event.preventDefault();
+                return;
+            }
             if (event.key === 'Escape') {
                 event.preventDefault();
                 this.tagDialogEscape();
             } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && this.isEditingTags && !this.tagDeleteConfirm) {
                 event.preventDefault();
                 this.saveTags();
-            } else if (!this.tagDeleteConfirm && this.tagMediaKeydown(event)) {
-                event.preventDefault();
             }
         },
 
@@ -155,7 +239,8 @@ function tagDialog() {
             else if (this.tagSearchDropdown && this.tagSuggestions().length) {
                 this.tagSearchDropdown = false;
                 this.tagOptionIndex = -1;
-            } else if (!this.tagSaving) this.closeTagModal();
+            } else if (this.isEditingTags && !this.tagHasUnsaved()) this.cancelEditingTags();
+            else this.dismissTagModal();
         },
 
         tagDeleteLabel() {

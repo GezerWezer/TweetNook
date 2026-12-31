@@ -78,8 +78,8 @@
     outline-offset: -3px;
 }
 /* Standalone controls stay visibly raised at rest. */
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger),
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger),
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):hover {
     border: 1px solid;
     border-color: var(--bevel-raised);
     border-radius: 0;
@@ -87,14 +87,14 @@
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):hover {
     color: var(--selected-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):is(:active, [aria-expanded="true"]) {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):is(:active, [aria-expanded="true"]) {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):focus-visible {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):focus-visible {
     outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: var(--bevel-focus-offset);
 }
@@ -289,28 +289,28 @@
     box-shadow: var(--bevel-sunken-inner);
 }
 
-/* The tag dialog uses raised buttons for its tags, actions and arrows. */
-[data-edge="bevel"] :is(.nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
+/* Post details uses raised buttons for its tags and actions. */
+[data-edge="bevel"] :is(:where(.nook-td-side) .nook-td-link, .nook-td-delete) {
     border: 1px solid;
     border-radius: 0;
 }
-[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
     border-color: var(--bevel-raised);
     background: var(--button-bg);
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
     font-weight: 400;
 }
-[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link):hover {
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link):hover {
     text-decoration: none;
     background: var(--button-bg);
     color: var(--selected-text);
 }
-[data-edge="bevel"] :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete):active {
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete):active {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
-[data-edge="bevel"] .nook-td :is(.nook-td-chip, .nook-td-step, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab):focus-visible {
+[data-edge="bevel"] .nook-td :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab):focus-visible {
     outline: 1px var(--bevel-focus-style) currentColor;
     outline-offset: -3px;
 }
@@ -383,51 +383,16 @@
 [data-edge="bevel"] .nook-td-line:is(:focus-within, .is-on) {
     background: var(--option-active-bg);
 }
-[data-edge="bevel"] .nook-td-line.is-on .nook-td-line-time {
-    background: transparent;
-}
-[data-edge="bevel"] .nook-td-text-head.is-tabbed {
-    align-items: flex-end;
-    min-height: 0;
-    padding: 0;
-    border-bottom: 0;
-    box-shadow: inset 0 -1px 0 var(--edge-light);
-}
-[data-edge="bevel"] .nook-tabs.nook-td-tabs {
-    padding: 0;
+[data-edge="bevel"] .nook-tabs.nook-td-pages {
+    padding: 8px 10px 0;
     gap: 2px;
-    box-shadow: none;
+    border-bottom: 0;
 }
-[data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm {
-    --tab-pad: 7px;
-    height: var(--caption-button);
-    font-size: 13px;
-}
-[data-edge="bevel"] .nook-td-tabs .nook-tab[aria-selected="true"] { height: calc(var(--caption-button) + 3px); }
-@media (max-width: 640px), (pointer: coarse) {
-    [data-edge="bevel"] .nook-td-tabs .nook-tab.is-sm { --tab-pad: 4px; }
-}
-[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tools {
-    gap: 4px;
-    padding-bottom: 4px;
-}
-[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tool.nook-button {
-    padding: 0;
-    width: var(--caption-button);
-    height: var(--caption-button);
-    min-height: 0;
-}
-[data-edge="bevel"] .nook-td-text-head.is-tabbed .nook-td-text-tool span { display: none; }
-[data-edge="bevel"] .nook-td-text-tool.nook-button[aria-pressed="true"] {
-    border-color: var(--bevel-sunken);
-    box-shadow: var(--bevel-sunken-inner);
-    background: var(--field-bg);
-    color: var(--accent-color);
-}
-[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] .nook-td-pages .nook-tab[aria-selected="true"] { height: 33px; }
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-picker-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
-[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-select-menu, .nook-picker-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     background: var(--field-bg);
 }
 [data-edge="bevel"] .nook-select-menu ul { padding: 0; }

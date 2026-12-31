@@ -321,7 +321,7 @@ test('feed cards share one overflow menu placed over the opening button', async 
     assert.match(menu, /@click\.outside="closeTweetMenu\(listMenu\.key\)" @keydown\.escape\.window="closeTweetMenu\(listMenu\.key\)"/);
     assert.match(menu, /:style="\{ top: listMenu\.top \+ 'px', right: listMenu\.right \+ 'px' \}"/);
     assert.match(menu, /x-transition:enter="transition ease-out duration-100"/);
-    assert.match(menu, /@click\.stop="openTagModal\(listMenu\.tweet\.tweet_id, listMenu\.tweet\.tags\)"/);
+    assert.match(menu, /@click\.stop="openTagModal\(listMenu\.tweet\.tweet_id, listMenu\.tweet\.tags, tweetMenuButton\(\$el\)\)"/);
     assert.match(menu, /@click\.stop="copyRawTweet\(listMenu\.tweet\)"/);
 });
 

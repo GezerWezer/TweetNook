@@ -209,14 +209,14 @@ test('all avatar templates expose load and error handling, including reply and p
     const html = pageHtml();
     const images = html.match(/<img\b[^>]*:src="avatarUrl\([^>]*>/g) || [];
     // Thread replies render outside Alpine (see the thread reply rendering test).
-    assert.equal(images.length, 16);
+    assert.equal(images.length, 15);
     for (const image of images) {
         assert.ok(image.includes('@load="avatarLoaded($el)"'));
         assert.ok(image.includes('@error="avatarFailed($el)"'));
         assert.ok(image.includes('class="avatar-image '));
     }
     const initialPairs = html.match(/<span[^>]*x-text="(?:getInitial\([^\"]*|getQuoteAuthor\([^\"]*\.initial|profileCard\?\.initial|avatarInitial\([^\"]*)"[^>]*><\/span>\s*<img[^>]*:src="avatarUrl/g) || [];
-    assert.equal(initialPairs.length, 12);
+    assert.equal(initialPairs.length, 11);
     for (const pair of initialPairs) assert.ok(pair.includes('class="avatar-initial"'));
     // Feed cards (main and quote avatars) render in app.js; capture listeners on the
     // list handle their load and error events.

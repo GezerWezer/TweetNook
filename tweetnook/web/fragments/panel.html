@@ -80,7 +80,7 @@
                                 <div class="text-[var(--text-secondary)]" x-text="'@' + (panelThreadData.main.author.username || 'unknown')"></div>
                             </div>
                             <div class="flex-1 min-w-0" x-show="isPlaceholderTweet(panelThreadData.main)"><div class="tweet-byline post-placeholder-bars post-placeholder-byline" aria-hidden="true"><span class="post-placeholder-bar post-placeholder-name"></span><span class="post-placeholder-bar post-placeholder-handle"></span><span class="post-placeholder-bar post-placeholder-date"></span></div><div x-html="isPlaceholderTweet(panelThreadData.main) ? renderTweetPlaceholder(panelThreadData.main) : ''"></div></div>
-                            <span class="tweet-detail-missing" x-html="missingBadge(panelThreadData.main)" @click.stop="openTweetHistory(panelThreadData.main.tweet_id)"></span>
+                            <span class="tweet-detail-missing" x-html="missingBadge(panelThreadData.main)" @click.stop="openTweetHistory(panelThreadData.main.tweet_id, '', $event.target)"></span>
                             <div class="-mr-2 -mt-2 flex-shrink-0" :class="isPlaceholderTweet(panelThreadData.main) ? 'absolute right-0 top-0' : 'relative'" @click.outside="closeTweetMenu('panel:' + panelThreadData.main.tweet_id)" @keydown.escape.window="closeTweetMenu('panel:' + panelThreadData.main.tweet_id)">
                                 <button type="button"
                                         class="nook-icon-button is-action select-none touch-manipulation"
@@ -97,25 +97,15 @@
                                      x-transition:leave="transition ease-in duration-75" x-transition:leave-start="opacity-100 scale-100" x-transition:leave-end="opacity-0 scale-95"
                                      class="absolute right-0 top-0 z-50 w-56 origin-top-right nook-popover overflow-hidden"
                                      role="menu">
-                                    <button type="button" role="menuitem" @click.stop="openTagModal(panelThreadData.main.tweet_id, panelThreadData.main.tags)"
+                                    <button type="button" role="menuitem" @click.stop="openTagModal(panelThreadData.main.tweet_id, panelThreadData.main.tags, tweetMenuButton($el))"
                                             class="nook-option">
-                                        <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current flex-shrink-0" aria-hidden="true" fill="currentColor"><path d="M9 7a2 2 0 1 0 0 4 2 2 0 0 0 0-4" /><path d="M7.04 2a3.5 3.5 0 0 0-2.48 1.03L3.03 4.56A3.5 3.5 0 0 0 2 7.04v4.92c0 .93.37 1.82 1.03 2.48l6.43 6.44a5 5 0 0 0 7.08 0l4.34-4.34a5 5 0 0 0 0-7.08l-6.44-6.43A3.5 3.5 0 0 0 11.96 2zm4.92 2q.62.01 1.07.44l6.43 6.44a3 3 0 0 1 0 4.24l-4.34 4.34a3 3 0 0 1-4.24 0l-6.44-6.43A1.5 1.5 0 0 1 4 11.96V7.04q.01-.62.44-1.07l1.53-1.53A1.5 1.5 0 0 1 7.04 4z" /></svg>
-                                        <span>Tags</span>
+                                        <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current flex-shrink-0" aria-hidden="true" fill="currentColor"><path d="M12 11.1a.9.9 0 0 1 .9 1.02l-.37 2.73h.72v1.8H11.5a.9.9 0 0 1-.9-1.02l.37-2.73h-.72v-1.8zm0-3.7a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>
+                                        <span>Post details</span>
                                     </button>
                                     <button type="button" role="menuitem" @click.stop="copyRawTweet(panelThreadData.main)"
                                             class="nook-option">
                                         <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current flex-shrink-0" aria-hidden="true" fill="currentColor"><path d="m15.45 4.3-5 16-1.9-.6 5-16zM6.78 7.63 3.28 12l3.5 4.38-1.56 1.25L.72 12l4.5-5.62zM23.28 12l-4.5 5.63-1.56-1.25 3.5-4.38-3.5-4.37 1.56-1.25z" /></svg>
                                         <span>Copy raw</span>
-                                    </button>
-                                    <button type="button" role="menuitem" @click.stop="openTweetHistory(panelThreadData.main.tweet_id)"
-                            class="nook-option">
-                        <svg class="w-5 h-5 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg>
-                        <span>History</span>
-                    </button>
-                    <button type="button" role="menuitem" x-show="hasNoteHistory(panelThreadData.main)" @click.stop="openNoteHistory(panelThreadData.main.tweet_id)"
-                                            class="nook-option">
-                                        <svg class="w-5 h-5 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 12a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6m-6.24 1A8 8 0 0 0 4 18v1H0v-1a5 5 0 0 1 5-5zM19 13a5 5 0 0 1 5 5v1h-4v-1c0-1.9-.66-3.63-1.76-5zM4.25 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6m15.5 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7" /></svg>
-                                        <span>Community notes</span>
                                     </button>
                                     <button type="button" role="menuitem" @click.stop="setTweetHidden(panelThreadData.main.tweet_id, !panelThreadData.main.hidden)"
                                             class="nook-option">
@@ -151,7 +141,7 @@
                                             <span class="text-[var(--text-secondary)] tweet-byline-detail tweet-byline-handle" x-text="'@' + getQuoteAuthor(getQuoteTweet(panelThreadData?.main)).screen_name"></span>
                                             <span class="text-[var(--text-secondary)]">·</span>
                                             <span class="text-[var(--text-secondary)] tweet-byline-detail" x-text="formatDate(getQuoteTweet(panelThreadData?.main)?.created_at)"></span>
-                                            <span class="quote-missing-slot" x-html="missingBadge(getQuoteTweet(panelThreadData?.main))" @click.stop="openTweetHistory(getTweetId(getQuoteTweet(panelThreadData?.main)))"></span>
+                                            <span class="quote-missing-slot" x-html="missingBadge(getQuoteTweet(panelThreadData?.main))" @click.stop="openTweetHistory(getTweetId(getQuoteTweet(panelThreadData?.main)), '', $event.target)"></span>
                                         </div>
                                         <template x-if="getReplyRecipients(getQuoteTweet(panelThreadData?.main)).length">
                                             <div class="tweet-reply-context text-[15px] text-[var(--text-secondary)] mb-1" x-html="renderReplyRecipientContent(getQuoteTweet(panelThreadData?.main))" @click="handleReplyRecipientClick($event)"></div>

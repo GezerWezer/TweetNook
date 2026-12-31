@@ -1,62 +1,47 @@
-        <!-- Tag Modal -->
-        <!-- One sheet for a tweet's tags and description: view first; each section's Add or Edit
-             link swaps in the editor with that field focused. -->
-        <div class="nook-td-layer" x-data="tagDialog()" x-show="tagModalOpen" x-cloak
-             @keydown.window="tagModalOpen && tagDialogKeydown($event)"
+        <!-- Post details: a popover that points at a post, with its tags and description, its media's
+             text and its history on a tab each. View first; each section's Add or Edit link swaps in the
+             editor with that field focused. The post it quotes opens in place, with a way back. Closing
+             returns the focus to what opened it, unless a click elsewhere has moved it already. It keeps
+             is-leaving while closed: hiding waits for a frame, which must not show it again. -->
+        <div class="nook-td-layer" x-data="tagDialog()" x-show="tagModalOpen || tagModalLeaving" x-cloak :class="`is-${tagPopoverSide}` + (tagPopoverModal() ? ' is-modal' : '') + (tagModalOpen ? '' : ' is-leaving')"
+             @keydown.window="tagModalOpen && tagDialogKeydown($event)" @popstate.window="tagModalOpen && closeTagModal()"
              x-init="let opener = null;
                      $watch('tagModalOpen', open => {
                          if (open) { opener = document.activeElement; focusTagDialogControl('nook-td-close'); }
-                         else { opener?.focus?.(); opener = null; }
+                         else {
+                             if ([null, document.body].includes(document.activeElement) || $root.contains(document.activeElement)) opener?.focus?.({ preventScroll: true });
+                             opener = null;
+                         }
                      });
                      $watch('isEditingTags', editing => tagModalOpen && focusTagDialogControl(editing ? (tagFocusTarget === 'desc' ? 'nook-td-desc' : 'nook-td-input') : 'nook-td-close'));">
-            <div class="nook-backdrop nook-td-backdrop" @click="tagBackdropClick()"></div>
-            <section class="nook-dialog nook-td" :class="{ 'has-media': tagMediaItems.length > 0 }" role="dialog" aria-modal="true" aria-labelledby="nook-td-title" @keydown.tab="!tagDeleteConfirm && nookTrapFocus($event, $el)" :inert="tagDeleteConfirm">
+            <div class="nook-backdrop nook-td-backdrop" @click="dismissTagModal()"></div>
+            <div class="nook-td-popover" x-ref="tagPopover" @wheel="tagPopoverWheel($event)" @touchstart.passive="tagSheetStart($event)" @touchmove="tagSheetMove($event)" @touchend="tagSheetEnd($event)" @touchcancel="tagSheetEnd($event)">
+            <section class="nook-dialog is-floating nook-td" role="dialog" :aria-modal="String(tagPopoverModal())" aria-labelledby="nook-td-title" @keydown.tab="!tagDeleteConfirm && nookTrapFocus($event, $el)" :inert="tagDeleteConfirm">
                 <header class="nook-td-head">
-                    <button type="button" class="nook-icon-button" id="nook-td-close" x-show="!isEditingTags" @click="closeTagModal()" aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" />
-</svg></button>
                     <button type="button" class="nook-icon-button" x-show="isEditingTags" @click="cancelEditingTags()" aria-label="Cancel editing"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="m12.41 6-5 5H20v2H7.41l5 5L11 19.41 3.59 12 11 4.59z" />
 </svg></button>
-                    <h2 class="nook-td-title" id="nook-td-title" x-text="!isEditingTags ? 'Tags' : (tagModalHasContent() ? 'Edit tags' : 'Add tags')"></h2>
-                    <button type="button" class="nook-button is-primary nook-td-save" x-show="isEditingTags" @click="saveTags()"
+                    <button type="button" class="nook-icon-button" id="nook-td-back" x-show="tagModalDepth > 0 && !isEditingTags" @click="closeTagQuote()" aria-label="Back"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+  <path d="m12.41 6-5 5H20v2H7.41l5 5L11 19.41 3.59 12 11 4.59z" />
+</svg></button>
+                    <h2 class="nook-td-title" id="nook-td-title" x-text="isEditingTags ? (tagModalHasContent() ? 'Edit tags' : 'Add tags') : tagModalDepth ? 'Quoted tweet details' : 'Post details'"></h2>
+                    <button type="button" class="nook-button is-primary is-sm nook-td-save" x-show="isEditingTags" @click="saveTags()"
                             :aria-disabled="String(tagSaving || !tagIsDirty())" :aria-busy="String(tagSaving)" x-text="tagSaving ? 'Saving…' : 'Save'"></button>
+                    <button type="button" class="nook-icon-button" id="nook-td-close" x-show="!isEditingTags" @click="closeTagModal()" aria-label="Close"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+  <path d="M18.7 6.7 13.42 12l5.3 5.3-1.42 1.4-5.3-5.29-5.28 5.3-1.42-1.42L10.6 12 5.3 6.7l1.42-1.4L12 10.58l5.3-5.3z" />
+</svg></button>
                 </header>
 
-                <div class="nook-td-body" :class="{ 'has-media': tagMediaItems.length > 0 }" x-ref="tagDialogBody">
-                    <!-- The tweet being tagged, drawn like a feed post, and with media its media pane -->
-                    <div class="nook-td-post">
-                        <template x-if="tagModalTweet()">
-                            <figure class="nook-td-tweet is-post" aria-label="Tweet">
-                                <span class="nook-td-avatar avatar" aria-hidden="true"><span class="avatar-initial" x-text="getInitial(tagModalTweet())"></span><img class="avatar-image absolute inset-0 w-full h-full object-cover" alt="" :src="avatarUrl(tagModalTweet().author?.id)" @load="avatarLoaded($el)" @error="avatarFailed($el)"></span>
-                                <div class="nook-td-tweet-main">
-                                    <div class="nook-td-tweet-head">
-                                        <span class="nook-td-name" x-text="tagModalTweet().author?.display_name || tagModalTweet().author?.username || 'Unknown'"></span><span class="verified-badge-slot" x-html="verifiedBadge(tagModalTweet().author)"></span>
-                                        <span class="nook-td-handle" x-text="'@' + (tagModalTweet().author?.username || 'unknown') + (tagModalTweet().created_at ? ' · ' + formatDate(tagModalTweet().created_at) : '')"></span>
-                                    </div>
-                                    <p class="nook-td-tweet-text" :class="{ 'is-open': tagPostOpen }" x-show="tagModalTweet().text" x-text="tagPostText()" x-effect="tagModalTweet().text; tagMediaItems.length; tagPostMeasure($el)"></p>
-                                    <button type="button" class="nook-td-link nook-td-more" x-show="tagMediaItems.length && (tagPostOpen || tagPostClamped)" @click="tagPostOpen = !tagPostOpen" x-text="tagPostOpen ? 'Show less' : 'Show more'"></button>
-                                    <p class="nook-td-quotes" x-show="tagMediaItems.length && getQuoteTweet(tagModalTweet())">Quotes <b x-text="'@' + (getQuoteTweet(tagModalTweet())?.author?.username || 'unknown')"></b></p>
-                                </div>
-                            </figure>
-                        </template>
-                        <template x-if="tagMediaItems.length">
-                            <div class="nook-td-media" :class="{ 'is-single': tagMediaItems.length === 1 }" @click="tagMediaClick($event)">
-                                <div class="nook-td-stage" :class="{ 'is-boxes-off': !tagMediaBoxesVisible() }" @timeupdate.capture="tagMediaTime($event)">
-                                    <div class="nook-td-stage-inner" x-html="tagMediaStageHtml()" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
-                                    <template x-if="tagMediaItems.length > 1">
-                                        <div class="nook-td-steps">
-                                            <button type="button" class="nook-td-step is-previous" data-tag-act="previous" aria-label="Previous item" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.91 6-6 6 6 6-1.41 1.41L6.09 12l7.41-7.41z"/></svg></button>
-                                            <button type="button" class="nook-td-step is-next" data-tag-act="next" aria-label="Next item" title="Next (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.41 12 10 19.41 8.59 18l6-6-6-6L10 4.59z"/></svg></button>
-                                        </div>
-                                    </template>
-                                </div>
-                                <div class="nook-td-strip" x-show="tagMediaItems.length > 1" x-html="tagMediaStripHtml()"></div>
-                            </div>
+                <div class="nook-td-side" x-ref="tagPages">
+                    <!-- Editing takes the whole page, so its unsaved changes can't be left behind a tab -->
+                    <div class="nook-tabs is-fill nook-td-pages" role="tablist" aria-label="Post details" x-show="!isEditingTags" @keydown="postTabKeydown($event)">
+                        <template x-for="[tab, label] in postTabs()" :key="tab">
+                            <button type="button" role="tab" class="nook-tab" :id="'nook-td-tab-' + tab" :aria-controls="'nook-td-page-' + tab" :aria-selected="String(postTab === tab)" :tabindex="postTab === tab ? 0 : -1" @click="showPostTab(tab)"><span class="nook-tab-label" x-text="label"></span></button>
                         </template>
                     </div>
 
-                    <div class="nook-td-side">
+                    <!-- hidden rather than x-show, which waits for a frame: two switches within one leave both pages up -->
+                    <div class="nook-td-page" id="nook-td-page-details" x-ref="tagDetails" role="tabpanel" aria-labelledby="nook-td-tab-details" :hidden="postTab !== 'details'">
                         <div class="nook-td-error" role="alert" x-show="tagError"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
   <path d="M12 15.2a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4m0-6.45c.8 0 1.4.7 1.29 1.48L12.75 14h-1.5l-.54-3.77A1.3 1.3 0 0 1 12 8.75" />
   <path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zm3.47 1a1 1 0 0 0-1.74 0L3.34 18a1 1 0 0 0 .87 1.5h15.58a1 1 0 0 0 .87-1.5z" />
@@ -68,24 +53,26 @@
                                 <section class="nook-td-section" aria-labelledby="nook-td-tags-heading">
                                     <div class="nook-td-section-head">
                                         <h3 id="nook-td-tags-heading">Tags</h3>
-                                        <span class="nook-td-badge" x-show="tagModalData.tags.length" x-text="tagModalData.tags.length"></span>
-                                        <button type="button" class="nook-td-link nook-td-section-edit" x-show="tagModalData.tags.length" @click="startEditingTags('tags')" aria-label="Edit tags">Edit</button>
+                                        <button type="button" class="nook-td-link nook-td-section-edit" @click="startEditingTags('tags')" :aria-label="tagModalData.tags.length ? 'Edit tags' : 'Add tags'" x-text="tagModalData.tags.length ? 'Edit' : 'Add'"></button>
                                     </div>
                                     <ul class="nook-td-chips" x-show="tagModalData.tags.length">
                                         <template x-for="tag in tagModalData.tags" :key="tag">
                                             <li><button type="button" class="nook-td-chip" @click="searchForTag(tag)" :title="'Show tweets tagged ' + tag" :aria-label="'Show tweets tagged ' + tag"><span x-text="tag"></span></button></li>
                                         </template>
                                     </ul>
-                                    <p class="nook-td-empty" x-show="!tagModalData.tags.length">No tags yet. <button type="button" class="nook-td-link" @click="startEditingTags('tags')">Add tags</button></p>
                                 </section>
                                 <section class="nook-td-section" aria-labelledby="nook-td-desc-heading">
                                     <div class="nook-td-section-head">
                                         <h3 id="nook-td-desc-heading">Description</h3>
-                                        <button type="button" class="nook-td-link nook-td-section-edit" x-show="tagModalData.description" @click="startEditingTags('desc')" aria-label="Edit description">Edit</button>
+                                        <button type="button" class="nook-td-link nook-td-section-edit" @click="startEditingTags('desc')" :aria-label="tagModalData.description ? 'Edit description' : 'Add a description'" x-text="tagModalData.description ? 'Edit' : 'Add'"></button>
                                     </div>
                                     <p class="nook-td-description" x-show="tagModalData.description" x-text="tagModalData.description"></p>
-                                    <p class="nook-td-empty" x-show="!tagModalData.description">No description. <button type="button" class="nook-td-link" @click="startEditingTags('desc')">Add a description</button></p>
                                 </section>
+                                <template x-if="getTweetId(getQuoteTweet(tagModalTweet()))">
+                                    <div class="nook-td-section nook-td-quoted">
+                                        <button type="button" class="nook-button is-block nook-td-quote" id="nook-td-quote" @click="openTagQuote()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.8 5.01a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 5.45 19h-1v-4.58C2.9 13.62 1.5 12 1.5 10v-.25A4.96 4.96 0 0 1 6.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C8.47 7.55 7.7 7 6.43 7zm11.52-2a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 16.45 19h-1v-4.58C13.9 13.62 12.5 12 12.5 10v-.25A4.96 4.96 0 0 1 17.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C19.47 7.55 18.7 7 17.43 7z"/></svg>View quoted tweet details</button>
+                                    </div>
+                                </template>
                             </div>
                         </template>
 
@@ -140,7 +127,7 @@
                                     </ul>
                                 </div>
 
-                                <div class="nook-field nook-td-field nook-td-desc-field">
+                                <div class="nook-field nook-td-field">
                                     <div class="nook-td-field-top">
                                         <label class="nook-field-label" for="nook-td-desc">Description</label>
                                         <span class="nook-td-count" :class="{ 'is-near': editableDescription.length >= 3800 }" x-text="editableDescription.length.toLocaleString() + ' / 4,000'"></span>
@@ -153,26 +140,7 @@
                             </div>
                         </template>
 
-                        <!-- Captions, alt text and on-screen text for the item on the stage -->
-                        <template x-if="tagMediaItems.length">
-                            <section class="nook-td-section nook-td-text" aria-label="Media text" x-show="tagMediaSelected() && !tagMediaSelected().quoteCard"
-                                     @click="tagMediaClick($event)" @keydown="tagMediaTextKeydown($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)">
-                                <div style="display: contents" x-html="tagMediaTextHeadHtml()"></div>
-                                <div id="nook-td-panel" :role="tagMediaTabs().length > 1 ? 'tabpanel' : null" :aria-labelledby="tagMediaTabs().length > 1 ? 'nook-td-tab-' + tagMediaActiveTab() : null">
-                                    <!-- Outside the rendered list, so choosing a track keeps focus on the dropdown -->
-                                    <template x-if="tagCaptionTrackOptions().length">
-                                        <div class="nook-td-track">
-                                            <div class="nook-select is-compact" x-data="nookSelect({ label: 'Caption track', options: () => tagCaptionTrackOptions(), value: () => tagCaptionTrack()?.index, choose: index => tagCaptionPickTrack(index) })" @click.outside="open && close(false)" @keydown="open && key($event)">
-                                                <!-- include settings/select-body.html -->
-                                            </div>
-                                        </div>
-                                    </template>
-                                    <div x-html="tagMediaTextBodyHtml()"></div>
-                                </div>
-                            </section>
-                        </template>
-
-                        <!-- Kept at the foot of the column, below the read text -->
+                        <!-- Kept at the foot of the page -->
                         <div class="nook-td-foot" x-show="!isEditingTags && tagModalHasContent()">
                             <div class="nook-td-rule" role="presentation"></div>
                             <button type="button" class="nook-td-delete" id="nook-td-delete" @click="requestDeleteTags()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
@@ -181,8 +149,42 @@
 </svg><span x-text="tagDeleteLabel()"></span></button>
                         </div>
                     </div>
+
+                    <!-- Captions, alt text or on-screen text of the picture or video chosen -->
+                    <div class="nook-td-page nook-td-text" id="nook-td-page-text" x-ref="tagText" role="tabpanel" aria-labelledby="nook-td-tab-text" :hidden="postTab !== 'text'"
+                         @click="tagMediaClick($event)" @mouseover="tagMediaHover($event)" @mouseleave="tagMediaHover(null)" @focusin="tagMediaHover($event)">
+                        <!-- Stays in view while a long list scrolls -->
+                        <div class="nook-td-pin">
+                            <div class="nook-td-strip" role="group" aria-label="Pictures and videos" x-ref="tagStrip" x-show="tagMediaItems.length > 1" x-html="tagMediaStripHtml()"></div>
+                            <div class="nook-td-source" :class="{ 'is-many': tagMediaSources().length > 2 }">
+                                <h3 x-show="tagMediaSources().length === 1" x-text="tagMediaHeading()"></h3>
+                                <div class="nook-segmented" role="group" aria-label="Text to show" x-show="tagMediaSources().length > 1">
+                                    <template x-for="[source, label] in tagMediaSources()" :key="source">
+                                        <button type="button" :aria-pressed="String(tagMediaSourceShown() === source)" @click="tagMediaShow(source)" x-text="label"></button>
+                                    </template>
+                                </div>
+                                <button type="button" class="nook-icon-button nook-td-outline" x-show="tagMediaOutlinable && tagMediaSourceShown() === 'screen' && tagPopoverSide !== 'sheet'" :aria-pressed="String(tagMediaOutlined)" @click="tagMediaToggleOutline()" aria-label="Outline the text on the post" title="Outline the text on the post (T)" x-html="tagMediaIcon('boxes')"></button>
+                                <template x-if="tagCaptionTrackOptions().length">
+                                    <div class="nook-picker is-end" x-data="nookSelect({ label: 'Caption language', options: () => tagCaptionTrackOptions(), value: () => tagCaptionTrack()?.index, choose: index => tagCaptionPickTrack(index) })" @click.outside="open && close(false)" @keydown="open && key($event)">
+                                        <!-- include picker-body.html -->
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                        <section class="nook-td-section" aria-label="Media text">
+                            <div x-html="tagMediaListHtml()"></div>
+                        </section>
+                    </div>
+
+                    <div class="nook-td-page" id="nook-td-page-history" role="tabpanel" aria-labelledby="nook-td-tab-history" :hidden="postTab !== 'history'">
+                        <p class="nook-td-section nook-td-empty" x-show="postHistoryLoading">Loading…</p>
+                        <p class="nook-td-section nook-td-empty" role="alert" x-show="postHistoryError"><span x-text="postHistoryError"></span> <button type="button" class="nook-td-link" x-show="!isDemo" @click="loadPostHistory()">Try again</button></p>
+                        <div x-html="postHistoryHtml()"></div>
+                    </div>
                 </div>
             </section>
+            <svg class="nook-td-arrow" viewBox="0 0 24 12" aria-hidden="true"><path d="M0 12c4.6 0 6.6-2.6 8.4-5.9l2-3.9c.7-1.3 2.5-1.3 3.2 0l2 3.9C17.4 9.4 19.4 12 24 12"/></svg>
+            </div>
 
             <!-- Delete confirmation -->
             <div class="nook-td-confirm-layer" x-show="tagDeleteConfirm" x-cloak>

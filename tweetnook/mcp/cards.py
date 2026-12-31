@@ -45,7 +45,7 @@ Listed = Callable[[], Awaitable[bool]]
 
 _WEB = files("tweetnook.web")
 # The stylesheets a feed card is drawn with, in the page's cascade order. settings.css styles
-# the mark on a post gone from X, beside its History dialog.
+# the mark on a post gone from X.
 _STYLESHEETS = (
     "tailwind.css",
     "styles.css",

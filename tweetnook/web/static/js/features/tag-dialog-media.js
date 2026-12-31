@@ -1,26 +1,27 @@
 /**
- * The tag dialog's media pane: a post's photos, videos and GIFs, then its quoted post's,
- * one at a time, with the text OCR read from the one shown. Its fields and methods join
- * tagDialog()'s component (features/tag-dialog.js).
+ * Post details' Text tab: the captions, alt text or on-screen text of one of the post's
+ * pictures or videos at a time. Its fields and methods join tagDialog()'s component
+ * (features/tag-dialog.js).
  *
- * The stage, the strip and the text list are HTML strings, as feed cards are, so they
- * reuse the feed's renderers: its video player and control bar (media/player.js), and
- * search's boxes over text read from a picture (media/text-match.js), which outline every
- * line here because the readings carry no search matches. The stage and strip sit under
- * the post; the text list sits beside them, under the description.
+ * The post is on the page beside the popover, so nothing here draws its media. While the tab is
+ * open the item whose text is shown is marked on the post instead: a ring when there are
+ * several, a box around each line read from it while those are listed, and a line of a video's
+ * text seeks the video there. The boxes are search's (media/text-match.js), which outline every
+ * line here because the readings carry no search matches.
  */
 
 // A line read with less confidence than this is shown fainter, with its score.
 const TAG_MEDIA_SURE = 0.95;
+// How long the list takes to scroll to the line that has come up.
+const TAG_MEDIA_SCROLL_MS = 600;
 
 // Glyphs from X's XDS icon set, copied unchanged, as the other features' icons are. Each is
 // the inside of a 24 x 24 currentColor SVG, and a constant, so rawHTML passes it through.
 const TAG_MEDIA_ICONS = {
-    text: '<path d="M6.75 9.48 9.87 18H7.7l-.62-1.92H3.92L3.3 18H1.13l3.12-8.52zm-1.27 1.57q-.14.7-.34 1.3l-.73 2.24h2.16l-.73-2.24q-.2-.6-.34-1.3zm12.8-5.12L22.7 18h-3.1l-.88-2.72h-4.46L13.38 18H10.3l4.42-12.07zm-1.8 2.23q-.21.99-.48 1.83l-1.04 3.18h3.06L16.98 10q-.27-.84-.47-1.83z"/>', // text-format-size
-    quote: '<path d="M6.8 5.01a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 5.45 19h-1v-4.58C2.9 13.62 1.5 12 1.5 10v-.25A4.96 4.96 0 0 1 6.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C8.47 7.55 7.7 7 6.43 7zm11.52-2a4.6 4.6 0 0 1 3.87 2.37c.78 1.37.96 3.11.75 4.75a10 10 0 0 1-1.82 4.6A5.3 5.3 0 0 1 16.45 19h-1v-4.58C13.9 13.62 12.5 12 12.5 10v-.25A4.96 4.96 0 0 1 17.43 5zm-.52 2a2.97 2.97 0 0 0-2.78 3c0 1.18 1.03 2.36 2.29 2.82l.66.23v3.74q.86-.36 1.56-1.28a8 8 0 0 0 1.42-3.65c.18-1.36 0-2.62-.5-3.5C19.47 7.55 18.7 7 17.43 7z"/>', // quotes
     play: '<path d="M6 17.93V6.07a2 2 0 0 1 3.05-1.7l9.67 5.92a2 2 0 0 1 0 3.42l-9.67 5.92A2 2 0 0 1 6 17.93"/>', // player-play
-    boxes: '<path d="M14.42 21.5H9.58v-2h4.84zm-9.84-4.58c.05.44.13.72.25.94a3 3 0 0 0 1.3 1.31c.23.12.5.2.95.25v2.01a5 5 0 0 1-1.85-.47 5 5 0 0 1-2.19-2.19 5 5 0 0 1-.47-1.85zm16.85 0a5 5 0 0 1-.47 1.85 5 5 0 0 1-2.19 2.19c-.56.28-1.17.4-1.85.47v-2.01c.44-.05.72-.13.94-.25a3 3 0 0 0 1.31-1.3c.12-.23.2-.5.25-.95zM4.5 9.9v4.52h-2V9.58h2zm17 0v4.52h-2V9.58h2zM7.08 4.58a3 3 0 0 0-.94.25 3 3 0 0 0-1.31 1.3c-.12.23-.2.5-.25.95H2.57q.07-1.01.47-1.85a5 5 0 0 1 2.19-2.19 5 5 0 0 1 1.85-.47zm9.84-2.01q1.02.07 1.85.47a5 5 0 0 1 2.19 2.19c.28.56.4 1.17.47 1.85h-2.01a3 3 0 0 0-.25-.94 3 3 0 0 0-1.3-1.31c-.23-.12-.5-.2-.95-.25zm-2.5-.07v2H9.58v-2z"/>', // square-dashed
     missing: '<path d="M15 7a2 2 0 1 1 0 4 2 2 0 0 1 0-4"/><path d="M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zM4.5 15.44q.01.7.05 1.2c.05.61.14.96.28 1.22a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h5.18l-7.12-7.13zM9.9 4.5c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v2.87l3.54-3.14 9.63 9.63.2-.09a3 3 0 0 0 1.3-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05z"/>', // photo
+    boxes: '<path d="M14.42 21.5H9.58v-2h4.84zm-9.84-4.58c.05.44.13.72.25.94a3 3 0 0 0 1.3 1.31c.23.12.5.2.95.25v2.01a5 5 0 0 1-1.85-.47 5 5 0 0 1-2.19-2.19 5 5 0 0 1-.47-1.85zm16.85 0a5 5 0 0 1-.47 1.85 5 5 0 0 1-2.19 2.19c-.56.28-1.17.4-1.85.47v-2.01c.44-.05.72-.13.94-.25a3 3 0 0 0 1.31-1.3c.12-.23.2-.5.25-.95zM4.5 9.9v4.52h-2V9.58h2zm17 0v4.52h-2V9.58h2zM7.08 4.58a3 3 0 0 0-.94.25 3 3 0 0 0-1.31 1.3c-.12.23-.2.5-.25.95H2.57q.07-1.01.47-1.85a5 5 0 0 1 2.19-2.19 5 5 0 0 1 1.85-.47zm9.84-2.01q1.02.07 1.85.47a5 5 0 0 1 2.19 2.19c.28.56.4 1.17.47 1.85h-2.01a3 3 0 0 0-.25-.94 3 3 0 0 0-1.3-1.31c-.23-.12-.5-.2-.95-.25zm-2.5-.07v2H9.58v-2z"/>', // square-dashed
+    screen: '<path d="M2 8V5a3 3 0 0 1 3-3h3v2H5a1 1 0 0 0-1 1v3zm14-6h3a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1h-3zm6 14v3a3 3 0 0 1-3 3h-3v-2h3a1 1 0 0 0 1-1v-3zM8 22H5a3 3 0 0 1-3-3v-3h2v3a1 1 0 0 0 1 1h3z"/><path d="M7 7h10v2h-4v8h-2V9H7z"/>', // the text reading job's icon
 };
 const tagMediaIcon = name => html`<svg viewBox="0 0 24 24" aria-hidden="true">${rawHTML(TAG_MEDIA_ICONS[name])}</svg>`;
 
@@ -35,93 +36,100 @@ const tagCaptionLang = code => {
         return code;
     }
 };
-const tagCaptionTrackLabel = track => {
-    if (!track) return '';
-    const lang = tagCaptionLang(track.language) || track.language || 'Captions';
-    return track.auto ? `${lang} · Auto-generated` : lang;
-};
+const tagCaptionTrackLang = track => tagCaptionLang(track.language) || track.language || 'Unknown language';
 const tagCaptionOn = (time, from, to) => time > 0 && time >= from && time < to;
 
 function tagDialogMediaMethods() {
     let request = 0;
-    // The playhead, kept out of Alpine's state so that playing doesn't render the transcript.
-    let captionTime = 0;
+    // Whether the reader has chosen an item.
+    let picked = false;
+    // Undoes what linkTagMedia() did to the post.
+    let unlink = null;
+    let linkedVideo = null;
+    // The playhead and the keys of the lines on screen there, kept out of Alpine's state so
+    // that playing doesn't render the list.
+    let playhead = 0;
+    let onScreen = new Set();
+    // The playhead when the list last kept up with it, and where that scrolled to and when.
+    let followed = null;
+    let scrolled = { top: 0, at: -Infinity };
+    const rewind = () => {
+        playhead = 0;
+        onScreen = new Set();
+        followed = null;
+    };
     return {
-        // The items the pane steps through: { m, tweetId, quoted } for a media item, or
-        // { quoteCard, tweet } for a quoted post with no media beside a post with some.
+        // The post's media, as { m, tweetId }.
         tagMediaItems: [],
         tagMediaIndex: 0,
-        // The OCR payload of each post by ID once it arrives; null when it couldn't load.
+        // { data } once the post's OCR payload arrives, null when it couldn't load.
         tagMediaText: {},
-        // Text on screen at the selected video's playhead, including overlapping captions.
-        tagMediaActiveLines: [],
+        // { tracks } likewise, for the post's videos.
         tagCaptionTracks: {},
         tagCaptionTrackIndex: 0,
-        tagMediaTab: null,
-        tagMediaBoxes: true,
-        tagPostOpen: false,
-        // Whether the post's text is cut off by its line clamp, so Show more has more to show.
-        tagPostClamped: false,
+        // Whether the selected video is on the page, so its lines can seek it.
+        tagMediaSeekable: false,
+        // The source chosen: captions, alt or screen.
+        tagMediaSource: null,
+        // Whether the lines read from the item are boxed on the post while they're listed, and
+        // whether it has any there to box.
+        tagMediaOutlined: true,
+        tagMediaOutlinable: false,
 
-        // Lays out the pane for `tweet` (the loaded post, or null when it isn't loaded)
-        // and loads the text read from its media and its quoted post's.
+        // Loads the text of `tweet`'s media (null when the post isn't loaded), and starts on the
+        // first item that has any.
         openTagMedia(tweet) {
             const generation = ++request;
+            picked = false;
             this.tagMediaItems = this.tagMediaList(tweet);
             this.tagMediaIndex = 0;
             this.tagMediaText = {};
             this.tagCaptionTracks = {};
-            captionTime = 0;
             this.tagCaptionTrackIndex = 0;
-            this.tagMediaTab = null;
-            const captionIds = [...new Set(this.tagMediaItems.filter(item => item.m?.captions?.length).map(item => item.tweetId))];
-            captionIds.forEach(async id => {
-                let tracks = null;
-                try {
-                    tracks = await loadVideoCaptions('/api/v1/tweets/' + encodeURIComponent(id) + '/captions');
-                } catch (_) {
-                    tracks = null;
-                }
-                if (generation === request) this.tagCaptionTracks = { ...this.tagCaptionTracks, [id]: tracks };
-            });
-            this.tagMediaActiveLines = [];
-            this.tagPostOpen = false;
-            this.tagPostClamped = false;
-            const ids = [...new Set(this.tagMediaItems.filter(item => !item.quoteCard).map(item => item.tweetId))];
-            ids.forEach(async id => {
+            this.tagMediaSource = null;
+            rewind();
+            if (!this.tagMediaItems.length) return;
+            const post = '/api/v1/tweets/' + encodeURIComponent(this.tagMediaItems[0].tweetId);
+            // A reopened dialog shows its own post's text, never an older request's.
+            const load = async (get, show) => {
                 let data = null;
                 try {
-                    const res = await fetch(`/api/v1/tweets/${encodeURIComponent(id)}/ocr`);
-                    if (res.ok) data = await res.json();
+                    data = await get();
                 } catch (_) {
-                    // The pane says the text couldn't load; tags still work.
+                    // The section says the text couldn't load; tags still work.
                 }
-                // A reopened dialog shows its own post's text, never an older request's.
-                if (generation === request) this.tagMediaText = { ...this.tagMediaText, [id]: data };
+                if (generation === request) show(data);
+            };
+            if (this.tagMediaItems.some(item => item.m?.captions?.length)) {
+                load(() => loadVideoCaptions(post + '/captions'), tracks => { this.tagCaptionTracks = { tracks }; });
+            }
+            load(async () => {
+                const res = await fetch(post + '/ocr');
+                return res.ok ? res.json() : null;
+            }, data => {
+                this.tagMediaText = { data };
+                const first = this.tagMediaItems.findIndex(item => item.m.captions?.length || item.m.alt_text?.trim() || this.tagMediaLineCount(item));
+                if (!picked && first > 0) this.tagMediaIndex = first;
+                this.linkTagMedia({ reveal: this.tagMediaIndex > 0 });
             });
         },
 
+        // Takes its marks off the post, and drops text still on its way.
         closeTagMedia() {
             request++;
+            unlink?.();
+        },
+
+        clearTagMedia() {
             this.tagMediaItems = [];
             this.tagMediaText = {};
             this.tagCaptionTracks = {};
-            captionTime = 0;
             this.tagCaptionTrackIndex = 0;
-            this.tagMediaTab = null;
+            rewind();
         },
 
         tagMediaList(tweet) {
-            if (!tweet) return [];
-            const media = (post, quoted) => (post?.media || [])
-                .filter(m => m?.media_key)
-                .map(m => ({ m, tweetId: String(post.tweet_id), quoted }));
-            const own = media(tweet, false);
-            const quote = this.getQuoteTweet(tweet);
-            const quoted = media(quote, true);
-            const items = [...own, ...quoted];
-            if (own.length && quote && !quoted.length && !this.isPlaceholderTweet(quote)) items.push({ quoteCard: true, tweet: quote, quoted: true });
-            return items;
+            return (tweet?.media || []).filter(m => m?.media_key).map(m => ({ m, tweetId: String(tweet.tweet_id) }));
         },
 
         tagMediaSelected() {
@@ -130,8 +138,8 @@ function tagDialogMediaMethods() {
 
         // Every reading of an item: a video's poster, then its frames.
         tagMediaReadingsOf(item) {
-            if (!item || item.quoteCard) return [];
-            return mediaTextReadings(this.tagMediaText[item.tweetId]?.readings, item.m.media_key);
+            if (!item) return [];
+            return mediaTextReadings(this.tagMediaText.data?.readings, item.m.media_key);
         },
 
         // The readings the text list shows. A video's poster repeats its first frame, so
@@ -149,58 +157,193 @@ function tagDialogMediaMethods() {
         // loading, failed (the request), unread (OCR hasn't reached it), error (OCR
         // couldn't read the file) or read.
         tagMediaState(item) {
-            if (!(item.tweetId in this.tagMediaText)) return 'loading';
-            const data = this.tagMediaText[item.tweetId];
+            const { data } = this.tagMediaText;
+            if (data === undefined) return 'loading';
             if (!data) return 'failed';
             const parts = (data.parts || []).filter(part => part.media_key === item.m.media_key);
             if (!parts.length) return 'unread';
             return parts.every(part => part.error) ? 'error' : 'read';
         },
 
+        tagMediaPick(index) {
+            if (!this.tagMediaItems[index]) return;
+            picked = true;
+            if (index === this.tagMediaIndex) return;
+            // Drawing the thumbnails again drops the focus of the one pressed.
+            const focused = this.$refs?.tagStrip?.contains(document.activeElement);
+            this.tagMediaIndex = index;
+            this.tagCaptionTrackIndex = 0;
+            rewind();
+            if (this.$refs?.tagText) this.$refs.tagText.scrollTop = 0;
+            this.linkTagMedia({ reveal: true });
+            if (focused) this.$nextTick(() => this.$refs.tagStrip.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }));
+        },
+
         tagMediaStep(by) {
             const count = this.tagMediaItems.length;
-            if (count > 1) this.tagMediaPick((this.tagMediaIndex + by + count) % count);
+            this.tagMediaPick((this.tagMediaIndex + by + count) % count);
         },
 
-        tagMediaPick(index) {
-            if (index === this.tagMediaIndex || !this.tagMediaItems[index]) return;
-            this.tagMediaIndex = index;
-            captionTime = 0;
-            this.tagCaptionTrackIndex = 0;
-            this.tagMediaTab = null;
-            this.tagMediaActiveLines = [];
+        // The item at a point on the post, while Text has several to choose from, or -1.
+        tagMediaAt(target) {
+            if (this.postTab !== 'text' || this.tagMediaItems.length < 2) return -1;
+            return this.tagMediaItems.findIndex(item => this.tagMediaElement(item)?.parentElement.contains(target));
         },
 
-        tagMediaTabs(item = this.tagMediaSelected()) {
-            if (!item || item.quoteCard) return [];
-            const tabs = [];
-            const hasCaptions = Boolean(item.m?.captions?.length || this.tagCaptionTracksFor(item).length);
-            const hasAlt = Boolean(item.m?.alt_text?.trim());
-            const hasOcr = this.tagMediaLineCount(item) > 0;
-            if (hasCaptions) tabs.push({ id: 'captions', label: 'Captions' });
-            if (hasAlt) tabs.push({ id: 'alt', label: 'Alt text' });
-            if (hasOcr || (!hasCaptions && !hasAlt)) tabs.push({ id: 'ocr', label: 'On-screen' });
-            return tabs;
+        // What there is to read of an item, as [source, label] pairs. Text that couldn't be
+        // loaded keeps its place, to say so.
+        tagMediaSources(item = this.tagMediaSelected()) {
+            if (!item) return [];
+            const captions = Boolean(item.m.captions?.length || this.tagCaptionTracksFor(item).length);
+            const alt = Boolean(item.m.alt_text?.trim());
+            const screen = this.tagMediaLineCount(item) > 0 || (!captions && !alt) || this.tagMediaState(item) === 'failed';
+            return [
+                ...(captions ? [['captions', 'Captions']] : []),
+                ...(alt ? [['alt', 'Alt text']] : []),
+                ...(screen ? [['screen', 'On-screen']] : []),
+            ];
         },
 
-        tagMediaActiveTab(item = this.tagMediaSelected()) {
-            const tabs = this.tagMediaTabs(item);
-            if (!tabs.length) return null;
-            if (this.tagMediaTab && tabs.some(tab => tab.id === this.tagMediaTab)) return this.tagMediaTab;
-            return tabs[0].id;
+        // The source chosen, on items that have it.
+        tagMediaSourceShown(item = this.tagMediaSelected()) {
+            const sources = this.tagMediaSources(item).map(([source]) => source);
+            return sources.includes(this.tagMediaSource) ? this.tagMediaSource : sources[0] || null;
         },
 
-        tagMediaBoxesVisible() {
-            return this.tagMediaBoxes && this.tagMediaActiveTab() === 'ocr';
+        // What a lone source is headed, with no choice to name it.
+        tagMediaHeading() {
+            const item = this.tagMediaSelected();
+            const sources = this.tagMediaSources(item);
+            if (sources.length !== 1) return '';
+            const [[source, label]] = sources;
+            return source !== 'screen' ? label
+                : `Text in ${tagMediaKind(item.m)}${this.tagMediaItems.length > 1 ? ` ${this.tagMediaIndex + 1}` : ''}`;
         },
 
-        tagMediaSwitchTab(tabId) {
-            if (!tabId || tabId === this.tagMediaActiveTab()) return;
-            this.tagMediaTab = tabId;
-            if (tabId !== 'ocr') this.tagMediaHover(null);
+        tagMediaShow(source) {
+            if (source === this.tagMediaSourceShown()) return;
+            this.tagMediaSource = source;
+            followed = null;
+            scrolled = { top: 0, at: -Infinity };
+            if (this.$refs?.tagText) this.$refs.tagText.scrollTop = 0;
+            this.tagMediaHover(null);
+            this.tagMediaOutline();
+            this.tagMediaCatchUp();
         },
 
-        // The pane's buttons are in x-html markup, so one listener reads what they ask.
+        // The list opens at the moment the video is at.
+        tagMediaCatchUp() {
+            const video = linkedVideo;
+            if (video?.currentTime > 0) this.$nextTick?.(() => linkedVideo === video && this.tagMediaTime({ target: video }));
+        },
+
+        tagMediaOutline() {
+            const on = this.tagMediaOutlined && this.tagMediaSourceShown() === 'screen';
+            outsideAlpine(() => document.querySelectorAll('.media-text-match.is-details').forEach(overlay => overlay.classList.toggle('is-outlined', on)));
+        },
+
+        tagMediaToggleOutline() {
+            this.tagMediaOutlined = !this.tagMediaOutlined;
+            this.tagMediaOutline();
+        },
+
+        // The arrow keys go through the pictures, and T takes the boxes off the post or puts them
+        // back, with the focus on the popover or, as after a click on the post, nowhere.
+        tagMediaKeydown(event) {
+            if (this.postTab !== 'text' || this.isEditingTags || event.metaKey || event.ctrlKey || event.altKey) return false;
+            const target = event.target;
+            if (target !== document.body && !target?.closest?.('.nook-td-layer')) return false;
+            if (target.closest('input, textarea, [role="tablist"], .nook-picker')) return false;
+            if (['ArrowLeft', 'ArrowRight'].includes(event.key) && this.tagMediaItems.length > 1) {
+                this.tagMediaStep(event.key === 'ArrowLeft' ? -1 : 1);
+                return true;
+            }
+            if (event.key.toLowerCase() === 't' && this.tagMediaOutlinable && this.tagMediaSourceShown() === 'screen') {
+                this.tagMediaToggleOutline();
+                return true;
+            }
+            return false;
+        },
+
+        // The element an item is on the post beside the popover. A quote shown small has only
+        // a still, and a post scrolled far away may have no card.
+        tagMediaElement(item) {
+            const shown = this.tagMediaItems.filter(other => this.mediaSource(other.m));
+            const holder = [...this.tagPostElement()?.querySelectorAll?.('[data-lightbox-media]') || []]
+                .find(element => element.dataset.lightboxMedia.startsWith(`#${item.tweetId}:`));
+            return holder?.querySelectorAll('.media-photo > img, video')[shown.indexOf(item)] || null;
+        },
+
+        // Marks the selected item on the post and readies the boxes of the text read from it,
+        // or takes the marks off when another tab is open. `reveal` brings it into view in a
+        // post that scrolls through its media.
+        linkTagMedia({ reveal = false } = {}) {
+            // First, since finding a redrawn card links to it too.
+            this.tagAnchor();
+            unlink?.();
+            const item = this.postTab === 'text' ? this.tagMediaSelected() : null;
+            if (!item) return;
+            if (reveal) this.$nextTick?.(() => this.tagMediaRevealThumb());
+            const ring = this.tagMediaItems.length > 1 && this.tagPopoverSide !== 'sheet';
+            const media = this.tagMediaElement(item);
+            if (!media) {
+                // A quote shown small still has its pictures to ring.
+                const still = ring && this.tagModalDepth && this.tagPostElement()?.querySelectorAll('.quote-thumbnail-cell')[this.tagMediaIndex];
+                if (!still) return;
+                outsideAlpine(() => still.classList.add('is-details-shown'));
+                unlink = () => {
+                    unlink = null;
+                    outsideAlpine(() => still.classList.remove('is-details-shown'));
+                };
+                return;
+            }
+            const motion = tagMediaIsMotion(item.m);
+            const readings = this.tagMediaReadingsOf(item);
+            const boxes = document.createElement('template');
+            boxes.innerHTML = motion ? renderVideoTextMatches(readings, { jump: false, lineKey: tagMediaLineKey })
+                : readings.map(reading => renderMediaTextOverlay(reading, 'image', { lineKey: tagMediaLineKey })).join('');
+            const added = [...boxes.content.children];
+            const tile = media.parentElement;
+            const searched = media.hasAttribute('data-search-text');
+            const follow = event => {
+                if (item.m.type === 'animated_gif') window.tweetNookSyncMediaText(media);
+                this.tagMediaTime(event);
+            };
+            outsideAlpine(() => {
+                added.forEach(overlay => overlay.classList.add('is-details'));
+                (tile.querySelector('[data-video-poster]') || media).after(...added);
+                tile.classList.toggle('is-details-shown', ring);
+                if (motion && added.length) media.setAttribute('data-search-text', '');
+            });
+            if (motion) media.addEventListener('timeupdate', follow);
+            if (added.length) window.tweetNookPlaceMediaText(media);
+            linkedVideo = item.m.type === 'video' ? media : null;
+            this.tagMediaSeekable = Boolean(linkedVideo);
+            this.tagMediaOutlinable = added.length > 0;
+            this.tagMediaOutline();
+            this.tagMediaCatchUp();
+            const track = reveal && tile.closest('.media-carousel-track');
+            if (track) track.scrollTo({ left: track.scrollLeft + tile.getBoundingClientRect().left - track.getBoundingClientRect().left });
+            unlink = () => {
+                unlink = linkedVideo = null;
+                this.tagMediaSeekable = this.tagMediaOutlinable = false;
+                media.removeEventListener('timeupdate', follow);
+                outsideAlpine(() => {
+                    added.forEach(overlay => overlay.remove());
+                    tile.classList.remove('is-details-shown');
+                    if (!searched) media.removeAttribute('data-search-text');
+                });
+            };
+        },
+
+        // The thumbnail chosen comes to the middle of a row too long to show whole.
+        tagMediaRevealThumb() {
+            const strip = this.$refs?.tagStrip;
+            const thumb = strip?.querySelector('[aria-pressed="true"]');
+            if (thumb) strip.scrollTo({ left: thumb.offsetLeft - (strip.clientWidth - thumb.offsetWidth) / 2 });
+        },
+
+        // The section's buttons are in x-html markup, so one listener reads what they ask.
         tagMediaClick(event) {
             const button = event.target.closest?.('[data-tag-act]');
             if (!button) return;
@@ -209,106 +352,99 @@ function tagDialogMediaMethods() {
             if (button.tagName === 'LI' && window.getSelection?.()?.isCollapsed === false) return;
             const { tagAct: act } = button.dataset;
             if (act === 'pick') this.tagMediaPick(Number(button.dataset.index));
-            else if (act === 'previous') this.tagMediaStep(-1);
-            else if (act === 'next') this.tagMediaStep(1);
-            else if (act === 'tab') this.tagMediaSwitchTab(button.dataset.tab);
-            else if (act === 'boxes') this.tagMediaBoxes = !this.tagMediaBoxes;
-            else if (act === 'seek' || act === 'seek-cc') this.tagMediaSeek(Number(button.dataset.time));
-        },
-
-        tagMediaTextKeydown(event) {
-            const tab = event.target?.closest?.('[role="tab"]');
-            if (!tab) return;
-            const tabs = this.tagMediaTabs();
-            if (tabs.length < 2) return;
-            const current = tabs.findIndex(entry => entry.id === tab.dataset.tab);
-            if (current < 0) return;
-            let next = -1;
-            if (event.key === 'ArrowRight') next = (current + 1) % tabs.length;
-            else if (event.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
-            else if (event.key === 'Home') next = 0;
-            else if (event.key === 'End') next = tabs.length - 1;
-            if (next < 0) return;
-            event.preventDefault();
-            event.stopPropagation();
-            const targetId = tabs[next].id;
-            this.tagMediaSwitchTab(targetId);
-            const focusTab = () => document.getElementById(`nook-td-tab-${targetId}`)?.focus();
-            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focusTab);
-            else focusTab();
-        },
-
-        // Arrow keys step through the items and T shows or hides the boxes, unless a
-        // field, a dropdown, the tab strip or the video player has focus.
-        tagMediaKeydown(event) {
-            if (!this.tagMediaItems.length || event.metaKey || event.ctrlKey || event.altKey) return false;
-            const target = event.target;
-            if (target?.closest?.('input, textarea, select, [contenteditable="true"], .media-video-player, .nook-select, [role="tablist"]')) return false;
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                this.tagMediaStep(event.key === 'ArrowLeft' ? -1 : 1);
-                return true;
-            }
-            if (event.key.toLowerCase() === 't' && this.tagMediaActiveTab() === 'ocr' && this.tagMediaLineCount(this.tagMediaSelected())) {
-                this.tagMediaBoxes = !this.tagMediaBoxes;
-                return true;
-            }
-            return false;
-        },
-
-        tagMediaVideo() {
-            return document.querySelector('.nook-td-stage video.nook-td-picture');
+            else if (act === 'seek') this.tagMediaSeek(Number(button.dataset.time));
         },
 
         tagMediaSeek(timeMs) {
-            const video = this.tagMediaVideo();
+            this.tagAnchor();
+            const video = linkedVideo;
             if (!video || !Number.isFinite(timeMs)) return;
-            // Paused at the frame, so its boxes stay up while the text is read.
+            // Paused at the frame, so the text stays up while it's read, and held there: the
+            // feed would start it again.
             if (video.preload === 'none') video.preload = 'auto';
+            heldAutoplayVideos.add(video);
             if (!video.paused) video.pause();
             video.currentTime = timeMs / 1000;
-            this.tagCaptionMark(timeMs);
+            this.tagMediaMark(timeMs);
+            followed = timeMs;
             window.tweetNookSyncMediaText?.(video);
             window.tweetNookSyncVideoDuration?.(video);
+            // A sheet covers the post, so it makes way for the moment asked for.
+            if (this.tagPopoverSide !== 'sheet') return;
+            this.closeTagModal();
+            video.scrollIntoView({ block: 'center' });
         },
 
-        // Use the same caption spans (or legacy sample windows) as the video's overlays.
         tagMediaTime(event) {
             const video = event.target;
             if (video?.tagName !== 'VIDEO') return;
-            const now = (Number(video.currentTime) || 0) * 1000;
-            this.tagCaptionMark(now);
-            const readings = this.tagMediaReadingsOf(this.tagMediaSelected());
-            const shown = now === 0 && video.paused
-                ? readings.filter(reading => reading.part === 'poster')
-                : readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups)
-                    .filter(group => now >= group.from && now < group.to).map(group => group.reading);
-            const keys = [...new Set(shown.flatMap(reading => reading.lines.map(tagMediaLineKey)))];
-            if (keys.length !== this.tagMediaActiveLines.length || keys.some((key, i) => key !== this.tagMediaActiveLines[i])) {
-                this.tagMediaActiveLines = keys;
-            }
+            this.tagMediaMark((Number(video.currentTime) || 0) * 1000, video.paused);
+            // A GIF comes round again too soon to follow.
+            if (linkedVideo) this.tagMediaFollow();
         },
 
-        // The transcript's rows are marked in place: rendering them again would drop the
-        // reader's selection and focus several times a second while the video plays.
-        tagCaptionMark(time) {
-            captionTime = time;
+        // Marks what is spoken and on screen at `time`. The rows are marked in place: rendering
+        // them again would drop the reader's selection and focus several times a second while
+        // the video plays.
+        tagMediaMark(time, paused = true) {
+            playhead = time;
+            // The same spans as the boxes on the video.
+            const readings = this.tagMediaReadingsOf(this.tagMediaSelected());
+            const shown = time === 0 && paused
+                ? readings.filter(reading => reading.part === 'poster')
+                : readings.filter(reading => reading.part === 'frames').flatMap(videoTextGroups)
+                    .filter(group => time >= group.from && time < group.to).map(group => group.reading);
+            onScreen = new Set(shown.flatMap(reading => reading.lines.map(tagMediaLineKey)));
             document.querySelectorAll('.nook-td-text .nook-td-line[data-from]').forEach(row => {
-                row.classList.toggle('is-on', tagCaptionOn(time, Number(row.dataset.from), Number(row.dataset.to)));
+                const { from, to, line } = row.dataset;
+                row.classList.toggle('is-on', line === undefined ? tagCaptionOn(time, Number(from), Number(to)) : onScreen.has(line));
             });
         },
 
-        // A row lights every box with its text, even when a caption spans several readings.
-        // Classes are set in place since re-rendering the stage would restart a video.
+        // Keeps the line that came up last in view as the video plays, until the reader scrolls
+        // away from it. Scrolling back to it, or choosing a line, picks the video up again.
+        tagMediaFollow() {
+            const page = this.$refs?.tagText;
+            if (!page?.clientHeight || window.getSelection?.()?.isCollapsed === false) return;
+            const rows = [...page.querySelectorAll('.nook-td-line[data-from]')];
+            const at = time => rows.findLast(row => Number(row.dataset.from) <= time);
+            const row = at(playhead);
+            const last = followed === null ? null : at(followed);
+            if (!row || row === last) return;
+            const { top: edge, bottom } = page.getBoundingClientRect();
+            const top = edge + (page.querySelector('.nook-td-pin')?.offsetHeight || 0);
+            // While it scrolls, the page counts as already where it's going.
+            const going = performance.now() - scrolled.at < TAG_MEDIA_SCROLL_MS ? scrolled.top - page.scrollTop : 0;
+            const place = entry => {
+                const box = entry.getBoundingClientRect();
+                return { top: box.top - going, bottom: box.bottom - going };
+            };
+            const inView = entry => place(entry).bottom > top && place(entry).top < bottom;
+            if (last ? !inView(last) : page.scrollTop > 0 && !inView(row)) return;
+            const opening = followed === null;
+            followed = playhead;
+            const box = place(row);
+            const quarter = (bottom - top) / 4;
+            // It moves up once it nears the foot of the list, so what comes next shows too.
+            if (box.top >= top && box.bottom <= bottom - quarter) return;
+            const still = opening || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+            const target = page.scrollTop + going + box.top - top - quarter;
+            scrolled = { top: Math.max(0, Math.min(target, page.scrollHeight - page.clientHeight)), at: still ? -Infinity : performance.now() };
+            page.scrollTo({ top: scrolled.top, behavior: still ? 'instant' : 'smooth' });
+        },
+
+        // The line under the pointer is boxed on the post, everywhere it was read.
         tagMediaHover(event) {
+            if (event) this.tagAnchor();
             const line = event?.target?.closest?.('[data-line]')?.dataset.line;
-            document.querySelectorAll('.nook-td-stage rect[data-line]').forEach(rect => {
-                rect.classList.toggle('is-hot', rect.dataset.line === line);
+            document.querySelectorAll('.media-text-match.is-details rect[data-line]').forEach(rect => {
+                rect.parentElement.classList.toggle('is-hot', rect.dataset.line === line);
             });
         },
 
         // Each line once, in the order first read, however many frames repeat it, with
         // the times it was read at. Case and surrounding space don't make a line new. Lines
-        // that repeat the captions are left out, since the Captions tab has them.
+        // that repeat the captions are left out, since Captions has them.
         tagMediaUniqueLines(item) {
             const lines = new Map();
             for (const reading of this.tagMediaListed(item)) {
@@ -330,85 +466,16 @@ function tagDialogMediaMethods() {
             return [...lines.values()];
         },
 
-        // Blank lines are dropped so the post's short preview is all text.
-        tagPostText() {
-            return (this.tagModalTweet()?.text || '').trim().replace(/\n\s*\n/g, '\n');
-        },
-
-        // Measured after layout, since the clamp depends on the column's width and the
-        // text's line breaks rather than its length. The observer measures again once the
-        // dialog is shown and whenever the column's width changes.
-        tagPostMeasure(el) {
-            const measure = () => {
-                if (!this.tagPostOpen && el.clientHeight) this.tagPostClamped = el.scrollHeight > el.clientHeight + 1;
-            };
-            if (!el.nookClampObserver && typeof ResizeObserver === 'function') {
-                el.nookClampObserver = new ResizeObserver(measure);
-                el.nookClampObserver.observe(el);
-            }
-            requestAnimationFrame(measure);
-        },
-
         // ---- markup ---------------------------------------------------------------
 
-        tagMediaStageHtml() {
-            const item = this.tagMediaSelected();
-            if (!item) return '';
-            if (item.quoteCard) return String(html`<div class="nook-td-stage-quote">${rawHTML(this.tagQuoteCardHtml(item.tweet))}</div>`);
-            const m = item.m;
-            const src = this.mediaSource(m);
-            const poster = this.mediaPoster(m);
-            const aspect = this.mediaFrameLayout(m).sourceAspect;
-            const style = `--nook-td-aspect: ${aspect}`;
-            if (!src) {
-                return String(html`<div class="nook-td-frame is-missing" style="${style}">${tagMediaIcon('missing')}<span>Media not downloaded</span></div>`);
-            }
-            const readings = this.tagMediaReadingsOf(item);
-            if (!tagMediaIsMotion(m)) {
-                const boxes = readings.map(reading => renderMediaTextOverlay(reading, 'image', { lineKey: tagMediaLineKey })).join('');
-                return String(html`<div class="nook-td-frame" style="${style}"><img class="nook-td-picture" src="${src}" alt="${m.alt_text || ''}" decoding="async" onload="window.tweetNookPlaceMediaText(this)">${rawHTML(boxes)}</div>`);
-            }
-            const gif = m.type === 'animated_gif';
-            const text = readings.length ? rawHTML(renderVideoTextMatches(readings, { jump: false, lineKey: tagMediaLineKey })) : '';
-            const searchText = readings.length ? html` data-search-text` : '';
-            const posterImage = html`<img ${poster ? html`src="${poster}"` : html`hidden`} data-video-poster${readings.length ? html` onload="window.tweetNookPlaceMediaText(this)"` : ''} decoding="async" alt="" aria-hidden="true">`;
-            const indicator = rawHTML(this.renderMediaPlaybackIndicator({ m, isGif: gif }));
-            if (gif) {
-                return String(html`<div class="nook-td-frame" style="${style}">
-                    <video class="nook-td-picture" src="${src}" poster="${poster || ''}" autoplay muted loop playsinline data-animated-gif onplay="window.tweetNookSyncGifIndicator(this)" onpause="window.tweetNookSyncGifIndicator(this)" onloadeddata="window.tweetNookSyncGifIndicator(this)"${readings.length ? html` ontimeupdate="window.tweetNookSyncMediaText(this)"` : ''}${searchText}></video>
-                    ${posterImage}${text}${indicator}</div>`);
-            }
-            return String(html`<div class="nook-td-frame media-video-player" data-video-in-place style="${style}">
-                <video class="nook-td-picture" src="${src}" poster="${poster || ''}" preload="metadata" playsinline data-video-custom ${m.captions?.length ? html`data-captions="/api/v1/tweets/${item.tweetId}/captions" data-media-key="${m.media_key}"` : ''} data-video-aspect="${aspect}" ${rawHTML(VIDEO_PLAYER_EVENTS)}${searchText}></video>
-                ${posterImage}${text}${indicator}${rawHTML(renderVideoControls())}</div>`);
-        },
-
-        // The quoted post as the dialog's own post card, with the tags it carries.
-        tagQuoteCardHtml(tweet) {
-            const author = tweet.author || {};
-            const date = tweet.created_at ? ` · ${this.formatDate(tweet.created_at)}` : '';
-            const tags = tweet.tags?.tags || [];
-            return String(html`<figure class="nook-td-tweet" aria-label="Quoted post">
-                <div class="nook-td-tweet-head"><span class="nook-td-avatar avatar" aria-hidden="true"><span class="avatar-initial">${this.getInitial(tweet)}</span><img class="avatar-image absolute inset-0 w-full h-full object-cover" alt="" src="${this.avatarUrl(author.id)}"></span>
-                <span class="nook-td-name">${author.display_name || author.username || 'Unknown'}</span>${rawHTML(this.verifiedBadge(author))}<span class="nook-td-handle">@${author.username || 'unknown'}${date}</span></div>
-                ${tweet.text ? html`<p class="nook-td-quote-text">${tweet.text}</p>` : ''}
-                ${tags.length ? html`<p class="nook-td-quote-tags">Tagged ${tags.join(', ')}</p>` : ''}</figure>`);
-        },
-
+        // The post's media to choose from. A lone item needs no choosing.
         tagMediaStripHtml() {
             if (this.tagMediaItems.length < 2) return '';
-            const firstQuoted = this.tagMediaItems.findIndex(item => item.quoted);
-            return this.tagMediaItems.map((item, index) => {
-                const rule = index === firstQuoted && index > 0 ? html`<span class="nook-td-strip-rule" aria-hidden="true"></span>` : '';
-                return String(html`${rule}${rawHTML(this.tagMediaThumbHtml(item, index))}`);
-            }).join('');
+            return this.tagMediaItems.map((item, index) => this.tagMediaThumbHtml(item, index)).join('');
         },
 
         tagMediaThumbHtml(item, index) {
             const selected = index === this.tagMediaIndex;
-            if (item.quoteCard) {
-                return String(html`<button type="button" class="nook-td-thumb is-quote" data-tag-act="pick" data-index="${index}" aria-pressed="${String(selected)}" aria-label="Quoted post">${tagMediaIcon('quote')}<span>Quoted post</span></button>`);
-            }
             const m = item.m;
             const kind = tagMediaKind(m);
             const src = this.mediaSource(m);
@@ -422,7 +489,7 @@ function tagDialogMediaMethods() {
             const meta = hasCc ? 'CC' : hasAlt ? 'ALT' : '';
             const badge = m.type === 'animated_gif' ? 'GIF' : m.type === 'video' ? this.formatMediaDuration(m.duration_millis) : '';
             const parts = [
-                `${item.quoted ? 'Quoted ' : ''}${kind} ${index + 1}`,
+                `${kind} ${index + 1}`,
                 hasCc ? 'has captions' : '',
                 hasAlt ? 'has alt text' : '',
                 lines ? `${lines} ${lines === 1 ? 'line' : 'lines'} of text` : '',
@@ -430,28 +497,21 @@ function tagDialogMediaMethods() {
             return String(html`<button type="button" class="nook-td-thumb" data-tag-act="pick" data-index="${index}" aria-pressed="${String(selected)}" aria-label="${parts.join(', ')}">
                 ${picture}
                 ${badge ? html`<span class="nook-td-thumb-kind">${m.type === 'video' ? tagMediaIcon('play') : ''}${badge}</span>` : ''}
-                ${item.quoted ? html`<span class="nook-td-thumb-quoted" title="From the quoted post">${tagMediaIcon('quote')}</span>` : ''}
-                ${lines ? html`<span class="nook-td-thumb-lines" title="${lines} ${lines === 1 ? 'line' : 'lines'} of text">${tagMediaIcon('text')}${lines}</span>` : ''}
+                ${lines ? html`<span class="nook-td-thumb-lines" title="${lines} ${lines === 1 ? 'line' : 'lines'} of text">${tagMediaIcon('screen')}${lines}</span>` : ''}
                 ${meta ? html`<span class="nook-td-thumb-meta${badge ? '' : ' is-top'}" title="${hasCc ? 'Has captions' : 'Has alt text'}">${meta}</span>` : ''}
             </button>`);
         },
 
-        tagMediaTextTitle(item) {
-            if (!item || item.quoteCard) return '';
-            const own = this.tagMediaItems.filter(other => !other.quoted && !other.quoteCard).length;
-            return `Text in ${item.quoted ? 'quoted ' : ''}${tagMediaKind(item.m)}${!item.quoted && own > 1 ? ` ${this.tagMediaIndex + 1}` : ''}`;
-        },
-
         tagCaptionTracksFor(item = this.tagMediaSelected()) {
-            if (!item || item.quoteCard) return [];
-            const tracks = this.tagCaptionTracks[item.tweetId];
+            if (!item) return [];
+            const { tracks } = this.tagCaptionTracks;
             if (!Array.isArray(tracks)) return [];
             return tracks.filter(track => track.media_key === item.m?.media_key);
         },
 
         tagCaptionState(item = this.tagMediaSelected()) {
-            if (!item || item.quoteCard || !item.m?.captions?.length) return 'none';
-            if (!(item.tweetId in this.tagCaptionTracks)) return 'loading';
+            if (!item?.m?.captions?.length) return 'none';
+            if (!('tracks' in this.tagCaptionTracks)) return 'loading';
             return this.tagCaptionTracksFor(item).length ? 'ready' : 'failed';
         },
 
@@ -463,95 +523,75 @@ function tagDialogMediaMethods() {
                 || tracks[0];
         },
 
-        // The dropdown's options on the Captions tab. It shows for a single track too, to name
-        // its language.
+        // The caption languages. A lone track is listed too, to name its language.
         tagCaptionTrackOptions() {
-            if (this.tagMediaActiveTab() !== 'captions') return [];
-            return this.tagCaptionTracksFor().map(track => ({ value: track.index, label: tagCaptionTrackLabel(track) }));
+            if (this.tagMediaSourceShown() !== 'captions') return [];
+            const tracks = this.tagCaptionTracksFor();
+            return tracks.map(track => {
+                const label = tagCaptionTrackLang(track);
+                // The same language twice has to say which it is without the menu open.
+                const twice = tracks.some(other => other !== track && tagCaptionTrackLang(other) === label);
+                return {
+                    value: track.index,
+                    label: track.auto && twice ? `${label} (auto)` : label,
+                    detail: track.auto && !twice ? 'Auto-generated' : '',
+                };
+            });
         },
 
         tagCaptionPickTrack(index) {
             this.tagCaptionTrackIndex = index;
         },
 
-        // Captions, alt text and on-screen OCR for the item shown share one sticky header:
-        // a plain heading when only one source applies, or tabs when more than one does.
-        tagMediaTextHeadHtml() {
+        // The text of the source shown, a video's in the order it comes up.
+        tagMediaListHtml() {
             const item = this.tagMediaSelected();
-            if (!item || item.quoteCard) return '';
-            const tabs = this.tagMediaTabs(item);
-            if (!tabs.length) return '';
-            const active = this.tagMediaActiveTab(item);
-            const tabbed = tabs.length > 1;
+            const source = this.tagMediaSourceShown(item);
+            if (!source) return '';
+            if (source === 'alt') return String(html`<p class="nook-td-alt">${item.m.alt_text.trim()}</p>`);
+            const rows = source === 'captions' ? (this.tagCaptionTrack(item)?.cues || []).map(cue => this.tagCaptionRowHtml(cue))
+                : this.tagMediaUniqueLines(item).sort((a, b) => (a.times[0] ?? 0) - (b.times[0] ?? 0)).map(line => this.tagMediaRowHtml(line));
+            return String(rows.length ? html`<ol class="nook-td-lines">${rows}</ol>` : html`<p class="nook-td-empty">${this.tagMediaNote(item, source)}</p>`);
+        },
+
+        // Why the source shown has nothing to read.
+        tagMediaNote(item, source) {
             const kind = tagMediaKind(item.m);
-            const showBoxes = active === 'ocr' && this.tagMediaLineCount(item) > 0;
-            const tools = showBoxes ? html`<span class="nook-td-text-tools"><button type="button" class="nook-button is-sm nook-td-text-tool" data-tag-act="boxes" aria-pressed="${String(this.tagMediaBoxes)}" title="Outline the text on the ${kind} (T)" aria-label="Outline the text on the ${kind}">${tagMediaIcon('boxes')}<span>Boxes</span></button></span>` : '';
-
-            let head;
-            if (tabbed) {
-                const tabButtons = tabs.map(tab => {
-                    const selected = tab.id === active;
-                    return html`<button type="button" role="tab" class="nook-tab is-sm" id="nook-td-tab-${tab.id}" aria-controls="nook-td-panel" aria-selected="${String(selected)}" tabindex="${selected ? '0' : '-1'}" data-tag-act="tab" data-tab="${tab.id}"><span class="nook-tab-label">${tab.label}</span></button>`;
-                });
-                head = html`<div class="nook-td-section-head nook-td-text-head is-tabbed"><div class="nook-tabs nook-td-tabs" role="tablist" aria-label="Media text">${tabButtons}</div>${tools}</div>`;
-            } else {
-                const title = active === 'captions' ? 'Captions' : active === 'alt' ? 'Alt text' : this.tagMediaTextTitle(item);
-                head = html`<div class="nook-td-section-head nook-td-text-head"><h3 id="nook-td-text-heading">${title}</h3>${tools}</div>`;
+            if (source === 'captions') {
+                return { loading: 'Loading…', failed: `Couldn’t load this ${kind}’s captions.` }[this.tagCaptionState(item)] || 'These captions are empty.';
             }
-
-            return String(head);
-        },
-
-        tagMediaTextBodyHtml() {
-            const item = this.tagMediaSelected();
-            const active = this.tagMediaActiveTab(item);
-            if (!active) return '';
-            return String(active === 'captions' ? this.tagCaptionsBodyHtml(item)
-                : active === 'alt' ? html`<p class="nook-td-alt">${item.m.alt_text}</p>`
-                    : this.tagOcrBodyHtml(item, this.tagMediaUniqueLines(item)));
-        },
-
-        tagCaptionsBodyHtml(item) {
-            const state = this.tagCaptionState(item);
-            if (state === 'loading') return html`<p class="nook-td-empty">Loading captions…</p>`;
-            const track = this.tagCaptionTrack(item);
-            if (!track) return html`<p class="nook-td-empty">Couldn’t load captions for this video.</p>`;
-            if (!track.cues?.length) return html`<p class="nook-td-empty">No captions available.</p>`;
-            const rows = track.cues.map(cue => this.tagCaptionRowHtml(cue));
-            return html`<ol class="nook-td-lines">${rows}</ol>`;
+            return {
+                loading: 'Loading…',
+                failed: `Couldn’t load the text read from this ${kind}.`,
+                unread: 'Not read yet. OCR reads saved media once it’s downloaded.',
+                error: `OCR couldn’t read this ${kind}.`,
+            }[this.tagMediaState(item)] || `No text found in this ${kind}.`;
         },
 
         tagCaptionRowHtml(cue) {
-            const seek = captionSeekMs(cue);
-            const label = mediaTextTimeLabel(cue.start_ms);
-            const on = tagCaptionOn(captionTime, cue.start_ms, cue.end_ms);
-            return html`<li class="nook-td-line is-seek${on ? ' is-on' : ''}" data-tag-act="seek-cc" data-time="${seek}" data-from="${cue.start_ms}" data-to="${cue.end_ms}">
-                <span class="nook-td-line-text">${cue.text}</span><button type="button" class="nook-td-line-time" data-tag-act="seek-cc" data-time="${seek}" aria-label="Show ${label}">${label}</button></li>`;
+            const on = tagCaptionOn(playhead, cue.start_ms, cue.end_ms);
+            const action = this.tagMediaSeekable ? html` data-tag-act="seek" data-time="${captionSeekMs(cue)}"` : '';
+            return html`<li class="nook-td-line${action ? ' is-seek' : ''}${on ? ' is-on' : ''}"${action} data-from="${cue.start_ms}" data-to="${cue.end_ms}">
+                <span class="nook-td-line-text">${cue.text}</span>${this.tagLineTimeHtml(mediaTextTimeLabel(cue.start_ms), action)}</li>`;
         },
 
-        tagOcrBodyHtml(item, lines) {
-            const kind = tagMediaKind(item.m);
-            const note = {
-                loading: 'Loading the text read from it…',
-                failed: `Couldn’t load the text read from this ${kind}.`,
-                unread: `Not read yet. OCR reads saved media once it’s downloaded.`,
-                error: `OCR couldn’t read this ${kind}.`,
-            }[this.tagMediaState(item)] || (lines.length ? '' : `No text found in this ${kind}.`);
-            if (note) return html`<p class="nook-td-empty">${note}</p>`;
-            const rows = lines.map(line => this.tagMediaRowHtml(line));
-            return html`<ol class="nook-td-lines">${rows}</ol>`;
+        // A line's time: a button that shows the video there, when the video is on the page.
+        tagLineTimeHtml(label, action, title = '') {
+            const tip = title && html` title="${title}"`;
+            return action ? html`<button type="button" class="nook-td-line-time"${action} aria-label="Show ${label}"${tip}>${label}</button>`
+                : html`<span class="nook-td-line-time"${tip}>${label}</span>`;
         },
 
-        // The row and its time button seek to the same point; the button is keyboard accessible.
+        // A video's row and its time button seek to the same point; the button is for the keyboard.
         tagMediaRowHtml(line) {
             const unsure = line.score < TAG_MEDIA_SURE;
             const score = Math.round(line.score * 100);
-            const on = this.tagMediaActiveLines.includes(line.key);
-            const seek = line.seek !== null;
-            const label = seek ? mediaTextTimeLabel(line.times[0]) : '';
-            const action = seek ? html` data-tag-act="seek" data-time="${line.seek}"` : '';
-            const time = seek ? html`<button type="button" class="nook-td-line-time"${action} aria-label="Show ${label}"${line.times.length > 1 ? html` title="First of ${line.times.length} times it was read"` : ''}>${label}</button>` : '';
-            return html`<li class="nook-td-line${unsure ? ' is-unsure' : ''}${on ? ' is-on' : ''}${seek ? ' is-seek' : ''}" data-line="${line.key}"${action}>
+            const on = onScreen.has(line.key);
+            const timed = line.seek !== null;
+            const action = timed && this.tagMediaSeekable ? html` data-tag-act="seek" data-time="${line.seek}"` : '';
+            const time = timed ? this.tagLineTimeHtml(mediaTextTimeLabel(line.times[0]), action,
+                line.times.length > 1 ? `First of ${line.times.length} times it was read` : '') : '';
+            return html`<li class="nook-td-line${unsure ? ' is-unsure' : ''}${on ? ' is-on' : ''}${action ? ' is-seek' : ''}" data-line="${line.key}"${timed && html` data-from="${line.times[0]}"`}${action}>
                 <span class="nook-td-line-text">${line.text}</span>${unsure ? html`<span class="nook-td-line-score" title="Read with ${score}% confidence">${score}%</span>` : ''}${time}</li>`;
         },
     };

@@ -74,7 +74,7 @@ function mediaTextCardKey(image) {
 
 // One rectangle around the letters of each run of matched words: a phrase is one box. A line
 // whose words the reader couldn't place is boxed whole, and so is a line with no `matched`
-// list: the tag dialog draws every line read, not a search's matches. Each box keeps its
+// list: Post details boxes any line read, not a search's matches. Each box keeps its
 // line's index.
 function mediaTextBoxes(reading) {
     const boxes = [];
@@ -181,10 +181,10 @@ function captionMarkup(text, matched = []) {
 
 // The buttons that seek to a video's matches: one for text on screen and one for speech, since
 // a video often shows a word at one time and says it at another. `matches` selects the elements
-// that carry each kind's times.
+// that carry each kind's times; Post details' boxes (`is-details`) are no search's matches.
 const MEDIA_TEXT_JUMPS = {
     'text-match': {
-        matches: 'svg[data-text-match="frame"]', label: 'Show the search text',
+        matches: 'svg[data-text-match="frame"]:not(.is-details)', label: 'Show the search text',
         icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8.5 8.5h7M12 8.5v7.5"/></svg>',
     },
     'caption-match': {
