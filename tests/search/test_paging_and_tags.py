@@ -56,7 +56,7 @@ def test_unified_search_paginates_complete_large_result_sets(tmp_path) -> None:
     page_50 = search_posts(store, "foo", page=50, limit=20)
     page_51 = search_posts(store, "foo", page=51, limit=20)
     assert len(page_51.rows) == 20
-    assert page_51.total is page_51.pages is None
+    assert page_51.total is None
     assert page_51.has_more is True
     assert {row["tweet_id"] for row in page_50.rows}.isdisjoint(
         row["tweet_id"] for row in page_51.rows

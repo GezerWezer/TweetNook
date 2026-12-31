@@ -65,9 +65,7 @@ def _fallback_unavailable_reason(tweet: dict[str, Any]) -> str | None:
     raw = _payload(tweet)
     tombstone = _direct_tombstone(raw)
     if tombstone is not None:
-        typename = str(tombstone.get("__typename") or tombstone.get("__typename__") or "")
-        detail = extract_tweet_unavailability_detail(tombstone)
-        return classify_tweet_unavailability(typename, detail)
+        return classify_tweet_unavailability(extract_tweet_unavailability_detail(tombstone))
 
     text = tweet.get("text")
     if not isinstance(text, str) or not text:
@@ -75,7 +73,7 @@ def _fallback_unavailable_reason(tweet: dict[str, Any]) -> str | None:
     if not is_placeholder_text(text):
         return None
     normalized = " ".join(text.casefold().split())
-    reason = classify_tweet_unavailability("", text)
+    reason = classify_tweet_unavailability(text)
     if reason != "unavailable_unknown":
         return reason
     if "post is unavailable" in normalized or "tweet is unavailable" in normalized:

@@ -288,7 +288,7 @@ def test_v10_upgrade_backfills_content_flags_without_changing_archive_or_notes(t
     store.close()
 
 
-def test_v11_upgrade_recomputes_content_flags_and_triggers_for_placeholder_text(tmp_path):
+def test_upgrade_recomputes_content_flags_and_triggers_for_placeholder_text(tmp_path):
     db_path = tmp_path / "archive.db"
     protected = (
         "You\u2019re unable to view this Post because this account owner limits who can view "
@@ -307,7 +307,7 @@ def test_v11_upgrade_recomputes_content_flags_and_triggers_for_placeholder_text(
             for tweet_id, text in (("1", "Saved content"), ("2", protected))
         ]
     )
-    # v11 flagged this placeholder as content, and its triggers kept doing so.
+    # Flags and triggers an older placeholder list left, which count this text as content.
     store.conn.execute("UPDATE archive_tweet_content SET has_content = 1")
     store.conn.execute("DROP TRIGGER archive_content_au")
     store.conn.execute(
@@ -315,12 +315,12 @@ def test_v11_upgrade_recomputes_content_flags_and_triggers_for_placeholder_text(
         "UPDATE archive_tweet_content SET has_content = 1 WHERE row_key = new.row_key; END"
     )
     add_released_followup_columns(store)
-    store.conn.execute("PRAGMA user_version = 11")
+    store.conn.execute("PRAGMA user_version = 12")
     store.conn.commit()
     store.close()
 
     migrated = ArchiveStore(db_path, create=False)
-    assert migrated.migration_report.from_version == 11
+    assert migrated.migration_report.from_version == 12
     assert migrated.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert [row["tweet_id"] for row in search_posts(migrated, None).rows] == ["1"]
     assert [row["tweet_id"] for row in search_posts(migrated, "is:uncaptured").rows] == ["2"]

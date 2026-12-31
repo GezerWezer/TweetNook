@@ -176,10 +176,6 @@ class ParsedSearchQuery:
     places: frozenset[str] = DEFAULT_PLACES
 
     @property
-    def has_or(self) -> bool:
-        return any(len(group) > 1 for group in self.groups)
-
-    @property
     def has_text(self) -> bool:
         return any(clause.kind == "text" for group in self.groups for clause in group)
 
@@ -243,9 +239,7 @@ class SearchPage:
     rows: list[dict[str, Any]]
     total: int | None
     page: int
-    pages: int | None
     has_more: bool
-    truncated: bool = False
     next_cursor: str | None = None
 
 
@@ -809,7 +803,6 @@ def search_posts(
     limit: int = 20,
     random_seed: int | None = None,
     cursor: str | None = None,
-    include_urls: bool = True,
     hydrate: bool = True,
 ) -> SearchPage:
     """Search the complete logical archive and hydrate only the requested page.
@@ -887,9 +880,7 @@ def search_posts(
     if hydrate:
         hydrated_by_id = {
             row.get("tweet_id"): row
-            for row in store.fetch_tweets_by_ids(
-                ids, collections=collections, include_urls=include_urls
-            )
+            for row in store.fetch_tweets_by_ids(ids, collections=collections)
             if row.get("tweet_id")
         }
         hydrated = [hydrated_by_id[tweet_id] for tweet_id in ids if tweet_id in hydrated_by_id]
@@ -927,7 +918,6 @@ def search_posts(
         rows=hydrated,
         total=total,
         page=page,
-        pages=(math.ceil(total / limit) if total else 1) if total is not None else None,
         has_more=has_more,
         next_cursor=next_cursor,
     )

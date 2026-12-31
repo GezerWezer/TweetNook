@@ -227,10 +227,10 @@ def test_membership_counts_are_reused_and_invalidate_on_external_changes(tmp_pat
 def test_bounded_exports_rank_keys_before_loading_content(tmp_path):
     store = ArchiveStore(tmp_path / "archive.db", create=True)
     _seed_memberships(store)
-    rows, sql = _statements(store, lambda: store.export_rows("all", limit=2, offset=20))
-    assert [row["tweet_id"] for row in rows] == ["79", "78"]
+    rows, sql = _statements(store, lambda: store.export_rows("all", limit=2))
+    assert [row["tweet_id"] for row in rows] == ["99", "98"]
     key_query = next(statement for statement in sql if statement.startswith("WITH candidates"))
-    assert "LIMIT 2 OFFSET 20" in key_query
+    assert key_query.endswith("LIMIT 2")
     assert "raw_json" not in key_query
     assert "SELECT row_key, tweet_id, text" in " ".join(sql)
     store.close()

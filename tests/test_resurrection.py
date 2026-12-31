@@ -545,7 +545,7 @@ async def test_account_recovery_boost_stays_inside_global_budget(
             return candidates[:limit] if limit is not None else candidates
 
         def list_same_author_resurrection_tweets(
-            self, author_id, *, exclude_tweet_ids=None, limit=5, due_only=False, now=None
+            self, author_id, *, exclude_tweet_ids=None, limit=5
         ):
             excluded = exclude_tweet_ids or set()
             candidates = [
@@ -569,11 +569,9 @@ async def test_account_recovery_boost_stays_inside_global_budget(
 
         def mark_author_resurrection_due(self, author_id, *, exclude_tweet_ids=None):
             self.marked_due += 1
-            return 1
 
-        def mark_tweets_resurrection_due(self, tweet_ids, *, due_at=None):
+        def mark_tweets_resurrection_due(self, tweet_ids):
             self.marked_due += int(bool(tweet_ids))
-            return len(tweet_ids)
 
         def count_due_resurrection_tweets(self):
             return 0
@@ -630,8 +628,6 @@ async def test_account_recovery_boost_stays_inside_global_budget(
     assert result.attempted == 10
     assert result.resurrected == 10
     assert result.account_probes == 5
-    assert result.account_boosts == 1
-    assert result.account_rows_prioritized == 15
     assert fake_store.marked_due == 2
     assert len(fake_store.persisted) == 10
 

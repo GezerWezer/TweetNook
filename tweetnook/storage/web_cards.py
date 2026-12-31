@@ -211,8 +211,7 @@ def drop_other_card_formats(db_path: Path, card_format: str) -> None:
     try:
         with conn:
             # Cards are stored under their format, so both ranges come from the primary
-            # key without reading the current cards. Older formats stored one scope per
-            # collection filter ("post-2:like"); those sort after the format too.
+            # key without reading the current cards.
             bounds = (card_format, card_format)
             for table in ("tweetnook_web_cards", "tweetnook_web_card_sources"):
                 conn.execute(f"DELETE FROM {table} WHERE scope < ? OR scope > ?", bounds)

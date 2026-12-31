@@ -224,8 +224,6 @@ class ArchiveStore(
                 f"BEGIN {refresh('old')}{refresh('new')}END"
             )
 
-    # --- availability checks and community-note history ------------------
-
     def open_reader(self) -> ArchiveStore:
         """Open a read-only store on its own connection for long multi-query reads.
 

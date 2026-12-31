@@ -10,7 +10,7 @@ import pytest
 from tweetnook.stats import build_stats_report, build_stats_section
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.storage.report_facts import StatisticsFacts
-from tweetnook.storage.stats import ArchiveCollectionStats, ArchiveStats
+from tweetnook.storage.stats import ArchiveCollectionStats
 from tweetnook.web.routes import stats as stats_routes
 from tweetnook.web.stats_cache import WebStatsCache
 
@@ -269,31 +269,27 @@ def test_format_stats_timestamp(raw: str | None, expected: str) -> None:
 
 
 def test_collections_formats_names_and_backfill_states() -> None:
-    archive_stats = ArchiveStats(
-        collections=[
-            ArchiveCollectionStats(
-                collection_type="bookmark",
-                post_count=3,
-                backfill_incomplete=True,
-                backfill_cursor="cursor",
-            ),
-            ArchiveCollectionStats(
-                collection_type="like",
-                post_count=2,
-                backfill_incomplete=True,
-            ),
-            ArchiveCollectionStats(
-                collection_type="tweet",
-                post_count=1,
-                backfill_cursor="saved",
-            ),
-            ArchiveCollectionStats(collection_type="custom", post_count=4),
-        ]
-    )
-    store = SimpleNamespace(
-        statistics_facts=lambda include: StatisticsFacts(
-            owner=None, collections=archive_stats.collections
+    collections = [
+        ArchiveCollectionStats(
+            collection_type="bookmark",
+            post_count=3,
+            backfill_incomplete=True,
+            backfill_cursor="cursor",
         ),
+        ArchiveCollectionStats(
+            collection_type="like",
+            post_count=2,
+            backfill_incomplete=True,
+        ),
+        ArchiveCollectionStats(
+            collection_type="tweet",
+            post_count=1,
+            backfill_cursor="saved",
+        ),
+        ArchiveCollectionStats(collection_type="custom", post_count=4),
+    ]
+    store = SimpleNamespace(
+        statistics_facts=lambda include: StatisticsFacts(owner=None, collections=collections),
     )
     store.read_snapshot = lambda: nullcontext(store)
 

@@ -369,7 +369,6 @@ class SchemaMixin(ConnectionMixin):
         # Releases shipped schema 5 (0.0.9 and 0.1.0), schema 8 (0.1.1 to 0.1.6),
         # schema 9 (0.1.7 and 0.1.8), schema 10 (0.2.0 to 1.1.0), schema 12 (1.2.0) and
         # schema 13 (1.3.0 and 1.3.1), schema 14 (1.4.0) and schema 15 (1.5.0 and 1.6.0).
-        # Schema 11 was only on development builds before 1.2.0.
         if current_version in {13, 14, 15}:
             self._run_migration(
                 self._migrate_search_facts,
@@ -377,7 +376,7 @@ class SchemaMixin(ConnectionMixin):
                 space_factor=DERIVED_MIGRATION_SPACE_FACTOR,
             )
             return
-        if current_version in {8, 9, 10, 11, 12}:
+        if current_version in {8, 9, 10, 12}:
             self._run_migration(self._migrate_search_facts, current_version)
             return
         if current_version != 5:
@@ -469,8 +468,7 @@ class SchemaMixin(ConnectionMixin):
         """Add missing derived search tables and drop the columns nothing reads.
 
         v8 lacks the search-filter facts; v8 and v9 lack the description index.
-        v10 lacks the content/note flags used to filter uncaptured tweets and notes;
-        v11 computed those flags from an incomplete list of placeholder texts. v13 and
+        v10 lacks the content/note flags used to filter uncaptured tweets and notes. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
         store's author, like-order and feed-card tables. v15 and older keep tags in archive
         rows, lack the OCR and caption tables, and have indexes that were later dropped or

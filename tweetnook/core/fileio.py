@@ -77,7 +77,5 @@ def atomic_write_text(
     )
 
 
-def atomic_write_json(
-    path: Path, data: Any, *, mode: int | None = None, fsync: bool = True
-) -> None:
-    atomic_write_text(path, json.dumps(data, indent=2) + "\n", mode=mode, fsync=fsync)
+def atomic_write_json(path: Path, data: Any, *, mode: int | None = None) -> None:
+    atomic_write_text(path, json.dumps(data, indent=2) + "\n", mode=mode)

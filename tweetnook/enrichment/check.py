@@ -131,7 +131,7 @@ def fx_unavailable_reason(lookup: FxLookup) -> str:
         return "unavailable_unknown"
     if lookup.kind == "protected":
         return "protected_account"
-    from_message = classify_tweet_unavailability("TweetTombstone", lookup.detail)
+    from_message = classify_tweet_unavailability(lookup.detail)
     if from_message != "unavailable_unknown":
         return from_message
     return FX_TOMBSTONE_REASONS.get(lookup.reason or "", "unavailable_unknown")

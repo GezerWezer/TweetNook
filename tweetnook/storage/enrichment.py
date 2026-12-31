@@ -631,22 +631,13 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
         *,
         exclude_tweet_ids: set[str] | None = None,
         limit: int = 5,
-        due_only: bool = False,
-        now: str | None = None,
     ) -> list[dict[str, Any]]:
-        now = now or utc_now()
         clauses = [
             f"record_type = '{RecordType.TWEET_OBJECT}'",
             "enrichment_state = 'terminal_unavailable'",
             RESURRECTION_ELIGIBLE_SQL,
             Clause("author_id = ?", (author_id,)),
         ]
-        if due_only:
-            clauses.append(
-                Clause(
-                    "(enrichment_next_retry_at IS NULL OR enrichment_next_retry_at <= ?)", (now,)
-                )
-            )
         if exclude_tweet_ids:
             clauses.append(clause_in("tweet_id", exclude_tweet_ids, negate=True))
         where = and_clauses(*clauses)
@@ -672,7 +663,7 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
 
     def mark_author_resurrection_due(
         self, author_id: str, *, exclude_tweet_ids: set[str] | None = None
-    ) -> int:
+    ) -> None:
         clauses = [
             f"record_type = '{RecordType.TWEET_OBJECT}'",
             "enrichment_state = 'terminal_unavailable'",
@@ -683,22 +674,16 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
             clauses.append(clause_in("tweet_id", exclude_tweet_ids, negate=True))
         where = and_clauses(*clauses)
         with self.transaction():
-            cursor = self.conn.execute(
+            self.conn.execute(
                 "UPDATE archive SET enrichment_next_retry_at = ?, updated_at = ? "
                 f"WHERE {where.sql}",
                 (utc_now(), utc_now(), *where.params),
             )
-        return cursor.rowcount
 
-    def mark_tweets_resurrection_due(
-        self,
-        tweet_ids: set[str],
-        *,
-        due_at: str | None = None,
-    ) -> int:
+    def mark_tweets_resurrection_due(self, tweet_ids: set[str]) -> None:
         if not tweet_ids:
-            return 0
-        now = due_at or utc_now()
+            return
+        now = utc_now()
         clauses = [
             f"record_type = '{RecordType.TWEET_OBJECT}'",
             "enrichment_state = 'terminal_unavailable'",
@@ -707,12 +692,11 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
         ]
         where = and_clauses(*clauses)
         with self.transaction():
-            cursor = self.conn.execute(
+            self.conn.execute(
                 "UPDATE archive SET enrichment_next_retry_at = ?, updated_at = ? "
                 f"WHERE {where.sql}",
                 (now, now, *where.params),
             )
-        return cursor.rowcount
 
     def count_due_resurrection_tweets(self, now: str | None = None) -> int:
         now = now or utc_now()

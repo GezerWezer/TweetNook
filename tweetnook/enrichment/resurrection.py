@@ -55,8 +55,6 @@ class ResurrectionResult:
     transient_failures: int = 0
     remaining_due: int = 0
     account_probes: int = 0
-    account_boosts: int = 0
-    account_rows_prioritized: int = 0
     warnings: list[str] = field(default_factory=list)
 
 
@@ -260,16 +258,12 @@ class _ResurrectionRun:
             author_id,
             exclude_tweet_ids=self.processed_ids | self.queued_ids,
             limit=ACCOUNT_BOOST_LIMIT,
-            due_only=False,
         )
         added = self._prepend(boosted)
-        persisted_due = self.store.mark_author_resurrection_due(
+        self.store.mark_author_resurrection_due(
             author_id,
             exclude_tweet_ids=self.processed_ids,
         )
-        if added or persisted_due:
-            self.result.account_boosts += 1
-        self.result.account_rows_prioritized += len(added)
         if added:
             current_pipeline().status(
                 self.step_key,
@@ -285,7 +279,6 @@ class _ResurrectionRun:
             author_id,
             exclude_tweet_ids=self.processed_ids | self.queued_ids,
             limit=ACCOUNT_PROBE_LIMIT,
-            due_only=False,
         )
         added = self._prepend(probes)
         self.probe_ids[author_id] = set(added)

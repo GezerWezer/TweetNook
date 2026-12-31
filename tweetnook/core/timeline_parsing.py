@@ -33,10 +33,8 @@ class TimelineTweet:
 @dataclass(slots=True)
 class TweetUnavailableInfo:
     tweet_id: str
-    typename: str
     reason: str
     detail: str | None
-    raw_result: dict[str, Any]
 
 
 class FocalResultKind(StrEnum):
@@ -223,14 +221,11 @@ def parse_tweet_detail_response(
                         tweet=tweet,
                     )
                 continue
-            typename = str(result["__typename"])
             detail = extract_tweet_unavailability_detail(result)
             unavailable = TweetUnavailableInfo(
                 tweet_id=focal_tweet_id,
-                typename=typename,
-                reason=classify_tweet_unavailability(typename, detail),
+                reason=classify_tweet_unavailability(detail),
                 detail=detail,
-                raw_result=result,
             )
             result_id = str(result.get("rest_id") or raw_result.get("rest_id") or "")
             entry_matches = _entry_id_targets_tweet(result_entry_id, focal_tweet_id)
@@ -244,13 +239,11 @@ def parse_tweet_detail_response(
             kind=FocalResultKind.EXPLICIT_UNAVAILABLE,
             unavailable=TweetUnavailableInfo(
                 tweet_id=focal_tweet_id,
-                typename="TweetResultEmpty",
                 reason="unavailable_unknown",
                 detail=(
                     "TweetDetail returned an empty tweet_results object for the requested "
                     "focal entry."
                 ),
-                raw_result=empty_focal_result,
             ),
         )
     return FocalTweetDetailResult(kind=FocalResultKind.ABSENT)
