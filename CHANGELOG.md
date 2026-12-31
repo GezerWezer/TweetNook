@@ -3,6 +3,87 @@
 This changelog records user-visible changes to TweetNook. The project follows
 semantic-style versioning.
 
+## [2.0.0] - 2026-12-31
+
+### Upgrade notes
+
+- The first start after upgrading updates your archive database (`archive.db`) from schema 15 to 16. Going back to 1.6.0 means restoring a database backup, so make one before upgrading.
+- The first start can take a minute or two on a large archive and needs free disk space of about 10% of the database's size. Don't stop the server while it runs.
+- TweetNook now needs a 64-bit system with macOS 13 or later, or Linux other than Alpine. The packages for reading text in images come with every install and take about 200 MB.
+- `tweetnook export json` is now `tweetnook export`, and the file has a new format. Anything that reads your exports needs updating.
+- The `description:` search filter is replaced by `in:description`, as in `bicycle in:description`.
+- Scripts that used the web app's own addresses should move to the new API and an app password.
+- Automated tagging with Gemini is deprecated and replaced by agent tagging, described below. It keeps working where it's installed until you finish setting up agent tagging, and it will be removed in a future release. The installer no longer offers it.
+
+### Added
+
+- **TweetNook now has an official Docker image.** Download one `compose.yaml`, run `docker compose up -d`, and finish Setup in your browser. It runs on Intel, AMD and ARM machines, and on Windows through Docker Desktop. Your archive, media and settings live in one volume that survives updates, and the image is rebuilt between releases when its base gets security fixes. The new [Docker guide](https://github.com/GezerWezer/TweetNook/blob/main/docs/docker.md) covers setup, updates and backups.
+- **Agent tagging replaces Gemini tagging, with much better results.** Connect an AI agent you already use, such as Claude Code or Codex, and ask it to tag your archive. Compared with Gemini tagging:
+  - Tags are far more accurate. Your agent looks up the people, characters and memes it doesn't recognize, then takes a second look at posts that may have missed something.
+  - Posts get tagged with the event they're about. Your agent checks what was happening when a post was made, so a joke about an event like the 2026 midterms can be tagged with it, even if the post never names it.
+  - There's no separate bill. It runs on the agent plan you already have and counts toward that plan's limits, with no Gemini API key or cost per post.
+  - Posts are easier to find. Every tagged post gets a description, and duplicate tags are merged as your archive grows.
+
+  Tagging starts when you ask your agent, not after each sync. To redo your Gemini tags, choose Retag in `Settings → Add-ons → Agent tagging`. This also replaces tags you edited by hand before this version, because TweetNook can't tell them apart from Gemini's.
+- **Search the text inside images and videos.** Turn on OCR in `Settings → Add-ons` and TweetNook reads memes, screenshots and video captions on your own machine. Search results box the matching words on the picture, and videos get a button that jumps to the match. The first run on a large archive can take many hours, but you can stop and resume it at any time.
+- **Ask an AI agent about your archive.** Connect Claude Code, Codex, Claude Desktop or another MCP client with one copied prompt. It can search and read your posts, and show them as cards in the chat where the app supports it.
+- **Build on your archive with the new API.** Your own scripts and apps can now use your archive, for example to copy new bookmarks into a notes app or put together your year in review.
+  - Search and read posts, conversations, photos, videos, captions and text read from images. You can also count posts by author, date or tag.
+  - Change a post's tags and description, or hide it. Everything else is read-only.
+  - Give scripts an app password instead of your web password: one that can only read, or one that can also make those changes. You can replace either one without signing yourself out.
+  - Open `/api/docs` on your server to see everything it can do and try requests in the browser. You can also read the [reference online](https://gezerwezer.github.io/TweetNook/api/docs/).
+  - Updates to this version of the API will only add to it, so what you build should keep working.
+- `Settings → Add-ons` is the new home for optional features. If you're updating, a "What's new" window shows them once on desktop.
+- X's video captions and image alt text are now saved and searchable, including captions for videos you already downloaded. Use the CC button on videos and ALT on photos.
+- "Load more replies" at the end of a conversation fetches replies your archive doesn't have and saves them. It uses FxTwitter, so it doesn't need your X account, and it works while a sync is running.
+- Searches have their own address, so you can bookmark, share and reload them. Back returns you to your previous results and your place in them.
+- More ways to search:
+  - Paste a post's link or ID to find it.
+  - Give a filter several values, such as `from:alice,bob` or `has:image,video`.
+  - Choose where to look with `in:text`, `in:media` or `in:description`.
+- `Settings → Access` gathers your web password, X login, app passwords and server address. You can also sign out every other browser.
+- Verified badges appear beside author names. You can hide them or change their color in `Settings → Appearance`.
+- Exports can cover just the posts a search finds, and can include related posts, history and the media files themselves.
+- TweetNook is now on [GitHub Sponsors](https://github.com/sponsors/GezerWezer). If you find it useful, you can support its development there or from `Settings → About`.
+
+### Changed
+
+- Settings has one consistent layout and saves each change as you make it. What syncs and when is now all in `Settings → Sync`.
+- "Post details" in a post's menu replaces the separate tag, history and Community Note windows. It opens beside the post and also shows the text, captions and alt text of its media.
+- Searches match contractions with or without the apostrophe, so `im` finds "I'm". Put a word in quotes to match it exactly.
+- Hidden search filters, such as `mentions:` and `min_faves:`, now appear as chips too. Suggestions leave out filters that can't match anything in your archive.
+- Sorting a search by Relevance gives better results, in the web app and in `tweetnook search`. Posts where your words appear together, like "train station", now come before posts that only mention them separately.
+- Unavailable posts look like X's own notice instead of a loading skeleton.
+- Availability checks can tell more often whether a post was deleted or its account was suspended or closed.
+- Availability checks stop looking for deleted posts, and for posts by accounts that have been gone for 90 days.
+- Links in Community Notes show the address they lead to, instead of the few characters X shows.
+- The Grid layout now works for posts with more than four photos.
+- Feed cards show the bookmark count.
+- Fast scrolling stalls far less. In a test at very high speed, the feed spent 1% of the time waiting for posts instead of 84%.
+- Large photos in the feed download about 40% less data. Opening one loads the original.
+- Repeated notifications are grouped into one row, and dismissed ones fold away.
+- The storage breakdown in Analytics shows photos, videos, database contents and app files separately.
+- Windows 95, Steam Green and Frutiger Aero are refined, and each has its own matching Nook.
+- Nook has new animations for reading images and expanding conversations, and a smoother wave and blink. Four idle animations are out until they've been reworked.
+- The installer has a clearer layout, asks fewer questions, and says at the start if your system isn't supported.
+
+### Fixed
+
+- Posts that are still on X are no longer marked missing because of one wrong answer from FxTwitter.
+- Conversations show every saved reply instead of stopping at 250.
+- Saving a change in the web app while a job runs no longer fails with "database is locked".
+- When a job can't start or stop, the Jobs panel says why.
+- Importing into an archive that already syncs no longer fetches everything since the export again.
+- After an import, the Jobs panel says what it's doing instead of showing "Connect to X", and follows the work into your first sync.
+- Imported posts that are gone from X can show who wrote them if their text has a `t.co` link to their own photo or video.
+- Posts without a display name show the handle instead of "Unknown".
+- A post saved in several collections shows all of them, whichever tab you open it from.
+- Community Notes keep their links after an availability check, and note history appears only when a note has changed. Proposed notes are labeled as not shown on X.
+- Email addresses and web addresses in a post's text no longer turn into mentions and hashtags.
+- Replies that end in emoji are no longer cut off, and a broken emoji no longer stops posts from loading.
+- Analytics bars are drawn to scale, and the storage view switches as soon as you click.
+- The installer recovers from a dropped SSH connection, updates correctly on Fedora, and can repair an install whose Python was removed. It also refuses versions too old for your archive.
+
 ## [1.6.0] - 2026-12-04
 
 ### Added
@@ -968,6 +1049,7 @@ Measured on a test server with all changes together, compared with 1.4.0:
 - Added PyPI Trusted Publishing through the tagged GitHub Actions release
   workflow.
 
+[2.0.0]: https://github.com/gezerwezer/tweetnook/compare/v1.6.0...v2.0.0
 [1.6.0]: https://github.com/gezerwezer/tweetnook/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/gezerwezer/tweetnook/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/gezerwezer/tweetnook/compare/v1.3.1...v1.4.0
