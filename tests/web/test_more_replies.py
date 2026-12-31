@@ -200,6 +200,19 @@ def test_an_old_place_that_leads_nowhere_starts_again_from_the_top(store) -> Non
     assert (len(result["replies"]), result["more"]) == (30, True)
 
 
+def test_an_old_place_with_the_last_replies_keeps_them(store) -> None:
+    _save_post(store)
+    store.persist_fx_replies("100", [], FxRepliesProgress("old", False, 500))
+    _backdate_place(store, "2026-01-01T00:00:00+00:00")
+    fx = Fx({"old": _page([200], None)})
+
+    result = _load(store, fx)
+
+    assert fx.asked == ["old"]
+    assert (_ids(result), result["more"]) == ([200], False)
+    assert store.fx_replies_progress("100").ended
+
+
 def test_a_recent_place_that_leads_nowhere_is_the_end(store) -> None:
     _save_post(store)
     store.persist_fx_replies("100", [], FxRepliesProgress("recent", False, 500))

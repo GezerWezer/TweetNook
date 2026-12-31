@@ -95,7 +95,7 @@ async def load_more_replies(
             if page is None:
                 more = False
                 break
-            if expired and page.next_cursor is None:
+            if expired and page.next_cursor is None and not page.replies:
                 # An old place may be forgotten rather than the end, so look from the top again.
                 cursor, expired = None, False
                 continue
