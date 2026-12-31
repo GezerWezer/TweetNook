@@ -12,13 +12,12 @@ const defaults = vm.runInNewContext(readScripts(appScripts()) + '\ntweetApp()', 
 const tweet = {
     tweet_id: '100', text: 'Offline archive fixture', created_at: '2026-09-05T00:00:00Z',
     author: { id: '42', username: 'fixture', display_name: 'Offline fixture' },
-    collections: [{ name: 'bookmarks', added_at: '2026-09-05T00:00:00Z', synced_at: '2026-09-05T00:00:00Z', folder_id: null }], media: [], raw_json: { card: {
-        name: 'summary_large_image', binding_values: [
-            { key: 'title', value: { string_value: 'Archived link card' } },
-            { key: 'card_url', value: { string_value: 'https://example.com' } },
-            { key: 'thumbnail_image_original', value: { image_value: { url: 'https://example.com/remote.jpg' } } },
-        ],
-    } },
+    collections: [{ name: 'bookmarks', added_at: '2026-09-05T00:00:00Z', synced_at: '2026-09-05T00:00:00Z', folder_id: null }], media: [],
+    // The server only ever links a card's saved picture. A remote one has to stay unloaded.
+    card: {
+        type: 'summary_large_image', title: 'Archived link card', description: null,
+        domain: 'example.com', url: 'https://example.com', image: 'https://example.com/remote.jpg',
+    },
 };
 const requests = [];
 const unexpected = [];
@@ -104,32 +103,34 @@ const server = http.createServer((req, res) => {
         assert.equal(await page.evaluate(() => getComputedStyle(document.body).display), 'flex');
         assert.equal(await page.evaluate(() => window.Alpine.version), '3.13.3');
         assert.equal(await page.evaluate(() => window.fontQueries), 0);
+        await page.locator('.feed-card .link-card', { hasText: 'Archived link card' }).waitFor();
         assert.equal(await page.locator('img[src^="https:"]').count(), 0);
         await page.evaluate(async () => {
             const app = Alpine.$data(document.querySelector('[x-data="tweetApp()"]'));
             app.searchQuery = 'fixture';
-            await app.fetchTweets();
+            await app.search();
             await app.openThread('100');
             app.settingsTab = 'appearance';
             app.showSettingsModal = true;
         });
-        await page.getByRole('button', { name: 'Load local fonts', exact: true }).click();
+        const font = page.locator('[data-setting="Font"]');
+        const trigger = font.locator('.nook-select-trigger');
+        const option = name => font.getByRole('option', { name, exact: true });
+        await trigger.click();
+        await option('Load fonts from this device…').click();
+        await font.getByText('2 fonts added.', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => window.fontQueries), 1);
-        await page.locator('#display-font').click();
-        const option = page.getByRole('option', { name: 'Georgia', exact: true });
-        await option.waitFor();
-        assert.match(await option.evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
-        await option.click();
+        await trigger.click();
+        assert.match(await option('Georgia').locator('.nook-select-option').evaluate(el => getComputedStyle(el).fontFamily), /Georgia/);
+        await option('Georgia').click();
         assert.equal(await page.evaluate(() => localStorage.getItem('tvx-font')), 'local:Georgia');
-        assert.equal(await page.locator('#custom-font-name').count(), 0);
-        await page.locator('#display-font').press('ArrowDown');
-        // openFontPicker moves focus on Alpine's next tick. End belongs to the option.
-        await page.waitForFunction(() => document.activeElement === document.querySelector('#font-options [role="option"]'));
+        await trigger.press('Enter');
+        await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'listbox');
         await page.keyboard.press('End');
-        assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Georgia');
+        await font.locator('[data-active="true"]', { hasText: 'Georgia' }).waitFor();
         await page.keyboard.press('Escape');
-        assert.equal(await page.locator('#display-font').getAttribute('aria-expanded'), 'false');
-        if (process.env.OFFLINE_SCREENSHOT) await page.locator('#display-font').screenshot({ path: process.env.OFFLINE_SCREENSHOT });
+        assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+        if (process.env.OFFLINE_SCREENSHOT) await trigger.screenshot({ path: process.env.OFFLINE_SCREENSHOT });
         await page.goto(origin);
         await page.getByText('Offline archive fixture', { exact: true }).first().waitFor();
         assert.match(await page.evaluate(() => document.body.style.fontFamily), /Georgia/);
@@ -205,17 +206,18 @@ const server = http.createServer((req, res) => {
             await page.keyboard.press('Escape');
             await page.getByTitle('Settings', { exact: true }).click();
             if (key === 'frutiger-aero') {
-                await page.locator('#nook-nav-schedule').click();
-                const choices = page.locator('.nook-schedule-page .nook-sync-choice');
+                await page.locator('#nook-nav-sync').click();
+                const choices = page.locator('[data-settings-section="What to sync"] .nook-set-choice');
                 const off = choices.filter({ hasText: 'Your tweets' });
                 await off.waitFor();
                 assert.equal(await off.getAttribute('aria-checked'), 'false');
-                assert.ok(await off.locator('.nook-tick').isVisible());
-                assert.ok(await off.locator('.nook-tick svg').isHidden());
-                assert.ok(await choices.filter({ hasText: 'Bookmarks' }).locator('.nook-tick svg').isVisible());
+                // An empty box keeps its tick in the markup, drawn in no colour.
+                const tick = row => row.locator('.nook-checkbox svg').evaluate(el => getComputedStyle(el).fill);
+                assert.equal(await tick(off), 'rgba(0, 0, 0, 0)');
+                assert.notEqual(await tick(choices.filter({ hasText: 'Bookmarks' })), 'rgba(0, 0, 0, 0)');
             }
             await page.locator('#nook-nav-tags').click();
-            await page.locator('.nook-tag-controls > .nook-button').click();
+            await page.locator('#nook-detail-actions').getByRole('button', { name: 'Select', exact: true }).click();
             const row = page.locator('.nook-tag-row');
             await row.locator('.nook-tag-main').click();
             await row.locator('[aria-checked="true"]').waitFor();
