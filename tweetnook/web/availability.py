@@ -400,28 +400,35 @@ _NOTE_HOLDER_KEYS = (
 )
 
 
-def _note_link_refs(node: Any, refs: list[dict[str, Any]], seen: set[int]) -> None:
+def note_link_refs(entities: Any) -> list[dict[str, Any]]:
+    """The links among a community note's entities."""
+    refs = [entity.get("ref") for entity in entities or [] if isinstance(entity, dict)]
+    return [ref for ref in refs if isinstance(ref, dict) and isinstance(ref.get("url"), str)]
+
+
+def _collect_note_links(node: Any, refs: list[dict[str, Any]], seen: set[int]) -> None:
     """Collect the link refs of every community note in a Web tweet, nested copies included."""
     if not isinstance(node, dict) or id(node) in seen:
         return
     seen.add(id(node))
     pivot = node.get("birdwatch_pivot")
     if isinstance(pivot, dict):
-        for entity in (pivot.get("subtitle") or {}).get("entities") or []:
-            ref = entity.get("ref") if isinstance(entity, dict) else None
-            if isinstance(ref, dict) and isinstance(ref.get("url"), str):
-                refs.append(ref)
+        refs.extend(note_link_refs((pivot.get("subtitle") or {}).get("entities")))
     for key in _NOTE_HOLDER_KEYS:
-        _note_link_refs(node.get(key), refs, seen)
+        _collect_note_links(node.get(key), refs, seen)
 
 
 def _resolve_note_links(store: Any, tweets: list[dict[str, Any]]) -> None:
-    """Give each note link the destination the unfurl job found behind its t.co URL
-    (``expanded_url``), which the Web shows in place of X's shortened text."""
     refs: list[dict[str, Any]] = []
     seen: set[int] = set()
     for tweet in tweets:
-        _note_link_refs(tweet, refs, seen)
+        _collect_note_links(tweet, refs, seen)
+    resolve_note_links(store, refs)
+
+
+def resolve_note_links(store: Any, refs: list[dict[str, Any]]) -> None:
+    """Give each note link the destination the unfurl job found behind its t.co URL
+    (``expanded_url``), which the Web shows in place of X's shortened text."""
     if not refs:
         return
     resolved = store.resolved_urls(list({ref["url"] for ref in refs}))

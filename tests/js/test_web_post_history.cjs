@@ -190,6 +190,24 @@ test('stretches without rows add nothing, notes keep their links and are escaped
     assert.match(markup, /&lt;b&gt;Wrong&lt;\/b&gt; see <a [^>]*href="https:\/\/example\.com\/a"/);
 });
 
+test('a note link shows the address behind its t.co redirect, once that is known', async () => {
+    const { app, dialog, requests } = dialogWith([post('1')]);
+    app.openTweetHistory('1');
+    requests[0].answer(history([]));
+    const link = (from, to, ref) => ({ fromIndex: from, toIndex: to, ref: { urlType: 'ExternalUrl', ...ref } });
+    requests[1].answer({ versions: [{
+        ...version('See example.org/fact-she… and other.org/page…', '2026-02-02T12:00:00Z'),
+        entities: [
+            link(4, 25, { url: 'https://t.co/a', expanded_url: 'https://www.example.org/fact-sheets/2026' }),
+            link(30, 45, { url: 'https://t.co/b' }),
+        ],
+    }] });
+    await settle();
+    const markup = dialog.postHistoryHtml();
+    assert.match(markup, /<a [^>]*href="https:\/\/www\.example\.org\/fact-sheets\/2026"[^>]*>example\.org\/fact-sheets\/2026<\/a>/);
+    assert.match(markup, /<a [^>]*href="https:\/\/t\.co\/b"[^>]*>other\.org\/page…<\/a>/);
+});
+
 test('the arrow keys, Home and End move between the tabs', () => {
     const { app, dialog } = dialogWith([post('1')]);
     app.openTagModal('1', null);

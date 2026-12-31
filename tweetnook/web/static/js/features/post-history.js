@@ -318,7 +318,7 @@ function postHistoryMethods() {
 // A version keeps X's raw link entities; the app's posts have them as start, end and url.
 function noteVersionLinks(version) {
     return (version.entities || [])
-        .map(entity => ({ start: entity.fromIndex, end: entity.toIndex, url: entity.ref?.url }))
+        .map(entity => ({ start: entity.fromIndex, end: entity.toIndex, url: entity.ref?.url, expanded_url: entity.ref?.expanded_url }))
         .filter(link => link.url && link.end > link.start)
         .sort((a, b) => a.start - b.start);
 }
