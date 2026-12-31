@@ -12,12 +12,8 @@
  * moved into the viewer's motion surface and a photo the viewer sizes to its content.
  */
 
-// enrichment/ocr.py follows each line through a video and gives it a `span`, when it is on
-// screen. Lines read before it did say only that the text was on screen at a frame sampled
-// every 2 seconds: their boxes show for half that step, since boxes held until the next
-// sample stayed over screen recordings that had already scrolled on. The lead covers a seek
-// that lands just short of a frame's time.
-const MEDIA_TEXT_FRAME_MS = 1000;
+// How far into a line's time on screen a seek goes, which covers one that lands just short of
+// a frame's time.
 const MEDIA_TEXT_FRAME_LEAD_MS = 250;
 
 // The detector's line box leaves room around the letters that grows with them: on large text
@@ -133,14 +129,12 @@ function mediaTextTimeLabel(timeMs) {
 // A frame reading's lines grouped by when they are on screen, each group with the time a
 // seek shows it at: a little after it comes on, so a seek that lands short still shows it.
 function videoTextGroups(reading) {
-    const time = Number(reading.time_ms) || 0;
     const groups = new Map();
     for (const line of reading.lines || []) {
-        const span = Array.isArray(line.span) && line.span.length === 2 ? line.span.map(Number) : null;
-        const [from, to] = span || [Math.max(0, time - MEDIA_TEXT_FRAME_LEAD_MS), time + MEDIA_TEXT_FRAME_MS];
+        const [from, to] = line.span;
         const key = `${from}:${to}`;
         if (!groups.has(key)) {
-            const at = span ? Math.round(from + Math.min(MEDIA_TEXT_FRAME_LEAD_MS, (to - from) / 2)) : time;
+            const at = Math.round(from + Math.min(MEDIA_TEXT_FRAME_LEAD_MS, (to - from) / 2));
             groups.set(key, { from, to, at, reading: { ...reading, lines: [] } });
         }
         groups.get(key).reading.lines.push(line);

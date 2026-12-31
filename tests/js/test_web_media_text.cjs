@@ -94,7 +94,9 @@ const video = {
     download: { path: '/api/v1/tweets/1/media/7_2', thumbnail_path: '/api/v1/tweets/1/media/7_2/poster' },
 };
 const reading = (media_key, part, time_ms = null) => ({
-    media_key, part, time_ms, width: 200, height: 100, lines: [line([1])],
+    media_key, part, time_ms, width: 200, height: 100,
+    // A video's line comes on 250 ms before the frame it was read from, and stays for 1.25 s.
+    lines: [line([1], time_ms === null ? {} : { span: [time_ms - 250, time_ms + 1000] })],
 });
 
 // The app and the page's functions, from one page, with these matches for post 1.
@@ -130,7 +132,6 @@ test('a video carries its poster and frame boxes and a button that names the fir
     assert.ok(frame.querySelector('video').hasAttribute('data-search-text'));
     assert.equal(frame.querySelectorAll('[data-text-match="poster"]').length, 1);
     const frames = frame.querySelectorAll('[data-text-match="frame"]');
-    // Lines read before OCR followed captions show for a second from just before their frame.
     assert.deepEqual(frames.map(node => [node.dataset.from, node.dataset.to, node.dataset.at]), [['11750', '13000', '12000'], ['3750', '5000', '4000']]);
     const button = frame.querySelector('.media-text-jump');
     assert.equal(button.getAttribute('data-video-action'), 'text-match');
@@ -173,7 +174,7 @@ test('a resting video shows its poster boxes, and a playing one the boxes of the
 
     element.currentTime = 5.5;
     tweetNookSyncMediaText(element);
-    assert.deepEqual(shown(), [], 'a frame\'s boxes last a second, half the sampling step');
+    assert.deepEqual(shown(), [], 'a frame\'s boxes go with its line');
 
     element.currentTime = 12;
     tweetNookSyncMediaText(element);

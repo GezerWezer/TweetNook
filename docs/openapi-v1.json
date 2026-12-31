@@ -4632,7 +4632,7 @@
               }
             ],
             "title": "Span",
-            "description": "For a line read from video frames, when it is on screen: `[from, until]` in milliseconds, from the first frame showing it to the frame after the last. Omitted for images and posters, and for frames read before OCR followed captions through a video."
+            "description": "For a line read from video frames, when it is on screen: `[from, until]` in milliseconds, from the first frame showing it to the frame after the last. Omitted for images and posters."
           }
         },
         "additionalProperties": true,
@@ -4760,7 +4760,7 @@
               }
             ],
             "title": "Span",
-            "description": "For a line read from video frames, when it is on screen: `[from, until]` in milliseconds, from the first frame showing it to the frame after the last. Omitted for images and posters, and for frames read before OCR followed captions through a video."
+            "description": "For a line read from video frames, when it is on screen: `[from, until]` in milliseconds, from the first frame showing it to the frame after the last. Omitted for images and posters."
           },
           "matched": {
             "items": {

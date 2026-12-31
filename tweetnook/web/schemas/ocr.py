@@ -29,7 +29,7 @@ class OcrLine(ApiModel):
         None,
         description="For a line read from video frames, when it is on screen: `[from, until]` in "
         "milliseconds, from the first frame showing it to the frame after the last. Omitted for "
-        "images and posters, and for frames read before OCR followed captions through a video.",
+        "images and posters.",
     )
 
 

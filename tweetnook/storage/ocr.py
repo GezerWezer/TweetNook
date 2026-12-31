@@ -117,8 +117,7 @@ class OcrLine:
     place them.
 
     span is when a line read from a video is on screen, as (from, until) milliseconds: from
-    its first frame showing it to the frame after its last. None for a still image, and for
-    video lines read before the reader followed captions.
+    its first frame showing it to the frame after its last. None for a still image.
     """
 
     text: str
@@ -496,9 +495,7 @@ class OcrMixin(ConnectionMixin):
                     continue
                 for line in json.loads(row["lines"]):
                     text = line["text"]
-                    if not repeats_speech(
-                        text, row["time_ms"], cues.get(row["media_key"], []), span=line.get("span")
-                    ):
+                    if not repeats_speech(text, cues.get(row["media_key"], []), line.get("span")):
                         lines.append(text)
             texts[tweet_id] = "\n".join(merge_lines(lines))
         return texts
@@ -553,12 +550,7 @@ class OcrMixin(ConnectionMixin):
         for row in self._ocr_readings([tweet_id]):
             lines = list(map(_place_words, json.loads(row["lines"])))
             for line in lines:
-                if repeats_speech(
-                    line["text"],
-                    row["time_ms"],
-                    cues.get(row["media_key"], []),
-                    span=line.get("span"),
-                ):
+                if repeats_speech(line["text"], cues.get(row["media_key"], []), line.get("span")):
                     line["repeats_caption"] = True
             readings.append(_reading_payload(row, lines))
         return {

@@ -20,6 +20,8 @@ const {
 const photo = key => ({ media_key: key, type: 'photo', download: { path: `/media/${key}.jpg` } });
 const video = key => ({ media_key: key, type: 'video', download: { path: `/media/${key}.mp4` }, duration_millis: 9000 });
 const line = (text, score = 0.99) => ({ text, score, box: [[0, 0], [80, 0], [80, 10], [0, 10]] });
+// Puts lines on screen for this long: every line read from a video says when it is.
+const during = (from, to) => entry => ({ ...entry, span: [from, to] });
 const author = { id: '42', display_name: 'Example', username: 'example' };
 
 // The dialog over a feed that shows `tweets`. `open` opens it from a post's menu button, and
@@ -420,7 +422,7 @@ test('a card the feed redraws is marked again, and its new video is the one that
     const { app, dialog, requests, openText, card } = dialogWith([{ tweet_id: '1', media: [video('v'), photo('a')] }, { tweet_id: '2', text: 'other' }]);
     openText('1');
     requests[0].answer({ parts: [{ media_key: 'v', part: 'frames' }],
-        readings: [{ media_key: 'v', part: 'frames', time_ms: 2000, width: 100, height: 100, lines: [line('Weather')] }] });
+        readings: [{ media_key: 'v', part: 'frames', time_ms: 2000, width: 100, height: 100, lines: [line('Weather')].map(during(2000, 3000)) }] });
     await settle();
     const marks = () => [card('1').querySelectorAll('.is-details-shown').length, card('1').querySelectorAll('.media-text-match.is-details').length];
     assert.deepEqual(marks(), [1, 1]);
@@ -490,8 +492,8 @@ test('a video lists each line once, with when it first shows, and lights the lin
         parts: [{ media_key: 'v', part: 'poster' }, { media_key: 'v', part: 'frames' }],
         readings: [
             { media_key: 'v', part: 'poster', lines: [line('Poster only')] },
-            { media_key: 'v', part: 'frames', time_ms: 0, lines: [line('BREAKING NEWS'), line('Low', 0.5)] },
-            { media_key: 'v', part: 'frames', time_ms: 2000, lines: [line('Weather'), line(' Breaking news ')] },
+            { media_key: 'v', part: 'frames', time_ms: 0, lines: [line('BREAKING NEWS'), line('Low', 0.5)].map(during(0, 1000)) },
+            { media_key: 'v', part: 'frames', time_ms: 2000, lines: [line('Weather'), line(' Breaking news ')].map(during(2000, 3000)) },
         ],
     });
     await settle();
@@ -511,21 +513,21 @@ test('a video lists each line once, with when it first shows, and lights the lin
     assert.deepEqual(rows(first), [
         ['BREAKING NEWS', 'is-on', 'breaking news'], ['Low', 'is-unsure is-on', 'low'], ['Weather', '', 'weather'],
     ]);
-    // The whole row and its time button both seek to where the line first shows.
+    // The whole row and its time button both seek to just after the line first shows.
     assert.deepEqual([...first.matchAll(/<li class="[^"]*is-seek[^"]*"[^>]*data-tag-act="seek" data-time="(\d+)">/g)].map(match => match[1]),
-        ['1', '1', '2000']);
+        ['250', '250', '2250']);
     assert.deepEqual([...first.matchAll(/<button[^>]*data-time="(\d+)"[^>]*>([^<]+)</g)].map(match => match.slice(1)),
-        [['1', '0:00'], ['1', '0:00'], ['2000', '0:02']]);
+        [['250', '0:00'], ['250', '0:00'], ['2250', '0:02']]);
 
     // It's the post's own video that goes there.
     const seeks = [];
     const player = card('1').querySelector('video');
     Object.assign(player, { paused: false, preload: 'none', pause() { this.paused = true; } });
     Object.defineProperty(player, 'currentTime', { get: () => 0, set(seconds) { seeks.push([seconds, this.paused]); } });
-    const weatherRow = { tagName: 'LI', dataset: { tagAct: 'seek', time: '2000' } };
+    const weatherRow = { tagName: 'LI', dataset: { tagAct: 'seek', time: '2250' } };
     const clickRow = () => dialog.tagMediaClick({ target: { closest: () => weatherRow } });
     clickRow();
-    assert.deepEqual(seeks, [[2, true]], 'clicking the row text pauses the video at that line');
+    assert.deepEqual(seeks, [[2.25, true]], 'clicking the row text pauses the video at that line');
     assert.equal(player.preload, 'auto');
     const getSelection = context.window.getSelection;
     context.window.getSelection = () => ({ isCollapsed: false });
@@ -604,7 +606,7 @@ test('a video that isn\'t on the page shows its times without offering to go the
     open('1');
     dialog.openTagQuote();
     dialog.showPostTab('text');
-    requests.at(-1).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [{ media_key: 'v', part: 'frames', time_ms: 2000, lines: [line('Weather')] }] });
+    requests.at(-1).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [{ media_key: 'v', part: 'frames', time_ms: 2000, lines: [line('Weather')].map(during(2000, 3000)) }] });
     await settle();
     const markup = textHtml(dialog);
     assert.match(markup, />0:02</);
@@ -714,7 +716,7 @@ test('text that couldn\'t load is still offered, to say so', async () => {
         openText('1');
         assert.match(textHtml(dialog), />Loading…</);
         requests.find(r => r.url.endsWith('/captions')).answer({ tracks: [{ media_key: 'v', index: 0, language: 'en', cues: [{ start_ms: 0, end_ms: 1000, text: 'Hi' }] }] }, captionsOk);
-        requests.find(r => r.url.endsWith('/ocr')).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [{ media_key: 'v', part: 'frames', time_ms: 0, lines: [line('Sign')] }] }, readOk);
+        requests.find(r => r.url.endsWith('/ocr')).answer({ parts: [{ media_key: 'v', part: 'frames' }], readings: [{ media_key: 'v', part: 'frames', time_ms: 0, lines: [line('Sign')].map(during(0, 1000)) }] }, readOk);
         await settle();
         return ['captions', 'screen'].map(source => {
             dialog.tagMediaShow(source);

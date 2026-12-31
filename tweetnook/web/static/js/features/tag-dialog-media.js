@@ -456,8 +456,8 @@ function tagDialogMediaMethods() {
                         if (!lines.has(key)) lines.set(key, { ...line, key, times: [], seek: null });
                         if (group.at === undefined) continue;
                         const entry = lines.get(key);
-                        const time = line.span?.[0] ?? reading.time_ms ?? 0;
-                        if (!entry.times.length || time < entry.times[0]) entry.seek = group.at || 1;
+                        const time = line.span[0];
+                        if (!entry.times.length || time < entry.times[0]) entry.seek = group.at;
                         if (!entry.times.includes(time)) entry.times.push(time);
                         entry.times.sort((a, b) => a - b);
                     }

@@ -85,16 +85,14 @@ def _match_joined(word: str, available: list[str]) -> bool:
     return False
 
 
-def repeats_speech(
-    text: str, time_ms: int | None, cues: list[Cue], span: Sequence[int] | None = None
-) -> bool:
-    """Match each word at most once, allowing small OCR errors near a cue boundary."""
-    if span is not None:
-        start_ms, end_ms = span
-    elif time_ms is not None:
-        start_ms = end_ms = time_ms
-    else:
+def repeats_speech(text: str, cues: list[Cue], span: Sequence[int] | None) -> bool:
+    """Whether a line on screen for this span shows what a cue near it says; a still has no span.
+
+    Matches each word at most once, allowing small OCR errors.
+    """
+    if span is None:
         return False
+    start_ms, end_ms = span
     words = _words(text)
     available = [
         word

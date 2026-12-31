@@ -290,19 +290,19 @@ def test_a_repost_gets_the_captions_of_the_post_it_shows(tmp_path):
 
 
 def test_overlap_respects_time_and_content():
-    assert repeats_speech("Please open the wind0w", 4500, [CUE])
-    assert not repeats_speech("Please open the window", 4501, [CUE])
-    assert not repeats_speech("the", 2000, [CUE])
-    assert not repeats_speech("open menu", 2000, [CUE])
-    assert not repeats_speech("open window", None, [CUE])
+    assert repeats_speech("Please open the wind0w", [CUE], (4500, 4500))
+    assert not repeats_speech("Please open the window", [CUE], (4501, 4501))
+    assert not repeats_speech("the", [CUE], (2000, 2000))
+    assert not repeats_speech("open menu", [CUE], (2000, 2000))
+    assert not repeats_speech("open window", [CUE], None)
 
 
 def test_overlap_uses_full_line_span():
     cue = {"start_ms": 5000, "end_ms": 6000, "text": "Open the window"}
-    assert repeats_speech(cue["text"], 1000, [cue], span=[1000, 3500])
-    assert not repeats_speech(cue["text"], 1000, [cue], span=[1000, 3499])
-    assert repeats_speech(cue["text"], None, [cue], span=[7500, 8000])
-    assert not repeats_speech(cue["text"], 5500, [cue], span=[7501, 8000])
+    assert repeats_speech(cue["text"], [cue], [1000, 3500])
+    assert not repeats_speech(cue["text"], [cue], [1000, 3499])
+    assert repeats_speech(cue["text"], [cue], [7500, 8000])
+    assert not repeats_speech(cue["text"], [cue], [7501, 8000])
 
 
 @pytest.mark.parametrize(
@@ -310,12 +310,12 @@ def test_overlap_uses_full_line_span():
     [("devoted fanbase.", "extremely devoted fan base"), ("the wayof", "the way of")],
 )
 def test_joined_words_match_split_cue_words(text, spoken):
-    assert repeats_speech(text, 2000, [{**CUE, "text": spoken}])
+    assert repeats_speech(text, [{**CUE, "text": spoken}], (2000, 2000))
 
 
 def test_joined_words_count_only_once():
     cue = {**CUE, "text": "devoted fan base"}
-    assert not repeats_speech("devoted fanbase fan", 2000, [cue])
+    assert not repeats_speech("devoted fanbase fan", [cue], (2000, 2000))
 
 
 def test_ocr_uses_each_lines_span_for_caption_deduplication(tmp_path):
