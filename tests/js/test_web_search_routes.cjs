@@ -4,7 +4,7 @@
 
 const assert = require('node:assert/strict');
 const { appScripts } = require('./page_scripts.cjs');
-const { FakeElement, browserContext, feedListApp, immediateComponent, loadScripts, test, run } = require('./web_harness.cjs');
+const { browserContext, feedListApp, immediateComponent, loadScripts, test, run } = require('./web_harness.cjs');
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 

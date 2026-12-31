@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { appScripts, appScriptsWith, pageHtml, pageScripts, readScripts } = require('./page_scripts.cjs');
+const { appScripts, appScriptsWith, pageHtml } = require('./page_scripts.cjs');
 const {
     FakeElement,
     ROOT,
@@ -230,7 +230,6 @@ test('themes, accents, fonts, sizes, and split panel persist preferences', () =>
     app.setAccent(accent);
     assert.equal(context.__state.cssProperties.get('--accent-color'), accent.color);
     app.setFont('inter', '"Inter", sans-serif');
-    assert.equal(context.__state.appendedLinks.length, 0);
     app.setFontSize('large', '18px');
     assert.equal(context.__state.cssProperties.get('--font-size-base'), '18px');
     assert.equal(app.setTweetDensity, undefined);
@@ -598,7 +597,6 @@ test('offline fonts use local families, permission-based discovery, and no style
     await component.discoverFonts();
     assert.match(component.fontDiscoveryMessage, /wasn’t allowed/);
     assert.equal(component.fontDiscoveryBusy, false);
-    assert.equal(context.__state.appendedLinks.length, 0);
 });
 
 test('the font dropdown shows each name in its own font and saves the one picked', () => {

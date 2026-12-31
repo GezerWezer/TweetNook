@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { appScripts, pageHtml, pageScripts, readScripts } = require('./page_scripts.cjs');
+const { appScripts, pageHtml, pageScripts } = require('./page_scripts.cjs');
 const {
     WEB_FIXTURE,
     browserContext,
