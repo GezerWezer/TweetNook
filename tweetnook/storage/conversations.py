@@ -7,6 +7,7 @@ from typing import Any
 
 from .common import clause_in
 from .record_types import RecordType
+from .records import RecordsMixin
 from .tags import TagsMixin
 
 
@@ -18,7 +19,7 @@ class ThreadObservations:
     tags: dict[str, dict[str, Any]]
 
 
-class ConversationsMixin(TagsMixin):
+class ConversationsMixin(RecordsMixin, TagsMixin):
     def reply_subtree(
         self,
         tweet_id: str,

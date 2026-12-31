@@ -187,7 +187,8 @@ class _CheckApplier:
 
         self.applied.add(lookup.tweet_id)
         row = self._current_row(lookup.tweet_id) or row
-        state = (row or {}).get("enrichment_state")
+        saved = row or {}
+        state = saved.get("enrichment_state")
         unavailable = state == "terminal_unavailable"
         sparse = state in {"pending", "transient_failure"}
         if row is not None and not unavailable and lookup.kind in {"available", "not_found"}:
@@ -200,7 +201,7 @@ class _CheckApplier:
         )
         if unavailable and lookup.kind == "not_found":
             # A 404 takes nothing away from the reason already known.
-            reason = str(row.get("enrichment_reason") or reason)
+            reason = str(saved.get("enrichment_reason") or reason)
         if lookup.kind == "available":
             assert lookup.status is not None
             if self.live_author_id is None:
@@ -574,6 +575,7 @@ async def run_check(
                     "unavailable": lambda: unavailable_ids,
                     "context": context_ids,
                 }
+                reachable = True
                 for index, (scope, step, title) in enumerate(scopes):
                     ids = [tweet_id for tweet_id in selectors[scope]() if tweet_id not in seen]
                     seen.update(ids)

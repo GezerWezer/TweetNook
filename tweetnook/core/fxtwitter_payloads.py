@@ -44,7 +44,7 @@ def _user_result(author: dict[str, Any]) -> dict[str, Any]:
         "created_at": author.get("joined"),
         "protected": author.get("protected"),
     }
-    verified_type = FX_VERIFIED_TYPE.get(verification.get("type"))
+    verified_type = FX_VERIFIED_TYPE.get(verification.get("type") or "")
     return {
         "__typename": "User",
         "rest_id": author.get("id"),

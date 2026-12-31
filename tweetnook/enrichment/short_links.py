@@ -43,4 +43,6 @@ async def resolve_short_link(client: httpx.AsyncClient, url: str) -> str:
         url = str(response.next_request.url)
         if not is_short_link(url):
             return url
-    raise httpx.TooManyRedirects("t.co kept redirecting to itself", request=response.request)
+    raise httpx.TooManyRedirects(
+        "t.co kept redirecting to itself", request=client.build_request("GET", url)
+    )

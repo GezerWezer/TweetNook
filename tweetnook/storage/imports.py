@@ -20,6 +20,7 @@ from .objects import ObjectsMixin
 from .ownership import MergeMode
 from .record_types import RecordType
 from .records import PageBuffer
+from .sync_state import SyncStateMixin
 
 
 @dataclass(slots=True)
@@ -38,7 +39,7 @@ SECONDARY_RECORD_TYPES = (
 )
 
 
-class ImportsMixin(ObjectsMixin):
+class ImportsMixin(SyncStateMixin, ObjectsMixin):
     def rehydration_work_total(self) -> int:
         """Membership rows to replay before saved detail captures."""
         return self._count(f"record_type = '{RecordType.TWEET}'")
