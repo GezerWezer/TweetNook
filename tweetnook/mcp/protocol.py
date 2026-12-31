@@ -71,6 +71,9 @@ class Server:
     # Rewrites the instructions and tools an agent is told about, for a server whose wording
     # depends on the archive. Calls always go to ``tools``.
     describe: Callable[[], Awaitable[tuple[str, list[Tool]]]] | None = None
+    # What the client attached to the tool call being answered, which the model never sees.
+    # Each HTTP request gets a server of its own and answers its messages in turn.
+    call_meta: dict[str, Any] = field(default_factory=dict)
 
     async def _described(self) -> tuple[str, list[Tool]]:
         return await self.describe() if self.describe else (self.instructions, self.tools)
@@ -110,6 +113,8 @@ class Server:
             shown = [tool for tool in tools if tool.listed is None or await tool.listed()]
             return {"tools": [_listed(tool) for tool in shown]}
         if method == "tools/call":
+            meta = params.get("_meta")
+            self.call_meta = meta if isinstance(meta, dict) else {}
             return await self.call(params.get("name"), params.get("arguments") or {})
         if method == "resources/list" and self.resources:
             return {

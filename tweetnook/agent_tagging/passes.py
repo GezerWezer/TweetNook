@@ -113,10 +113,18 @@ class AgentTagging:
 
     # Taking results back --------------------------------------------------------------------
 
-    def save_results(self, posts: list[Any], client: str) -> dict[str, Any]:
+    def save_results(
+        self,
+        posts: list[Any],
+        client: str,
+        *,
+        run: dict[str, str | None] | None = None,
+        rules_version: str | None = None,
+    ) -> dict[str, Any]:
         """Save each post's result in place of its last one; a post that fails a check is
-        reported and the rest are saved."""
-        outcome = self._save(posts, client, TAG_PASS)
+        reported and the rest are saved. ``run`` has the model and effort they were made with,
+        when known."""
+        outcome = self._save(posts, client, TAG_PASS, run, rules_version)
         del outcome["saved_ids"]
         if outcome["saved"] and not outcome["problems"]:
             outcome["left"] = self.store.agent_untagged_count()
@@ -125,7 +133,14 @@ class AgentTagging:
                 outcome["next_pass"] = self.next_pass()
         return outcome
 
-    def save_audits(self, posts: list[Any], client: str) -> dict[str, Any]:
+    def save_audits(
+        self,
+        posts: list[Any],
+        client: str,
+        *,
+        run: dict[str, str | None] | None = None,
+        rules_version: str | None = None,
+    ) -> dict[str, Any]:
         """Each audited post is kept as it is (``keep: true``) or saved with a new result."""
         known = self.store.agent_tagging_records([_post_id(item) for item in posts])
         kept: list[str] = []
@@ -149,7 +164,7 @@ class AgentTagging:
             for tweet_id in kept:
                 self.store.agent_mark_audited(tweet_id, changed=False)
             self.store.agent_finish_claims(AUDIT_PASS, kept)
-            outcome = self._save(rewritten, client, AUDIT_PASS)
+            outcome = self._save(rewritten, client, AUDIT_PASS, run, rules_version)
             for tweet_id in outcome.pop("saved_ids"):
                 self.store.agent_mark_audited(tweet_id, changed=True)
         outcome["problems"] = [*problems, *outcome["problems"]]
@@ -177,8 +192,16 @@ class AgentTagging:
         outcome["next_pass"] = self.next_pass(after_audit=True)
         return outcome
 
-    def _save(self, posts: list[Any], client: str, pass_name: str) -> dict[str, Any]:
+    def _save(
+        self,
+        posts: list[Any],
+        client: str,
+        pass_name: str,
+        run: dict[str, str | None] | None,
+        rules_version: str | None,
+    ) -> dict[str, Any]:
         vocabulary = self.vocabulary
+        run = run or {}
         results: list[Result] = []
         problems: list[str] = []
         for item in posts:
@@ -205,6 +228,9 @@ class AgentTagging:
                     tagger=client or "agent",
                     unsure=result.unsure,
                     sources=result.sources,
+                    model=run.get("model"),
+                    effort=run.get("effort"),
+                    rules_version=rules_version,
                 )
                 # A new result starts its follow-up passes over.
                 self.store.agent_forget_reviews(result.post_id)

@@ -38,7 +38,11 @@ MAX_BATCH = 5
 MAX_VIDEO_BYTES = 20_000_000
 VOCAB_TERMS = 10
 VOCAB_HITS = 8
+MAX_MODEL_CHARS = 100
+MAX_EFFORT_CHARS = 40
 API = "/api/agent-tagging"
+# Where Codex puts what it knows of the turn on each tool call.
+CODEX_TURN_META = "x-codex-turn-metadata"
 
 _STRINGS = {"type": "array", "items": {"type": "string"}}
 _TAGS = {
@@ -76,11 +80,20 @@ ZOOM_IMAGE_SIZE = 1536
 
 class TaggingTools:
     """The tools for one MCP request. ``client`` names the agent's MCP client, which results
-    are saved under, and ``views`` says whether it may show MCP Apps views."""
+    are saved under, ``session`` tells that client's runs apart, and ``views`` says whether it
+    may show MCP Apps views."""
 
-    def __init__(self, archive: ArchiveClient, *, client: str = "", views: bool = False):
+    def __init__(
+        self,
+        archive: ArchiveClient,
+        *,
+        client: str = "",
+        session: str = "",
+        views: bool = False,
+    ):
         self.archive = archive
         self.client = client
+        self.session = session
         self.views = views
         self._open: bool | None = None
         self.server = Server(
@@ -98,9 +111,26 @@ class TaggingTools:
         return [
             Tool(
                 "status",
-                "How many posts are tagged and left, and the pass to run next.",
-                schema({}),
-                lambda _args: self.status(),
+                "How many posts are tagged and left, and the pass to run next. For the agent "
+                "leading a run, which passes model and effort.",
+                schema(
+                    {
+                        "model": {
+                            "type": "string",
+                            "maxLength": MAX_MODEL_CHARS,
+                            "description": "Exact model ID the tagging subagents run on: yours, "
+                            "unless you start them on another.",
+                        },
+                        "effort": {
+                            "type": "string",
+                            "maxLength": MAX_EFFORT_CHARS,
+                            "description": "Their reasoning effort or thinking level: yours, "
+                            "unless you start them on another model or effort (in Claude Code, "
+                            "$CLAUDE_EFFORT holds yours). Leave it out if you can't tell.",
+                        },
+                    }
+                ),
+                self.status,
             ),
             Tool(
                 "show_sample",
@@ -324,8 +354,15 @@ class TaggingTools:
 
     # Where a run stands ----------------------------------------------------------------------
 
-    async def status(self) -> Content:
-        status = await self.archive.get(f"{API}/status")
+    async def status(self, args: dict[str, Any]) -> Content:
+        run = {"client": self.client, "session": self.session}
+        model, effort = (str(args.get(name) or "").strip() for name in ("model", "effort"))
+        if effort and not model:
+            raise ToolError("pass model with effort")
+        if model:
+            made_with = {"model": model, "effort": effort or None}
+            await self.archive.request("PUT", f"{API}/run", json={**run, **made_with})
+        status = await self.archive.get(f"{API}/status", **run)
         line = f"Tagged by agents: {status['tagged']}. Left: {status['left']}."
         if status.get("claimed"):
             line += f" Claimed by workers now: {status['claimed']}."
@@ -340,6 +377,8 @@ class TaggingTools:
             )
         if status.get("has_preferences"):
             line += " The owner has set tagging preferences, which come with the rules."
+        if not _sent_run(self.server.call_meta) and (status["left"] or status.get("next_pass")):
+            line += f"\n{_run_note(status['run'])}"
         if status.get("sample_first"):
             return text(f"{line}\n{FIRST_RUN_CARDS if self.views else FIRST_RUN_TABLE}")
         note = next_pass_note(status.get("next_pass"))
@@ -411,11 +450,13 @@ class TaggingTools:
             *(await self._posts(batch["posts"])),
         ]
 
+    def _sender(self, pass_name: str) -> dict[str, Any]:
+        sender = {"pass": pass_name, "client": self.client, "session": self.session}
+        return {**sender, **_sent_run(self.server.call_meta)}
+
     async def submit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags, description}")
-        outcome = await self.archive.post(
-            f"{API}/results", {"pass": "tag", "client": self.client, "posts": posts}
-        )
+        outcome = await self.archive.post(f"{API}/results", {**self._sender("tag"), "posts": posts})
         lines = [_saved(outcome["saved"]), *outcome["problems"], *_warnings(outcome)]
         if not outcome["saved"]:
             # Nothing was saved, so the batch is still the agent's to fix; more posts would
@@ -499,7 +540,7 @@ class TaggingTools:
     async def submit_audit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, keep} or results")
         outcome = await self.archive.post(
-            f"{API}/results", {"pass": "audit", "client": self.client, "posts": posts}
+            f"{API}/results", {**self._sender("audit"), "posts": posts}
         )
         lines = [
             f"Kept {outcome['kept']}, saved {outcome['saved']}.",
@@ -790,6 +831,36 @@ def _sample_line(post: dict[str, Any], unsure: list[str]) -> str:
         f"Tags: {', '.join(saved.get('tags') or []) or '(none)'}."
     )
     return f"{line} Unsure: {'; '.join(unsure)}." if unsure else line
+
+
+def _sent_run(meta: dict[str, Any]) -> dict[str, str]:
+    """The model and effort of the agent making a call, from a client that sends them itself.
+    Codex does, and a subagent's calls carry the subagent's own."""
+    turn = meta.get(CODEX_TURN_META)
+    if not isinstance(turn, dict):
+        return {}
+    model, effort = turn.get("model"), turn.get("reasoning_effort")
+    if not isinstance(model, str) or not model.strip():
+        return {}
+    sent = {"model": model.strip()[:MAX_MODEL_CHARS]}
+    if isinstance(effort, str) and effort.strip():
+        sent["effort"] = effort.strip()[:MAX_EFFORT_CHARS]
+    return sent
+
+
+def _run_note(run: dict[str, Any] | None) -> str:
+    """What results will say they were made with. Only the lead agent calls status, so this is
+    the one place it is asked, and its workers never are."""
+    if run is None:
+        return (
+            "Before you start, call status again with model and effort, which the server records "
+            "with every result of this run."
+        )
+    effort = f"effort {run['effort']}" if run["effort"] else "effort unknown"
+    return (
+        f"Results are recorded as made by {run['model']}, {effort}. If the agents that do the "
+        "next work differ, call status again with theirs first."
+    )
 
 
 def next_pass_note(next_pass: dict[str, Any] | None) -> str:

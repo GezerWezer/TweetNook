@@ -44,6 +44,7 @@ CLIENT_HEADER = "X-TweetNook-Client"
 _VIEWS_MARK = ".views"
 _TOOL_TIMEOUT = 120
 _MAX_CLIENT_CHARS = 200
+_MAX_SESSION_CHARS = 64
 
 Build = Callable[[ArchiveClient, str, bool], Server]
 
@@ -66,7 +67,9 @@ async def tagging_mcp(request: Request) -> Response:
     return await _serve(
         request,
         "tagging",
-        lambda archive, client, views: TaggingTools(archive, client=client, views=views).server,
+        lambda archive, client, views: (
+            TaggingTools(archive, client=client, session=_session(request), views=views).server
+        ),
     )
 
 
@@ -125,6 +128,11 @@ def _session_id(client: str, *, views: bool) -> str:
     it choose these here too."""
     name = base64.urlsafe_b64encode(client[:_MAX_CLIENT_CHARS].encode()).decode().rstrip("=")
     return f"{secrets.token_hex(8)}.{name}" + (_VIEWS_MARK if views else "")
+
+
+def _session(request: Request) -> str:
+    """The random part of the session ID, which tells one client's sessions apart."""
+    return (request.headers.get(SESSION_HEADER) or "").partition(".")[0][:_MAX_SESSION_CHARS]
 
 
 def _client(request: Request) -> str:

@@ -603,9 +603,13 @@ class TagsMixin(ConnectionMixin):
         state: str = "done",
         unsure: list[str] | tuple[str, ...] = (),
         sources: list[str] | tuple[str, ...] = (),
+        model: str | None = None,
+        effort: str | None = None,
+        rules_version: str | None = None,
     ) -> None:
         """Save what a tagger made of a post, replacing its tags and its last result. Gemini's
         results are saved as TAGGED_BY_GEMINI, so agents can tell them from their own.
+        ``model``, ``effort`` and ``rules_version`` say how an agent's result was made.
 
         A description the owner wrote stays, and so does one saved before descriptions
         recorded their author on a post without tags: that one was written by hand.
@@ -622,9 +626,19 @@ class TagsMixin(ConnectionMixin):
                 self._write_description(tweet_id, description.strip(), tagger)
             self.conn.execute(
                 "INSERT OR REPLACE INTO post_tagging "
-                "(tweet_id, tagger, tagged_at, state, attempts, next_retry_at, unsure, sources) "
-                "VALUES (?, ?, ?, ?, 0, NULL, ?, ?)",
-                (tweet_id, tagger, time.time(), state, _json_list(unsure), _json_list(sources)),
+                "(tweet_id, tagger, tagged_at, state, attempts, next_retry_at, unsure, sources, "
+                "model, effort, rules_version) VALUES (?, ?, ?, ?, 0, NULL, ?, ?, ?, ?, ?)",
+                (
+                    tweet_id,
+                    tagger,
+                    time.time(),
+                    state,
+                    _json_list(unsure),
+                    _json_list(sources),
+                    model,
+                    effort,
+                    rules_version,
+                ),
             )
 
     def tagging_choice(self, tweet_id: str) -> dict[str, Any] | None:

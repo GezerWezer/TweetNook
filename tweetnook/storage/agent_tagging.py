@@ -24,6 +24,10 @@ from .tags import AVAILABLE_ENRICHMENT_STATES, TagsMixin
 TAG_PASS = "tag"
 AUDIT_PASS = "audit"
 CLAIM_SECONDS = 10 * 60
+# How long results go on being recorded with what a lead agent reported. A run asks for status
+# far more often than this, and a later run that reports nothing should be saved as unknown
+# rather than with an old run's model.
+RUN_SECONDS = 24 * 3600
 
 # Rows keyed by post, which pruning a post removes along with its tags.
 AGENT_POST_TABLES = ("agent_claims", "agent_audits", "agent_backfill_reviewed")
@@ -86,6 +90,12 @@ def create_agent_tables(conn: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS agent_claims (pass TEXT NOT NULL, tweet_id TEXT NOT NULL, "
         "batch_id TEXT NOT NULL, claimed_at REAL NOT NULL, released INTEGER NOT NULL DEFAULT 0, "
         "PRIMARY KEY (pass, tweet_id)) WITHOUT ROWID"
+    )
+    # The model and effort a lead agent said its run uses, by its MCP client and session.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS agent_runs (client TEXT NOT NULL, session TEXT NOT NULL, "
+        "model TEXT NOT NULL, effort TEXT, reported_at REAL NOT NULL, "
+        "PRIMARY KEY (client, session)) WITHOUT ROWID"
     )
     # A spelling an applied cleanup retired, and the tag it became, so later results that
     # use the old spelling save the kept one.
@@ -439,6 +449,29 @@ class AgentTaggingMixin(TagsMixin):
                 ids.params,
             )
         }
+
+    # Runs -----------------------------------------------------------------------------------
+
+    def agent_report_run(self, client: str, session: str, model: str, effort: str | None) -> None:
+        now = time.time()
+        with self.transaction():
+            self.conn.execute("DELETE FROM agent_runs WHERE reported_at < ?", (now - RUN_SECONDS,))
+            self.conn.execute(
+                "INSERT OR REPLACE INTO agent_runs (client, session, model, effort, reported_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (client, session, model, effort, now),
+            )
+
+    def agent_run(self, client: str, session: str) -> dict[str, str | None] | None:
+        """The model and effort of the run a request belongs to, or None when no lead agent
+        reported one lately. Some clients give each subagent a session of its own, so a session
+        nothing was reported in belongs to its client's latest run."""
+        row = self.conn.execute(
+            "SELECT model, effort FROM agent_runs WHERE client = ? AND reported_at >= ? "
+            "ORDER BY session = ? DESC, reported_at DESC LIMIT 1",
+            (client, time.time() - RUN_SECONDS, session),
+        ).fetchone()
+        return {"model": row[0], "effort": row[1]} if row else None
 
     # Audits and backfill --------------------------------------------------------------------
 
