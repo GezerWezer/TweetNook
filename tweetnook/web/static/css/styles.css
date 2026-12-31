@@ -183,13 +183,6 @@ body {
     background: var(--scrollbar-thumb-hover);
 }
 
-.tag-capsule {
-    background-color: color-mix(in srgb, var(--accent-color) 10%, transparent);
-}
-.tag-capsule:hover {
-    background-color: color-mix(in srgb, var(--accent-color) 20%, transparent);
-}
-
 .roll-wrapper {
     position: relative;
     display: inline-block;

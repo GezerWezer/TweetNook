@@ -195,12 +195,11 @@
     background: #d5dfe6;
     box-shadow: inset 0 0 0 1px var(--button-border), var(--aero-inset);
 }
-[data-edge="gloss"] :is(.nook-switch.is-on, [aria-checked="true"] > .nook-switch, input:checked + .nook-switch) {
+[data-edge="gloss"] [aria-checked="true"] > .nook-switch {
     background: linear-gradient(#bee695, #78bb45);
     box-shadow: inset 0 0 0 1px #538538, var(--aero-inset);
 }
-[data-edge="gloss"] .nook-switch::after,
-[data-edge="gloss"] input:checked + .nook-switch::after {
+[data-edge="gloss"] .nook-switch::after {
     border-radius: 2px;
     background: var(--aero-face);
     box-shadow: 0 0 0 1px #42586a8f, inset 0 0 0 1px white;

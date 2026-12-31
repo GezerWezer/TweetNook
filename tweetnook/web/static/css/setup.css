@@ -1,5 +1,4 @@
-/* Setup flow and the modal shell it shares with Settings, plus timeline menus and notices. */
-/* ── Settings and Twitter/X-style setup modal ───────────────────────────── */
+/* The Setup flow and its modal shell, plus timeline menus. */
 
 .settings-modal-backdrop {
     padding: 16px;
@@ -287,14 +286,6 @@
     border-color: color-mix(in srgb, var(--text-secondary) 30%, var(--border-color));
 }
 
-.setup-modal-shell .setup-card {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-}
-.setup-modal-shell .setup-card:hover { border-color: transparent; }
-
 /* Refined setup flow: one footer, outlined fields and visible alternatives */
 .setup-modal-shell .setup-upload-zone:focus-visible,
 .setup-modal-shell .setup-option-row:focus-visible,
@@ -477,7 +468,6 @@
 .setup-ocr-footer-note { margin-left: auto; color: var(--text-secondary); font-size: 13px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .setup-modal-footer .setup-ocr-footer-note + .nook-button.setup-ocr-continue { margin-left: 0; }
 .setup-sync-section .setup-section-help { margin-top: 4px; margin-bottom: 12px; }
-.setup-sync-section .nook-segmented { margin-top: 8px; }
 .setup-archive-summary { margin: 0 0 16px; }
 .setup-archive-summary > svg { color: var(--text-secondary); }
 .setup-fields { display: flex; flex-direction: column; gap: 16px; }
@@ -588,10 +578,6 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
     border-radius: 50%;
     animation: setup-spin 0.65s linear infinite;
     flex-shrink: 0;
-}
-.setup-btn-spinner.is-white {
-    border-color: rgba(255,255,255,0.35);
-    border-top-color: transparent;
 }
 
 /* Page-level loading spinner */

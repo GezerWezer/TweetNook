@@ -161,9 +161,7 @@
     background: var(--field-bg);
     box-shadow: inset 1px 1px 0 var(--edge-dark), inset -1px -1px 0 var(--edge-light);
 }
-[data-edge="bevel"] .nook-switch.is-on,
-[data-edge="bevel"] [aria-checked="true"] > .nook-switch,
-[data-edge="bevel"] input:checked + .nook-switch {
+[data-edge="bevel"] [aria-checked="true"] > .nook-switch {
     background: var(--accent-color);
 }
 [data-edge="bevel"] .nook-switch::after {
@@ -171,9 +169,7 @@
     background: var(--bg-secondary);
     box-shadow: inset 1px 1px 0 var(--edge-light), inset -1px -1px 0 var(--edge-dark);
 }
-[data-edge="bevel"] .nook-switch.is-on::after,
-[data-edge="bevel"] [aria-checked="true"] > .nook-switch::after,
-[data-edge="bevel"] input:checked + .nook-switch::after {
+[data-edge="bevel"] [aria-checked="true"] > .nook-switch::after {
     background: var(--bg-secondary);
 }
 [data-edge="bevel"] .nook-checkbox,
@@ -189,8 +185,7 @@
     color: var(--selected-text);
 }
 [data-edge="bevel"] .nook-radio,
-[data-edge="bevel"] [aria-checked="true"] > .nook-radio,
-[data-edge="bevel"] input:checked + .nook-radio {
+[data-edge="bevel"] [aria-checked="true"] > .nook-radio {
     width: 16px;
     height: 16px;
     border: 1px solid var(--text-primary);

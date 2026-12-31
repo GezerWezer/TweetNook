@@ -4,20 +4,18 @@
 .nook-access-actions { margin-top:16px; }
 .nook-access-form { margin:4px 0 12px; }
 .nook-access-form > .nook-access-actions { margin-top:12px; }
-.nook-access .nook-config-copy code { color:var(--text-secondary); font:13px/18px ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere; user-select:all; }
 .nook-access-actions .nook-button { margin-left:auto; }
 .nook-access-error,.nook-access-actions .nook-setting-help { margin:0; font-size:13px; line-height:18px; overflow-wrap:anywhere; }
 .nook-access-error { color:var(--destructive-color); }
 .nook-access-passwords,.nook-access-server { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .nook-access-server { grid-template-columns:minmax(0,1fr) 112px; }
-.nook-access .nook-setting-help code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
 .nook-access-clients { display:flex; margin-top:10px; }
 .nook-access-clients button { flex:auto; padding:0 6px; }
 .nook-access-snippet { margin-top:12px; border:1px solid var(--border-color); border-radius:var(--radius-lg); overflow:hidden; }
 .nook-access-snippet-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 6px 12px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-access-snippet-head .nook-button { display:inline-flex; align-items:center; gap:6px; }
 .nook-access-snippet pre { margin:0; padding:10px 12px; overflow-x:auto; background:var(--bg-secondary); color:var(--text-primary); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:18px; white-space:pre-wrap; overflow-wrap:anywhere; }
-/* An MCP server's connection (settings/mcp-connect.html), on Agent search, Agent tagging and Setup. */
+/* An MCP server's connection (settings/mcp-connect.html), shown in Setup. */
 /* Its own width decides the client picker's shape: Setup's column is narrow even on a desktop. */
 .nook-mcp { container-type:inline-size; }
 @container (max-width:540px) {
@@ -42,13 +40,11 @@
 .nook-copy-button { display:inline-grid; place-items:center; }
 .nook-copy-button > span { grid-area:1 / 1; }
 .nook-copy-button > .is-hidden { visibility:hidden; }
-.nook-mcp .nook-config-copy .nook-setting-help code { color:var(--text-primary); font-size:13px; user-select:all; }
 .nook-mcp-row { margin-top:16px; }
 .nook-mcp-row.is-first { margin-top:0; }
 .nook-mcp-manual { margin-top:4px; }
-.nook-mcp .nook-setting-help a,.nook-text-link { color:var(--accent-color); font-weight:700; }
-.nook-text-link { padding:0; border:0; background:none; font:inherit; font-weight:700; cursor:pointer; }
-.nook-mcp .nook-setting-help a:hover,.nook-text-link:hover { text-decoration:underline; }
+.nook-text-link { padding:0; border:0; background:none; color:var(--accent-color); font:inherit; font-weight:700; cursor:pointer; }
+.nook-text-link:hover { text-decoration:underline; }
 @media (max-width:480px) {
   .nook-access-passwords { grid-template-columns:minmax(0,1fr); }
   .nook-access-server { grid-template-columns:minmax(0,1fr) 92px; }

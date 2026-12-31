@@ -233,7 +233,6 @@
 [data-edge="bevel"] .nook-setting-section .nook-section-title h3 { margin-bottom: 0; }
 [data-edge="bevel"] .nook-stats .stats-section-title { margin: 0; }
 [data-edge="bevel"] .nook-section-title { margin-bottom: 12px; }
-[data-edge="bevel"] .nook-setting-section .nook-choice-row { min-height: 48px; padding: 6px 0; }
 [data-edge="bevel"] .nook-tag-main { min-height: 50px; padding: 5px 0; }
 [data-edge="bevel"] .nook-set-item { min-height: 51px; padding-block: 5px; }
 [data-edge="bevel"] .nook-tag-list { margin: 0; padding: 2px; }

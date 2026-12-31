@@ -15,7 +15,6 @@
                 </div>
 
                 <div class="flex-1 space-y-8 overflow-y-auto p-4 md:p-6">
-                    <p x-show="automatedTaggingAccounting?.scope" x-text="automatedTaggingAccounting?.scope" class="text-sm text-[var(--text-secondary)]"></p>
                     <div>
                         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                             <h3 class="stats-section-title">Pricing overview</h3>
@@ -167,8 +166,7 @@
 
                     <div class="rounded-2xl border border-[var(--border-color)] bg-[color-mix(in_srgb,var(--accent-color)_8%,var(--bg-secondary))] p-4 text-sm text-[var(--text-secondary)]">
                         <p class="font-bold text-[var(--text-primary)]">How pricing is calculated</p>
-                        <p x-show="automatedTaggingAccounting?.pricing_note" x-text="automatedTaggingAccounting?.pricing_note" class="mt-1"></p>
-                        <p x-show="!automatedTaggingAccounting?.pricing_note" class="mt-1">Estimates use Gemini-reported token usage and the OpenRouter reference rates stored with each paid request. Free requests are recorded at $0.00. Missing provider usage or unavailable pricing is shown as a pricing gap instead of being guessed.</p>
+                        <p class="mt-1">Estimates use Gemini-reported token usage and the OpenRouter reference rates stored with each paid request. Free requests are recorded at $0.00. Missing provider usage or unavailable pricing is shown as a pricing gap instead of being guessed.</p>
                         <p class="mt-2">These local estimates can differ from Google’s final bill and cannot include requests made by other applications. Review <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer" class="font-bold text-[var(--accent-color)] hover:underline">Gemini API pricing</a> for current provider terms.</p>
                     </div>
                 </div>

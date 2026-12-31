@@ -49,9 +49,7 @@
 /* Keep the switch button's full hit area around the 95 check box. The
    mark is independent of the foreground colour of its surrounding label. */
 [data-theme="windows-95"] .nook-switch,
-[data-theme="windows-95"] .nook-switch.is-on,
-[data-theme="windows-95"] [aria-checked="true"] > .nook-switch,
-[data-theme="windows-95"] input:checked + .nook-switch {
+[data-theme="windows-95"] [aria-checked="true"] > .nook-switch {
     width: 20px;
     height: 20px;
     border: 1px solid;
@@ -63,9 +61,7 @@
 [data-theme="windows-95"] .nook-switch::after { display: none; }
 /* A switch is a check box here, so in a settings row it lines up with the real ones. */
 [data-theme="windows-95"] .nook-set-control > .nook-switch-button { justify-content: flex-end; margin-right: 0; padding-right: 0; }
-[data-theme="windows-95"] .nook-switch.is-on::after,
-[data-theme="windows-95"] [aria-checked="true"] > .nook-switch::after,
-[data-theme="windows-95"] input:checked + .nook-switch::after {
+[data-theme="windows-95"] [aria-checked="true"] > .nook-switch::after {
     display: block;
     width: 6px;
     height: 11px;
@@ -93,8 +89,7 @@
 
 /* Radios are small white wells, sunken like a field, with a black dot. */
 [data-theme="windows-95"] .nook-radio,
-[data-theme="windows-95"] [aria-checked="true"] > .nook-radio,
-[data-theme="windows-95"] input:checked + .nook-radio {
+[data-theme="windows-95"] [aria-checked="true"] > .nook-radio {
     width: 13px;
     height: 13px;
     border: 1px solid;

@@ -108,7 +108,7 @@ test('choice rows mark the chosen option with the shared radio', () => {
         assert.match(row, mark);
     }
     const controls = fs.readFileSync(path.join(ROOT, 'tweetnook/web/static/css/controls.css'), 'utf8');
-    assert.match(controls, /\[aria-checked="true"\] > \.nook-radio::after,\ninput:checked \+ \.nook-radio::after \{\n    transform: scale\(1\);/);
+    assert.match(controls, /\[aria-checked="true"\] > \.nook-radio::after \{\n    transform: scale\(1\);/);
 });
 
 test('typed values sit in a shared field box', () => {
