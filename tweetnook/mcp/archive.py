@@ -36,6 +36,8 @@ DEFAULT_LIMIT = 20
 MAX_LIMIT = 50
 IMAGE_SIZE = 1024
 MAX_SHOWN = 20
+# A viral post can have thousands of saved replies, more than an agent can usefully read.
+THREAD_REPLIES = 250
 
 INSTRUCTIONS = """\
 TweetNook is a personal archive of saved Twitter/X posts: the owner's likes, bookmarks and
@@ -476,7 +478,9 @@ class ArchiveTools:
         return Result(text("\n\n".join(blocks)), {cards.META_KEY: shown})
 
     async def get_thread(self, args: dict[str, Any]) -> Content:
-        thread = await self.archive.get(f"{API}/tweets/{_post_id(args)}/thread")
+        thread = await self.archive.get(
+            f"{API}/tweets/{_post_id(args)}/thread", reply_limit=THREAD_REPLIES
+        )
         blocks = []
         if thread.get("parents_truncated"):
             blocks.append("(earlier posts in the conversation aren't saved)")

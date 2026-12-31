@@ -39,6 +39,28 @@ def test_search_lists_posts_a_page_at_a_time(archive, client) -> None:
     assert "Post 1 " in second and "Post 3 " not in second and "cursor=" not in second
 
 
+def test_a_conversation_is_cut_to_what_an_agent_can_read(archive, client) -> None:
+    archive.post("1", text="a viral post")
+    replies = [str(tweet_id) for tweet_id in range(1000, 1251)]
+    archive.store._merge_records(
+        [
+            archive.store._record(
+                row_key=f"tweet_relation:{tweet_id}:reply_to:1",
+                record_type="tweet_relation",
+                tweet_id=tweet_id,
+                relation_type="reply_to",
+                target_tweet_id="1",
+            )
+            for tweet_id in replies
+        ]
+    )
+
+    read = texts(_agent(client)("get_thread", post_id="1"))
+    assert read.count("Reply:\n") == 250
+    assert read.endswith("(more replies are saved than shown)")
+    assert len(client.get("/api/v1/tweets/1/thread", headers=READER).json()["replies"]) == 251
+
+
 def _query_help(client) -> str:
     tools = rpc(client, ARCHIVE, "tools/list", headers=READER).json()["result"]["tools"]
     [search] = [tool for tool in tools if tool["name"] == "search_posts"]

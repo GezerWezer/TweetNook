@@ -421,7 +421,7 @@ class Thread(ApiModel):
         description="`true` when more than 50 archived parent posts exist above `main`."
     )
     reply_tree_truncated: bool = Field(
-        description="`true` when archived replies exceeded the 250-reply conversation limit."
+        description="`true` when `reply_limit` left out archived replies."
     )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from typing import Any
 
 import pytest
@@ -188,7 +189,8 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
                 if parent_id not in frontier:
                     continue
                 parent_by_child[child_id] = min(parent_id, parent_by_child.get(child_id, parent_id))
-            self.result_rows = sorted(parent_by_child.items())[: int(params[-1])]
+            limit = int(params[-1])  # SQLite reads a negative one as no limit.
+            self.result_rows = sorted(parent_by_child.items())[: limit if limit >= 0 else None]
             return self
         self.quote_count_call = (sql, params)
         self.result_rows = []
@@ -291,7 +293,7 @@ def test_api_tweet_thread_builds_parents_replies_descendants_quotes_media_and_ta
     first_frontier_sql, first_frontier_params = store.reply_frontier_calls[0]
     assert first_frontier_sql.count("INDEXED BY idx_archive_target_tweet_id") == 1
     assert first_frontier_sql.count("INDEXED BY idx_archive_tweet_record") == 1
-    assert first_frontier_params == ("main", "main", 252)
+    assert first_frontier_params == ("main", "main", -1)
     assert store.quote_count_call is not None
     assert store.quote_count_call[1] == ("main",)
     assert "INDEXED BY idx_archive_target_tweet_id" in store.quote_count_call[0]
@@ -401,6 +403,48 @@ def test_api_tweet_thread_recursively_loads_and_deduplicates_saved_reply_chain(t
     assert all("INDEXED BY idx_archive_target_tweet_id" in sql for sql in frontier_queries)
     assert all("INDEXED BY idx_archive_tweet_record" in sql for sql in frontier_queries)
     assert all("WITH RECURSIVE" not in sql for sql in frontier_queries)
+    store.close()
+
+
+def test_api_tweet_thread_returns_every_reply_unless_limited(tmp_path):
+    # Wider than one query's placeholders, and one branch deeper than Python can recurse.
+    direct = [f"2{index:04d}" for index in range(600)]
+    chain = [f"3{index:04d}" for index in range(sys.getrecursionlimit() + 100)]
+    parent_of = {reply_id: "100" for reply_id in direct}
+    parent_of |= dict(zip(chain, [direct[0], *chain], strict=False))
+    store = ArchiveStore(tmp_path / "archive.db", create=True)
+    store._merge_records(
+        [
+            store._record(
+                row_key=f"tweet_relation:{reply_id}:reply_to:{parent_id}",
+                record_type="tweet_relation",
+                tweet_id=reply_id,
+                relation_type="reply_to",
+                target_tweet_id=parent_id,
+            )
+            for reply_id, parent_id in parent_of.items()
+        ]
+    )
+
+    result = _decoded(api_tweet_thread("100", store=store, _auth=True))
+
+    assert result["reply_tree_truncated"] is False
+    branches = {reply["tweet"]["tweet_id"]: reply["descendants"] for reply in result["replies"]}
+    assert sorted(branches) == direct
+    assert [
+        (nested["tweet"]["tweet_id"], nested["depth"], nested["parent_tweet_id"])
+        for nested in branches[direct[0]]
+    ] == [(reply_id, depth, parent_of[reply_id]) for depth, reply_id in enumerate(chain, start=2)]
+    assert not any(branches[reply_id] for reply_id in direct[1:])
+
+    # A limit keeps the nearest replies: all the direct ones, then two of the chain.
+    limited = _decoded(api_tweet_thread("100", reply_limit=602, store=store, _auth=True))
+    assert limited["reply_tree_truncated"] is True
+    assert len(limited["replies"]) == 600
+    [nested] = [reply["descendants"] for reply in limited["replies"] if reply["descendants"]]
+    assert [reply["tweet"]["tweet_id"] for reply in nested] == chain[:2]
+    every = _decoded(api_tweet_thread("100", reply_limit=len(parent_of), store=store, _auth=True))
+    assert every == result
     store.close()
 
 

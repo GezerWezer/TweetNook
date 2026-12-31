@@ -48,7 +48,7 @@ To keep a copy up to date, remember the newest `added_at` among the posts' `coll
 
 Posts include the same saved copy across collection filters. `collections` lists each membership and its own capture time. An empty list means the post is outside every collection. For nested quotes and reposts, `collections` and `hidden` can be null because they were not loaded. Keep known values when combining copies of the same ID. A post's `synced_at` describes its capture and can stay unchanged when tags, notes or visibility change.
 
-`reply_to` lists the handles a reply addresses. Conversations include up to 50 parents and 250 replies. Check `parents_truncated` and `reply_tree_truncated` for omitted posts. All direct replies appear in `replies`, including branches the web app initially folds. Lists and individual cards show Article excerpts. A conversation includes the entire saved copy, which can itself be `preview_only`. Check the Article's `status` for what the archive has.
+`reply_to` lists the handles a reply addresses. Conversations include up to 50 parents and every saved reply. Pass `reply_limit` for only the replies nearest the post. Check `parents_truncated` and `reply_tree_truncated` for omitted posts. All direct replies appear in `replies`, including branches the web app initially folds. Lists and individual cards show Article excerpts. A conversation includes the entire saved copy, which can itself be `preview_only`. Check the Article's `status` for what the archive has.
 
 Times are ISO 8601 in UTC to the second, such as `2026-05-01T12:30:00Z`. Run and step times also carry milliseconds.
 

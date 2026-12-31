@@ -23,20 +23,26 @@ class ConversationsMixin(TagsMixin):
         self,
         tweet_id: str,
         *,
-        limit: int = 250,
+        limit: int | None = None,
     ) -> tuple[list[dict], bool]:
-        """Load a bounded reply subtree with indexed, globally deduplicated frontiers."""
-        query_limit = limit + 1
+        """Load a reply tree level by level with indexed, globally deduplicated frontiers.
+
+        Each reply appears once, under one parent. Returns at most ``limit`` replies, the
+        nearest levels first, and whether that left any out.
+        """
+        query_limit = None if limit is None else limit + 1
         seen = {tweet_id}
         frontier = [tweet_id]
         normalized: list[dict] = []
         depth = 1
 
-        while frontier and len(normalized) < query_limit:
-            placeholders = ", ".join("?" for _ in frontier)
+        while frontier and (query_limit is None or len(normalized) < query_limit):
+            children = clause_in("relation.target_tweet_id", frontier)
+            parents = clause_in("relation.tweet_id", frontier)
             # A grouped child can appear only once per directional lookup. Allow room for
             # every already-seen ID so cycles cannot crowd unseen children out of the cap.
-            candidate_limit = query_limit + len(seen)
+            # SQLite reads -1 as no limit.
+            candidate_limit = -1 if query_limit is None else query_limit + len(seen)
             rows = self.conn.execute(
                 f"""
                 /* tweetnook_reply_frontier */
@@ -47,21 +53,21 @@ class ConversationsMixin(TagsMixin):
                     FROM archive AS relation INDEXED BY idx_archive_target_tweet_id
                     WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
                       AND relation.relation_type IN ('reply_to', 'thread_parent')
-                      AND relation.target_tweet_id IN ({placeholders})
+                      AND {children.sql}
                     UNION ALL
                     SELECT relation.target_tweet_id AS child_id,
                            relation.tweet_id AS parent_id
                     FROM archive AS relation INDEXED BY idx_archive_tweet_record
                     WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
                       AND relation.relation_type = 'thread_child'
-                      AND relation.tweet_id IN ({placeholders})
+                      AND {parents.sql}
                 )
                 WHERE child_id IS NOT NULL AND parent_id IS NOT NULL
                 GROUP BY child_id
                 ORDER BY child_id
                 LIMIT ?
                 """,
-                (*frontier, *frontier, candidate_limit),
+                (*children.params, *parents.params, candidate_limit),
             ).fetchall()
 
             next_frontier = []
@@ -80,13 +86,13 @@ class ConversationsMixin(TagsMixin):
                         "depth": depth,
                     }
                 )
-                if len(normalized) >= query_limit:
+                if len(normalized) == query_limit:
                     break
 
             frontier = next_frontier
             depth += 1
 
-        return normalized[:limit], len(normalized) > limit
+        return normalized[:limit], limit is not None and len(normalized) > limit
 
     def ancestor_chain(self, tweet_id: str, *, limit: int = 50) -> list[str]:
         """Resolve one chain in directional lookup order, excluding cycles and the focal ID.

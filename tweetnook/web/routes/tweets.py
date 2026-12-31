@@ -478,16 +478,25 @@ def api_tweet(
 )
 def api_tweet_thread(
     tweet_id: PostId,
+    reply_limit: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            le=10_000,
+            description="Maximum number of replies to return across all branches, those nearest "
+            "the post first. Omit for every archived reply.",
+        ),
+    ] = None,
     store=Depends(require_store),  # noqa: B008
     _auth: bool = Depends(verify_api_credentials),
 ):
     """Fetch a post together with its archived ancestor chain (`parents`) and reply tree
     (`replies`).
 
-    Includes up to 50 parent posts (oldest first) and up to 250 replies across all branches;
-    check `parents_truncated` and `reply_tree_truncated` to see whether more archived posts were
-    omitted. Each direct reply lists its nested replies depth-first in `descendants` with `depth`
-    and `parent_tweet_id`.
+    Includes up to 50 parent posts (oldest first) and every archived reply, or `reply_limit` of
+    them; check `parents_truncated` and `reply_tree_truncated` to see whether more archived posts
+    were omitted. Each direct reply lists its nested replies depth-first in `descendants` with
+    `depth` and `parent_tweet_id`.
 
     Unlike list endpoints, Articles include the full saved body when available (check
     `article.status` for `body_present` or `preview_only`).
@@ -498,7 +507,7 @@ def api_tweet_thread(
     ancestor_ids = ancestor_ids[:parent_limit]
     related_ids = {tweet_id, *ancestor_ids}
 
-    descendant_relations, reply_tree_truncated = store.reply_subtree(tweet_id)
+    descendant_relations, reply_tree_truncated = store.reply_subtree(tweet_id, limit=reply_limit)
     all_relations = descendant_relations
     for relation in descendant_relations:
         related_ids.add(relation["tweet_id"])
@@ -587,42 +596,27 @@ def api_tweet_thread(
     main_tweet = formatted[tweet_id]
     parents = [formatted[parent_id] for parent_id in ancestor_ids if parent_id in formatted]
 
-    child_ids_by_parent: dict[str, list[str]] = {}
-    depth_by_tweet_id: dict[str, int] = {}
+    # The tree holds each reply once, under one parent.
+    replies_by_parent: dict[str, list[dict]] = {}
     for relation in descendant_relations:
-        child_id = relation["tweet_id"]
-        parent_id = relation["target_tweet_id"]
-        children_for_parent = child_ids_by_parent.setdefault(parent_id, [])
-        if child_id not in children_for_parent:
-            children_for_parent.append(child_id)
-        depth_by_tweet_id[child_id] = min(
-            relation["depth"], depth_by_tweet_id.get(child_id, relation["depth"])
-        )
+        replies_by_parent.setdefault(relation["target_tweet_id"], []).append(relation)
 
-    # Each direct reply, with its bounded descendants in depth-first order as
-    # (post, depth, parent id).
-    replies: list[tuple[dict, list[tuple[dict, int, str]]]] = []
-    seen_reply_ids = {tweet_id}
+    def nested_replies(child_id: str) -> list[tuple[dict, int, str]]:
+        """A reply's descendants, depth-first, as (post, depth, parent id). Collected in a
+        loop, because a chain of replies can run deeper than Python's recursion limit."""
+        nested: list[tuple[dict, int, str]] = []
+        waiting = replies_by_parent.get(child_id, [])[::-1]
+        while waiting:
+            relation = waiting.pop()
+            nested_id = relation["tweet_id"]
+            nested.append((formatted[nested_id], relation["depth"], relation["target_tweet_id"]))
+            waiting.extend(reversed(replies_by_parent.get(nested_id, [])))
+        return nested
 
-    def append_descendants(parent_id: str, destination: list[tuple[dict, int, str]]) -> None:
-        for nested_id in child_ids_by_parent.get(parent_id, []):
-            if nested_id in seen_reply_ids:
-                continue
-            seen_reply_ids.add(nested_id)
-            nested_reply = formatted.get(nested_id)
-            if nested_reply is None:
-                continue
-            destination.append((nested_reply, depth_by_tweet_id.get(nested_id, 2), parent_id))
-            append_descendants(nested_id, destination)
-
-    for child_id in child_ids_by_parent.get(tweet_id, []):
-        child = formatted.get(child_id)
-        if child is None or child_id in seen_reply_ids:
-            continue
-        seen_reply_ids.add(child_id)
-        descendants: list[tuple[dict, int, str]] = []
-        replies.append((child, descendants))
-        append_descendants(child_id, descendants)
+    replies = [
+        (formatted[relation["tweet_id"]], nested_replies(relation["tweet_id"]))
+        for relation in replies_by_parent.get(tweet_id, [])
+    ]
 
     parents.sort(key=lambda x: x["created_at"] or "")
 

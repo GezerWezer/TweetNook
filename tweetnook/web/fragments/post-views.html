@@ -179,18 +179,15 @@
                     <template x-if="threadData.partial">
                         <div class="p-6 text-center text-[var(--text-secondary)]" role="status">Loading conversation...</div>
                     </template>
-                    <div x-effect="renderThreadReplies($el, visibleReplies(threadReplies(threadData, threadOtherReplies), threadReplyLimit), threadData, threadOtherReplies)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
-                    <div x-show="hasHiddenReplies(threadReplies(threadData, threadOtherReplies), threadReplyLimit)" x-intersect="showMoreReplies()" class="p-6 text-center">
+                    <template x-for="batch in replyBatches(threadData, threadOtherReplies).slice(0, threadReplyBatches)" :key="batch">
+                        <div x-effect="renderThreadReplies($el, threadData, batch)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
+                    </template>
+                    <div x-show="hasHiddenReplies(threadData, threadOtherReplies, threadReplyBatches)" x-intersect="showMoreReplies()" class="p-6 text-center">
                         <button type="button" @click="showMoreReplies()" class="text-[var(--accent-color)] hover:underline">Show more replies</button>
                     </div>
-                    <div x-show="hasOtherReplies(threadData, threadReplyLimit, threadOtherReplies)" class="tweet-border">
+                    <div x-show="hasOtherReplies(threadData, threadOtherReplies, threadReplyBatches)" class="tweet-border">
                         <button type="button" @click="showOtherReplies()" class="w-full px-4 py-4 text-center text-[15px] text-[var(--accent-color)] hover-bg">Show other replies</button>
                     </div>
-                    <template x-if="threadData.reply_tree_truncated">
-                        <div class="px-4 py-3 text-[13px] text-[var(--text-secondary)] border-t border-[var(--border-color)]">
-                            This conversation has more saved replies than can be shown at once. Open a later reply to continue.
-                        </div>
-                    </template>
                 </div>
             </template>
             <div class="thread-bottom-space" :style="threadBottomSpace ? `height: ${threadBottomSpace}px` : ''" aria-hidden="true"></div>

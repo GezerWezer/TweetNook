@@ -182,18 +182,15 @@
                     <template x-if="panelThreadData.partial">
                         <div class="p-6 text-center text-[var(--text-secondary)]" role="status">Loading conversation...</div>
                     </template>
-                    <div data-panel x-effect="renderThreadReplies($el, visibleReplies(threadReplies(panelThreadData, panelOtherReplies), panelReplyLimit), panelThreadData, panelOtherReplies)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
-                    <div x-show="hasHiddenReplies(threadReplies(panelThreadData, panelOtherReplies), panelReplyLimit)" x-intersect="showMoreReplies(true)" class="p-6 text-center">
+                    <template x-for="batch in replyBatches(panelThreadData, panelOtherReplies).slice(0, panelReplyBatches)" :key="batch">
+                        <div data-panel x-effect="renderThreadReplies($el, panelThreadData, batch)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
+                    </template>
+                    <div x-show="hasHiddenReplies(panelThreadData, panelOtherReplies, panelReplyBatches)" x-intersect="showMoreReplies(true)" class="p-6 text-center">
                         <button type="button" @click="showMoreReplies(true)" class="text-[var(--accent-color)] hover:underline">Show more replies</button>
                     </div>
-                    <div x-show="hasOtherReplies(panelThreadData, panelReplyLimit, panelOtherReplies)" class="tweet-border">
+                    <div x-show="hasOtherReplies(panelThreadData, panelOtherReplies, panelReplyBatches)" class="tweet-border">
                         <button type="button" @click="showOtherReplies(true)" class="w-full px-4 py-4 text-center text-[15px] text-[var(--accent-color)] hover-bg">Show other replies</button>
                     </div>
-                    <template x-if="panelThreadData.reply_tree_truncated">
-                        <div class="px-4 py-3 text-[13px] text-[var(--text-secondary)] border-t border-[var(--border-color)]">
-                            This conversation has more saved replies than can be shown at once. Open a later reply to continue.
-                        </div>
-                    </template>
                 </div>
             </template>
         </div>
