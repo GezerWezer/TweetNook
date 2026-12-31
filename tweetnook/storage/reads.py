@@ -541,6 +541,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                         "display_name": row["author_display_name"],
                     },
                     "created_at": row["created_at"],
+                    "source": row.get("source"),
                     "collection": {
                         "type": row["collection_type"],
                         "folder_id": row["folder_id"] or None,
@@ -595,6 +596,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
             "sort_index",
             "added_at",
             "synced_at",
+            "source",
             "raw_json",
         ]
 
@@ -606,6 +608,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                     {
                         "type": row["collection_type"],
                         "folder_id": row["folder_id"] or None,
+                        "sort_index": row["sort_index"],
                         "added_at": row["added_at"],
                         "synced_at": row["synced_at"],
                     }
@@ -654,6 +657,36 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
                 tweet["memberships"] = memberships.get(tweet["tweet_id"], [])
         return tweets
 
+    def _export_keys(
+        self, collection: str, *, sort: str = "newest", limit: int | None = None
+    ) -> list[sqlite3.Row]:
+        """The row key and ID of each post in a collection, once each and in order."""
+        filter_expr = f"record_type = '{RecordType.TWEET}'"
+        filter_params: tuple[str, ...] = ()
+        if collection != "all":
+            filter_expr += " AND collection_type = ?"
+            filter_params = (collection,)
+        # Rank lightweight membership keys in SQLite; materialize text, JSON, and
+        # secondary objects only for the selected logical tweets. Legacy dates
+        # without a timestamp retain the export parser's unknown-last semantics.
+        direction = "ASC" if sort == "oldest" else "DESC"
+        order = (
+            f"export_timestamp IS NULL, export_timestamp {direction}, "
+            f"export_sort {direction}, tweet_id ASC, source_rowid ASC"
+        )
+        return self.conn.execute(
+            "WITH candidates AS MATERIALIZED ("
+            "SELECT row_key, rowid AS source_rowid, tweet_id, "
+            "COALESCE(created_at_ts, tweetnook_export_timestamp(created_at)) AS export_timestamp, "
+            "tweetnook_export_integer(sort_index) AS export_sort "
+            f"FROM archive WHERE {filter_expr} AND tweet_id IS NOT NULL), "
+            "ranked AS (SELECT *, ROW_NUMBER() OVER ("
+            f"PARTITION BY tweet_id ORDER BY {order}) AS duplicate_rank FROM candidates) "
+            "SELECT row_key, tweet_id FROM ranked WHERE duplicate_rank = 1 "
+            f"ORDER BY {order} LIMIT ?",
+            (*filter_params, -1 if limit is None else limit),
+        ).fetchall()
+
     def export_rows(
         self,
         collection: str,
@@ -666,11 +699,6 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
             raise ValueError(f"Unsupported sort order: {sort}")
         if limit is not None and limit < 0:
             raise ValueError("limit must be non-negative")
-        filter_expr = f"record_type = '{RecordType.TWEET}'"
-        filter_params: tuple[str, ...] = ()
-        if collection != "all":
-            filter_expr += " AND collection_type = ?"
-            filter_params = (collection,)
         tweet_columns = [
             "tweet_id",
             "text",
@@ -688,26 +716,7 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
         if include_raw_json:
             tweet_columns.append("raw_json")
 
-        # Rank lightweight membership keys in SQLite; materialize text, JSON, and
-        # secondary objects only for the selected logical tweets. Legacy dates
-        # without a timestamp retain the export parser's unknown-last semantics.
-        direction = "ASC" if sort == "oldest" else "DESC"
-        order = (
-            f"export_timestamp IS NULL, export_timestamp {direction}, "
-            f"export_sort {direction}, tweet_id ASC, source_rowid ASC"
-        )
-        keys = self.conn.execute(
-            "WITH candidates AS MATERIALIZED ("
-            "SELECT row_key, rowid AS source_rowid, tweet_id, "
-            "COALESCE(created_at_ts, tweetnook_export_timestamp(created_at)) AS export_timestamp, "
-            "tweetnook_export_integer(sort_index) AS export_sort "
-            f"FROM archive WHERE {filter_expr} AND tweet_id IS NOT NULL), "
-            "ranked AS (SELECT *, ROW_NUMBER() OVER ("
-            f"PARTITION BY tweet_id ORDER BY {order}) AS duplicate_rank FROM candidates) "
-            "SELECT row_key FROM ranked WHERE duplicate_rank = 1 "
-            f"ORDER BY {order} LIMIT ?",
-            (*filter_params, -1 if limit is None else limit),
-        ).fetchall()
+        keys = self._export_keys(collection, sort=sort, limit=limit)
         selected = self._rows_for_values(
             RecordType.TWEET,
             "row_key",

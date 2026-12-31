@@ -30,7 +30,7 @@ from tweetnook.cli.maintenance import (
 from tweetnook.cli.ocr import ocr_app
 from tweetnook.cli.server import serve_daemon_internal, update_command
 from tweetnook.cli.sync import SYNC_GROUP_HELP, sync_app
-from tweetnook.cli.view import export_app, search_archive, stats_archive, view_app
+from tweetnook.cli.view import export_archive, search_archive, stats_archive, view_app
 from tweetnook.cli.web import set_password, web_app
 from tweetnook.cli_service import service_app
 
@@ -38,7 +38,6 @@ app = typer.Typer(no_args_is_help=True)
 app.add_typer(article_app, name="articles", help="Refresh archived article bodies.")
 app.add_typer(auth_app, name="auth", help="Check auth and refresh query IDs.")
 app.add_typer(db_app, name="db", help="Inspect the local SQLite archive database.")
-app.add_typer(export_app, name="export", help="Export the local archive.")
 app.add_typer(import_app, name="import", help="Import and enrich official Twitter/X archives.")
 app.add_typer(media_app, name="media", help="Download archived tweet media.")
 app.add_typer(
@@ -136,6 +135,7 @@ app.command("prune")(prune_archive)
 app.command("stats")(stats_archive)
 app.command("rehydrate")(rehydrate_archive)
 app.command("search")(search_archive)
+app.command("export")(export_archive)
 app.command("set-password", help="Set the password for the web server.")(set_password)
 app.command("serve-daemon", hidden=True)(serve_daemon_internal)
 app.command(

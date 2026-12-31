@@ -289,18 +289,21 @@ def test_fetch_tweets_lists_every_membership_whatever_the_filter(paths) -> None:
         {
             "type": "bookmark",
             "folder_id": None,
+            "sort_index": "1",
             "added_at": "2026-01-02T00:00:00+00:00",
             "synced_at": "2026-02-01T00:00:00+00:00",
         },
         {
             "type": "bookmark",
             "folder_id": "f9",
+            "sort_index": "1",
             "added_at": "2026-01-01T00:00:00+00:00",
             "synced_at": "2026-02-01T00:00:00+00:00",
         },
         {
             "type": "like",
             "folder_id": None,
+            "sort_index": "1",
             "added_at": "2026-01-03T00:00:00+00:00",
             "synced_at": "2026-02-01T00:00:00+00:00",
         },

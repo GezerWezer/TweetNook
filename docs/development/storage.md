@@ -28,7 +28,8 @@ The active backend is SQLite, opened through `open_archive_store`. It stores mul
 | `conversations.py` | Directional ancestor/reply traversal, bounded thread observations, quote counts/pages and stored tweet JSON. |
 | `relations.py` | Known-ID, thread-target, URL-reference and quote lookups. |
 | `authors.py` | Avatar URLs, handle resolution, profile snapshots and handle search. |
-| `reads.py` | Feed pagination, like order, ID fetches and export hydration. |
+| `reads.py` | Feed pagination, like order, ID fetches and row hydration. |
+| `exports.py` | Which posts an export writes, those related to them, and the saved details a card leaves out. |
 | `stats.py`, `report_facts.py` | Counts, the archive summary and typed database facts for requested report sections. |
 | `insight_facts.py` | Facts behind the Analytics highlights: posting times, top accounts, hashtags, posts no longer on X, and the accounts most active in replies. |
 | `prune.py` | Context graph projections, scoped row and media inventories, prune deletion. |
@@ -202,7 +203,7 @@ The shared connection is a `SerializedConnection` (`connection.py`), which runs 
 
 Creation and migration establish the scalar and full-text indexes. `rebuild_search_index` is the explicit rebuild path. Opening a current-schema archive does not repair missing indexes or run an integrity check.
 
-Bounded caches use persisted revisions and bypass ordinary reuse inside an uncommitted transaction, so a rolled-back write doesn't poison later results. Like-order input revisions are narrower than general content changes. Export ranks/deduplicates membership keys before hydrating full payloads, but an unlimited export still materializes the complete result.
+Bounded caches use persisted revisions and bypass ordinary reuse inside an uncommitted transaction, so a rolled-back write doesn't poison later results. Like-order input revisions are narrower than general content changes. An export ranks and deduplicates membership keys first, then hydrates posts in batches from one read snapshot.
 
 ## Legacy migration
 

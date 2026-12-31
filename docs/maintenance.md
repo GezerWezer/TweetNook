@@ -35,14 +35,31 @@ Personal and direct Python installations honor `XDG_CONFIG_HOME`, `XDG_DATA_HOME
 
 To restore, stop TweetNook, copy both directories back into place, verify the account running TweetNook owns and can write to them, then start TweetNook. Keep the backup until you have verified the restored archive opens normally.
 
-### JSON exports
+### Exports
 
 ```bash
-tweetnook export json --out /path/to/backup/posts.json
-tweetnook export json --collection bookmarks --out /path/to/backup/bookmarks.json
+tweetnook export --out /path/to/posts.json
+tweetnook export --collection bookmarks --query 'tag:architecture has:media' --out /path/to/posts.jsonl.gz
 ```
 
-`--collection` accepts `all`, `bookmarks`, `likes`, or `tweets`. Without `--out`, exports write into an `exports/` directory inside your data folder. JSON exports exclude downloaded media files, are not used for restoring an archive, and can contain private post data, so keep them private.
+An export writes your saved posts as JSON for use in other tools. It can't be used to restore an archive, and can contain private post data, so keep it private.
+
+- **`--collection`:** `all` (default), `bookmarks`, `likes`, or `tweets`.
+- **`--query`:** Only the posts a [search](search.md) finds. Like search, this leaves out hidden posts; without a query, they are exported with `hidden` set to `true`.
+- **`--related`:** Also export the saved posts around them, marked `"related": true`: their conversations, and the posts they quote, repost, or link to.
+- **`--history`:** Add each post's availability history and Community Note versions.
+- **`--raw`:** Add the X payload saved for each post, which makes a much larger file.
+- **`--media`:** Bundle the downloaded media. This writes a ZIP holding `posts.json` and the photos and videos the posts name, so it can be as large as your media folder. The command warns about files that are missing or no longer match the checksum in `sha256`.
+- **`--out`:** Where to write. End the name in `.jsonl` for one post per line, and add `.gz` to compress it. With `--media`, end it in `.zip` (or `.jsonl.zip`). Without this option, exports go to an `exports/` directory inside your data folder.
+
+A `.json` file holds `schema_version`, details of the export, and a `posts` array. In a `.jsonl` file, each line is a post with its own `schema_version`. Posts have the fields the [API](api.md) returns, without `display`, and with these differences:
+
+- `media` items have `file` and `thumbnail_file` in place of `download`. Each gives a `path` inside your data folder, which is also its place in a `--media` ZIP. Videos also carry the full text of their `captions`.
+- A link `card` has the same file details in `image`.
+- `ocr` holds the text read from the post's media.
+- `links` have a `page` with the title and address found behind each link.
+- `tags` say who wrote the description and, for generated tags, which agent and model made them.
+- `source` says where the saved copy came from: `x`, `fxtwitter`, or `x_archive` (your official X export).
 
 ## Updates and add-ons
 

@@ -115,9 +115,7 @@ def test_other_user_requests_sudo_once_before_dropping_identity(monkeypatch, rou
     _, calls = routing
     monkeypatch.setattr(system.os, "geteuid", lambda: 1000)
     monkeypatch.setattr(system.shutil, "which", lambda _: "/usr/bin/sudo")
-    monkeypatch.setattr(
-        system.sys, "argv", ["tweetnook", "export", "json", "--out", "my file.json"]
-    )
+    monkeypatch.setattr(system.sys, "argv", ["tweetnook", "export", "--out", "my file.json"])
     with pytest.raises(ExecCalled):
         system.main()
     assert calls == [
@@ -131,7 +129,6 @@ def test_other_user_requests_sudo_once_before_dropping_identity(monkeypatch, rou
                 "-m",
                 "tweetnook.system_install",
                 "export",
-                "json",
                 "--out",
                 "my file.json",
             ],

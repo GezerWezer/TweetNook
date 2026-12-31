@@ -20,6 +20,7 @@ from .conversations import ConversationsMixin
 from .db import ConnectionMixin, connect_read_only
 from .details import DetailsMixin
 from .enrichment import EnrichmentMixin
+from .exports import ExportsMixin
 from .facets import FacetsMixin
 from .imports import ImportsMixin
 from .ingestion import IngestionMixin
@@ -63,6 +64,7 @@ class ArchiveStore(
     SyncStateMixin,
     SchemaMixin,
     ImportsMixin,
+    ExportsMixin,
     ReadsMixin,
     ObjectsMixin,
     RecordsMixin,

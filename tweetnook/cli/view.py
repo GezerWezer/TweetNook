@@ -20,13 +20,11 @@ from tweetnook.cli.common import (
     open_store_for_read,
 )
 from tweetnook.core.collection_names import display_collection_name, normalize_collection_name
-from tweetnook.export import export_json_archive
 from tweetnook.export.common import default_export_path
 from tweetnook.stats import build_stats_report
 from tweetnook.stats.render_cli import CLI_SECTIONS, render_stats_report
 from tweetnook.storage.search_query import SearchQueryError, parse_search_query, search_posts
 
-export_app = typer.Typer(no_args_is_help=True, help="Export the local archive.")
 view_app = typer.Typer(no_args_is_help=True, help="Render archived tweets in the terminal.")
 SEARCH_TYPE_HELP = "Comma-delimited search result types: post (default), article."
 SEARCH_COLLECTION_HELP = "Comma-delimited collections: bookmark, like, tweet."
@@ -34,7 +32,24 @@ SEARCH_SORT_HELP = "Search result sort: relevance, newest, oldest."
 VIEW_LIMIT_HELP = "Maximum number of rows to display. The limit must be at least 1."
 VIEW_SORT_HELP = "Display order: newest or oldest."
 EXPORT_COLLECTION_HELP = "Collection to export: bookmarks, likes, tweets, or all."
-EXPORT_OUT_HELP = "Destination file path. Defaults to the exports/ directory."
+EXPORT_OUT_HELP = (
+    "Destination file path. Defaults to a .json file in the exports/ directory. End the name in "
+    ".jsonl for one post per line, and add .gz to compress it. With --media, it must end in .zip."
+)
+EXPORT_MEDIA_HELP = (
+    "Bundle the downloaded media: write a ZIP file holding the posts and the photos and videos "
+    "they name."
+)
+EXPORT_QUERY_HELP = (
+    "Export only the posts this search finds, in the web app's search syntax. As in search, "
+    "hidden posts are left out unless it asks for is:hidden."
+)
+EXPORT_RELATED_HELP = (
+    "Also export the saved posts around them: their conversations, and the posts they quote, "
+    "repost or link to. These are marked related."
+)
+EXPORT_HISTORY_HELP = "Add each post's availability history and Community Note versions."
+EXPORT_RAW_HELP = "Add the X payload saved for each post, which makes a much larger file."
 SEARCH_QUERY_HELP = "Search query text."
 SEARCH_LIMIT_HELP = "Maximum number of results to return. The limit must be at least 1."
 # Keep the user-facing flag as --type, but map it onto internal search-result kinds so
@@ -55,6 +70,11 @@ VIEW_SORT_OPTION = Annotated[
 ]
 EXPORT_COLLECTION_OPTION = Annotated[str, typer.Option("--collection", help=EXPORT_COLLECTION_HELP)]
 EXPORT_OUT_OPTION = Annotated[Path | None, typer.Option("--out", help=EXPORT_OUT_HELP)]
+EXPORT_QUERY_OPTION = Annotated[str | None, typer.Option("--query", help=EXPORT_QUERY_HELP)]
+EXPORT_RELATED_OPTION = Annotated[bool, typer.Option("--related", help=EXPORT_RELATED_HELP)]
+EXPORT_HISTORY_OPTION = Annotated[bool, typer.Option("--history", help=EXPORT_HISTORY_HELP)]
+EXPORT_RAW_OPTION = Annotated[bool, typer.Option("--raw", help=EXPORT_RAW_HELP)]
+EXPORT_MEDIA_OPTION = Annotated[bool, typer.Option("--media", help=EXPORT_MEDIA_HELP)]
 SEARCH_QUERY_ARGUMENT = Annotated[str, typer.Argument(help=SEARCH_QUERY_HELP)]
 SEARCH_LIMIT_OPTION = Annotated[int, typer.Option("--limit", min=1, help=SEARCH_LIMIT_HELP)]
 
@@ -264,24 +284,65 @@ def view_tweets(limit: VIEW_LIMIT_OPTION = 20, sort: VIEW_SORT_OPTION = "newest"
     _render_archive_view(console, collection="tweets", limit=limit, sort=sort)
 
 
-@export_app.command("json", help="Export the archive as JSON.")
-def export_json(
+def export_archive(
     collection: EXPORT_COLLECTION_OPTION = "all",
+    query: EXPORT_QUERY_OPTION = None,
+    related: EXPORT_RELATED_OPTION = False,
+    history: EXPORT_HISTORY_OPTION = False,
+    raw: EXPORT_RAW_OPTION = False,
+    media: EXPORT_MEDIA_OPTION = False,
     out: EXPORT_OUT_OPTION = None,
 ) -> None:
+    """Export saved posts as JSON, for use in other tools."""
+    # Brings in the web app's post model, which the other commands here don't need.
+    from tweetnook.export.json_export import export_json_archive
+
     console = configure_logging()
     normalized = normalize_collection_or_exit(collection, console)
+    if out is not None and media != (out.suffix.lower() == ".zip"):
+        problem = "--media writes a ZIP, so end --out in .zip" if media else "Add --media for a ZIP"
+        console.print(f"[red]{problem}.[/red]")
+        raise typer.Exit(1)
     store, paths = open_store_for_read(console)
     try:
         out_path = out or default_export_path(
             paths.data_dir / "exports",
             normalized,
-            extension="json",
+            extension="zip" if media else "json",
         )
-        export_json_archive(store, collection=normalized, out_path=out_path)
+        summary = export_json_archive(
+            store,
+            collection=normalized,
+            out_path=out_path,
+            query=query,
+            related=related,
+            history=history,
+            raw=raw,
+            media_from=paths.data_dir if media else None,
+        )
+    except SearchQueryError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(1) from exc
     finally:
         store.close()
-    console.print(f"exported {display_collection_name(normalized)} archive to {out_path}")
+    contents = _counted(summary.posts, "post")
+    if media:
+        contents += f", {_counted(summary.files, 'media file')}"
+    console.print(
+        f"exported {display_collection_name(normalized)} archive to {out_path} ({contents})"
+    )
+    if summary.missing_files:
+        left_out = _counted(summary.missing_files, "media file")
+        console.print(f"[yellow]Left out {left_out} no longer in the media folder.[/yellow]")
+    if summary.changed_files:
+        changed = _counted(summary.changed_files, "bundled media file")
+        console.print(
+            f"[yellow]{changed} didn't match the saved checksum and may be damaged.[/yellow]"
+        )
+
+
+def _counted(count: int, noun: str) -> str:
+    return f"{count:,} {noun}{'' if count == 1 else 's'}"
 
 
 def stats_archive(

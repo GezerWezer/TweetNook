@@ -482,6 +482,15 @@ class OcrMixin(ConnectionMixin):
         posts = clause_in("reading.tweet_id", tweet_ids)
         return self.conn.execute(_READINGS_SQL.format(posts=posts.sql), posts.params).fetchall()
 
+    def ocr_readings(self, tweet_ids: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
+        """Each post's images and frames with text in them, and the lines as they were saved."""
+        readings: dict[str, list[dict[str, Any]]] = {}
+        for row in self._ocr_readings(tweet_ids):
+            lines = json.loads(row["lines"])
+            if lines:
+                readings.setdefault(row["tweet_id"], []).append(_reading_payload(row, lines))
+        return readings
+
     def deduped_ocr_texts(self, ids: Iterable[str]) -> dict[str, str]:
         texts = self.ocr_post_texts(ids)
         tracks = self.caption_tracks(texts)
