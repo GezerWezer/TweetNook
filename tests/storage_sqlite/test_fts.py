@@ -52,6 +52,7 @@ def test_fts_filters_types_and_collections_and_hydrates_memberships(paths) -> No
     assert posts[0]["collections"] == ["bookmark", "like"]
     assert [row["tweet_id"] for row in articles] == ["3"]
     assert articles[0]["type"] == "article"
+    assert articles[0]["text"] == "Alpha Analysis\n\nA focused beta report"
     assert excluded == []
     store.close()
 
