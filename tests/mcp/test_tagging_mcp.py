@@ -42,7 +42,7 @@ def _agent(client, headers=AGENT):
 # What status adds while there is work left and the lead hasn't said what the run uses.
 UNREPORTED = (
     "Before you start, call status again with model and effort, which the server records with "
-    "every result of this run. Don't mention them to subagents."
+    "every result of this run."
 )
 
 

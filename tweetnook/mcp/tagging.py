@@ -833,7 +833,7 @@ def _run_note(run: dict[str, Any] | None) -> str:
     if run is None:
         return (
             "Before you start, call status again with model and effort, which the server records "
-            "with every result of this run. Don't mention them to subagents."
+            "with every result of this run."
         )
     effort = f"effort {run['effort']}" if run["effort"] else "effort unknown"
     return (
