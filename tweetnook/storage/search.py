@@ -397,7 +397,7 @@ class SearchMixin(ReadsMixin, TagsMixin):
         summary_or_body = self._coalesce_value(row.get("summary_text"), row.get("content_text"))
         title = row.get("title")
         if title and summary_or_body:
-            return f"{title}\\n\\n{summary_or_body}"
+            return f"{title}\n\n{summary_or_body}"
         return self._coalesce_value(
             title,
             summary_or_body,
