@@ -61,6 +61,8 @@ Pass = Literal["tag", "audit"]
 Client = Annotated[str, Field(max_length=200)]
 # Tells one client's runs apart: the random part of its MCP session ID.
 Session = Annotated[str, Field(max_length=64)]
+Model = Annotated[str, Field(min_length=1, max_length=100)]
+Effort = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class BatchRequest(BaseModel):
@@ -79,6 +81,9 @@ class ResultsRequest(BaseModel):
     pass_name: Pass = Field("tag", alias="pass")
     client: Client = ""
     session: Session = ""
+    # Sent when the client itself says what the agent runs on.
+    model: Model | None = None
+    effort: Effort | None = None
     posts: list[Any] = Field(min_length=1, max_length=50)
 
 
@@ -88,8 +93,8 @@ class RunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     client: Client = ""
     session: Session = ""
-    model: str = Field(min_length=1, max_length=100)
-    effort: str | None = Field(None, min_length=1, max_length=40)
+    model: Model
+    effort: Effort | None = None
 
 
 class PreferencesRequest(BaseModel):
@@ -208,8 +213,14 @@ def agent_batch(req: BatchRequest, store: Store) -> Response:
 def agent_results(req: ResultsRequest, store: Store) -> Response:
     tagging = _tagging(store)
     save = tagging.save_results if req.pass_name == TAG_PASS else tagging.save_audits
-    made_with = rules_version(_preferences())
-    return json_response(save(req.posts, req.client, session=req.session, rules_version=made_with))
+    # Workers aren't asked what they run on: their client says it, or their lead did for the
+    # whole run. The two aren't mixed, since a lead's effort may not be this model's.
+    if req.model:
+        run = {"model": req.model, "effort": req.effort}
+    else:
+        run = store.agent_run(req.client, req.session)
+    version = rules_version(_preferences())
+    return json_response(save(req.posts, req.client, run=run, rules_version=version))
 
 
 @router.get("/vocabulary")

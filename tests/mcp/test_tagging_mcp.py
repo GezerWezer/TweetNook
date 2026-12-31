@@ -189,6 +189,53 @@ def test_a_report_a_day_old_no_longer_counts(archive, client, monkeypatch) -> No
     assert _made_with(archive, "1") == (None, None, "1")
 
 
+def _codex_call(client, tool: str, meta, **arguments) -> dict:
+    """A tool call as Codex sends it, with what it says of the turn beside the arguments."""
+    params = {
+        "name": tool,
+        "arguments": arguments,
+        "_meta": {"callId": "call_1", "x-codex-turn-metadata": meta},
+    }
+    return rpc(client, TAGGING, "tools/call", params).json()["result"]
+
+
+def test_codex_results_are_recorded_with_what_codex_sends(archive, client) -> None:
+    for tweet_id in ("1", "2", "3"):
+        archive.post(tweet_id)
+    lead = {"model": "gpt-lead", "reasoning_effort": "high", "session_id": "s"}
+    # A lead's own report never stands in for what a call says, not even for a missing effort.
+    status = texts(_codex_call(client, "status", lead, model="reported", effort="max"))
+    assert status == "Tagged by agents: 0. Left: 3."
+
+    _codex_call(client, "submit", lead, posts=[_result("1", "Cats")], next=0)
+    worker = {"model": "gpt-worker"}
+    _codex_call(client, "submit", worker, posts=[_result("2", "Cats")], next=0)
+    assert _made_with(archive, "1") == ("gpt-lead", "high", "1")
+    assert _made_with(archive, "2") == ("gpt-worker", None, "1")
+
+    audited = {"model": "gpt-worker", "reasoning_effort": "low"}
+    _codex_call(client, "submit_audit", audited, posts=[_result("1", "Cats", "Boxes")], next=0)
+    assert _made_with(archive, "1") == ("gpt-worker", "low", "1")
+
+
+@pytest.mark.parametrize("meta", [None, "text", {}, {"model": 5}, {"model": " "}])
+def test_turn_metadata_without_a_model_falls_back_to_the_leads_report(
+    archive, client, meta
+) -> None:
+    archive.post("1")
+    _codex_call(client, "status", meta, model="reported", effort="max")
+    saved = _codex_call(client, "submit", meta, posts=[_result("1", "Cats")], next=0)
+    assert texts(saved).startswith("Saved 1 post.")
+    assert _made_with(archive, "1") == ("reported", "max", "1")
+
+
+def test_a_long_model_name_does_not_cost_the_result(archive, client) -> None:
+    archive.post("1")
+    meta = {"model": "m" * 500, "reasoning_effort": "e" * 500}
+    _codex_call(client, "submit", meta, posts=[_result("1", "Cats")], next=0)
+    assert _made_with(archive, "1") == ("m" * 100, "e" * 40, "1")
+
+
 def test_effort_alone_is_refused(archive, client) -> None:
     archive.post("1")
     result = _agent(client)("status", effort="high")

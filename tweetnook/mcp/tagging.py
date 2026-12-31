@@ -38,7 +38,11 @@ MAX_BATCH = 5
 MAX_VIDEO_BYTES = 20_000_000
 VOCAB_TERMS = 10
 VOCAB_HITS = 8
+MAX_MODEL_CHARS = 100
+MAX_EFFORT_CHARS = 40
 API = "/api/agent-tagging"
+# Where Codex puts what it knows of the turn on each tool call.
+CODEX_TURN_META = "x-codex-turn-metadata"
 
 _STRINGS = {"type": "array", "items": {"type": "string"}}
 _TAGS = {
@@ -113,13 +117,13 @@ class TaggingTools:
                     {
                         "model": {
                             "type": "string",
-                            "maxLength": 100,
+                            "maxLength": MAX_MODEL_CHARS,
                             "description": "Exact model ID the tagging subagents run on: yours, "
                             "unless you start them on another.",
                         },
                         "effort": {
                             "type": "string",
-                            "maxLength": 40,
+                            "maxLength": MAX_EFFORT_CHARS,
                             "description": "Their reasoning effort or thinking level: yours, "
                             "unless you start them on another model or effort (in Claude Code, "
                             "$CLAUDE_EFFORT holds yours). Leave it out if you can't tell.",
@@ -373,7 +377,7 @@ class TaggingTools:
             )
         if status.get("has_preferences"):
             line += " The owner has set tagging preferences, which come with the rules."
-        if status["left"] or status.get("next_pass"):
+        if not _sent_run(self.server.call_meta) and (status["left"] or status.get("next_pass")):
             line += f"\n{_run_note(status['run'])}"
         if status.get("sample_first"):
             return text(f"{line}\n{FIRST_RUN_CARDS if self.views else FIRST_RUN_TABLE}")
@@ -446,8 +450,9 @@ class TaggingTools:
             *(await self._posts(batch["posts"])),
         ]
 
-    def _sender(self, pass_name: str) -> dict[str, str]:
-        return {"pass": pass_name, "client": self.client, "session": self.session}
+    def _sender(self, pass_name: str) -> dict[str, Any]:
+        sender = {"pass": pass_name, "client": self.client, "session": self.session}
+        return {**sender, **_sent_run(self.server.call_meta)}
 
     async def submit(self, args: dict[str, Any]) -> Content:
         posts = _list(args.get("posts"), "posts must be a list of {post_id, tags, description}")
@@ -826,6 +831,21 @@ def _sample_line(post: dict[str, Any], unsure: list[str]) -> str:
         f"Tags: {', '.join(saved.get('tags') or []) or '(none)'}."
     )
     return f"{line} Unsure: {'; '.join(unsure)}." if unsure else line
+
+
+def _sent_run(meta: dict[str, Any]) -> dict[str, str]:
+    """The model and effort of the agent making a call, from a client that sends them itself.
+    Codex does, and a subagent's calls carry the subagent's own."""
+    turn = meta.get(CODEX_TURN_META)
+    if not isinstance(turn, dict):
+        return {}
+    model, effort = turn.get("model"), turn.get("reasoning_effort")
+    if not isinstance(model, str) or not model.strip():
+        return {}
+    sent = {"model": model.strip()[:MAX_MODEL_CHARS]}
+    if isinstance(effort, str) and effort.strip():
+        sent["effort"] = effort.strip()[:MAX_EFFORT_CHARS]
+    return sent
 
 
 def _run_note(run: dict[str, Any] | None) -> str:
