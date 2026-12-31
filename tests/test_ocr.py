@@ -643,22 +643,21 @@ def test_pending_parts_put_stills_first_and_skip_what_the_reader_has_read(tmp_pa
         assert keys(new_model=True, reader=accurate) == ["q", "r", "s", "v"]
 
 
-def test_rules_that_changed_how_videos_are_read_reread_only_videos(tmp_path: Path) -> None:
+def test_parts_read_by_older_rules_are_read_again(tmp_path: Path) -> None:
     targets = [
         _target("1", "v", OcrPart.FRAMES),
         _target("1", "p", OcrPart.POSTER),
         _target("1", "i", OcrPart.IMAGE),
     ]
-    model = READER.rpartition("/")[0]
-    for number, before in enumerate((f"{model}/2", f"{model}/3", f"{model}/4")):
-        with closing(ArchiveStore(tmp_path / f"archive{number}.db", create=True)) as store:
-            for target in targets:
-                store.save_ocr(target, [], reader=before)
-            pending = pending_targets(targets, store.ocr_part_states())
-            assert [t.media_key for t in pending] == ["v"]
-            # Stills read by the earlier rules are the same model's, not another's.
-            pending = pending_targets(targets, store.ocr_part_states(), new_model=True)
-            assert [t.media_key for t in pending] == ["v"]
+    model, _, rules = READER.rpartition("/")
+    with closing(ArchiveStore(tmp_path / "archive.db", create=True)) as store:
+        for target in targets:
+            store.save_ocr(target, [], reader=f"{model}/{int(rules) - 1}")
+        pending = pending_targets(targets, store.ocr_part_states())
+        assert [t.media_key for t in pending] == ["p", "i", "v"]
+        for target in targets:
+            store.save_ocr(target, [], reader=READER)
+        assert pending_targets(targets, store.ocr_part_states()) == []
 
 
 def test_a_run_saves_each_file_and_carries_on_past_one_it_cannot_read(

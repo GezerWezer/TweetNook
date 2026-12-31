@@ -50,8 +50,6 @@ logger = logging.getLogger(__name__)
 # whole archive by itself.
 _FAMILY = "rapidocr-ppocrv6"
 _RULES = "5"
-# Rules 3 to 5 changed only how videos are read, so stills read by rules 2 are still current.
-_STILL_RULES = frozenset({"2", "3", "4", _RULES})
 # Base lines scored under this are read again with each installed script pack. Lines in a
 # script the base recogniser doesn't know come back as confident-looking nonsense only rarely;
 # most score well under this.
@@ -147,11 +145,10 @@ def reader_name(packs: Collection[str] = (), model: OcrModel = DEFAULT_MODEL) ->
     return "+".join((model_reader(model), *sorted(packs)))
 
 
-def _current_rules(base: str, part: OcrPart) -> bool:
-    """Whether a saved reader's model read a part by the rules in use now."""
+def _current_rules(base: str) -> bool:
+    """Whether a saved reader's model read by the rules in use now."""
     family, _, rules = base.rpartition("/")
-    current = {_RULES} if part is OcrPart.FRAMES else _STILL_RULES
-    return family.startswith(f"{_FAMILY}-") and rules in current
+    return family.startswith(f"{_FAMILY}-") and rules == _RULES
 
 
 def _model_of(reader: str) -> str:
@@ -542,7 +539,7 @@ def pending_targets(
         if state is not None:
             base, packs = reader_packs(state[0])
             current = (
-                _current_rules(base, target.part)
+                _current_rules(base)
                 and (_model_of(base) == _model_of(reader) or not new_model)
                 and packs.issuperset(languages)
             )
