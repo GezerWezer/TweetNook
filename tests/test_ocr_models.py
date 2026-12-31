@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 from dataclasses import replace
@@ -294,3 +295,29 @@ print(sorted({"cv2", "rapidocr"} & set(sys.modules)))
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "[]"
+
+
+def test_onnx_runtime_loads_with_its_telemetry_off(tmp_path: Path):
+    # A stand-in for ONNX Runtime that reports the switch as it is when the library loads,
+    # which is the only time the real one reads it.
+    (tmp_path / "onnxruntime").mkdir()
+    (tmp_path / "onnxruntime" / "__init__.py").write_text(
+        "import os\nprint(os.environ.get('ORT_DISABLE_TELEMETRY'))\nraise SystemExit\n"
+    )
+    script = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from tweetnook.enrichment.ocr import RapidOcrEngine
+RapidOcrEngine(Path("models"))
+print("never loaded")
+"""
+    environment = {k: v for k, v in os.environ.items() if k != "ORT_DISABLE_TELEMETRY"}
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["1"]
