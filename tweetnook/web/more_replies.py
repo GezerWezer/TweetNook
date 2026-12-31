@@ -7,6 +7,7 @@ in one short transaction that only adds rows, and takes no process lock.
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,6 +17,7 @@ import httpx
 from tweetnook.client.fxtwitter import build_fx_client, fetch_fx_replies
 from tweetnook.config import AppConfig
 from tweetnook.core.fxtwitter_payloads import fx_status_to_graphql
+from tweetnook.storage.db import is_busy
 from tweetnook.storage.details import FxRepliesProgress
 from tweetnook.web.conversation import conversation_payload
 
@@ -64,8 +66,9 @@ async def load_more_replies(
     """Save more replies and return them as ``/thread`` lists them, and whether to offer more.
 
     Pages are fetched until about twenty new replies would show, so replies folded behind "Show
-    other replies" don't count. Raises ``httpx.HTTPError`` when FxTwitter fails before any
-    arrive; after that, what was saved is worth returning and the next request goes on from it.
+    other replies" don't count. When FxTwitter fails or the archive is busy before any arrive,
+    that error is raised; after that, what was saved is worth returning and the next request
+    goes on from it.
     """
 
     progress = await asyncio.to_thread(store.fx_replies_progress, tweet_id)
@@ -105,7 +108,15 @@ async def load_more_replies(
             # X's count and FxTwitter's can differ, and the lower must not make the end look old.
             counts = [count for count in (page.reply_count, saved_count) if count is not None]
             reached = FxRepliesProgress(cursor, not more, max(counts, default=None))
-            saved = await asyncio.to_thread(store.persist_fx_replies, tweet_id, replies, reached)
+            try:
+                saved = await asyncio.to_thread(
+                    store.persist_fx_replies, tweet_id, replies, reached
+                )
+            except sqlite3.OperationalError as exc:
+                if not (entries and is_busy(exc)):
+                    raise
+                more = True
+                break
             if saved:
                 added.update(saved)
                 entries = await asyncio.to_thread(_entries, store, tweet_id, added)

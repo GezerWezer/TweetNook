@@ -24,11 +24,13 @@ from tweetnook.web.deps import (
     API_V1,
     require_known_tweet,
     require_store,
+    server_state,
     verify_api_credentials,
     verify_credentials,
 )
 from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
+from tweetnook.web.more_replies import offers_more_replies
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import iso_time
@@ -426,7 +428,9 @@ def api_tweet_thread(
     payload = conversation_payload(store, tweet_id, reply_limit=reply_limit)
     if payload is None:
         raise HTTPException(status_code=404, detail="Tweet not found")
-    return json_response(payload)
+    config = server_state.get("config")
+    more = config is not None and offers_more_replies(store, config, payload)
+    return json_response({**payload, "more_replies": more})
 
 
 @router.get(

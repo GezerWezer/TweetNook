@@ -423,6 +423,10 @@ class Thread(ApiModel):
     reply_tree_truncated: bool = Field(
         description="`true` when `reply_limit` left out archived replies."
     )
+    more_replies: bool = Field(
+        description="`true` when X may have replies that aren't archived and the web app offers "
+        "to load them."
+    )
 
 
 class QuotePage(ApiModel):

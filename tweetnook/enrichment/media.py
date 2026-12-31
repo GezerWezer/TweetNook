@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import mimetypes
 import re
+import sqlite3
 from collections.abc import Collection
 from contextlib import suppress
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ from tweetnook.jobs.interactive import emit_status, progress_callback, status_pr
 from tweetnook.jobs.pipeline import current_pipeline
 from tweetnook.jobs.steps import MEDIA
 from tweetnook.storage.backend import ArchiveStore
+from tweetnook.storage.db import is_busy
 
 _CONTENT_TYPE_EXTENSIONS = {
     "image/gif": ".gif",
@@ -267,7 +269,8 @@ async def download_post_media(
 ) -> None:
     """Download these posts' pending media for a reader, beside whatever job is running.
 
-    A file that can't be fetched now stays pending, so the next sync tries it and reports it.
+    A file that can't be fetched or recorded now stays pending, so the next sync tries it and
+    reports it.
     """
 
     rows = await asyncio.to_thread(
@@ -276,10 +279,16 @@ async def download_post_media(
 
     async def download(row: dict[str, Any]) -> None:
         state, _transferred, error = await _obtain_missing_assets(client, row, data_dir)
-        if error is None:
-            # A sync can replace or prune the row meanwhile; what it saved stands.
-            with suppress(KeyError):
-                await asyncio.to_thread(_save_row, store, row, state, None)
+        if error is not None:
+            return
+        try:
+            await asyncio.to_thread(_save_row, store, row, state, None)
+        except KeyError:
+            # A sync replaced or pruned the row meanwhile, and what it saved stands.
+            pass
+        except sqlite3.OperationalError as exc:
+            if not is_busy(exc):
+                raise
 
     async with _media_client(config, transport) as client, asyncio.TaskGroup() as downloads:
         for row in rows:
