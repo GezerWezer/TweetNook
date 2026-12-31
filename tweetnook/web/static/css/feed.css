@@ -337,6 +337,48 @@
     display: none;
 }
 
+/* Load more replies and Show other replies share a row; either alone takes all of it. */
+.replies-end {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+}
+.replies-end > button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 55px;
+    padding: 0 16px;
+    font-size: 15px;
+    line-height: 20px;
+    text-align: center;
+}
+.replies-end > button ~ button {
+    border-left: 1px solid var(--border-color);
+}
+.replies-end > button:disabled {
+    background: none;
+    cursor: default;
+}
+.replies-end-note {
+    color: var(--text-secondary);
+}
+.replies-end-action,
+.replies-end svg {
+    color: var(--accent-color);
+}
+/* "Try again" moves to the next line whole. */
+.replies-end-note + .replies-end-action {
+    display: inline-block;
+}
+@media (prefers-reduced-motion: reduce) {
+    .replies-end .animate-spin,
+    [data-reply-id] .animate-spin {
+        animation: none;
+    }
+}
+
 @media (max-width: 640px) {
     .app-column {
         border-left-width: 0;

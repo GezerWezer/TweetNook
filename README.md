@@ -115,7 +115,7 @@ Updates keep your archive, settings, and add-ons intact:
 
 Your archive is stored in a local SQLite database (`archive.db`) alongside a `media/` folder on your own machine.
 
-- **External requests:** Syncing connects directly to X using the session cookies you provide. Checking whether posts are still on X and filling in missing details from exports use FxTwitter (a public X embed service) by default, which can be turned off or pointed to a custom or self-hosted instance in **Settings → Advanced**.
+- **External requests:** Syncing connects directly to X using the session cookies you provide. Checking whether posts are still on X, filling in missing details from exports, and **Load more replies** use FxTwitter (a public X embed service) by default, which can be turned off or pointed to a custom or self-hosted instance in **Settings → Advanced**.
 - **Network access:** To keep TweetNook on the same computer, set its address to `127.0.0.1` in **Settings → Access** and restart (in Docker, bind `127.0.0.1:8000:8000` in `compose.yaml`). Because the web app serves plain HTTP, use a VPN like Tailscale or an HTTPS reverse proxy rather than exposing it directly to the internet.
 - **Passwords and API access:** Set a web password whenever other devices can reach TweetNook; without one, anyone who can reach the server has full access to the web app, HTTP API, and Settings (including your app passwords). With sign-in enabled, AI clients and scripts use separate read-only or read-and-write app passwords that you can revoke anytime.
 

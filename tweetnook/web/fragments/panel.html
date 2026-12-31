@@ -182,14 +182,23 @@
                     <template x-if="panelThreadData.partial">
                         <div class="p-6 text-center text-[var(--text-secondary)]" role="status">Loading conversation...</div>
                     </template>
-                    <template x-for="batch in replyBatches(panelThreadData, panelOtherReplies).slice(0, panelReplyBatches)" :key="batch">
+                    <template x-for="batch in shownReplyBatches(panelThreadData, panelOtherReplies, panelReplyBatches, 'regular')" :key="batch">
+                        <div data-panel x-effect="renderThreadReplies($el, panelThreadData, batch)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
+                    </template>
+                    <div x-show="offersMoreReplies(panelThreadData, panelReplyBatches) || hasOtherReplies(panelThreadData, panelOtherReplies, panelReplyBatches)" class="tweet-border replies-end">
+                        <span class="sr-only" role="status" x-text="loadRepliesStatus(panelThreadData)"></span>
+                        <template x-if="offersMoreReplies(panelThreadData, panelReplyBatches)">
+                            <button type="button" @click="loadMoreReplies(panelThreadData, true)" :aria-busy="panelThreadData.repliesState === 'loading'" :disabled="panelThreadData.repliesState === 'end'" x-html="renderLoadReplies(panelThreadData)" class="hover-bg"></button>
+                        </template>
+                        <template x-if="hasOtherReplies(panelThreadData, panelOtherReplies, panelReplyBatches)">
+                            <button type="button" @click="showOtherReplies(true)" class="replies-end-action hover-bg">Show other replies</button>
+                        </template>
+                    </div>
+                    <template x-for="batch in shownReplyBatches(panelThreadData, panelOtherReplies, panelReplyBatches, 'other')" :key="batch">
                         <div data-panel x-effect="renderThreadReplies($el, panelThreadData, batch)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"></div>
                     </template>
                     <div x-show="hasHiddenReplies(panelThreadData, panelOtherReplies, panelReplyBatches)" x-intersect="showMoreReplies(true)" class="p-6 text-center">
                         <button type="button" @click="showMoreReplies(true)" class="text-[var(--accent-color)] hover:underline">Show more replies</button>
-                    </div>
-                    <div x-show="hasOtherReplies(panelThreadData, panelOtherReplies, panelReplyBatches)" class="tweet-border">
-                        <button type="button" @click="showOtherReplies(true)" class="w-full px-4 py-4 text-center text-[15px] text-[var(--accent-color)] hover-bg">Show other replies</button>
                     </div>
                 </div>
             </template>

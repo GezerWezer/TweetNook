@@ -149,9 +149,9 @@ By default, a check covers your saved posts, their quoted posts, and previously 
 
 ### Privacy and FxTwitter
 
-Public availability checks use FxTwitter and send the checked post IDs (plus the author's account ID when a post returns 404, to tell a deleted post apart from a suspended or closed account). Posts that require login are checked separately using your X cookies.
+Public availability checks use FxTwitter and send the checked post IDs (plus the author's account ID when a post returns 404, to tell a deleted post apart from a suspended or closed account). **Load more replies** sends the ID of the post you open. Posts that require login are checked separately using your X cookies.
 
-In **Settings → Advanced → FxEmbed**, you can point FxTwitter to a custom or self-hosted instance, or disable it completely. Disabling FxTwitter turns off the availability-check job; normal syncs can still recheck unavailable posts using your X login.
+In **Settings → Advanced → FxEmbed**, you can point FxTwitter to a custom or self-hosted instance, or disable it completely. Disabling FxTwitter turns off the availability-check job and **Load more replies**; normal syncs can still recheck unavailable posts using your X login.
 
 ### Check options
 

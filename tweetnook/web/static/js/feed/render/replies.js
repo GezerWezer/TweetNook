@@ -5,7 +5,8 @@
  */
 
 function threadReplyMethods() {
-    // Each rendered container's replies by id, for actions that need the tweet itself.
+    // Each rendered container's replies by id, with how each was drawn, for actions that need
+    // the tweet itself and for drawing one again.
     const repliesByContainer = new WeakMap();
 
     return {
@@ -58,17 +59,26 @@ function threadReplyMethods() {
             const byId = new Map();
             const groups = this.replyBatch(data, batch).map(({ posts, continues }) => {
                 const rows = posts.map(({ tweet, depth, nested }, index) => {
-                    byId.set(String(tweet.tweet_id), tweet);
                     const connectorDown = continues || index < posts.length - 1;
-                    return rawHTML(this.renderThreadReplyRow(tweet, { nested, depth, connectorDown, data, panel }));
+                    const drawn = { nested, depth, connectorDown, data, panel };
+                    byId.set(String(tweet.tweet_id), { tweet, drawn });
+                    return rawHTML(this.renderThreadReplyRow(tweet, drawn));
                 });
                 return html`<div class="${continues ? '' : 'tweet-border'}">${rows}</div>`;
             });
-            const heading = batch === 'other:0'
+            const heading = batch.startsWith('other:0:')
                 ? html`<h2 class="px-4 pt-4 pb-1 text-xl font-extrabold text-[var(--text-primary)]">Other replies</h2>` : '';
             const markup = String(html`${heading}${groups}`);
             repliesByContainer.set(container, byId);
             outsideAlpine(() => { container.innerHTML = markup; });
+        },
+
+        // Draws one reply again in place, on the page and in the split panel.
+        refreshThreadReply(tweetId) {
+            for (const row of document.querySelectorAll(`[data-reply-id="${tweetId}"]`)) {
+                const reply = repliesByContainer.get(row.parentElement?.parentElement)?.get(tweetId);
+                if (reply) outsideAlpine(() => { row.outerHTML = this.renderThreadReplyRow(reply.tweet, reply.drawn); });
+            }
         },
 
         // Replies use the feed's click map; only a profile needs the reply's own tweet.
@@ -78,7 +88,7 @@ function threadReplyMethods() {
             if (profile && container.contains(profile)) {
                 event.stopPropagation();
                 const id = profile.closest('[data-reply-id]')?.dataset.replyId;
-                const tweet = repliesByContainer.get(container)?.get(id);
+                const tweet = repliesByContainer.get(container)?.get(id)?.tweet;
                 if (tweet) this.openProfileCard({ currentTarget: profile }, tweet);
                 return;
             }

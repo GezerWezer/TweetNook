@@ -448,6 +448,7 @@ function tweetApp() {
         aboutMethods(),
         lightboxMethods(),
         threadMethods(),
+        moreRepliesMethods(),
         threadReplyMethods(),
         navigationMethods(),
         feedEvictionMethods(),
