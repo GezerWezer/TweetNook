@@ -37,7 +37,6 @@
     const ENTER_AT = 24;
     // Past the Jobs panel's widened side clip (-6..38) so photos glide cleanly from off-screen.
     const ENTER_X = 43.5;
-    const EXIT_X = -11.5;
     // Centered cleanly in open sky with ~2.5 units of headroom above Nook's crouched brow and
     // generous margin clear of y=0, Nook's ear, and the top-right rx=7.5 rounded corner.
     const STAGE_X = 19.6;
@@ -240,7 +239,7 @@
     }
 
     return {
-        LOOP_START, ENTER_AT, ENTER_X, EXIT_X, STAGE_X, STAGE_Y, CARD_SIZE,
+        LOOP_START, ENTER_AT, ENTER_X, STAGE_X, STAGE_Y, CARD_SIZE,
         OCR_CORNERS_D, OCR_T_D,
         SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, INTRO, PHOTO_GLIDE,
         splines, phase, pose, poseAt, ending, loopAnim,

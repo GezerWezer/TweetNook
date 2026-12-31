@@ -239,7 +239,7 @@ const nookSetup = (() => {
                 const icon = NOOK_SETUP_STAGE_ICON[active.key] || null;
                 if (icon !== state.icon) state.ambient = null;
                 state.icon = icon;
-                ambient(NOOK_SETUP_STAGE_LOOP[active.key] || 'working-turbo', { from: 'start' });
+                ambient(NOOK_SETUP_STAGE_LOOP[active.key], { from: 'start' });
             }
             else if (stages.every(stage => stage.state === 'done')) {
                 // The last stage's loop is still the ambient when it finishes without an ending of
@@ -1023,7 +1023,7 @@ const nookSetup = (() => {
             nookDrag.stepAside(player);
         },
 
-        // For the mock panel's readout.
+        // What is playing, in words; tests read it.
         describe() {
             if (!player) return 'loading';
             const voices = player.state(now());

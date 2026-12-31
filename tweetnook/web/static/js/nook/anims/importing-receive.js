@@ -114,7 +114,7 @@
     }
 
     function zipState(t, rig) {
-        const { clamp, lerp, EASING } = rig;
+        const { clamp, lerp } = rig;
         if (t < 0 || t >= TOSS_T1) return null;
         if (t < CONTACT) {
             // Falls from the apex of the upload's toss, accelerating from rest and finishing its

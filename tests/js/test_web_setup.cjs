@@ -771,7 +771,7 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     const context = browserContext();
     const { NookRig, NookPlayer, NOOK_ANIMS } = loadScripts(
         context,
-        nookScripts(['shy-wave-simple', 'setup-desktop', 'working-turbo', 'sad-lonely']),
+        nookScripts(['shy-wave-simple', 'setup-desktop', 'syncing-spinner-dizzy', 'sad-lonely']),
         '({ NookRig, NookPlayer, NOOK_ANIMS })',
     );
     const player = NookPlayer.create({ rig: NookRig, anims: NOOK_ANIMS });
@@ -798,7 +798,7 @@ test('Nook player frameMix and idle tracking drive single-bundle or fallback loa
     const sadMix = player.frameMix(950, player.colors);
     assert.ok(sadMix.body.zoom < 1);
 
-    player.play('working-turbo', { now: 0, loop: true, from: 'start', blend: 0 });
+    player.play('syncing-spinner-dizzy', { now: 0, loop: true, from: 'start', blend: 0 });
     player.frameMix(10000);
     assert.equal(player.isIdle(), false);
     assert.equal(player.remainingMs(10000), 0);

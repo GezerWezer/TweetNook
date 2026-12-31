@@ -15,7 +15,7 @@
     const {
         LOOP_START, ENTER_AT, SEAM_Y, SEAM_X, SEAM_FACE, SEAM_EYE, ENTER_X, STAGE_X, STAGE_Y, CARD_SIZE,
         PHOTO_GLIDE, photoMarkup, scanWipeMarkup,
-        clamp, lerp, smoothstep, EASING,
+        clamp, smoothstep, EASING,
     } = ocr;
     const PERIOD = 7200;
     const LOOP_END = LOOP_START + PERIOD; // 7740
