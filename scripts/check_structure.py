@@ -12,7 +12,7 @@ Private imports: a module that imports another module's underscore names often s
 concern with it, so a split between them may cut in the wrong place. A helper that other
 modules are meant to use should be named without the underscore.
 
-Imports: top-level packages are ranked interface (CLI, web) > feature > services > storage >
+Imports: top-level packages are ranked interface (CLI, web, export) > feature > services > storage >
 core and may only import their own layer or a lower one. Unlisted packages count as features.
 """
 
@@ -50,7 +50,7 @@ CORE = {"core", "config", "__version__"}
 STORAGE = {"storage"}
 # Talking to X and running jobs: every feature uses these, and they use no feature.
 SERVICES = {"auth", "client", "query_ids", "jobs"}
-INTERFACE = {"__main__", "cli", "cli_service", "mcp", "system_install", "web"}
+INTERFACE = {"__main__", "cli", "cli_service", "export", "mcp", "system_install", "web"}
 LAYERS = {"core": 0, "storage": 1, "services": 2, "feature": 3, "interface": 4}
 
 

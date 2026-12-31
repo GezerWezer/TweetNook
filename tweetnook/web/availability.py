@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Any, TypeGuard
 
 from tweetnook.core import fastjson
@@ -202,6 +203,7 @@ def _object_content(row: dict[str, Any]) -> dict[str, Any]:
         },
         "created_at": row.get("created_at"),
         "synced_at": row.get("synced_at"),
+        "source": row.get("source"),
         "raw_json": _payload(row),
     }
 
@@ -233,8 +235,15 @@ def _overlay_object_content(tweet: dict[str, Any], object_row: dict[str, Any]) -
     tweet.update(_object_content(object_row))
 
 
-def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Attach canonical availability and normalized quote/retweet targets in bounded batches."""
+def annotate_web_tweets(
+    store: Any, tweets: list[dict[str, Any]], *, keep_payloads: bool = False
+) -> list[dict[str, Any]]:
+    """Attach canonical availability and normalized quote/retweet targets in bounded batches.
+
+    The ``raw_json`` of a shown post takes on what later checks found: its current community
+    note, and where note links lead. ``keep_payloads`` also leaves each post's payload as it was
+    saved, in ``saved_payload``.
+    """
     from tweetnook.web.articles import annotate_web_articles
     from tweetnook.web.cards import annotate_web_link_cards
 
@@ -269,6 +278,9 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
             tweet.pop("article", None)
         elif not tweet.get("media"):
             tweet["media"] = raw_media_payloads(_payload(tweet))
+        if keep_payloads:
+            # A whole copy, because note links are filled in within the payload itself.
+            tweet["saved_payload"] = deepcopy(tweet.get("raw_json"))
 
     _attach_targets(store, tweets, ("quote_of", "retweet_of"))
     # Like X, show one more level: a quote's own quote. A retweet displays its

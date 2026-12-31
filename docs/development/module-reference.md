@@ -8,8 +8,8 @@ Each package belongs to one layer, and a module may only import from its own lay
 
 | Layer | Packages and modules |
 | --- | --- |
-| Interface | `cli/`, `cli_service.py`, `web/`, `mcp/`, `__main__.py`, `system_install.py` |
-| Features | `sync/`, `importer/`, `enrichment/`, `tagging/`, `agent_tagging/`, `export/`, `stats/` |
+| Interface | `cli/`, `cli_service.py`, `web/`, `mcp/`, `export/`, `__main__.py`, `system_install.py` |
+| Features | `sync/`, `importer/`, `enrichment/`, `tagging/`, `agent_tagging/`, `stats/` |
 | Services | `client/`, `auth/`, `query_ids/`, `jobs/` |
 | Storage | `storage/` |
 | Core | `core/`, `config.py` |
@@ -22,6 +22,7 @@ Some modules sit where their dependencies put them rather than where their name 
 - Process locks are in `core/locking.py`, not `jobs/`, because opening the archive takes the archive lock while it migrates the schema.
 - Response parsing (`core/timeline_parsing.py`) and FxTwitter payload adaptation (`core/fxtwitter_payloads.py`) are in core, apart from the HTTP code in `client/`, because storage reparses saved captures.
 - Like order and search query parsing are in `storage/` because archive reads depend on them and the search filters compile to SQL against the archive schema.
+- `export/` is an interface, because it writes posts in the web API's post model.
 - Pipeline reporting is in `jobs/`, not `sync/`, because every job reports through it.
 - The LanceDB migration is in `importer/`, beside the archive import, because it loads its own configuration and reports progress like an import.
 
@@ -72,7 +73,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `enrichment/ocr_archive.py` | Reading the archive's unread media, for `tweetnook ocr run` and a sync's OCR follow-up. |
 | `enrichment/ocr_models.py` | The OCR model and script packs: where they are saved, downloading them against RapidOCR's checksums, and removing packs. |
 | `enrichment/prune.py`, `enrichment/prune_files.py` | Reachability policy and recoverable context/media cleanup; storage owns the row inventory and deletion. |
-| `export/` | JSON output and export file names. |
+| `export/` | Exported posts (`posts.py`): the API's post model plus the saved details it leaves out. The JSON, JSON Lines and media ZIP files (`json_export.py`) and their default names. |
 | `stats/` | Ordered data sections shared by CLI and web consumers; each surface owns its presentation. |
 | `tagging/tagger.py` | Tagging entry points, the pending-post runner and Free requests. |
 | `tagging/paid.py` | Paid attempts: budget preflight, Search reservations and one ledger settlement per attempt. |

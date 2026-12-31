@@ -715,7 +715,7 @@ def _local_card_image(tweet: dict[str, Any], remote: Any) -> str | None:
     return None
 
 
-def _media_url(tweet_id: Any, media_key: Any, saved_path: Any, suffix: str) -> str | None:
+def media_url(tweet_id: Any, media_key: Any, saved_path: Any, suffix: str) -> str | None:
     """Where the API serves a post's saved media file, or None until it is downloaded.
 
     The path names the post and media item, never the file's place in the data folder, so
@@ -827,7 +827,7 @@ def _slim_media(items: Any, tweet_id: Any) -> list[Any]:
                 picked[key] = int(value) if value.isdecimal() else None
         if isinstance(item.get("download"), dict):
             picked["download"] = {
-                name: _media_url(tweet_id, item.get("media_key"), item["download"][key], suffix)
+                name: media_url(tweet_id, item.get("media_key"), item["download"][key], suffix)
                 for key, (name, suffix) in _DOWNLOAD_FIELDS.items()
                 if key in item["download"]
             }

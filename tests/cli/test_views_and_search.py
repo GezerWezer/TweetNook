@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 
@@ -205,29 +206,85 @@ def test_article_cli_sorts_all_matches_before_limiting(paths, monkeypatch, types
     assert captured["rows"][0].match.startswith("article · bookmark")
 
 
-def test_export_json_accepts_plural_collection_name(paths, monkeypatch, tmp_path: Path) -> None:
+def test_export_accepts_plural_collection_name(paths, monkeypatch, tmp_path: Path) -> None:
     _seed_archive(paths)
     buffer = StringIO()
     _capture_console(monkeypatch, buffer)
     patch_cli(monkeypatch, "load_config", lambda: (AppConfig(), paths))
     out_path = tmp_path / "bookmarks.json"
 
-    cli_view.export_json(collection="bookmarks", out=out_path)
+    cli_view.export_archive(collection="bookmarks", out=out_path)
 
     payload = json.loads(out_path.read_text(encoding="utf-8"))
-    assert [row["tweet_id"] for row in payload] == ["1"]
+    assert [post["tweet_id"] for post in payload["posts"]] == ["1"]
     assert "exported bookmarks archive" in buffer.getvalue()
 
 
-def test_export_json_accepts_tweets_collection_name(paths, monkeypatch, tmp_path: Path) -> None:
+def test_export_accepts_tweets_collection_name(paths, monkeypatch, tmp_path: Path) -> None:
     _seed_archive(paths)
     buffer = StringIO()
     _capture_console(monkeypatch, buffer)
     patch_cli(monkeypatch, "load_config", lambda: (AppConfig(), paths))
     out_path = tmp_path / "tweets.json"
 
-    cli_view.export_json(collection="tweets", out=out_path)
+    cli_view.export_archive(collection="tweets", out=out_path)
 
     payload = json.loads(out_path.read_text(encoding="utf-8"))
-    assert [row["tweet_id"] for row in payload] == ["3"]
+    assert [post["tweet_id"] for post in payload["posts"]] == ["3"]
     assert "exported tweets archive" in buffer.getvalue()
+
+
+def test_export_takes_a_search_and_reports_a_bad_one(paths, monkeypatch, tmp_path) -> None:
+    _seed_archive(paths)
+    patch_cli(monkeypatch, "load_config", lambda: (AppConfig(), paths))
+    out_path = tmp_path / "found.jsonl"
+    command = ["export", "--out", str(out_path), "--query"]
+
+    failed = runner.invoke(cli.app, [*command, "since:someday"])
+    assert failed.exit_code == 1
+    assert "since" in failed.output
+    assert not out_path.exists()
+
+    found = runner.invoke(cli.app, [*command, "bookmark"])
+    assert found.exit_code == 0, found.output
+    assert "(1 post)" in " ".join(found.output.split())
+    [line] = out_path.read_text(encoding="utf-8").splitlines()
+    assert json.loads(line)["tweet_id"] == "1"
+
+
+def test_export_media_writes_a_zip_and_insists_on_its_name(paths, monkeypatch, tmp_path) -> None:
+    _seed_archive(paths)
+    patch_cli(monkeypatch, "load_config", lambda: (AppConfig(), paths))
+
+    for options in (["--media", "--out", "posts.json"], ["--out", "posts.zip"]):
+        options[-1] = str(tmp_path / options[-1])
+        refused = runner.invoke(cli.app, ["export", *options])
+        assert refused.exit_code == 1
+        assert "--media" in refused.output
+        assert not list(tmp_path.glob("posts.*"))
+
+    bundled = runner.invoke(cli.app, ["export", "--media"])
+    assert bundled.exit_code == 0, bundled.output
+    assert "0 media files" in " ".join(bundled.output.split())
+    [out_path] = (paths.data_dir / "exports").iterdir()
+    with ZipFile(out_path) as bundle:
+        assert len(json.loads(bundle.read("posts.json"))["posts"]) == 3
+
+
+def test_export_warns_about_media_it_could_not_vouch_for(paths, monkeypatch) -> None:
+    import tweetnook.export.json_export as exporter
+
+    _seed_archive(paths)
+    patch_cli(monkeypatch, "load_config", lambda: (AppConfig(), paths))
+    monkeypatch.setattr(
+        exporter,
+        "export_json_archive",
+        lambda *_args, **_options: exporter.ExportSummary(3, 5, missing_files=1, changed_files=2),
+    )
+
+    result = runner.invoke(cli.app, ["export", "--media"])
+
+    assert result.exit_code == 0, result.output
+    output = " ".join(result.output.split())
+    assert "Left out 1 media file no longer in the media folder." in output
+    assert "2 bundled media files didn't match the saved checksum" in output

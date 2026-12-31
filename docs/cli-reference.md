@@ -80,12 +80,12 @@ Local OCR runs on CPU against downloaded media for saved, quoted, and linked pos
 ```bash
 tweetnook view all --limit 20 --sort newest
 tweetnook search 'from:alice has:video' --sort oldest
-tweetnook export json --collection bookmarks --out /path/to/posts.json
+tweetnook export --collection bookmarks --query 'has:media' --out /path/to/posts.json
 ```
 
 - **`view all|bookmarks|likes|tweets`:** Render posts in the terminal. Accepts `--limit N` (default `20`) and `--sort newest|oldest`.
 - **`search QUERY`:** Search with the same [search syntax](search.md) as the web app. Accepts `--limit N` (default `20`), `--sort relevance|newest|oldest`, `--type post|article|post,article`, and `--collection bookmark|like|tweet` (comma-separated). Collection and sort apply before the limit.
-- **`export json`:** Export posts as JSON (`--collection all|bookmarks|likes|tweets`, `--out PATH`). Excludes downloaded media files. When `--out` is omitted, exports write into the archive's `exports/` directory.
+- **`export`:** Export posts as JSON. Accepts `--collection all|bookmarks|likes|tweets`, `--query QUERY`, `--related`, `--history`, `--raw`, `--media`, and `--out PATH`. See [Exports](maintenance.md#exports) for what each adds and the file format.
 
 ## Server and service
 

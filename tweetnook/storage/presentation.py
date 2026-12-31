@@ -20,6 +20,7 @@ OBJECT_COLUMNS = [
     "author_display_name",
     "created_at",
     "synced_at",
+    "source",
     "raw_json",
     "enrichment_state",
     "enrichment_checked_at",

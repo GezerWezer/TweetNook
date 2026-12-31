@@ -154,12 +154,18 @@ def test_auth_check_help_describes_local_validation() -> None:
     assert "Validate local auth" in result.stdout
 
 
-def test_export_help_describes_json_export() -> None:
-    result = runner.invoke(cli.app, ["export", "--help"])
+def test_export_help_describes_what_each_option_adds() -> None:
+    result = runner.invoke(cli.app, ["export", "--help"], terminal_width=140)
 
     assert result.exit_code == 0
-    assert "json" in result.stdout
-    assert "Export the archive as JSON." in result.stdout
+    text = " ".join(result.stdout.replace("│", " ").split())
+    assert "Export saved posts as JSON" in text
+    assert "Export only the posts this search finds" in text
+    assert "their conversations, and the posts they quote" in text
+    assert "availability history and Community Note versions" in text
+    assert "Add the X payload saved for each post" in text
+    assert ".jsonl for one post per line" in text
+    assert "write a ZIP file holding the posts and the photos and videos" in text
 
 
 def test_import_x_archive_help_describes_offline_mode() -> None:
@@ -225,7 +231,7 @@ def test_root_help_lists_group_descriptions() -> None:
     assert "articles" in result.stdout
     assert "Refresh archived article bodies." in result.stdout
     assert "export" in result.stdout
-    assert "Export the local archive." in result.stdout
+    assert "Export saved posts as JSON" in result.stdout
     assert "import" in result.stdout
     assert "Import and enrich official Twitter/X archives." in result.stdout
     assert "media" in result.stdout
