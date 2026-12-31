@@ -62,10 +62,10 @@ See [CLI reference](cli-reference.md#sync-options) for all flag combinations.
 
 Check **Settings → Logs** whenever a sync finishes with warnings or stops early:
 
-- **Completed with issues:** The collection sync finished, while a follow-up task (media, Articles, conversations, link previews, or OCR) had errors you can re-run separately.
-- **Sync failed:** A connection, storage, or worker error stopped the sync before completion.
-- **Sync stopped:** The sync stopped because you cancelled it.
-- **Sync interrupted:** The process exited unexpectedly before recording a final status.
+- **Completed:** The sync reached the end. A follow-up task (media, Articles, conversations, link previews, or OCR) can still have had errors; the log marks them, and you can re-run that task separately.
+- **Failed:** A connection, storage, or worker error stopped the sync before completion.
+- **Stopped:** The sync stopped because you cancelled it.
+- **Interrupted:** The process exited unexpectedly before recording a final status.
 
 ## Post details
 

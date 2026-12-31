@@ -195,6 +195,12 @@ Defaults are defined by `AppConfig` in `config.py`; the [documentation checks](t
 | --- | --- | --- |
 | `instructions` | `unset` | The owner's tagging preferences, at most 4000 characters, which agents get after the built-in rules. Settings > Add-ons > Agent tagging and the tagging MCP's `save_preferences` edit it. Separate from the Gemini tagger's `tagging.additional_instructions`. |
 
+### ocr
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `detector` | `"tiny"` | Size of the text detector: tiny, small or medium. Settings > Add-ons > OCR and `tweetnook ocr model` set it once that size's files are downloaded. |
+
 ### replay
 
 | Field | Default | Meaning |
