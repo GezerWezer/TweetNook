@@ -91,7 +91,7 @@ class ImportsMixin(ObjectsMixin):
             for record in buffer.records.values()
             if record["record_type"] in SECONDARY_RECORD_TYPES
         )
-        self._merge_records(list(buffer.records.values()))
+        self._write_buffer(buffer)
         buffer.clear()
         return secondary_records
 

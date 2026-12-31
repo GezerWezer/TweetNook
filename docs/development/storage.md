@@ -95,7 +95,7 @@ Use the row-key helpers in `ArchiveStore`; don't invent identifiers in callers. 
 
 `ingest_import_batch(observations, membership=...)` owns import row construction, key prefetch, sparse-like placeholder gating and completion. Importers keep payload adaptation, chunk sizing, counts and progress. `current_objects(ids, cursor=...)` reads canonical state with pending batch visibility; checks and resurrection use storage-owned flushes.
 
-`PageBuffer` collects related writes and tracks pending rows so a later item in a batch sees earlier writes. Source ranks prefer `live_graphql` over `fxtwitter` over `x_archive`. Merge code preserves better content, timestamps, downloaded files, and provenance when a weaker payload arrives.
+`PageBuffer` collects related writes and tracks pending rows so a later item in a batch sees earlier writes. Source ranks prefer `live_graphql` over `fxtwitter` over `x_archive`. Merge code preserves better content, timestamps, downloaded files, and provenance when a weaker payload arrives. A batch can also look for a post that another connection saves before the batch is written. The write (`_write_buffer`) finds such rows inside its transaction and merges with them as if they had been there from the start, so the better source wins, downloaded files stay, and a video keyed differently by X and FxTwitter keeps one row.
 
 ### Field ownership
 

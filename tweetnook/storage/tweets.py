@@ -223,4 +223,4 @@ class TweetsMixin(SyncStateMixin, ObjectsMixin):
             backfill_incomplete=backfill_incomplete,
             cursor=buffer,
         )
-        self._merge_records(list(buffer.records.values()))
+        self._write_buffer(buffer)

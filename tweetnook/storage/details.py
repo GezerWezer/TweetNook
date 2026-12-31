@@ -202,7 +202,7 @@ class DetailsMixin(TweetsMixin):
             cursor=buffer,
         )
         if owns_buffer:
-            self._merge_records(list(buffer.records.values()))
+            self._write_buffer(buffer)
 
     def persist_thread_detail(
         self,
@@ -234,7 +234,7 @@ class DetailsMixin(TweetsMixin):
             cursor=buffer,
         )
         if owns_buffer:
-            self._merge_records(list(buffer.records.values()))
+            self._write_buffer(buffer)
 
     def persist_unavailable_tweet(
         self,
@@ -300,7 +300,7 @@ class DetailsMixin(TweetsMixin):
         )
         self._queue_record(updated, cursor=buffer)
         if owns_buffer:
-            self._merge_records(list(buffer.records.values()))
+            self._write_buffer(buffer)
 
     def persist_fx_status(
         self,
@@ -347,4 +347,4 @@ class DetailsMixin(TweetsMixin):
             cursor=buffer,
         )
         if owns_buffer:
-            self._merge_records(list(buffer.records.values()))
+            self._write_buffer(buffer)
