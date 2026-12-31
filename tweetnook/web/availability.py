@@ -406,16 +406,18 @@ def note_link_refs(entities: Any) -> list[dict[str, Any]]:
     return [ref for ref in refs if isinstance(ref, dict) and isinstance(ref.get("url"), str)]
 
 
-def _collect_note_links(node: Any, refs: list[dict[str, Any]], seen: set[int]) -> None:
+def _collect_note_links(node: dict[str, Any], refs: list[dict[str, Any]], seen: set[int]) -> None:
     """Collect the link refs of every community note in a Web tweet, nested copies included."""
-    if not isinstance(node, dict) or id(node) in seen:
+    if id(node) in seen:
         return
     seen.add(id(node))
     pivot = node.get("birdwatch_pivot")
     if isinstance(pivot, dict):
         refs.extend(note_link_refs((pivot.get("subtitle") or {}).get("entities")))
     for key in _NOTE_HOLDER_KEYS:
-        _collect_note_links(node.get(key), refs, seen)
+        held = node.get(key)
+        if isinstance(held, dict):
+            _collect_note_links(held, refs, seen)
 
 
 def _resolve_note_links(store: Any, tweets: list[dict[str, Any]]) -> None:
