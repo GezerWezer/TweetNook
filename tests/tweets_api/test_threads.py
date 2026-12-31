@@ -14,10 +14,8 @@ from tweetnook.core import fastjson  # noqa: E402
 from tweetnook.storage.backend import ArchiveStore  # noqa: E402
 from tweetnook.storage.conversations import ConversationsMixin  # noqa: E402
 from tweetnook.storage.presentation import PresentationMixin  # noqa: E402
-from tweetnook.web.routes.tweets import (  # noqa: E402
-    _is_other_reply,
-    api_tweet_thread,
-)
+from tweetnook.web.conversation import is_other_reply  # noqa: E402
+from tweetnook.web.routes.tweets import api_tweet_thread  # noqa: E402
 
 
 def _thread_object(
@@ -664,7 +662,7 @@ def _reply_tweet(text: str, *, author: str = "carol", likes: int = 0, **legacy: 
     ],
 )
 def test_is_other_reply_matches_only_low_like_mentions_of_other_accounts(tweet, expected):
-    assert _is_other_reply(tweet, tweet.get("descendants", []), "alice") is expected
+    assert is_other_reply(tweet, tweet.get("descendants", []), "alice") is expected
 
 
 def test_api_tweet_thread_includes_collapsed_replies_in_the_same_list(tmp_path):
