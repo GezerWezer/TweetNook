@@ -1,6 +1,6 @@
 {
     "core": {
-        "engine": ["tracks", "icons", "eyes", "rig", "choreo", "player", "pixel", "pixel-layers", "svg"],
+        "engine": ["tracks", "icons", "eyes", "rig", "player", "pixel", "pixel-layers", "svg"],
         "families": [],
         "anims": ["idle-curious-scout", "idle-snappy-blink"]
     },
