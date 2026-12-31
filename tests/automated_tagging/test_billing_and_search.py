@@ -125,7 +125,7 @@ async def test_billing_unknown_does_not_block_unlimited_paid_work(monkeypatch, p
 @pytest.mark.asyncio
 async def test_unpriced_request_blocks_a_new_finite_budget_run(monkeypatch, paths) -> None:
     ledger = seed_unpriced_request(paths)
-    assert ledger.daily_unpriced_requests() == 1
+    assert ledger.daily_budget_usage()["unpriced"] == 1
     store = Store()
     store.add_tweet("1")
     interactions = FakeInteractions([paid_response({"tags": ["One", "Two"]})])

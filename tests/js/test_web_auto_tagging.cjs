@@ -249,7 +249,7 @@ test('models load on request, and the one in use is never swapped for another', 
         return { ok: true, async json() { return { models: [{ id: 'gemini-new', name: 'Gemini New' }] }; } };
     };
     await app.chooseAutomatedTaggingModel('refresh');
-    assert.deepEqual(asked, [['POST /api/automated-tagging/models', { api_key: '********', api_mode: 'free', processing_tier: 'standard' }]]);
+    assert.deepEqual(asked, [['POST /api/automated-tagging/models', { api_key: '********' }]]);
     assert.deepEqual(plain(app.automatedTaggingModelOptions()).map(option => option.value), ['gemini-old', 'gemini-new', 'refresh']);
     assert.equal(app.automatedTagging.model, 'gemini-old');
     assert.deepEqual(server.sent, []);

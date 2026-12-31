@@ -323,7 +323,7 @@ function nookAgentTagging() {
                 row.tags.push({ number: change.number, name: change.tag, undone: change.undone, detail: this.agentChangeDetail(change) });
                 if (!change.undone) row.numbers.push(change.number);
             }
-            return [...rows.values()].map(row => ({ ...row, undone: !row.numbers.length, canUndo: cleanup.undoable && !!row.numbers.length }));
+            return [...rows.values()].map(row => ({ ...row, undone: !row.numbers.length, canUndo: !!row.numbers.length }));
         },
 
         agentShownRows(cleanup) {
@@ -342,9 +342,7 @@ function nookAgentTagging() {
         },
 
         agentChangeDetail(change) {
-            // A cleanup recorded before its posts were counted has none.
-            const posts = change.posts === null ? ''
-                : `${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'}`;
+            const posts = `${change.posts.toLocaleString()} ${change.posts === 1 ? 'post' : 'posts'}`;
             return [posts, change.why].filter(Boolean).join(' · ');
         },
 

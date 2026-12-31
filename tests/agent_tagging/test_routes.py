@@ -172,11 +172,7 @@ def test_an_agent_cleans_up_and_only_the_browser_session_undoes_it(archive, clie
     assert archive.store.saved_tags(["1"]) == {}
 
     [listed] = client.get(url, headers=AGENT).json()["cleanups"]
-    assert (listed["client"], listed["state"], listed["undoable"]) == (
-        "claude-code",
-        "applied",
-        True,
-    )
+    assert (listed["client"], listed["state"]) == ("claude-code", "applied")
     assert [change["tag"] for change in listed["changes"]] == ["Funny", "Lol"]
 
     assert client.post(f"{url}/1/undo", json={}, headers=AGENT).status_code == 403

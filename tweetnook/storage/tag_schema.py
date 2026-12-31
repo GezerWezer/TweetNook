@@ -80,14 +80,6 @@ def _json_text(raw: str, path: str) -> str:
     )
 
 
-def _json_list(raw: str, path: str) -> str:
-    # Kept only when non-empty, as new writes store it.
-    return (
-        f"CASE WHEN json_valid({raw}) AND json_type({raw}, '{path}') = 'array' "
-        f"AND json_array_length({raw}, '{path}') > 0 THEN json_extract({raw}, '{path}') END"
-    )
-
-
 def _legacy_timestamp(value: str) -> str:
     # Old rows wrote time.time() as text; anything else (an ISO date) isn't a timestamp.
     return f"CASE WHEN CAST({value} AS REAL) > 1000000000 THEN CAST({value} AS REAL) END"
@@ -139,17 +131,9 @@ def move_legacy_tag_rows(conn: sqlite3.Connection) -> None:
     ).fetchone()[0]
     _check_moved(conn, "post_descriptions", expected)
 
-    # Agent tagging marked the posts it looked at with tagged_by, even when it gave no tags.
-    tagger = _json_text("raw_json", "$.tagged_by")
     conn.execute(
-        "INSERT OR REPLACE INTO post_tagging (tweet_id, tagger, tagged_at, state, unsure, sources) "
-        f"SELECT tweet_id, {tagger}, "
-        "CASE WHEN json_valid(raw_json) AND json_type(raw_json, '$.tagged_at') IN "
-        "('real', 'integer') THEN json_extract(raw_json, '$.tagged_at') END, "
-        "CASE WHEN enrichment_state = 'failed' THEN 'failed' ELSE 'done' END, "
-        f"{_json_list('raw_json', '$.unsure')}, {_json_list('raw_json', '$.sources')} "
-        f"FROM archive WHERE {legacy} AND tweet_id IS NOT NULL "
-        f"AND ({tagger} IS NOT NULL OR enrichment_state = 'failed')"
+        "INSERT OR IGNORE INTO post_tagging (tweet_id, state) SELECT tweet_id, 'failed' "
+        f"FROM archive WHERE {legacy} AND tweet_id IS NOT NULL AND enrichment_state = 'failed'"
     )
     prefix = f"substr(row_key, 1, {len(LEGACY_RETRY_PREFIX)}) = '{LEGACY_RETRY_PREFIX}'"
     conn.execute(
@@ -181,8 +165,7 @@ def mark_gemini_posts(conn: sqlite3.Connection, usage_dir: Path) -> None:
     rows = conn.execute(
         "SELECT pt.tweet_id, EXISTS ("
         "SELECT 1 FROM post_descriptions pd WHERE pd.tweet_id = pt.tweet_id) FROM post_tags pt "
-        "WHERE NOT EXISTS (SELECT 1 FROM post_tagging pg WHERE pg.tweet_id = pt.tweet_id "
-        "AND pg.state = 'done') GROUP BY pt.tweet_id HAVING COUNT(*) BETWEEN 2 AND 5"
+        "GROUP BY pt.tweet_id HAVING COUNT(*) BETWEEN 2 AND 5"
     ).fetchall()
     marked = []
     for tweet_id, described in rows:

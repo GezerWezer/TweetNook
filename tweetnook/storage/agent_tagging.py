@@ -596,7 +596,7 @@ class AgentTaggingMixin(TagsMixin):
                 "client": row[2],
                 "changes": json.loads(row[3]),
                 "state": row[4],
-                "outcome": json.loads(row[5]) if row[5] else None,
+                "outcome": json.loads(row[5]),
             }
             for row in self.conn.execute(
                 "SELECT id, created_at, client, changes, state, outcome "
@@ -618,18 +618,9 @@ class AgentTaggingMixin(TagsMixin):
         """Tags whose cleanup change the owner took back; never auto-changed again."""
         undone: set[str] = set()
         for (raw,) in self.conn.execute(
-            "SELECT outcome FROM agent_cleanup_plans "
-            "WHERE state IN ('applied', 'undone') AND outcome IS NOT NULL"
+            "SELECT outcome FROM agent_cleanup_plans WHERE state IN ('applied', 'undone')"
         ):
-            try:
-                entries = json.loads(raw)
-            except ValueError:
-                continue
-            if not isinstance(entries, list):
-                continue
-            for entry in entries:
-                if isinstance(entry, dict) and entry.get("undone") and entry.get("tag"):
-                    undone.add(str(entry["tag"]))
+            undone.update(entry["tag"] for entry in json.loads(raw) if entry["undone"])
         return undone
 
     def agent_tag_cooccurrences(self, min_shared: int = 2) -> list[tuple[str, str, int]]:

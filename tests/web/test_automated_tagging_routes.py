@@ -87,26 +87,12 @@ def test_catalog_uses_live_metadata_without_static_model_table(
     )
     client = make_web_client(routes.router)
 
-    paid = client.post(
-        "/api/automated-tagging/models",
-        json={"api_mode": "paid", "processing_tier": "flex"},
-    )
-    free = client.post(
-        "/api/automated-tagging/models",
-        json={"api_mode": "free", "processing_tier": "standard"},
-    )
+    response = client.post("/api/automated-tagging/models", json={})
 
-    assert paid.status_code == 200
-    assert paid.json()["models"][0]["input_token_limit"] == 1_000_000
-    assert {item["id"] for item in paid.json()["models"]} == {
-        "gemini-3.5-flash-lite",
-        "gemini-3.6-flash",
-    }
-    assert free.status_code == 200
-    assert {item["id"] for item in free.json()["models"]} == {
-        "gemini-3.5-flash-lite",
-        "gemini-3.6-flash",
-    }
+    assert response.status_code == 200
+    models = {item["id"]: item for item in response.json()["models"]}
+    assert set(models) == {"gemini-3.5-flash-lite", "gemini-3.6-flash"}
+    assert models["gemini-3.6-flash"]["input_token_limit"] == 1_000_000
 
 
 def test_page_is_not_available_when_extra_is_missing(monkeypatch, make_web_client) -> None:

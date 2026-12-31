@@ -121,8 +121,6 @@ def released_archive(db_path: Path, version: int) -> None:
                             "description": "foghorn beside the rocks",
                             # Repeated in another case: one tag, kept at its first spelling.
                             "tags": ["Lighthouse", "lighthouse", "Coast", 3],
-                            "tagged_by": "claude-code",
-                            "sources": ["https://example.com/lighthouse"],
                         }
                     ),
                 ),
@@ -157,10 +155,6 @@ def test_released_schema_upgrades_to_the_fresh_schema(tmp_path: Path, version: i
         assert [row["tweet_id"] for row in search_posts(store, "foghorn in:description").rows] == [
             "100"
         ]
-        tagging = store.conn.execute(
-            "SELECT tagger, state, sources FROM post_tagging WHERE tweet_id = '100'"
-        ).fetchone()
-        assert tuple(tagging) == ("claude-code", "done", '["https://example.com/lighthouse"]')
         assert not store.conn.execute(
             "SELECT 1 FROM archive WHERE record_type = 'media_tag'"
         ).fetchone()
@@ -228,8 +222,6 @@ def test_upgrade_marks_the_posts_geminis_usage_log_and_results_agree_on(
         for post, (_tags, _described, requests) in GEMINI_CASES.items()
         for status, kind in requests
     ]
-    # Post 100 is an agent's, which looked at it after Gemini did.
-    records.append({**records[0], "tweet_ids": ["100"]})
     log = tmp_path / "activity" / "ai-usage"
     log.mkdir(parents=True)
     lines = [json.dumps(record) for record in records]
@@ -246,7 +238,6 @@ def test_upgrade_marks_the_posts_geminis_usage_log_and_results_agree_on(
         store.close()
 
     assert saved == {
-        "100": ("done", "claude-code", 0),
         "201": ("gemini", "gemini-3.6-flash", 2),
         "202": ("gemini", "gemini-3.6-flash", 0),
         "203": ("gemini", "gemini-3.6-flash", 0),
@@ -259,28 +250,20 @@ def test_upgrade_without_a_usage_log_leaves_every_tag_to_the_owner(tmp_path: Pat
     store = ArchiveStore(db_path, create=False)
     try:
         rows = store.conn.execute("SELECT tweet_id, state FROM post_tagging ORDER BY tweet_id")
-        assert [tuple(row) for row in rows] == [("100", "done"), ("201", "failed")]
+        assert [tuple(row) for row in rows] == [("201", "failed")]
         assert store.saved_tags(["201"])["201"]["tags"] == ["Tag 0", "Tag 1"]
     finally:
         store.close()
 
 
-def test_upgrade_keeps_failed_attempts_and_posts_an_agent_left_untagged(tmp_path: Path) -> None:
+def test_upgrade_keeps_failed_attempts_and_descriptions_without_tags(tmp_path: Path) -> None:
     db_path = tmp_path / "archive.db"
     released_archive(db_path, 15)
-    # As v1.6.0 wrote them: a failed first attempt with its retry, an agent's result with no
-    # tags, and an owner's description left after its tags were removed.
-    looked_at = {
-        "description": "",
-        "tags": [],
-        "tagged_by": "codex",
-        "tagged_at": 1_764_900_000.5,
-        "unsure": ["Maru?"],
-    }
+    # As v1.6.0 wrote them: a failed first attempt with its retry, and an owner's description
+    # left after its tags were removed.
     rows = [
         ("301", "failed", "{}", "1764990000.25"),
-        ("302", "done", json.dumps(looked_at), "1764900000.5"),
-        ("303", "done", json.dumps({"description": "a harbor", "tags": []}), "1764900000.5"),
+        ("302", "done", json.dumps({"description": "a harbor", "tags": []}), "1764900000.5"),
     ]
     connection = sqlite3.connect(db_path)
     try:
@@ -301,16 +284,12 @@ def test_upgrade_keeps_failed_attempts_and_posts_an_agent_left_untagged(tmp_path
     store = ArchiveStore(db_path, create=False)
     try:
         moved = store.conn.execute(
-            "SELECT tweet_id, state, tagger, tagged_at, attempts, next_retry_at, unsure"
-            " FROM post_tagging WHERE tweet_id != '100' ORDER BY tweet_id"
+            "SELECT tweet_id, state, tagger, attempts, next_retry_at FROM post_tagging"
         )
         assert [tuple(row) for row in moved] == [
-            ("301", "failed", None, None, 3, 1_765_004_400.25, None),
-            ("302", "done", "codex", 1_764_900_000.5, 0, None, '["Maru?"]'),
+            ("301", "failed", None, 3, 1_765_004_400.25),
         ]
-        assert store.saved_tags(["301", "302", "303"]) == {
-            "303": {"tags": [], "description": "a harbor"}
-        }
+        assert store.saved_tags(["301", "302"]) == {"302": {"tags": [], "description": "a harbor"}}
         assert not store.conn.execute(
             "SELECT 1 FROM archive WHERE row_key LIKE 'tagging_retry:%'"
         ).fetchone()

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from io import StringIO
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -16,7 +16,6 @@ from tweetnook.tagging.accounting import AIUsageLedger
 from tweetnook.tagging.sdk import (
     automated_tagging_installed,
     list_models,
-    model_is_compatible,
 )
 from tweetnook.web.deps import mask_secrets, require_store, unmask, verify_credentials
 from tweetnook.web.runtime_config import save_server_config
@@ -30,8 +29,6 @@ class AutomatedTaggingUpdate(BaseModel):
 
 class ModelCatalogRequest(BaseModel):
     api_key: str | None = None
-    api_mode: Literal["free", "paid"] = "free"
-    processing_tier: Literal["standard", "flex"] = "standard"
 
 
 class AutomatedTaggingTestRequest(BaseModel):
@@ -202,14 +199,4 @@ def post_automated_tagging_models(
             status_code=502, detail=f"Could not load Gemini models: {error}"
         ) from error
 
-    return {
-        "models": [
-            model.model_dump()
-            for model in catalog
-            if model_is_compatible(
-                model,
-                api_mode=request.api_mode,
-                processing_tier=request.processing_tier,
-            )
-        ]
-    }
+    return {"models": [model.model_dump() for model in catalog]}

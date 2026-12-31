@@ -315,7 +315,7 @@ def test_undoing_a_merge_leaves_the_kept_tag_where_it_already_was(archive) -> No
 
     undone = cleanup.undo(store, done["id"], 1)
 
-    assert (undone["state"], undone["undoable"]) == ("undone", False)
+    assert undone["state"] == "undone"
     assert _tags(store, "1") == ["GTA 6"]
     assert _tags(store, "2") == ["GTA 6", "Trailers", "Grand Theft Auto VI"]
     assert store.agent_aliases() == {}
@@ -391,7 +391,7 @@ def test_undoing_one_change_keeps_what_the_others_did_to_the_same_posts(archive)
 
     undone = cleanup.undo(store, done["id"], 1)
 
-    assert (undone["state"], undone["undoable"]) == ("applied", True)
+    assert undone["state"] == "applied"
     assert [change["undone"] for change in undone["changes"]] == [True, False]
     assert _tags(store, "1") == ["GTA 6", "Grand Theft Auto VI"]
     assert store.agent_aliases() == {"gtavi": "Grand Theft Auto VI"}
@@ -467,40 +467,14 @@ def test_undoing_what_is_not_there(tagged) -> None:
 # What the owner and the agent read -------------------------------------------------------
 
 
-def test_recent_cleanups_list_what_changed_newest_first(tagged) -> None:
+def test_recent_cleanups_list_what_changed(tagged) -> None:
     first = _apply(tagged, _change("merge", "P5", "Persona 5", "one game"), _change("drop", "Nope"))
     _apply(tagged)
     tagged.agent_mark_tags_reviewed(["p5"], 0)
-    # A cleanup recorded without its posts' tags can be read but not undone.
-    with tagged.transaction():
-        tagged.conn.execute(
-            "INSERT INTO agent_cleanup_plans (created_at, client, changes, state, outcome) "
-            "VALUES (1, 'old', ?, 'applied', ?)",
-            (
-                '[{"action": "drop", "tag": "A", "into": "", "why": "x"},'
-                ' {"action": "drop", "tag": "B", "into": "", "why": "y"}]',
-                '["1. skipped by the owner", "2. dropped B"]',
-            ),
-        )
 
-    old, newest = cleanup.recent_cleanups(tagged)
+    [newest] = cleanup.recent_cleanups(tagged)
 
-    assert old["changes"] == [
-        {
-            "number": 2,
-            "action": "drop",
-            "tag": "B",
-            "into": "",
-            "why": "y",
-            "posts": None,
-            "undone": False,
-        }
-    ]
-    assert old["undoable"] is False
-    with pytest.raises(cleanup.PlanError, match="can't be undone"):
-        cleanup.undo(tagged, old["id"])
     assert (newest["id"], newest["client"], newest["state"]) == (first["id"], "agent", "applied")
-    assert newest["undoable"] is True
     assert newest["changes"] == [
         {
             "number": 1,

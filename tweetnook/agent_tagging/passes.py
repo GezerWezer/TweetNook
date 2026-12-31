@@ -62,7 +62,7 @@ class AgentTagging:
             ids = pick(self.store, count, claimed, busy_weeks(self.store, working), order)
             self.store.agent_claim(TAG_PASS, ids, batch_id)
         left = self.store.agent_untagged_count()
-        batch: dict[str, Any] = {"pass": TAG_PASS, "batch_id": batch_id, "left": left}
+        batch: dict[str, Any] = {"left": left}
         if not ids:
             batch.update(posts=[], claimed=len(claimed), claim_minutes=CLAIM_SECONDS // 60)
             if not left:
@@ -87,8 +87,6 @@ class AgentTagging:
             self.store.agent_claim(AUDIT_PASS, [tweet_id for tweet_id, _ in picked], batch_id)
         left = sum(1 for _ in audit_candidates(self.store, self.vocabulary, set()))
         batch: dict[str, Any] = {
-            "pass": AUDIT_PASS,
-            "batch_id": batch_id,
             "left": left,
             "audited": self.store.agent_audit_count(),
         }

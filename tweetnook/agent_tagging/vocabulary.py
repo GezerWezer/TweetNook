@@ -114,7 +114,6 @@ class Vocabulary:
     aliases: dict[str, str]
     _spellings: dict[str, str] = field(init=False)
     _rank: dict[str, int] = field(init=False)
-    _counts: dict[str, int] = field(init=False)
     _needles: dict[str, list[str]] = field(init=False)
     _needle_lengths: list[int] = field(init=False)
     _word_tags: dict[str, list[str]] = field(init=False)
@@ -125,7 +124,6 @@ class Vocabulary:
         self._spellings = {match_key(tag): tag for tag, _count in self.tags}
         self._spellings.update(self.aliases)
         self._rank = {tag: index for index, (tag, _count) in enumerate(self.tags)}
-        self._counts = dict(self.tags)
         self._needles = {}
         for tag, _count in self.tags:
             needle = tag_words(tag)
@@ -165,10 +163,6 @@ class Vocabulary:
             variants.setdefault(key, set()).add(tag)
         tags = sorted(((tag, count) for tag, count in counts.values()), key=lambda t: -t[1])
         return cls(tags=tags, variants=variants, aliases=store.agent_aliases())
-
-    def count(self, tag: str) -> int:
-        spelling = self._spellings.get(match_key(tag))
-        return self._counts.get(spelling, 0) if spelling else 0
 
     def exists(self, tag: str) -> bool:
         return match_key(tag) in self.variants
@@ -217,11 +211,8 @@ class Vocabulary:
         ]
         return sorted(found, key=self._rank.__getitem__)[:limit]
 
-    def word_set(self, tag: str) -> frozenset[str]:
-        """A multi-word tag's distinctive words, or an empty set."""
-        return self._tag_word_sets.get(tag, frozenset())
-
     def multi_word_tags(self) -> dict[str, frozenset[str]]:
+        """Each multi-word tag's distinctive words."""
         return self._tag_word_sets
 
     def colon_prefix_count(self, parent: str) -> int:

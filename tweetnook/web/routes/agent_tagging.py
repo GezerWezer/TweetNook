@@ -1,8 +1,8 @@
 """Internal routes the agent tagging MCP calls, and the Add-ons page's cleanup log.
 
 They aren't part of the public API: their shape follows the MCP's tools and may change with
-it. The MCP runs as a separate program, so these routes accept the app password as well as
-the browser session; a read-only app password can read but not tag. Undoing a cleanup takes
+it. The MCP calls them as a client with its own sign-in, so they accept the app password as
+well as the browser session; a read-only app password can read but not tag. Undoing a cleanup takes
 the browser session: no cleanup changes an undone tag again, and only the owner settles a
 tag that way. So does queueing Gemini's posts for retagging, which replaces their tags for good.
 """

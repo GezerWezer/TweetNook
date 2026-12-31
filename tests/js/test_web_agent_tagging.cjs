@@ -37,7 +37,6 @@ const CLEANUP = {
     created_at: 1_765_000_000,
     client: 'claude-code 2.1',
     state: 'applied',
-    undoable: true,
     changes: [
         { number: 1, action: 'merge', tag: 'persona5', into: 'Persona 5', why: 'spelling', posts: 2, undone: false },
         { number: 4, action: 'drop', tag: 'Funny', into: '', why: 'a mood word', posts: 1, undone: false },
@@ -47,7 +46,7 @@ const CLEANUP = {
 const undone = (...numbers) => {
     const changes = CLEANUP.changes.map(change => ({ ...change, undone: numbers.includes(change.number) }));
     const left = changes.some(change => !change.undone);
-    return { ...CLEANUP, changes, undoable: left, state: left ? 'applied' : 'undone' };
+    return { ...CLEANUP, changes, state: left ? 'applied' : 'undone' };
 };
 
 test('the list row says whether an agent is connected or tagging', async () => {
@@ -145,17 +144,14 @@ test('tags that became the same one share a row, and a dropped tag has its own',
     assert.equal(page.agentRowText(merged), 'persona5, Persona V to Persona 5');
     assert.equal(dropped.into, '');
     assert.equal(page.agentRowText(dropped), 'Funny removed');
-    // An old cleanup didn't count its posts.
-    assert.equal(page.agentChangeDetail({ ...CLEANUP.changes[1], posts: null }), 'a mood word');
-    assert.equal(page.agentChangeDetail({ ...CLEANUP.changes[1], posts: null, why: '' }), '');
+    assert.equal(page.agentChangeDetail({ ...CLEANUP.changes[1], posts: 1, why: '' }), '1 post');
 });
 
-test('a row can be undone while a tag in it stands, unless its cleanup kept no record', () => {
+test('a row can be undone while a tag in it stands', () => {
     const page = agentPage([], []);
     const rows = cleanup => plain(page.agentRows(cleanup).map(row => [row.canUndo, row.undone, row.numbers]));
     assert.deepEqual(rows(CLEANUP), [[true, false, [1, 5]], [true, false, [4]]]);
     assert.deepEqual(rows(undone(1, 4)), [[true, false, [5]], [false, true, []]]);
-    assert.deepEqual(rows({ ...CLEANUP, undoable: false }), [[false, false, [1, 5]], [false, false, [4]]]);
     // The button reads its row alone, so an undo reaches it (see agentRows).
     assert.match(FRAGMENT, /x-show="row\.canUndo"/);
 });
@@ -217,7 +213,7 @@ test('a refused undo is shown beside how the cleanup stands now', async () => {
     await page.undoAgentCleanup(CLEANUP, page.agentRows(CLEANUP)[0]);
 
     assert.equal(page.agentUndoError, 'Nothing left to undo: it may have been undone already.');
-    assert.equal(page.agentCleanups[0].undoable, false);
+    assert.equal(page.agentCleanups[0].state, 'undone');
     assert.equal(page.agentUndoBusy, '');
 });
 

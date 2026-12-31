@@ -279,12 +279,9 @@ def calculate_estimated_cost_usd(
     output_tokens: int,
     thinking_tokens: int,
     multiplier: Decimal = Decimal("1"),
-    service_tier: str | None = None,
 ) -> Decimal:
     """Calculate a reproducible Decimal estimate from decomposed usage."""
 
-    if service_tier is not None:
-        multiplier = pricing_multiplier(service_tier)
     prompt = max(int(input_tokens), 0)
     cached = max(min(int(cached_tokens), prompt), 0)
     uncached = prompt - cached
@@ -303,8 +300,5 @@ def minimum_input_cost_usd(
     input_tokens: int,
     *,
     multiplier: Decimal = Decimal("1"),
-    service_tier: str | None = None,
 ) -> Decimal:
-    if service_tier is not None:
-        multiplier = pricing_multiplier(service_tier)
     return multiplier * Decimal(max(int(input_tokens), 0)) * pricing.input_per_token

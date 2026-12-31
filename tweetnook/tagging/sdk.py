@@ -6,7 +6,7 @@ import asyncio
 import importlib.util
 from contextlib import suppress
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any
 
 
 class AutomatedTaggingUnavailable(RuntimeError):
@@ -94,22 +94,6 @@ def model_from_api(model: Any) -> GeminiModel | None:
         supported_methods=methods,
         thinking=bool(_attribute(model, "thinking", default=False)),
     )
-
-
-def model_is_compatible(
-    model: GeminiModel,
-    *,
-    api_mode: Literal["free", "paid"],
-    processing_tier: Literal["standard", "flex"],
-) -> bool:
-    """Return whether live metadata is sufficient to offer a model in Settings.
-
-    The Gemini catalog does not expose every capability used by the tagger, so model-specific
-    thinking, structured-output, media, Search, Interactions, and processing-tier compatibility is
-    left to the user to confirm in Google's model documentation.
-    """
-    del api_mode, processing_tier
-    return any(method.casefold() == "generatecontent" for method in model.supported_methods)
 
 
 def list_models(

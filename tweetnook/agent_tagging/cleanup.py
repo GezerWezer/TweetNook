@@ -213,15 +213,13 @@ def undo(store: ArchiveStore, cleanup_id: int, number: int | None = None) -> dic
     """Take back one change of a cleanup, or all of them: each post gets the tags it would
     have had without them, and keeps what was added or removed since.
 
-    An undone tag stays reviewed, so no later cleanup makes the same change again.
+    An undone tag is locked, so no later cleanup makes the same change again.
     """
     with store.transaction():
         cleanup = store.agent_cleanup(cleanup_id)
         if cleanup is None:
             raise LookupError(f"no cleanup {cleanup_id}")
-        entries = _entries(cleanup)
-        if entries is None:
-            raise PlanError("This cleanup can't be undone.")
+        entries = cleanup["outcome"]
         if number is not None and all(entry["number"] != number for entry in entries):
             raise LookupError(f"cleanup {cleanup_id} has no change {number}")
         undoing = [e for e in entries if not e["undone"] and number in (None, e["number"])]
@@ -394,32 +392,13 @@ def _patched(tags: list[str], was: list[str], now: list[str]) -> list[str]:
     return kept + [tag for key, tag in current.items() if key not in had and key not in have]
 
 
-def _entries(cleanup: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """What each change of a cleanup did, or None for one recorded without the detail an undo
-    needs."""
-    outcome = cleanup["outcome"]
-    if cleanup["state"] not in ("applied", "undone") or not isinstance(outcome, list):
-        return None
-    return outcome if all(isinstance(entry, dict) for entry in outcome) else None
-
-
 def _public(cleanup: dict[str, Any]) -> dict[str, Any]:
     """A cleanup as Settings lists it, without the undo log's post tags."""
-    entries = _entries(cleanup)
-    if entries is None:
-        # An outcome line per change, which says when the owner left one out.
-        lines = enumerate(zip(cleanup["changes"], cleanup["outcome"] or [], strict=False), 1)
-        changes = [
-            {"number": number, **change, "posts": None, "undone": False}
-            for number, (change, line) in lines
-            if not str(line).startswith(f"{number}. skipped")
-        ]
-    else:
-        changes = [{k: v for k, v in entry.items() if k != "before"} for entry in entries]
+    entries = cleanup["outcome"]
+    changes = [{k: v for k, v in entry.items() if k != "before"} for entry in entries]
     return {
         **{key: cleanup[key] for key in ("id", "created_at", "client", "state")},
         "changes": changes,
-        "undoable": entries is not None and any(not entry["undone"] for entry in entries),
     }
 
 
@@ -489,14 +468,12 @@ def _cooccurring_groups(
         shared_by_pair[pair] = shared_by_pair.get(pair, 0) + shared
     groups: list[list[str]] = []
     for (k1, k2), shared in sorted(shared_by_pair.items(), key=lambda item: (-item[1], item[0])):
-        if shared < COOCCUR_MIN_SHARED:
-            continue
         if k1 not in changeable or k2 not in changeable:
             continue
         if k1 not in unreviewed and k2 not in unreviewed:
             continue
         c1, c2 = counts.get(k1, 0), counts.get(k2, 0)
-        if not c1 or not c2 or c1 > AUTO_MAX_POSTS or c2 > AUTO_MAX_POSTS:
+        if c1 > AUTO_MAX_POSTS or c2 > AUTO_MAX_POSTS:
             continue
         if shared / min(c1, c2) < COOCCUR_MIN_OVERLAP:
             continue

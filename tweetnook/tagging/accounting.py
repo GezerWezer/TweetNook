@@ -41,16 +41,14 @@ class SearchAccounting:
     source: Literal[
         "usage",
         "interaction_steps",
-        "steps",  # legacy spelling accepted when reading older callers
         "unknown",
-        "unavailable",  # legacy spelling accepted when reading older callers
         "disabled",
     ]
     queries: tuple[str, ...] = ()
 
     @property
     def reliable(self) -> bool:
-        return self.source in {"usage", "interaction_steps", "steps", "disabled"}
+        return self.source in {"usage", "interaction_steps", "disabled"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -828,20 +826,6 @@ class AIUsageLedger:
             for bucket in value["daily"].values()
         ):
             return None
-        value["version"] = LEDGER_VERSION
-        value.setdefault("unknown_cost_requests", 0)
-        buckets = [
-            value.get("lifetime"),
-            *value.get("models", {}).values(),
-            *value.get("daily", {}).values(),
-            *value.get("monthly", {}).values(),
-        ]
-        for bucket in buckets:
-            if isinstance(bucket, dict):
-                if "estimated_cost_usd" not in bucket:
-                    bucket["estimated_cost_usd"] = str(bucket.get("cost_usd", "0"))
-                bucket.setdefault("cost_usd", str(bucket["estimated_cost_usd"]))
-                bucket.setdefault("requests", 0)
         return value
 
     def _log_sizes(self) -> dict[str, int]:
@@ -999,15 +983,6 @@ class AIUsageLedger:
             "today_unpriced_requests": int(today.get("unpriced_requests", 0)),
         }
 
-    def daily_spend(self, *, now: datetime | None = None) -> Decimal:
-        return Decimal(self.statistics(now=now)["today_cost_usd"])
-
-    def daily_unknown_cost_requests(self, *, now: datetime | None = None) -> int:
-        return int(self.statistics(now=now)["today_unknown_cost_requests"])
-
-    def daily_unpriced_requests(self, *, now: datetime | None = None) -> int:
-        return int(self.statistics(now=now)["today_unpriced_requests"])
-
     def daily_budget_usage(self, *, now: datetime | None = None) -> dict[str, Any]:
         """Read known estimates and uncertainty reservations from one snapshot."""
         stats = self.statistics(now=now)
@@ -1022,6 +997,3 @@ class AIUsageLedger:
 
     def monthly_search_count(self, *, now: datetime | None = None) -> int:
         return int(self.statistics(now=now)["search_queries_this_month"])
-
-    def search_available(self, *, reserve: int, now: datetime | None = None) -> bool:
-        return self.monthly_search_count(now=now) < SEARCH_MONTHLY_ALLOWANCE - reserve
