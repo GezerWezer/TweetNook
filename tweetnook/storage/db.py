@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
     from .like_order import LikeOrder, PageObservations
     from .schema import MigrationReport
 
+
+# As long as sqlite3.connect waits for another connection's lock by default.
+LOCK_WAIT_SECONDS = 5.0
 
 # Pages read by browsing and search: the contentless FTS index blobs, membership
 # rows, and the canonical objects that availability overlays onto them. LENGTH()
@@ -74,6 +78,23 @@ class ConnectionMixin:
     def _before_commit(self) -> None:
         """Bring derived tables up to date inside a write transaction that changed rows."""
 
+    def _begin_write(self) -> None:
+        """Take the write lock, waiting for whatever holds it.
+
+        SQLite only waits by itself while this connection has nothing open. The Web server's
+        threads share one, and with a read of any of them unfinished SQLite refuses at once, both
+        when another process holds the lock and when one has saved something since that read began.
+        """
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+        while True:
+            try:
+                self.conn.execute("BEGIN IMMEDIATE")
+                return
+            except sqlite3.OperationalError as error:
+                if not is_busy(error) or time.monotonic() >= deadline:
+                    raise
+            time.sleep(0.01)
+
     @contextmanager
     def transaction(self, *, write: bool = True, allow_nested: bool = True) -> Iterator[None]:
         """Own one serialized transaction, nesting store helpers by savepoint.
@@ -94,9 +115,12 @@ class ConnectionMixin:
             if write and self._read_only:
                 raise RuntimeError("Cannot write through a read-only store")
             savepoint = f"store_{self._transaction_depth}"
-            self.conn.execute(
-                f"SAVEPOINT {savepoint}" if nested else "BEGIN IMMEDIATE" if write else "BEGIN"
-            )
+            if nested:
+                self.conn.execute(f"SAVEPOINT {savepoint}")
+            elif write:
+                self._begin_write()
+            else:
+                self.conn.execute("BEGIN")
             before = self.conn.total_changes
             self._transaction_depth += 1
             try:
