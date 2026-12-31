@@ -252,6 +252,66 @@ def test_a_thread_answer_is_saved_without_the_rest_of_the_thread() -> None:
     assert _fetch(handler).payload == {"code": 200, "status": post, "thread": None}
 
 
+def _replies(handler, cursor: str | None = None) -> fxtwitter.FxRepliesPage | None:
+    async def run() -> fxtwitter.FxRepliesPage | None:
+        async with httpx.AsyncClient(
+            base_url="https://fx.test", transport=httpx.MockTransport(handler)
+        ) as client:
+            return await fxtwitter.fetch_fx_replies(
+                client, "9", cursor, attempts=2, sleep=_no_sleep
+            )
+
+    return asyncio.run(run())
+
+
+def test_a_page_of_replies_is_asked_for_by_its_cursor() -> None:
+    asked: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append((request.url.path, request.url.params.get("cursor")))
+        return httpx.Response(
+            200,
+            json={
+                "code": 200,
+                "status": {**fx_status("9"), "replies": 41},
+                "replies": [fx_status("10"), {"type": "tombstone", "id": "11"}],
+                "cursor": {"bottom": "next+/=&page"},
+            },
+        )
+
+    first = _replies(handler)
+    second = _replies(handler, first.next_cursor)
+
+    assert asked == [
+        ("/2/conversation/9", None),
+        ("/2/conversation/9", "next+/=&page"),
+    ]
+    assert [reply["id"] for reply in second.replies] == ["10"]
+    assert (second.next_cursor, second.reply_count) == ("next+/=&page", 41)
+
+
+def test_a_page_without_replies_is_the_end_whatever_cursor_it_sends() -> None:
+    page = _replies(
+        lambda _request: httpx.Response(
+            200,
+            json={"code": 200, "status": None, "replies": [], "cursor": {"bottom": "still"}},
+        )
+    )
+
+    assert (page.replies, page.next_cursor, page.reply_count) == ([], None, None)
+
+
+def test_replies_of_a_post_fxtwitter_cannot_show_differ_from_a_failure() -> None:
+    assert _replies(lambda _request: httpx.Response(404, json={"code": 404})) is None
+    for failing in (
+        httpx.Response(500, json={"code": 500}),
+        httpx.Response(200, json={"code": 200, "status": fx_status("9")}),
+        httpx.Response(200, text="<html>"),
+    ):
+        with pytest.raises(httpx.HTTPError):
+            _replies(lambda _request, failing=failing: failing)
+
+
 def test_account_lookups_stop_once_fxtwitter_is_down() -> None:
     requests: list[str] = []
 

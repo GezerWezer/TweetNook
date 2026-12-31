@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 import unicodedata
+from collections.abc import Collection
 from typing import Any
 
 from tweetnook.core.media_metadata import aspect_ratio_for_media
@@ -88,16 +89,40 @@ def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> st
     return (root.get("author") or {}).get("username")
 
 
+def _branches(relations: list[dict], roots: Collection[str]) -> list[dict]:
+    """The tree's relations for these direct replies and everything under them."""
+    kept = set(roots)
+    branches = []
+    # Nearest levels come first, so a reply's parent is always seen before it.
+    for relation in relations:
+        if relation["tweet_id"] in kept or (
+            relation["depth"] > 1 and relation["target_tweet_id"] in kept
+        ):
+            kept.add(relation["tweet_id"])
+            branches.append(relation)
+    return branches
+
+
 def conversation_payload(
-    store: Any, tweet_id: str, *, reply_limit: int | None = None
+    store: Any,
+    tweet_id: str,
+    *,
+    reply_limit: int | None = None,
+    only_replies: Collection[str] | None = None,
 ) -> dict[str, Any] | None:
-    """The post with its saved parents and reply tree, or None when the archive lacks it."""
+    """The post with its saved parents and reply tree, or None when the archive lacks it.
+
+    ``only_replies`` leaves out every direct reply but these, for adding them to a
+    conversation already on screen.
+    """
     ancestor_ids = store.ancestor_chain(tweet_id, limit=PARENT_LIMIT + 1)
     parents_truncated = len(ancestor_ids) > PARENT_LIMIT
     ancestor_ids = ancestor_ids[:PARENT_LIMIT]
     related_ids = {tweet_id, *ancestor_ids}
 
     descendant_relations, reply_tree_truncated = store.reply_subtree(tweet_id, limit=reply_limit)
+    if only_replies is not None:
+        descendant_relations = _branches(descendant_relations, only_replies)
     all_relations = descendant_relations
     for relation in descendant_relations:
         related_ids.add(relation["tweet_id"])

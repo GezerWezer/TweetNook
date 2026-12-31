@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -257,6 +258,50 @@ async def fetch_fx_statuses(
             if errors >= FX_OUTAGE_ERRORS:
                 return results, True
     return results, False
+
+
+@dataclass(slots=True)
+class FxRepliesPage:
+    """One page of a post's replies, most liked first."""
+
+    replies: list[dict[str, Any]]
+    # None at the end.
+    next_cursor: str | None
+    reply_count: int | None = None
+
+
+async def fetch_fx_replies(
+    client: httpx.AsyncClient,
+    tweet_id: str,
+    cursor: str | None,
+    *,
+    attempts: int,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> FxRepliesPage | None:
+    """Fetch one page of replies, or None when FxTwitter can't show the post itself, which it
+    then has no replies for either. Raises ``httpx.HTTPError`` when it doesn't answer."""
+
+    path = f"/2/conversation/{tweet_id}"
+    if cursor:
+        path += f"?cursor={quote(cursor, safe='')}"
+    http_status, payload, failure = await _get(client, path, attempts=attempts, sleep=sleep)
+    if http_status in {401, 404, 410}:
+        return None
+    replies = payload.get("replies") if isinstance(payload, dict) else None
+    if http_status != 200 or not isinstance(replies, list):
+        raise httpx.HTTPError(failure or f"FxTwitter returned HTTP {http_status}")
+    # FxTwitter goes on sending a cursor after the last reply, so a page without any is the end.
+    status, following = payload.get("status"), payload.get("cursor") if replies else None
+    count = status.get("replies") if isinstance(status, dict) else None
+    return FxRepliesPage(
+        replies=[
+            reply
+            for reply in replies
+            if isinstance(reply, dict) and reply.get("type") == "status" and reply.get("id")
+        ],
+        next_cursor=following.get("bottom") if isinstance(following, dict) else None,
+        reply_count=count if isinstance(count, int) else None,
+    )
 
 
 def classify_fx_account(user_id: str, http_status: int | None, payload: Any) -> FxAccountState:
