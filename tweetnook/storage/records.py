@@ -184,7 +184,8 @@ class RecordsMixin(ConnectionMixin):
         for row in self._rows_for_values(
             RecordType.MEDIA, "tweet_id", [tweet_id for tweet_id, _media_id in media_keys]
         ):
-            if key := media_keys.get((row["tweet_id"], numeric_media_id(row["media_key"]))):
+            media_id = numeric_media_id(row["media_key"])
+            if media_id is not None and (key := media_keys.get((row["tweet_id"], media_id))):
                 saved.setdefault(key, row)
         return saved
 
