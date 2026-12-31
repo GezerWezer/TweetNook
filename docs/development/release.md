@@ -37,9 +37,15 @@ A pushed `v*` tag triggers `.github/workflows/release.yml`:
 3. Publish through the protected PyPI environment using trusted publishing.
 4. Create a GitHub Release with distributions, `install.sh` and `compose.yaml`.
 5. Build, check and publish the [Docker image](#docker-image).
-6. Build and deploy the static demonstration site to GitHub Pages.
+6. Build and deploy the static demonstration site to GitHub Pages, except for a [pre-release](#pre-releases).
 
-Release notes are extracted from the matching changelog version's Upgrade notes, Added, Changed and Fixed sections. The workflow rejects an empty extraction and doesn't publish a Highlights section. It ends the notes with a comparison link to the preceding tag, when one exists, and a link to GitHub Sponsors. That link isn't in `CHANGELOG.md`, where it would repeat under every version.
+Release notes are extracted from the matching changelog version's Upgrade notes, Added, Changed and Fixed sections. The workflow rejects an empty extraction and doesn't publish a Highlights section. It ends the notes with a comparison link to the preceding tag, when one exists (for a release, the preceding release's), and a link to GitHub Sponsors. That link isn't in `CHANGELOG.md`, where it would repeat under every version.
+
+## Pre-releases
+
+Any version that isn't plain `X.Y.Z` is published as a pre-release. Use Python's form in the package version and the tag, such as `1.7.0rc1` and `v1.7.0rc1`, and give it its own section in `CHANGELOG.md`, which its notes come from. Tag it on the branch it was built from and leave `main` alone, because `main` holds released code.
+
+Nobody gets a pre-release without asking for it. GitHub marks it as one and keeps the last release as the latest, `latest` and the minor version stay where they are on the Docker image, and the public demo doesn't change. pip skips pre-releases, so installing or updating without a version still gets the last release. To try one, pass its version to the installer (`--version 1.7.0rc1`) or use its Docker tag. `tweetnook update` later moves it to the next release, but not to another pre-release.
 
 ## Docker image
 
