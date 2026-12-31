@@ -39,7 +39,7 @@ A pushed `v*` tag triggers `.github/workflows/release.yml`:
 5. Build, check and publish the [Docker image](#docker-image).
 6. Build and deploy the static demonstration site to GitHub Pages.
 
-Release notes are extracted from the matching changelog version's Upgrade notes, Added, Changed and Fixed sections. The workflow rejects an empty extraction and doesn't publish a Highlights section. Include a comparison link to the preceding tag when one exists.
+Release notes are extracted from the matching changelog version's Upgrade notes, Added, Changed and Fixed sections. The workflow rejects an empty extraction and doesn't publish a Highlights section. It ends the notes with a comparison link to the preceding tag, when one exists, and a link to GitHub Sponsors. That link isn't in `CHANGELOG.md`, where it would repeat under every version.
 
 ## Docker image
 
