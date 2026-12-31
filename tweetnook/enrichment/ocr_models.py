@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import os
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,6 +29,10 @@ from tweetnook.client.base import DEFAULT_USER_AGENT
 from tweetnook.config import OcrConfig, OcrSize
 from tweetnook.core.dev_replay import client_transport
 from tweetnook.core.fileio import owned_temp, publish_file
+
+# ONNX Runtime, which RapidOCR runs on, reports its use to Microsoft unless this is set when it
+# loads. Every module that loads RapidOCR imports this one first.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 Task = Literal["det", "rec"]
 
