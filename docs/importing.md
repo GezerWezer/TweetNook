@@ -1,78 +1,92 @@
 # Imports
 
-An official archive is a useful starting point if you've used X for years. It can bring over older tweets, likes, and media that a live sync may not reach.
+An official X data export is the best way to bring in years of older tweets, likes, and media that syncing alone may not reach.
+
+## What an X archive includes
+
+- **Included:** Your authored tweets, deleted tweets (if present in the export), likes, and media bundled with your tweets.
+- **Left out by X:** Bookmarks are not included in official exports, and exported likes only carry a post ID with partial text or a link.
+
+## What an import does
+
+Every import loads your tweets, deleted tweets, likes, and bundled media from the export onto disk, and anything saved so far stays in your archive if a run is interrupted. Unless you choose an offline import (**Jobs → Import X archive → Offline import** or `--offline`), TweetNook also looks up missing post details for incomplete likes and other partial entries through FxTwitter (for public posts) and your X account if connected.
+
+What happens next depends on how you started the import:
+
+- **During Setup:** TweetNook also downloads remaining media and video captions from the export. Once preparation succeeds and you finish Setup with X connected, it automatically starts **First sync** to finish any remaining details and sync your chosen collections (including bookmarks).
+- **From Jobs or the command line:** If X is connected, the import reconciles tweets and likes represented in the export alongside filling in missing details, without syncing bookmarks or running a separate media download. Run **Sync** or **Download media** afterward to bring in bookmarks and remaining media, or pass `--defer-followup` on the command line to download media instead of reconciling.
 
 ## Download your archive
 
-In X, open Settings and privacy, then Your account, and request a download of your data archive. X prepares it for you and provides a ZIP when it's ready. The [X archive-download guide](https://help.x.com/en/managing-your-account/how-to-download-your-x-archive) has the account-side steps.
+Request your archive from [X's download page](https://x.com/settings/download_your_data) (in X: **Settings and privacy → Your account → Download an archive of your data**). X prepares the file and notifies you when the `.zip` is ready. See the [X archive-download guide](https://help.x.com/en/managing-your-account/how-to-download-your-x-archive) for account-side steps. Keep the original `.zip` somewhere safe.
 
-## Browser import
+## Import in the browser
 
-In Setup, choose the archive import option. If you've finished Setup, open it again from Settings > Access > Run setup again. Upload the original ZIP and start the import. You can continue connecting your X account and choosing collections while it runs. It saves local data, fills in available post details, then downloads media. You can close the page while it works.
+During **Setup**, upload the `.zip` file you downloaded from X and start the import. You can finish connecting your X account and choosing collections while it runs in the background. Once preparation succeeds and Setup finishes with X connected, TweetNook starts your first sync automatically.
 
-Once the import succeeds and Setup is complete with X connected, TweetNook starts the first sync of your chosen collections. Watch Jobs for progress; Settings > Logs keeps the run's details. If enrichment or media stops, saved posts remain browsable and automatic preparation waits for you to [resume the failed task](#resume-an-import).
+If you have already finished Setup, you can import an archive anytime from **Jobs → Import X archive** (which also offers **Offline import** and **Replace the earlier import**), or reopen Setup from **Settings → Access → Run setup again**.
 
-After import, the same page of Setup can clear the uploaded ZIP. This removes the staged copy and keeps imported posts and media.
+Watch progress in **Jobs**; full logs are kept under **Settings → Logs**. After importing through Setup, you can clear the uploaded `.zip` from the same step — removing that temporary upload keeps all imported posts and media.
 
-## Command-line import
+## Import from the command line
+
+Pass either the `.zip` file or an extracted archive folder:
 
 ```bash
 tweetnook import x-archive /path/to/twitter-archive.zip
 tweetnook import x-archive /path/to/extracted-archive
 ```
 
-A normal CLI import copies local data, reconciles authored/liked collections represented in the export when credentials are available, and fills in missing post details. Run Download media separately to fetch files absent from the export, or use `--defer-followup` for the browser import's sequence.
+By default, a CLI import loads local files, reconciles tweets and likes represented in the export if X is connected, and fills in missing post details. Run `tweetnook media download` afterward to fetch media absent from the export, or pass `--defer-followup` to load, fill details, and download media without running a sync.
 
-To load only the files you already have:
+To import only from local files without making any network requests:
 
 ```bash
 tweetnook import x-archive /path/to/twitter-archive.zip --offline
 ```
 
-This imports local data and media without network follow-up. You can browse it straight away and connect an account later.
+Without `--offline`, imports look up public post details through FxTwitter by default even when X is not connected (unless FxTwitter is turned off in **Settings → Advanced**).
 
-## Network access and import modes
+## Importing multiple archives
 
-With FxTwitter enabled (the default), both browser and normal CLI imports send post IDs to that service to fill in public details. This can happen without X cookies, even when the log says authenticated collection reconciliation was skipped. Use `--offline` for a local-only import.
+If you have downloaded more than one X archive over the years, you can import all of them into the same TweetNook archive. Start with your newest export, then import older ones afterward from **Jobs → Import X archive**, by reopening Setup (**Settings → Access → Run setup again**), or from the command line.
+
+Importing an older export does not discard data from newer imports or live syncing. Instead, it merges in posts, likes, and media that disappeared from X before your newer export was made. Leave **Replace the earlier import** (or `--regen`) off so previous imports are kept.
 
 ## Import options
 
-| Option | When it's useful |
+| Option | What it does |
 | --- | --- |
-| `--offline` | You want to import entirely from local files. |
-| `--no-enrich` | You want the import's live collection pass but want to postpone individual post completion. Use `--offline` to avoid network follow-up. |
-| `--detail-lookups 100` | You want to limit the number of imported posts completed during this import. A positive value requests those lookups even with `--no-enrich`; `0` adds no separate limit. |
-| `--defer-followup` | Import, fill in details and download media now, leaving live collection sync for Setup to start separately. |
-| `--regen` | You deliberately want to replace data and media owned by all previous archive imports. Back up first. Data collected by live sync is kept. |
-| `--sample-limit 100` | You want a trial import. This limits each supported category, rather than the combined total, and still reads the full input. Rerun without it for a full import. |
-| `--debug` | You need a more detailed import log for a support report. |
+| `--offline` | Import only local data and bundled media, without contacting X or FxTwitter. |
+| `--no-enrich` | Sync collections if connected, but postpone filling in individual incomplete posts. Use `--offline` to skip all network requests. |
+| `--detail-lookups 100` | Fill in at most 100 incomplete posts during this import (works even with `--no-enrich`; `0` means no cap). |
+| `--defer-followup` | Import, fill in details, and download media now without running a live collection sync (matches what Setup runs). |
+| `--regen` | Remove posts and media from previous archive imports before reimporting. Back up first. Posts collected by live syncing are kept. |
+| `--sample-limit 100` | Trial import capped at 100 items per category (still reads the full archive). Re-run without it for a full import. |
+| `--debug` | Print detailed timing diagnostics for troubleshooting. |
 
 ## Resume an import
 
-If local ingest is interrupted, rerun the same command. Equivalent ZIP and extracted-folder contents are recognized as the same import. Reimporting a completed archive avoids duplicating its posts; a newer export can add material.
+If an import stops partway through, everything saved so far stays in your archive:
 
-For media still pending, choose Download media in Jobs. If items are marked failed, fix the reported problem and enable Retry failed downloads, or run:
+- **Interrupted local import:** Re-run the same command (or upload the archive again). TweetNook recognizes already completed archives and avoids duplicating posts, while a newer export adds new content.
+- **Incomplete post details:** If imported posts still need details, a banner at the top of the feed shows how many remain. Connect X and click **Continue enrichment** (or resume **First sync** in **Jobs** if it is waiting or needs a retry), or run:
 
-```bash
-tweetnook media download --retry-failed
-```
+  ```bash
+  tweetnook import enrich
+  ```
 
-This downloads saved public media URLs without an X connection. Normal syncs and downloads leave previously failed items alone unless retrying is enabled.
+  This fills in remaining imported posts, then catches up your configured collections. Pass `--limit 100` to cap how many imported posts are completed before syncing collections. After a complete export, **First sync** stops walking Likes once it reaches your last sync or overlaps your imported likes; run `tweetnook sync likes --backfill` if you want to scan further back for gaps.
+- **Pending or failed media:** Run **Download media** in **Jobs** (or `tweetnook media download`). Previously failed downloads are skipped unless you enable **Retry failed downloads** in **Jobs** or run:
 
-If some imported posts still lack details, the feed shows how many remain. Connect X and choose Continue enrichment there, or run:
-
-```bash
-tweetnook import enrich
-```
-
-This finishes those posts, then syncs your collections. It runs as First sync, which Jobs lists while it's waiting or running and after it fails, so you can start it again. Both First sync and Sync require X credentials. `import enrich --limit 100` completes at most 100 eligible imported posts before syncing your configured collections; the limit doesn't cap that sync. Without credentials, you can continue browsing and downloading media. A deferred import can also fill public details through FxTwitter, but posts needing account access must wait until you connect.
-
-First sync reads your likes back to where the last finished Likes sync began. If there hasn't been one, it stops after two consecutive pages contain only likes from a complete export. Use `tweetnook sync likes --backfill` to look for gaps further back. You can request the shortcut explicitly with `tweetnook sync likes --catch-up`. Other collections, and partial or sampled exports with no finished sync before them, keep the full history walk.
+  ```bash
+  tweetnook media download --retry-failed
+  ```
 
 ## After importing
 
-Some posts may remain incomplete, protected or unavailable. TweetNook keeps what it has; an unavailable post doesn't mean the whole import failed. Later runs can add details when they're accessible.
+Some older posts will remain deleted, protected, or unavailable on X. TweetNook keeps whatever the export contained, and can still fill in posts later if an account becomes available again.
 
-Likes can be browsed in liked order as well as by post date. Older archive history may have uncertain ordering, so that view isn't an exact record of when each like happened.
+Likes can be browsed in liked order as well as by post date. Older archive history has approximate ordering in X's export, so the oldest likes are not an exact timestamped log.
 
-See [completing saved posts](syncing.md#post-details) for conversations, Articles, and media, and [maintenance](maintenance.md) for backups and moving an archive.
+Next, see [syncing and post details](syncing.md#post-details) for threads, Articles, and media, or [maintenance](maintenance.md) for backups and moving an archive.

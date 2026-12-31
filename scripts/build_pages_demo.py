@@ -17,6 +17,7 @@ WEB_ROOT = ROOT / "tweetnook" / "web"
 DEMO_ROOT = ROOT / "demo"
 DEMO_MEDIA_ROOT = DEMO_ROOT / "demo media"
 DEMO_CONFIG = DEMO_ROOT / "config.json"
+OPENAPI_SPEC = ROOT / "docs" / "openapi-v1.json"
 
 ALLOWED_COLLECTIONS = {"bookmark", "like", "tweet"}
 ALLOWED_MEDIA = {"photo", "video", "animated_gif"}
@@ -251,6 +252,16 @@ def _page_module() -> Any:
     return module
 
 
+def _api_docs_page_module() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "tweetnook_api_docs_page", WEB_ROOT / "api_docs_page.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def _assemble_page() -> tuple[str, list[str]]:
     """The production page and the names of the Nook packs it should load."""
     module = _page_module()
@@ -359,10 +370,32 @@ def build_pages_demo(output: Path, *, version: str, base_path: str) -> Path:
     (output / "404.html").write_text(rendered, encoding="utf-8")
     (output / ".nojekyll").touch()
 
+    _require(OPENAPI_SPEC.is_file(), f"OpenAPI spec does not exist: {OPENAPI_SPEC}")
+    openapi_text = OPENAPI_SPEC.read_text(encoding="utf-8")
+    openapi_data = json.loads(openapi_text)
+    _require(isinstance(openapi_data, dict) and "openapi" in openapi_data, "invalid OpenAPI spec")
+    api_spec_out = output / "api" / "v1" / "openapi.json"
+    api_spec_out.parent.mkdir(parents=True, exist_ok=True)
+    api_spec_out.write_text(openapi_text, encoding="utf-8")
+    asset_version = quote(version, safe="")
+    api_docs_html = _api_docs_page_module().render_api_docs_page(
+        spec_url=f"{normalized_base}api/v1/openapi.json?v={asset_version}",
+        base_path=normalized_base,
+        version=version,
+        allow_try=False,
+        back_label="Back to demo",
+        demo=True,
+    )
+    api_docs_out = output / "api" / "docs" / "index.html"
+    api_docs_out.parent.mkdir(parents=True, exist_ok=True)
+    api_docs_out.write_text(api_docs_html, encoding="utf-8")
+
     expected = [
         output / "index.html",
         output / "404.html",
         output / ".nojekyll",
+        output / "api" / "docs" / "index.html",
+        output / "api" / "v1" / "openapi.json",
         output / "static" / "css" / "styles.css",
         output / "static" / "js" / "app.js",
         output / "demo" / "data.json",

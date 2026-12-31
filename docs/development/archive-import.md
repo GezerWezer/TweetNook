@@ -51,5 +51,3 @@ The raw upload byte limit doesn't impose a complete decompressed-size, entry-cou
 Manifests distinguish completed, sampled and failed local ingest. A stopped live follow-up leaves its manifest completed with refreshed enrichment counts, and the run itself reports the stop. Setup's imported-readiness predicate accepts sampled state, while duplicate/full-follow-up paths require completed state. Keep that distinction explicit when changing the state model.
 
 Detail completion checkpoints progress and keeps per-post retry state. Authentication expiry, unrecoverable protocol errors, exhausted rate limits or repeated missing focal results stop the pass after prior work is saved. A missing focal result alone does not establish deletion.
-
-The general authenticated activity-import route accepts server-readable ZIP/directory paths. It has the authority of the local administrator; the fixed Setup upload path doesn't reduce that separate route's trust boundary.

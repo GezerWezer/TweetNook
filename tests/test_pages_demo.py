@@ -315,6 +315,19 @@ def test_static_builder_creates_subpath_safe_public_artifact(tmp_path: Path) -> 
     assert all((output / url).is_file() for _, url in packs)
     assert "fetch('/api/setup')" not in html.split('src="demo/demo-api.js?', 1)[0]
 
+    api_docs_html = (output / "api" / "docs" / "index.html").read_text(encoding="utf-8")
+    assert 'spec-url="/tweetnook/api/v1/openapi.json?v=0.0.9"' in api_docs_html
+    assert 'allow-try="false"' in api_docs_html
+    assert 'allow-authentication="false"' in api_docs_html
+    assert 'href="/tweetnook/"' in api_docs_html
+    assert "<base " not in api_docs_html
+    api_assets = re.findall(r'(?:src|href)="(/tweetnook/static/[^"?]+)\?v=0\.0\.9"', api_docs_html)
+    assert "/tweetnook/static/vendor/rapidoc/rapidoc-min.js" in api_assets
+    assert all((output / url.removeprefix("/tweetnook/")).is_file() for url in api_assets)
+    assert (output / "api" / "v1" / "openapi.json").read_text(encoding="utf-8") == (
+        ROOT / "docs" / "openapi-v1.json"
+    ).read_text(encoding="utf-8")
+
 
 @pytest.mark.parametrize("poster", ["https://example.test/poster.jpg", "demo/media/missing.webp"])
 def test_fixture_rejects_remote_or_missing_video_posters(poster: str) -> None:

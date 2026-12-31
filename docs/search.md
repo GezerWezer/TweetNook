@@ -1,6 +1,6 @@
 # Search
 
-Start with a word you remember. Add an author, date, or type of media when the results need narrowing down. The same search language works in the browser and from `tweetnook search`.
+Start with a word you remember, then add an author, date, tag, or media filter to narrow the results. The same search syntax works in the browser search bar, `tweetnook search`, the HTTP API, and AI agent search.
 
 ```text
 coffee from:alice
@@ -8,103 +8,96 @@ coffee from:alice
 tag:recipes since:2025-01-01
 ```
 
-## Search basics
+## Words, phrases, and operators
 
-Separate words mean that each word must match. Put a phrase in double quotes to keep its words together. A trailing `*` matches the beginning of a word, as in `garden*`. Use a leading minus or `NOT` to exclude a clause.
+- **Multiple words:** Every word must match (`AND` is implicit).
+- **Exact phrases:** Wrap words in double quotes (`"home office"`).
+- **Word prefixes:** Add a trailing `*` to match word beginnings (`garden*`).
+- **Exclusions:** Prefix a word, phrase, or filter with `-` or `NOT` (`"home office" -has:video`, `coffee NOT decaf`).
+- **Alternatives:** Use uppercase `OR` between two adjacent clauses (`cats OR dogs from:alice` requires either `cats` or `dogs`, and must be from Alice). `OR`, `AND`, and `NOT` must be uppercase; parentheses do not group clauses.
+- **Contractions:** Unquoted contractions match with or without the apostrophe (`im` finds `"I'm"` and `don't` finds `dont`). Put a word in quotes to require the exact spelling.
+- **Direct lookup:** Paste a post link (`x.com`, `twitter.com`, `fxtwitter.com`, `vxtwitter.com`, or `fixupx.com`) or a numeric post ID to jump straight to that post, followed by any posts mentioning the ID.
 
-Contractions match with or without the apostrophe, so `im` also finds "I'm" and `don't` also finds "dont". Put a word in quotes to match only that spelling.
+By default, words match a post's text, its author's name, image alt text, saved video captions, and text read from images and videos when local OCR is enabled.
 
-Words match a post's text and its author's name. They also match author-provided alt text, saved video captions and text that [`tweetnook ocr run`](cli-reference.md#post-details-and-checks) reads from images and videos. Use [`in:`](#where-words-are-looked-for) to look in fewer places, or in descriptions.
+## Where words match
 
-```text
-"home office" -has:video
-cats OR dogs from:alice
-coffee NOT decaf
-```
+Use `in:` to restrict which fields your search words check, or to search saved descriptions (which are not included by default):
 
-`OR` joins the two clauses beside it. In `cats OR dogs from:alice`, the result needs either cats or dogs and must be from Alice. `AND` is optional between the other clauses. Use uppercase for `OR`, `AND`, and `NOT`; parentheses aren't a grouping feature.
-
-To find a post you have a link to, paste the link (an x.com or twitter.com post link) or the post's numeric ID. That post comes first, followed by any posts whose text contains the number.
-
-## Where words are looked for
-
-| Search | Looks in |
+| Query | Searches in |
 | --- | --- |
 | `coffee in:text` | Only the post's own text. |
-| `coffee in:media` | Only media alt text, video captions and text read from images and videos. |
-| `coffee in:description` | Only its saved description, or that of a post it quotes. |
-| `coffee -in:media` | The usual places, without media text. |
+| `coffee in:media` | Only alt text, video captions, and OCR text from images and videos. |
+| `coffee in:description` | Only saved descriptions (including on a quoted post). |
+| `coffee -in:media` | The default fields, excluding media text. |
 
-`in:` applies to every word in the search, wherever you put it, and two of them look in both places: `coffee in:text in:description`. It doesn't change filters such as `from:` or `tag:`, and it can't be one side of an `OR`.
+`in:` applies to every word in the query wherever you place it, and you can combine places with a comma or by repeating it (`coffee in:text,description` or `coffee in:text in:description`). It does not affect structured filters like `from:` or `tag:`, and cannot be used inside an `OR`.
 
-## Several values in one filter
+## Matching multiple values
 
-Put a comma between values to match any of them:
+Separate values with a comma inside a filter to match **any** of them:
 
-| Search | Finds |
+| Query | Finds |
 | --- | --- |
 | `has:image,video` | Posts with a photo, a video, or both. |
 | `from:alice,bob` | Posts by either account. |
 | `tag:"home cooking,travel"` | Posts with either tag. |
-| `coffee in:text,media` | "coffee" in a post's own text or media text. |
+| `coffee in:text,media` | `"coffee"` in post text or media text. |
 | `-is:reply,quote` | Posts that are neither replies nor quote posts. |
 
-To need every value, repeat the filter: `has:image has:video` finds posts with both.
+To require **all** values instead, repeat the filter (`has:image has:video` finds posts with both). Date, numeric, and ID range filters accept one value each. If a tag itself contains a comma in its name, `tag:` still matches it.
 
-Date, number, and post ID range filters take one value. If you have a tag with a comma in its name, `tag:` finds that tag.
+## Filters
 
-## People, dates, and links
+### People, dates, and links
 
-| Search | Finds |
+| Filter | Finds |
 | --- | --- |
-| `from:alice` | Posts by that account; an `@` before the name is optional. |
+| `from:alice` | Posts by that account (`@` is optional). |
 | `to:alice` | Replies addressed to that account. |
-| `mentions:alice` | Posts mentioning the account. |
-| `since:2025-01-01 until:2026-01-01` | Posts in 2025. The start is included; the end is excluded. Dates use UTC. |
-| `#gardening` or `hashtag:gardening` | That hashtag. |
-| `url:example.com` | Saved links matching that text. |
-| `conversation_id:123456789` | A particular conversation. |
-| `quoted_tweet_id:123456789` | Posts quoting a particular post. |
+| `mentions:alice` | Posts mentioning that account. |
+| `since:2025-01-01 until:2026-01-01` | Posts published in 2025 (`since` is inclusive, `until` is exclusive; UTC dates). |
+| `added_since:2026-05-01` / `added_until:...` | Posts saved to your archive in that range (accepts `YYYY-MM-DD` or UTC timestamps like `2026-05-01T12:30:00Z`). |
+| `#gardening` or `hashtag:gardening` | Posts with that hashtag. |
+| `url:example.com` | Posts with saved links containing that text. |
+| `conversation_id:123456789` | Posts in a specific conversation. |
+| `quoted_tweet_id:123456789` | Posts quoting a specific post. |
 
-Dates refer to when the post was published, not when you saved it. To search by when your archive saved a post, use `added_since:` and `added_until:`. They take a date or a UTC time such as `added_since:2026-05-01T12:30:00Z`, and match a post added to any of the collections you're searching in that range.
+### Post types and status
 
-## Post types
-
-| Search | Finds |
+| Filter | Finds |
 | --- | --- |
 | `has:image` | Posts with photos. |
-| `has:video` | Posts with videos or animated GIFs. |
-| `has:media` | Posts with attached photos, videos, or GIFs. |
+| `has:video` | Posts with videos or GIFs. |
+| `has:media` | Posts with photos, videos, or GIFs. |
 | `has:links` | Posts with saved links. |
-| `has:article` | Posts with an Article. |
-| `has:note` | Current or past Community Notes on the post or a directly quoted post. |
+| `has:article` | Posts with an X Article. |
+| `has:note` | Posts with current or past Community Notes (including on directly quoted posts). |
 | `is:reply`, `is:quote`, `is:retweet` | Replies, quote posts, or reposts. |
-| `is:thread` | Replies to the same author, such as continuations of their thread. |
-| `is:verified` | Posts with saved verified-account information. |
-| `is:hidden` | Posts you've hidden from normal browsing. |
+| `is:thread` | Self-replies continuing an author's own thread. |
+| `is:verified` | Posts from verified accounts (as saved when captured). |
+| `is:hidden` | Posts hidden from normal browsing. |
 | `is:uncaptured` | Entries whose post content has not been saved. |
-| `is:missing` | Posts recorded as unavailable on X, but preserved by your archive. |
-| `is:resurrected` | Posts that became available again after being unavailable. |
+| `is:missing` | Archived posts recorded as unavailable on X. |
+| `is:resurrected` | Previously unavailable posts that became accessible again. |
 
+Entries with no captured content and hidden posts are excluded from normal feeds and searches unless explicitly queried with `is:uncaptured` or `is:hidden`. `has:note` includes past Community Note versions and notes on directly quoted posts (one level deep).
 
-Entries without captured content are hidden from feeds and searches by default. Use `is:uncaptured` to find them, or `recipe OR is:uncaptured` to include them alongside another search. `-is:uncaptured` excludes them explicitly.
-
-`has:note` includes saved note history, even removed notes, and notes on directly quoted posts outside your collections. It does not follow further levels of quotes. Use `-has:note` to exclude the same posts.
-
-## Tags
+### Tags and descriptions
 
 ```text
 tag:travel
 tag:"home cooking"
 ```
 
-`tag:` matches an assigned tag, including tags on a quoted post. An ordinary word doesn't look at tags, so use it when the word isn't in the post itself. To search the descriptions saved with tags, whether you wrote them or they were generated, add [`in:description`](#where-words-are-looked-for).
+`tag:` matches assigned tags, including tags on a quoted post. Plain keyword searches do not check tags, so use `tag:` when searching labels, and add `in:description` to search descriptions saved alongside tags.
 
-## Advanced filters
+### Engagement and metadata
 
-`min_faves:100`, `min_retweets:20`, and `min_replies:5` use the engagement counts saved with the post. `since_time:` and `until_time:` accept Unix timestamps. `since_id:` and `max_id:` filter post IDs. `source:` searches saved posting-client information, `card_name:` matches a saved card type, and `lang:` matches the language X detected, such as `lang:en`.
-
-The older `filter:` forms also work: `articles`, `images`, `links`, `media`, `native_video`, `nativeretweets`, `quote`, `replies`, `self_threads`, `threads`, `verified`, and `videos`.
+- **Counts:** `min_faves:100`, `min_retweets:20`, and `min_replies:5` filter by saved engagement counts.
+- **Exact timestamps and IDs:** `since_time:` / `until_time:` accept Unix timestamps; `since_id:` / `max_id:` filter by post ID range.
+- **Metadata:** `lang:en` matches X's detected language; `source:` matches the saved posting client; `card_name:` matches link-card type.
+- **Legacy `filter:` aliases:** `articles`, `images`, `links`, `media`, `native_video`, `nativeretweets`, `quote`, `replies`, `self_threads`, `threads`, `verified`, and `videos`.
 
 ## Command-line search
 
@@ -114,6 +107,6 @@ tweetnook search 'tag:travel' --collection bookmark,like
 tweetnook search 'gardening' --type post,article
 ```
 
-Terminal search defaults to posts, twenty results, and relevance order. Choose `--type article` to search saved Article text, or `--type post,article` for both. Article searches accept text rather than post filters; use a normal search with `has:article` for author, date, and other post filters. Available terminal sorts are `relevance`, `newest`, and `oldest`.
+`tweetnook search` defaults to posts, 20 results, and `relevance` order (other sorts: `newest`, `oldest`). Use `--collection` with `bookmark`, `like`, `tweet`, or a comma-separated combination. Pass `--type article` (or `post,article`) to search full saved Article text; Article search accepts plain text rather than post filters (use a normal post search with `has:article` to combine with author, date, or tag filters).
 
-If you don't find a post, try All collections, remove a filter, or look for `is:hidden`. A post that hasn't been imported or synced yet won't appear. See [syncing](syncing.md) if you're still bringing in older history.
+If a post you expect is missing from results, switch to **All tweets**, check active filters, or try `is:hidden`. See [Syncing](syncing.md) if you are still bringing in older history.
