@@ -33,7 +33,13 @@ function activityMethods() {
         activityStartPending: false,
         activityStartingKind: null,
         activityStartRunId: null,
+        // A status request that failed. The next poll retries it, so it isn't shown.
         activityError: null,
+        // Why a start, a stop or the list of runs failed, shown beside the control. A status
+        // update leaves these alone, or the next poll would clear them before they are read.
+        activityStartError: '',
+        activityStopError: '',
+        activityRunsError: '',
         feedUpdateAvailable: false,
         feedContentRevision: 0,
         activityDrawerOpen: false,
@@ -306,8 +312,9 @@ function activityMethods() {
                 const response = await fetch('/api/v1/runs?limit=100');
                 if (!response.ok) throw new Error('Could not load activity logs');
                 this.activityRuns = (await response.json()).runs || [];
+                this.activityRunsError = '';
             } catch (error) {
-                this.activityError = error.message;
+                this.activityRunsError = error.message;
             } finally {
                 this.activityRunsLoading = false;
             }
@@ -318,7 +325,7 @@ function activityMethods() {
             if (this.activity || this.activityStartPending) return;
             this.activityStartPending = true;
             this.activityStartingKind = kind;
-            this.activityError = null;
+            this.activityStartError = '';
             try {
                 const response = await fetch(`/api/jobs/${kind}/run`, {
                     method: 'POST',
@@ -330,7 +337,7 @@ function activityMethods() {
                 this.activityStartRunId = data.run?.run_id || null;
                 await this.fetchActivityStatus(true);
             } catch (error) {
-                this.activityError = error.message;
+                this.activityStartError = error.message;
                 this.activityStartPending = false;
                 this.activityStartingKind = null;
             }
@@ -339,7 +346,7 @@ function activityMethods() {
         async stopActivity() {
             const runId = this.activity?.run_id || this.activityStartRunId;
             if (!runId) return;
-            this.activityError = null;
+            this.activityStopError = '';
             try {
                 const response = await fetch(`/api/activity/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST' });
                 if (!response.ok) {
@@ -349,7 +356,7 @@ function activityMethods() {
                 await new Promise(resolve => setTimeout(resolve, 100));
                 await this.fetchActivityStatus(true);
             } catch (error) {
-                this.activityError = error.message;
+                this.activityStopError = error.message;
             }
         },
 

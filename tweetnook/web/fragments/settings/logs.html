@@ -8,7 +8,8 @@
                             </div>
                             <div id="nook-logs-activity" role="tabpanel" aria-labelledby="nook-logs-tab-activity" x-show="logsView === 'activity'">
                             <div x-show="activityRunsLoading && !activityRuns.length" class="nook-empty"><span>Loading logs…</span></div>
-                            <div x-show="!activityRunsLoading && !activityRuns.length" class="nook-empty"><strong>No logs yet</strong><span>Runs appear here after your first sync or import.</span></div>
+                            <p class="nook-field-error pt-3" role="alert" x-show="activityRunsError" x-text="activityRunsError"></p>
+                            <div x-show="!activityRunsLoading && !activityRunsError && !activityRuns.length" class="nook-empty"><strong>No logs yet</strong><span>Runs appear here after your first sync or import.</span></div>
                             <div class="nook-set-list">
                                 <template x-for="run in activityRuns" :key="run.run_id">
                                 <button type="button" class="nook-set-item" :data-run="run.run_id" @click="open(run)" :aria-label="nookRunTitle(run.command) + ', ' + metaText(run)">

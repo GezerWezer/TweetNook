@@ -666,7 +666,6 @@ function setupDialog() {
             if (!this.setupData?.archive?.uploaded || this.setupStartingImport) return;
             this.setupStartingImport = true;
             this.setupArchiveError = '';
-            this.activityError = null;
             try {
                 const response = await fetch('/api/setup/archive/import', { method: 'POST' });
                 if (!response.ok) {
@@ -678,7 +677,6 @@ function setupDialog() {
                 await this.fetchSetup();
                 await this.fetchActivityStatus();
             } catch (error) {
-                this.activityError = error.message;
                 this.setupArchiveError = error.message;
             } finally {
                 this.setupStartingImport = false;
