@@ -130,7 +130,7 @@
                                     <div x-html="renderQuotePlaceholder(getQuoteTweet(panelThreadData?.main))" @click.stop></div>
                                 </template>
                                 <template x-if="!isPlaceholderTweet(getQuoteTweet(panelThreadData?.main))">
-                                    <div class="quote-card quote-card-detail mt-3 border border-[var(--border-color)] rounded-xl p-3 hover-bg transition cursor-pointer" :data-thread-id="getTweetId(getQuoteTweet(panelThreadData?.main))" @click.stop="openThread(getTweetId(getQuoteTweet(panelThreadData?.main)), false, true)">
+                                    <div class="quote-card quote-card-detail mt-3 border border-[var(--border-color)] rounded-xl p-3 hover-bg transition cursor-pointer" :data-thread-id="getTweetId(getQuoteTweet(panelThreadData?.main))" @click.stop="openThread(getTweetId(getQuoteTweet(panelThreadData?.main)))">
                                         <div class="quote-byline flex items-center space-x-1 text-[15px] mb-1">
                                             <div class="avatar w-6 h-6 rounded-full flex-shrink-0 relative bg-[var(--gray-700)] flex items-center justify-center font-bold text-[var(--white-icon)] uppercase text-xs overflow-hidden">
                                                 <span class="avatar-initial" x-text="getQuoteAuthor(getQuoteTweet(panelThreadData?.main)).initial"></span>
@@ -170,7 +170,7 @@
                                 </template>
                             </div>
                             <template x-if="panelThreadData.saved_quote_count > 0">
-                                <button @click="openQuotes(panelThreadData.main.tweet_id, true)" class="tweet-detail-quotes text-[var(--accent-color)] hover:underline text-[15px] font-medium transition">
+                                <button @click="openQuotes(panelThreadData.main.tweet_id)" class="tweet-detail-quotes text-[var(--accent-color)] hover:underline text-[15px] font-medium transition">
                                     Browse <span x-text="panelThreadData.saved_quote_count"></span> Quote Tweets
                                 </button>
                             </template>
@@ -237,7 +237,7 @@
                 </div>
             </template>
             <template x-for="tweet in panelQuotesList" :key="tweet.tweet_id">
-                <div class="tweet-border cursor-pointer hover-bg transition p-4" :data-thread-id="tweet.tweet_id" @click="openThread(tweet.tweet_id, false, true)">
+                <div class="tweet-border cursor-pointer hover-bg transition p-4" :data-thread-id="tweet.tweet_id" @click="openThread(tweet.tweet_id)">
                     <div class="flex space-x-2">
                         <img :src="avatarUrl(tweet.author.id)" @load="avatarLoaded($el)" @error="avatarFailed($el)" class="avatar-image w-10 h-10 rounded-full flex-shrink-0 bg-[var(--bg-primary)]" loading="lazy">
                         <div class="flex-1 min-w-0">

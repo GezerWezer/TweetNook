@@ -89,8 +89,7 @@
 
 /* Radios are small white wells, sunken like a field, with a black dot. */
 [data-theme="windows-95"] .nook-radio,
-[data-theme="windows-95"] [aria-checked="true"] > .nook-radio,
-[data-theme="windows-95"] input:checked + .nook-radio {
+[data-theme="windows-95"] [aria-checked="true"] > .nook-radio {
     width: 13px;
     height: 13px;
     border: 1px solid;

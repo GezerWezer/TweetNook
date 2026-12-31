@@ -19,12 +19,11 @@ function profileCardMethods() {
                         id: 'unknown',
                     },
                 },
-                false,
                 true,
             );
         },
 
-        openProfileCard(event, tweet, isQt = false, useClickedAnchor = false) {
+        openProfileCard(event, tweet, useClickedAnchor = false) {
             let anchor = event.currentTarget;
             if (!useClickedAnchor && !anchor.classList.contains('w-10')) {
                 // Attempt to find the pfp avatar container which is usually a previous sibling or in the parent flex row
@@ -40,17 +39,9 @@ function profileCardMethods() {
 
             const rect = anchor.getBoundingClientRect();
 
-            let name, username, id;
-            if (isQt) {
-                const authorInfo = this.getQuoteAuthor(tweet);
-                name = authorInfo.name;
-                username = authorInfo.screen_name;
-                id = authorInfo.id;
-            } else {
-                name = tweet.author?.display_name || tweet.author?.username || 'Unknown';
-                username = tweet.author?.username || 'unknown';
-                id = tweet.author?.id || 'unknown';
-            }
+            const name = tweet.author?.display_name || tweet.author?.username || 'Unknown';
+            const username = tweet.author?.username || 'unknown';
+            const id = tweet.author?.id || 'unknown';
             // The profile fields the post's capture held.
             const profile = tweet.author || {};
 

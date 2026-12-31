@@ -1,5 +1,4 @@
-/* Setup flow and the modal shell it shares with Settings, plus timeline menus and notices. */
-/* ── Settings and Twitter/X-style setup modal ───────────────────────────── */
+/* The Setup flow and its modal shell, plus timeline menus. */
 
 .settings-modal-backdrop {
     padding: 16px;
@@ -286,14 +285,6 @@
 .setup-card:hover {
     border-color: color-mix(in srgb, var(--text-secondary) 30%, var(--border-color));
 }
-
-.setup-modal-shell .setup-card {
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-}
-.setup-modal-shell .setup-card:hover { border-color: transparent; }
 
 /* Refined setup flow: one footer, outlined fields and visible alternatives */
 .setup-modal-shell .setup-upload-zone:focus-visible,
@@ -587,10 +578,6 @@ button.setup-link { padding: 0; border: 0; background: none; font-family: inheri
     border-radius: 50%;
     animation: setup-spin 0.65s linear infinite;
     flex-shrink: 0;
-}
-.setup-btn-spinner.is-white {
-    border-color: rgba(255,255,255,0.35);
-    border-top-color: transparent;
 }
 
 /* Page-level loading spinner */

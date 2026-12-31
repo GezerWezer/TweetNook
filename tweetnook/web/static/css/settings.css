@@ -50,7 +50,7 @@
 .nook-choice-row > span > span { display:block; font-size:13px; color:var(--text-secondary); line-height:18px; margin-top:3px; }
 /* An input inside a shared field (.nook-field, .nook-input, .nook-search) is framed by the field's own focus ring.
    A tab keeps its own inset ring, which its scrolling strip would clip if drawn outside. */
-.nook-settings-shell button:focus-visible:not(.nook-tab),.nook-settings-shell input:focus-visible:not(:is(.nook-field, .nook-input, .nook-search) input),.nook-settings-shell select:focus-visible,.nook-settings-shell summary:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
+.nook-settings-shell button:focus-visible:not(.nook-tab),.nook-settings-shell input:focus-visible:not(:is(.nook-field, .nook-input, .nook-search) input),.nook-settings-shell summary:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
 .nook-setting-help { color:var(--text-secondary); font-size:13px; line-height:18px; margin:8px 0 0; }
 @media (max-width:799px) {
   .nook-settings-backdrop { padding:0; }

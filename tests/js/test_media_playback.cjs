@@ -728,6 +728,7 @@ test('offscreen first-frame capture stays silent and survives the narrower autop
     const {app,player,document}=fixture(),current=player(120),upcoming=player(1800);
     const image={},events={};
     Object.assign(upcoming,{src:'http://localhost/first-frame.mp4',poster:'',videoWidth:720,videoHeight:1280,readyState:0,
+        buffered:{length:1,start:()=>0,end:()=>2},
         parentElement:{querySelector:()=>image},
         addEventListener:(name,fn)=>events[name]=fn,removeEventListener:name=>delete events[name],
     });

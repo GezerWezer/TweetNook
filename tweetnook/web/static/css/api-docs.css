@@ -102,6 +102,8 @@ rapi-doc:not(:defined) > * {
 
 /* The logo is the right-hand column of the overview's header, beside the
    title and lead line (api-docs-rapidoc.css lays the overview out). */
+/* favicon.svg as ASCII art: 0.6em-wide characters on 1em lines keep the
+   mark's proportions, and the arch takes the accent as it does in the icon. */
 .api-docs-logo {
     grid-column: 2;
     grid-row: 1 / span 2;

@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { appScripts, pageHtml, pageScripts, readScripts } = require('./page_scripts.cjs');
+const { appScripts, pageHtml, pageScripts } = require('./page_scripts.cjs');
 const {
     WEB_FIXTURE,
     browserContext,
@@ -75,7 +75,7 @@ test('profile cards show the newest captured profile and cycle through older one
         synced_at: '2025-12-01T00:00:00Z',
     };
 
-    app.openProfileCard({ currentTarget: anchor }, tweet, false, true);
+    app.openProfileCard({ currentTarget: anchor }, tweet, true);
     assert.equal(app.profileCard.description, 'Tweet bio');
     await settle();
     assert.equal(requests[0], '/api/v1/authors/42');
@@ -110,7 +110,7 @@ test('profile cards show the newest captured profile and cycle through older one
     app.tweets = [];
 
     // A response for a card that was replaced or closed is ignored.
-    app.openProfileCard({ currentTarget: anchor }, tweet, false, true);
+    app.openProfileCard({ currentTarget: anchor }, tweet, true);
     app.closeProfileCard();
     await settle();
     assert.equal(app.profileCard, null);
@@ -123,7 +123,7 @@ test('profile cards show the newest captured profile and cycle through older one
         ? { getBoundingClientRect: () => ({ width: 300, height: cardHeight }) }
         : null);
     const lowAnchor = { getBoundingClientRect: () => ({ left: 0, right: 10, top: 500, bottom: 520 }) };
-    app.openProfileCard({ currentTarget: lowAnchor }, tweet, false, true);
+    app.openProfileCard({ currentTarget: lowAnchor }, tweet, true);
     assert.equal(app.profileCard.y, 292);
     await settle();
     assert.equal(app.profileCard.y, 292);

@@ -260,8 +260,6 @@ function tweetMediaMethods() {
                 return { m, captions, src: getSrc(m), preview: this.mediaPreview(m), poster: getPoster(m), type, isGif, isShort, textMatches: readings.length ? readings : null };
             });
             
-            if (allMedia.length === 0) return '';
-            
             const downloadedMedia = allMedia.filter(x => x.src);
             // The list stays in memory under a key derived from the post, so a re-rendered
             // card reuses its entry. Serializing it into the attribute cost 1-5 KB of

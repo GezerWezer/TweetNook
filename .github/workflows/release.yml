@@ -104,7 +104,6 @@ jobs:
             in_release && /^### (Upgrade notes|Added|Changed|Fixed)$/ {
               print
               in_section = 1
-              started = 1
               next
             }
             in_release && /^### / { in_section = 0; next }
@@ -113,11 +112,6 @@ jobs:
 
           if [[ ! -s "$RUNNER_TEMP/release-sections.md" ]]; then
             echo "CHANGELOG.md has no Added, Changed, or Fixed sections for $TAG" >&2
-            exit 1
-          fi
-
-          if grep -q '^### Highlights$' "$RUNNER_TEMP/release-sections.md"; then
-            echo "Highlights are not valid release notes for $TAG" >&2
             exit 1
           fi
 

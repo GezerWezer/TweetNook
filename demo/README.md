@@ -58,7 +58,3 @@ Replace the URL placeholders with a public post chosen for the demo. This uses c
 The preparation script applies reply exclusions from `demo/reply-review.json` while retaining the context required by selected posts. Its media helpers define the publication encoding settings. Encode publication copies from the original downloads and keep the originals for future changes; repeatedly recompressing published copies loses quality.
 
 Adapter tests use the synthetic fixture at `tests/fixtures/demo-synthetic.json`. Publish only current referenced files, including Article imagery and captured profile-history states. Preserve original short-URL entities and UTF-16 visible ranges so the normal text renderer can distinguish attachment links and reply prefixes.
-
-## Tagging and analytics
-
-`scripts/tag_demo_likes_batch.py --help` documents prepare, submit, status, collect and cleanup. This is a separate provider Batch workflow; it isn't the ordinary Free/Paid tagging path. Submission is billable and uses an environment-supplied key. Private job files stay under ignored data, and collect validates output without silently editing the public fixture. Review and apply results only to the original selected liked IDs.

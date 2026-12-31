@@ -522,7 +522,6 @@ function nookSyncPanel() {
     },
     running() { return this.live() || (this.activityStartPending && !this.focusKey); },
     steps() { return this.activitySteps(); },
-    escape(text) { return String(text ?? ''); },
     // The step a live run is on, whichever tab is selected. The header names it, so its
     // caption row would only repeat the header while that step's tab is the one shown.
     liveStep() {
@@ -694,9 +693,8 @@ function nookSyncPanel() {
         if (job && !job.scheduled) return { left: `${job.name} hasn’t run yet`, right: '', sub: job.description || '', detailLabel: 'Status', status: 'Choose run options to get started.', detail: '' };
         return { left: 'Your archive hasn’t been synced yet', right: '', sub: 'A sync will check your collections and update the archive.', detailLabel: 'Status', status: 'Choose Sync now to get started.', detail: '' };
       }
-      const metrics = this.activitySummaryMetrics();
-      const metric = label => Number(String(metrics.find(item => item.label === label)?.value || 0).replace(/,/g, '')) || 0;
-      const bookmarks = metric('New bookmarks'), likes = metric('New liked tweets'), tweets = metric('New tweets');
+      const added = collection => Number(this.steps().find(item => item.key?.startsWith(`sync:${collection}`))?.metrics?.new_tweets) || 0;
+      const bookmarks = added('bookmarks'), likes = added('likes'), tweets = added('tweets');
       const parts = [bookmarks && `${bookmarks.toLocaleString()} bookmark${bookmarks === 1 ? '' : 's'}`, likes && `${likes.toLocaleString()} like${likes === 1 ? '' : 's'}`, tweets && `${tweets.toLocaleString()} tweet${tweets === 1 ? '' : 's'}`].filter(Boolean);
       const issues = this.activityIssueCount();
       const tally = {};

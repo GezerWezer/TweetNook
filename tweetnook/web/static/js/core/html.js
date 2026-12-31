@@ -24,7 +24,6 @@ function escapeHTML(value) {
 }
 
 // An http(s) URL resolved against the page, or '#' for anything else, unescaped for html``.
-// The app's safeURL method returns the same URL escaped, for markup built without html``.
 function httpURL(value) {
     if (!value || value === '#') return '#';
     // A chat app's sandbox gives the card page the origin "null", and a base that is no URL

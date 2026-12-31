@@ -26,14 +26,12 @@ if (require.main && process.env.LC_ALL !== US_ENGLISH && new Intl.NumberFormat()
 
 function browserContext(url = '/') {
     const stored = new Map();
-    const sessionStored = new Map();
     const cssProperties = new Map();
     const rootClasses = new Set();
     const events = new Map();
     const documentListeners = new Map();
     const historyCalls = [];
     const scrollCalls = [];
-    const appendedLinks = [];
     const videos = [];
     const layoutStyles = { feed: { maxWidth: '600px' }, panel: { width: '600px' } };
     const themeColor = {
@@ -67,7 +65,6 @@ function browserContext(url = '/') {
         AbortController,
         encodeURIComponent,
         decodeURIComponent,
-        confirm: () => true,
         getComputedStyle: element => element.computedStyle || {},
         alert() {},
         CustomEvent: class CustomEvent {
@@ -86,11 +83,6 @@ function browserContext(url = '/') {
             removeItem(key) {
                 stored.delete(key);
             },
-        },
-        sessionStorage: {
-            getItem(key) { return sessionStored.get(key) ?? null; },
-            setItem(key, value) { sessionStored.set(key, String(value)); },
-            removeItem(key) { sessionStored.delete(key); },
         },
         history: {
             scrollRestoration: 'auto',
@@ -160,18 +152,12 @@ function browserContext(url = '/') {
                     return [];
                 },
             },
-            head: {
-                appendChild(node) {
-                    appendedLinks.push(node);
-                },
-            },
+            // Tests that load Nook's scripts give it an appendChild of their own.
+            head: {},
             querySelector(selector) {
                 if (selector === '.app-column') return { computedStyle: layoutStyles.feed };
                 if (selector === '.nook-detail-panel') return { computedStyle: layoutStyles.panel };
                 if (selector === 'meta[name="theme-color"]') return themeColor;
-                if (selector.startsWith('link[data-font=')) {
-                    return appendedLinks.find(link => selector.includes(link.dataset.font)) || null;
-                }
                 return null;
             },
             querySelectorAll(selector) {
@@ -261,7 +247,6 @@ function browserContext(url = '/') {
         events,
         historyCalls,
         scrollCalls,
-        appendedLinks,
         videos,
         themeColor,
         layoutStyles,

@@ -27,8 +27,6 @@
     --accent-hover: #1a8cd8;
     --accent-text: #ffffff;
     --danger-color: #f91880;
-    --danger-hover: #e01472;
-    --danger-text: #ffffff;
     --destructive-color: #f4212e;
     --destructive-hover: #dc1e29;
     --destructive-text: #ffffff;
@@ -183,13 +181,6 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
     background: var(--scrollbar-thumb-hover);
-}
-
-.tag-capsule {
-    background-color: color-mix(in srgb, var(--accent-color) 10%, transparent);
-}
-.tag-capsule:hover {
-    background-color: color-mix(in srgb, var(--accent-color) 20%, transparent);
 }
 
 .roll-wrapper {

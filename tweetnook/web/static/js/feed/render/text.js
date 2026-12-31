@@ -227,9 +227,5 @@ function tweetTextMethods() {
         escapeHTML(str) {
             return escapeHTML(str);
         },
-
-        safeURL(value) {
-            return escapeHTML(httpURL(value));
-        },
     };
 }

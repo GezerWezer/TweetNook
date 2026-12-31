@@ -180,9 +180,8 @@
 .nook-segmented.is-disabled button { cursor: default; }
 
 /* Switch: .nook-switch is the track and draws its own thumb. It is on when
-   it or its button is aria-checked, when it follows a checked input (a
-   visually hidden checkbox in a label), or with .is-on. .nook-switch-button
-   gives a switch drawn inside it a 44px touch target. */
+   its button is aria-checked. .nook-switch-button gives a switch drawn inside
+   it a 44px touch target. */
 .nook-switch-button {
     display: inline-flex;
     flex: 0 0 auto;
@@ -230,14 +229,10 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, .15);
     transition: transform 120ms;
 }
-.nook-switch.is-on,
-[aria-checked="true"] > .nook-switch,
-input:checked + .nook-switch {
+[aria-checked="true"] > .nook-switch {
     background: var(--accent-color);
 }
-.nook-switch.is-on::after,
-[aria-checked="true"] > .nook-switch::after,
-input:checked + .nook-switch::after {
+[aria-checked="true"] > .nook-switch::after {
     transform: translateX(20px);
     background: var(--accent-text);
 }
@@ -312,12 +307,10 @@ input:checked + .nook-switch::after {
     transform: scale(0);
     transition: transform 120ms;
 }
-[aria-checked="true"] > .nook-radio,
-input:checked + .nook-radio {
+[aria-checked="true"] > .nook-radio {
     border-color: var(--accent-color);
 }
-[aria-checked="true"] > .nook-radio::after,
-input:checked + .nook-radio::after {
+[aria-checked="true"] > .nook-radio::after {
     transform: scale(1);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -339,8 +332,7 @@ input:checked + .nook-radio::after {
     fill: currentColor;
 }
 [aria-checked="true"] .nook-tick,
-[aria-selected="true"] .nook-tick,
-.nook-tick.is-on {
+[aria-selected="true"] .nook-tick {
     visibility: visible;
 }
 

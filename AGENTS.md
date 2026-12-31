@@ -79,7 +79,7 @@ the `index.html` shell. CI fails on files over 1,200 lines:
 - Feed cards are rendered as HTML strings outside Alpine (`static/js/feed/render/`). Build
   markup with the `html` template from `static/js/core/html.js`, which escapes every value;
   pass links through `httpURL`, and use `rawHTML` only for another renderer's output or a
-  constant. Markup still built as plain strings needs `escapeHTML` or `safeURL`.
+  constant. Markup still built as plain strings needs `escapeHTML`.
 - Use the custom listbox dropdown pattern, not native `<select>` elements.
 - In a dialog component (`x-data` on a fragment's root), a write to a name the dialog doesn't
   declare lands on the app. Declare the dialog's state as fields.

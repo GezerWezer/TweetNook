@@ -631,7 +631,7 @@ test('community notes escape text and external links', () => {
         },
     });
     assert.match(note, /&lt;img onerror=x&gt;/);
-    // Note links pass safeURL: no attribute breakout, and only http(s) targets.
+    // Note links pass httpURL: no attribute breakout, and only http(s) targets.
     assert.doesNotMatch(note, /onmouseover="/);
     assert.match(note, /href="http:\/\/localhost\/%22%20onmouseover=%22x"/);
     assert.doesNotMatch(note, /<img onerror/);
@@ -758,8 +758,8 @@ test('post models render the markup recorded from the annotated posts', () => {
             getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0 }),
         },
     });
-    const profile = (tweet, isQuote) => {
-        app.openProfileCard(event(), tweet, isQuote);
+    const profile = tweet => {
+        app.openProfileCard(event(), tweet);
         const { x, y, request, ...card } = app.profileCard;
         app.closeProfileCard();
         return card;
