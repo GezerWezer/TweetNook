@@ -293,16 +293,20 @@ class EnrichmentMixin(ChecksMixin, ObjectsMixin):
         *,
         states: set[str] | None = None,
         media_types: set[str] | None = None,
+        tweet_ids: set[str] | None = None,
         limit: int | None = None,
     ) -> list[dict[str, Any]]:
         if states is not None and not states:
             return []
         if media_types is not None and not media_types:
             return []
+        if tweet_ids is not None and not tweet_ids:
+            return []
         where = and_clauses(
             f"record_type = '{RecordType.MEDIA}'",
             state_filter("download_state", states) if states is not None else "",
             clause_in("media_type", media_types) if media_types is not None else "",
+            clause_in("tweet_id", sorted(tweet_ids)) if tweet_ids is not None else "",
         )
         cols = [
             "row_key",
