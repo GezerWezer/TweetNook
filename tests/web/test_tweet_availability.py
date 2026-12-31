@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from tweetnook.core.unavailability import UNAVAILABLE_REASONS
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.web.availability import (
+    UNAVAILABLE_MESSAGES,
     annotate_web_tweets,
     availability_for_tweet,
     missing_web_tweet,
@@ -39,7 +40,7 @@ def _web_tweet(tweet_id: str, raw_json: dict | None = None) -> dict:
 
 
 def test_availability_reason_catalog_and_incomplete_states() -> None:
-    for reason, message in {
+    messages = {
         "protected_account": "This tweet is from a protected account.",
         "suspended_account": "This tweet is from a suspended account.",
         "account_missing": "This tweet is from an account that no longer exists.",
@@ -48,7 +49,9 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
         "withheld": "This tweet is unavailable in your location.",
         "not_found": "This tweet could not be found.",
         "unavailable_unknown": "This tweet is unavailable.",
-    }.items():
+    }
+    assert messages == UNAVAILABLE_MESSAGES
+    for reason in messages:
         placeholder = _web_tweet("1")
         placeholder["text"] = PROTECTED_PLACEHOLDER
         placeholder["media"] = []
@@ -59,7 +62,7 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
                 "enrichment_reason": reason,
             },
         )
-        assert availability["message"] == message
+        assert availability["reason"] == reason
         assert availability["placeholder"] is True
 
     # Text saved without post JSON is still an archived copy, as the capture flags count it.
@@ -195,7 +198,6 @@ def test_canonical_attached_state_overrides_stale_embedded_payloads(tmp_path) ->
 
     terminal_quote = terminal_wrapper["quoted_tweet"]
     assert terminal_quote["availability"]["reason"] == "deleted_by_author"
-    assert terminal_quote["availability"]["confirmed"] is True
     assert terminal_quote["availability"]["placeholder"] is False
     assert terminal_quote["text"] == "previous text"
     assert terminal_quote["raw_json"] == live_quote
@@ -703,19 +705,19 @@ def test_checked_note_with_the_saved_text_keeps_the_saved_links(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("saved_note", "recorded", "history"),
+    ("saved_note", "recorded", "shown", "history"),
     [
-        # Seen unchanged since it was saved: nothing to show.
-        ("Note", [{"text": "Note"}], False),
+        # Seen unchanged since it was saved: no history to show.
+        ("Note", [{"text": "Note"}], "Note", False),
         # The check saw a different note than the one saved with the tweet.
-        ("Old", [{"text": "New"}], True),
+        ("Old", [{"text": "New"}], "New", True),
         # The only recorded version was taken down.
-        (None, [{"text": "Note"}, None], True),
+        (None, [{"text": "Note"}, None], None, True),
         # Two recorded versions.
-        (None, [{"text": "v1"}, {"text": "v2"}], True),
+        (None, [{"text": "v1"}, {"text": "v2"}], "v2", True),
     ],
 )
-def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
+def test_note_history_needs_a_change(tmp_path, saved_note, recorded, shown, history):
     raw = {"rest_id": "1", "legacy": {"full_text": "one"}}
     if saved_note:
         raw["birdwatch_pivot"] = {"subtitle": {"text": saved_note, "entities": []}}
@@ -737,10 +739,9 @@ def test_note_history_needs_a_change(tmp_path, saved_note, recorded, history):
     try:
         (tweet,) = store.fetch_tweets_by_ids(["1"], include_objects=True)
         annotate_web_tweets(store, [tweet])
-        assert tweet.get("note_history", False) is history
-        pivot = tweet["raw_json"].get("birdwatch_pivot")
-        if pivot:
-            assert pivot.get("note_history", False) is history
+        model = post_model(tweet)
+        assert (model["note"] and model["note"]["text"]) == shown
+        assert model["display"]["note_history"] is history
     finally:
         store.close()
 

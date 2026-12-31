@@ -68,6 +68,25 @@ def test_schema_creates_fts_triggers_and_page_indexes(paths) -> None:
     store.close()
 
 
+@pytest.mark.parametrize("table", ["post_descriptions", "ocr_text", "caption_text"])
+def test_text_indexed_tables_have_row_numbers_a_vacuum_keeps(paths, table: str) -> None:
+    store = open_archive_store(paths, create=True)
+    assert store is not None
+    indexed = store.conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? AND sql LIKE '%_fts%'",
+        (table,),
+    ).fetchone()
+    keys = [
+        (row["name"], row["type"])
+        for row in store.conn.execute(f"PRAGMA table_info({table})")
+        if row["pk"]
+    ]
+    store.close()
+
+    assert indexed is not None
+    assert keys == [("id", "INTEGER")]
+
+
 def test_archive_queries_can_force_safe_id_indexes(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None

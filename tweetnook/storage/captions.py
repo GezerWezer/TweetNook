@@ -28,6 +28,8 @@ _POSTED_AT = "((CAST(a.tweet_id AS INTEGER) >> 22) + 1288834974657) / 1000"
 
 
 def create_caption_tables(conn: sqlite3.Connection) -> None:
+    # status is saved, no_track, unavailable or failed. The table doesn't enforce it, because
+    # SQLite can't change a constraint without rebuilding the table.
     conn.execute("""
         CREATE TABLE IF NOT EXISTS captions (
             tweet_id TEXT NOT NULL, media_key TEXT NOT NULL,

@@ -26,7 +26,7 @@ from tweetnook.tagging.pricing import (
     minimum_input_cost_usd,
     pricing_cache_path,
 )
-from tweetnook.tagging.sdk import model_from_api, model_is_compatible
+from tweetnook.tagging.sdk import model_from_api
 
 
 def usage_record(
@@ -135,8 +135,6 @@ def test_live_model_metadata_drives_model_discovery() -> None:
     assert model is not None
     assert model.input_token_limit == 1_000_000
     assert model.thinking is True
-    assert model_is_compatible(model, api_mode="paid", processing_tier="flex")
-    assert model_is_compatible(model, api_mode="free", processing_tier="standard")
 
 
 @pytest.mark.parametrize(
@@ -157,7 +155,6 @@ def test_supported_flash_variants_are_discoverable(model_id: str) -> None:
         )
     )
     assert model is not None
-    assert model_is_compatible(model, api_mode="paid", processing_tier="flex")
 
 
 @pytest.mark.parametrize(
@@ -194,7 +191,6 @@ def test_live_gemini_model_without_thinking_remains_available_for_user_validatio
         )
     )
     assert model is not None
-    assert model_is_compatible(model, api_mode="paid", processing_tier="standard")
 
 
 def test_interaction_search_prefers_usage_count_and_records_step_queries() -> None:
@@ -338,10 +334,6 @@ PRICING = OpenRouterPricing(
         ((100, 500, 0, 0), {}, "0.00001"),
         ((-5, 10, -1, -1), {}, "0"),
         ((0, 0, 0, 1_000), {"multiplier": Decimal("0.5")}, "0.0015"),
-        ((0, 0, 0, 1_000), {"service_tier": "flex"}, "0.0015"),
-        ((0, 0, 0, 1_000), {"service_tier": "FLEX"}, "0.0015"),
-        ((0, 0, 0, 1_000), {"service_tier": "standard"}, "0.003"),
-        ((0, 0, 0, 1_000), {"multiplier": Decimal("0.5"), "service_tier": "standard"}, "0.003"),
     ],
     ids=[
         "input",
@@ -352,10 +344,6 @@ PRICING = OpenRouterPricing(
         "cached-clamped-to-input",
         "negative-counts-are-zero",
         "explicit-multiplier",
-        "flex-tier",
-        "flex-tier-any-case",
-        "standard-tier",
-        "tier-overrides-multiplier",
     ],
 )
 def test_estimated_cost_prices_each_token_category(tokens, options, expected) -> None:
@@ -374,7 +362,7 @@ def test_estimated_cost_prices_each_token_category(tokens, options, expected) ->
     ("tokens", "options", "expected"),
     [
         (1_000, {}, "0.001"),
-        (1_000, {"service_tier": "flex"}, "0.0005"),
+        (1_000, {"multiplier": Decimal("0.5")}, "0.0005"),
         (-10, {}, "0"),
     ],
     ids=["standard", "flex", "negative"],
@@ -441,9 +429,9 @@ def test_known_interaction_usage_without_pricing_is_not_billing_unknown(tmp_path
 
     ledger = AIUsageLedger(tmp_path / "ai-usage")
     ledger.append(record)
-    assert ledger.daily_unknown_cost_requests(now=now) == 0
-    assert ledger.daily_unpriced_requests(now=now) == 1
-    assert ledger.daily_unpriced_requests(now=datetime(2026, 8, 16, tzinfo=UTC)) == 0
+    assert ledger.daily_budget_usage(now=now)["unknown"] == 0
+    assert ledger.daily_budget_usage(now=now)["unpriced"] == 1
+    assert ledger.daily_budget_usage(now=datetime(2026, 8, 16, tzinfo=UTC))["unpriced"] == 0
 
     ledger.summary_path.write_text("not-json", encoding="utf-8")
     rebuilt = ledger.rebuild()
@@ -862,7 +850,7 @@ def test_daily_spend_is_separate_from_lifetime_and_monthly_search_rolls_over(tmp
     )
     now = datetime(2026, 8, 15, tzinfo=UTC)
     stats = ledger.statistics(now=now)
-    assert ledger.daily_spend(now=now) == Decimal("0.50")
+    assert ledger.daily_budget_usage(now=now)["spend"] == Decimal("0.50")
     assert stats["lifetime_cost_usd"] == "10.50"
     assert stats["models"]["gemini-3.6-flash"]["cost_usd"] == "10.50"
     assert stats["today_requests"] == 1
@@ -887,7 +875,7 @@ def test_daily_spend_is_separate_from_lifetime_and_monthly_search_rolls_over(tmp
             "requests": 1,
         },
     ]
-    assert not ledger.search_available(reserve=100, now=now)
+    assert ledger.monthly_search_count(now=now) == 4_900
     assert ledger.monthly_search_count(now=datetime(2026, 9, 1, tzinfo=UTC)) == 0
 
 
@@ -993,8 +981,8 @@ def test_daily_unknown_billing_is_rebuilt_and_scoped_to_the_calendar_day(tmp_pat
     assert (
         ledger.statistics(now=datetime(2026, 8, 15, tzinfo=UTC))["today_unknown_cost_requests"] == 1
     )
-    assert ledger.daily_unknown_cost_requests(now=datetime(2026, 8, 16, tzinfo=UTC)) == 0
-    assert ledger.daily_unpriced_requests(now=datetime(2026, 8, 16, tzinfo=UTC)) == 0
+    next_day = ledger.daily_budget_usage(now=datetime(2026, 8, 16, tzinfo=UTC))
+    assert (next_day["unknown"], next_day["unpriced"]) == (0, 0)
 
     ledger.summary_path.write_text("not-json", encoding="utf-8")
     rebuilt = ledger.rebuild()

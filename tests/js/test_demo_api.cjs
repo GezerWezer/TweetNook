@@ -809,10 +809,9 @@ async function main() {
     });
     assert.equal(empty.status, 400);
 
-    // Schedule: the same short label and description the scheduler gives.
+    // Schedule: the same short label the scheduler gives.
     const daily = await request(freshStore, 'https://example.test/api/activity/schedule');
     assert.equal(daily.body.label, 'Daily at 3:00 AM');
-    assert.equal(daily.body.description, 'Every day · randomized delay');
     assert.ok(daily.body.next_run_at > Date.now() / 1000);
     const weekly = await request(freshStore, 'https://example.test/api/activity/schedule', {
         method: 'PUT',

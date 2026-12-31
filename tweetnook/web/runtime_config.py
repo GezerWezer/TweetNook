@@ -25,7 +25,7 @@ def reload_server_config(
 ) -> AppConfig:
     """Reload services while keeping the listener and active worker in place.
 
-    Password/session changes remain owned by Setup's authenticated completion flow.
+    Password and session changes aren't applied here: Setup and Settings > Access make their own.
     """
     with config_lock, lifecycle_lock:
         if config is None or not config_snapshot_is_current(config):

@@ -25,8 +25,8 @@ _MANIFEST_ASSIGNMENT_RE = re.compile(r"^\s*window\.__THAR_CONFIG\s*=\s*", re.DOT
 
 @dataclass(slots=True)
 class ArchiveIdentity:
-    account_id: str | None
-    username: str | None
+    account_id: str
+    username: str
     display_name: str
 
 
@@ -251,7 +251,7 @@ def archive_identity(manifest: dict[str, Any], account_items: list[Any]) -> Arch
         user_info.get("displayName") or account_block.get("accountDisplayName") or username
     ).strip()
     return ArchiveIdentity(
-        account_id=account_id or None,
-        username=username or None,
-        display_name=display_name or username or "Unknown User",
+        account_id=account_id,
+        username=username,
+        display_name=display_name or username,
     )

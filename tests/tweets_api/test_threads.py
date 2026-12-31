@@ -82,7 +82,6 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         return {}
 
     def saved_tags(self, tweet_ids):
-        self.tag_lookups.append(set(tweet_ids))
         saved = {
             "main": {"tags": ["Night"], "description": None},
             "quoted": {"tags": ["Quoted Topic"], "description": None},
@@ -97,7 +96,6 @@ class ThreadStore(ConversationsMixin, PresentationMixin):
         self.quote_count_call: tuple[str, tuple[object, ...]] | None = None
         self.reply_frontier_calls: list[tuple[str, tuple[object, ...]]] = []
         self.result_rows: list[tuple[object, ...]] = []
-        self.tag_lookups: list[set[str]] = []
         self.conn = self
 
     def _query(

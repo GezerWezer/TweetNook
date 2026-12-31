@@ -105,7 +105,7 @@ def is_placeholder_text(text: str | None) -> bool:
     return PLACEHOLDER_TEXT_MARKER in normalized or normalized.startswith(PLACEHOLDER_TEXT_PREFIXES)
 
 
-def classify_tweet_unavailability(typename: str, text: str | None) -> str:
+def classify_tweet_unavailability(text: str | None) -> str:
     # Drop X's {learnmore}-style link markers, which split phrases apart.
     stripped = re.sub(r"\{[^{}]*\}", " ", text or "").replace("\u2018", "'")
     normalized = _normalize_system_text(stripped)

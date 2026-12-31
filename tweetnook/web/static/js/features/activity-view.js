@@ -26,7 +26,7 @@ function activityViewMethods() {
             }
 
             const dateLabel = String(schedule.date || '').split('·')[0].trim();
-            return dateLabel || schedule.relative || 'Scheduled';
+            return dateLabel || 'Scheduled';
         },
 
         activityScheduleTimeText() {
@@ -44,7 +44,7 @@ function activityViewMethods() {
                 return `${prefix} ${displayHour}:${minute} ${period}`;
             }
 
-            const displayedTime = String(schedule.date || schedule.relative || '')
+            const displayedTime = String(schedule.date || '')
                 .match(/\b\d{1,2}:\d{2}\s*[AP]M\b/i)?.[0];
             return displayedTime ? `at ${displayedTime.toUpperCase()}` : '';
         },

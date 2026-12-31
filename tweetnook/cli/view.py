@@ -127,7 +127,6 @@ class _TweetListRow:
     author_id: str | None
     text: Text
     match: str | None = None
-    score: str | None = None
 
 
 def _format_tweet_text(raw: str | None, *, highlight_query: str | None = None) -> Text:
@@ -168,7 +167,7 @@ def _render_tweet_list(
         username = row.author_username or row.author_id or "unknown"
         values: list[Any] = []
         if include_match:
-            values.append(row.match or (row.score or ""))
+            values.append(row.match or "")
         values.extend(
             [
                 _format_created_at(row.created_at),
@@ -380,7 +379,6 @@ def search_archive(
                         highlight_query=" ".join(parsed_query.positive_text_terms()),
                     ),
                     match=match_label,
-                    score=str(score) if score not in (None, "") else None,
                 )
             )
         _render_tweet_list(

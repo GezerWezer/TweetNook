@@ -376,7 +376,7 @@ class SchemaMixin(ConnectionMixin):
                 space_factor=DERIVED_MIGRATION_SPACE_FACTOR,
             )
             return
-        if current_version in {8, 9, 10, 11, 12}:
+        if current_version in {8, 9, 10, 12}:
             self._run_migration(self._migrate_search_facts, current_version)
             return
         if current_version != 5:
@@ -468,8 +468,7 @@ class SchemaMixin(ConnectionMixin):
         """Add missing derived search tables and drop the columns nothing reads.
 
         v8 lacks the search-filter facts; v8 and v9 lack the description index.
-        v10 lacks the content/note flags used to filter uncaptured tweets and notes;
-        v11 computed those flags from an incomplete list of placeholder texts. v13 and
+        v10 lacks the content/note flags used to filter uncaptured tweets and notes. v13 and
         older lack the covering membership and attachment indexes. v14 and older lack the
         store's author, like-order and feed-card tables. v15 and older keep tags in archive
         rows, lack the OCR and caption tables, and have indexes that were later dropped or

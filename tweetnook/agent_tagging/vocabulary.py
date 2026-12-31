@@ -212,6 +212,7 @@ class Vocabulary:
         return sorted(found, key=self._rank.__getitem__)[:limit]
 
     def multi_word_tags(self) -> dict[str, frozenset[str]]:
+        """Each multi-word tag's distinctive words."""
         return self._tag_word_sets
 
     def colon_prefix_count(self, parent: str) -> int:

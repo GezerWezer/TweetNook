@@ -650,16 +650,3 @@ class TagsMixin(ConnectionMixin):
             indexed_by="idx_archive_tweet_record",
         )
         return rows[0] if rows else None
-
-    def media_tweet_ids(self, tweet_ids: list[str]) -> set[str]:
-        """Posts with any saved media; distinct from taggable media classification."""
-        if not tweet_ids:
-            return set()
-        ids = clause_in("tweet_id", tweet_ids)
-        rows = self._query(
-            f"record_type = '{RecordType.MEDIA}' AND {ids.sql}",
-            ids.params,
-            cols=["DISTINCT tweet_id"],
-            indexed_by="idx_archive_tweet_record",
-        )
-        return {str(row["tweet_id"]) for row in rows if row.get("tweet_id")}

@@ -325,11 +325,10 @@ function automatedTaggingMethods() {
             this.automatedTaggingLoadingModels = true;
             this.automatedTaggingError = '';
             try {
-                const { api_key, api_mode, processing_tier } = this.automatedTagging;
                 const response = await fetch('/api/automated-tagging/models', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ api_key, api_mode, processing_tier }),
+                    body: JSON.stringify({ api_key: this.automatedTagging.api_key }),
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not load Gemini models'));

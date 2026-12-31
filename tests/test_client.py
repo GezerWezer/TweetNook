@@ -171,7 +171,6 @@ def test_parse_tweet_detail_response_preserves_unavailable_focal_payload() -> No
     assert focal.unavailable is not None
     assert focal.unavailable.reason == "protected_account"
     assert focal.unavailable.detail == "These posts are protected."
-    assert focal.unavailable.raw_result is unavailable
 
 
 @pytest.mark.parametrize(
@@ -215,7 +214,6 @@ def test_parse_tweet_detail_matches_focal_tombstone_by_exact_entry_id() -> None:
     assert focal.unavailable is not None
     assert focal.kind == FocalResultKind.EXPLICIT_UNAVAILABLE
     assert focal.unavailable.reason == "suspended_account"
-    assert focal.unavailable.raw_result is unavailable
 
 
 @pytest.mark.parametrize("nested", [False, True])
@@ -248,12 +246,10 @@ def test_parse_tweet_detail_matches_empty_focal_result_sentinel(nested: bool) ->
     assert focal.kind == FocalResultKind.EXPLICIT_UNAVAILABLE
     assert focal.unavailable is not None
     assert focal.unavailable.tweet_id == "123"
-    assert focal.unavailable.typename == "TweetResultEmpty"
     assert focal.unavailable.reason == "unavailable_unknown"
     assert focal.unavailable.detail == (
         "TweetDetail returned an empty tweet_results object for the requested focal entry."
     )
-    assert focal.unavailable.raw_result is empty_results
 
 
 @pytest.mark.parametrize(
@@ -368,10 +364,8 @@ def test_parse_tweet_detail_matches_nested_focal_tombstones_and_preserves_detail
     assert focal.kind == FocalResultKind.EXPLICIT_UNAVAILABLE
     assert focal.unavailable is not None
     assert focal.unavailable.tweet_id == "123"
-    assert focal.unavailable.typename == "TweetTombstone"
     assert focal.unavailable.reason == expected_reason
     assert focal.unavailable.detail == message
-    assert focal.unavailable.raw_result is unavailable
 
 
 @pytest.mark.parametrize(
@@ -645,7 +639,7 @@ def test_absent_focal_result_cannot_carry_an_unavailability_observation():
     with pytest.raises(ValueError, match="payload does not match its kind"):
         FocalTweetDetailResult(
             kind=FocalResultKind.ABSENT,
-            unavailable=TweetUnavailableInfo("1", "TweetUnavailable", "not_found", None, {}),
+            unavailable=TweetUnavailableInfo("1", "not_found", None),
         )
 
 

@@ -372,7 +372,6 @@ def test_jobs_endpoint_lists_state_last_and_next_runs(
     assert media_limit["unit"] == "items"
     assert "poster files" in media_limit["help"]
     assert set(data) == {"jobs", "runs_this_week"}
-    assert client.get("/api/v1/jobs").status_code == 404
 
 
 def test_jobs_panel_describes_accepted_values(tmp_path, make_web_client):
@@ -455,7 +454,6 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     ]
     unknown = client.post("/api/jobs/media/run", json={"options": {"b": 1, "a": 2}})
     assert [issue["loc"][-1] for issue in unknown.json()["detail"]["errors"]] == ["a", "b"]
-    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 404
     no_archive = client.post("/api/jobs/import/run", json={}).json()["detail"]
     assert (no_archive["code"], no_archive["errors"][0]["loc"]) == (
         "invalid_options",
@@ -464,7 +462,6 @@ def test_run_endpoint_validates_and_queues(tmp_path, make_web_client) -> None:
     staged = server_state["paths"].staged_archive_file
     staged.parent.mkdir(parents=True, exist_ok=True)
     staged.write_bytes(b"fixture")
-    assert client.post("/api/v1/jobs/import/run", json={}).status_code == 404
     assert len(calls) == 1
     assert (
         client.post("/api/jobs/import/run", json={"options": {"offline": True}}).status_code == 202

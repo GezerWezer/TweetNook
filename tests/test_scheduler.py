@@ -11,7 +11,6 @@ from tweetnook.config import AppConfig, ScheduleConfig, XDGPaths
 from tweetnook.jobs.scheduler import (
     ScheduleManager,
     next_run_after,
-    schedule_description,
     schedule_label,
 )
 from tweetnook.jobs.supervisor import JobConflictError
@@ -81,7 +80,6 @@ def test_next_run_applies_random_offset_to_fixed_time_cadences() -> None:
         datetime(2026, 8, 12, 8, 0, tzinfo=UTC),
         random_offset=1.5,
     ) == datetime(2026, 8, 12, 11, 30, tzinfo=UTC)
-    assert schedule_description(config) == "Every day · randomized delay"
 
 
 def test_randomized_time_skips_a_window_that_has_already_passed() -> None:
@@ -183,7 +181,6 @@ def test_hourly_schedule_ignores_fixed_time_randomization() -> None:
     assert next_run_after(config, start, random_offset=2) == datetime(
         2026, 8, 12, 13, 30, tzinfo=UTC
     )
-    assert schedule_description(config) == "Every 4 hours"
 
 
 def test_schedule_rejects_inverted_random_offset_window() -> None:

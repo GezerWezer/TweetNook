@@ -42,7 +42,6 @@ async def test_token_preflight_uses_supported_developer_api_sdk_request(monkeypa
             model="gemini-3.6-flash",
             system_prompt="Suggest specific tags",
             interaction_input=interaction_input,
-            search_enabled=True,
         )
     finally:
         client.close()

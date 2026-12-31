@@ -174,7 +174,7 @@ def test_overlapping_completions_keep_their_own_outcomes(
             ("second", second_id, second_outcome, second_process),
         ):
             supervisor.start(kind=kind, cli_args=[kind], origin="web", title=kind, run_id=run_id)
-            monitors.append(supervisor._monitor_thread)
+            monitors.extend(supervisor._monitors.difference(monitors))
             (paths.activity_runs_dir / run_id / "final.json").write_text(
                 json.dumps({"outcome": outcome, "success": outcome == "succeeded", "steps": []})
             )

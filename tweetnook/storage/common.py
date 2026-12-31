@@ -157,24 +157,6 @@ def parse_created_at(raw: str | None) -> datetime | None:
         return None
 
 
-class DateBounds:
-    """Oldest and newest raw dates, keeping parsed values so each date parses only once."""
-
-    __slots__ = ("_newest_dt", "_oldest_dt", "newest", "oldest")
-
-    def __init__(self) -> None:
-        self.oldest: str | None = None
-        self.newest: str | None = None
-        self._oldest_dt: datetime | None = None
-        self._newest_dt: datetime | None = None
-
-    def add(self, raw: str | None, parsed: datetime) -> None:
-        if self._oldest_dt is None or parsed < self._oldest_dt:
-            self.oldest, self._oldest_dt = raw, parsed
-        if self._newest_dt is None or parsed > self._newest_dt:
-            self.newest, self._newest_dt = raw, parsed
-
-
 LIVE_SOURCE = "live_graphql"
 ARCHIVE_SOURCE = "x_archive"
 FX_SOURCE = "fxtwitter"

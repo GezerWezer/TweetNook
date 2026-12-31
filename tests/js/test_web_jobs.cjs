@@ -612,7 +612,7 @@ test('sync panel shows paused and skipped reasons, new tweets, and the server sc
     });
     assert.equal(panel.caption().left, '2 bookmarks and 1 tweet added');
 
-    app.activitySchedule = { configured: true, label: 'Daily at 3:00 AM', description: 'Every day · randomized delay' };
+    app.activitySchedule = { configured: true, label: 'Daily at 3:00 AM' };
     assert.equal(panel.scheduleLabel(), 'Daily at 3:00 AM');
     app.activitySchedule = { configured: false, label: 'Daily at 3:00 AM' };
     assert.equal(panel.scheduleLabel(), 'Scheduled syncs off');

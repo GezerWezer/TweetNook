@@ -146,7 +146,6 @@ def test_manager_runs_immediately_then_once_per_week(tmp_path: Path) -> None:
     assert newest.exists()
     state = json.loads(paths.avatar_cache_state_file.read_text(encoding="utf-8"))
     assert state["last_run_at"] == 1_000.0
-    assert state["next_run_at"] == 1_000.0 + AVATAR_CLEANUP_INTERVAL_SECONDS
     assert manager.tick(now=1_000.0 + AVATAR_CLEANUP_INTERVAL_SECONDS - 1) is None
     restarted = AvatarCacheManager(paths, manager.config)
     assert restarted.tick(now=1_000.0 + AVATAR_CLEANUP_INTERVAL_SECONDS - 1) is None

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,7 +14,7 @@ from .common import (
 )
 from .insight_facts import InsightFacts, InsightFactsMixin
 from .record_types import RecordType
-from .stats import ArchiveCollectionStats, StatsMixin
+from .stats import ArchiveCollectionStats, HealthCounts, StatsMixin
 from .tags import TagsMixin
 
 
@@ -78,22 +78,6 @@ class StorageFacts:
     counts: dict[str, int]
     context_posts: int
     media_text: MediaTextCounts
-
-
-@dataclass(slots=True)
-class HealthCounts:
-    done_enrichment_count: int
-    resurrected_enrichment_count: int
-    pending_enrichment_count: int
-    transient_enrichment_failure_count: int
-    transient_enrichment_due_count: int
-    transient_enrichment_delayed_count: int
-    terminal_enrichment_count: int
-    expanded_thread_target_count: int
-    preview_article_count: int
-    missing_tweet_object_count: int
-    pending_thread_membership_count: int
-    pending_thread_linked_status_count: int
 
 
 @dataclass(slots=True)
@@ -330,11 +314,8 @@ class ReportFactsMixin(InsightFactsMixin, StatsMixin, TagsMixin):
             for row in rows
         }
         archive_total, unavailable_total = self.availability_counts()
-        stats = self.archive_stats(include_dates=False)
         return HealthFacts(
-            HealthCounts(
-                **{field.name: getattr(stats, field.name) for field in fields(HealthCounts)}
-            ),
+            self.health_counts(),
             archive_total,
             unavailable_total,
             self.count_incomplete_initial_enrichment(),

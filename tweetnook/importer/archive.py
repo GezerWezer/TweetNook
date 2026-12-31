@@ -45,7 +45,6 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class ArchiveImportResult:
     skipped: bool = False
-    followup_performed: bool = False
     counts: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     reconciled_collections: list[str] = field(default_factory=list)
@@ -159,7 +158,6 @@ def _finish_run(
         )
     return ArchiveImportResult(
         skipped=run.duplicate,
-        followup_performed=True,
         counts=followup.saved_counts,
         warnings=[*run.warnings, *followup.warnings],
         reconciled_collections=followup.reconciled_collections,

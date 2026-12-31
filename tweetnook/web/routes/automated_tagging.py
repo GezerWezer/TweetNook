@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from io import StringIO
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -11,12 +11,10 @@ from rich.console import Console
 
 from tweetnook.config import TaggingConfig, config_error_message
 from tweetnook.core.extractor import extract_status_id_from_url
-from tweetnook.storage.search_query import SearchQueryError, search_posts
 from tweetnook.tagging.accounting import AIUsageLedger
 from tweetnook.tagging.sdk import (
     automated_tagging_installed,
     list_models,
-    model_is_compatible,
 )
 from tweetnook.web.deps import mask_secrets, require_store, unmask, verify_credentials
 from tweetnook.web.runtime_config import save_server_config
@@ -30,8 +28,6 @@ class AutomatedTaggingUpdate(BaseModel):
 
 class ModelCatalogRequest(BaseModel):
     api_key: str | None = None
-    api_mode: Literal["free", "paid"] = "free"
-    processing_tier: Literal["standard", "flex"] = "standard"
 
 
 class AutomatedTaggingTestRequest(BaseModel):
@@ -106,35 +102,12 @@ def get_automated_tagging_tweets(
     q: str = Query("", max_length=500),
     store=Depends(require_store),  # noqa: B008
 ):
-    """Return compact tweet choices for the Settings dry-run picker."""
-    if store is None:
-        raise HTTPException(status_code=503, detail="Archive is not available")
+    """Find the saved post a dry run would tag, by its ID or link."""
     query = q.strip()
-    target_id = extract_status_id_from_url(query) or (query if query.isdigit() else None)
-    if target_id:
-        row = store.tagging_choice(target_id)
-        rows = [row] if row is not None else []
-    else:
-        try:
-            rows = search_posts(store, query or None, page=1, limit=8).rows
-        except SearchQueryError as error:
-            raise HTTPException(status_code=400, detail=config_error_message(error)) from error
-
-    tweet_ids = [str(row.get("tweet_id")) for row in rows if row.get("tweet_id")]
-    media_ids = store.media_tweet_ids(tweet_ids)
-    return {
-        "tweets": [
-            {
-                "tweet_id": str(row.get("tweet_id") or ""),
-                "author_display_name": str(row.get("author_display_name") or ""),
-                "author_username": str(row.get("author_username") or ""),
-                "text": str(row.get("text") or ""),
-                "has_media": str(row.get("tweet_id") or "") in media_ids,
-            }
-            for row in rows
-            if row.get("tweet_id")
-        ]
-    }
+    target_id = extract_status_id_from_url(query) or query
+    row = store.tagging_choice(target_id) if target_id.isdigit() else None
+    fields = ("tweet_id", "author_display_name", "author_username", "text")
+    return {"tweets": [{name: str(row.get(name) or "") for name in fields}] if row else []}
 
 
 @router.post("/api/automated-tagging/test")
@@ -146,8 +119,6 @@ async def post_automated_tagging_test(
     """Run the CLI-equivalent test mode using unsaved form settings."""
     if not automated_tagging_installed():
         raise HTTPException(status_code=404, detail="Automated tagging is not installed")
-    if store is None:
-        raise HTTPException(status_code=503, detail="Archive is not available")
     config, paths = _load()
     values = dict(request.values)
     values["enabled"] = True
@@ -202,14 +173,4 @@ def post_automated_tagging_models(
             status_code=502, detail=f"Could not load Gemini models: {error}"
         ) from error
 
-    return {
-        "models": [
-            model.model_dump()
-            for model in catalog
-            if model_is_compatible(
-                model,
-                api_mode=request.api_mode,
-                processing_tier=request.processing_tier,
-            )
-        ]
-    }
+    return {"models": [model.model_dump() for model in catalog]}

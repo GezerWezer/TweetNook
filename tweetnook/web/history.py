@@ -1,4 +1,4 @@
-"""A tweet's availability history for the Web "History" dialog."""
+"""A tweet's availability history for the History tab of Post details."""
 
 from __future__ import annotations
 
@@ -214,7 +214,7 @@ def _archive_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
 
 
 def _note_events(store: ArchiveStore, tweet_id: str) -> list[dict[str, Any]]:
-    """Note changes only; their text is in the Community notes dialog."""
+    """Note changes only; the page fetches their text separately."""
     notes = store.list_community_notes(tweet_id)
     added = list(dict.fromkeys(note["first_seen_at"] for note in notes))
     removed = list(dict.fromkeys(note["removed_at"] for note in notes if note.get("removed_at")))

@@ -31,7 +31,7 @@ def serve_daemon_internal(
         ),
     ] = False,
 ) -> None:
-    """Internal command used by 'web start' to run the server process."""
+    """Run the server process, as `tweetnook serve` and a managed install's service do."""
     if dev_tools:
         from tweetnook.core.dev_replay import DEV_TOOLS_ENV
 

@@ -53,8 +53,7 @@ def test_cache_deduplicates_concurrent_initial_collection() -> None:
     assert owners == ["owner-1", "owner-1"]
 
 
-def test_cache_never_recollects_an_old_report_on_read() -> None:
-    now = [0.0]
+def test_cache_never_recollects_a_report_on_read() -> None:
     calls = 0
 
     def build(_store):
@@ -63,20 +62,17 @@ def test_cache_never_recollects_an_old_report_on_read() -> None:
         return _report(calls)
 
     store = SimpleNamespace()
-    cache = WebStatsCache(builder=build, clock=lambda: now[0])
+    cache = WebStatsCache(builder=build)
     cache.get(store)
-    now[0] = 10 * 24 * 60 * 60
 
     old = cache.get(store)
 
     assert old.report.owner == "owner-1"
-    assert old.age_seconds == 10 * 24 * 60 * 60
     assert old.refreshing is False
     assert calls == 1
 
 
 def test_background_refresh_serves_previous_report_until_it_finishes() -> None:
-    now = [0.0]
     calls = 0
     refresh_started = Event()
     allow_refresh = Event()
@@ -90,9 +86,8 @@ def test_background_refresh_serves_previous_report_until_it_finishes() -> None:
         return _report(calls)
 
     store = SimpleNamespace()
-    cache = WebStatsCache(builder=build, clock=lambda: now[0])
+    cache = WebStatsCache(builder=build)
     cache.get(store)
-    now[0] = 30
 
     cache.start_refresh(store)
     assert refresh_started.wait(timeout=2)
@@ -108,7 +103,6 @@ def test_background_refresh_serves_previous_report_until_it_finishes() -> None:
     refreshed = cache.get(store)
 
     assert refreshed.report.owner == "owner-2"
-    assert refreshed.age_seconds == 0
     assert refreshed.refreshing is False
     assert refreshed.refresh_failed is False
 

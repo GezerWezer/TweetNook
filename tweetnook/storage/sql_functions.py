@@ -1,4 +1,4 @@
-"""Connection-wide pure SQL callbacks for random search, export order and text identity."""
+"""Connection-wide pure SQL callbacks for export order and text identity."""
 
 from __future__ import annotations
 

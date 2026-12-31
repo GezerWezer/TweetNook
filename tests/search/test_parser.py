@@ -19,7 +19,6 @@ def test_parser_uses_implicit_and_and_adjacent_or_groups() -> None:
         ["cats", "dogs"],
         ["image"],
     ]
-    assert parsed.has_or is True
 
 
 def test_parser_accepts_explicit_and_but_keeps_lowercase_words_searchable() -> None:

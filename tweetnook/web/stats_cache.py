@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -19,15 +18,8 @@ class CachedStatsReport:
     """One report plus cache state needed by the browser."""
 
     report: StatsReport
-    age_seconds: float
     refreshing: bool
     refresh_failed: bool
-
-
-@dataclass(frozen=True, slots=True)
-class _CacheEntry:
-    report: StatsReport
-    stored_at: float
 
 
 class WebStatsCache:
@@ -41,12 +33,10 @@ class WebStatsCache:
         self,
         *,
         builder: Callable[[ArchiveStore], StatsReport] = build_stats_report,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._builder = builder
-        self._clock = clock
         self._condition = Condition()
-        self._entries: dict[int, _CacheEntry] = {}
+        self._reports: dict[int, StatsReport] = {}
         self._refreshing: set[int] = set()
         self._refresh_failed: set[int] = set()
         self._errors: dict[int, BaseException] = {}
@@ -56,17 +46,16 @@ class WebStatsCache:
     def _key(store: ArchiveStore) -> int:
         return id(store)
 
-    def _result_locked(self, key: int, entry: _CacheEntry) -> CachedStatsReport:
+    def _result_locked(self, key: int, report: StatsReport) -> CachedStatsReport:
         return CachedStatsReport(
-            report=entry.report,
-            age_seconds=max(0.0, self._clock() - entry.stored_at),
+            report=report,
             refreshing=key in self._refreshing,
             refresh_failed=key in self._refresh_failed,
         )
 
     def _finish_success(self, key: int, report: StatsReport) -> None:
         with self._condition:
-            self._entries[key] = _CacheEntry(report=report, stored_at=self._clock())
+            self._reports[key] = report
             self._refreshing.discard(key)
             self._refresh_failed.discard(key)
             self._errors.pop(key, None)
@@ -114,16 +103,16 @@ class WebStatsCache:
         """Return the cached report, waiting for or collecting the first one."""
         key = self._key(store)
         with self._condition:
-            entry = self._entries.get(key)
-            if entry is not None:
-                return self._result_locked(key, entry)
+            report = self._reports.get(key)
+            if report is not None:
+                return self._result_locked(key, report)
 
             if key in self._refreshing:
-                while key in self._refreshing and key not in self._entries:
+                while key in self._refreshing and key not in self._reports:
                     self._condition.wait()
-                entry = self._entries.get(key)
-                if entry is not None:
-                    return self._result_locked(key, entry)
+                report = self._reports.get(key)
+                if report is not None:
+                    return self._result_locked(key, report)
                 error = self._errors.get(key)
                 if error is not None:
                     raise RuntimeError("statistics collection failed") from error
@@ -139,19 +128,19 @@ class WebStatsCache:
             raise
         self._finish_success(key, report)
         with self._condition:
-            return self._result_locked(key, self._entries[key])
+            return self._result_locked(key, self._reports[key])
 
     def refresh(self, store: ArchiveStore) -> CachedStatsReport:
         """Start one forced background refresh and keep serving the current report."""
         key = self._key(store)
         with self._condition:
-            has_entry = key in self._entries
-        if not has_entry:
+            has_report = key in self._reports
+        if not has_report:
             return self.get(store)
         with self._condition:
-            entry = self._entries[key]
+            report = self._reports[key]
             self._start_refresh_locked(key, store)
-            return self._result_locked(key, entry)
+            return self._result_locked(key, report)
 
     def start_refresh(self, store: ArchiveStore) -> None:
         """Collect a new report in the background; readers keep the current one."""
@@ -171,7 +160,7 @@ class WebStatsCache:
     def clear(self) -> None:
         """Discard completed cache state."""
         with self._condition:
-            self._entries.clear()
+            self._reports.clear()
             self._refresh_failed.clear()
             self._errors.clear()
 

@@ -70,7 +70,7 @@ def test_collection_and_owner_only_reports_avoid_the_health_graph(tmp_path, monk
     def unexpected(*args, **kwargs):
         raise AssertionError("unrequested health graph")
 
-    monkeypatch.setattr(ArchiveStore, "archive_stats", unexpected)
+    monkeypatch.setattr(ArchiveStore, "health_counts", unexpected)
     try:
         collections = build_stats_section(store, "collections")
         assert [row["count"] for row in collections.rows] == [0, 1, 0]

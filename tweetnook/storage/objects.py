@@ -558,8 +558,6 @@ class ObjectsMixin(RecordsMixin):
         *,
         source: str = LIVE_SOURCE,
         mode: MergeMode = MergeMode.PROVIDER_OBSERVATION,
-        deleted_at_by_tweet_id: dict[str, str] | None = None,
-        force_deleted_tweet_id: str | None = None,
         cursor: PageBuffer,
     ) -> None:
         self.prefetch_rows(self._secondary_graph_keys(graph, cursor=cursor), cursor=cursor)
@@ -567,8 +565,6 @@ class ObjectsMixin(RecordsMixin):
             graph,
             source=source,
             mode=mode,
-            deleted_at_by_tweet_id=deleted_at_by_tweet_id,
-            force_deleted_tweet_id=force_deleted_tweet_id,
             cursor=cursor,
         )
 

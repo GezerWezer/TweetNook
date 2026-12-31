@@ -118,8 +118,10 @@ def test_real_supervised_worker_timestamps_startup_errors_and_offset_reads(tmp_p
         origin="web",
         title="tweetnook sync",
     )
-    supervisor._monitor_thread.join(timeout=10)
-    assert not supervisor._monitor_thread.is_alive()
+    # A monitor that has already finished may have left the set.
+    for monitor in list(supervisor._monitors):
+        monitor.join(timeout=10)
+        assert not monitor.is_alive()
     assert supervisor.last_result["exit_code"] == 2
     output, offset = read_run_log_since(tmp_path, result["run_id"], 0)
     assert any("unknown-worker-option" in message for message in _messages(output))

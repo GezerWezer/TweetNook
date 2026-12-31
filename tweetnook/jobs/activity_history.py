@@ -535,13 +535,10 @@ def list_runs(data_dir: Path, *, limit: int | None = 50) -> list[dict[str, Any]]
 def latest_finished_snapshot(
     data_dir: Path,
     *,
-    title: str | None = None,
     titles: set[str] | None = None,
 ) -> dict[str, Any] | None:
     for record in list_runs(data_dir, limit=None):
         if record.get("status") in {"starting", "running"}:
-            continue
-        if title is not None and record.get("title") != title:
             continue
         if titles is not None and record.get("title") not in titles:
             continue

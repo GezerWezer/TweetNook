@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 from io import StringIO
 
@@ -13,13 +12,6 @@ from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.web.deps import server_state
 from tweetnook.web.routes import activity
 from tweetnook.web.runs import run_model, run_summary, saved_run_model
-
-
-def _write_snapshot(path, *, pid: int, running: bool = True, title: str = "tweetnook sync"):
-    path.write_text(
-        json.dumps({"pid": pid, "running": running, "title": title, "steps": []}),
-        encoding="utf-8",
-    )
 
 
 def test_stop_signals_the_running_worker(paths, make_web_client) -> None:

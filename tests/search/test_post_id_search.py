@@ -57,8 +57,7 @@ def test_post_id_matches_that_post_ahead_of_text_matches(tmp_path, query, expect
     store = _store(tmp_path)
     try:
         result = search_posts(store, query)
-        assert [row["tweet_id"] for row in result.rows][: len(expected)] == expected
-        assert sorted(row["tweet_id"] for row in result.rows) == sorted(expected)
+        assert [row["tweet_id"] for row in result.rows] == expected
         assert count_posts(store, query) == len(expected)
     finally:
         store.close()
@@ -85,7 +84,8 @@ def test_post_id_match_honors_collections_and_chronological_sorts(tmp_path):
         liked = {"collections": {"like"}}
         assert [row["tweet_id"] for row in search_posts(store, "1", **liked).rows] == ["1"]
         assert search_posts(store, "2", **liked).rows == []
-        result = search_posts(store, "2", sort="oldest")
-        assert [row["tweet_id"] for row in result.rows] == ["2", "3"]
+        # Relevance would put post 2 first.
+        result = search_posts(store, "2", sort="newest")
+        assert [row["tweet_id"] for row in result.rows] == ["3", "2"]
     finally:
         store.close()

@@ -658,7 +658,6 @@ async def _enrich_pending_rows(
 async def enrich_imported_archive(
     *,
     limit: int | None = None,
-    reconcile_live: bool = False,
     config: AppConfig | None = None,
     paths: XDGPaths | None = None,
     auth_bundle: ResolvedAuthBundle | None = None,
@@ -688,7 +687,7 @@ async def enrich_imported_archive(
         counts=counts,
         manifest_digest=None,
         detail_limit=limit,
-        reconcile_live=reconcile_live,
+        reconcile_live=False,
         config=config,
         paths=paths,
         auth_bundle=auth_bundle,

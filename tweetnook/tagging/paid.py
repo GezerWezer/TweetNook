@@ -167,7 +167,6 @@ async def count_request_tokens(
     model: str,
     system_prompt: str,
     interaction_input: list[Any],
-    search_enabled: bool = False,
     console: Console | None = None,
     api_key: str | None = None,
 ) -> tuple[int | None, bool]:
@@ -339,7 +338,6 @@ class PaidRequest:
             model=run.model_name,
             system_prompt=prompt,
             interaction_input=interaction_input,
-            search_enabled=attempt.use_search,
             console=run.console,
             api_key=tag_config.api_key,
         )

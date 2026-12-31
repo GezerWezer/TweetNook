@@ -659,14 +659,11 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
         collection: str,
         *,
         sort: str = "newest",
-        offset: int = 0,
         limit: int | None = None,
         include_raw_json: bool = True,
     ) -> list[dict[str, Any]]:
         if sort not in {"newest", "oldest"}:
             raise ValueError(f"Unsupported sort order: {sort}")
-        if offset < 0:
-            raise ValueError("offset must be non-negative")
         if limit is not None and limit < 0:
             raise ValueError("limit must be non-negative")
         filter_expr = f"record_type = '{RecordType.TWEET}'"
@@ -708,8 +705,8 @@ class ReadsMixin(RecordsMixin, RelationsMixin, TagsMixin):
             "ranked AS (SELECT *, ROW_NUMBER() OVER ("
             f"PARTITION BY tweet_id ORDER BY {order}) AS duplicate_rank FROM candidates) "
             "SELECT row_key FROM ranked WHERE duplicate_rank = 1 "
-            f"ORDER BY {order} LIMIT ? OFFSET ?",
-            (*filter_params, -1 if limit is None else limit, offset),
+            f"ORDER BY {order} LIMIT ?",
+            (*filter_params, -1 if limit is None else limit),
         ).fetchall()
         selected = self._rows_for_values(
             RecordType.TWEET,

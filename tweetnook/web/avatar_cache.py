@@ -7,7 +7,7 @@ import os
 import stat as stat_module
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread
 
@@ -166,11 +166,7 @@ class AvatarCacheManager:
         limit_bytes = self.config.web.avatar_cache_limit_mb * 1024 * 1024
         result = cleanup_avatar_cache(self.paths.media_dir / "avatars", limit_bytes)
         self._force_cleanup = False
-        self._state = {
-            "last_run_at": timestamp,
-            "next_run_at": timestamp + AVATAR_CLEANUP_INTERVAL_SECONDS,
-            "last_result": asdict(result),
-        }
+        self._state = {"last_run_at": timestamp}
         self._save_state()
         return result
 

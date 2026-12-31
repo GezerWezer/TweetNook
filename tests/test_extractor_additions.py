@@ -63,7 +63,7 @@ def test_unwrap_tweet_result_preserves_terminal_shapes(typename: str) -> None:
     ],
 )
 def test_classify_tweet_unavailability(message: str | None, expected: str) -> None:
-    assert classify_tweet_unavailability("TweetUnavailable", message) == expected
+    assert classify_tweet_unavailability(message) == expected
 
 
 @pytest.mark.parametrize(

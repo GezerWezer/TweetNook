@@ -162,35 +162,6 @@ def schedule_label(config: ScheduleConfig) -> str:
     return f"Monthly on the {_ordinal(config.day_of_month)} at {clock}"
 
 
-def schedule_description(config: ScheduleConfig) -> str:
-    if config.cadence == "hours":
-        suffix = "hour" if config.every_hours == 1 else "hours"
-        return f"Every {config.every_hours} {suffix}"
-    if config.cadence == "daily":
-        description = "Every day"
-    elif config.cadence == "weekly":
-        description = "Every week"
-    else:
-        description = "Every month"
-    if config.randomize_time:
-        description += " · randomized delay"
-    return description
-
-
-def _relative_time(timestamp: float, now: float | None = None) -> str:
-    seconds = max(round(timestamp - (time.time() if now is None else now)), 0)
-    if seconds < 60:
-        return "in less than a minute"
-    minutes = round(seconds / 60)
-    if minutes < 60:
-        return f"in {minutes} minute{'s' if minutes != 1 else ''}"
-    hours = round(seconds / 3600)
-    if hours < 48:
-        return f"in {hours} hour{'s' if hours != 1 else ''}"
-    days = round(seconds / 86400)
-    return f"in {days} day{'s' if days != 1 else ''}"
-
-
 class ScheduleManager:
     def __init__(
         self,
@@ -248,7 +219,6 @@ class ScheduleManager:
                     "relative": "Not configured" if not schedule.enabled else "Calculating",
                     "date": "Set up scheduling in Settings",
                     "next_run_at": None,
-                    "description": schedule_description(schedule),
                     "label": schedule_label(schedule),
                     "config": schedule.model_dump(),
                 }
@@ -262,13 +232,9 @@ class ScheduleManager:
             return {
                 "configured": True,
                 "enabled": True,
-                "relative": _relative_time(float(next_at)),
                 "date": display_date,
                 "next_run_at": next_at,
-                "description": schedule_description(schedule),
                 "label": schedule_label(schedule),
-                "last_run_at": self._state.get("last_run_at"),
-                "last_result": self._state.get("last_result"),
                 "config": schedule.model_dump(),
             }
 
@@ -357,7 +323,6 @@ class ScheduleManager:
                 "next_run_at": next_at,
                 # A due check that found another command running retries every 15 minutes.
                 "deferred": bool(next_at) and bool(self._state.get("check_deferred")),
-                "last_run_at": self._state.get("check_last_run_at"),
             }
 
     def sync_deferred(self) -> bool:

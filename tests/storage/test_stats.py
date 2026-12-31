@@ -11,11 +11,10 @@ from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.storage import open_archive_store
 
 
-def test_archive_stats_summarizes_collections_and_bounds(paths) -> None:
+def test_report_facts_summarize_collections_and_bounds(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
 
-    store.set_archive_owner_id("42")
     newer = _complex_tweet("100")
     older = _tweet_with_created_at(
         "200",
@@ -59,36 +58,35 @@ def test_archive_stats_summarizes_collections_and_bounds(paths) -> None:
         backfill_incomplete=False,
     )
 
-    stats = store.archive_stats()
-    collections = {row.collection_type: row for row in stats.collections}
+    overview = store.overview_facts()
+    collections = {row.collection_type: row for row in store.collection_facts()}
 
-    assert stats.owner_user_id == "42"
-    assert stats.unique_post_count == 2
-    assert stats.collection_membership_count == 3
-    assert stats.article_count == 1
-    assert stats.raw_capture_count == 3
-    assert stats.media_count == 3
-    assert stats.url_count == 2
-    assert stats.oldest_created_at == "Tue Oct 09 21:39:26 +0000 2012"
-    assert stats.newest_created_at == "Sat Mar 14 00:00:00 +0000 2026"
-    assert stats.latest_capture_at is not None
-    assert stats.latest_sync_at is not None
+    assert overview.unique_posts == 2
+    assert overview.collection_memberships == 3
+    assert overview.articles == 1
+    assert overview.raw_captures == 3
+    assert overview.media_rows == 3
+    assert overview.urls == 2
+    assert overview.oldest_post == "2012-10-09T21:39:26+00:00"
+    assert overview.newest_post == "2026-03-14T00:00:00+00:00"
+    assert overview.latest_capture is not None
+    assert overview.latest_sync is not None
 
     assert collections["bookmark"].post_count == 1
-    assert collections["bookmark"].oldest_created_at == "Sat Mar 14 00:00:00 +0000 2026"
-    assert collections["bookmark"].newest_created_at == "Sat Mar 14 00:00:00 +0000 2026"
+    assert collections["bookmark"].oldest_created_at == "2026-03-14T00:00:00+00:00"
+    assert collections["bookmark"].newest_created_at == "2026-03-14T00:00:00+00:00"
     assert collections["bookmark"].last_synced_at is not None
     assert collections["bookmark"].backfill_cursor == "cursor-1"
     assert collections["bookmark"].backfill_incomplete is True
 
     assert collections["like"].post_count == 1
     assert collections["tweet"].post_count == 1
-    assert collections["tweet"].oldest_created_at == "Tue Oct 09 21:39:26 +0000 2012"
-    assert collections["tweet"].newest_created_at == "Tue Oct 09 21:39:26 +0000 2012"
+    assert collections["tweet"].oldest_created_at == "2012-10-09T21:39:26+00:00"
+    assert collections["tweet"].newest_created_at == "2012-10-09T21:39:26+00:00"
     store.close()
 
 
-def test_archive_stats_reports_followup_work(paths) -> None:
+def test_health_counts_report_followup_work(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
 
@@ -162,7 +160,7 @@ def test_archive_stats_reports_followup_work(paths) -> None:
 
     statements: list[str] = []
     store.conn.set_trace_callback(statements.append)
-    stats = store.archive_stats()
+    stats = store.health_counts()
 
     assert stats.pending_enrichment_count == 1
     assert stats.transient_enrichment_failure_count == 2
@@ -266,7 +264,7 @@ def test_resurrection_after_thread_failure_requeues_context_expansion(paths) -> 
 
     assert list_raw_capture_target_ids(store, "ThreadExpandDetail") == ["100"]
     assert store.list_expanded_thread_target_ids() == []
-    assert store.archive_stats().pending_thread_membership_count == 0
+    assert store.health_counts().pending_thread_membership_count == 0
 
     store.persist_page(
         operation="Bookmarks",
@@ -280,7 +278,7 @@ def test_resurrection_after_thread_failure_requeues_context_expansion(paths) -> 
         backfill_cursor=None,
         backfill_incomplete=False,
     )
-    assert store.archive_stats().pending_thread_membership_count == 1
+    assert store.health_counts().pending_thread_membership_count == 1
 
     store.persist_thread_detail(
         focal_tweet_id="100",
@@ -289,15 +287,15 @@ def test_resurrection_after_thread_failure_requeues_context_expansion(paths) -> 
     )
 
     assert store.list_expanded_thread_target_ids() == ["100"]
-    assert store.archive_stats().pending_thread_membership_count == 0
+    assert store.health_counts().pending_thread_membership_count == 0
     store.close()
 
 
-def test_archive_stats_bfs_depth(paths) -> None:
+def test_health_counts_only_the_posts_saved_posts_link_to(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
 
-    # Depth 0 (Root)
+    # The saved post
     store._merge_records(
         [
             store._record(
@@ -308,7 +306,7 @@ def test_archive_stats_bfs_depth(paths) -> None:
         ]
     )
 
-    # Depth 0 -> Depth 1 (100 -> 200)
+    # 100 links to 200, which links to 300
     store._merge_records(
         [
             store._record(
@@ -320,7 +318,6 @@ def test_archive_stats_bfs_depth(paths) -> None:
         ]
     )
 
-    # Depth 1 -> Depth 2 (200 -> 300)
     store._merge_records(
         [
             store._record(
@@ -332,31 +329,18 @@ def test_archive_stats_bfs_depth(paths) -> None:
         ]
     )
 
-    # Depth 2 -> Depth 3 (300 -> 400)
-    store._merge_records(
-        [
-            store._record(
-                record_type="url_ref",
-                row_key="url_ref:300:0",
-                tweet_id="300",
-                expanded_url="https://x.com/user/status/400",
-            )
-        ]
-    )
+    assert store.health_counts().pending_thread_linked_status_count == 1  # only 200
 
-    assert store.archive_stats(max_linked_depth=0).pending_thread_linked_status_count == 0
-    assert store.archive_stats(max_linked_depth=1).pending_thread_linked_status_count == 1  # 200
-    assert (
-        store.archive_stats(max_linked_depth=2).pending_thread_linked_status_count == 2
-    )  # 200, 300
-    assert (
-        store.archive_stats(max_linked_depth=3).pending_thread_linked_status_count == 3
-    )  # 200, 300, 400
+    # A linked post saved on its own needs no expansion.
+    store._merge_records(
+        [store._record(record_type="tweet_object", row_key="tweet_object:200", tweet_id="200")]
+    )
+    assert store.health_counts().pending_thread_linked_status_count == 0
 
     store.close()
 
 
-def test_archive_stats_bfs_depth_combines_quote_and_url_edges(paths) -> None:
+def test_health_counts_a_quoted_post_even_when_it_is_saved(paths) -> None:
     store = open_archive_store(paths, create=True)
     assert store is not None
     store._merge_records(
@@ -399,50 +383,9 @@ def test_archive_stats_bfs_depth_combines_quote_and_url_edges(paths) -> None:
         ]
     )
 
-    assert store.archive_stats(max_linked_depth=0).pending_thread_linked_status_count == 0
-    assert store.archive_stats(max_linked_depth=1).pending_thread_linked_status_count == 1
-    assert store.archive_stats(max_linked_depth=2).pending_thread_linked_status_count == 2
-    assert store.archive_stats(max_linked_depth=3).pending_thread_linked_status_count == 3
+    assert store.health_counts().pending_thread_linked_status_count == 1  # 200
 
     store.close()
-
-
-def test_archive_stats_parses_each_date_once_and_only_when_requested(paths, monkeypatch) -> None:
-    import tweetnook.storage.stats as stats_module
-
-    store = open_archive_store(paths, create=True)
-    assert store is not None
-    store.merge_rows(
-        [
-            {
-                "row_key": f"tweet:like:_:{tweet_id}",
-                "record_type": "tweet",
-                "tweet_id": tweet_id,
-                "collection_type": "like",
-                "created_at": created_at,
-            }
-            for tweet_id, created_at in (
-                ("1", "Tue Oct 09 21:39:26 +0000 2012"),
-                ("2", "Sat Mar 14 00:00:00 +0000 2026"),
-            )
-        ]
-    )
-    calls = []
-    parse = stats_module.parse_created_at
-    monkeypatch.setattr(
-        stats_module, "parse_created_at", lambda raw: (calls.append(raw), parse(raw))[1]
-    )
-    try:
-        stats = store.archive_stats()
-        assert len(calls) == 2
-        assert stats.oldest_created_at == "Tue Oct 09 21:39:26 +0000 2012"
-        assert stats.newest_created_at == "Sat Mar 14 00:00:00 +0000 2026"
-
-        calls.clear()
-        assert store.archive_stats(include_dates=False).oldest_created_at is None
-        assert calls == []
-    finally:
-        store.close()
 
 
 def test_first_archived_at_is_the_earlier_of_the_first_capture_and_first_import(paths) -> None:

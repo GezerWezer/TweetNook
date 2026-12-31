@@ -739,7 +739,7 @@ function nookSyncPanel() {
     scheduleLabel() {
       const form = this.scheduleSettings || null;
       if (form?.enabled === false || this.activitySchedule?.configured === false) return 'Scheduled syncs off';
-      return this.activitySchedule?.label || this.activitySchedule?.description || 'Scheduled sync';
+      return this.activitySchedule?.label || 'Scheduled sync';
     },
     scheduleNext() {
       const day = this.activityScheduleDayText(), time = this.activityScheduleTimeText();

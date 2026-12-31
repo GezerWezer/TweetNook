@@ -724,15 +724,12 @@ class PipelineReporter:
         key: str,
         summary: str,
         *,
-        counters: str | None = None,
         metrics: dict[str, int] | None = None,
     ) -> None:
         step = self._step_by_key[key]
         step.state = "complete"
         step.completed = step.total
         step.summary = summary
-        if counters is not None:
-            step.counters = counters
         if metrics is not None:
             step.metrics = {name: max(int(value), 0) for name, value in metrics.items()}
         step.finished_at = time.monotonic()
@@ -983,7 +980,6 @@ class PipelineReporter:
             "started_at": self._started_at_unix,
             "completed_at": self._finished_at_unix,
             "updated_at": time.time(),
-            "elapsed_seconds": self.elapsed,
             "active_step": active.key if active is not None else None,
             "steps": [
                 {
