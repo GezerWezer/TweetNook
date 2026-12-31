@@ -1,67 +1,62 @@
 # Getting started
 
+Install TweetNook on your computer or server, then finish setup in a desktop browser. If you prefer to stay in the terminal, jump to [Command-line setup](#command-line-setup).
+
 ## Installation
 
-The one-step installer supports macOS and Linux and can install the Python version it needs. TweetNook needs a 64-bit Intel, AMD or ARM computer with macOS 13 or later, or a Linux distribution other than Alpine.
+TweetNook runs on 64-bit Intel, AMD, or ARM machines with macOS 13+ or Linux (other than Alpine). On Windows, run TweetNook in [Docker](docker.md) or WSL2.
+
+### One-step installer (macOS and Linux)
 
 ```bash
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)"
 ```
 
-It asks how you'd like TweetNook to start and who can access it (this computer only or other devices on your network). If you're bringing over an older TweetNook archive, you also need the [migration add-on](maintenance.md#migration).
+The installer sets up its own Python environment, asks how you want TweetNook to start and whether other devices on your network or only this computer should reach it, and shows a summary before making changes.
 
-On Linux with systemd, the first choice installs a background service and asks for administrator access. The service starts after installation and at boot. On macOS and systems without systemd, start TweetNook yourself:
+- **Linux servers (systemd):** Run as `root` (for example in a Proxmox container or VPS) or as a regular user with `sudo`. By default it creates a dedicated `tweetnook` system user, installs into `/opt/tweetnook`, and starts `tweetnook.service` automatically at boot.
+- **macOS or manual startup:** Run as your regular user (without `sudo`). Start TweetNook yourself with `tweetnook serve` (keep that terminal open), or run it in the background with `tweetnook web start`. See [maintenance](maintenance.md) for stopping and restarting each mode.
 
-```bash
-tweetnook serve
-```
-
-Keep that terminal open while you use it. To run a personal copy in the background instead, use `tweetnook web start`; [maintenance](maintenance.md) covers stopping and restarting each startup mode.
-
-You can choose the install mode without prompts:
+To skip the interactive prompts:
 
 ```bash
+# Manual startup (macOS or Linux)
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --no-service
-# Linux with systemd:
+
+# System-wide background service (Linux with systemd)
 bash -c "$(curl -fsSL https://github.com/gezerwezer/tweetnook/releases/latest/download/install.sh)" -- --service
 ```
 
-The server runs on macOS or Linux; pip does not add native Windows support. You can browse it from other operating systems. For a Python environment you already manage, install with `python -m pip install tweetnook`. Python 3.12 or newer is required. To run it in a container, follow the [Docker guide](docker.md) and continue with [Setup](#setup). Use `python -m pip install 'tweetnook[automated-tagging]'` if you want the tagging add-on.
+You can also pass `--access local` or `--access network` to set who can reach the web app, or `--legacy-migration` if you are bringing over an older [TweetXVault archive](maintenance.md#migration).
 
-## Command-line setup
+### Docker
 
-You can import, sync and search without starting the web app. After installing:
+Follow the [Docker guide](docker.md) to start TweetNook with Docker Compose, then continue with [Setup](#setup).
 
-1. Find your configuration directory in [file locations](maintenance.md#file-locations). Create it and a private `config.toml` if they don't exist. Copy the X values using the [browser instructions](#connect-x), then save them under `[auth]`:
+### Python package
 
-   ```toml
-   [auth]
-   auth_token = "YOUR_AUTH_TOKEN"
-   ct0 = "YOUR_CT0"
-   user_id = "YOUR_NUMERIC_USER_ID"
-   ```
+For macOS or Linux with Python 3.12 or newer:
 
-   Replace the placeholders and keep the file private. Direct Python/pip commands also accept the [credential environment variables](maintenance.md#credentials).
-2. Check the connection with `tweetnook auth check`.
-3. Run `tweetnook sync`, or use `tweetnook import x-archive /path/to/twitter-archive.zip` to bring in an official export. To import local files without credentials or network follow-up, use `--offline` and skip the connection check.
-4. Use `tweetnook stats`, `tweetnook view all`, or `tweetnook search 'coffee'` to inspect what was saved.
+```bash
+uv tool install tweetnook
+# or
+python -m pip install tweetnook
+```
 
-The installer's global Linux command uses the service account and its configuration. Direct Python/pip commands use the current account's paths and environment. Keep those consistent throughout the recipe.
-
-Scheduled jobs require the web server to stay running. Finishing a command-line sync does not start a scheduler.
+Then start the server with `tweetnook serve` (or `tweetnook web start` to run it in the background).
 
 ## Setup
 
-Open the address TweetNook prints, then:
+Open the address TweetNook prints (usually `http://localhost:8000`) in a desktop browser. Setup walks through four steps:
 
-1. Import the ZIP you downloaded from X, migrate an older archive, or start with an empty archive. Keep the original ZIP somewhere safe. Imports can continue while you work through Setup.
-2. Connect your X account using the cookies below. You can explicitly skip this step for an archive you only want to read.
-3. Choose which collections to sync: bookmarks, likes, and your own tweets. Bookmarks and likes are selected by default. Set a schedule if you'd like automatic syncs.
-4. Choose your appearance settings.
-5. Create and confirm a web password, or explicitly choose to use TweetNook without one. A password is recommended when other devices can reach it.
-6. Optionally add extras: reading the text in images (OCR), and connecting your own AI agent to search your archive or tag your posts. Each can be set up later in Settings > Add-ons instead.
+1. **Import an archive (optional):** Upload an [official X data export](https://x.com/settings/download_your_data) (`.zip`), migrate an older TweetXVault archive, or start empty. Keep the original ZIP somewhere safe. Imports continue in the background while you finish the rest of setup, filling in public post details through FxTwitter and downloading media. For an import that makes no network requests at all, start empty here and run **Jobs → Import X archive → Offline import** afterward (or use `tweetnook import x-archive --offline`).
+2. **Connect X (optional):** Paste `auth_token`, `ct0`, and your numeric User ID using the [browser steps below](#connect-x). If you imported an archive, your User ID fills in automatically. Skip this step if you do not want to sync from X.
+3. **Choose what to sync:** Pick bookmarks, likes, your own tweets, or any combination (bookmarks and likes are selected by default), and turn on automatic syncing if you want.
+4. **Protect your archive:** Create a web password, or continue without one if only you can reach the server. Without a password, anyone who can reach TweetNook has full access to your archive, HTTP API, and Settings, so set one whenever other devices on your network can reach it.
 
-An archive import fills in available post details and downloads media as it runs. Once it finishes and Setup is complete with X connected, TweetNook starts the first sync using your collection choices. You'll see progress in Jobs. Settings > Access can update the connection or run Setup again.
+After basic setup, you can optionally turn on image and video text recognition (OCR) and connect AI clients for [agent search or agent tagging](ai-agents.md). Any of these can also be set up later in **Settings → Add-ons**.
+
+If you imported an archive, TweetNook keeps filling in available post details and downloading media in the background. Once setup finishes with X connected, it also starts your first sync. You can check progress in the activity panel, and return to **Settings → Access** anytime to update your X cookies or reopen setup.
 
 ## Connect X
 
@@ -394,4 +389,38 @@ Paste `auth_token` and `ct0` into TweetNook's Twitter/X connection step. Paste t
 
 </details>
 
-Next, [browse your archive](web-app.md), [import older history](importing.md), or [choose a sync schedule](syncing.md).
+## Command-line setup
+
+You can import, sync, and search without starting the web app:
+
+1. Find your config folder in [file locations](maintenance.md#file-locations) and create a private `config.toml` if one does not exist. Copy your X values using [Connect X](#connect-x) and add them under `[auth]`:
+
+   ```toml
+   [auth]
+   auth_token = "YOUR_AUTH_TOKEN"
+   ct0 = "YOUR_CT0"
+   user_id = "YOUR_NUMERIC_USER_ID"
+   ```
+
+   Direct Python installs also accept [credential environment variables](maintenance.md#credentials).
+2. Verify your credentials:
+
+   ```bash
+   tweetnook auth check
+   ```
+
+3. Import an official export or start a sync:
+
+   ```bash
+   tweetnook import x-archive /path/to/twitter-archive.zip
+   tweetnook sync
+   ```
+
+   To import local files without connecting to X, add `--offline` and skip step 2.
+4. Inspect your archive with `tweetnook stats`, `tweetnook view all`, or `tweetnook search 'coffee'`.
+
+On a Linux service install, the global `tweetnook` command runs under the `tweetnook` service account and reads `/etc/tweetnook/config.toml`; direct `pip` or `uv` installs use your own account's paths.
+
+Automatic syncing only runs while the web server is running (as the Linux service, in Docker, or via `tweetnook serve` / `tweetnook web start`). Running `tweetnook sync` from the terminal performs a single sync.
+
+Next, [browse your archive](web-app.md), [import older history](importing.md), [configure syncing](syncing.md), or [connect an AI agent](ai-agents.md).

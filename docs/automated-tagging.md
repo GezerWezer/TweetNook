@@ -1,6 +1,7 @@
 # Automated tagging
 
-> Automated tagging with Gemini is no longer maintained and will be removed in a future update. Use [agent tagging](agents.md#tagging-with-an-agent) instead, which gives better results. Finishing its setup turns automated tagging off, and its page can have your agent retag the posts Gemini tagged.
+> [!WARNING]
+> **Deprecated:** Automated tagging with Gemini is no longer maintained and will be removed in a future release. Use [agent tagging](ai-agents.md#tagging-with-an-agent) instead. Finishing agent tagging setup turns Gemini tagging off automatically, and **Settings → Add-ons → Agent tagging** lets your agent retag posts previously tagged by Gemini.
 
 Automated tagging adds suggested tags and short descriptions to saved posts. It can help you find an image or video by what it shows, even when the original post has little text.
 

@@ -1,98 +1,109 @@
 # Troubleshooting
 
-Start with Jobs and Settings > Logs. The current run and its log usually tell you which part needs attention, and the Server tab shows what the server itself did, such as a scheduled sync it skipped or a job it couldn't start. The server log is also kept as `logs/server.log` in the data directory. Keep any report free of X cookies, API keys, passwords, and private post content.
+Start with **Jobs** and **Settings → Logs**. A job's log shows which step failed, and the **Server** tab records server-level events such as skipped scheduled syncs or startup failures (also saved at `logs/server.log` in your data directory). Remove X cookies, passwords, and private post content before sharing any log output.
 
-## Opening TweetNook
+## Server won't open or exits on startup
 
-On the server, try its printed address or `http://localhost:8000`. Check the appropriate startup mode with `tweetnook web status` or `tweetnook service status`. For a foreground copy, the terminal running `tweetnook serve` must stay open.
+Check whether TweetNook is running (`tweetnook web status`, `tweetnook service status`, or `docker compose logs`). If you started it with `tweetnook serve`, that terminal window must stay open.
 
-If the local address works but another device can't connect, use the server's network IP on that device. Check that both devices can reach the same network, the firewall allows the port, and the configured host permits network access. After changing the host or port, restart TweetNook.
+- **Blank or unreachable right after an update:** The first startup after an upgrade may migrate `archive.db`, which can take several minutes on a large archive while the web app waits to open. Check the service log before restarting.
+- **Works locally, unreachable from another device:** Open the server's LAN IP rather than `localhost`, check your firewall, and make sure **Settings → Access → Server address** listens on your network (restart TweetNook after changing host or port). For Docker networking or volume permissions, see [Docker troubleshooting](docker.md#if-it-doesnt-start).
+- **Port already in use:** Stop the existing TweetNook process or change the port. Starting a second copy does not replace the first.
 
-If a port is already in use, stop the old TweetNook process or choose another port. Starting a second copy on the same port won't replace the first.
+### Reading startup errors
 
-### The server exits before the page opens
-
-Startup errors can happen before Jobs or Logs are available. A personal background server discards its terminal output, so run it in the foreground to see the error. Use the same Python environment and file locations as usual:
+A personal background server discards terminal output, so stop it and run in the foreground to see startup errors:
 
 ```bash
 tweetnook web stop
 tweetnook serve
 ```
 
-For the installer's Linux service, inspect its recent output first. If access is denied, run the command as root or with sudo:
+For the installer's Linux service, check the journal log first (add `sudo` if permission is denied):
 
 ```bash
 journalctl -u tweetnook.service -n 100 --no-pager
 ```
 
-If you need to run that installation in the foreground, stop the service first to free its port:
+To test a Linux service install in the foreground, stop the service first so the port is free:
 
 ```bash
 tweetnook service stop
 tweetnook serve
 ```
 
-The installer's global command uses the service archive. For a service you created yourself, use its Python environment, account and file locations. After diagnosing the error, press `Ctrl+C` and return to your usual mode with `tweetnook web start` or `tweetnook service start`.
+Press `Ctrl+C` when finished and switch back with `tweetnook web start` or `tweetnook service start`.
 
 ### Forgotten web password
 
-Set a replacement from the terminal using the same installation:
+Reset the password from the terminal on the same installation:
 
 ```bash
 tweetnook set-password
 ```
 
-A running server uses the new password from its next request, so no restart is needed.
+The running server accepts the new password on the next request without restarting.
 
-## X connection
+## X connection errors
 
-Sign in to x.com in your browser, copy fresh `auth_token` and `ct0` values, and enter them under Settings > Access > X login. Check the numeric user ID too if likes or your own tweets aren't working. Cookie values need to be copied in full.
+Sign in to x.com in a desktop browser, copy fresh `auth_token` and `ct0` cookies in full, and update **Settings → Access → X login** (verify your numeric user ID as well if Likes or Your tweets fail). Test the connection with:
 
 ```bash
 tweetnook auth check
 ```
 
-For direct Python/pip processes, credential environment variables take priority over saved settings. The installer's global Linux command uses the service credentials; see [credentials](maintenance.md#credentials). Keep the archive and the live connection on the same X account.
+If syncs suddenly fail with unexpected X errors while your cookies are still valid, refresh X's web query IDs:
 
-## Slow syncs
+```bash
+tweetnook auth refresh-ids
+```
 
-The first run can have a lot to collect, and conversation or media work may continue after the new posts have arrived. Look at the active stage in Jobs. Give rate-limit waits time to finish, and let the run stop before starting another archive-changing job.
+On direct Python installs, `TWEETNOOK_AUTH_TOKEN`, `TWEETNOOK_CT0`, and `TWEETNOOK_USER_ID` override values saved in `config.toml`; see [credentials](maintenance.md#credentials). Keep your archive and live connection on the same X account.
 
-You can stop and resume without losing posts already saved. For a short terminal run, use a page limit or skip an individual follow-up task; see [syncing](syncing.md). If the machine runs out of space, free enough room for both the archive and media before continuing.
+## Slow, stalled, or skipped syncs
 
-## Missing posts and details
+Large first syncs take time, and follow-up stages (threads, Articles, media, OCR) continue after timelines finish. Check the active stage in **Jobs** and let rate-limit cooldowns complete.
 
-An [official archive](importing.md) can bring in older history that live sync doesn't reach. After importing, connect the owning account and use `tweetnook import enrich` to continue completion and fill collection gaps.
+- **Stopping and resuming:** Stopping a sync keeps every post already saved; the next sync picks up where it left off. From the terminal, use `--limit` or `--skip-*` flags for shorter runs (see [Syncing](syncing.md)).
+- **Another job already running:** TweetNook runs archive-changing jobs one at a time. Wait for the active job to finish, or check **Settings → Logs → Server** if a scheduled sync was deferred or skipped.
+- **Disk full:** Free space for both `archive.db` and `media/` before resuming.
+- **Scheduled syncs not running:** Confirm the host stays awake and TweetNook stays running, **Sync automatically** is enabled with collections selected under **Settings → Sync**, and check your timezone and random delay window.
 
-Use the individual Jobs tasks for missing conversations, Articles, media, or link previews.
+## Missing posts, media, or details
 
-| State | Next step |
+X does not always return your full history of older tweets and likes, so importing an [official X archive](importing.md) is the best way to bring in older history. After importing, connect X and run **Continue enrichment** (or `tweetnook import enrich`) to fill in missing details and catch up collections.
+
+| Situation | What to do |
 | --- | --- |
-| Media or link previews still pending after a stop | Rerun that task to continue. |
-| Media or link previews marked failed | Resolve the error, then enable retry failures or use `media download --retry-failed` / `unfurl --retry-failed`. Normal syncs skip these failures. |
-| Media incomplete after importing without X | Use Download media; it can fetch saved public URLs without X credentials. |
-| Imported posts need account-only details | Connect X, then choose Continue enrichment above the feed. |
+| Media or link previews stopped partway through | Re-run **Download media** or **Refresh link previews** in **Jobs** to continue. |
+| Media or link previews marked failed | Fix the underlying error, then enable retry failures in **Jobs** or run `tweetnook media download --retry-failed` / `tweetnook unfurl --retry-failed` (normal syncs skip prior failures). |
+| Media missing after an offline import | Run **Download media**; it fetches saved public media URLs without X cookies. |
+| Imported posts missing account-only details | Connect X, then select **Continue enrichment** above the feed. |
 
-Saved text, media, and Articles remain visible with a warning when a post is deleted or becomes unavailable on X. This also applies to saved quotes and reposts. A post placeholder means there is no saved content to show. An availability check can revisit posts whose recorded reason allows retries.
+Archived text, media, and Articles stay readable with a notice when a post is later deleted on X. A placeholder means no content was captured before the post became unavailable.
 
-## Scheduling
+## Search and tags
 
-The host must be awake and TweetNook must stay running. Check that Sync automatically is enabled, your collection choices were saved, and the next run and timezone are what you expect. Random delay can move a run later than its nominal time.
+If an expected post is missing from search results, switch to **All tweets**, clear extra filters, or search `is:hidden`. Plain keywords do not check tag names or saved descriptions; use `tag:` for tags and `in:description` for descriptions (see [Search](search.md)).
 
-Another active job can prevent a scheduled sync from starting. Notifications and the server log record those events. A scheduled run isn't a reason to start another copy of the server.
+## AI agents (MCP)
 
-## Tags and search
+- **`401 Unauthorized`:** The app password is missing, mistyped, or was regenerated. Copy the current password from **Settings → Add-ons** and update your client config.
+- **`409` (`setup_required`):** Finish TweetNook's first-run Setup in the browser before connecting an agent.
+- **Connection refused or timed out:** `localhost` and `127.0.0.1` work only on the computer running TweetNook. From another device, use the network address shown in **Settings → Add-ons** (or your host machine's IP and published port in Docker) and ensure **Settings → Access → Server address** listens on your network.
+- **Tools do not show up after setup:** Start a new chat session or restart the client so it loads the new MCP server.
+- **Claude Desktop / `mcp-proxy` fails to start:** Make sure `uv` is installed and the config uses the absolute path to `uvx` (`which uvx` on macOS/Linux, `where uvx` on Windows), then inspect Claude Desktop's MCP logs.
 
-Try All collections, reduce the query, and check `is:hidden`. Use `tag:` for tag names and `in:description` to look in saved descriptions. Search only covers posts already in the archive.
+## Wrong archive or mismatched counts
 
-For automated tagging, check that the add-on is installed and enabled, the API key works, and the model supports the options you chose. A test run helps you review one archived post. Reaching quota or a spending limit leaves the remaining work for a later run.
-
-## Archive location
-
-The installer's global Linux command targets the service archive automatically. Direct Python/pip processes use their own account and `XDG_*` overrides, so they can open a different archive. Check [file locations](maintenance.md#file-locations) when counts or posts differ between launches.
+The installer's global Linux command always targets the service archive (`/var/lib/tweetnook/`), whereas direct Python installs use your user directories or `XDG_*` variables. Check [file locations](maintenance.md#file-locations) if two commands appear to open different archives.
 
 ## Getting help
 
-Include your TweetNook version (`tweetnook --version`), operating system, installation/startup mode, what you tried, and the relevant part of the run log. If a command failed, include the command with private values removed. Report it in the project's [issue tracker](https://github.com/gezerwezer/tweetnook/issues).
+When opening an issue in the [issue tracker](https://github.com/gezerwezer/tweetnook/issues), include:
 
-For archive checks, backups, and updates, see [maintenance](maintenance.md).
+- Your TweetNook version (`tweetnook --version`)
+- Operating system and install/startup method (installer service, personal install, Docker, or pip/uv)
+- What you ran or clicked, plus the relevant lines from **Jobs** or `logs/server.log` with cookies, passwords, and private posts removed
+
+For database checks, backups, and updates, see [Maintenance](maintenance.md).

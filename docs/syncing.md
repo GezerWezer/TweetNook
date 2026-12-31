@@ -1,20 +1,25 @@
 # Syncing
 
-Choose your collections and schedule in Settings > Sync. Jobs lets you start a sync or run an individual follow-up task.
+Syncing pulls new bookmarks, likes, and tweets from X and then completes their surrounding details in the background. Configure what syncs and when in **Settings → Sync**, or start a sync or individual task anytime from **Jobs**.
 
-## Collections
+## What a sync does
 
-A sync brings in new posts from your chosen collections and continues older history where there's more to fetch.
+1. **Fetches your collections:** Pulls new posts from your selected collections (**Bookmarks**, **Likes**, **Your tweets**) and continues working back through older history if an earlier sync stopped partway.
+2. **Completes post details:** Expands conversation threads and quoted or linked posts, refreshes X Article previews to full text, downloads photos, videos, GIFs, posters, avatars, and X video captions, fetches link previews, and runs local OCR on newly saved images and videos if OCR is enabled.
 
-In Settings > Sync, select Bookmarks, Likes, Your tweets, or a combination. Bookmarks and likes are the default. Your numeric user ID is needed for likes and your own tweets; [Setup](getting-started.md#connect-x) shows where to find it.
+Each follow-up step can also be run on its own from **Jobs** or skipped on the command line.
 
-Choose Sync in Jobs to run now. The same choice is available from a terminal:
+## Collections and manual syncs
+
+In **Settings → Sync → What to sync**, choose **Bookmarks**, **Likes**, **Your tweets**, or any combination (**Bookmarks** and **Likes** are enabled by default). Likes and Your tweets require your numeric User ID; [Connect X](getting-started.md#connect-x) shows where to find it.
+
+To start a sync now, open **Jobs** and choose **Sync**, or run:
 
 ```bash
 tweetnook sync
 ```
 
-To run just one collection for this invocation:
+To sync a single collection once:
 
 ```bash
 tweetnook sync bookmarks
@@ -22,57 +27,53 @@ tweetnook sync likes
 tweetnook sync tweets
 ```
 
-## Scheduling
+## Automatic syncing
 
-Turn on Sync automatically in Settings > Sync. Choose an hourly interval, a daily time, a weekday, or a day of the month. Monthly schedules use the month's last day when your chosen day doesn't exist.
+Turn on **Sync automatically** in **Settings → Sync**. Choose an hourly interval, a daily time, a weekday, or a day of the month (monthly syncs fall back to the last day of shorter months).
 
-For daily, weekly, and monthly syncs, you can add a random delay after the chosen time. For example, a 03:00 start with a zero-to-two-hour delay runs sometime between 03:00 and 05:00. The next run shown in Jobs reflects the scheduled time. Hourly schedules count from when you save, then from each scheduled launch attempt. Manual syncs don't reset the interval.
+For daily, weekly, and monthly syncs, you can pick a **Time zone** and add a **Random delay** after the chosen time. For example, a `03:00` sync with a `0` to `2` hour delay runs sometime between `03:00` and `05:00`. Hourly intervals count from when you save and from each automatic attempt; manual syncs do not reset the timer.
 
-Schedules run while TweetNook is running and the host is awake. Closing your browser is fine. Closing a foreground server or turning the machine off stops scheduled work. Use a background service if you want syncs to keep running unattended.
+Automatic syncing runs while TweetNook is running and the computer is awake. Closing your browser tab does not stop it, though stopping a foreground `tweetnook serve` process or shutting down the machine will. Use Docker or the Linux background service for unattended syncing.
 
-## First sync
+## First sync and resuming
 
-A large collection can take several runs to catch up. X can limit how much history your account can retrieve, and some saved posts may already be unavailable. An [official archive import](importing.md) helps bring in older history.
+A large collection can take several syncs to catch up. X does not always return your full history of older tweets and likes (and older posts may already be gone), so an [official archive import](importing.md) helps fill in older history.
 
-If you stop a sync, posts already saved remain in the archive. Run it again to continue. Limits and waiting periods can pause progress; check Jobs and the run log before starting a new run. TweetNook runs archive-changing jobs one at a time.
+If you stop a sync or hit X rate limits, everything already saved stays in your archive and the next sync picks up where it left off. TweetNook runs archive-changing jobs one at a time, and an overdue automatic sync can run once after a server restart before returning to its normal interval.
 
-## Sync options
+### Sync options
 
-For a shorter run, use a page limit. It counts timeline pages for each collection; follow-up work can continue afterward.
+For a shorter terminal sync, cap the number of timeline pages fetched per collection (follow-up tasks still run afterward):
 
 ```bash
 tweetnook sync --limit 10
 ```
 
-Recent-only mode fetches new posts and clears the saved place in older history. Backfill revisits known posts to look for gaps; starting over resets sync progress while keeping archived posts. Article backfill revisits timeline history for Article information. The [sync command options](cli-reference.md#sync-options) cover the flags, combinations, and ways to skip individual follow-up tasks.
+Other modes are available from **Jobs → Sync** options or the command line:
 
-Optional automated tagging runs when it's installed and enabled. To leave it out, disable it in Settings > Add-ons > Automated tagging; there is no `--skip-tagging` flag.
+- **`--head-only`:** Fetch only new posts and clear any saved position in older history.
+- **`--backfill`:** Walk past already-known posts to look for older gaps.
+- **`--full`:** Reset saved sync progress and re-walk the collection while keeping archived posts.
+- **Skip follow-ups:** Pass `--skip-threads`, `--skip-articles`, `--skip-media` (also skips video caption checks), `--skip-unfurl`, `--skip-ocr`, or `--skip-resurrection` to leave a step for later.
 
-Media also checks X video playlists for captions, including videos already downloaded. `--skip-media` skips this check.
+See [CLI reference](cli-reference.md#sync-options) for all flag combinations.
 
-Once OCR is set up, in Setup or Settings > Add-ons > OCR, each sync ends by reading the text in the images and videos not yet read. `--skip-ocr` leaves it for later.
+### Sync status
 
-## Sync status
+Check **Settings → Logs** whenever a sync finishes with warnings or stops early:
 
-A completed collection sync can still have a media, Article, conversation, link-preview, tagging, or OCR issue listed in Settings > Logs. Those tasks can be continued separately.
-
-Sync failed means a connection, collection, archive-write, storage, or worker failure prevented completion. Sync stopped records a requested stop, while Sync interrupted means the run has no confirmed final result. Check the log before deciding what to rerun.
-
-A saved older-history position means there is more work to resume. Finishing available history doesn't prove X returned every item you've ever saved. After a server restart, a saved overdue schedule can try once and then resume its normal cadence.
+- **Completed with issues:** The collection sync finished, while a follow-up task (media, Articles, conversations, link previews, or OCR) had errors you can re-run separately.
+- **Sync failed:** A connection, storage, or worker error stopped the sync before completion.
+- **Sync stopped:** The sync stopped because you cancelled it.
+- **Sync interrupted:** The process exited unexpectedly before recording a final status.
 
 ## Post details
 
-Sometimes a save has the main post but only part of the conversation, an Article preview, or media waiting to download. TweetNook normally works through these during a sync. You can run the individual tasks from Jobs when you need them sooner.
-
-Jobs and Analytics show work that's still waiting.
-
-These jobs contact X, media hosts, or the external links in the archive. Use trusted archive content.
+Normally TweetNook completes threads, Articles, media, and link previews automatically during a sync. You can also run any of them on their own from **Jobs** or the terminal; **Jobs** and **Analytics** show how many items are still waiting.
 
 ### Conversations and quotes
 
-Expand conversations collects the saved post's replies, its author's thread, and quoted or linked posts within your chosen follow depth. The default allows up to 50 hops through quoted and linked posts, starting from saved posts and their authors' own threads. Each hop can lead to several posts. Set the depth to zero to turn off linked discovery.
-
-Links in other people's replies are off by default. You can allow one hop and set how many reply links a sync may follow in Settings > Advanced > Linked posts.
+**Expand conversations** fetches replies, the author's thread, and quoted or linked posts up to your configured link depth (default `50` hops from saved posts and their authors' threads; set to `0` to disable linked discovery). Following links inside other people's replies is off by default and can be enabled (up to `1` hop) under **Settings → Advanced → Linked posts**.
 
 ```bash
 tweetnook threads expand --limit 50
@@ -80,13 +81,11 @@ tweetnook threads expand https://x.com/example/status/123456789 --refresh
 tweetnook threads expand --max-linked-depth 10 --reply-linked-depth 1
 ```
 
-Explicit targets can be IDs or X post URLs. `--refresh` requires explicit targets and revisits them even if they've been expanded before. The thread limit is shared across its expansion stages. X may only make part of a conversation available to your account.
-
-The `--max-linked-depth` and `--reply-linked-depth` options also work on `tweetnook sync` and `tweetnook sync all`. See [Commands](cli-reference.md#sync-options) for the supported command forms.
+Explicit targets can be tweet IDs or post URLs. `--refresh` requires explicit targets and re-fetches them even if already expanded. `--max-linked-depth` and `--reply-linked-depth` also work on `tweetnook sync` and `tweetnook sync all`.
 
 ### Articles
 
-Refresh articles looks for full Article text and media where only a preview has been saved. Use the normal job for incomplete Articles or choose to refresh every Article.
+**Refresh articles** fetches full X Article text and embedded media where only a preview was saved:
 
 ```bash
 tweetnook articles refresh --limit 20
@@ -94,11 +93,11 @@ tweetnook articles refresh --all
 tweetnook articles refresh 123456789
 ```
 
-For Articles, `--all` and explicit targets can't be combined. `--limit` bounds automatic Article selection; an explicit target list is processed as supplied. If the Article wasn't identified in an older capture at all, `sync --article-backfill` can revisit the timeline first.
+`--all` refreshes every archived Article and cannot be combined with explicit targets; `--limit` caps automatic selection. If an older capture missed Article metadata altogether, run `tweetnook sync --backfill` first.
 
-### Media
+### Media and captions
 
-Download media saves files on your TweetNook machine so you can read and watch them later without relying on the original media URL. The job can be limited to photos, and it can retry previous failed downloads.
+**Download media** saves photos, videos, GIFs, video posters, avatars, and X link-card preview images locally on disk, and checks X video playlists for subtitles and captions (including for already-downloaded videos):
 
 ```bash
 tweetnook media download
@@ -106,61 +105,55 @@ tweetnook media download --photos-only --limit 100
 tweetnook media download --retry-failed
 ```
 
-You'll need disk space for the files, especially videos. Downloaded media is part of your archive backup.
-
-Limits and progress count media items. A video or GIF can need both its main file and a poster image while counting as one item. Normal syncs and downloads select pending items; use `--retry-failed` or Retry failed downloads in Jobs to include failures after fixing their cause. Files no longer served by their host can remain unavailable after a retry.
+Progress and limits count media items (a video and its poster count as one item). Normal syncs and downloads skip previously failed items; enable **Retry failed downloads** in **Jobs** or pass `--retry-failed` to try them again.
 
 ### Link previews
 
-Link previews adds titles, descriptions, and saved preview images for links shared in posts.
+**Link previews** resolves shortened `t.co` links and saves page titles, descriptions, and site metadata:
 
 ```bash
 tweetnook unfurl --limit 100
 tweetnook unfurl --retry-failed
 ```
 
-This contacts the linked websites. Opening the link later still takes you to the website; a saved preview isn't a full copy of the page.
-
-Link-preview jobs can save a file type without a page title when the destination isn't an ordinary web page. Normal syncs and link-preview jobs select pending links. Use `--retry-failed` to include previously failed lookups after fixing their cause.
+This contacts the linked websites and saves metadata for the preview card rather than a full copy of the page. Pass `--retry-failed` to revisit links that failed earlier.
 
 ### Imported posts
 
-Use `tweetnook import enrich` to continue completing posts from an official archive. It also syncs your chosen collections afterward. [Importing](importing.md) explains how to limit the completion portion or import entirely offline.
+Select **Continue enrichment** above the feed (or resume **First sync** in **Jobs** when it is waiting or needs a retry), or run `tweetnook import enrich` to finish filling in incomplete posts from an official X export and catch up your collections. See [Imports](importing.md#resume-an-import) for details.
 
 ## Availability checks
 
-An availability check records whether your saved posts are still accessible. Unavailable posts may show a red warning symbol or an unavailable placeholder. You can search for these posts with `is:missing`. If an unavailable post returns, a later check can fill it in again when its recorded reason allows retries.
+Availability checks record whether your archived posts are still live on X, flag ones that disappear (searchable with `is:missing`), catch previously unavailable posts if they come back, and keep a history of Community Notes edits. Saved content always stays in your archive even when a post disappears from X.
 
-### Manual checks
+### Running checks
 
-Open Jobs and choose Availability check, or run:
+Availability checks are off by default. Turn on **Look for missing tweets and community notes** under **Settings → Sync → Check saved tweets** (Daily, Weekly, or Monthly), or run one manually from **Jobs → Availability check** or the terminal:
 
 ```bash
 tweetnook check
 ```
 
-The check is off by default. In Settings > Sync > Check saved tweets, turn it on and choose Daily, Weekly (the default), or Monthly, then set the time and day. Changes take effect immediately while TweetNook is running. Settings > Advanced > Checks has the rest, such as checking quotes and threads too.
-
-The check looks at saved posts and their quotes, revisits unavailable posts, and can optionally work through conversation context over several runs. It also records changes to Community Notes that it observes.
+By default, a check covers your saved posts, their quoted posts, and previously unavailable posts that are due for another look. You can optionally check surrounding conversation context across runs under **Settings → Advanced → Checks**.
 
 ### Results
 
 | Result | What it means |
 | --- | --- |
-| Still on X | The post was accessible during this check. |
-| Restored | A previously unavailable post was found again. |
-| Unavailable | TweetNook recorded that the post couldn't be accessed. Saved content stays in your archive. |
-| To recheck | The result needs another look before treating the post as unavailable. |
-| Protected | Access depends on the account and your login. |
-| Failed | The check couldn't get a usable answer this time. |
+| Still on X | The post was accessible during the check. |
+| Restored | A previously unavailable post became accessible again. |
+| Unavailable | The post could not be accessed (saved content stays in your archive). |
+| To recheck | Needs one more check before marking the post unavailable. |
+| Protected | Access depends on the account and your X login. |
+| Failed | The check did not get a usable answer this time. |
 
-### Privacy
+### Privacy and FxTwitter
 
-TweetNook uses FxTwitter for public post lookups. Those requests include the post IDs being checked and use the configured FxTwitter service. When a post is gone, its author's account ID is looked up there too, to tell a deleted post from a closed account. Your X cookies are used separately when a post needs your account's access. You can change the FxTwitter address to a service you host yourself.
+Public availability checks use FxTwitter and send the checked post IDs (plus the author's account ID when a post returns 404, to tell a deleted post apart from a suspended or closed account). Posts that require login are checked separately using your X cookies.
 
-Disabling FxTwitter also disables the availability-check job. Normal syncs can still revisit unavailable posts with your X connection. When checks and FxTwitter are both enabled, those rechecks belong to the check job instead.
+In **Settings → Advanced → FxEmbed**, you can point FxTwitter to a custom or self-hosted instance, or disable it completely. Disabling FxTwitter turns off the availability-check job; normal syncs can still recheck unavailable posts using your X login.
 
-### Run limits
+### Check options
 
 ```bash
 tweetnook check --skip-context
@@ -168,4 +161,4 @@ tweetnook check --skip-saves --skip-unavailable
 tweetnook check --detail-budget 0
 ```
 
-`--skip-saves`, `--skip-context`, and `--skip-unavailable` omit those public FxTwitter passes. Authenticated rechecks run separately and can revisit posts already due before this check. `--detail-budget` limits that work to 200 posts by default; use `--detail-budget 0` to skip it, even when all public passes are disabled.
+`--skip-saves`, `--skip-context`, and `--skip-unavailable` skip those public FxTwitter passes. Authenticated rechecks run separately and default to a budget of `200` posts per check; pass `--detail-budget 0` to skip authenticated rechecks.

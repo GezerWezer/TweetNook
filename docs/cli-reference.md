@@ -1,6 +1,6 @@
-# Commands
+# CLI reference
 
-Run `tweetnook --help` to see the command groups, or add `--help` after any command for its arguments. `python -m tweetnook` runs the same command-line interface when you need to select an environment explicitly.
+Run `tweetnook --help` to list all command groups, or add `--help` after any command for its arguments and flags. Use `python -m tweetnook` instead of `tweetnook` when invoking a specific Python environment.
 
 ```bash
 tweetnook --version
@@ -12,70 +12,68 @@ tweetnook import x-archive --help
 
 | Task | Command |
 | --- | --- |
-| Sync your selected collections | `tweetnook sync` or `tweetnook sync all` |
+| Sync selected collections and follow-up work | `tweetnook sync` (or `tweetnook sync all`) |
 | Sync one collection | `tweetnook sync bookmarks`, `likes`, or `tweets` |
-| Import an official archive | `tweetnook import x-archive PATH` |
-| Continue imported post completion, then sync | `tweetnook import enrich` |
+| Import an official X archive | `tweetnook import x-archive PATH` |
+| Finish imported post details, then sync | `tweetnook import enrich` |
 | Expand saved conversations | `tweetnook threads expand` |
-| Refresh saved Articles | `tweetnook articles refresh` |
-| Download media | `tweetnook media download` |
-| Fill link previews | `tweetnook unfurl` |
-| Generate optional Gemini tags | `tweetnook tag` |
-| Read the text in images and videos | `tweetnook ocr run` |
-| Check current availability | `tweetnook check` |
+| Refresh saved X Articles | `tweetnook articles refresh` |
+| Download media and avatars | `tweetnook media download` |
+| Fetch link previews | `tweetnook unfurl` |
+| Read text in images and videos (OCR) | `tweetnook ocr run` |
+| Check whether saved posts are still on X | `tweetnook check` |
 | Search locally | `tweetnook search QUERY` |
-| Show archive totals | `tweetnook stats` |
+| Show archive totals and storage stats | `tweetnook stats` |
 
-Many commands accept `--limit`, but its unit depends on the task. Sync counts pages per collection; import completion counts posts; media counts items; tagging counts main-loop requests, with retries and split batches able to add calls. A media item can include a main file and a poster image. A limit on one stage doesn't limit every stage that follows it.
+Many commands accept `--limit N`, with the unit matching the job: timeline pages per collection for `sync`, posts for `import enrich`, items for `media download`, and files for `ocr run`. A limit on one stage does not bound later stages.
 
 ## Sync options
 
-These apply to `sync`, `sync all`, and the named collection subcommands. `--head-only` cannot be combined with `--full`, `--backfill`, or `--article-backfill`.
+These options apply to `tweetnook sync`, `tweetnook sync all`, and the collection subcommands (`bookmarks`, `likes`, `tweets`). When using a subcommand, place options after its name (for example, `tweetnook sync bookmarks --limit 5`).
 
-`--article-backfill` is a hidden alias for `--backfill`; both use the same older-history pass.
-
-| Option | Use |
+| Option | Effect |
 | --- | --- |
-| `--full` | Restart the targeted collections' saved sync progress, keeping archived posts. |
-| `--backfill` | Continue through known posts to fill gaps and older history. |
-| `--catch-up` | Stop Likes where the last finished sync began, or after two consecutive pages contain only likes from complete imported exports; otherwise backfill normally. Cannot be combined with other sync modes. |
-| `--head-only` | Fetch recent posts only and clear the saved older-history position. |
-| `--limit N` | Fetch at most N timeline pages per collection. |
-| `--skip-threads` | Leave conversation expansion for later. |
-| `--skip-resurrection` | Leave unavailable-post rechecks out of this sync. |
-| `--skip-articles` | Leave Article completion for later. |
-| `--skip-media` | Leave media downloads for later. |
-| `--skip-unfurl` | Leave link previews for later. |
-| `--skip-ocr` | Leave reading the text in images and videos for later, once OCR is set up. |
+| `--full` | Reset saved sync progress for the targeted collections and start from the top, keeping archived posts. |
+| `--backfill` | Continue past already-archived posts to fetch older history and fill gaps. |
+| `--catch-up` | Catch up Likes to where the last finished sync started (or after two consecutive pages of likes from a complete export), and backfill other collections normally. Cannot be combined with other sync modes. |
+| `--head-only` | Fetch recent posts only and clear any saved backfill position. Cannot be combined with `--full` or `--backfill`. |
+| `--limit N` | Fetch at most `N` timeline pages per collection. |
+| `--skip-threads` | Skip conversation expansion. |
+| `--skip-resurrection` | Skip rechecking unavailable posts. |
+| `--skip-articles` | Skip fetching full X Article bodies. |
+| `--skip-media` | Skip downloading media and avatars. |
+| `--skip-unfurl` | Skip resolving links and link previews. |
+| `--skip-ocr` | Skip local OCR (when OCR is set up). |
 
-`--max-linked-depth N` and `--reply-linked-depth 0|1` are available on `sync`, `sync all`, and `threads expand`. They aren't options on the named collection sync subcommands. See [syncing](syncing.md) for schedules and [post details](syncing.md#post-details) for the follow-up jobs.
+`--max-linked-depth N` and `--reply-linked-depth 0|1` are also available on `sync`, `sync all`, and `threads expand` (not on individual collection subcommands). See [Syncing](syncing.md) for automatic schedules and [post details](syncing.md#post-details).
 
 ## Import options
 
-`tweetnook import x-archive PATH` accepts a ZIP or extracted directory. The import flags are `--offline`, `--defer-followup`, `--regen`, `--enrich`/`--no-enrich`, `--detail-lookups N`, `--sample-limit N`, and `--debug`. [Importing](importing.md#import-options) explains their effects, including which choices still contact X.
-
-`tweetnook import enrich --limit N` limits imported post completion before catching up Likes and backfilling the other selected collections. The limit does not bound timeline pages. Leave it out to process every imported post currently eligible for completion.
+- `tweetnook import x-archive PATH` accepts a `.zip` export or extracted directory. Supported flags: `--offline`, `--defer-followup`, `--regen`, `--enrich` / `--no-enrich`, `--detail-lookups N`, `--sample-limit N`, and `--debug`. See [Importing](importing.md#import-options) for what each option does and which modes contact X.
+- `tweetnook import enrich [--limit N]` processes eligible imported posts to fill in missing details, then catches up Likes and backfills other selected collections. `--limit` bounds enriched posts (not timeline pages); omit it to process all eligible posts.
 
 ## Post details and checks
 
 | Command | Arguments and options |
 | --- | --- |
-| `articles refresh [TARGETS...]` | IDs/URLs; `--all` revisits complete Articles; `--limit N` limits automatic selection and is ignored when explicit targets are supplied. |
-| `threads expand [TARGETS...]` | IDs/URLs; `--refresh` revisits explicit targets; `--limit N`, `--max-linked-depth N`, `--reply-linked-depth 0|1`. |
+| `articles refresh [TARGETS...]` | Optional post IDs or URLs; `--all` revisits already-complete Articles; `--limit N` caps automatic selection (ignored when targets are passed). |
+| `threads expand [TARGETS...]` | Optional post IDs or URLs; `--refresh` revisits explicit targets; `--limit N`, `--max-linked-depth N`, `--reply-linked-depth 0|1`. |
 | `media download` | `--limit N`, `--photos-only`, `--retry-failed`. |
 | `unfurl` | `--limit N`, `--retry-failed`. |
 | `check` | `--skip-saves`, `--skip-context`, `--skip-unavailable`, `--detail-budget N`. |
-| `tag [TARGET]` | An archived ID/URL; `--test` previews; `--limit N` counts requests; `--batch N` changes Free batch size; `--model MODEL` overrides the model. |
+| `tag [TARGET]` | Legacy Gemini tagging (`--test`, `--limit N`, `--batch N`, `--model MODEL`). Use [AI agents](ai-agents.md#tagging-with-an-agent) for new setups. |
 
-| `ocr run` | `--limit N` counts files (images, posters and videos); `--no-frames` skips reading through videos; `--retry-failed` rereads files that failed; `--new-languages` rereads files read before a script pack now installed was added; `--new-model` rereads files a different model read; `--force` rereads everything. |
-| `ocr models` | Lists the model in use, its detector sizes and the script packs, and which are downloaded. |
-| `ocr model [DETECTOR]` | Chooses the size of the model's text detector: `tiny`, `small` or `medium`. It downloads it first, then puts it in use. |
-| `ocr download [PACKS...]` | Downloads the model in use if it's missing, and the script packs named, such as `korean` or `cyrillic`. |
-| `ocr remove [PACKS...]` | Deletes script packs, and with `--unused-models` the model sizes not in use; what they read stays saved. |
+## Local OCR
 
-`ocr run` reads saved posts and the posts they quote or link to, once their media is downloaded, on this computer's CPU. It needs a model, which `ocr download`, `ocr model`, Setup or Settings > Add-ons > OCR downloads into the data folder; once it's in, each sync also reads what's left. The model is PP-OCRv6, and the tiny detector is the default: it reads most images as well as the bigger ones. The small and medium detectors read more Chinese, Japanese, Korean and dense text, in about 1.5 and 5 times the time. Media read by an earlier model stays searchable after a switch, until `ocr run --new-model` reads it again. Every model reads Chinese, English, Japanese and Latin-script languages; a script pack adds another script, such as Korean, Cyrillic, Devanagari, Thai or Greek. Settings > Add-ons > OCR sets it up by language instead, suggesting the languages of the saved posts. A run can be stopped and continued: the next one reads only what is left.
+| Command | Arguments and options |
+| --- | --- |
+| `ocr run` | `--limit N` (files: images, posters, videos); `--no-frames` skips video frames; `--retry-failed` retries errors; `--new-languages` re-reads files scanned before newly added script packs; `--new-model` re-reads files scanned by another model; `--force` re-reads everything. |
+| `ocr models` | List detector sizes, available script packs, and what is downloaded. |
+| `ocr model [DETECTOR]` | Select the text detector size (`tiny`, `small`, or `medium`), downloading it if needed. |
+| `ocr download [PACKS...]` | Download the active OCR model (if missing) and named script packs (such as `korean` or `cyrillic`). |
+| `ocr remove [PACKS...]` | Remove downloaded script packs, or add `--unused-models` to delete unused detector sizes. Saved OCR text is kept. |
 
-Tag previews use real provider requests and allowances. See [automated tagging](automated-tagging.md) before enabling it.
+Local OCR runs on CPU against downloaded media for saved, quoted, and linked posts. Once a model is downloaded (via `ocr download`, `ocr model`, Setup, or **Settings → Add-ons → OCR**), normal syncs also scan new media automatically. The default `tiny` detector handles most images quickly; `small` and `medium` improve dense or CJK text at higher CPU cost. The base model reads English, Chinese, Japanese, and Latin-script languages; script packs add Korean, Cyrillic, Devanagari, Thai, Greek, Tamil, and Telugu. You can stop a run anytime and resume where it left off.
 
 ## Browsing and exports
 
@@ -85,46 +83,55 @@ tweetnook search 'from:alice has:video' --sort oldest
 tweetnook export json --collection bookmarks --out /path/to/posts.json
 ```
 
-`view` has `all`, `bookmarks`, `likes`, and `tweets` subcommands. Each accepts `--limit` (default 20) and `--sort newest|oldest`.
+- **`view all|bookmarks|likes|tweets`:** Render posts in the terminal. Accepts `--limit N` (default `20`) and `--sort newest|oldest`.
+- **`search QUERY`:** Search with the same [search syntax](search.md) as the web app. Accepts `--limit N` (default `20`), `--sort relevance|newest|oldest`, `--type post|article|post,article`, and `--collection bookmark|like|tweet` (comma-separated). Collection and sort apply before the limit.
+- **`export json`:** Export posts as JSON (`--collection all|bookmarks|likes|tweets`, `--out PATH`). Excludes downloaded media files. When `--out` is omitted, exports write into the archive's `exports/` directory.
 
-Search accepts a query argument, `--limit` (default 20), `--sort relevance|newest|oldest`, `--type post|article|post,article`, and `--collection bookmark|like|tweet` with comma-separated combinations. Collection filtering and the chosen sort apply before the result limit, including for Articles. See [search](search.md) for filters and examples.
-
-JSON export accepts `--collection all|bookmarks|likes|tweets` and `--out PATH`. It doesn't include the downloaded media files. Without a path, exports go under the archive's `exports/` directory.
-
-## Server commands
+## Server and service
 
 | Command | Purpose |
 | --- | --- |
-| `serve` | Run in the foreground and complete Setup in your browser. |
-| `web start`, `web stop`, `web restart`, `web status` | Control a personal background server. |
-| `set-password` | Prompt for a new web password. A running server uses it from the next request. |
-| `web app-password` | Print a new editing [app password](api.md). `--read-only` selects the separate reader password. `--revoke` disables the selected password until its Add-ons page is next opened. `--yes` skips confirmation. Changes take effect on the next request. |
-| `service install` | Install a Linux systemd unit. Administrator access is required. |
-| `service start`, `service stop`, `service restart`, `service status` | Control the managed Linux service. |
-| `service uninstall` | Remove its managed service while retaining data/configuration. |
-| `update` | Update a managed service installation and restart it. |
+| `serve` | Run the web server in the foreground. |
+| `web start`, `stop`, `restart`, `status` | Manage a personal background web server. |
+| `set-password` | Set or change the web sign-in password (takes effect on the next request). |
+| `web app-password` | Print a new read-and-edit [app password](api.md#logging-in). Add `--read-only` for the reader password, `--revoke` to disable it, and `-y`/`--yes` to skip confirmation. |
+| `service install` | Install and enable a Linux systemd service (requires root/`sudo`). Accepts `--user`, `--data-home`, `--config-home`, and `--cache-home` (absolute parent paths). |
+| `service start`, `stop`, `restart`, `status` | Control the installed Linux systemd service. |
+| `service uninstall` | Stop and remove the systemd unit while keeping archive data and config. |
+| `update` | Upgrade a managed Linux service install and restart it. |
 
-`service install` accepts `--user USER`, `--data-home PATH`, `--config-home PATH`, and `--cache-home PATH`. Paths are absolute parent directories; TweetNook adds its own directory. The installer normally chooses these for you.
-
-`serve`, `web start`, and `web restart` accept `--dev-tools` for the separate [developer replay workflow](development/web-and-jobs.md#developer-replay).
+`serve`, `web start`, and `web restart` accept `--dev-tools` for the [developer replay workflow](development/web-and-jobs.md#developer-replay).
 
 ## Maintenance
 
 | Command | Purpose |
 | --- | --- |
-| `stats [--detailed]` | Collections, sync history, outstanding work and storage totals. |
-| `db check [--full]` | Check archive integrity, optionally more thoroughly. |
-| `optimize` | Reclaim unused archive space and refresh search preparation. |
-| `prune` | Preview context/media outside the current scope. `--apply` deletes it; back up first. |
-| `rehydrate` | Rebuild extracted archive information from saved source data. |
-| `migrate` | Convert an older archive with the optional migration add-on. |
-| `auth check` | Test your configured X connection. |
-| `auth refresh-ids` | Refresh X connection information used by requests. |
+| `stats [--detailed]` | Show collection counts, sync timestamps, pending work, and storage totals. |
+| `db check [--full]` | Run an SQLite integrity check. |
+| `optimize` | Reclaim unused SQLite space and optimize the search index. |
+| `prune` | Preview context posts and media outside your current depth settings. Pass `--apply` to delete them (back up first); accepts `--max-linked-depth N` and `--reply-linked-depth 0|1`. |
+| `rehydrate` | Rebuild normalized database fields from stored raw post JSON. |
+| `migrate` | Migrate an older LanceDB archive to SQLite (requires the `legacy-migration` extra). |
+| `auth check` | Test your configured X session cookies and API readiness. |
+| `auth refresh-ids` | Refresh X GraphQL query IDs from X's web bundles. |
 
-Prune also accepts `--max-linked-depth N` and `--reply-linked-depth 0|1`. Read [maintenance](maintenance.md) before applying it. Technical details of rebuilds and legacy migration are in the [storage guide](development/storage.md).
+Read [Maintenance](maintenance.md) before running `prune --apply`, `rehydrate`, or `migrate`.
 
-## Exit codes and completion
+## Environment variables
 
-Most command failures use exit 1 for a local configuration/archive issue, 2 for a remote or job failure, and 130 for an interrupted enrichment run. Check the particular command's message; a nonzero exit doesn't imply that no work was saved.
+Environment variables override values in `config.toml`:
 
-`--version` prints version information. `--install-completion` installs completion for your current shell, and `--show-completion` prints completion code for you to install or customize. `--help` is available throughout the command tree.
+| Variable | Purpose |
+| --- | --- |
+| `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` | Override parent directories for archive data, configuration, and cache (`tweetnook/` is placed inside each). |
+| `TWEETNOOK_AUTH_TOKEN`, `TWEETNOOK_CT0`, `TWEETNOOK_USER_ID` | Supply X session credentials without storing them in `config.toml`. |
+| `TWEETNOOK_WEB_HOST`, `TWEETNOOK_WEB_PORT` | Override the web server bind address and port (locks the address in Settings). |
+| `TWEETNOOK_DEV_TOOLS` | Set to `1` to enable developer replay tools (same as `--dev-tools`). |
+
+Sync pacing and thread-depth settings (`TWEETNOOK_PAGE_DELAY`, `TWEETNOOK_DETAIL_DELAY`, `TWEETNOOK_TIMEOUT`, `TWEETNOOK_MAX_RETRIES`, `TWEETNOOK_MAX_LINKED_DEPTH`, `TWEETNOOK_REPLY_LINKED_DEPTH`, and related backoff/cooldown settings) can also be set via environment variables.
+
+## Exit codes and shell completion
+
+Most commands exit `1` on a local configuration or archive error, `2` on a remote or job failure, and `130` when an enrichment run is interrupted. A nonzero exit does not mean nothing was saved; completed pages and items remain in your archive.
+
+Run `tweetnook --install-completion` to add tab completion for your shell, or `tweetnook --show-completion` to inspect or customize the completion script.
