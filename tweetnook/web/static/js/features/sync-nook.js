@@ -23,7 +23,6 @@ const NOOK_SYNC_STEP_LOOP = {
     tagging: 'thinking-puzzle',
     ocr: 'ocr-scan',
     'archive-enrich': 'syncing-conveyor-loop',
-    import: 'importing-sort',
 };
 // Steps with a family of loops that share one seam pose, paced by the step's own progress: each
 // item the step finishes earns one work loop (the next of the module's variants, shuffled,
@@ -139,7 +138,7 @@ function nookSyncPace({ seamIn, ready, due, wait, cycle, perItem = null }) {
     return rate < slow ? 1 : rate;
 }
 
-// What a finished run comes to, for Nook's reaction and the mock panel's readout.
+// What a finished run comes to, for Nook's reaction.
 function nookSyncOutcome(run) {
     if (!run) return 'never';
     if (run.state === 'stopped') return 'stopped';
@@ -712,7 +711,7 @@ const nookSync = (() => {
             render(now());
         },
 
-        // For the mock panel's readout.
+        // What is playing, in words; tests read it.
         describe() {
             if (!player) return 'loading';
             const top = player.state(now()).at(-1);

@@ -2,7 +2,7 @@
 // The conveyor-sync family: icons ride a belt in from the right at V0 and Nook flicks each one
 // up into its pocket. Every clip holds the BASE pose with the next item at the same belt
 // position (SEAM_X = 29.90) at LOOP_START and at its loop end, so any clip can follow any other
-// at a seam (nook_conveyor.js sequences them live).
+// at a seam (features/sync-nook.js sequences them live).
 (function (root, factory) {
     const node = typeof module !== 'undefined' && module.exports;
     const rig = node ? require('../../rig.js') : root.NookRig;

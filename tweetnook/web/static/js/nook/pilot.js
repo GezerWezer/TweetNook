@@ -558,7 +558,7 @@
             for (let i = points.length - 2; i >= 0; i--) {
                 points[i].cap = Math.min(points[i].cap, Math.sqrt(points[i + 1].cap ** 2 + 2 * 5200 * (points[i + 1].s - points[i].s)));
             }
-            return { points, length: s, dir, looped: at >= 0 };
+            return { points, length: s, dir };
         }
 
         flyPlane(home, dt) {

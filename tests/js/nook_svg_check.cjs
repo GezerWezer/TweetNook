@@ -1,7 +1,6 @@
 'use strict';
 // Checks a NookPlayer frame drawn by NookSvg against the string renderMix builds from the same
-// mix, part by part. test_nook_svg.cjs runs it over every animation; test_nook_choreo.cjs over
-// clips built with NookChoreo.
+// mix, part by part. test_nook_svg.cjs runs it over every animation.
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { JS_DIR } = require('./web_harness.cjs');
