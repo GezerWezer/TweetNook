@@ -217,7 +217,6 @@ def test_cached_snapshot_serves_old_data_during_manual_refresh(
     assert refreshing["generated_at"] == initial["generated_at"]
     assert set(refreshing) == {
         "generated_at",
-        "age_seconds",
         "refreshing",
         "refresh_failed",
     }
@@ -249,7 +248,6 @@ def test_cached_status_returns_refresh_metadata_without_report_sections(
     assert response.status_code == 200
     assert response.json() == {
         "generated_at": initial["generated_at"],
-        "age_seconds": pytest.approx(0, abs=0.1),
         "refreshing": False,
         "refresh_failed": False,
     }

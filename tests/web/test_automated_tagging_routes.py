@@ -102,7 +102,9 @@ def test_page_is_not_available_when_extra_is_missing(monkeypatch, make_web_clien
     assert response.status_code == 404
 
 
-def test_tweet_picker_finds_exact_status_url_and_reports_media(make_web_client, tmp_path) -> None:
+def test_tweet_lookup_takes_a_status_url_and_finds_only_saved_posts(
+    make_web_client, tmp_path
+) -> None:
     from contextlib import closing
 
     from tweetnook.storage import ArchiveStore
@@ -118,7 +120,6 @@ def test_tweet_picker_finds_exact_status_url_and_reports_media(make_web_client, 
                     "author_username": "alice",
                     "text": "A test tweet",
                 },
-                {"row_key": "media:42:photo", "record_type": "media", "tweet_id": "42"},
             ]
         )
         client = make_web_client(routes.router, store=store)
@@ -133,10 +134,12 @@ def test_tweet_picker_finds_exact_status_url_and_reports_media(make_web_client, 
                     "author_display_name": "Alice",
                     "author_username": "alice",
                     "text": "A test tweet",
-                    "has_media": True,
                 }
             ]
         }
+        for missing in ("43", "lighthouse", ""):
+            found = client.get("/api/automated-tagging/tweets", params={"q": missing})
+            assert found.json() == {"tweets": []}
 
 
 def test_test_run_uses_unsaved_settings_and_returns_preview(

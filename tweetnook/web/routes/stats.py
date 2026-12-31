@@ -89,7 +89,6 @@ def _cached_snapshot_payload(cached: CachedStatsReport) -> dict[str, Any]:
     report = cached.report
     return {
         "generated_at": report.generated_at,
-        "age_seconds": round(cached.age_seconds, 1),
         "refreshing": cached.refreshing,
         "refresh_failed": cached.refresh_failed,
         "summary": _summary_payload(report.section("overview").data),
@@ -105,7 +104,6 @@ def _cached_status_payload(cached: CachedStatsReport) -> dict[str, Any]:
     """Return refresh metadata without serializing the cached report again."""
     return {
         "generated_at": cached.report.generated_at,
-        "age_seconds": round(cached.age_seconds, 1),
         "refreshing": cached.refreshing,
         "refresh_failed": cached.refresh_failed,
     }

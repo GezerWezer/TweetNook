@@ -213,12 +213,11 @@ def test_failed_followups_remain_visible_when_imported_details_are_complete(coor
     failed_id = jobs.finish(2)
 
     status = coord.status()["archive"]
-    assert status["browsable"] is True
+    assert status["ready"] is True
     assert status["details_complete"] is True
     assert status["enriched"] is False
     assert status["enrichment_state"] == "failed"
     assert status["followup_state"] == "failed"
-    assert status["all_followups_complete"] is False
     assert status["warnings"]
     restarted = SetupCoordinator(
         coord.paths, server_state, coord.attach, lambda: None, coord.notices
@@ -384,7 +383,7 @@ def test_disk_full_import_does_not_start_media_or_first_sync(
     assert coord.state.initialization_result == "complete"
     assert not coord.state.auto_enrich_requested
     status = coord.status()["archive"]
-    assert status["browsable"]
+    assert status["ready"]
     assert status["media_state"] == "failed"
     assert status["followup_state"] == "failed"
     assert status["warnings"] == [STORAGE_RECOVERY]

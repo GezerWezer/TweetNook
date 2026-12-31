@@ -146,7 +146,6 @@ test('analytics uses one cached snapshot and retains it during manual refresh', 
     const generatedAt = new Date().toISOString();
     const snapshot = {
         generated_at: generatedAt,
-        age_seconds: 0,
         refreshing: false,
         refresh_failed: false,
         summary: { unique_posts: 12, latest_sync: 'Aug 10, 2026' },

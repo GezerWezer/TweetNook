@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from tweetnook.core.unavailability import UNAVAILABLE_REASONS
 from tweetnook.storage.backend import ArchiveStore
 from tweetnook.web.availability import (
+    UNAVAILABLE_MESSAGES,
     annotate_web_tweets,
     availability_for_tweet,
     missing_web_tweet,
@@ -39,7 +40,7 @@ def _web_tweet(tweet_id: str, raw_json: dict | None = None) -> dict:
 
 
 def test_availability_reason_catalog_and_incomplete_states() -> None:
-    for reason, message in {
+    messages = {
         "protected_account": "This tweet is from a protected account.",
         "suspended_account": "This tweet is from a suspended account.",
         "account_missing": "This tweet is from an account that no longer exists.",
@@ -48,7 +49,9 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
         "withheld": "This tweet is unavailable in your location.",
         "not_found": "This tweet could not be found.",
         "unavailable_unknown": "This tweet is unavailable.",
-    }.items():
+    }
+    assert messages == UNAVAILABLE_MESSAGES
+    for reason in messages:
         placeholder = _web_tweet("1")
         placeholder["text"] = PROTECTED_PLACEHOLDER
         placeholder["media"] = []
@@ -59,7 +62,7 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
                 "enrichment_reason": reason,
             },
         )
-        assert availability["message"] == message
+        assert availability["reason"] == reason
         assert availability["placeholder"] is True
 
     # Text saved without post JSON is still an archived copy, as the capture flags count it.
@@ -112,18 +115,12 @@ def test_availability_reason_catalog_and_incomplete_states() -> None:
 def test_the_browser_words_every_reason_the_server_can_send() -> None:
     # Posts carry only a reason; the card renderer looks up the notice text itself.
     server = {reason.key: reason.message for reason in UNAVAILABLE_REASONS}
-    for availability in (
-        availability_for_tweet(
-            {"tweet_id": "1", "text": "", "raw_json": None}, {"enrichment_state": "pending"}
-        ),
-        missing_web_tweet("2")["availability"],
-    ):
-        server[availability["reason"]] = availability["message"]
-
-    assert server.keys() - {reason.key for reason in UNAVAILABLE_REASONS} == {
-        "details_not_archived",
-        "not_archived",
-    }
+    details_missing = availability_for_tweet(
+        {"tweet_id": "1", "text": "", "raw_json": None}, {"enrichment_state": "pending"}
+    )
+    post_missing = missing_web_tweet("2")["availability"]
+    server[details_missing["reason"]] = "Tweet details have not been archived yet."
+    server[post_missing["reason"]] = "This tweet was not captured in the local archive."
     node = shutil.which("node")
     assert node, "Node is required to render the browser's notices"
     rendered = subprocess.run(
@@ -201,7 +198,6 @@ def test_canonical_attached_state_overrides_stale_embedded_payloads(tmp_path) ->
 
     terminal_quote = terminal_wrapper["quoted_tweet"]
     assert terminal_quote["availability"]["reason"] == "deleted_by_author"
-    assert terminal_quote["availability"]["confirmed"] is True
     assert terminal_quote["availability"]["placeholder"] is False
     assert terminal_quote["text"] == "previous text"
     assert terminal_quote["raw_json"] == live_quote

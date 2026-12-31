@@ -226,9 +226,7 @@ def test_availability_keeps_the_state_and_reason_and_the_post_says_it_is_a_place
             availability={
                 "state": "unavailable",
                 "reason": "suspended_account",
-                "message": "This tweet is from a suspended account.",
                 "placeholder": True,
-                "confirmed": True,
             },
         )
     )

@@ -334,11 +334,7 @@ _SETUP_REQUIRED = "Also returned before initial Setup finishes (code `setup_requ
 
 
 def _document_setup_gate(app: FastAPI) -> None:
-    """List the gate's 409 on each operation it refuses, which no route declares itself.
-
-    A templated path such as ``/api/activity/runs/{run_id}/stop`` matches the gate's patterns as
-    a real one would, since a placeholder holds no slash.
-    """
+    """List the gate's 409 on each operation it refuses, which no route declares itself."""
     build = app.openapi
 
     def openapi() -> dict[str, Any]:

@@ -63,22 +63,18 @@ class ErrorResponse(ApiModel):
 
 def errors(
     *statuses: int,
-    codes: dict[int, str] | None = None,
     descriptions: dict[int, str] | None = None,
 ) -> dict[int | str, dict[str, Any]]:
     """OpenAPI responses for the listed error statuses.
 
     ``descriptions`` overrides the default sentence for a status when a route has a more
-    specific failure condition; ``codes`` appends an operation's specific code list.
+    specific failure condition.
     """
-    codes = codes or {}
     descriptions = descriptions or {}
     return {
         status: {
             "model": ErrorResponse,
-            "description": descriptions[status]
-            if status in descriptions
-            else ERROR_MEANINGS[status] + (f" Code {codes[status]}." if status in codes else ""),
+            "description": descriptions.get(status, ERROR_MEANINGS[status]),
         }
         for status in statuses
     }

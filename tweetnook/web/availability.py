@@ -119,79 +119,35 @@ def availability_for_tweet(
     enrichment_state = row.get("enrichment_state")
     if enrichment_state == "terminal_unavailable":
         reason = str(row.get("enrichment_reason") or "unavailable_unknown")
-        if reason not in UNAVAILABLE_MESSAGES:
-            reason = "unavailable_unknown"
         return {
             "state": "unavailable",
-            "enrichment_state": enrichment_state,
-            "reason": reason,
-            "message": UNAVAILABLE_MESSAGES[reason],
+            "reason": reason if reason in UNAVAILABLE_MESSAGES else "unavailable_unknown",
             "placeholder": not _has_archived_copy(tweet),
-            "confirmed": True,
-            "retryable": bool(row.get("enrichment_retry_eligible")),
-            "checked_at": row.get("enrichment_checked_at"),
         }
 
     if enrichment_state in {"done", "resurrected"}:
-        return {
-            "state": "available",
-            "enrichment_state": enrichment_state,
-            "reason": None,
-            "message": None,
-            "placeholder": False,
-            "confirmed": True,
-            "retryable": False,
-            "checked_at": row.get("enrichment_checked_at"),
-        }
+        return {"state": "available", "reason": None, "placeholder": False}
 
     inferred_reason = _fallback_unavailable_reason(tweet)
     if inferred_reason:
         return {
             "state": "unavailable",
-            "enrichment_state": enrichment_state,
             "reason": inferred_reason,
-            "message": UNAVAILABLE_MESSAGES[inferred_reason],
             "placeholder": not _has_archived_copy(tweet),
-            "confirmed": False,
-            "retryable": None,
-            "checked_at": row.get("enrichment_checked_at"),
         }
 
     if relation_only and not _has_archived_copy(tweet):
-        return {
-            "state": "not_archived",
-            "enrichment_state": None,
-            "reason": "not_archived",
-            "message": "This tweet was not captured in the local archive.",
-            "placeholder": True,
-            "confirmed": False,
-            "retryable": None,
-            "checked_at": None,
-        }
+        return {"state": "not_archived", "reason": "not_archived", "placeholder": True}
 
     if enrichment_state in {"pending", "transient_failure"} or object_row is None:
         has_content = _has_archived_copy(tweet) or bool(tweet.get("raw_json"))
         return {
             "state": "incomplete",
-            "enrichment_state": enrichment_state,
             "reason": None if has_content else "details_not_archived",
-            "message": None if has_content else "Tweet details have not been archived yet.",
             "placeholder": not has_content,
-            "confirmed": False,
-            "retryable": None,
-            "checked_at": row.get("enrichment_checked_at"),
         }
 
-    return {
-        "state": "available",
-        "enrichment_state": enrichment_state,
-        "reason": None,
-        "message": None,
-        "placeholder": False,
-        "confirmed": False,
-        "retryable": False,
-        "checked_at": row.get("enrichment_checked_at"),
-    }
+    return {"state": "available", "reason": None, "placeholder": False}
 
 
 def missing_web_tweet(tweet_id: str) -> dict[str, Any]:
@@ -329,7 +285,7 @@ def annotate_web_tweets(store: Any, tweets: list[dict[str, Any]]) -> list[dict[s
 
 def _overlay_community_notes(store: Any, tweets: list[dict[str, Any]]) -> None:
     """Show the note the check last saw in place of the captured one, and flag
-    tweets whose note has a history (``note_history``) for the Web menu.
+    tweets whose note has a history (``note_history``), which its history button opens.
 
     A note has a history once it has had more than one version, counting the one saved
     with the tweet, or a version was taken down; a note seen unchanged has none. A tweet

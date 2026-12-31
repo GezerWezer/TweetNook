@@ -147,7 +147,7 @@ _PAGE = render_api_docs_page(spec_url=OPENAPI_PATH)
 
 @router.get(OPENAPI_PATH, dependencies=[Depends(verify_api_credentials)])
 def openapi_document(request: Request) -> Response:
-    """The OpenAPI document of ``/api/v1`` and ``/media``; FastAPI caches it once built."""
+    """The OpenAPI document of ``/api/v1``; FastAPI caches it once built."""
     return json_response(request.app.openapi())
 
 

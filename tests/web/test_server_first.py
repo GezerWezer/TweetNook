@@ -464,7 +464,7 @@ def test_real_import_media_disk_full_keeps_archive_ready_without_retry(
         assert result.exit_code == 2, result.output
         jobs.finish(result.exit_code)
         status = client.get("/api/setup").json()["archive"]
-        assert status["browsable"] and status["imported"]
+        assert status["ready"] and status["imported"]
         assert status["initialization_state"] == "complete"
         assert status["media_state"] == "failed"
         assert status["followup_state"] == "failed"
