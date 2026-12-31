@@ -118,6 +118,7 @@ Some modules sit where their dependencies put them rather than where their name 
 | `web/routes/` | HTTP resource groups; see the [API guide](search-and-web-api.md). |
 | `web/index.html`, `web/fragments/`, `web/page.py`, `web/api_docs_page.py` | The page shell, per-feature markup, and the stdlib-only RapiDoc HTML renderer shared with the static Pages build. |
 | `web/static/js/app.js` | `tweetApp()`, the page's Alpine component: shared state and the merge of the feature method factories. See [architecture](architecture.md#browser-ui). |
+| `web/static/js/core/alpine.js` | Ends what a nested `x-if` or `x-for` drew when the element around its template goes away, which Alpine 3.13 doesn't. |
 | `web/static/js/core/html.js` | The escaping `html` template, `rawHTML` and `escapeHTML`. |
 | `web/static/js/core/http.js` | `apiErrorMessage` and `apiErrorCode`, which read that error shape. |
 | `web/static/js/core/runs.js` | Reading the API's runs: their ISO times as seconds, their duration and their steps. |
