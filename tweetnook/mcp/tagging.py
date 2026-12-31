@@ -114,14 +114,15 @@ class TaggingTools:
                         "model": {
                             "type": "string",
                             "maxLength": 100,
-                            "description": "Exact model ID of the agents that will tag: the "
-                            "subagents you start, or you if you tag yourself.",
+                            "description": "Exact model ID the tagging subagents run on: yours, "
+                            "unless you start them on another.",
                         },
                         "effort": {
                             "type": "string",
                             "maxLength": 40,
-                            "description": "Their reasoning effort or thinking level (in Claude "
-                            "Code, $CLAUDE_EFFORT holds yours). Leave it out if you can't tell.",
+                            "description": "Their reasoning effort or thinking level: yours, "
+                            "unless you start them on another model or effort (in Claude Code, "
+                            "$CLAUDE_EFFORT holds yours). Leave it out if you can't tell.",
                         },
                     }
                 ),
