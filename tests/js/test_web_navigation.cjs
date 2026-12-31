@@ -528,7 +528,7 @@ function renderedThreadReplies({ panel = false } = {}) {
     const branch = { tweet: child, descendants: [{ tweet: reply, depth: 3, parent_tweet_id: 'c1' }] };
     const data = { main: { tweet_id: 'm', author: author('1') }, parents: [], replies: [branch] };
     const container = new FakeElement('div', panel ? [['data-panel', '']] : []);
-    app.renderThreadReplies(container, [branch], data, false);
+    app.renderThreadReplies(container, data, 'regular:0');
     const calls = [];
     app.openThread = (...args) => calls.push(['thread', ...args]);
     app.openProfileCard = (event, tweet) => calls.push(['profile', tweet.tweet_id]);
@@ -579,23 +579,20 @@ test('thread replies render quotes, recipients and avatars like feed cards on bo
         ]);
     }
     const html = pageHtml();
-    for (const [data, other, limit] of [['threadData', 'threadOtherReplies', 'threadReplyLimit'], ['panelThreadData', 'panelOtherReplies', 'panelReplyLimit']]) {
-        assert.ok(html.includes(`x-effect="renderThreadReplies($el, visibleReplies(threadReplies(${data}, ${other}), ${limit}), ${data}, ${other})" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"`));
+    for (const data of ['threadData', 'panelThreadData']) {
+        assert.ok(html.includes(`x-effect="renderThreadReplies($el, ${data}, batch)" @click="handleThreadReplyClick($event)" @load.capture="avatarEvent($event)" @error.capture="avatarEvent($event)"`));
     }
 });
 
-test('recursive thread replies indent by bounded depth and disclose truncation', () => {
+test('recursive thread replies indent by bounded depth', () => {
     const context = browserContext();
     const { tweetApp } = loadScripts(context, appScripts(), '({tweetApp})');
     const app = immediateComponent(tweetApp());
-    const html = pageHtml();
 
     assert.equal(app.nestedReplyIndent(2), 0);
     assert.equal(app.nestedReplyIndent(3), 12);
     assert.equal(app.nestedReplyIndent(20), 72);
     assert.equal(app.nestedReplyIndent(undefined), 0);
-    assert.equal((html.match(/reply_tree_truncated/g) || []).length, 2);
-    assert.equal((html.match(/more saved replies than can be shown at once/g) || []).length, 2);
 });
 
 test('thread parents render shared quotes with the right layout, interactions, and source data intact', () => {
@@ -738,26 +735,45 @@ test('large threads render replies in batches of nested tweets', async () => {
         tweet: { tweet_id: id },
         descendants: Array.from({ length: nested }, (_, index) => ({ tweet: { tweet_id: `${id}-${index}` }, depth: 2, parent_tweet_id: id })),
     });
-    const children = [child('a', 20), child('b', 5), child('c', 0), child('d', 40)];
+    // 21 + 6 + 1 + 41 posts: the first batch ends inside d's branch, which the next two continue.
+    const data = { main: { tweet_id: '1' }, parents: [], replies: [child('a', 20), child('b', 5), child('c', 0), child('d', 40)] };
+    const posts = data.replies.flatMap(reply => [reply.tweet.tweet_id, ...reply.descendants.map(nested => nested.tweet.tweet_id)]);
+    assert.equal(posts.length, 69);
 
-    assert.deepEqual(Array.from(app.visibleReplies(children, 30), item => item.tweet.tweet_id), ['a', 'b', 'c']);
-    assert.deepEqual(Array.from(app.visibleReplies([child('big', 99)], 30), item => item.tweet.tweet_id), ['big']);
-    assert.equal(app.hasHiddenReplies(children, 30), true);
+    assert.deepEqual(Array.from(app.replyBatches(data, false)), ['regular:0', 'regular:30', 'regular:60']);
+    assert.equal(app.hasHiddenReplies(data, false, app.threadReplyBatches), true);
     app.showMoreReplies();
-    assert.equal(app.hasHiddenReplies(children, app.threadReplyLimit), true);
+    assert.equal(app.hasHiddenReplies(data, false, app.threadReplyBatches), true);
     app.showMoreReplies();
-    assert.equal(app.hasHiddenReplies(children, app.threadReplyLimit), false);
+    assert.equal(app.hasHiddenReplies(data, false, app.threadReplyBatches), false);
     app.showMoreReplies(true);
-    assert.equal(app.panelReplyLimit, 60);
+    assert.equal(app.panelReplyBatches, 2);
+    assert.deepEqual(Array.from(app.replyBatches(null, false)), []);
+
+    // Together the batches show every post once, in order. Only a branch's last post has the
+    // border under it, and the line to the next post runs on where a batch cuts a branch.
+    const rendered = ['regular:0', 'regular:30', 'regular:60'].map(batch => {
+        const container = new FakeElement('div');
+        app.renderThreadReplies(container, data, batch);
+        return container;
+    });
+    const rows = rendered.map(container => container.querySelectorAll('[data-reply-id]'));
+    assert.deepEqual(rows.map(list => list.length), [30, 30, 9]);
+    assert.deepEqual(rows.flatMap(list => Array.from(list, row => row.dataset.replyId)), posts);
+    assert.deepEqual(rendered.map(container => container.querySelectorAll('.tweet-border').length), [3, 0, 1]);
+    const connected = rows.flatMap(list => Array.from(list, row => Boolean(row.querySelector('.thread-connector-down'))));
+    assert.deepEqual(posts.filter((_, index) => !connected[index]), ['a-19', 'b-4', 'c', 'd-39']);
+    assert.equal(rows[1][0].getAttribute('style'), 'margin-left: 0px');
+    assert.ok(rows[1][0].querySelector('.thread-connector-up'));
 
     app.activeRoute = { viewMode: 'thread', tweetId: '1' };
-    app.loadThread = async () => ({ main: { tweet_id: '1' }, parents: [], replies: children });
+    app.loadThread = async () => data;
     await app.showFullThread('1');
-    assert.equal(app.threadReplyLimit, 30);
+    assert.equal(app.threadReplyBatches, 1);
 
     const html = pageHtml();
-    assert.ok(html.includes('renderThreadReplies($el, visibleReplies(threadReplies(threadData, threadOtherReplies), threadReplyLimit)'));
-    assert.ok(html.includes('renderThreadReplies($el, visibleReplies(threadReplies(panelThreadData, panelOtherReplies), panelReplyLimit)'));
+    assert.ok(html.includes('x-for="batch in replyBatches(threadData, threadOtherReplies).slice(0, threadReplyBatches)" :key="batch"'));
+    assert.ok(html.includes('x-for="batch in replyBatches(panelThreadData, panelOtherReplies).slice(0, panelReplyBatches)" :key="batch"'));
     assert.ok(html.includes('x-intersect="showMoreReplies()"'));
     assert.ok(html.includes('x-intersect="showMoreReplies(true)"'));
 });
@@ -775,24 +791,27 @@ test('mention-only replies wait behind Show other replies until regular replies 
             { ...reply('spam2'), collapsed: true },
         ],
     };
-    const ids = list => Array.from(list, item => item.tweet.tweet_id);
+    const render = batch => {
+        const container = new FakeElement('div');
+        app.renderThreadReplies(container, data, batch);
+        return container;
+    };
+    const shown = () => Array.from(app.replyBatches(data, app.threadOtherReplies).slice(0, app.threadReplyBatches));
+    const ids = batches => batches.flatMap(batch => Array.from(render(batch).querySelectorAll('[data-reply-id]'), row => row.dataset.replyId));
+    const regular = Array.from({ length: 31 }, (_, index) => `r${index}`);
 
-    assert.deepEqual(ids(app.threadReplies(data, false)), ids(data.replies.slice(1, -1)));
-    assert.equal(app.firstOtherReplyId(data, false), null);
-    assert.equal(app.firstOtherReplyId(data, true), 'spam1');
-    assert.equal(app.hasOtherReplies(data, app.threadReplyLimit, app.threadOtherReplies), false);
+    assert.deepEqual(ids(shown()), regular.slice(0, 30));
+    assert.equal(app.hasOtherReplies(data, app.threadOtherReplies, app.threadReplyBatches), false);
     app.showMoreReplies();
-    assert.equal(app.hasOtherReplies(data, app.threadReplyLimit, app.threadOtherReplies), true);
+    assert.deepEqual(ids(shown()), regular);
+    assert.equal(app.hasOtherReplies(data, app.threadOtherReplies, app.threadReplyBatches), true);
 
     app.showOtherReplies();
     assert.equal(app.threadOtherReplies, true);
-    assert.equal(app.hasOtherReplies(data, app.threadReplyLimit, app.threadOtherReplies), false);
-    assert.deepEqual(
-        ids(app.visibleReplies(app.threadReplies(data, app.threadOtherReplies), app.threadReplyLimit)).slice(-2),
-        ['spam1', 'spam2'],
-    );
-    assert.equal(app.hasOtherReplies({ replies: [] }, 30, false), false);
-    assert.deepEqual(ids(app.threadReplies({ replies: [reply('a')] }, true)), ['a']);
+    assert.equal(app.hasOtherReplies(data, app.threadOtherReplies, app.threadReplyBatches), false);
+    assert.deepEqual(ids(shown()), [...regular, 'spam1', 'spam2']);
+    assert.equal(app.hasOtherReplies({ replies: [] }, false, 1), false);
+    assert.deepEqual(Array.from(app.replyBatches({ replies: [reply('a')] }, true)), ['regular:0']);
 
     app.activeRoute = { viewMode: 'thread', tweetId: '1' };
     app.loadThread = async () => data;
@@ -801,19 +820,19 @@ test('mention-only replies wait behind Show other replies until regular replies 
 
     app.showOtherReplies(true);
     assert.equal(app.panelOtherReplies, true);
-    assert.equal(app.panelReplyLimit, 60);
+    assert.equal(app.panelReplyBatches, 2);
 
     const html = pageHtml();
-    assert.ok(html.includes('x-show="hasOtherReplies(threadData, threadReplyLimit, threadOtherReplies)"'));
-    assert.ok(html.includes('x-show="hasOtherReplies(panelThreadData, panelReplyLimit, panelOtherReplies)"'));
+    assert.ok(html.includes('x-show="hasOtherReplies(threadData, threadOtherReplies, threadReplyBatches)"'));
+    assert.ok(html.includes('x-show="hasOtherReplies(panelThreadData, panelOtherReplies, panelReplyBatches)"'));
     assert.equal(html.split('>Show other replies</button>').length - 1, 2);
-    // The rendered replies head the first mention-only reply with "Other replies".
-    const container = new FakeElement('div');
-    app.renderThreadReplies(container, app.threadReplies(data, true).slice(-3), data, true);
-    const headings = container.querySelectorAll('h2');
-    assert.equal(headings.length, 1);
-    assert.equal(headings[0].textContent, 'Other replies');
-    assert.equal(headings[0].parentElement.querySelector('[data-reply-id]').dataset.replyId, 'spam1');
+    // "Other replies" heads the first mention-only batch, and no other.
+    const heading = render('other:0').firstElementChild;
+    assert.ok(heading.matches('h2'));
+    assert.equal(heading.textContent, 'Other replies');
+    data.replies.push(...Array.from({ length: 30 }, (_, index) => ({ ...reply(`more${index}`), collapsed: true })));
+    assert.deepEqual(Array.from(app.replyBatches(data, true)), ['regular:0', 'regular:30', 'other:0', 'other:30']);
+    for (const batch of ['regular:0', 'regular:30', 'other:30']) assert.equal(render(batch).querySelector('h2'), null);
 });
 
 test('threads open on the tweet already shown while the conversation loads', async () => {

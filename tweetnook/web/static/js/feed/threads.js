@@ -15,10 +15,24 @@ function threadReplyPosts(data) {
     return posts;
 }
 
+// The direct replies in one section of a conversation, 'regular' or 'other' (mention-only
+// ones), as their place in data.replies and their size in posts, nested replies included.
+// Read from the plain data: through Alpine's proxy, every batch would subscribe to every
+// reply in the conversation.
+function sectionBranches(data, section) {
+    const plain = globalThis.Alpine?.raw ? Alpine.raw(data) : data;
+    const branches = [];
+    (plain?.replies || []).forEach((reply, index) => {
+        if (Boolean(reply.collapsed) !== (section === 'other')) return;
+        branches.push({ index, size: 1 + (reply.descendants?.length || 0) });
+    });
+    return branches;
+}
+
 function threadMethods() {
     return {
         threadData: null,
-        threadReplyLimit: THREAD_REPLY_BATCH,
+        threadReplyBatches: 1,
         threadOtherReplies: false,
         threadBottomSpace: 0, // px below a short thread, so its focal tweet can reach the top
         loadingThread: false,
@@ -56,7 +70,7 @@ function threadMethods() {
         threadSeed(tweetId) {
             const main = this.loadedTweets().find(tweet => tweet.tweet_id === tweetId && tweet.author && !this.isPlaceholderTweet(tweet));
             if (!main) return null;
-            return { main, saved_quote_count: 0, parents: [], replies: [], parents_truncated: false, reply_tree_truncated: false, partial: true };
+            return { main, saved_quote_count: 0, parents: [], replies: [], parents_truncated: false, partial: true };
         },
 
         prefetchThread(tweetId) {
@@ -162,43 +176,56 @@ function threadMethods() {
             }
         },
         
-        visibleReplies(children, limit) {
-            const visible = [];
-            let shown = 0;
-            for (const child of children || []) {
-                const size = 1 + (child.descendants?.length || 0);
-                if (visible.length && shown + size > limit) break;
-                visible.push(child);
-                shown += size;
-            }
-            return visible;
+        // A conversation's replies in batches of THREAD_REPLY_BATCH posts, named by section
+        // and first post ("regular:30"). Each batch renders on its own, so revealing one, or
+        // expanding a reply in it, leaves the others alone. Names are strings because x-for
+        // renders a batch again when its value changes, and a new object always counts.
+        // Mention-only replies stay behind "Show other replies" until requested.
+        replyBatches(data, showOther) {
+            return (showOther ? ['regular', 'other'] : ['regular']).flatMap(section => {
+                const posts = sectionBranches(data, section).reduce((total, { size }) => total + size, 0);
+                return Array.from({ length: Math.ceil(posts / THREAD_REPLY_BATCH) }, (_, batch) => `${section}:${batch * THREAD_REPLY_BATCH}`);
+            });
         },
 
-        hasHiddenReplies(children, limit) {
-            return this.visibleReplies(children, limit).length < (children?.length || 0);
+        // A batch's posts, grouped by the direct reply they belong to. A long branch
+        // continues in the next batch: `continues` says more of it follows this one.
+        replyBatch(data, batch) {
+            const [section, first] = batch.split(':');
+            const start = Number(first);
+            const end = start + THREAD_REPLY_BATCH;
+            const groups = [];
+            let position = 0; // of the branch's first post in its section
+            for (const { index, size } of sectionBranches(data, section)) {
+                if (position >= end) break;
+                const from = Math.max(0, start - position);
+                const to = Math.min(size, end - position);
+                if (from < to) {
+                    const { tweet, descendants } = data.replies[index];
+                    const posts = [];
+                    for (let post = from; post < to; post++) {
+                        posts.push(post ? { ...descendants[post - 1], nested: true } : { tweet, depth: 1, nested: false });
+                    }
+                    groups.push({ posts, continues: to < size });
+                }
+                position += size;
+            }
+            return groups;
+        },
+
+        hasHiddenReplies(data, showOther, shown) {
+            return this.replyBatches(data, showOther).length > shown;
         },
 
         showMoreReplies(panel = false) {
-            if (panel) this.panelReplyLimit += THREAD_REPLY_BATCH;
-            else this.threadReplyLimit += THREAD_REPLY_BATCH;
-        },
-
-        // Mention-only replies stay behind "Show other replies" until requested.
-        threadReplies(data, showOther) {
-            const replies = data?.replies || [];
-            const regular = replies.filter(reply => !reply.collapsed);
-            return showOther ? regular.concat(replies.filter(reply => reply.collapsed)) : regular;
+            if (panel) this.panelReplyBatches += 1;
+            else this.threadReplyBatches += 1;
         },
 
         // Like X's "Show probable spam", the button waits until every regular reply is shown.
-        hasOtherReplies(data, limit, shown) {
-            return !shown && Boolean(data?.replies?.some(reply => reply.collapsed))
-                && !this.hasHiddenReplies(this.threadReplies(data, false), limit);
-        },
-
-        // The revealed section starts with an "Other replies" heading, like X's "Probable spam".
-        firstOtherReplyId(data, shown) {
-            return shown ? data?.replies?.find(reply => reply.collapsed)?.tweet?.tweet_id ?? null : null;
+        hasOtherReplies(data, showOther, shown) {
+            return !showOther && sectionBranches(data, 'other').length > 0
+                && !this.hasHiddenReplies(data, false, shown);
         },
 
         showOtherReplies(panel = false) {

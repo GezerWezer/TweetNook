@@ -100,7 +100,7 @@ Random order stays steady as you scroll and reshuffles for a new search. In like
 
 ## Conversations and Articles
 
-Conversation views show saved parents and replies. Large reply trees load in sections; use Show more replies to continue. Show other replies reveals replies kept in a separate group. A view can show up to 250 descendant replies; if a notice says more are saved, open a later reply to continue there. Saved posts stay in the main reply list.
+Conversation views show saved parents and replies. Large reply trees load in sections; use Show more replies to continue. Show other replies reveals replies kept in a separate group. Saved posts stay in the main reply list.
 
 Post and quote views have copyable URLs, `/post/ID` and `/post/ID/quotes`. You can bookmark those addresses or share them with someone who has access to the same TweetNook server.
 

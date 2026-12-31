@@ -26,7 +26,7 @@ function avatarInitial(name) {
     return initial;
 }
 // Replies (including nested ones) rendered per batch in a thread; a saved reply tree
-// can hold 250 tweets, and rendering them all at once delays the first paint.
+// can hold thousands, and rendering them all at once delays the first paint.
 const THREAD_REPLY_BATCH = 30;
 // Hovering a tweet this long starts loading its conversation.
 const THREAD_HOVER_PREFETCH_MS = 150;

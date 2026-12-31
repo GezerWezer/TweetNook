@@ -41,7 +41,7 @@ function navigationMethods() {
         panelStack: [],
         panelMode: null,        // 'thread' | 'quotes' | null
         panelThreadData: null,
-        panelReplyLimit: THREAD_REPLY_BATCH,
+        panelReplyBatches: 1,
         panelOtherReplies: false,
         panelLoadingThread: false,
         panelQuotesTweetId: null,
@@ -603,14 +603,14 @@ function navigationMethods() {
                 this.panelQuotesList = [];
                 if (entry.data) {
                     this.panelThreadData = entry.data;
-                    this.panelReplyLimit = THREAD_REPLY_BATCH;
+                    this.panelReplyBatches = 1;
                     this.panelOtherReplies = false;
                     this.panelLoadingThread = false;
                     return;
                 }
                 const seed = this.threadSeed(route.tweetId);
                 this.panelThreadData = seed;
-                this.panelReplyLimit = THREAD_REPLY_BATCH;
+                this.panelReplyBatches = 1;
                 this.panelOtherReplies = false;
                 this.panelLoadingThread = !seed;
                 try {
@@ -644,7 +644,7 @@ function navigationMethods() {
             this.viewMode = 'thread';
             const seed = this.threadSeed(tweetId);
             this.threadData = seed;
-            this.threadReplyLimit = THREAD_REPLY_BATCH;
+            this.threadReplyBatches = 1;
             this.threadOtherReplies = false;
             this.threadBottomSpace = 0;
             this.loadingThread = !seed;

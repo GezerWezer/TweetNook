@@ -692,7 +692,7 @@
           "Posts"
         ],
         "summary": "Get a conversation",
-        "description": "Fetch a post together with its archived ancestor chain (`parents`) and reply tree\n(`replies`).\n\nIncludes up to 50 parent posts (oldest first) and up to 250 replies across all branches;\ncheck `parents_truncated` and `reply_tree_truncated` to see whether more archived posts were\nomitted. Each direct reply lists its nested replies depth-first in `descendants` with `depth`\nand `parent_tweet_id`.\n\nUnlike list endpoints, Articles include the full saved body when available (check\n`article.status` for `body_present` or `preview_only`).",
+        "description": "Fetch a post together with its archived ancestor chain (`parents`) and reply tree\n(`replies`).\n\nIncludes up to 50 parent posts (oldest first) and every archived reply, or `reply_limit` of\nthem; check `parents_truncated` and `reply_tree_truncated` to see whether more archived posts\nwere omitted. Each direct reply lists its nested replies depth-first in `descendants` with\n`depth` and `parent_tweet_id`.\n\nUnlike list endpoints, Articles include the full saved body when available (check\n`article.status` for `body_present` or `preview_only`).",
         "operationId": "getThread",
         "security": [
           {
@@ -710,6 +710,26 @@
               "title": "Tweet Id"
             },
             "description": "Numeric X post ID."
+          },
+          {
+            "name": "reply_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Maximum number of replies to return across all branches, those nearest the post first. Omit for every archived reply.",
+              "title": "Reply Limit"
+            },
+            "description": "Maximum number of replies to return across all branches, those nearest the post first. Omit for every archived reply."
           }
         ],
         "responses": {
@@ -6304,7 +6324,7 @@
           "reply_tree_truncated": {
             "type": "boolean",
             "title": "Reply Tree Truncated",
-            "description": "`true` when archived replies exceeded the 250-reply conversation limit."
+            "description": "`true` when `reply_limit` left out archived replies."
           }
         },
         "additionalProperties": true,

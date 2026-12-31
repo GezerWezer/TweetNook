@@ -1,7 +1,7 @@
 /**
- * Thread replies, rendered as one HTML string outside Alpine like feed cards. A batch of
- * 30 replies bound through x-for held hundreds of reactive effects; one x-effect now
- * renders the visible replies, and clicks reach them through the feed's data-action map.
+ * Thread replies, rendered outside Alpine like feed cards. A batch of 30 replies bound
+ * through x-for held hundreds of reactive effects; one x-effect now renders each batch as
+ * one HTML string, and clicks reach its replies through the feed's data-action map.
  */
 
 function threadReplyMethods() {
@@ -50,24 +50,23 @@ function threadReplyMethods() {
             ]}`);
         },
 
-        // x-effect calls this with the visible replies; reading them there subscribes the
-        // container to the thread, its reply limit, and the other-replies switch. Each reply
-        // is a direct reply ({tweet, descendants}) with its own replies flattened below it.
-        renderThreadReplies(container, replies, data, showOther) {
-            const otherId = this.firstOtherReplyId(data, showOther);
+        // x-effect calls this with a batch's name (replyBatches); reading its replies here
+        // subscribes the container to the thread and to those replies. The mention-only
+        // section starts with an "Other replies" heading, like X's "Probable spam".
+        renderThreadReplies(container, data, batch) {
             const panel = container.dataset?.panel !== undefined;
             const byId = new Map();
-            const markup = replies.map(({ tweet, descendants = [] }) => {
-                byId.set(String(tweet.tweet_id), tweet);
-                for (const nested of descendants) byId.set(String(nested.tweet.tweet_id), nested.tweet);
-                return String(html`${[
-                    html`<div class="tweet-border">`,
-                    tweet.tweet_id === otherId ? html`<h2 class="px-4 pt-4 pb-1 text-xl font-extrabold text-[var(--text-primary)]">Other replies</h2>` : '',
-                    rawHTML(this.renderThreadReplyRow(tweet, { connectorDown: descendants.length > 0, data, panel })),
-                    descendants.length ? html`<div>${descendants.map((nested, index) => rawHTML(this.renderThreadReplyRow(nested.tweet, { nested: true, depth: nested.depth, connectorDown: index < descendants.length - 1, data, panel })))}</div>` : '',
-                    html`</div>`,
-                ]}`);
-            }).join('');
+            const groups = this.replyBatch(data, batch).map(({ posts, continues }) => {
+                const rows = posts.map(({ tweet, depth, nested }, index) => {
+                    byId.set(String(tweet.tweet_id), tweet);
+                    const connectorDown = continues || index < posts.length - 1;
+                    return rawHTML(this.renderThreadReplyRow(tweet, { nested, depth, connectorDown, data, panel }));
+                });
+                return html`<div class="${continues ? '' : 'tweet-border'}">${rows}</div>`;
+            });
+            const heading = batch === 'other:0'
+                ? html`<h2 class="px-4 pt-4 pb-1 text-xl font-extrabold text-[var(--text-primary)]">Other replies</h2>` : '';
+            const markup = String(html`${heading}${groups}`);
             repliesByContainer.set(container, byId);
             outsideAlpine(() => { container.innerHTML = markup; });
         },
