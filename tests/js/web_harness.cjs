@@ -478,6 +478,7 @@ class FakeElement {
         assert.equal(position, 'beforebegin');
         this.parentElement.append(parseFakeHTML(html), this.parentElement.childNodes.indexOf(this));
     }
+    set outerHTML(html) { this.insertAdjacentHTML('beforebegin', html); this.remove(); }
     remove() {
         if (!this.parentElement) return;
         this.parentElement.childNodes.splice(this.parentElement.childNodes.indexOf(this), 1);

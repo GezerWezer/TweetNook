@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS
+from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS, FX_CONVERSATION
 
 from .agent_tagging import AGENT_POST_TABLES
 from .captions import CAPTION_POST_TABLES
@@ -25,7 +25,7 @@ TWEET_RECORD_TYPES = (
     RecordType.TWEET_HIDDEN,
 )
 # Raw captures whose cursor_in is the tweet they fetched.
-TWEET_CAPTURE_OPERATIONS = (*DETAIL_CAPTURE_OPERATIONS, "FxTwitterStatus")
+TWEET_CAPTURE_OPERATIONS = (*DETAIL_CAPTURE_OPERATIONS, "FxTwitterStatus", FX_CONVERSATION)
 EMBEDDED_RELATIONS = ("quote_of", "retweet_of")
 # A post's tags, description, tagging record, agent passes and media text live beside the
 # archive table.

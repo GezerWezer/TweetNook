@@ -1,9 +1,6 @@
 """Tweet query, thread, and quote endpoints."""
 
-import html
 import json
-import re
-import unicodedata
 from enum import Enum
 from typing import Annotated, Literal
 
@@ -12,8 +9,6 @@ from fastapi.responses import Response
 
 from tweetnook.core import fastjson
 from tweetnook.core.collection_names import normalize_collection_name
-from tweetnook.core.media_metadata import aspect_ratio_for_media
-from tweetnook.storage.common import position_order
 from tweetnook.storage.search_query import (
     SearchQueryError,
     count_posts,
@@ -21,18 +16,21 @@ from tweetnook.storage.search_query import (
     parse_search_query,
     search_posts,
 )
-from tweetnook.web.availability import annotate_web_tweets, media_payload, missing_web_tweet
+from tweetnook.web.availability import annotate_web_tweets, missing_web_tweet
 from tweetnook.web.card_cache import feed_cards
+from tweetnook.web.conversation import conversation_payload
 from tweetnook.web.cursors import decode_cursor, encode_cursor
 from tweetnook.web.deps import (
     API_V1,
     require_known_tweet,
     require_store,
+    server_state,
     verify_api_credentials,
     verify_credentials,
 )
 from tweetnook.web.errors import invalid_cursor, search_error
 from tweetnook.web.history import tweet_history, tweet_note_history
+from tweetnook.web.more_replies import offers_more_replies
 from tweetnook.web.post_model import post_model
 from tweetnook.web.responses import json_response
 from tweetnook.web.runs import iso_time
@@ -94,80 +92,6 @@ Sort = Annotated[
         "saved each post in the collection (`added_at`)."
     ),
 ]
-
-# Direct replies that only @mention someone else move behind "Show other
-# replies" unless they have at least this many likes.
-OTHER_REPLY_LIKE_THRESHOLD = 5
-_MENTION_RE = re.compile(r"(?<![\w@])@(\w{1,15})", re.ASCII)
-_LEADING_MENTIONS_RE = re.compile(r"^(?:\s*@\w{1,15})+\s*", re.ASCII)
-
-
-def _reply_body(legacy: dict) -> str:
-    """The text a reply shows, without the automatic leading @mentions."""
-    text = legacy.get("full_text")
-    if not isinstance(text, str):
-        return ""
-    bounds = legacy.get("display_text_range")
-    if (
-        isinstance(bounds, list)
-        and len(bounds) == 2
-        and all(isinstance(value, int) for value in bounds)
-        and 0 <= bounds[0] <= bounds[1] <= len(text)
-    ):
-        body = text[bounds[0] : bounds[1]]
-    else:
-        body = _LEADING_MENTIONS_RE.sub("", text)
-    return html.unescape(body)
-
-
-def _is_mention_only_reply(tweet: dict, op_username: str | None) -> bool:
-    """True for a low-like reply whose text only @mentions accounts other than OP."""
-    raw = tweet.get("raw_json")
-    raw = raw if isinstance(raw, dict) else {}
-    legacy = raw.get("legacy")
-    if not isinstance(legacy, dict) or tweet.get("media"):
-        return False
-    try:
-        likes = int(legacy.get("favorite_count") or 0)
-    except (TypeError, ValueError):
-        likes = 0
-    if likes >= OTHER_REPLY_LIKE_THRESHOLD:
-        return False
-    entities = legacy.get("entities") or {}
-    if (
-        any(entities.get(key) for key in ("media", "urls", "hashtags", "symbols"))
-        or (legacy.get("extended_entities") or {}).get("media")
-        or legacy.get("is_quote_status")
-        or legacy.get("quoted_status_id_str")
-        or legacy.get("retweeted_status_id_str")
-        or any(raw.get(key) for key in ("quoted_status_result", "card", "note_tweet", "article"))
-    ):
-        return False
-    body = _reply_body(legacy)
-    mentions = {name.lower() for name in _MENTION_RE.findall(body)}
-    remainder = _MENTION_RE.sub("", body)
-    if not mentions or any(
-        not ch.isspace() and unicodedata.category(ch)[0] not in "PZ" for ch in remainder
-    ):
-        return False
-    ignored = {(tweet.get("author") or {}).get("username") or "", op_username or ""}
-    return bool(mentions - {name.lower() for name in ignored})
-
-
-def _is_other_reply(child: dict, descendants: list, op_username: str | None) -> bool:
-    """Hide a mention-only branch unless any tweet in it is saved to the archive."""
-    if child.get("memberships") or any(reply.get("memberships") for reply, _, _ in descendants):
-        return False
-    return _is_mention_only_reply(child, op_username)
-
-
-def _conversation_author(main: dict, parents: list[dict], formatted: dict) -> str | None:
-    raw = main.get("raw_json")
-    legacy = raw.get("legacy") if isinstance(raw, dict) else None
-    root_id = legacy.get("conversation_id_str") if isinstance(legacy, dict) else None
-    root = formatted.get(root_id) if root_id else None
-    root = root or (parents[0] if parents else main)
-    return (root.get("author") or {}).get("username")
 
 
 @router.get(
@@ -501,152 +425,12 @@ def api_tweet_thread(
     Unlike list endpoints, Articles include the full saved body when available (check
     `article.status` for `body_present` or `preview_only`).
     """
-    parent_limit = 50
-    ancestor_ids = store.ancestor_chain(tweet_id, limit=parent_limit + 1)
-    parents_truncated = len(ancestor_ids) > parent_limit
-    ancestor_ids = ancestor_ids[:parent_limit]
-    related_ids = {tweet_id, *ancestor_ids}
-
-    descendant_relations, reply_tree_truncated = store.reply_subtree(tweet_id, limit=reply_limit)
-    all_relations = descendant_relations
-    for relation in descendant_relations:
-        related_ids.add(relation["tweet_id"])
-        related_ids.add(relation["target_tweet_id"])
-
-    observations = store.thread_observations(related_ids)
-    objs, media = observations.objects, observations.media
-    col_rows, tags_dict = observations.memberships, observations.tags
-
-    memberships_by_id: dict[str, list[dict]] = {}
-    membership_by_id = {}
-    for c in col_rows:
-        memberships_by_id.setdefault(c["tweet_id"], []).append(
-            {
-                "type": c["collection_type"],
-                "folder_id": c.get("folder_id") or None,
-                "added_at": c.get("added_at"),
-                "synced_at": c.get("synced_at"),
-            }
-        )
-        membership_by_id.setdefault(c["tweet_id"], c)
-
-    media_by_tweet_id = {}
-    for row in sorted(media, key=position_order):
-        if row.get("tweet_id"):
-            media_by_tweet_id.setdefault(row["tweet_id"], []).append(row)
-
-    # Payloads stay text until annotation, which parses only the copy each post shows.
-    # Video and GIF geometry is read from that parse afterwards.
-    playable: list[tuple[str, dict, dict]] = []
-
-    def thread_tweet(tid: str, row: dict) -> dict:
-        tweet_media = []
-        for item in media_by_tweet_id.get(tid, []):
-            tweet_media.append(media_payload(item))
-            if item.get("media_type") in {"video", "animated_gif"}:
-                playable.append((tid, tweet_media[-1], item))
-        return {
-            "tweet_id": tid,
-            "text": row.get("text") or "",
-            "memberships": memberships_by_id.get(tid, []),
-            "author": {
-                "id": row.get("author_id"),
-                "username": row.get("author_username"),
-                "display_name": row.get("author_display_name"),
-            },
-            "created_at": row.get("created_at"),
-            "synced_at": row.get("synced_at"),
-            "media": tweet_media,
-            "raw_json": row.get("raw_json") or None,
-            "tags": tags_dict.get(tid),
-        }
-
-    formatted = {}
-    for obj in objs:
-        tid = obj["tweet_id"]
-        formatted[tid] = thread_tweet(tid, obj)
-    for tid, membership in membership_by_id.items():
-        if tid in formatted:
-            continue
-        formatted[tid] = thread_tweet(tid, membership)
-
-    known_relation_ids = set(ancestor_ids) | {
-        value
-        for relation in all_relations
-        for value in (relation.get("tweet_id"), relation.get("target_tweet_id"))
-        if value
-    }
-    if ancestor_ids:
-        known_relation_ids.add(tweet_id)
-    for tid in related_ids:
-        if tid not in formatted and tid in known_relation_ids:
-            formatted[tid] = missing_web_tweet(tid)
-
-    if tweet_id not in formatted:
+    payload = conversation_payload(store, tweet_id, reply_limit=reply_limit)
+    if payload is None:
         raise HTTPException(status_code=404, detail="Tweet not found")
-
-    annotate_web_tweets(store, list(formatted.values()))
-    for tid, payload, item in playable:
-        aspect_ratio = aspect_ratio_for_media(
-            formatted[tid].get("raw_json"), item.get("position"), item.get("media_type")
-        )
-        if aspect_ratio is not None:
-            payload["aspect_ratio"] = aspect_ratio
-
-    main_tweet = formatted[tweet_id]
-    parents = [formatted[parent_id] for parent_id in ancestor_ids if parent_id in formatted]
-
-    # The tree holds each reply once, under one parent.
-    replies_by_parent: dict[str, list[dict]] = {}
-    for relation in descendant_relations:
-        replies_by_parent.setdefault(relation["target_tweet_id"], []).append(relation)
-
-    def nested_replies(child_id: str) -> list[tuple[dict, int, str]]:
-        """A reply's descendants, depth-first, as (post, depth, parent id). Collected in a
-        loop, because a chain of replies can run deeper than Python's recursion limit."""
-        nested: list[tuple[dict, int, str]] = []
-        waiting = replies_by_parent.get(child_id, [])[::-1]
-        while waiting:
-            relation = waiting.pop()
-            nested_id = relation["tweet_id"]
-            nested.append((formatted[nested_id], relation["depth"], relation["target_tweet_id"]))
-            waiting.extend(reversed(replies_by_parent.get(nested_id, [])))
-        return nested
-
-    replies = [
-        (formatted[relation["tweet_id"]], nested_replies(relation["tweet_id"]))
-        for relation in replies_by_parent.get(tweet_id, [])
-    ]
-
-    parents.sort(key=lambda x: x["created_at"] or "")
-
-    def get_likes(t):
-        raw = t.get("raw_json", {}) or {}
-        return int(raw.get("legacy", {}).get("favorite_count", 0))
-
-    replies.sort(key=lambda reply: (len(reply[1]) > 0, get_likes(reply[0])), reverse=True)
-    op_username = _conversation_author(main_tweet, parents, formatted)
-
-    def reply_payload(child: dict, descendants: list[tuple[dict, int, str]]) -> dict:
-        return {
-            "tweet": post_model(child),
-            "collapsed": _is_other_reply(child, descendants, op_username),
-            "descendants": [
-                {"tweet": post_model(reply), "depth": depth, "parent_tweet_id": parent_id}
-                for reply, depth, parent_id in descendants
-            ],
-        }
-
-    return json_response(
-        {
-            "main": post_model(main_tweet),
-            "saved_quote_count": store.quote_count(tweet_id),
-            "parents": [post_model(tweet) for tweet in parents],
-            "replies": [reply_payload(*reply) for reply in replies],
-            "parents_truncated": parents_truncated,
-            "reply_tree_truncated": reply_tree_truncated,
-        }
-    )
+    config = server_state.get("config")
+    more = config is not None and offers_more_replies(store, config, payload)
+    return json_response({**payload, "more_replies": more})
 
 
 @router.get(

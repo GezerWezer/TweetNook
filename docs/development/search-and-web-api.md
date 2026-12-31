@@ -79,6 +79,7 @@ Fetches for the Web leave each post's stored JSON as text (`parse_raw_json=False
 ## Route groups
 
 - Tweet, thread, quote, author and search routes are in `routes/tweets.py`.
+- Loading more of a post's replies from FxTwitter, and the media of the posts that brings, is in `routes/replies.py`, over `web/more_replies.py`.
 - Tags, both a post's and the archive's tag list, are in `routes/tags.py`.
 - Text read from a post's media by OCR is in `routes/ocr.py`.
 - Setup, credentials, import staging and replay connection are in `routes/setup.py`.
@@ -139,6 +140,8 @@ Internal routes serve the app's screens, job controls, raw payloads and global t
 | GET | `/api/about` | `about.py` |
 | GET | `/api/jobs` | `jobs.py` |
 | GET | `/api/tweets/{tweet_id}/raw` | `tweets.py` |
+| POST | `/api/tweets/{tweet_id}/replies` | `replies.py` |
+| POST | `/api/tweets/{tweet_id}/media` | `replies.py` |
 | DELETE | `/api/tags/{tag:path}` | `tags.py` |
 | POST | `/api/tags/merge` | `tags.py` |
 | POST | `/api/activity/runs/{run_id}/stop` | `activity.py` |
@@ -250,6 +253,8 @@ CLI `search` and `view` require positive limits, and `view` accepts only `newest
 Article search uses the shared query parser and matches saved Article text in Python. It rejects structured post filters, selects collection memberships and excludes hidden posts before limiting results. Article dates and relevance are sorted across matching candidates before the result limit is applied.
 
 Storage resolves one ancestor chain in directional lookup order, and detail assembly loads and renders that same chain. It walks up to fifty parents with cycle protection and every descendant reply with indexed breadth-first frontier reads, or the first `reply_limit` of them; the archive MCP asks for 250, about as much as an agent can use. The response marks omitted parents and replies with `parents_truncated` and `reply_tree_truncated`. Each direct reply in `replies` includes `tweet` and a flat `descendants` list of `{tweet, depth, parent_tweet_id}` in display order. The web app puts branches marked `collapsed` behind Show other replies. `saved_quote_count` counts the saved posts that quote the focal post.
+
+`more_replies` says whether to offer Load more replies: X counted more replies than are saved, or the count was read within a week of posting, while most replies are still to come. Once FxTwitter's list has been read to its end, only a higher count brings the offer back. There is none for a post X no longer has, with FxTwitter off, or on an install that replays another server. `POST /api/tweets/{tweet_id}/replies` answers with only the new direct replies, in the same shape, so the browser adds them after the ones on screen instead of reordering the conversation. It then asks for each new post's media with its own request, so the text doesn't wait for the pictures. New replies' links wait for the next sync's link step, which fills in what search and exports use rather than anything a reply shows.
 
 The public lists that page (posts, quotes, tags and runs) return `{<items>, next_cursor}` with a bounded `limit` and an opaque `cursor`; an empty cursor is the first page. Author search and an author's snapshots each return a bounded list. Post cursors come from the search compiler (above) and are bound to their query, collection, sort and seed, so a cursor from another search is a 400. `web/cursors.py` encodes the list name, selector and last sort key in URL-safe base64 JSON for quotes, tags and runs. A different target post ID, tag query or job filter returns 400. Page size can change. Counts and ordering reflect live data. Quote lists (`/tweets/{tweet_id}/quotes`) run in descending post ID order, include canonical context objects outside collections, and keep a placeholder for each uncaptured source; like the post list, they count `total` only on the first page. The tag list (`GET /api/v1/tags`) matches every `q` fragment literally and case-insensitively, most-used first with ties in descending key order, up to 1,000 a page; Settings → Tags walks every page. Author search is local, 10 matches by default and up to 50. `GET /api/v1/authors/{user_id}` takes the handle and name from the author's newest capture of any post (404 when there is none) and lists distinct captured profile states by fetch time, not post time, with a limit from 1 through 100. The handler reads one extra state to set `snapshots_truncated`.
 

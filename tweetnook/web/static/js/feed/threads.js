@@ -176,24 +176,40 @@ function threadMethods() {
             }
         },
         
-        // A conversation's replies in batches of THREAD_REPLY_BATCH posts, named by section
-        // and first post ("regular:30"). Each batch renders on its own, so revealing one, or
-        // expanding a reply in it, leaves the others alone. Names are strings because x-for
-        // renders a batch again when its value changes, and a new object always counts.
+        // A conversation's replies in batches of THREAD_REPLY_BATCH posts, named by section,
+        // first post and end ("regular:30:60"). Each batch renders on its own, so revealing
+        // one, or expanding a reply in it, leaves the others alone. Names are strings because
+        // x-for renders a batch again when its value changes, and a new object always counts.
         // Mention-only replies stay behind "Show other replies" until requested.
         replyBatches(data, showOther) {
+            // Where in data.replies each Load more began. Its replies start a batch of their
+            // own, so a batch on screen keeps its name, and a video playing in it plays on.
+            const loads = [...(data?.replyLoads || []), Infinity];
             return (showOther ? ['regular', 'other'] : ['regular']).flatMap(section => {
-                const posts = sectionBranches(data, section).reduce((total, { size }) => total + size, 0);
-                return Array.from({ length: Math.ceil(posts / THREAD_REPLY_BATCH) }, (_, batch) => `${section}:${batch * THREAD_REPLY_BATCH}`);
+                const branches = sectionBranches(data, section);
+                const names = [];
+                let first = 0;
+                for (const load of loads) {
+                    const end = branches.reduce((total, { index, size }) => (index < load ? total + size : total), 0);
+                    for (; first < end; first += THREAD_REPLY_BATCH) {
+                        names.push(`${section}:${first}:${Math.min(first + THREAD_REPLY_BATCH, end)}`);
+                    }
+                    first = end;
+                }
+                return names;
             });
+        },
+
+        // The end of the regular replies has its own buttons, so each section is drawn apart.
+        shownReplyBatches(data, showOther, shown, section) {
+            return this.replyBatches(data, showOther).slice(0, shown).filter(batch => batch.startsWith(`${section}:`));
         },
 
         // A batch's posts, grouped by the direct reply they belong to. A long branch
         // continues in the next batch: `continues` says more of it follows this one.
         replyBatch(data, batch) {
-            const [section, first] = batch.split(':');
-            const start = Number(first);
-            const end = start + THREAD_REPLY_BATCH;
+            const [section, ...bounds] = batch.split(':');
+            const [start, end] = bounds.map(Number);
             const groups = [];
             let position = 0; // of the branch's first post in its section
             for (const { index, size } of sectionBranches(data, section)) {
@@ -224,8 +240,8 @@ function threadMethods() {
 
         // Like X's "Show probable spam", the button waits until every regular reply is shown.
         hasOtherReplies(data, showOther, shown) {
-            return !showOther && sectionBranches(data, 'other').length > 0
-                && !this.hasHiddenReplies(data, false, shown);
+            return !showOther && !this.hasHiddenReplies(data, false, shown)
+                && sectionBranches(data, 'other').length > 0;
         },
 
         showOtherReplies(panel = false) {

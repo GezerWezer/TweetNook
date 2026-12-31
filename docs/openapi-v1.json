@@ -6325,6 +6325,11 @@
             "type": "boolean",
             "title": "Reply Tree Truncated",
             "description": "`true` when `reply_limit` left out archived replies."
+          },
+          "more_replies": {
+            "type": "boolean",
+            "title": "More Replies",
+            "description": "`true` when X may have replies that aren't archived and the web app offers to load them."
           }
         },
         "additionalProperties": true,
@@ -6335,7 +6340,8 @@
           "parents",
           "replies",
           "parents_truncated",
-          "reply_tree_truncated"
+          "reply_tree_truncated",
+          "more_replies"
         ],
         "title": "Thread",
         "description": "A post together with its archived ancestor chain and reply tree."

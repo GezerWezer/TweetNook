@@ -2,23 +2,39 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from dataclasses import dataclass
 from typing import Any
 
+from tweetnook.core import fastjson
 from tweetnook.core.extractor import (
+    ExtractedTweetGraph,
     extract_note_tweet_text,
     extract_secondary_objects,
     extract_thread_objects,
 )
-from tweetnook.core.operations import THREAD_EXPAND_DETAIL
+from tweetnook.core.operations import FX_CONVERSATION, THREAD_EXPAND_DETAIL
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.core.utils import utc_now
 
-from .common import FX_SOURCE, LIVE_SOURCE, created_at_timestamp
+from .common import FX_SOURCE, LIVE_SOURCE, created_at_timestamp, raw_capture_row_key
 from .record_types import RecordType
 from .records import PageBuffer, RecordContext
 from .tweets import TweetsMixin
 
 _UNSET = object()
+
+
+@dataclass(slots=True)
+class FxRepliesProgress:
+    """Where loading a post's replies from FxTwitter stopped, and how many it had then: at the
+    end, a higher count since means there are new ones to look for."""
+
+    cursor: str | None
+    ended: bool
+    reply_count: int | None
+    # Set when read back.
+    saved_at: str | None = None
 
 
 class DetailsMixin(TweetsMixin):
@@ -348,3 +364,73 @@ class DetailsMixin(TweetsMixin):
         )
         if owns_buffer:
             self._write_buffer(buffer)
+
+    def fx_replies_progress(self, tweet_id: str) -> FxRepliesProgress | None:
+        row = self._get_row(raw_capture_row_key(_fx_conversation_key(tweet_id)))
+        if row is None:
+            return None
+        state = fastjson.loads(row["raw_json"])
+        return FxRepliesProgress(
+            row["cursor_out"], state["ended"], state["reply_count"], row["captured_at"]
+        )
+
+    def persist_fx_replies(
+        self, tweet_id: str, replies: list[dict[str, Any]], progress: FxRepliesProgress
+    ) -> list[str]:
+        """Add one FxTwitter page's replies that aren't saved yet, with the place to continue.
+
+        Returns the IDs of the replies added. This may run beside a job, so it takes one short
+        transaction and only adds rows: whatever is there came from X or an earlier lookup, and a
+        job may be about to write it. A reply saved without its link to the post it answers, such
+        as an imported like, gets the link.
+        """
+
+        graph = extract_thread_objects(replies)
+        buffer = PageBuffer()
+        with self.transaction():
+            known = self.current_objects(list(graph.tweet_objects))
+            self._buffer_secondary_graph(
+                _graph_of_new_tweets(graph, known.keys()), source=FX_SOURCE, cursor=buffer
+            )
+            for row_key, row in buffer.existing_rows.items():
+                if row is not None:
+                    buffer.records.pop(row_key, None)
+            added = {
+                record["tweet_id"]
+                for record in buffer.records.values()
+                if record["record_type"] in {RecordType.TWEET_OBJECT, RecordType.TWEET_RELATION}
+            }
+            self.append_raw_capture(
+                FX_CONVERSATION,
+                tweet_id,
+                progress.cursor,
+                200,
+                {"ended": progress.ended, "reply_count": progress.reply_count},
+                source=FX_SOURCE,
+                capture_key=_fx_conversation_key(tweet_id),
+                cursor=buffer,
+            )
+            self._write_buffer(buffer)
+        return [reply["rest_id"] for reply in replies if reply["rest_id"] in added]
+
+
+def _fx_conversation_key(tweet_id: str) -> str:
+    return f"fx-conversation:{tweet_id}"
+
+
+def _graph_of_new_tweets(graph: ExtractedTweetGraph, known: Collection[str]) -> ExtractedTweetGraph:
+    """The graph without what it says about known tweets, except which posts they answer."""
+    url_refs = {key: ref for key, ref in graph.url_refs.items() if ref.tweet_id not in known}
+    url_hashes = {ref.url_hash for ref in url_refs.values()}
+    return ExtractedTweetGraph(
+        tweet_objects={key: item for key, item in graph.tweet_objects.items() if key not in known},
+        relations={
+            key: item
+            for key, item in graph.relations.items()
+            if item.relation_type == "reply_to" or item.source_tweet_id not in known
+        },
+        media={key: item for key, item in graph.media.items() if item.tweet_id not in known},
+        urls={key: item for key, item in graph.urls.items() if key in url_hashes},
+        url_refs=url_refs,
+        articles={key: item for key, item in graph.articles.items() if key not in known},
+    )

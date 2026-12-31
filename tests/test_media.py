@@ -15,10 +15,11 @@ from tests.conftest import (
     make_url_entity,
     make_video_media,
 )
+from tweetnook.core.locking import ProcessLock
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment import media as media_module
 from tweetnook.enrichment.avatars import CoreAvatarPlan
-from tweetnook.enrichment.media import download_media
+from tweetnook.enrichment.media import download_media, download_post_media
 from tweetnook.jobs.pipeline import PipelineReporter
 from tweetnook.storage import open_archive_store
 from tweetnook.storage.backend import ArchiveStore
@@ -972,3 +973,74 @@ async def test_a_timed_out_download_is_failed_and_says_it_timed_out(paths, confi
     finally:
         store.close()
     assert error == "ReadTimeout"
+
+
+@pytest.mark.asyncio
+async def test_a_readers_posts_get_their_media_while_a_sync_runs(paths, config) -> None:
+    """Only the posts asked for: the quoted post's video is left to the sync."""
+    _seed_archive(paths)
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+    sync_lock = ProcessLock(paths.lock_file)
+    sync_lock.acquire()
+    try:
+        await download_post_media(
+            store,
+            config,
+            paths.data_dir,
+            ["100"],
+            transport=httpx.MockTransport(_serve_assets),
+        )
+
+        done = store.list_media_rows(states={"done"})
+        # Its own photo and its Article's cover.
+        assert [(row["tweet_id"], row["media_type"]) for row in done] == [("100", "photo")] * 2
+        assert all((paths.data_dir / row["local_path"]).read_bytes() == b"asset" for row in done)
+        [waiting] = store.list_media_rows(states={"pending"})
+        assert (waiting["tweet_id"], waiting["media_type"]) == ("200", "video")
+    finally:
+        sync_lock.release()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_a_file_a_reader_cannot_get_now_waits_for_the_next_sync(paths, config) -> None:
+    _seed_archive(paths)
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+    try:
+        await download_post_media(
+            store,
+            config,
+            paths.data_dir,
+            ["100"],
+            transport=httpx.MockTransport(lambda _request: httpx.Response(503)),
+        )
+    finally:
+        store.close()
+
+    result = await download_media(
+        config=config, paths=paths, transport=httpx.MockTransport(_serve_assets)
+    )
+
+    assert (result.downloaded, result.failed) == (3, 0)
+
+
+@pytest.mark.asyncio
+async def test_a_post_pruned_while_a_reader_loads_its_media_stays_pruned(paths, config) -> None:
+    _seed_archive(paths)
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        with store.conn:
+            store.conn.execute("DELETE FROM archive WHERE record_type = 'media'")
+        return _serve_assets(request)
+
+    try:
+        await download_post_media(
+            store, config, paths.data_dir, ["100"], transport=httpx.MockTransport(handler)
+        )
+        assert store.list_media_rows() == []
+    finally:
+        store.close()

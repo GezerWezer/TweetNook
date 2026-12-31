@@ -64,6 +64,7 @@ from tweetnook.web.routes.media import router as media_router
 from tweetnook.web.routes.notices import router as notices_router
 from tweetnook.web.routes.ocr import router as ocr_router
 from tweetnook.web.routes.ocr_settings import router as ocr_settings_router
+from tweetnook.web.routes.replies import router as replies_router
 from tweetnook.web.routes.setup import router as setup_router
 from tweetnook.web.routes.stats import router as stats_router
 from tweetnook.web.routes.status import router as status_router
@@ -404,6 +405,7 @@ app.add_middleware(RequestGateMiddleware)
 # Include route modules
 app.include_router(tweets_router)
 app.include_router(internal_tweets_router)
+app.include_router(replies_router)
 app.include_router(tags_router)
 app.include_router(internal_tags_router)
 app.include_router(config_router)

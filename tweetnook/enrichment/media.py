@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import mimetypes
 import re
+import sqlite3
+from collections.abc import Collection
 from contextlib import suppress
 from dataclasses import dataclass
 from hashlib import sha256
@@ -32,6 +34,7 @@ from tweetnook.jobs.interactive import emit_status, progress_callback, status_pr
 from tweetnook.jobs.pipeline import current_pipeline
 from tweetnook.jobs.steps import MEDIA
 from tweetnook.storage.backend import ArchiveStore
+from tweetnook.storage.db import is_busy
 
 _CONTENT_TYPE_EXTENSIONS = {
     "image/gif": ".gif",
@@ -224,16 +227,72 @@ async def _obtain_missing_assets(
     return state, transferred, error
 
 
-def _row_update(
+def _save_row(
     store: ArchiveStore, row: dict[str, Any], state: dict[str, Any], error: str | None
-) -> dict[str, object]:
-    return store.build_media_download_update(
-        row,
-        download_state="failed" if error is not None else "done",
-        downloaded_at=(row.get("downloaded_at") or None) if error is not None else utc_now(),
-        download_error=error,
-        **state,
+) -> None:
+    # One transaction, because the update is built over the row as it is saved now, and a sync
+    # and a reader's request can both be saving media.
+    with store.transaction():
+        store.merge_rows(
+            [
+                store.build_media_download_update(
+                    row,
+                    download_state="failed" if error is not None else "done",
+                    downloaded_at=(
+                        (row.get("downloaded_at") or None) if error is not None else utc_now()
+                    ),
+                    download_error=error,
+                    **state,
+                )
+            ]
+        )
+
+
+def _media_client(
+    config: AppConfig, transport: httpx.AsyncBaseTransport | None
+) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        follow_redirects=True,
+        timeout=max(config.sync.timeout, 60.0),
+        transport=client_transport(transport),
+        headers={"User-Agent": DEFAULT_USER_AGENT},
     )
+
+
+async def download_post_media(
+    store: ArchiveStore,
+    config: AppConfig,
+    data_dir: Path,
+    tweet_ids: Collection[str],
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> None:
+    """Download these posts' pending media for a reader, beside whatever job is running.
+
+    A file that can't be fetched or recorded now stays pending, so the next sync tries it and
+    reports it.
+    """
+
+    rows = await asyncio.to_thread(
+        store.list_media_rows, states={"pending"}, tweet_ids=set(tweet_ids)
+    )
+
+    async def download(row: dict[str, Any]) -> None:
+        state, _transferred, error = await _obtain_missing_assets(client, row, data_dir)
+        if error is not None:
+            return
+        try:
+            await asyncio.to_thread(_save_row, store, row, state, None)
+        except KeyError:
+            # A sync replaced or pruned the row meanwhile, and what it saved stands.
+            pass
+        except sqlite3.OperationalError as exc:
+            if not is_busy(exc):
+                raise
+
+    async with _media_client(config, transport) as client, asyncio.TaskGroup() as downloads:
+        for row in rows:
+            downloads.create_task(download(row))
 
 
 async def download_media(
@@ -318,12 +377,7 @@ async def download_media(
                 else "Fetching captions",
             )
 
-        async with httpx.AsyncClient(
-            follow_redirects=True,
-            timeout=max(config.sync.timeout, 60.0),
-            transport=client_transport(transport),
-            headers={"User-Agent": DEFAULT_USER_AGENT},
-        ) as client:
+        async with _media_client(config, transport) as client:
 
             def save_avatar_state() -> None:
                 # A lost state file only means some avatars are tried again, so a failed
@@ -355,7 +409,7 @@ async def download_media(
                         # Saved as soon as it finishes: the file is already on disk, but a
                         # row without its path is downloaded again by the next run, and a
                         # killed worker runs no cleanup.
-                        store.merge_rows([_row_update(store, row, state, error)])
+                        _save_row(store, row, state, error)
                         if error is None:
                             result.downloaded += 1
                         else:

@@ -19,6 +19,7 @@ from tweetnook.config import AppConfig
 from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment.prune import apply_prune, plan_prune
 from tweetnook.storage import ArchiveStore, open_archive_store
+from tweetnook.storage.details import FxRepliesProgress
 from tweetnook.storage.ocr import OcrLine, OcrPart, OcrReading, OcrTarget
 
 runner = CliRunner()
@@ -292,11 +293,14 @@ def test_prune_removes_focal_fx_captures_so_rehydrate_cannot_restore_them(paths)
                 tweet=fx_timeline_tweet(fx_status_to_graphql(status)),
                 payload={"code": 200, "status": status},
             )
+            store.persist_fx_replies(tweet_id, [], FxRepliesProgress("next", False, 3))
         plan = plan_prune(store, paths.data_dir, max_linked_depth=50, reply_linked_depth=0)
         assert "990" in plan.pruned_tweet_ids
         apply_prune(store, plan, paths.data_dir, paths.database_path)
         assert store.list_target_captures("990", ("FxTwitterStatus",)) == []
         assert len(store.list_target_captures("100", ("FxTwitterStatus",))) == 1
+        assert store.fx_replies_progress("990") is None
+        assert store.fx_replies_progress("100").cursor == "next"
         store.rehydrate_from_raw_json()
         assert "990" not in store.get_tweet_object_rows(["990"])
         assert (
