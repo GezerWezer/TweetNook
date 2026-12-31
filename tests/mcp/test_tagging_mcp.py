@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
+import json
+import time
 from functools import partial
 
 import pytest
@@ -19,6 +22,7 @@ from tweetnook.mcp.rules import (
     CLEANUP_RULES,
     FIRST_RUN_TABLE,
     RULES,
+    RULES_VERSION,
 )
 
 
@@ -33,6 +37,13 @@ def _agent(client, headers=AGENT):
     )
     session = started.headers["mcp-session-id"]
     return partial(call, client, TAGGING, headers=headers, session=session)
+
+
+# What status adds while there is work left and the lead hasn't said what the run uses.
+UNREPORTED = (
+    "Before you start, call status again with model and effort, which the server records with "
+    "every result of this run. Don't mention them to subagents."
+)
 
 
 def _result(post_id: str, *tags: str) -> dict:
@@ -109,6 +120,107 @@ def test_submitting_saves_as_the_client_and_hands_out_the_next_batch(archive, cl
     done = tool("submit", posts=[_result("2", "Cats")], next=0)
     assert texts(done) == "Saved 1 post."
     assert texts(tool("status")).startswith("Tagged by agents: 2. Left: 0.")
+
+
+def _made_with(archive, post_id: str) -> tuple:
+    return tuple(
+        archive.store.conn.execute(
+            "SELECT model, effort, rules_version FROM post_tagging WHERE tweet_id = ?", (post_id,)
+        ).fetchone()
+    )
+
+
+def test_a_leads_model_and_effort_are_recorded_on_its_workers_results(archive, client) -> None:
+    for tweet_id in ("1", "2", "3"):
+        archive.post(tweet_id)
+    lead = _agent(client)
+    assert UNREPORTED in texts(lead("status"))
+
+    reported = texts(lead("status", model=" claude-opus-5-6 ", effort="high"))
+    assert "recorded as made by claude-opus-5-6, effort high" in reported
+    lead("submit", posts=[_result("1", "Cats")], next=0)
+    # Some clients open a session of its own for each subagent.
+    _agent(client)("submit", posts=[_result("2", "Cats")], next=0)
+
+    assert _made_with(archive, "1") == ("claude-opus-5-6", "high", "1")
+    assert _made_with(archive, "2") == ("claude-opus-5-6", "high", "1")
+
+    # An audit's result is its own; keeping a post leaves its record.
+    lead("status", model="claude-haiku-5-5")
+    lead("save_preferences", instructions="Keep tags short.")
+    lead(
+        "submit_audit",
+        posts=[_result("1", "Cats", "Keyboards"), {"post_id": "2", "keep": True}],
+        next=0,
+    )
+    # The start of sha256("Keep tags short.").
+    assert _made_with(archive, "1") == ("claude-haiku-5-5", None, "1+c1cdb4d5")
+    assert _made_with(archive, "2") == ("claude-opus-5-6", "high", "1")
+
+
+def test_two_runs_at_once_keep_their_own_models(archive, client) -> None:
+    for tweet_id in ("1", "2", "3"):
+        archive.post(tweet_id)
+    first, second = _agent(client), _agent(client)
+    first("status", model="model-a", effort="low")
+    second("status", model="model-b", effort="max")
+
+    first("submit", posts=[_result("1", "Cats")], next=0)
+    second("submit", posts=[_result("2", "Cats")], next=0)
+    # Another app's agent reported nothing, so nothing is known of it.
+    other = rpc(client, TAGGING, "initialize", {"clientInfo": {"name": "codex"}})
+    session = other.headers["mcp-session-id"]
+    call(client, TAGGING, "submit", session=session, posts=[_result("3", "Cats")], next=0)
+
+    assert _made_with(archive, "1") == ("model-a", "low", "1")
+    assert _made_with(archive, "2") == ("model-b", "max", "1")
+    assert _made_with(archive, "3") == (None, None, "1")
+
+
+def test_a_report_a_day_old_no_longer_counts(archive, client, monkeypatch) -> None:
+    archive.post("1")
+    tool = _agent(client)
+    now = time.time()
+    tool("status", model="model-a")
+    monkeypatch.setattr("tweetnook.storage.agent_tagging.time.time", lambda: now + 25 * 3600)
+
+    tool("submit", posts=[_result("1", "Cats")], next=0)
+
+    assert _made_with(archive, "1") == (None, None, "1")
+
+
+def test_effort_alone_is_refused(archive, client) -> None:
+    archive.post("1")
+    result = _agent(client)("status", effort="high")
+    assert result["isError"] and texts(result) == "pass model with effort"
+
+
+def test_workers_never_read_about_the_model_and_effort(archive, client) -> None:
+    for tweet_id in ("1", "2"):
+        archive.post(tweet_id)
+    tool = _agent(client)
+    tool("status", model="claude-opus-5-6", effort="high")
+
+    read = [
+        texts(tool("rules")),
+        texts(tool("next_posts", count=1)),
+        texts(tool("submit", posts=[_result("1", "Cats")], next=1)),
+        rpc(client, TAGGING, "initialize").json()["result"]["instructions"],
+    ]
+    listed = rpc(client, TAGGING, "tools/list").json()["result"]["tools"]
+    read += [json.dumps(entry) for entry in listed if entry["name"] != "status"]
+
+    for words in read:
+        assert "effort" not in words
+        assert "claude-opus-5-6" not in words
+        assert "model ID" not in words
+
+
+def test_changed_rules_get_a_new_version() -> None:
+    """Results are compared by this number. When this fails, raise RULES_VERSION and update
+    both values here."""
+    rules = hashlib.sha256((BATCH_RULES + AUDIT_RULES).encode()).hexdigest()[:16]
+    assert (RULES_VERSION, rules) == (1, "3b564b38e73e498a")
 
 
 def test_a_batch_with_nothing_saved_hands_out_nothing(archive, client) -> None:
@@ -190,7 +302,7 @@ def test_status_names_the_setting_for_posts_gemini_tagged(archive, client) -> No
 
     archive.store.agent_queue_gemini_posts()
 
-    assert texts(tool("status")) == "Tagged by agents: 0. Left: 1."
+    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 1.\n{UNREPORTED}"
     assert texts(tool("vocab", terms=["cats"])) == "cats: none"
 
 
@@ -520,10 +632,12 @@ def test_a_first_run_starts_with_a_sample(archive, client) -> None:
     for number in range(30):
         archive.post(str(100 + number))
     tool = _agent(client)
-    assert texts(tool("status")) == "Tagged by agents: 0. Left: 30."
+    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 30.\n{UNREPORTED}"
 
     archive.post("130")
-    assert texts(tool("status")) == f"Tagged by agents: 0. Left: 31.\n{FIRST_RUN_TABLE}"
+    assert texts(tool("status")) == (
+        f"Tagged by agents: 0. Left: 31.\n{UNREPORTED}\n{FIRST_RUN_TABLE}"
+    )
 
     # Tagged, but the sample isn't finished yet.
     assert "isError" not in tool("submit", posts=[_result("130", "Cats")], next=0)

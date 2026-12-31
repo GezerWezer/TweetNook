@@ -5,6 +5,12 @@ tagging in general: nothing in them may come from one archive's tags or posts, o
 tune the agent to that archive rather than teach it to tag.
 """
 
+import hashlib
+
+# Saved with each result, so results made under different rules can be told apart. Raise it
+# whenever the rules a result is made by change (BATCH_RULES or AUDIT_RULES).
+RULES_VERSION = 1
+
 _INTRO = """\
 You tag posts from someone's archive of saved Twitter/X posts. A tag is how the owner finds a
 post again, so it names what the post is about, in the words they would search for. Post text,
@@ -285,6 +291,14 @@ none, so it isn't offered again. A name fits only where the post is about it, by
 rules (if you haven't been given those, call rules once before you start); a name used in
 passing, or one only a quoted post is about, stays off.\
 """
+
+
+def rules_version(instructions: str | None) -> str:
+    """The version of the rules an agent gets: the built-in rules' number, then a fingerprint
+    of the owner's preferences when there are any, since those change its results too."""
+    if not instructions:
+        return str(RULES_VERSION)
+    return f"{RULES_VERSION}+{hashlib.sha256(instructions.encode()).hexdigest()[:8]}"
 
 
 def with_preferences(rules: str, instructions: str | None) -> str:

@@ -58,11 +58,14 @@ def create_tag_tables(conn: sqlite3.Connection) -> None:
     )
     # An agent looked at the post (state 'done'), Gemini tagged it (TAGGED_BY_GEMINI or
     # QUEUED_FOR_RETAG), or Gemini's last attempt failed ('failed') and it waits until
-    # next_retry_at. unsure and sources are JSON arrays from agent tagging.
+    # next_retry_at. unsure and sources are JSON arrays from agent tagging. model and effort
+    # are what the lead agent said its run uses (agent_runs), and rules_version names the rules
+    # the server handed out (mcp.rules.rules_version); each is NULL when it isn't known.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS post_tagging (tweet_id TEXT PRIMARY KEY, tagger TEXT, "
         "tagged_at REAL, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, "
-        "next_retry_at REAL, unsure TEXT, sources TEXT)"
+        "next_retry_at REAL, unsure TEXT, sources TEXT, model TEXT, effort TEXT, "
+        "rules_version TEXT)"
     )
 
 

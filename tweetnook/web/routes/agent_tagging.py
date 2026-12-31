@@ -30,7 +30,7 @@ from tweetnook.agent_tagging.passes import AgentTagging
 from tweetnook.agent_tagging.picker import Order
 from tweetnook.agent_tagging.posts import media_rows
 from tweetnook.config import MAX_AGENT_INSTRUCTIONS, XDGPaths, load_config_at
-from tweetnook.mcp.rules import BATCH_RULES
+from tweetnook.mcp.rules import BATCH_RULES, rules_version
 from tweetnook.storage import ArchiveStore
 from tweetnook.storage.agent_tagging import AUDIT_PASS, TAG_PASS
 from tweetnook.web.deps import (
@@ -59,6 +59,8 @@ Store = Annotated[ArchiveStore, Depends(require_store)]
 Pass = Literal["tag", "audit"]
 # Every agent request sends this; a long one is someone else's string.
 Client = Annotated[str, Field(max_length=200)]
+# Tells one client's runs apart: the random part of its MCP session ID.
+Session = Annotated[str, Field(max_length=64)]
 
 
 class BatchRequest(BaseModel):
@@ -76,7 +78,18 @@ class ResultsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pass_name: Pass = Field("tag", alias="pass")
     client: Client = ""
+    session: Session = ""
     posts: list[Any] = Field(min_length=1, max_length=50)
+
+
+class RunRequest(BaseModel):
+    """What a lead agent says its run's results are made with."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    client: Client = ""
+    session: Session = ""
+    model: str = Field(min_length=1, max_length=100)
+    effort: str | None = Field(None, min_length=1, max_length=40)
 
 
 class PreferencesRequest(BaseModel):
@@ -126,8 +139,21 @@ def _preferences() -> str | None:
 
 
 @router.get("/status")
-def agent_status(store: Store) -> Response:
-    return json_response({**_tagging(store).status(), "has_preferences": bool(_preferences())})
+def agent_status(store: Store, client: Client = "", session: Session = "") -> Response:
+    return json_response(
+        {
+            **_tagging(store).status(),
+            "has_preferences": bool(_preferences()),
+            "run": store.agent_run(client, session),
+        }
+    )
+
+
+@router.put("/run")
+def agent_report_run(req: RunRequest, store: Store) -> Response:
+    """Save the model and effort later results from this client's run are recorded with."""
+    store.agent_report_run(req.client, req.session, req.model, req.effort)
+    return json_response({"run": store.agent_run(req.client, req.session)})
 
 
 @router.get("/progress")
@@ -181,9 +207,9 @@ def agent_batch(req: BatchRequest, store: Store) -> Response:
 @router.post("/results")
 def agent_results(req: ResultsRequest, store: Store) -> Response:
     tagging = _tagging(store)
-    if req.pass_name == TAG_PASS:
-        return json_response(tagging.save_results(req.posts, req.client))
-    return json_response(tagging.save_audits(req.posts, req.client))
+    save = tagging.save_results if req.pass_name == TAG_PASS else tagging.save_audits
+    made_with = rules_version(_preferences())
+    return json_response(save(req.posts, req.client, session=req.session, rules_version=made_with))
 
 
 @router.get("/vocabulary")
