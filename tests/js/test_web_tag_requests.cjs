@@ -19,6 +19,7 @@ function pendingDialog() {
     context.clearTimeout = id => timers.delete(id);
     const requests = [];
     context.fetch = (url, options) => new Promise((resolve, reject) => {
+        if (/\/(history|notes)$/.test(url)) return; // test_web_post_history.cjs has these
         requests.push({ url, options, reject, resolve: response => resolve({
             json: async () => ({ tags: JSON.parse(options.body) }),
             ...response,

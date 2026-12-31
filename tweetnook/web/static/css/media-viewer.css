@@ -299,6 +299,9 @@
 .video-idle-mute svg { width: 14px; height: 14px; }
 .has-custom-controls.is-native-ui-hidden .video-control-bar { opacity: 0; visibility: hidden; pointer-events: none; }
 .has-custom-controls:not(.has-started) .media-video-duration { opacity: 1; visibility: visible; }
+/* A video moved off its start before it was ever played or pointed at has no controls
+   built yet; the bar's own fill would cover the picture with an empty strip. */
+.video-control-bar:empty { display: none; }
 .has-custom-controls:not(.has-started) .video-control-bar { opacity: 0; visibility: hidden; pointer-events: none; }
 .has-custom-controls:not(.has-started):focus-within .video-control-bar { opacity: 1; visibility: visible; pointer-events: auto; }
 .lightbox-video-player {

@@ -153,8 +153,8 @@ function tweetMetaMethods() {
 
             const iconSvg = html`<svg viewBox="0 0 24 24" fill="${proposed ? 'var(--text-secondary)' : 'var(--accent-color)'}" class="w-[18px] h-[18px]"><path d="M12 12a6 6 0 0 1 6 6v2H6v-2a6 6 0 0 1 6-6m-6.24 1A8 8 0 0 0 4 18v1H0v-1a5 5 0 0 1 5-5zM19 13a5 5 0 0 1 5 5v1h-4v-1c0-1.9-.66-3.63-1.76-5zM4.25 5.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6m15.5 0a3 3 0 1 1 0 6 3 3 0 0 1 0-6M12 3.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7" /></svg>`;
 
-            // Notes with recorded versions get a history button that opens the Community notes
-            // dialog (see the capture listener in init).
+            // Notes with recorded versions get a history button that opens them in Post
+            // details (see the capture listener in init).
             const historyButton = tweet.display?.note_history && !this.isDemo
                 ? html`<button type="button" class="nook-icon-button is-xs is-action community-note-history" data-note-history="${tweet.tweet_id}" aria-label="Community note history" title="Community note history"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1-9.43 10.62l1.98-.24A7.5 7.5 0 1 0 6.41 7H9.5v2h-6V3h2v2.07A9.5 9.5 0 0 1 12 2.5"/><path d="m13 11.59 3.2 3.2-1.4 1.42-3.8-3.8V8h2z"/></svg></button>`
                 : '';

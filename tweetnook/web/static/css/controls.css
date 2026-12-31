@@ -811,3 +811,21 @@ fieldset:disabled .nook-select-trigger { cursor:default; }
 .nook-select.is-compact .nook-select-chevron { grid-row:1; }
 .nook-select.is-compact .nook-select-chevron svg { width:18px; height:18px; }
 .nook-select.is-compact .nook-select-menu { left:auto; right:0; }
+
+/* Picker: the same listbox as a word in a line, after X's reply sort. The trigger is the current
+   value and a chevron with no box, and the menu opens over it under its own title. .is-end is
+   for one at the end of its line, whose menu lines up with that end. */
+.nook-picker { position:relative; min-width:0; }
+.nook-picker-trigger { display:flex; align-items:center; gap:2px; max-width:100%; min-height:32px; padding:0; border:0; border-radius:4px; background:none; color:var(--text-secondary); font-size:14px; line-height:20px; font-weight:700; cursor:pointer; }
+.nook-picker-trigger:hover { color:var(--text-primary); }
+.nook-picker-trigger:focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
+.nook-picker-trigger > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nook-picker-trigger > svg { flex:none; width:18px; height:18px; margin-right:-4px; }
+.nook-picker-menu { position:absolute; z-index:20; top:-8px; left:-8px; width:max-content; min-width:136px; max-width:min(320px,calc(100vw - 32px)); overflow:hidden; }
+.nook-picker-menu.is-up { top:auto; bottom:-8px; }
+.nook-picker.is-end .nook-picker-menu { left:auto; right:-8px; }
+.nook-picker-title { padding:16px 20px; border-bottom:1px solid var(--border-color); color:var(--text-secondary); font-size:15px; line-height:20px; white-space:nowrap; }
+.nook-picker-menu ul { max-height:264px; overflow-y:auto; overscroll-behavior:contain; margin:0; padding:0; list-style:none; outline:none; }
+.nook-picker-option { flex:1; display:flex; flex-direction:column; min-width:0; font-weight:700; }
+.nook-picker-option > * { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nook-picker-option small { color:var(--text-secondary); font-size:13px; line-height:16px; font-weight:400; }

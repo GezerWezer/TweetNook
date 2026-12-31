@@ -1,0 +1,191 @@
+/* Post details (fragments/tag-dialog.html): a popover that points at its post, with the post's
+   tags, description, media text and history. */
+/* features/tag-popover.js sizes and places it. Beside the post the layer catches nothing, so
+   the page behind stays live; anywhere else a click on the backdrop closes it. */
+.nook-td-layer { position:fixed; inset:0; z-index:100; pointer-events:none; }
+.nook-td-layer:not(.is-leaving) > * { pointer-events:auto; }
+.nook-td-layer > .nook-td-backdrop { display:none; }
+.nook-td-layer.is-modal > .nook-td-backdrop { display:block; }
+.nook-td-layer:not(.is-sheet) > .nook-td-backdrop { background:none; }
+.nook-td-backdrop { position:absolute; inset:0; }
+.nook-td-popover { --td-edge:var(--border-color); position:absolute; }
+.nook-td { display:flex; flex-direction:column; height:100%; border:1px solid var(--td-edge); overflow:hidden; font-size:15px; line-height:20px; }
+/* The arrow's foot covers the edge it stands on. It hides while the post is out of reach. */
+.nook-td-arrow { position:absolute; width:24px; height:12px; fill:var(--dialog-bg); stroke:var(--td-edge); transition:opacity .12s; }
+.nook-td-popover.is-adrift .nook-td-arrow { opacity:0; }
+.nook-td-popover.is-stepping .nook-td-arrow { transition:opacity .12s,top .2s cubic-bezier(.2,.8,.2,1); }
+.nook-td-layer.is-right .nook-td-arrow { left:-17px; top:calc(var(--td-arrow) - 6px); transform:rotate(-90deg); }
+.nook-td-layer.is-left .nook-td-arrow { right:-17px; top:calc(var(--td-arrow) - 6px); transform:rotate(90deg); }
+.nook-td-layer.is-below .nook-td-arrow { top:-11px; left:calc(var(--td-arrow) - 12px); }
+.nook-td-layer.is-above .nook-td-arrow { bottom:-11px; left:calc(var(--td-arrow) - 12px); transform:rotate(180deg); }
+.nook-td-layer.is-sheet .nook-td-arrow { display:none; }
+/* On a phone it rises from the bottom, below a strip of the page, and can be pulled down. */
+.nook-td-layer.is-sheet .nook-td-popover { inset:auto 0 0; height:min(640px,100dvh - 48px); transform:translateY(var(--td-pull,0px)); }
+.nook-td-layer.is-sheet .nook-td::before { content:''; flex:none; width:36px; height:4px; margin:8px auto 0; border-radius:var(--radius-full); background:var(--input-border); }
+.nook-td-layer.is-sheet .nook-td { border-width:1px 0 0; border-radius:var(--radius-xl) var(--radius-xl) 0 0; padding-bottom:env(safe-area-inset-bottom); }
+.nook-td button,.nook-td input,.nook-td textarea { font-family:inherit; }
+/* A text box inside a shared field is framed by the field's own focus ring. */
+.nook-td :focus-visible:not(:is(.nook-field, .nook-input, .nook-search) :is(input, textarea), [role="listbox"]),.nook-td-confirm :focus-visible { outline:2px solid var(--accent-color); outline-offset:2px; }
+/* It grows out of its arrow. */
+@media (prefers-reduced-motion:no-preference) {
+  .nook-td-popover { animation:nook-td-grow .18s cubic-bezier(.2,.9,.3,1.1); }
+  .nook-td-layer.is-right .nook-td-popover { transform-origin:-10px var(--td-arrow); }
+  .nook-td-layer.is-left .nook-td-popover { transform-origin:calc(100% + 10px) var(--td-arrow); }
+  .nook-td-layer.is-below .nook-td-popover { transform-origin:var(--td-arrow) -10px; }
+  .nook-td-layer.is-above .nook-td-popover { transform-origin:var(--td-arrow) calc(100% + 10px); }
+  .nook-td-layer.is-sheet .nook-td-popover { animation:nook-td-rise .24s cubic-bezier(.2,.8,.2,1); }
+  .nook-td-confirm { animation:nook-td-pop .14s ease-out; }
+  .nook-td-layer.is-sheet .nook-td-popover:not(.is-pulled) { transition:transform .2s cubic-bezier(.2,.8,.2,1); }
+  /* TAG_DIALOG_LEAVE_MS is how long these have. */
+  .nook-td-layer.is-leaving:not(.is-sheet) { opacity:0; transition:opacity .12s; }
+  .nook-td-layer.is-sheet.is-leaving > .nook-td-backdrop { opacity:0; transition:opacity .2s; }
+  .nook-td-layer.is-sheet.is-leaving .nook-td-popover { transform:translateY(100%); }
+  @keyframes nook-td-grow { from { opacity:0; transform:scale(.9); } to { opacity:1; transform:none; } }
+  @keyframes nook-td-rise { from { transform:translateY(100%); } to { transform:none; } }
+  @keyframes nook-td-pop { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+}
+@media (prefers-reduced-motion:reduce) { .nook-td-layer.is-leaving { visibility:hidden; } }
+.nook-td-head { flex:none; display:flex; align-items:center; gap:8px; min-height:48px; padding:0 6px 0 16px; }
+.nook-td-head > .nook-icon-button:first-child,.nook-td-head > #nook-td-back { margin-left:-8px; }
+.nook-td-title { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:17px; line-height:24px; font-weight:800; }
+.nook-td-save { margin-right:6px; }
+.nook-td-save[aria-disabled="true"] { opacity:.5; cursor:default; }
+/* The pages share their measures, so switching tabs moves nothing: the first row's middle is 26px
+   down, a list's rows are 32px, and what stands at the right is 14px, all --td-inset from the
+   edges. A scrollbar's width comes out of the inset beside it: --td-inset-end is what is left
+   for an element as wide as the page. */
+.nook-td { --td-inset:16px; --td-inset-end:calc(var(--td-inset) - (100cqi - 100%)); }
+.nook-td-side { flex:1; display:flex; flex-direction:column; min-height:0; container-type:inline-size; }
+.nook-td-page { flex:1; display:flex; flex-direction:column; min-height:0; overflow:hidden auto; overscroll-behavior:contain; padding-block:4px 8px; }
+.nook-td-page[hidden] { display:none; }
+.nook-td-page > * { flex:none; }
+/* These reach an edge that would cut off a ring outside them. */
+.nook-td .nook-td-page :is(.nook-td-delete,.nook-td-thumb):focus-visible { outline-offset:-2px; }
+.nook-td-error { display:flex; align-items:flex-start; gap:8px; margin:8px var(--td-inset-end) 0 var(--td-inset); padding:12px; border:1px solid color-mix(in srgb,var(--destructive-color) 40%,transparent); border-radius:var(--radius-lg); background:color-mix(in srgb,var(--destructive-color) 8%,transparent); font-size:14px; line-height:18px; }
+.nook-td-error svg { flex:none; width:18px; height:18px; color:var(--destructive-color); }
+
+/* The tabs over the pages, a little shorter than the archive's to suit the popover. */
+.nook-td-pages { flex:none; border-bottom:1px solid var(--border-color); background:var(--dialog-bg); }
+.nook-td-pages .nook-tab { height:44px; }
+.nook-td .nook-td-pages .nook-tab:focus-visible { outline-offset:-3px; }
+
+/* Viewing */
+.nook-td-section { padding:12px var(--td-inset-end) 12px var(--td-inset); }
+.nook-td-section-head { display:flex; align-items:center; gap:8px; }
+:is(.nook-td-section-head,.nook-td-source) h3 { margin:0; font-size:15px; line-height:20px; font-weight:700; }
+.nook-td-chips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; padding:0; list-style:none; }
+.nook-td-chips li { min-width:0; max-width:100%; }
+.nook-td-chip { display:inline-flex; align-items:center; max-width:100%; min-height:32px; padding:0 12px; border:1px solid transparent; border-radius:var(--radius-full); background:color-mix(in srgb,var(--accent-color) 12%,transparent); color:var(--accent-color); font-size:14px; line-height:16px; font-weight:600; cursor:pointer; }
+.nook-td-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nook-td-chip:hover { background:color-mix(in srgb,var(--accent-color) 20%,transparent); }
+.nook-td-description { margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.nook-td-empty { margin:4px 0 0; color:var(--text-secondary); }
+.nook-td-link { padding:0; border:0; background:none; color:var(--accent-color); font-size:inherit; cursor:pointer; }
+.nook-td-link:hover { text-decoration:underline; }
+.nook-td-section-edit { margin-left:auto; font-size:14px; font-weight:600; }
+.nook-td-rule { height:1px; background:var(--border-color); }
+.nook-td-delete { display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:12px var(--td-inset-end) 12px var(--td-inset); border:0; background:none; color:var(--destructive-color); font-size:15px; font-weight:700; text-align:left; cursor:pointer; }
+.nook-td-delete svg { flex:none; width:18.75px; height:18.75px; }
+.nook-td-delete:hover { background:color-mix(in srgb,var(--destructive-color) 8%,transparent); }
+/* Delete stays in view at the foot of the page, and its hover fill runs to the rounded edge. The
+   way into the quoted post stays above it over a long description: --td-foot is Delete's height. */
+#nook-td-page-details { --td-foot:45px; padding-bottom:0; }
+.nook-td-foot { position:sticky; bottom:0; z-index:1; margin-top:auto; background:var(--dialog-bg); }
+.nook-td-quoted { position:sticky; bottom:var(--td-foot); z-index:1; background:var(--dialog-bg); }
+.nook-td-quote svg { flex:none; width:18px; height:18px; }
+
+/* Editing: outlined fields, label inside above the value, accent outline and label on focus. */
+.nook-td-edit { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:4px var(--td-inset-end) 8px var(--td-inset); }
+.nook-td-fieldwrap { position:relative; margin-top:4px; }
+.nook-td-field { display:block; padding:8px 11px 10px; }
+.nook-td-field-top { display:flex; justify-content:space-between; gap:8px; }
+.nook-td-count { visibility:hidden; white-space:nowrap; color:var(--text-secondary); font-size:13px; line-height:16px; font-variant-numeric:tabular-nums; }
+.nook-td-field:focus-within .nook-td-count,.nook-td-count.is-near { visibility:visible; }
+.nook-td-count.is-near { color:var(--destructive-color); font-weight:700; }
+.nook-td-chipflow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; }
+.nook-td-tokens { display:contents; }
+.nook-td-field .nook-td-input { flex:1 1 120px; width:auto; min-width:120px; padding:4px 2px; }
+.nook-td-input[readonly],.nook-td-textarea[readonly] { opacity:.6; }
+.nook-td-field .nook-td-textarea { display:block; min-height:72px; max-height:264px; margin-top:4px; padding:0; overflow-y:auto; overflow-wrap:anywhere; }
+
+/* Suggestions: the menu recipe, with the active row marked by the accent edge. */
+.nook-td-options { position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:3; max-height:264px; margin:0; padding:4px 0; overflow-y:auto; overscroll-behavior:contain; list-style:none; }
+.nook-td-option { padding:12px 16px; }
+.nook-td-option-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.nook-td-option.is-new .nook-td-option-label { display:flex; align-items:center; gap:12px; }
+.nook-td-option-label b { font-weight:700; }
+.nook-td-option-count { flex:none; color:var(--text-secondary); font-size:13px; line-height:16px; }
+.nook-td-option.is-new { color:var(--accent-color); }
+.nook-td-option.is-new svg { flex:none; width:18.75px; height:18.75px; }
+.nook-td-option + .nook-td-option.is-new { border-top:1px solid var(--border-color); }
+
+/* Delete confirmation */
+.nook-td-confirm-layer { position:fixed; inset:0; z-index:110; display:flex; align-items:center; justify-content:center; padding:16px; }
+.nook-td-confirm { position:relative; display:flex; flex-direction:column; gap:12px; width:100%; max-width:320px; padding:32px; }
+.nook-td-confirm h2 { margin:0; font-size:20px; line-height:24px; font-weight:800; }
+.nook-td-confirm p { margin:0 0 12px; color:var(--text-secondary); font-size:15px; line-height:20px; }
+.nook-td-confirm .nook-td-confirm-error { color:var(--destructive-color); font-weight:700; }
+.nook-td-confirm [aria-disabled="true"] { opacity:.5; cursor:default; }
+
+/* What stays in view over the text. A sticky row stops at its scroller's padding, where the list
+   would show above it, so it holds the page's padding itself. */
+.nook-td-text { padding-top:0; }
+.nook-td-pin { position:sticky; top:0; z-index:2; padding-top:4px; background:var(--dialog-bg); }
+/* The post's pictures and videos, to choose whose text shows. The one chosen has the same ring
+   on the post beside. They share the width, and scroll when there are too many. */
+.nook-td-strip { position:relative; display:flex; align-items:center; gap:6px; padding:8px var(--td-inset-end) 4px var(--td-inset); overflow-x:auto; overscroll-behavior-x:contain; }
+.nook-td-thumb { position:relative; flex:1 0 64px; display:grid; place-items:center; max-width:100px; height:64px; padding:0; overflow:hidden; border:0; border-radius:var(--radius-md); background:var(--bg-secondary); color:var(--text-secondary); cursor:pointer; }
+.nook-td-thumb > img,.nook-td-thumb > video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.7; transition:opacity .12s; }
+.nook-td-thumb > svg { width:20px; height:20px; fill:currentColor; }
+.nook-td-thumb::after { content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px var(--border-color); pointer-events:none; }
+.nook-td-thumb:hover > :is(img,video),.nook-td-thumb[aria-pressed="true"] > :is(img,video) { opacity:1; }
+.nook-td-thumb[aria-pressed="true"]::after { box-shadow:inset 0 0 0 3px var(--accent-color); }
+.nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines,.nook-td-thumb-meta) { position:absolute; display:inline-flex; align-items:center; gap:1px; border-radius:4px; background:rgba(0,0,0,.77); color:#fff; font-size:11px; line-height:15px; font-weight:700; }
+.nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines) { padding:0 4px 0 2px; }
+.nook-td-thumb-meta { bottom:5px; right:5px; padding:0 3px; font-size:10px; line-height:14px; letter-spacing:.02em; }
+.nook-td-thumb-meta.is-top { top:5px; right:auto; bottom:auto; left:5px; }
+.nook-td-thumb :is(.nook-td-thumb-kind,.nook-td-thumb-lines) svg { width:11px; height:11px; fill:currentColor; }
+.nook-td-thumb-kind { top:5px; left:5px; }
+.nook-td-thumb-lines { bottom:5px; left:5px; }
+
+/* Which of its texts is listed, or the name of the only one. At the other end is what goes with
+   that text: the captions' language, or what boxes the lines on the post. The choice is as wide
+   as its names, so it stays put as the other end changes. */
+.nook-td-source { display:flex; align-items:center; gap:4px 8px; min-height:44px; padding:6px var(--td-inset-end) 6px var(--td-inset); }
+.nook-td-source h3 { flex:1; min-width:0; }
+.nook-td-source .nook-segmented { flex:none; padding:2px; gap:2px; }
+.nook-td-source .nook-segmented button { min-height:28px; padding:0 12px; }
+.nook-td-source > :is(.nook-td-outline,.nook-picker) { margin-left:auto; }
+/* Beside three names only a short language fits. A longer one goes below them. */
+.nook-td-source.is-many { flex-wrap:wrap; }
+.nook-td-source.is-many .nook-segmented button { padding:0 7px; }
+.nook-td-outline { flex:none; width:32px; height:32px; margin-right:-6px; }
+.nook-td-outline svg { width:20px; height:20px; fill:currentColor; }
+.nook-td-outline[aria-pressed="true"] { color:var(--accent-color); }
+
+/* On the post: the chosen picture's ring, on the layer that darkens a photo under the pointer,
+   and the boxes of the lines listed, or only of the one under the pointer. */
+:is([data-lightbox-media],.quote-card) .is-details-shown::after { content:''; position:absolute; inset:0; z-index:6; border-radius:inherit; box-shadow:inset 0 0 0 3px var(--accent-color); background:none; opacity:1; pointer-events:none; }
+.media-text-match.is-details g { opacity:0; transition:opacity .12s; }
+.media-text-match.is-details.is-outlined g,.media-text-match.is-details g.is-hot { opacity:1; }
+.media-text-match.is-details .is-hot rect:not(.media-text-edge) { fill:color-mix(in srgb,var(--media-text-match) 30%,transparent); stroke-width:3px; }
+
+/* The text of the item shown: each line once, a row's hover the menus' highlight and its boxes
+   lit on the picture. */
+.nook-td-alt { margin:0; padding-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.nook-td-text .nook-td-section { padding-top:0; }
+.nook-td-text .nook-td-empty { margin:0; padding-top:6px; }
+.nook-td-lines { margin:0 -8px; padding:0; list-style:none; }
+/* What stands beside a line that wraps is level with its first row. */
+.nook-td-line { display:flex; align-items:flex-start; gap:8px; min-height:32px; padding:0 8px; border-radius:var(--radius-md); }
+.nook-td-line:hover { background:var(--option-active-bg); }
+.nook-td-line.is-on { background:color-mix(in srgb,var(--accent-color) 8%,transparent); }
+.nook-td-line.is-on:hover { background:color-mix(in srgb,var(--accent-color) 13%,transparent); }
+.nook-td-line.is-seek { cursor:pointer; }
+.nook-td-line-text { flex:1 1 auto; min-width:0; padding:6px 0; overflow-wrap:anywhere; }
+.nook-td-line.is-unsure .nook-td-line-text { color:var(--text-secondary); }
+.nook-td-line-score { flex:none; margin-top:6px; color:var(--text-secondary); font-size:14px; line-height:20px; font-variant-numeric:tabular-nums; }
+/* A video's line names when it first shows. */
+.nook-td-line-time { flex:none; height:24px; margin-top:4px; padding:0; border:0; border-radius:4px; background:none; color:var(--accent-color); font-size:14px; font-weight:600; line-height:24px; font-variant-numeric:tabular-nums; }
+button.nook-td-line-time { cursor:pointer; }
+span.nook-td-line-time { color:var(--text-secondary); }

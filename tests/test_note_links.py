@@ -12,6 +12,7 @@ from tweetnook.core.timeline_parsing import TimelineTweet
 from tweetnook.enrichment.unfurl import unfurl_urls
 from tweetnook.storage import open_archive_store
 from tweetnook.web.availability import annotate_web_tweets
+from tweetnook.web.history import tweet_note_history
 
 NOTE_LINK = "https://t.co/note1"
 DESTINATION = "https://example.org/fact-sheets/2026/a-long-path"
@@ -235,5 +236,30 @@ async def test_unfurl_resolves_note_links_and_the_web_shows_the_destination(path
             }
         # The saved payload keeps X's copy; only the Web copy gains the destination.
         assert "expanded_url" not in json.dumps(json.loads(store.stored_tweet_json("2")))
+    finally:
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_a_notes_history_gives_the_destination_of_the_link_saved_with_the_tweet(
+    paths, config
+) -> None:
+    _seed_note(paths)
+    await _unfurl(config, paths, _x({NOTE_LINK: DESTINATION}))
+
+    store = open_archive_store(paths, create=False)
+    assert store is not None
+    try:
+        # A check gives full addresses, so a later version needs no lookup.
+        facet = {"type": "url", "indices": [4, 13], "replacement": "https://b.example/x"}
+        store.record_community_note(
+            "1", {"text": "See b.example", "facets": [facet]}, seen_at="2026-12-02T00:00:00Z"
+        )
+        versions = tweet_note_history(store, "1")["versions"]
+        links = {
+            version["text"]: version["entities"][0]["ref"].get("expanded_url")
+            for version in versions
+        }
+        assert links == {"See b.example": None, "See example.org/fact-she…": DESTINATION}
     finally:
         store.close()

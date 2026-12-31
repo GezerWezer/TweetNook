@@ -406,7 +406,7 @@ test('phone media viewer stays outside Safari toolbar sampling and backs itself 
     assert.match(mobile, /\.lightbox-viewer\.lightbox-overlay-enter,\s*\.lightbox-viewer\.lightbox-overlay-leave \{ transition: none; \}/);
     assert.match(mobile, /\.is-video-preparing \.lightbox-slide\.is-active \.lightbox-media \{ visibility: hidden; \}/);
     assert.match(css, /\.lightbox-shade \{[^}]*display: none;[^}]*position: absolute;[^}]*z-index: 99;[^}]*pointer-events: none;/s);
-    assert.match(html, /<\/div>\s*<div x-ref="lightboxShade" class="lightbox-shade" :style="lightboxShadeStyle\(\)" aria-hidden="true"><\/div>\s*<!-- Tag Modal -->/);
+    assert.match(html, /<\/div>\s*<div x-ref="lightboxShade" class="lightbox-shade" :style="lightboxShadeStyle\(\)" aria-hidden="true"><\/div>\s*<!-- Post details: /);
     assert.match(css, /\.lightbox-shade \{[^}]*background: #000;/s);
     assert.doesNotMatch(css, /is-video-closing/);
 });

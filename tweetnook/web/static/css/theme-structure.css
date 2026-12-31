@@ -78,8 +78,8 @@
     outline-offset: -3px;
 }
 /* Standalone controls stay visibly raised at rest. */
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger),
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger),
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):hover {
     border: 1px solid;
     border-color: var(--bevel-raised);
     border-radius: 0;
@@ -87,14 +87,14 @@
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):hover {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):hover {
     color: var(--selected-text);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):is(:active, [aria-expanded="true"]) {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):is(:active, [aria-expanded="true"]) {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
 }
-[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger):focus-visible {
+[data-edge="bevel"] :is(.scroll-to-top, .nook-search-clear, .feed-picker-trigger, .nook-picker-trigger):focus-visible {
     outline: 1px var(--bevel-focus-style) var(--selected-text);
     outline-offset: var(--bevel-focus-offset);
 }
@@ -289,22 +289,30 @@
     box-shadow: var(--bevel-sunken-inner);
 }
 
-/* A post's tag chips are buttons like the rest, rather than X's tinted
-   pills, and an activity log is a sunken text well, like a field. */
-[data-edge="bevel"] .nook-td-chip {
+/* Post details uses raised buttons for its tags and actions. */
+[data-edge="bevel"] :is(:where(.nook-td-side) .nook-td-link, .nook-td-delete) {
+    border: 1px solid;
+    border-radius: 0;
+}
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete) {
     border-color: var(--bevel-raised);
     background: var(--button-bg);
     box-shadow: var(--bevel-raised-inner);
     color: var(--button-text);
     font-weight: 400;
 }
-[data-edge="bevel"] .nook-td-chip:hover {
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link):hover {
+    text-decoration: none;
     background: var(--button-bg);
     color: var(--selected-text);
 }
-[data-edge="bevel"] .nook-td-chip:active {
+[data-edge="bevel"] :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete):active {
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
+}
+[data-edge="bevel"] .nook-td :is(.nook-td-chip, :where(.nook-td-side) .nook-td-link, .nook-td-delete, .nook-td-line-time, .nook-tab):focus-visible {
+    outline: 1px var(--bevel-focus-style) currentColor;
+    outline-offset: -3px;
 }
 [data-edge="bevel"] .nook-log-panel {
     border-color: var(--bevel-sunken);
@@ -364,17 +372,27 @@
 }
 /* Recursively recolour highlighted rows, including nested match text,
    handles, counts and checkmarks. All share the same selection surface. */
-[data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active) {
+[data-edge="bevel"] .nook-option:is(button:hover, a:hover, :focus-visible, [data-active="true"], .is-active),
+[data-edge="bevel"] .nook-td-line:is(:hover, :focus-within, .is-on) {
     --text-primary: var(--option-active-label);
     --text-secondary: var(--option-active-text);
     --accent-color: var(--option-active-label);
     --destructive-color: var(--option-active-text);
     color: var(--option-active-label);
 }
-[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] .nook-td-line:is(:focus-within, .is-on) {
+    background: var(--option-active-bg);
+}
+[data-edge="bevel"] .nook-tabs.nook-td-pages {
+    padding: 8px 10px 0;
+    gap: 2px;
+    border-bottom: 0;
+}
+[data-edge="bevel"] .nook-td-pages .nook-tab[aria-selected="true"] { height: 33px; }
+[data-edge="bevel"] :is(.nook-popover[role="menu"], .nook-select-menu, .nook-picker-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     padding: 2px;
 }
-[data-edge="bevel"] :is(.nook-select-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
+[data-edge="bevel"] :is(.nook-select-menu, .nook-picker-menu, .nook-td-options, .nook-suggest:not(.is-calendar)) {
     background: var(--field-bg);
 }
 [data-edge="bevel"] .nook-select-menu ul { padding: 0; }

@@ -107,6 +107,15 @@
     font-weight: 400;
 }
 [data-edge="bevel"] .feed-picker-menu { top: calc(100% + 2px); }
+[data-edge="bevel"] .nook-picker-trigger {
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: 13px;
+    font-weight: 400;
+}
+[data-edge="bevel"] .nook-picker-menu { left: 0; }
+[data-edge="bevel"] .nook-picker.is-end .nook-picker-menu { right: 0; }
+[data-edge="bevel"] .nook-picker-title { padding: 6px 8px; font-size: 13px; }
 @media (min-width: 641px) and (pointer: fine) {
     [data-edge="bevel"] .nook-search { min-height: 34px; padding: 0 10px; }
     [data-edge="bevel"] .nook-search-field .nook-search-input { padding: 5px 0; }
@@ -232,7 +241,7 @@
     --text-primary: var(--option-active-label);
     --text-secondary: var(--option-active-text);
 }
-[data-edge="bevel"] :is(.nook-tag-list, .nook-td-tweet, .cs-cli, .cs-choices, .nook-calendar-grid) {
+[data-edge="bevel"] :is(.nook-tag-list, .nook-td-description, .nook-td-alt, .nook-td-lines, .cs-cli, .cs-choices, .nook-calendar-grid) {
     border: 1px solid;
     border-color: var(--bevel-sunken);
     box-shadow: var(--bevel-sunken-inner);
@@ -306,6 +315,119 @@
     [data-edge="bevel"] .nook-count { padding-block: 13px; }
     [data-edge="bevel"] .nook-search-clear { width: 32px; height: 32px; }
     [data-edge="bevel"] .nook-settings-nav { min-height: 48px; }
+}
+
+/* Post details is a small window on the button face, around recessed text. Its arrow would
+   break the frame. */
+[data-edge="bevel"] .nook-td-arrow { display: none; }
+[data-edge="bevel"] .nook-td {
+    --dialog-bg: var(--bg-secondary);
+    /* Holds this scrollbar. The first row's middle is 24px down here. */
+    --td-inset: 18px;
+    font-size: 14px;
+}
+[data-edge="bevel"] .nook-td-strip { padding-block: 6px 2px; }
+[data-edge="bevel"] .nook-td-source { min-height: 34px; padding-bottom: 0; }
+[data-edge="bevel"] .nook-td-section-head { min-height: 28px; }
+[data-edge="bevel"] .nook-td .nook-timeline { padding-top: 4px; }
+[data-edge="bevel"] .nook-td-page > .nook-td-empty { padding-top: 10px; }
+[data-edge="bevel"] .nook-td-outline { width: 28px; height: 28px; margin-right: 0; }
+[data-edge="bevel"] .nook-td-text .nook-td-section { padding-top: 0; }
+[data-edge="bevel"] .nook-td-thumb {
+    padding: 3px;
+    border: 1px solid;
+    border-color: var(--bevel-raised);
+    border-radius: 0;
+    box-shadow: var(--bevel-raised-inner);
+}
+/* Inside the button's frame, which fills when it's the one chosen. */
+[data-edge="bevel"] .nook-td-thumb > :is(img, video) {
+    inset: 3px;
+    width: calc(100% - 6px);
+    height: calc(100% - 6px);
+}
+[data-edge="bevel"] .nook-td-thumb[aria-pressed="true"] {
+    border-color: var(--bevel-sunken);
+    box-shadow: var(--bevel-sunken-inner);
+    background: var(--accent-color);
+    color: var(--accent-text);
+}
+[data-edge="bevel"] .nook-td-thumb::after { content: none; }
+[data-edge="bevel"] .nook-td .nook-td-thumb:focus-visible {
+    outline: 1px var(--bevel-focus-style) var(--selected-text);
+    outline-offset: 1px;
+}
+[data-edge="bevel"] .nook-td-thumb :is(.nook-td-thumb-kind, .nook-td-thumb-lines, .nook-td-thumb-meta) {
+    border-radius: 0;
+    background: #000;
+    font-size: 10px;
+}
+
+[data-edge="bevel"] .nook-td-section { padding-block: 6px 4px; }
+[data-edge="bevel"] .nook-td-rule { margin-inline: var(--td-inset) var(--td-inset-end); }
+[data-edge="bevel"] .nook-td-section-head h3 {
+    color: var(--heading-color);
+    font-size: 14px;
+}
+[data-edge="bevel"] .nook-td-section-head::after,
+[data-edge="bevel"] .nook-td-rule {
+    content: "";
+    flex: 1;
+    height: 2px;
+    background: linear-gradient(var(--edge-dark) 50%, var(--edge-light) 50%);
+}
+[data-edge="bevel"] .nook-td-side .nook-td-link {
+    order: 1;
+    min-width: 56px;
+    min-height: 26px;
+    padding: 2px 10px;
+    font-size: 13px;
+}
+[data-edge="bevel"] .nook-td-empty { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+[data-edge="bevel"] .nook-td-chips { margin-top: 6px; gap: 5px; }
+[data-edge="bevel"] .nook-td-chips .nook-td-chip {
+    min-height: 28px;
+    padding-inline: 9px;
+    font-size: 13px;
+}
+[data-edge="bevel"] .nook-td-edit { padding-bottom: 4px; gap: 10px; }
+[data-edge="bevel"] .nook-td-field .nook-field-label { font-weight: 700; }
+@media (min-width: 641px) and (pointer: fine) {
+    [data-edge="bevel"] .nook-td-field :is(input, textarea) { font-size: 14px; line-height: 20px; }
+    [data-edge="bevel"] .nook-td-tokens .nook-token { min-height: 28px; padding-left: 9px; font-size: 13px; }
+    [data-edge="bevel"] .nook-td-tokens .nook-token button { width: 24px; height: 24px; }
+}
+[data-edge="bevel"] #nook-td-page-details { --td-foot: 48px; }
+[data-edge="bevel"] .nook-td-foot { padding-bottom: 8px; }
+[data-edge="bevel"] .nook-td-delete {
+    width: fit-content;
+    margin: 8px var(--td-inset-end) 0 auto;
+    min-height: 30px;
+    gap: 6px;
+    padding: 4px 12px;
+    color: var(--destructive-color);
+    font-size: 13px;
+}
+[data-edge="bevel"] .nook-td-delete svg { width: 16px; height: 16px; }
+
+[data-edge="bevel"] .nook-td-layer.is-sheet .nook-td::before { content: none; }
+[data-edge="bevel"] :is(.nook-td-lines, .nook-td-description, .nook-td-alt) {
+    margin: 6px 0 0;
+    padding: 7px 9px;
+}
+[data-edge="bevel"] .nook-td-lines { padding: 2px; }
+
+/* The heading already ends in a rule. */
+[data-edge="bevel"] .nook-td-notes { border-top: 0; }
+
+@media (max-width: 640px), (pointer: coarse) {
+    [data-edge="bevel"] .nook-td-side :is(.nook-td-link, .nook-td-chip, .nook-td-delete, .nook-td-line, .nook-segmented button, .nook-picker-trigger, .nook-td-section-head) {
+        min-height: 40px;
+    }
+    [data-edge="bevel"] .nook-td-source { min-height: 46px; }
+    [data-edge="bevel"] #nook-td-page-details { --td-foot: 58px; }
+    [data-edge="bevel"] .nook-td .nook-timeline { padding-top: 10px; }
+    [data-edge="bevel"] .nook-td-page > .nook-td-empty { padding-top: 16px; }
 }
 
 /* The close box and utility buttons are raised even at rest. Back buttons in

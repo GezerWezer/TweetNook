@@ -604,26 +604,12 @@ function feedMethods() {
         bindFeedList(list) {
             const menuButton = event => event.target?.closest?.('[data-action="menu"]') || null;
             list.addEventListener('click', event => this.handleFeedClick(event, list));
-            // Holding the overflow button opens Tags; pressing it must not prefetch the
-            // conversation (the document-level pointerdown listener).
+            // Pressing the overflow button must not prefetch the conversation (the
+            // document-level pointerdown listener).
             list.addEventListener('pointerdown', event => {
-                const button = menuButton(event);
-                if (!button) return;
-                event.stopPropagation();
-                const tweet = this.feedCardTweet(button);
-                if (tweet) this.startTweetMenuPress(event, tweet.tweet_id, tweet.tags);
+                if (menuButton(event)) event.stopPropagation();
             });
-            for (const type of ['pointerup', 'pointercancel']) {
-                list.addEventListener(type, event => {
-                    if (!menuButton(event)) return;
-                    event.stopPropagation();
-                    this.cancelTweetMenuPress();
-                });
-            }
-            // pointerleave, load, and error do not bubble; catch them on the way down.
-            list.addEventListener('pointerleave', event => {
-                if (event.target?.dataset?.action === 'menu') this.cancelTweetMenuPress();
-            }, true);
+            // load and error do not bubble; catch them on the way down.
             list.addEventListener('load', event => {
                 if (event.target?.classList?.contains('avatar-image')) this.avatarLoaded(event.target);
             }, true);
@@ -670,7 +656,7 @@ function feedMethods() {
                 } else if (action === 'menu') {
                     this.toggleListTweetMenu(element);
                 } else if (action === 'history') {
-                    this.openTweetHistory(element.dataset.historyId);
+                    this.openTweetHistory(element.dataset.historyId, '', element);
                 }
                 return;
             }
@@ -792,31 +778,42 @@ function feedMethods() {
             this.search();
         },
         
-        // Calls update for every loaded copy of a tweet: the feed, quote lists, and threads.
-        updateLoadedTweet(tweetId, update) {
-            const assign = tweet => {
-                if (tweet && tweet.tweet_id === tweetId) update(tweet);
-            };
+        // Calls visit for every loaded tweet: the feed, quote lists, and threads.
+        eachLoadedTweet(visit) {
+            const visitAll = tweets => { for (const tweet of tweets || []) if (tweet) visit(tweet); };
             const visitThread = thread => {
-                if (!thread) return;
-                assign(thread.main);
-                for (const tweet of thread.parents || []) assign(tweet);
-                for (const tweet of threadReplyPosts(thread)) assign(tweet);
+                if (thread) visitAll([thread.main, ...(thread.parents || []), ...threadReplyPosts(thread)]);
             };
 
-            for (const tweet of this.tweets) assign(tweet);
-            for (const { result } of leftFeeds.values()) result.data.tweets.forEach(assign);
-            this.dropPooledFeedCards(tweetId);
-            for (const tweet of this.quotesList) assign(tweet);
-            for (const tweet of this.panelQuotesList) assign(tweet);
+            visitAll(this.tweets);
+            for (const { result } of leftFeeds.values()) visitAll(result.data.tweets);
+            visitAll(this.quotesList);
+            visitAll(this.panelQuotesList);
             visitThread(this.threadData);
             visitThread(this.panelThreadData);
             for (const entry of this.panelStack) {
                 if (entry.type === 'thread') visitThread(entry.data);
-                else if (entry.type === 'quotes') {
-                    for (const tweet of entry.data || []) assign(tweet);
-                }
+                else if (entry.type === 'quotes') visitAll(entry.data);
             }
+        },
+
+        // Calls update for every loaded copy of a tweet.
+        updateLoadedTweet(tweetId, update) {
+            this.eachLoadedTweet(tweet => { if (tweet.tweet_id === tweetId) update(tweet); });
+            this.dropPooledFeedCards(tweetId);
+        },
+
+        // Calls visit for every loaded copy of a tweet, those inside a repost or a quoting
+        // tweet included; `shown` is the copy as its card shows it.
+        eachLoadedCopy(tweetId, visit) {
+            const matches = tweet => Boolean(tweet) && String(tweet.tweet_id) === String(tweetId);
+            this.eachLoadedTweet(tweet => {
+                const retweet = this.getRetweet(tweet);
+                const quote = this.getQuoteTweet(retweet || tweet);
+                if (matches(tweet)) visit(tweet, this.feedDisplayTweet(tweet));
+                if (matches(retweet)) visit(retweet, this.feedDisplayTweet(tweet));
+                if (matches(quote)) visit(quote, quote);
+            });
         },
 
         // Drop a card from the current list without reloading it.

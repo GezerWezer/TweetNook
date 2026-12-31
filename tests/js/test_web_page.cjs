@@ -140,9 +140,9 @@ test('typed values sit in a shared field box', () => {
 test('tab strips use the shared tab with its label span', () => {
     const html = pageHtml();
     const tabs = html.match(/<button[^>]*role="tab"[\s\S]*?<\/button>/g) || [];
-    // Feed collections, Setup's browser help, the jobs panel's steps, Logs' Activity and Server,
-    // and Agent tagging's Preferences and Built-in rules.
-    assert.equal(tabs.length, 7);
+    // Feed collections, Post details' two pages, Setup's browser help, the jobs panel's steps,
+    // Logs' Activity and Server, and Agent tagging's Preferences and Built-in rules.
+    assert.equal(tabs.length, 8);
     for (const tab of tabs) {
         assert.match(tab, /class="nook-tab[ "]/);
         assert.match(tab, /<span class="nook-tab-label"/);

@@ -161,8 +161,6 @@
 }
 [data-edge="gloss"] .nook-td-chip { font-weight: 400; padding-inline: 10px; }
 [data-edge="gloss"] .nook-td-chip:hover { border-color: var(--aero-highlight); }
-[data-edge="gloss"] .nook-td-name { color: var(--accent-color); }
-[data-edge="gloss"] .nook-td-handle { font-size: 13px; }
 
 /* Small etched boxes keep the tick visible without filling the row. */
 [data-edge="gloss"] :is(.nook-checkbox, .nook-radio, [role$="checkbox"] > .nook-tick) {
@@ -305,6 +303,7 @@
 [data-edge="gloss"] .nook-dialog {
     border: 1px solid #819db4;
 }
+[data-edge="gloss"] .nook-td-popover { --td-edge: #819db4; }
 @media (max-width: 799px) {
     [data-edge="gloss"] .nook-settings-shell { border: 0; }
 }

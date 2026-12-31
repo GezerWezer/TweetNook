@@ -640,11 +640,13 @@ function nookLogsPage() {
   };
 }
 
-// Custom dropdown (listbox), with its markup in fragments/settings/select-body.html. TweetNook uses
-// these instead of native selects; see design.md. An option can carry a detail and its own font.
+// Custom dropdown (listbox). TweetNook uses these instead of native selects; see design.md. It has
+// two looks: a field, .nook-select with fragments/settings/select-body.html, and a word in a line,
+// .nook-picker with fragments/picker-body.html, for a few choices that aren't part of a form. An
+// option can carry a detail, and in the field its own font.
 function nookSelect({ label, options, value, choose, searchable = false }) {
   return {
-    label, searchable, open: false, up: false, query: '', active: 0, typed: '', typedAt: 0,
+    label, searchable, open: false, up: false, query: '', active: 0, moved: false, typed: '', typedAt: 0,
     uid: 'nook-select-' + Math.random().toString(36).slice(2, 8),
     all() { return options() || []; },
     filtered() {
@@ -655,14 +657,15 @@ function nookSelect({ label, options, value, choose, searchable = false }) {
     isSelected(option) { return String(option.value) === String(value()); },
     currentFont() { return this.all().find(option => this.isSelected(option))?.font || ''; },
     currentLabel() { return this.all().find(option => this.isSelected(option))?.label ?? String(value() ?? ''); },
-    toggle() { this.open ? this.close(true) : this.openMenu(); },
-    openMenu() {
+    // `keyed` is for a menu opened from the keyboard, which marks its place at once in a picker.
+    toggle(keyed) { this.open ? this.close(true) : this.openMenu(keyed); },
+    openMenu(keyed = false) {
       if (this.$el.closest('fieldset')?.disabled) return;
-      this.query = ''; this.open = true;
+      this.query = ''; this.open = true; this.moved = keyed;
       this.active = Math.max(0, this.filtered().findIndex(option => this.isSelected(option)));
       // Open upward when the scrolling pane has more room above the trigger than below it.
       const trigger = this.$refs.trigger.getBoundingClientRect();
-      const pane = this.$el.closest('.nook-setting-body')?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
+      const pane = this.$el.closest('.nook-setting-body, .nook-td-page')?.getBoundingClientRect() || { top: 0, bottom: innerHeight };
       const below = pane.bottom - trigger.bottom, above = trigger.top - pane.top;
       this.up = below < 320 && above > below;
       // Focus the list on the next frame, unless it was already closed (e.g. a quick Escape).
@@ -674,16 +677,17 @@ function nookSelect({ label, options, value, choose, searchable = false }) {
       const count = this.filtered().length;
       if (!count) return;
       this.active = Math.min(count - 1, Math.max(0, this.active + step));
+      this.moved = true;
       this.reveal();
     },
-    reveal() { this.$nextTick(() => this.$refs.list?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })); },
+    reveal() { this.$nextTick(() => document.getElementById(`${this.uid}-${this.active}`)?.scrollIntoView({ block: 'nearest' })); },
     key(event) {
       const list = this.filtered();
       if (event.key === 'ArrowDown') { event.preventDefault(); this.move(1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); this.move(-1); }
       else if (event.key === 'PageDown') { event.preventDefault(); this.move(8); }
       else if (event.key === 'PageUp') { event.preventDefault(); this.move(-8); }
-      else if ((event.key === 'Home' || event.key === 'End') && !this.searchable) { event.preventDefault(); this.active = event.key === 'Home' ? 0 : list.length - 1; this.reveal(); }
+      else if ((event.key === 'Home' || event.key === 'End') && !this.searchable) { event.preventDefault(); this.active = event.key === 'Home' ? 0 : list.length - 1; this.moved = true; this.reveal(); }
       else if (event.key === 'Enter' || (event.key === ' ' && !this.searchable)) { event.preventDefault(); if (list[this.active]) this.pick(list[this.active]); }
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(true); }
       else if (event.key === 'Tab') this.close(false);
@@ -693,7 +697,7 @@ function nookSelect({ label, options, value, choose, searchable = false }) {
         this.typed = (now - this.typedAt < 700 ? this.typed : '') + event.key.toLowerCase();
         this.typedAt = now;
         const index = list.findIndex(option => String(option.label).toLowerCase().startsWith(this.typed));
-        if (index >= 0) { this.active = index; this.reveal(); }
+        if (index >= 0) { this.active = index; this.moved = true; this.reveal(); }
       }
     },
   };

@@ -15,6 +15,29 @@ const {
     run,
 } = require('./web_harness.cjs');
 
+test('a listbox menu marks a row only once the keyboard or mouse is on one', () => {
+    const context = browserContext();
+    context.innerHeight = 800;
+    const { nookSelect } = loadScripts(context, ['settings.js'], '({nookSelect})');
+    let chosen = 'es';
+    const menu = nookSelect({ label: 'Language', options: () => [{ value: 'en', label: 'English' }, { value: 'es', label: 'Spanish' }], value: () => chosen, choose: value => { chosen = value; } });
+    const trigger = { focus() {}, getBoundingClientRect: () => ({ top: 100, bottom: 130 }) };
+    Object.assign(menu, { $el: { closest: () => null }, $refs: { trigger }, $nextTick() {} });
+    const press = key => menu.key({ key, preventDefault() {}, stopPropagation() {} });
+
+    menu.toggle(false);
+    assert.deepEqual([menu.open, menu.active, menu.moved], [true, 1, false], 'the chosen row has its check mark');
+    press('ArrowUp');
+    assert.deepEqual([menu.active, menu.moved], [0, true]);
+    press('Enter');
+    assert.deepEqual([menu.open, chosen], [false, 'en']);
+    menu.toggle(false);
+    assert.equal(menu.moved, false, 'opening it again starts afresh');
+    menu.toggle();
+    menu.toggle(true);
+    assert.deepEqual([menu.open, menu.moved], [true, true], 'opened from the keyboard');
+});
+
 test('theme color helpers and catalog generate complete deterministic themes', () => {
     const context = browserContext();
     const exported = loadScripts(

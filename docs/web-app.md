@@ -14,17 +14,21 @@ Photos, videos, GIFs, link cards, quoted posts, and Articles appear with the sav
 
 Saved content stays readable with a warning if the original post or quote is deleted or becomes unavailable on X. If nothing was saved, an unavailable placeholder explains the gap. Text and media can be saved separately: saved media can appear without post text, and saved text can appear beside a **Media not downloaded** frame. That frame appears only when TweetNook has captured the media details.
 
-Posts can include saved translation and Community Note information. Availability and note history help you see what changed after a post was collected. These are records of what TweetNook has observed, rather than a complete history of every change on X.
+Posts can include saved translation and Community Note information. To see what changed after a post was collected, open its `…` menu, choose **Post details**, then **History**. It shows when the post was on X, missing or protected, and each version of its Community Note. These are records of what TweetNook has observed, rather than a complete history of every change on X.
 
 ## Tags
 
 ### Editing tags
 
-Open the post's `…` menu and choose the tag editor, enter a name, and save it. Long-pressing the menu button also opens the editor. Existing tags are suggested as you type. Use a tag such as `weekend projects` if that's how you'll remember the post later; tags can contain spaces.
+Open the post's `…` menu and choose **Post details**. It opens beside the post and shows its tags and description; choose **Add** beside Tags (or **Edit** once it has some), enter a name, and save it. Existing tags are suggested as you type. Use a tag such as `weekend projects` if that's how you'll remember the post later; tags can contain spaces.
 
 You can also write a local description, edit an existing one, or clear all tags and the description. Both text-only and media posts support manual tags. Empty tags are ignored, and names that differ only in capitalization count as duplicates.
 
-Remove a tag from the same dialog when it no longer fits. Removing a tag changes the organization of that post and leaves the post itself in your archive.
+Click ALT on a photo to read its description. Captions start off, even when a video plays muted. Use CC or press C with the player focused. The player remembers your choice.
+
+On a post with pictures or videos, Post details has a **Text** tab with their captions, alt text and any text OCR has read from them, one at a time. When there are several pictures or videos, choose one from the row of thumbnails, by clicking it on the post, or with the arrow keys; it's outlined on the post. While the text on screen is listed, each line of it is boxed on the post too. Press `T` or use the button beside the list's name to hide the boxes, and point at a line to see which box is its own. Click a line of a video's text to seek to it. The list follows the video as it plays, until you scroll away. A menu beside the list's name says which language captions are in and switches between several. On-screen lines that repeat nearby speech are left out. To see the tags, media text and history of a post it quotes, choose **View quoted tweet details**, then the back arrow to return.
+
+Remove a tag from Post details when it no longer fits. Removing a tag changes the organization of that post and leaves the post itself in your archive.
 
 ### Searching tags
 
@@ -42,7 +46,7 @@ Tag searches also find saved posts that quote a post with that tag. A search for
 To change the wording of a tag on one post, replace it in that post's tag editor. Settings > Tags lists the tags in your archive. You can sort by name or by how often a tag is used and open the posts carrying it.
 
 - Merge tags when several names mean the same thing. Choose the name to keep; the others are replaced on every affected post.
-- Delete a tag to remove it everywhere. To remove it from just one post, use that post's tag dialog.
+- Delete a tag to remove it everywhere. To remove it from just one post, use its **Post details**.
 
 If a merge combines the same tag on a post, it stays a single tag. Review the selected names before confirming a merge or global deletion.
 

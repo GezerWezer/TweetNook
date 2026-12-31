@@ -248,7 +248,7 @@ function tweetApp() {
                 if (!button) return;
                 event.preventDefault();
                 event.stopPropagation();
-                this.openNoteHistory(button.dataset.noteHistory);
+                this.openTweetHistory(button.dataset.noteHistory, 'notes', button);
             }, true);
             document.addEventListener('mouseover', event => {
                 clearTimeout(hoverTimer);

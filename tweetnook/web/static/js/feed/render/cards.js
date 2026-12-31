@@ -4,8 +4,6 @@
  */
 
 // warning-fill from icons.md: marks an archived tweet that is no longer on X.
-// checkmark-circle from icons.md: the History dialog's "On X" status.
-const AVAILABLE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m16.28 9.62-5.41 6.84-3.54-3.22 1.34-1.48 1.96 1.78 4.09-5.16z"/><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20m0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16"/></svg>';
 const MISSING_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.4 3.5a3 3 0 0 1 5.2 0L22.4 17a3 3 0 0 1-2.6 4.5H4.2A3 3 0 0 1 1.6 17zM12 15.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4m0-6.95c-.8 0-1.4.7-1.3 1.49l.55 4.01h1.5l.55-4.01A1.3 1.3 0 0 0 12 8.25"/></svg>';
 // The search box's icon for in:description, marking the description a search matched.
 const DESCRIPTION_ICON = '<svg class="description-match-icon" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Description"><path d="M14 14H7.5v-2H14zm2.5-4h-9V8h9z"/><path d="M14.1 2.5q1.65-.02 2.7.06c.74.06 1.38.18 1.97.48a5 5 0 0 1 2.19 2.19c.3.6.42 1.23.48 1.96q.08 1.06.06 2.71v4.2q.02 1.65-.06 2.7a5 5 0 0 1-.48 1.97 5 5 0 0 1-2.19 2.19c-.6.3-1.23.42-1.96.48q-1.06.08-2.71.06H9.9q-1.65.02-2.7-.06a5 5 0 0 1-1.97-.48 5 5 0 0 1-2.19-2.19c-.3-.6-.42-1.23-.48-1.96q-.07-1.06-.06-2.71V9.9q-.02-1.65.06-2.7c.06-.74.18-1.38.48-1.97a5 5 0 0 1 2.19-2.19c.6-.3 1.23-.42 1.96-.48q1.06-.07 2.71-.06zm-4.2 2c-1.14 0-1.93 0-2.55.05-.6.05-.95.14-1.21.28a3 3 0 0 0-1.31 1.3 3 3 0 0 0-.28 1.22c-.05.62-.05 1.41-.05 2.55v4.2c0 1.14 0 1.93.05 2.55.05.6.14.95.28 1.21a3 3 0 0 0 1.3 1.31c.27.14.62.23 1.22.28.62.05 1.41.05 2.55.05h4.2c1.14 0 1.93 0 2.55-.05.6-.05.95-.14 1.21-.28a3 3 0 0 0 1.31-1.3c.14-.27.23-.62.28-1.22.05-.62.05-1.41.05-2.55V9.9c0-1.14 0-1.93-.05-2.55a3 3 0 0 0-.28-1.21 3 3 0 0 0-1.3-1.31 3 3 0 0 0-1.22-.28c-.62-.05-1.41-.05-2.55-.05z"/></svg>';
@@ -102,7 +100,7 @@ function feedCardMethods() {
             const menuTrigger = html`${[
                 html`<div class="tweet-menu-trigger">`,
                 rawHTML(missing),
-                html`<button type="button" class="nook-icon-button is-action select-none touch-manipulation${menuOpen ? ' opacity-0' : ''}" aria-label="More actions" aria-haspopup="menu" aria-expanded="${String(menuOpen)}" title="More actions (hold for Tags)" data-action="menu">`,
+                html`<button type="button" class="nook-icon-button is-action select-none touch-manipulation${menuOpen ? ' opacity-0' : ''}" aria-label="More actions" aria-haspopup="menu" aria-expanded="${String(menuOpen)}" title="More actions" data-action="menu">`,
                 html`<span class="tweet-icon tweet-icon-more w-[18px] h-[18px]" aria-hidden="true"></span>`,
                 html`</button></div>`,
             ]}`;
@@ -187,14 +185,6 @@ function feedCardMethods() {
                 html` title="${label}" data-action="history" data-history-id="${tweet.tweet_id}">`,
                 html`${rawHTML(MISSING_ICON)}</button>`,
             ]}`);
-        },
-
-        missingIcon() {
-            return MISSING_ICON;
-        },
-
-        availableIcon() {
-            return AVAILABLE_ICON;
         },
 
         getReplyTo(tweet) {

@@ -10,7 +10,11 @@ from tweetnook.core.fxtwitter_payloads import community_note_pivot
 from tweetnook.core.operations import DETAIL_CAPTURE_OPERATIONS, THREAD_EXPAND_DETAIL
 from tweetnook.core.timeline_parsing import FocalResultKind, parse_tweet_detail_response
 from tweetnook.storage.backend import ArchiveStore
-from tweetnook.web.availability import UNAVAILABLE_MESSAGES
+from tweetnook.web.availability import (
+    UNAVAILABLE_MESSAGES,
+    note_link_refs,
+    resolve_note_links,
+)
 from tweetnook.web.runs import iso_time
 
 CHECK_SOURCE = "Availability check"
@@ -320,6 +324,9 @@ def tweet_note_history(store: ArchiveStore, tweet_id: str) -> dict[str, Any]:
                 "source": "Saved with the tweet",
             }
         )
+    resolve_note_links(
+        store, [ref for version in versions for ref in note_link_refs(version["entities"])]
+    )
     for version in versions:
         for key in ("first_seen_at", "last_seen_at", "removed_at"):
             version[key] = iso_time(version[key])

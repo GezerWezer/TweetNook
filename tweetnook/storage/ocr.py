@@ -461,7 +461,7 @@ class OcrMixin(ConnectionMixin):
             (row["media_key"], row["part"], row["lines"]) for row in self._ocr_readings([tweet_id])
         ]
         # A video's poster is usually one of its frames, so a video whose frames found text
-        # lists only those, as the Tags dialog does. Its poster still counts when they found
+        # lists only those, as Post details does. Its poster still counts when they found
         # none: some posters are a title card the video never shows.
         played = {key for key, part, _lines in rows if part == OcrPart.FRAMES}
         rows = [row for row in rows if not (row[1] == OcrPart.POSTER and row[0] in played)]

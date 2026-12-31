@@ -70,7 +70,7 @@ test('a line that reads downwards is boxed whole, since its word positions run a
     assert.deepEqual([box.left, box.top, box.width, box.height], [0, 0, 40, 300]);
 });
 
-test('a reading without matches, as the tag dialog draws it, boxes each line whole under its index', () => {
+test('a reading without matches, as Post details draws it, boxes each line whole under its index', () => {
     const { mediaTextBoxes, context } = load();
     const second = { text: 'four', box: [[10, 60], [50, 60], [50, 70], [10, 70]], words: [[0, 1]] };
     const boxes = mediaTextBoxes({ width: 200, height: 100, lines: [line(undefined), second] });

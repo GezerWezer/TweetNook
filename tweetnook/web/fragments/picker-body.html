@@ -1,0 +1,16 @@
+<button type="button" class="nook-picker-trigger" x-ref="trigger" @click="toggle($event.detail === 0)" @keydown.arrow-down.prevent="if (!open) { $event.stopPropagation(); openMenu(true); }" @keydown.arrow-up.prevent="if (!open) { $event.stopPropagation(); openMenu(true); }"
+        aria-haspopup="listbox" :aria-expanded="open" :aria-controls="uid + '-list'" :aria-label="label + ', ' + currentLabel()">
+    <span x-text="currentLabel()"></span>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.91 11 12 16.91 6.09 11 7.5 9.59l4.5 4.5 4.5-4.5z" /></svg>
+</button>
+<div class="nook-popover nook-picker-menu" :class="{ 'is-up': up }" x-show="open" x-cloak x-transition.opacity.duration.100ms>
+    <div class="nook-picker-title" aria-hidden="true" x-text="label"></div>
+    <ul role="listbox" :id="uid + '-list'" x-ref="list" tabindex="-1" :aria-label="label" :aria-activedescendant="uid + '-' + active">
+        <template x-for="(option, index) in all()" :key="option.value">
+            <li class="nook-option" role="option" :id="uid + '-' + index" :aria-selected="isSelected(option)" :data-active="moved && index === active" @click="pick(option)" @mousemove="active = index; moved = true">
+                <span class="nook-picker-option"><span x-text="option.label"></span><small x-show="option.detail" x-text="option.detail"></small></span>
+                <span class="nook-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.4 6.32 9.64 18.95 4.1 14.1l1.32-1.5 3.95 3.46L17.82 5.1z" /></svg></span>
+            </li>
+        </template>
+    </ul>
+</div>

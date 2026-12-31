@@ -188,3 +188,14 @@
     --accent-color: #ffffff;
     color: #ffffff;
 }
+
+/* A written page on the same 16px grid as the archive's folder. */
+[data-theme="windows-95"] #nook-td-title::before {
+    content: "";
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    vertical-align: -3px;
+    margin-right: 6px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h8l4 4v12H2z'/%3E%3Cpath fill='white' d='M3 1h6v4h4v10H3z'/%3E%3Cpath fill='silver' d='M10 2l2 2h-2z'/%3E%3Cpath fill='navy' d='M4 7h8v1H4zm0 2h8v1H4zm0 2h8v1H4zm0 2h5v1H4zM4 4h4v1H4z'/%3E%3C/svg%3E") center / contain no-repeat;
+}

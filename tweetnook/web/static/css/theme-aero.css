@@ -292,12 +292,12 @@
 
 /* Keep portraits square like the original contact pictures. An outline
    leaves the avatar size and thread connectors in their usual positions. */
-[data-edge="gloss"] :is(.avatar, .nook-td-avatar) {
+[data-edge="gloss"] .avatar {
     border-radius: var(--radius-md);
     outline: 1px solid #294f6e42;
     outline-offset: -1px;
 }
-[data-edge="gloss"] :is(.avatar:not(.avatar-loaded), .nook-td-avatar) {
+[data-edge="gloss"] .avatar:not(.avatar-loaded) {
     color: var(--heading-color);
     background: linear-gradient(#f5fbff, #dceaf5);
 }

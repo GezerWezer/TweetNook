@@ -322,7 +322,7 @@ function nookMergeScope(parent, child) {
     return scope;
 }
 
-// The tag dialog as the page mounts it: inside the app's scope, opened by its event.
+// Post details as the page mounts it: inside the app's scope, opened by its event.
 function mountTagDialog(context, app) {
     const dialog = nookMergeScope(app, vm.runInContext('tagDialog()', context));
     dialog.init();
@@ -362,13 +362,14 @@ function splitSelector(source, separator) {
 
 function compoundMatcher(source) {
     const tests = [];
-    const pattern = /([a-zA-Z][\w-]*)|\.([\w-]+)|\[([^\]=]+)(?:="([^"]*)")?\]|(:focus)/g;
+    const pattern = /([a-zA-Z][\w-]*)|\.([\w-]+)|\[([^\]=]+)(?:="([^"]*)")?\]|(:focus)|:not\(\.([\w-]+)\)/g;
     let match;
     let consumed = '';
     while ((match = pattern.exec(source))) {
         consumed += match[0];
-        const [, tag, className, attribute, value, focus] = match;
-        if (tag) tests.push(element => element.tagName === tag.toUpperCase());
+        const [, tag, className, attribute, value, focus, withoutClass] = match;
+        if (withoutClass) tests.push(element => !element.classList.contains(withoutClass));
+        else if (tag) tests.push(element => element.tagName === tag.toUpperCase());
         else if (className) tests.push(element => element.classList.contains(className));
         else if (focus) tests.push(element => Boolean(element.focused));
         else if (value === undefined) tests.push(element => element.hasAttribute(attribute));
@@ -380,15 +381,23 @@ function compoundMatcher(source) {
 
 function selectorMatcher(selector) {
     const alternatives = splitSelector(selector, ',').map(part => {
-        const compounds = splitSelector(part, ' ').map(compoundMatcher);
-        return element => {
-            if (!compounds.at(-1)(element)) return false;
-            let index = compounds.length - 2;
-            for (let current = element.parentElement; current && index >= 0; current = current.parentElement) {
-                if (compounds[index](current)) index -= 1;
+        const steps = [];
+        let child = false;
+        for (const token of splitSelector(part, ' ')) {
+            if (token === '>') { child = true; continue; }
+            steps.push({ matches: compoundMatcher(token), child });
+            child = false;
+        }
+        const matchesFrom = (element, index) => {
+            if (!element || !steps[index].matches(element)) return false;
+            if (index === 0) return true;
+            if (steps[index].child) return matchesFrom(element.parentElement, index - 1);
+            for (let current = element.parentElement; current; current = current.parentElement) {
+                if (matchesFrom(current, index - 1)) return true;
             }
-            return index < 0;
+            return false;
         };
+        return element => matchesFrom(element, steps.length - 1);
     });
     return element => alternatives.some(matches => matches(element));
 }
@@ -402,6 +411,7 @@ class FakeElement {
         this.listeners = [];
         this.rect = null;
         this.connected = false;
+        this.scrollLeft = 0;
         const values = new Map();
         this.style = {setProperty: (name, value) => values.set(name, value), getPropertyValue: name => values.get(name) || '', removeProperty: name => values.delete(name)};
     }
@@ -480,6 +490,10 @@ class FakeElement {
     }
     appendChild(node) { node.remove(); this.append([node]); return node; }
     insertBefore(node, before) { node.remove(); this.append([node], this.childNodes.indexOf(before)); }
+    after(...nodes) {
+        nodes.forEach(node => node.remove());
+        this.parentElement.append(nodes, this.parentElement.childNodes.indexOf(this) + 1);
+    }
     replaceWith(node) { const parent = this.parentElement; parent.insertBefore(node, this); this.remove(); }
     contains(node) {
         for (let current = node; current; current = current.parentElement) if (current === this) return true;
@@ -504,6 +518,7 @@ class FakeElement {
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     addEventListener(type, listener, capture = false) { this.listeners.push({ type, listener, capture }); }
     removeEventListener(type, listener) { this.listeners = this.listeners.filter(entry => entry.type !== type || entry.listener !== listener); }
+    scrollTo({ left }) { this.scrollLeft = left; }
     getBoundingClientRect() { return this.rect || { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }; }
 }
 
