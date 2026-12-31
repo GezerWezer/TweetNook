@@ -843,7 +843,7 @@ function nookSyncPanel() {
       return this.jobBusy || !job.available || job.state === 'in_sync' || this.archiveReady === false || this.setupForced;
     },
     jobAction(job) {
-      if (job.state === 'running') return this.stopActivity();
+      if (job.state === 'running') return this.stopJob();
       if (job.state === 'queued') return this.unqueue(job.key, job.queue);
       if (job.key === 'import') return this.openOptions(job.key);
       return this.runJob(job.key);
@@ -864,6 +864,11 @@ function nookSyncPanel() {
       } finally {
         this.jobBusy = false;
       }
+    },
+    async stopJob() {
+      this.jobError = '';
+      await this.stopActivity();
+      this.jobError = this.activityStopError;
     },
     async unqueue(key, queue) {
       this.jobError = '';

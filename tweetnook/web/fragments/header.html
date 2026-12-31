@@ -53,4 +53,5 @@
             <div class="mt-1 text-[var(--text-secondary)]"><span x-text="archiveEnrichmentIncomplete.toLocaleString()"></span> tweets remain.</div>
             <button type="button" class="nook-button mt-3" :disabled="!!activity || activityStartPending" @click="startActivity('enrich')">Continue enrichment</button>
             <span x-show="activity && activity.job !== 'enrich'" class="ml-2 text-[var(--text-secondary)]">Wait for the active task to finish.</span>
+            <p x-show="activityStartError" x-text="activityStartError" class="mt-2 text-[var(--destructive-color)]"></p>
         </div>

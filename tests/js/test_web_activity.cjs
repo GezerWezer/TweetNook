@@ -218,6 +218,46 @@ test('incomplete enrichment starts the fixed Web action, refreshes status and ca
     assert.match(html, /Continue enrichment/);
 });
 
+test('a refused start or stop and a failed run list stay on screen through the next status update', async () => {
+    const context = browserContext();
+    const refusals = {
+        '/api/jobs/enrich/run': 'Another TweetNook command is using the archive.',
+        '/api/activity/runs/run-1/stop': 'That run has already finished.',
+    };
+    context.fetch = async url => {
+        if (url === '/api/v1/status') return {ok: true, json: async () => serverStatus()};
+        if (url === '/api/v1/runs?limit=100') return {ok: false, json: async () => ({})};
+        if (refusals[url]) return {ok: false, json: async () => ({detail: {code: 'conflict', message: refusals[url]}})};
+        return {ok: true, json: async () => ({jobs: [], runs_this_week: 0})};
+    };
+    const { tweetApp, nookSyncPanel } = loadScripts(context, appScriptsWith('header.js'), '({tweetApp, nookSyncPanel})');
+    const app = immediateComponent(tweetApp());
+    app.archiveReady = true;
+    app.setupForced = false;
+
+    await app.startActivity('enrich');
+    await app.fetchActivityStatus(true);
+    assert.equal(app.activityStartError, refusals['/api/jobs/enrich/run']);
+    assert.equal(app.activityStartPending, false);
+
+    // The panel's component is nested in the app, so its `this` reads both.
+    const panel = Object.setPrototypeOf(nookSyncPanel(), app);
+    app.activity = serverRun({run_id: 'run-1', job: 'sync'});
+    await panel.jobAction({key: 'sync', state: 'running'});
+    await app.fetchActivityStatus(true);
+    assert.equal(panel.jobError, refusals['/api/activity/runs/run-1/stop']);
+
+    await app.fetchActivityRuns();
+    await app.fetchActivityStatus(true);
+    assert.equal(app.activityRunsError, 'Could not load activity logs');
+
+    const html = pageHtml();
+    assert.match(html, /x-text="activityStartError"[^>]*><\/p>\s*<\/div>/, 'beside Continue enrichment');
+    assert.equal(html.match(/x-text="activityStartError"/g).length, 2);
+    assert.match(html, /x-text="activityRunsError"/);
+    assert.match(html, /!activityRunsLoading && !activityRunsError && !activityRuns\.length/);
+});
+
 test("a job's end brings the pending enrichment count with it", async () => {
     const context = browserContext();
     context.fetch = statusFetch(() => serverStatus({

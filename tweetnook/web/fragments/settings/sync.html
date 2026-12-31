@@ -79,6 +79,7 @@
     <template x-if="setupData?.archive?.pending_enrichment > 0 && !activity">
         <section class="nook-setting-section" data-settings-section="Imported tweets">
             <h3>Imported tweets</h3>
+            <p class="nook-field-error" role="alert" x-show="activityStartError" x-text="activityStartError"></p>
             <div class="nook-set-row" data-setting="Details still missing" data-setting-words="retry enrichment">
                 <span class="nook-set-copy">
                     <span class="nook-set-label">Details still missing</span>
