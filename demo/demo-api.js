@@ -377,7 +377,7 @@
             const suffix = ['th', 'st', 'nd', 'rd'], v = n % 100;
             return n + (suffix[(v - 20) % 10] || suffix[v] || suffix[0]);
         }
-        // Same wording as scheduler.schedule_label() and schedule_description().
+        // Same wording as scheduler.schedule_label().
         function scheduleLabel(config) {
             if (config.cadence === 'hours') return Number(config.every_hours) === 1 ? 'Every hour' : `Every ${config.every_hours} hours`;
             const [hour, minute] = String(config.time || '03:00').split(':').map(Number);
@@ -385,11 +385,6 @@
             if (config.cadence === 'daily') return `Daily at ${clock}`;
             if (config.cadence === 'weekly') return `${WEEKDAY_PLURALS[Number(config.weekday) || 0]} at ${clock}`;
             return `Monthly on the ${ordinal(Number(config.day_of_month) || 1)} at ${clock}`;
-        }
-        function scheduleDescription(config) {
-            if (config.cadence === 'hours') return `Every ${config.every_hours} ${Number(config.every_hours) === 1 ? 'hour' : 'hours'}`;
-            const base = {daily: 'Every day', weekly: 'Every week'}[config.cadence] || 'Every month';
-            return config.randomize_time ? `${base} · randomized delay` : base;
         }
         // The next run in the browser's time zone, before any random delay.
         function nextScheduledRun(config) {
@@ -414,7 +409,6 @@
                     enabled: false,
                     relative: 'Not configured',
                     date: 'Set up scheduling in Settings',
-                    description: 'Scheduled syncs are off',
                     label: scheduleLabel(config),
                     next_run_at: null,
                     config,
@@ -425,9 +419,7 @@
             return {
                 configured: true,
                 enabled: true,
-                relative: hours < 1 ? 'in less than an hour' : hours < 48 ? `in ${hours} hour${hours === 1 ? '' : 's'}` : `in ${Math.round(hours / 24)} days`,
                 date: `${next.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'})} at ${next.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'})}`,
-                description: scheduleDescription(config),
                 label: scheduleLabel(config),
                 next_run_at: next.getTime() / 1000,
                 config,

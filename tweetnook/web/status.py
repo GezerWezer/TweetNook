@@ -82,7 +82,6 @@ def read_active_snapshot() -> dict[str, Any] | None:
         "version": 1,
         "run_id": supervisor.active_run_id,
         "origin": supervisor.active_origin or "web",
-        "pid": supervisor.active_pid,
         "title": supervisor.active_title
         or (JOBS_BY_KEY[kind].title if kind in JOBS_BY_KEY else f"tweetnook {kind}"),
         "running": True,
@@ -92,7 +91,6 @@ def read_active_snapshot() -> dict[str, Any] | None:
         "summary": "Starting worker process",
         "started_at": started_at,
         "updated_at": time.time(),
-        "elapsed_seconds": max(time.time() - started_at, 0),
         "active_step": None,
         "steps": [],
         "issues": [],

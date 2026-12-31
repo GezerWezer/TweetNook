@@ -11,7 +11,6 @@ from typing import Any
 from rich.console import Console
 
 from tweetnook.config import XDGPaths
-from tweetnook.core.exceptions import ArchiveOwnerMismatchError
 from tweetnook.core.operations import (
     ARCHIVE_ACCOUNT,
     ARCHIVE_DELETED_TWEET_HEADERS,
@@ -191,17 +190,10 @@ def inspect_archive(run: ImportRun, archive_path: Path) -> None:
         unit="parts",
     )
     run.identity = archive_identity(source.manifest, account_items)
-    owner = f"@{run.identity.username}" if run.identity.username else "archive owner resolved"
-    pipeline.complete_step(INSPECT.key, f"archive hash verified · {owner}")
+    pipeline.complete_step(INSPECT.key, f"archive hash verified · @{run.identity.username}")
 
 
 def claim_archive_owner(run: ImportRun, store: ArchiveStore) -> None:
-    existing_owner = store.get_archive_owner_id()
-    if run.owner.account_id is None and existing_owner is not None:
-        raise ArchiveOwnerMismatchError(
-            "Archive owner could not be determined, but the local archive already "
-            f"belongs to Twitter/X user {existing_owner}."
-        )
     store.ensure_archive_owner_id(run.owner.account_id)
 
 

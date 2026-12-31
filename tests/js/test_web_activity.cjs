@@ -255,7 +255,6 @@ test('schedule settings load, normalize, and save through the activity API', asy
     let schedule = {
         configured: true,
         enabled: true,
-        description: 'Every week',
         relative: 'in 3 days',
         date: 'Mon, Aug 24 at 9:15 AM',
         config: {
@@ -280,7 +279,6 @@ test('schedule settings load, normalize, and save through the activity API', asy
                 ...schedule,
                 configured: config.enabled,
                 enabled: config.enabled,
-                description: 'Every month',
                 relative: 'in 12 days',
                 date: 'Tue, Sep 1 at 4:30 AM',
                 config,
@@ -319,8 +317,8 @@ test('schedule settings load, normalize, and save through the activity API', asy
     assert.equal(JSON.parse(requests.at(-1).body).day_of_month, 31);
     assert.equal(JSON.parse(requests.at(-1).body).time, '21:45');
     assert.equal(JSON.parse(requests.at(-1).body).random_offset_min_hours, 0.5);
-    assert.equal(app.scheduleSettings.description, 'Every month');
-    assert.equal(app.activitySchedule.description, 'Every month');
+    assert.equal(app.scheduleSettings.date, 'Tue, Sep 1 at 4:30 AM');
+    assert.equal(app.activitySchedule.date, 'Tue, Sep 1 at 4:30 AM');
     assert.equal(app.scheduleSaving, false);
     assert.equal(app.scheduleHasChanges(), false);
 });

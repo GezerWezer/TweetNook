@@ -212,7 +212,6 @@ def test_import_x_archive_sample_limit_does_not_require_debug(paths, tmp_path: P
         )
 
     assert result.skipped is False
-    assert result.followup_performed is False
     assert any("sampled import" in warning for warning in result.warnings)
     assert {step.key for step in reporter.steps} == {
         "archive-inspect",
@@ -271,7 +270,6 @@ def test_sampled_debug_import_stays_non_completed_and_full_import_can_rerun(
     )
 
     assert sampled.skipped is False
-    assert sampled.followup_performed is False
     assert any("sampled import" in warning for warning in sampled.warnings)
 
     store = open_archive_store(paths, create=False)
@@ -315,7 +313,6 @@ def test_sampled_rerun_of_a_completed_import_is_a_skip_whatever_the_flags(
     for flags in ({}, {"enrich": False}, {"offline": True}):
         rerun = run(sample_limit=1, **flags)
         assert rerun.skipped is True
-        assert rerun.followup_performed is False
         assert rerun.warnings == ["archive already imported; skipping duplicate import"]
         assert rerun.counts["authored_tweets"] == 1
         assert rerun.counts["likes"] == 1

@@ -55,7 +55,6 @@ def test_offline_import_copies_full_archive_without_live_followup(
             )
         )
         assert result.skipped is repeated
-        assert not result.followup_performed
         assert result.counts["authored_tweets"] == 1
         assert result.counts["likes"] == 1
         assert result.counts["media_files_copied"] == 1

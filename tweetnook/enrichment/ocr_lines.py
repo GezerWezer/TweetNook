@@ -75,25 +75,22 @@ def same_place(a: Rect, b: Rect) -> bool:
     return (min(ax1, bx1 + pad) - max(ax0, bx0 - pad)) / max(1.0, ax1 - ax0) >= 0.6
 
 
-def relation(new: str, old: str) -> str:
-    """How a line read now compares with one on screen in the same place.
+def same_line(first: str, second: str) -> bool:
+    """Whether two readings in the same place are of one line.
 
-    "same" is the line again, perhaps misread; "piece" part of it, as a frame mid-fade reads;
-    "whole" the line it was a piece of; "other" different text.
+    One may be misread, or only a piece of the line, as a frame mid-fade reads.
     """
-    a, b = compact(new), compact(old)
+    a, b = compact(first), compact(second)
     if not a or not b:
-        return "other"
-    if similarity(a, b) >= 0.8:
-        return "same"
-    if len(a) * 1.15 < len(b) and partial(a, b) >= 0.85:
-        return "piece"
-    if len(b) * 1.15 < len(a) and partial(b, a) >= 0.85:
-        return "whole"
+        return False
+    alike = similarity(a, b)
+    if alike >= 0.8:
+        return True
+    short, long = sorted((a, b), key=len)
+    if len(short) * 1.15 < len(long) and partial(short, long) >= 0.85:
+        return True
     # A misread keeps about the length; a line much longer or shorter is another caption.
-    if min(len(a), len(b)) >= 0.75 * max(len(a), len(b)) and similarity(a, b) >= 0.6:
-        return "same"
-    return "other"
+    return len(short) >= 0.75 * len(long) and alike >= 0.6
 
 
 def box_rect(box: tuple[tuple[int, int], ...]) -> Rect:
@@ -146,7 +143,7 @@ def _joins(member: _Member, group: list[_Member], members: list[_Member]) -> boo
             and not _together(other.span, member.span)
             and not _together(other.span, nearest.span)
             and same_place(other.rect, anchor.rect)
-            and relation(other.line.text, anchor.line.text) == "other"
+            and not same_line(other.line.text, anchor.line.text)
             for other in members
         ):
             return False

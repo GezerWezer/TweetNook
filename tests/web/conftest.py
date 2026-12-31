@@ -59,7 +59,6 @@ class Supervisor:
     active = False
     active_run_id = None
     active_kind = None
-    active_pid = None
     active_origin = "web"
     queue = ()
 

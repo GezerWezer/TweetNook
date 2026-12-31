@@ -211,7 +211,7 @@
                 running: !complete, success: complete ? !stopped : null, stopped,
                 summary: stopped ? 'Stopped by user' : complete ? RUNS[run.key].summary : '',
                 started_at: run.startedAt, updated_at: run.startedAt + elapsed,
-                completed_at: complete ? run.startedAt + elapsed : null, elapsed_seconds: elapsed,
+                completed_at: complete ? run.startedAt + elapsed : null,
                 active_step: steps.find(step => step.state === 'active')?.key || null, steps,
                 issues: [
                     ...run.phases.map((phase, index) => [phase, steps[index].metrics.failed]).filter(([phase, failed]) => phase.issues && failed > 0)

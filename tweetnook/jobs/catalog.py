@@ -52,7 +52,6 @@ class JobOption:
     help: str
     unit: str = ""
     minimum: int | None = None
-    maximum: int | None = None
     placeholder: str = ""
     danger: bool = False
     disabled_when: tuple[tuple[str, Any], ...] = ()
@@ -520,8 +519,6 @@ def _option_value(option: JobOption, value: Any) -> Any:
             raise JobOptionsError(f"{option.label} must be a whole number.", option.key) from exc
         if option.minimum is not None and number < option.minimum:
             raise JobOptionsError(f"{option.label} must be at least {option.minimum}.", option.key)
-        if option.maximum is not None and number > option.maximum:
-            raise JobOptionsError(f"{option.label} must be at most {option.maximum}.", option.key)
         return number
     if value is None:
         return None

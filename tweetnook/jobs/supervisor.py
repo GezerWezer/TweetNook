@@ -91,7 +91,6 @@ class JobSupervisor:
         self._origin: str | None = None
         self._stopping = False
         self._console_handle: Any | None = None
-        self._monitor_thread: threading.Thread | None = None
         self._monitors: set[threading.Thread] = set()
         self._shutdown = False
         self._queue: list[dict[str, Any]] = []
@@ -116,11 +115,6 @@ class JobSupervisor:
         moment out of date.
         """
         return (self._run_id, tuple(item["run_id"] for item in list(self._queue)))
-
-    @property
-    def active_pid(self) -> int | None:
-        with self._lock:
-            return self._process.pid if self.active and self._process is not None else None
 
     @property
     def active_kind(self) -> str | None:
@@ -192,7 +186,6 @@ class JobSupervisor:
                         run_id,
                         status="starting",
                         pid=process.pid,
-                        process_group=process.pid,
                     )
                 except OSError:
                     # Once launched, a worker must always have its monitor installed.
@@ -203,7 +196,6 @@ class JobSupervisor:
                     daemon=True,
                     name=f"tweetnook-job-{kind}",
                 )
-                self._monitor_thread = monitor
                 self._monitors.add(monitor)
                 monitor.start()
             except BaseException:
@@ -223,7 +215,6 @@ class JobSupervisor:
                 self._title = None
                 self._origin = None
                 self._console_handle = None
-                self._monitor_thread = None
                 raise
             result = {"started": True, "kind": kind, "run_id": run_id, "pid": process.pid}
         logging.getLogger(__name__).info(

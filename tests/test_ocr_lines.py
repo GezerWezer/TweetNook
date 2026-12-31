@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tweetnook.enrichment.ocr_lines import merge_video_lines, relation, same_place
+from tweetnook.enrichment.ocr_lines import merge_video_lines, same_line, same_place
 from tweetnook.storage.ocr import OcrLine
 
 
@@ -25,12 +25,12 @@ def test_a_place_is_one_rows_height_with_one_box_across_the_other() -> None:
     assert not same_place((20, 300, 120, 330), (400, 300, 500, 330))  # the same row, apart
 
 
-def test_a_line_read_now_is_the_same_a_piece_the_whole_or_other_text() -> None:
-    assert relation("Wrap the cab1e", "Wrap the cable") == "same"
-    assert relation("the cable", "Wrap the cable around") == "piece"
-    assert relation("Wrap the cable around", "the cable") == "whole"
-    assert relation("Around the mountain base", "Wrap the cable") == "other"
-    assert relation("", "Wrap the cable") == "other"
+def test_a_misread_or_a_piece_is_the_same_line_and_other_text_is_not() -> None:
+    assert same_line("Wrap the cab1e", "Wrap the cable")
+    assert same_line("the cable", "Wrap the cable around")
+    assert same_line("Wrap the cable around", "the cable")
+    assert not same_line("Around the mountain base", "Wrap the cable")
+    assert not same_line("", "Wrap the cable")
 
 
 def test_a_line_read_twice_while_on_screen_is_saved_once_for_both_times() -> None:

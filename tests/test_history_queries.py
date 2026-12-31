@@ -32,9 +32,9 @@ def _write_run(data_dir, index, title, started_at, *, status="completed"):
 @pytest.mark.parametrize(
     ("filters", "expected_title"),
     [
-        ({"title": "tweetnook import enrich"}, "tweetnook import enrich"),
+        ({"titles": {"tweetnook import enrich"}}, "tweetnook import enrich"),
         ({"titles": {"tweetnook import enrich", "tweetnook sync"}}, "tweetnook sync"),
-        ({"title": "tweetnook missing"}, None),
+        ({"titles": {"tweetnook missing"}}, None),
     ],
 )
 def test_latest_matching_snapshot_searches_all_retained_runs(tmp_path, filters, expected_title):

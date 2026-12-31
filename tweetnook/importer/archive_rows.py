@@ -58,16 +58,11 @@ def _adapt_archive_tweet_payload(
         for position, item in enumerate(media_items):
             if isinstance(item, dict) and not item.get("media_key"):
                 item["media_key"] = _media_key_for_archive_item(item, position=position)
-    user_result: dict[str, Any] = {"__typename": "User"}
-    if identity.account_id:
-        user_result["rest_id"] = identity.account_id
-    user_legacy: dict[str, Any] = {}
-    if identity.username:
-        user_legacy["screen_name"] = identity.username
-    if identity.display_name:
-        user_legacy["name"] = identity.display_name
-    if user_legacy:
-        user_result["legacy"] = user_legacy
+    user_result = {
+        "__typename": "User",
+        "rest_id": identity.account_id,
+        "legacy": {"screen_name": identity.username, "name": identity.display_name},
+    }
     return {
         "__typename": "Tweet",
         "rest_id": tweet_id,

@@ -587,7 +587,6 @@ async def run_check(
                         step=step,
                         title=title,
                         pipeline=pipeline,
-                        job=job,
                         sleep=sleep,
                     )
                     if not reachable:
@@ -637,7 +636,6 @@ async def _check_scope(
     step: str,
     title: str,
     pipeline: Any,
-    job: Any,
     sleep: Callable[[float], Awaitable[None]],
 ) -> bool:
     """Check one scope; return False when FxTwitter stopped answering."""
