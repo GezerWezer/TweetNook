@@ -381,6 +381,7 @@ def parse_search_query(query: str | None) -> ParsedSearchQuery:
             key = key.lower()
             value = _strip_quotes(raw_value).lower()
             values = _filter_values(key, value)
+            numeric_value = None
             for each in values:
                 numeric_value = _validate_filter(key, each)
             if key == "in":

@@ -165,6 +165,22 @@ FX_SOURCE = "fxtwitter"
 SOURCE_RANK = {ARCHIVE_SOURCE: 0, FX_SOURCE: 1, LIVE_SOURCE: 2}
 AVAILABLE_SOURCES = frozenset({LIVE_SOURCE, FX_SOURCE})
 SEARCH_COLLECTION_ORDER = ("bookmark", "like", "tweet")
+# The archive's core posts, as a WITH clause naming them core(tweet_id).
+CORE_POSTS = f"""
+    WITH saved(tweet_id) AS (
+        SELECT DISTINCT tweet_id FROM archive
+        WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
+    ),
+    core(tweet_id) AS (
+        SELECT tweet_id FROM saved
+        UNION
+        SELECT relation.target_tweet_id FROM archive AS relation
+        WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
+          AND relation.relation_type IN ('quote_of', 'quoted', 'links_to_status')
+          AND relation.target_tweet_id IS NOT NULL
+          AND relation.tweet_id IN (SELECT tweet_id FROM saved)
+    )
+"""
 # Tweets hidden from Web lists and searches; `is:hidden` still finds them.
 HIDDEN_TWEET_IDS_SQL = (
     "SELECT hidden.tweet_id FROM archive AS hidden "

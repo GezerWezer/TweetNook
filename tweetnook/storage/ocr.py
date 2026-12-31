@@ -28,8 +28,8 @@ from typing import Any
 from tweetnook.core.captions import repeats_speech
 from tweetnook.core.utils import utc_now
 
-from .common import clause_in, create_text_index
-from .db import ConnectionMixin
+from .captions import CaptionsMixin
+from .common import CORE_POSTS, clause_in, create_text_index
 from .record_types import RecordType
 
 # Rows keyed by post, which pruning a post removes.
@@ -85,24 +85,6 @@ class OcrTarget:
     part: OcrPart
     rel_path: str  # relative to the data folder
     duration_ms: int | None = None  # a video's length, which X doesn't give for GIFs
-
-
-# The archive's core posts, as a WITH clause naming them core(tweet_id).
-CORE_POSTS = f"""
-    WITH saved(tweet_id) AS (
-        SELECT DISTINCT tweet_id FROM archive
-        WHERE record_type = '{RecordType.TWEET}' AND tweet_id IS NOT NULL
-    ),
-    core(tweet_id) AS (
-        SELECT tweet_id FROM saved
-        UNION
-        SELECT relation.target_tweet_id FROM archive AS relation
-        WHERE relation.record_type = '{RecordType.TWEET_RELATION}'
-          AND relation.relation_type IN ('quote_of', 'quoted', 'links_to_status')
-          AND relation.target_tweet_id IS NOT NULL
-          AND relation.tweet_id IN (SELECT tweet_id FROM saved)
-    )
-"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,7 +333,7 @@ def _place_words(line: dict[str, Any]) -> dict[str, Any]:
     return {**line, "words": placed}
 
 
-class OcrMixin(ConnectionMixin):
+class OcrMixin(CaptionsMixin):
     # What to read ------------------------------------------------------------------------
 
     def ocr_targets(self) -> list[OcrTarget]:

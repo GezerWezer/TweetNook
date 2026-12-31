@@ -10,9 +10,8 @@ from typing import Any
 from tweetnook.core.captions import Track
 from tweetnook.core.utils import utc_now
 
-from .common import clause_in, create_text_index
+from .common import CORE_POSTS, clause_in, create_text_index
 from .db import ConnectionMixin
-from .ocr import CORE_POSTS
 from .record_types import RecordType
 
 CAPTION_POST_TABLES = ("captions", "caption_text")
