@@ -16,8 +16,9 @@ import mimetypes
 import sqlite3
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from itertools import pairwise
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -235,6 +236,40 @@ def placeholder_media_type(host: str, path: str, query: str) -> str:
     return "image/jpeg"
 
 
+class _Index[T]:
+    """Something built from the whole archive, kept for ``ttl`` seconds and then built again.
+
+    Building reads every saved row of its kind, and a test install asks for many files at
+    once, most of all the avatars of a conversation. So one request builds, and the others
+    get the previous result until it's done. They wait only when there is none yet.
+    """
+
+    def __init__(self, ttl: float, build: Callable[[], T]) -> None:
+        self._ttl = ttl
+        self._build = build
+        self._building = threading.Lock()
+        self._built: tuple[float, T] | None = None
+
+    def get(self) -> T:
+        built = self._built
+        if built is not None and time.monotonic() - built[0] < self._ttl:
+            return built[1]
+        if built is None:
+            self._building.acquire()
+        elif not self._building.acquire(blocking=False):
+            return built[1]
+        try:
+            # Another request may have finished building before this one got the lock.
+            if self._built is not None and self._built is not built:
+                return self._built[1]
+            started = time.monotonic()
+            result = self._build()
+            self._built = (started, result)
+            return result
+        finally:
+            self._building.release()
+
+
 class ReplayArchive:
     """Lazily indexed, read-only view of one archive database."""
 
@@ -242,11 +277,14 @@ class ReplayArchive:
         self.data_dir = data_dir
         self.db_path = data_dir / DB_FILENAME
         self._lock = threading.Lock()
-        self._timelines: dict[str, tuple[float, _Timeline]] = {}
+        self._timelines = {
+            operation: _Index(TIMELINE_TTL_SECONDS, partial(self._build_timeline, operation))
+            for operation in TIMELINE_OPERATIONS
+        }
         self._empty_pages: dict[str, dict[str, Any]] = {}
         self._page_ids: dict[str, frozenset[str]] = {}
-        self._media: tuple[float, dict[str, tuple[str, str | None]]] | None = None
-        self._detail_index: tuple[float, dict[str, str]] | None = None
+        self._media_index = _Index(MEDIA_TTL_SECONDS, self._build_media_index)
+        self._detail_index = _Index(DETAIL_TTL_SECONDS, self._build_detail_index)
 
     # -- database -----------------------------------------------------------------
 
@@ -256,12 +294,7 @@ class ReplayArchive:
 
     # -- timelines ----------------------------------------------------------------
 
-    def _timeline(self, operation: str) -> _Timeline:
-        now = time.monotonic()
-        with self._lock:
-            cached = self._timelines.get(operation)
-            if cached is not None and now - cached[0] < TIMELINE_TTL_SECONDS:
-                return cached[1]
+    def _build_timeline(self, operation: str) -> _Timeline:
         with replay_connection(self.db_path) as conn:
             rows = replay_reads.timeline_captures(conn, operation)
         by_cursor: dict[str, str] = {}
@@ -303,16 +336,13 @@ class ReplayArchive:
         for row_key, next_key in pairwise(served):
             if link := cursor_out.get(row_key):
                 next_page[link] = next_key
-        timeline = _Timeline(
+        return _Timeline(
             first_row_key=served[0] if served else None,
             by_cursor=next_page,
             pages=len(rows),
             chain_pages=len(served),
             latest_row_key=rows[-1]["row_key"] if rows else None,
         )
-        with self._lock:
-            self._timelines[operation] = (now, timeline)
-        return timeline
 
     def _page_tweet_ids(self, row_key: str) -> frozenset[str]:
         # Captures never change, so each page is parsed once per process.
@@ -345,7 +375,7 @@ class ReplayArchive:
         return page
 
     def timeline_page(self, operation: str, cursor: str | None) -> ReplayResult:
-        timeline = self._timeline(operation)
+        timeline = self._timelines[operation].get()
         row_key = timeline.by_cursor.get(cursor) if cursor else timeline.first_row_key
         if row_key is not None and (capture := self._capture(row_key)) is not None:
             return ReplayResult(
@@ -358,11 +388,7 @@ class ReplayArchive:
 
     # -- tweet detail -------------------------------------------------------------
 
-    def _detail_lookup(self) -> dict[str, str]:
-        now = time.monotonic()
-        with self._lock:
-            if self._detail_index is not None and now - self._detail_index[0] < DETAIL_TTL_SECONDS:
-                return self._detail_index[1]
+    def _build_detail_index(self) -> dict[str, str]:
         index: dict[str, str] = {}
         with replay_connection(self.db_path) as conn:
             for row in replay_reads.detail_captures(conn, DETAIL_CAPTURE_OPERATIONS):
@@ -374,8 +400,6 @@ class ReplayArchive:
                     continue
                 for tweet in parse_tweet_detail_tweets(payload):
                     index[tweet.tweet_id] = row["row_key"]
-        with self._lock:
-            self._detail_index = (now, index)
         return index
 
     def tweet_detail(self, tweet_id: str | None) -> ReplayResult:
@@ -391,7 +415,7 @@ class ReplayArchive:
                 outcome="hit",
                 body=str(requested["raw_json"]).encode(),
             )
-        row_key = self._detail_lookup().get(tweet_id)
+        row_key = self._detail_index.get().get(tweet_id)
         if row_key is not None and (capture := self._capture(row_key)) is not None:
             return ReplayResult(
                 status_code=_status_code(capture["http_status"]),
@@ -415,11 +439,7 @@ class ReplayArchive:
 
     # -- media --------------------------------------------------------------------
 
-    def _media_index(self) -> dict[str, tuple[str, str | None]]:
-        now = time.monotonic()
-        with self._lock:
-            if self._media is not None and now - self._media[0] < MEDIA_TTL_SECONDS:
-                return self._media[1]
+    def _build_media_index(self) -> dict[str, tuple[str, str | None]]:
         index: dict[str, tuple[str, str | None]] = {}
         with replay_connection(self.db_path) as conn:
             rows = replay_reads.downloaded_media(conn)
@@ -438,8 +458,6 @@ class ReplayArchive:
                 url = variant.get("url") if isinstance(variant, dict) else None
                 if (key := _media_key_from_url(url)) and key not in index:
                     index[key] = (row["local_path"], row["content_type"])
-        with self._lock:
-            self._media = (now, index)
         return index
 
     def subtitles(self, host: str, path: str) -> ReplayResult:
@@ -485,7 +503,7 @@ class ReplayArchive:
                 body=placeholder_bytes(media_type),
                 media_type=media_type,
             )
-        entry = self._media_index().get(media_key(host, path, query))
+        entry = self._media_index.get().get(media_key(host, path, query))
         if entry is not None:
             data_dir = self.data_dir.resolve()
             target = (data_dir / entry[0]).resolve()
@@ -507,8 +525,8 @@ class ReplayArchive:
             )
             downloaded = replay_reads.downloaded_media_count(conn)
             owner = replay_reads.owner_user_id(conn)
-        bookmarks = self._timeline(BOOKMARKS)
-        likes = self._timeline(LIKES)
+        bookmarks = self._timelines[BOOKMARKS].get()
+        likes = self._timelines[LIKES].get()
         return {
             "bookmarks_pages": counts.get(BOOKMARKS, 0),
             "bookmarks_chain_pages": bookmarks.chain_pages,

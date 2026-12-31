@@ -4,7 +4,10 @@ import hashlib
 import json
 import sqlite3
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -32,11 +35,13 @@ from tweetnook.core.timeline_parsing import (
 from tweetnook.enrichment.media import download_media
 from tweetnook.storage import open_archive_store
 from tweetnook.sync.collection import sync_collection
+from tweetnook.web import replay_source
 from tweetnook.web.config_schema import get_config_ui_schema
 from tweetnook.web.deps import server_state
 from tweetnook.web.errors import install_error_handlers
 from tweetnook.web.notices import NoticeStore
 from tweetnook.web.replay_placeholders import placeholder_bytes
+from tweetnook.web.replay_source import ReplayArchive
 from tweetnook.web.routes import dev_replay as dev_replay_routes
 from tweetnook.web.routes import setup
 from tweetnook.web.server import _compressible_path
@@ -307,6 +312,103 @@ def test_media_real_and_placeholder(monkeypatch, source_paths) -> None:
         assert response.content == placeholder_bytes(media_type)
         assert len(response.content) < 4096
     assert not _compressible_path("/api/dev/replay/x/pbs.twimg.com/media/a.jpg")
+
+
+class _HeldReads:
+    """Makes the reads that build one of the source's indexes wait until ``release`` is set."""
+
+    def __init__(self, monkeypatch, reader: str) -> None:
+        self.started = threading.Semaphore(0)
+        self.release = threading.Event()
+        self.count = 0
+        read = getattr(replay_source.replay_reads, reader)
+
+        def held(*args):
+            self.count += 1
+            self.started.release()
+            assert self.release.wait(5)
+            return read(*args)
+
+        monkeypatch.setattr(replay_source.replay_reads, reader, held)
+
+
+def _media(archive: ReplayArchive, name: str):
+    return archive.media("pbs.twimg.com", f"/media/{name}.jpg", "", placeholder=False)
+
+
+@pytest.mark.parametrize(
+    ("reader", "ask"),
+    [
+        ("downloaded_media", lambda archive: _media(archive, "a")),
+        ("timeline_captures", lambda archive: archive.timeline_page("Bookmarks", None)),
+        ("detail_captures", lambda archive: archive.tweet_detail("51")),
+    ],
+)
+def test_requests_arriving_together_build_an_index_once(
+    monkeypatch, source_paths, reader, ask
+) -> None:
+    reads = _HeldReads(monkeypatch, reader)
+    archive = ReplayArchive(source_paths.data_dir)
+    with ThreadPoolExecutor(6) as pool:
+        answers = [pool.submit(ask, archive) for _ in range(6)]
+        assert reads.started.acquire(timeout=5)
+        another_began = reads.started.acquire(timeout=0.3)
+        reads.release.set()
+        assert [answer.result(5).outcome for answer in answers] == ["hit"] * 6
+    assert not another_began
+    assert reads.count == 1
+
+
+def test_an_expired_index_answers_while_one_request_rebuilds_it(monkeypatch, source_paths) -> None:
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(replay_source, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    archive = ReplayArchive(source_paths.data_dir)
+    assert _media(archive, "a").outcome == "hit"
+
+    (source_paths.data_dir / "media" / "11" / "3_b.jpg").write_bytes(b"new")
+    connection = sqlite3.connect(source_paths.database_path)
+    with connection:
+        connection.execute(
+            "INSERT INTO archive (row_key, record_type, tweet_id, media_type, media_url, "
+            "local_path, content_type, download_state) VALUES ('media:11:3_b', 'media', '11', "
+            "'photo', 'https://pbs.twimg.com/media/b.jpg', 'media/11/3_b.jpg', 'image/jpeg', "
+            "'done')"
+        )
+    connection.close()
+    clock.now += 299
+    assert _media(archive, "b").outcome == "miss"
+
+    reads = _HeldReads(monkeypatch, "downloaded_media")
+    clock.now += 1
+    with ThreadPoolExecutor(3) as pool:
+        rebuilding = pool.submit(_media, archive, "b")
+        assert reads.started.acquire(timeout=5)
+        meanwhile = [pool.submit(_media, archive, name) for name in ("a", "missing")]
+        try:
+            assert [answer.result(2).outcome for answer in meanwhile] == ["hit", "miss"]
+            assert not rebuilding.done()
+        finally:
+            reads.release.set()
+        assert rebuilding.result(5).outcome == "hit"
+    assert _media(archive, "b").outcome == "hit"
+    assert reads.count == 1
+
+
+def test_a_failed_index_build_is_tried_again(monkeypatch, source_paths) -> None:
+    read = replay_source.replay_reads.downloaded_media
+    failures = [sqlite3.OperationalError("disk I/O error")]
+
+    def fails_once(connection):
+        rows = read(connection)
+        if failures:
+            raise failures.pop()
+        return rows
+
+    monkeypatch.setattr(replay_source.replay_reads, "downloaded_media", fails_once)
+    archive = ReplayArchive(source_paths.data_dir)
+    with pytest.raises(sqlite3.OperationalError):
+        _media(archive, "a")
+    assert _media(archive, "a").outcome == "hit"
 
 
 def _test_paths(tmp_path: Path) -> XDGPaths:
