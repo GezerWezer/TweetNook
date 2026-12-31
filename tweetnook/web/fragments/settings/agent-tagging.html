@@ -14,7 +14,7 @@
                                 </section>
 
                                 <!-- Tagging rules: owner preferences (edited inline) and the built-in rules they override. -->
-                                <section class="nook-setting-section nook-agent-rules-section" :class="{ 'is-last': !agentCleanups.length }" data-settings-section="Tagging rules" aria-labelledby="nook-agent-prefs-title">
+                                <section class="nook-setting-section nook-agent-rules-section" data-settings-section="Tagging rules" aria-labelledby="nook-agent-prefs-title">
                                     <div class="nook-section-title">
                                         <h3 id="nook-agent-prefs-title">Tagging rules</h3>
                                         <span class="nook-pref-status" role="status" x-show="agentPrefs && agentRulesTab === 'prefs'">
@@ -44,7 +44,7 @@
                                                 <template x-for="pref in agentPrefs || []" :key="pref.id">
                                                     <li class="nook-pref">
                                                         <textarea rows="1" maxlength="4000" aria-label="Preference" :data-pref="pref.id" x-model="pref.text"
-                                                                  x-effect="pref.text; agentRulesTab; $nextTick(() => nookFitText($el))" @focus="agentPrefsFocused = true" @blur="leaveAgentPref(pref, $el)"
+                                                                  x-init="nookFitOnResize($el)" x-effect="pref.text; $nextTick(() => nookFitText($el))" @focus="agentPrefsFocused = true" @blur="leaveAgentPref(pref, $el)"
                                                                   @keydown.enter.prevent="splitAgentPref(pref, $el.selectionStart)"
                                                                   @keydown.backspace="if (!pref.text) { $event.preventDefault(); removeAgentPref(pref, { focus: true }) }"
                                                                   @keydown.escape.stop="$el.blur()"
@@ -59,7 +59,7 @@
                                                 <div class="nook-pref-add">
                                                     <span class="nook-pref-add-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 11V4h2v7h7v2h-7v7h-2v-7H4v-2z"/></svg></span>
                                                     <textarea rows="1" maxlength="4000" x-ref="agentPrefDraft" aria-label="Add a preference" placeholder="Add a preference…" x-model="agentPrefDraft"
-                                                              x-effect="agentPrefDraft; agentPrefs; agentRulesTab; $nextTick(() => nookFitText($el))"
+                                                              x-init="nookFitOnResize($el)" x-effect="agentPrefDraft; $nextTick(() => nookFitText($el))"
                                                               @keydown.enter.prevent="commitAgentPrefDraft({ element: $el })"
                                                               @input="if (agentPrefDraft.includes('\n')) commitAgentPrefDraft({ element: $el })"
                                                               @blur="leaveAgentPrefDraft($el)"
@@ -173,7 +173,7 @@
                                     <template x-for="cleanup in agentCleanups" :key="cleanup.id">
                                         <div class="nook-cleanup">
                                             <button type="button" class="nook-topic-trigger" :aria-expanded="agentOpenCleanups.includes(cleanup.id)" :aria-controls="`nook-cleanup-${cleanup.id}`" @click="toggleAgentCleanup(cleanup)">
-                                                <span class="nook-config-copy"><span class="nook-config-label" x-text="agentCleanupWhen(cleanup)"></span><span class="nook-setting-help" x-text="agentCleanupSummary(cleanup)"></span></span>
+                                                <span class="nook-set-copy"><span class="nook-set-label" x-text="agentCleanupWhen(cleanup)"></span><span class="nook-set-help" x-text="agentCleanupSummary(cleanup)"></span></span>
                                                 <span class="nook-topic-chevron" aria-hidden="true"></span>
                                             </button>
                                             <div :id="`nook-cleanup-${cleanup.id}`">

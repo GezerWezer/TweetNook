@@ -96,6 +96,16 @@ function nookFitText(field) {
     field.style.height = field.scrollHeight ? `${field.scrollHeight}px` : '';
 }
 
+// Fits the field again once it is shown, and whenever its lines wrap at another width.
+function nookFitOnResize(field) {
+    let width = 0;
+    new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width === width) return;
+        width = entry.contentRect.width;
+        requestAnimationFrame(() => nookFitText(field));
+    }).observe(field);
+}
+
 // What went wrong saving the open page, shown under its title whatever it is scrolled to.
 function nookSettingsError(app) {
     if (app.settingsTab === 'sync') return app.scheduleError || app.configError;

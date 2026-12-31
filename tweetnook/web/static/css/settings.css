@@ -2,14 +2,12 @@
 .nook-settings-backdrop { display:flex; position:fixed; inset:0; z-index:100; align-items:center; justify-content:center; padding:24px; }
 .nook-settings-shell { display:flex; flex-direction:row; width:min(860px,100%); height:min(86dvh,800px); max-height:calc(100dvh - 48px); overflow:hidden; }
 .nook-settings-master { flex:0 0 260px; min-width:0; display:flex; flex-direction:column; border-right:1px solid var(--border-color); }
-.nook-settings-header { display:flex; flex-shrink:0; gap:8px; align-items:center; min-height:53px; padding:4px 8px; }
+.nook-settings-header { display:flex; flex-shrink:0; gap:12px; align-items:center; min-height:53px; padding:4px 8px; }
 .nook-settings-header h2 { flex:1; min-width:0; font-size:20px; line-height:24px; font-weight:800; margin:0; outline:none; }
 .nook-master-header h2 { flex:0 1 auto; }
 .nook-master-header .nook-demo-badge { margin-right:auto; margin-left:-6px; font-size:20px; }
 /* "Replay mode" at title size doesn't fit beside "Settings" in the 260px column. */
 .nook-master-header .nook-replay-badge { margin-left:0; font-size:13px; line-height:16px; font-weight:700; white-space:nowrap; }
-/* X dialog header: close at the left, then the title; the commit action sits at the far right. */
-.nook-master-header { gap:12px; padding-left:8px; }
 @media (min-width:800px) { .nook-settings-exit { display:none; } }
 @media (max-width:799px) { .nook-settings-close { display:none; } }
 .nook-settings-navigation { overflow-y:auto; flex:1; }
@@ -24,13 +22,18 @@
 .nook-nav-count { min-width:20px; height:20px; padding:0 6px; border-radius:var(--radius-full); background:var(--accent-color); color:var(--accent-text,#fff); font-size:12px; font-weight:700; line-height:20px; text-align:center; }
 .nook-category-arrow svg { width:18px; height:18px; }
 .nook-settings-detail { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
-.nook-detail-header { border-bottom:1px solid transparent; padding-left:16px; padding-right:16px; transition:border-color 120ms ease; }
+.nook-detail-header { border-bottom:1px solid transparent; padding-inline:16px; transition:border-color 120ms ease; }
+/* Beside a button the title starts where "Settings" does beside Close, so it stays put from page to page. */
+.nook-detail-header.is-nested { padding-left:8px; }
 .nook-detail-header.is-scrolled { border-bottom-color:var(--border-color); }
 .nook-detail-actions { display:flex; align-items:center; gap:12px; flex-shrink:0; }
 .nook-settings-back { display:none; }
-.nook-setting-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 16px 24px; font-size:var(--font-size-base); line-height:20px; }
-.nook-setting-section { padding:14px 0; border-bottom:1px solid var(--border-color); }
-.nook-setting-section:last-child { border-bottom:0; }
+/* A scrollbar that takes room keeps it on every page, so short and long ones line up. */
+.nook-setting-body { flex:1; min-height:0; overflow-y:auto; scrollbar-gutter:stable; overscroll-behavior:contain; padding:0 16px 24px; font-size:var(--font-size-base); line-height:20px; }
+/* The rule belongs to the section below it: the first and last need no exception, whatever
+   wraps them and whichever sections are hidden. */
+.nook-setting-section { padding-bottom:14px; }
+.nook-setting-section ~ .nook-setting-section,.nook-setting-section ~ div > .nook-setting-section { padding-top:14px; border-top:1px solid var(--border-color); }
 /* One step below the page title, so a page reads title, section, row. */
 .nook-setting-section h3 { margin:6px 0 4px; color:var(--heading-color); font-size:17px; line-height:24px; font-weight:800; }
 .nook-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -86,7 +89,7 @@
 .nook-confirm p { margin:0 0 12px; color:var(--text-secondary); font-size:15px; line-height:20px; }
 
 /* ---- Tags ---- */
-.nook-tags-page { position:relative; padding-bottom:0; }
+.nook-tags-page { position:relative; display:flex; flex-direction:column; padding-bottom:0; }
 .nook-tag-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:8px 0 12px; }
 .nook-tag-search { flex:1 1 180px; min-width:0; }
 /* The list takes focus after a page change, so it needs no ring of its own. */
@@ -98,10 +101,10 @@
 .nook-tag-main { flex:1; min-width:0; display:flex; align-items:center; gap:12px; min-height:60px; padding:10px 0; border:0; background:transparent; color:var(--text-primary); text-align:left; cursor:pointer; }
 .nook-tag-copy { flex:1; min-width:0; }
 .nook-tag-name { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; line-height:20px; font-weight:700; }
-.nook-tag-count { display:block; color:var(--text-secondary); font-size:13px; line-height:16px; margin-top:2px; }
+.nook-tag-count { display:block; color:var(--text-secondary); font-size:13px; line-height:18px; margin-top:2px; }
 .nook-tag-share { flex:0 0 64px; height:4px; border-radius:var(--radius-full); background:var(--border-color); overflow:hidden; }
 .nook-tag-share > span { display:block; height:100%; border-radius:inherit; background:color-mix(in srgb,var(--accent-color) 70%,transparent); }
-.nook-selection-bar { position:sticky; bottom:0; z-index:4; display:flex; align-items:center; gap:8px; margin:0 -16px; padding:12px 16px; border-top:1px solid var(--border-color); background:var(--dialog-bg); }
+.nook-selection-bar { position:sticky; bottom:0; z-index:4; display:flex; align-items:center; gap:8px; margin:auto -16px 0; padding:12px 16px; border-top:1px solid var(--border-color); background:var(--dialog-bg); }
 .nook-selection-bar > span { flex:1; min-width:0; font-size:15px; font-weight:700; }
 .nook-tags-page .nook-tag-list:last-of-type { margin-bottom:24px; }
 .nook-tag-pagination { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-bottom:24px; }
@@ -172,7 +175,7 @@
 /* ---- What pages share besides rows ---- */
 .nook-field-error { margin:0 0 8px; color:var(--destructive-color); font-size:13px; line-height:18px; }
 /* A fold's heading uses the same full-width hit area as the settings navigation. */
-.nook-topic-trigger { display:flex; align-items:center; gap:12px; width:calc(100% + 32px); margin:0 -16px; padding:14px 16px; border:0; background:transparent; text-align:left; cursor:pointer; }
+.nook-topic-trigger { display:flex; align-items:center; gap:12px; width:calc(100% + 32px); min-height:50px; margin:0 -16px; padding:4px 16px; border:0; background:transparent; text-align:left; cursor:pointer; }
 .nook-topic-trigger:hover { background:var(--hover-bg); }
 .nook-settings-shell .nook-topic-trigger:focus-visible { outline-offset:-2px; }
 .nook-topic-chevron { flex:none; width:9px; height:9px; margin:0 6px; border:solid var(--text-secondary); border-width:0 2px 2px 0; transform:rotate(45deg) translate(-1px,-1px); }
@@ -196,8 +199,8 @@
 .nook-notice h3 { min-width:0; margin:0; color:var(--text-primary); font-size:15px; line-height:20px; font-weight:700; }
 .nook-notice-time { flex:none; color:var(--text-secondary); font-size:13px; line-height:18px; font-variant-numeric:tabular-nums; }
 .nook-notice p { margin:2px 0 0; color:var(--text-secondary); font-size:15px; line-height:20px; overflow-wrap:anywhere; }
-/* Pulled left so the first label, not its padding, lines up with the message. */
-.nook-notice-links { display:flex; flex-wrap:wrap; margin:2px 0 0 -12px; }
+/* Pulled left so the first label, not its padding and border, lines up with the message. */
+.nook-notice-links { display:flex; flex-wrap:wrap; margin:2px 0 0 -13px; }
 .nook-notice-links .nook-button:not(:first-child) { color:var(--text-secondary); font-weight:500; }
 .nook-notice-links .nook-button:not(:first-child):hover { color:var(--text-primary); }
 .nook-notice.is-dismissed h3 { font-weight:400; }
@@ -206,14 +209,15 @@
 .nook-notices-clear { margin-top:16px; }
 
 /* ---- Logs: tabs, run list and log panel, theme colors only ---- */
-.nook-log-meta { display:block; margin:4px 0 0; color:var(--text-secondary); font-size:14px; line-height:18px; }
+.nook-log-meta { display:block; margin:0; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-log-state.is-failed { color:var(--destructive-color); font-weight:700; }
 .nook-log-state.is-running { color:var(--accent-color); font-weight:700; }
 .nook-log-detail { padding-top:12px; }
 .nook-logs-tabs { margin:0 -16px; border-bottom:1px solid var(--border-color); }
 .nook-log-summary { margin:0; color:var(--text-primary); font-size:15px; line-height:20px; }
-.nook-log-summary + .nook-log-meta { margin-top:4px; }
-.nook-log-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin:16px 0 8px; }
+.nook-log-summary + .nook-log-meta { margin-top:2px; }
+.nook-log-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin-bottom:8px; }
+div + .nook-log-toolbar { margin-top:16px; }
 .nook-log-counts { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; color:var(--text-secondary); font-size:13px; line-height:18px; }
 .nook-log-counts button { padding:0; border:0; background:transparent; font-size:13px; font-weight:700; cursor:pointer; }
 .nook-log-counts button:hover { text-decoration:underline; }
@@ -251,7 +255,8 @@
 .tweet-missing-badge svg { width:17px; height:17px; }
 /* About: an X profile header (cover, overlapping avatar, metadata line, counts) over flat
    settings rows. The avatar is square, as X draws organization accounts. */
-.nook-about { padding-top:0; }
+/* The cover reaches the edge, so nothing is kept free for a scrollbar beside it. */
+.nook-about { padding-top:0; scrollbar-gutter:auto; }
 .nook-about-cover { position:relative; overflow:hidden; margin:0 -16px; aspect-ratio:3 / 1; max-height:200px; background:var(--bg-secondary); pointer-events:none; user-select:none; }
 /* A camera moving at a steady speed over an endless plane of saved tweets, seen at an
    oblique angle. The rig holds the angle; the track inside it carries two identical strips

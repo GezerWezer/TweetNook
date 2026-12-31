@@ -222,7 +222,6 @@
     [data-edge="bevel"] .nook-category-icon { flex-basis: 18px; }
     [data-edge="bevel"] .nook-category-icon svg { width: 18px; height: 18px; }
 }
-[data-edge="bevel"] .nook-setting-section { padding: 14px 0; }
 [data-edge="bevel"] :is(.nook-setting-section h3, .nook-stats .stats-section-title) {
     margin-bottom: 10px;
     color: var(--heading-color);
@@ -231,11 +230,12 @@
     font-weight: 700;
     letter-spacing: 0;
 }
-[data-edge="bevel"] .nook-setting-section .nook-section-title h3,
+[data-edge="bevel"] .nook-setting-section .nook-section-title h3 { margin-bottom: 0; }
 [data-edge="bevel"] .nook-stats .stats-section-title { margin: 0; }
 [data-edge="bevel"] .nook-section-title { margin-bottom: 12px; }
 [data-edge="bevel"] .nook-setting-section .nook-choice-row { min-height: 48px; padding: 6px 0; }
-[data-edge="bevel"] .nook-tag-main { min-height: 48px; padding: 5px 0; }
+[data-edge="bevel"] .nook-tag-main { min-height: 50px; padding: 5px 0; }
+[data-edge="bevel"] .nook-set-item { min-height: 51px; padding-block: 5px; }
 [data-edge="bevel"] .nook-tag-list { margin: 0; padding: 2px; }
 [data-edge="bevel"] .nook-tag-row.is-selected {
     background: var(--option-active-bg);

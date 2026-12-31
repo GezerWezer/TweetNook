@@ -131,10 +131,9 @@
 
 /* Separators are etched grooves: the grey line with a white one beside it,
    below a horizontal rule and to the right of a vertical one. */
-[data-theme="windows-95"] :is(.nook-setting-section, .nook-select-search) {
-    box-shadow: 0 1px 0 var(--edge-light);
-}
-[data-theme="windows-95"] .nook-setting-section:last-child { box-shadow: none; }
+[data-theme="windows-95"] .nook-select-search { box-shadow: 0 1px 0 var(--edge-light); }
+[data-theme="windows-95"] .nook-setting-section ~ div > .nook-setting-section,
+[data-theme="windows-95"] .nook-setting-section ~ .nook-setting-section { box-shadow: inset 0 1px 0 var(--edge-light); }
 [data-theme="windows-95"] :is(.cs-menu, .cs-jobs, .setup-modal-footer, .nook-selection-bar, .nook-rows-card > * + * > .nook-row, .nook-rows-card > .nook-row + .nook-row) {
     box-shadow: inset 0 1px 0 var(--edge-light);
 }

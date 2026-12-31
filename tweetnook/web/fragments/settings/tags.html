@@ -45,8 +45,8 @@
                         </ul>
                         <nav class="nook-tag-pagination" aria-label="Tag pages" x-show="filteredRows().length > pageSize">
                             <span role="status" x-text="pageLabel()"></span>
-                            <button type="button" class="nook-button" :disabled="currentPage() <= 1" @click="changePage(-1)">Previous</button>
-                            <button type="button" class="nook-button" :disabled="currentPage() >= pageCount()" @click="changePage(1)">Next</button>
+                            <button type="button" class="nook-button is-sm" :disabled="currentPage() <= 1" @click="changePage(-1)">Previous</button>
+                            <button type="button" class="nook-button is-sm" :disabled="currentPage() >= pageCount()" @click="changePage(1)">Next</button>
                         </nav>
                         <div class="nook-menu nook-popover" role="menu" x-cloak x-show="menu" x-transition.opacity.duration.100ms :aria-label="menu ? 'Options for ' + menu : ''"
                              :style="'top:' + menuTop + 'px;right:' + menuRight + 'px'" @click.outside="menu && closeMenu(false)" @keydown.arrow-down.prevent="moveMenu(1)" @keydown.arrow-up.prevent="moveMenu(-1)" @keydown.tab="closeMenu(false)">

@@ -400,7 +400,6 @@
     }
     [data-edge="gloss"] .nook-category-icon { flex-basis: 19px; }
     [data-edge="gloss"] .nook-category-icon svg { width: 19px; height: 19px; }
-    [data-edge="gloss"] .nook-setting-section { padding-block: 16px; }
 }
 @media (min-width: 800px) and (pointer: fine) {
     [data-edge="gloss"] :where(.nook-settings-navigation) .nook-settings-nav { min-height: 36px; }
@@ -425,7 +424,8 @@
     border: 1px solid var(--border-color);
 }
 [data-edge="gloss"] .nook-tag-row:last-child { border-bottom: 0; }
-[data-edge="gloss"] .nook-tag-main { min-height: 48px; padding-block: 6px; }
+[data-edge="gloss"] .nook-tag-main { min-height: 50px; padding-block: 5px; }
+[data-edge="gloss"] .nook-set-item { min-height: 51px; padding-block: 5px; }
 [data-edge="gloss"] .nook-tag-row.is-selected .nook-tag-name { color: var(--selected-text); }
 [data-edge="gloss"] .nook-tag-share { border-radius: 1px; height: 6px; }
 
