@@ -40,5 +40,7 @@ def test_published_release_notes_include_upgrade_notes(tmp_path):
         "### Upgrade notes\n\nBack up the database before upgrading.\n\n"
         "### Added\n\nCatch up imported likes.\n\n"
         "### Changed\n\nPreserve playback positions.\n\n"
-        "### Fixed\n\nKeep saved media."
+        "### Fixed\n\nKeep saved media.\n\n\n"
+        "TweetNook is free and open source. If you find it useful, you can "
+        "[support it on GitHub Sponsors](https://github.com/sponsors/GezerWezer)."
     )

@@ -137,6 +137,10 @@ Start with the [user guides](docs/README.md), or open a topic directly:
 
 For contributing and architecture, see the [developer docs](docs/development/README.md).
 
+## Support the project
+
+TweetNook is free and open source. If you find it useful, you can [support it on GitHub Sponsors](https://github.com/sponsors/GezerWezer).
+
 ## Credits and license
 
 TweetNook began as a fork of [TweetXVault](https://github.com/lhl/tweetxvault) and is developed independently. Thanks to [rrika](https://github.com/rrika) for sharing [research on archive like order](https://github.com/lhl/tweetxvault/issues/2). To migrate an existing TweetXVault archive, follow the [migration steps](docs/maintenance.md#migration).

@@ -122,6 +122,7 @@ jobs:
               printf '\nFull changelog: [%s...%s](https://github.com/%s/compare/%s...%s)\n' \
                 "$previous_tag" "$TAG" "$REPOSITORY" "$previous_tag" "$TAG"
             fi
+            printf '\nTweetNook is free and open source. If you find it useful, you can [support it on GitHub Sponsors](https://github.com/sponsors/GezerWezer).\n'
           } > "$RUNNER_TEMP/release-notes.md"
 
       - name: Create GitHub Release
