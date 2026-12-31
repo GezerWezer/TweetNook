@@ -17,8 +17,16 @@ from tweetnook.core.extractor import (
 )
 from tweetnook.core.utils import utc_now
 
-from .common import AVAILABLE_SOURCES, LIVE_SOURCE, SOURCE_RANK, clause_in, folder_key
+from .common import (
+    AVAILABLE_SOURCES,
+    LIVE_SOURCE,
+    SOURCE_RANK,
+    clause_in,
+    folder_key,
+    numeric_media_id,
+)
 from .db import ConnectionMixin
+from .ownership import MEDIA_WORKER_FIELDS, URL_WORKER_FIELDS
 from .record_types import RecordType
 from .schema import ARCHIVE_COLUMNS
 
@@ -134,9 +142,77 @@ class RecordsMixin(ConnectionMixin):
             return 0
         pending = len(buffer.records)
         with self.transaction(allow_nested=False):
-            self._merge_records(list(buffer.records.values()))
+            self._write_buffer(buffer)
         buffer.clear()
         return pending
+
+    def _write_buffer(self, buffer: PageBuffer) -> None:
+        """Save a batch, merging it with any row saved since the batch looked for it.
+
+        A job looks up what is saved, builds its rows and then writes them, sometimes many
+        requests later, while loading more replies saves posts beside it. Written as built, the
+        job's rows would replace a better copy of such a post, or list its video a second time,
+        because X and FxTwitter key the same video differently.
+        """
+        with self.transaction():
+            for key, saved in self._saved_since_lookup(buffer).items():
+                record = self._merged_with_saved(buffer.records.pop(key), saved)
+                buffer.records[record["row_key"]] = record
+            self._merge_records(list(buffer.records.values()))
+
+    def _saved_since_lookup(self, buffer: PageBuffer) -> dict[str, dict[str, Any]]:
+        """The rows that now exist for records the batch believes are new, by the record's key."""
+        new = {
+            key: record
+            for key, record in buffer.records.items()
+            if key in buffer.existing_rows and buffer.existing_rows[key] is None
+        }
+        if not new:
+            return {}
+        rows: list[dict[str, Any]] = []
+        keys = list(new)
+        for start in range(0, len(keys), 200):
+            where = clause_in("row_key", keys[start : start + 200])
+            rows.extend(self._query(where.sql, where.params))
+        saved = {row["row_key"]: row for row in rows}
+        media_keys = {
+            (record["tweet_id"], media_id): key
+            for key, record in new.items()
+            if record["record_type"] == RecordType.MEDIA
+            and (media_id := numeric_media_id(record["media_key"])) is not None
+        }
+        for row in self._rows_for_values(
+            RecordType.MEDIA, "tweet_id", [tweet_id for tweet_id, _media_id in media_keys]
+        ):
+            media_id = numeric_media_id(row["media_key"])
+            if media_id is not None and (key := media_keys.get((row["tweet_id"], media_id))):
+                saved.setdefault(key, row)
+        return saved
+
+    def _merged_with_saved(self, record: dict[str, Any], saved: dict[str, Any]) -> dict[str, Any]:
+        """The row a batch would have built had it found ``saved`` when it looked."""
+        if record["enrichment_state"] == "terminal_unavailable" and not record["text"]:
+            # The provider had no copy to give, so the saved one stays and only its status changes.
+            status = {name: record[name] for name in record if name.startswith("enrichment_")}
+            return {**saved, **status, "updated_at": record["updated_at"]}
+        is_media = record["record_type"] == RecordType.MEDIA
+        source = "provenance_source" if is_media else "source"
+        ranks = [
+            SOURCE_RANK.get(self._normalized_source(row[source]), 0) for row in (record, saved)
+        ]
+        winner, other = (record, saved) if ranks[0] >= ranks[1] else (saved, record)
+        merged = {
+            name: value
+            if name.startswith("enrichment_") or name == "deleted_at"
+            else self._coalesce_value(value, other[name])
+            for name, value in winner.items()
+        }
+        kept = {"row_key", "first_seen_at", "added_at"}
+        if is_media:
+            kept |= MEDIA_WORKER_FIELDS | {"media_key"}
+        elif saved["last_fetched_at"]:
+            kept |= URL_WORKER_FIELDS
+        return merged | {name: saved[name] for name in kept}
 
     def _row_key_for_tweet(
         self, tweet_id: str, collection_type: str, folder_id: str | None = None
