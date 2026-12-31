@@ -44,7 +44,7 @@ uvx twine check dist/*
 - [ ] Review `git status -sb`, the release diff and validation evidence.
 - [ ] Stage only the release files by explicit path; inspect staged names and the full staged diff.
 - [ ] Commit the release unit and confirm version/changelog agreement at that commit.
-- [ ] Move `main` to the release commit with `git merge --ff-only`.
+- [ ] Move `main` to the release commit with `git merge --ff-only`. Skip this, and tidying the history, for a [pre-release](development/release.md#pre-releases).
 - [ ] Create the intended `vVERSION` tag at the reviewed release commit. Confirm the tag target before pushing it.
 - [ ] Push the authorized branch/tag to the intended remote. A `v*` tag starts the release workflow.
 
