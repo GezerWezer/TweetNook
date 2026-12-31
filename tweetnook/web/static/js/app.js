@@ -82,7 +82,6 @@ function tweetApp() {
         videoAutoplayObserver: null,
         mediaPrefetchObserver: null,
 
-        showKeyboardShortcuts: false,
         destroy() {
             this.stopActivityPolling();
             this.cancelQueuedLightboxMotion();

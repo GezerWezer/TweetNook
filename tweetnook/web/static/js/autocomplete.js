@@ -56,7 +56,6 @@ function searchAutocomplete() {
         isComposing: false,
         dpYear: new Date().getFullYear(),
         dpMonth: new Date().getMonth(),
-        dpHoverDate: null,
         
         init() {
             this.$watch('searchQuery', (val) => {
@@ -1166,7 +1165,6 @@ function searchAutocomplete() {
             return days;
         },
         
-        // Like X, today stands in as the selection until a full date is typed.
         dpIsSelected(dayObj, opt) {
             // Today is marked separately; nothing is selected until a date is entered.
             return /^\d{4}-\d{2}-\d{2}$/.test(opt.val) && dayObj.dateStr === opt.val;

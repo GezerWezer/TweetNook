@@ -861,7 +861,7 @@ test('feed clicks are delegated by data-action like the per-card handlers', () =
     const opened = [];
     const profiles = [];
     app.openThread = id => opened.push(id);
-    app.openProfileCard = (event, tweet, isQt, useClickedAnchor) => profiles.push({ anchor: event.currentTarget, tweet, useClickedAnchor });
+    app.openProfileCard = (event, tweet, useClickedAnchor) => profiles.push({ anchor: event.currentTarget, tweet, useClickedAnchor });
     app.tweets = WEB_FIXTURE.model.map(tweet => JSON.parse(JSON.stringify(tweet)));
     app.tweets.splice(1, 2);  // one copy of each shape; list ids must be unique
     app.renderFeedList(app.tweets);

@@ -638,7 +638,6 @@ function lightboxMethods() {
                 velocityX: 0,
                 velocityY: 0,
                 moved: false,
-                closesOnClick: !target?.closest?.('img, video, button'),
             };
             this.lightboxGestureAxis = null;
             this.lightboxGestureOffsetX = 0;

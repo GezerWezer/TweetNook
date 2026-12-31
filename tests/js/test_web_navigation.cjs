@@ -274,8 +274,8 @@ test('split-panel routes follow browser history and rebuild cached content', asy
     assert.equal(context.window.location.pathname, '/post/123');
     await app.toggleSplitPanel(true);
     assert.equal(app.panelMode, 'thread');
-    await app.openThread('456', false, true);
-    await app.openQuotes('456', true);
+    await app.openThread('456');
+    await app.openQuotes('456');
     assert.deepEqual(
         context.__state.historyCalls.filter(call => call[0] === 'push').map(call => call[3]),
         ['/post/123', '/post/456', '/post/456/quotes'],
@@ -405,7 +405,7 @@ test('thread and quote navigation update history, panel state, and network state
     assert.equal(app.panelMode, 'thread');
     assert.equal(app.panelThreadData.main.tweet_id, '42');
     assert.equal(threadFetches, 1);
-    await app.openQuotes('42', true);
+    await app.openQuotes('42');
     assert.equal(app.panelMode, 'quotes');
     assert.equal(app.panelStack.length, 2);
     assert.equal(app.panelQuotesNextCursor, 'c/1');
@@ -413,7 +413,7 @@ test('thread and quote navigation update history, panel state, and network state
     await app.fetchPanelQuotes(true);
     assert.deepEqual(Array.from(app.panelQuotesList, tweet => tweet.tweet_id), ['q1', 'q2']);
     const quotesDepth = app.panelStack.at(-1).historyDepth;
-    await app.openThread('43', false, true);
+    await app.openThread('43');
     assert.equal(app.panelMode, 'thread');
     app.panelQuotesNextCursor = 'stale';
     await app.applyRoute(
@@ -560,7 +560,6 @@ test('thread replies render quotes, recipients and avatars like feed cards on bo
         for (const avatar of avatars) assert.ok(avatar.parentElement.firstElementChild.matches('span.avatar-initial'));
 
         // A direct reply names someone other than the main author; a nested reply names its parent.
-        const open = panel ? [false, true] : [];
         click(childRow.querySelector('.quote-text'));
         click(childRow.querySelector('.quote-nested .quote-text'));
         click(childRow.querySelector('.tweet-text'));
@@ -569,9 +568,9 @@ test('thread replies render quotes, recipients and avatars like feed cards on bo
         click(childRow.querySelector('[data-action="reply-profile"][data-username="someone"]'));
         click(replyRow.querySelector('[data-action="reply-profile"][data-username="u2"]'));
         assert.deepEqual(calls, [
-            ['thread', 'q1', ...open],
-            ['thread', 'q2', ...open],
-            ['thread', 'c1', ...open],
+            ['thread', 'q1'],
+            ['thread', 'q2'],
+            ['thread', 'c1'],
             ['profile', 'r1'],
             ['profile', 'r1'],
             ['user', 'someone'],

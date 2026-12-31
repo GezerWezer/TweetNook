@@ -715,11 +715,9 @@ function navigationMethods() {
             if (this.navigationDepth > 0) this.goBack();
         },
 
-        async openThread(tweetId, fromPopState = false, fromPanel = false) {
-            void fromPanel;
+        async openThread(tweetId) {
             if (typeof tweetId !== 'string' || !/^\d+$/.test(tweetId)) return;
             const route = { viewMode: 'thread', tweetId };
-            if (fromPopState) return this.applyRoute(route, { fromPopState: true });
             // A tap during a slide waits for it; X ignores taps on a moving screen.
             if (detailMotion || detailPop) return;
             this.saveCurrentRouteState();
@@ -727,8 +725,7 @@ function navigationMethods() {
             return this.applyRoute(route, { state });
         },
         
-        async openQuotes(tweetId, fromPanel = false) {
-            void fromPanel;
+        async openQuotes(tweetId) {
             if (typeof tweetId !== 'string' || !/^\d+$/.test(tweetId)) return;
             const route = { viewMode: 'quotes', quotesTweetId: tweetId };
             if (detailMotion || detailPop) return;

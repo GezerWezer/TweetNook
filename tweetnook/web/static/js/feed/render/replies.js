@@ -92,9 +92,7 @@ function threadReplyMethods() {
                 if (tweet) this.openProfileCard({ currentTarget: profile }, tweet);
                 return;
             }
-            // The split panel opens threads in place rather than navigating.
-            const panel = container.dataset.panel !== undefined;
-            this.handleFeedClick(event, container, id => (panel ? this.openThread(id, false, true) : this.openThread(id)));
+            this.handleFeedClick(event, container);
         },
     };
 }

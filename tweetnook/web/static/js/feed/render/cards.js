@@ -254,7 +254,7 @@ function feedCardMethods() {
         },
 
         renderContentPlaceholder(reason = 'details_not_archived') {
-            return this.renderPlaceholderBox({ display: { placeholder: true }, availability: { reason } });
+            return this.renderPlaceholderBox({ availability: { reason } });
         },
 
         renderTweetPlaceholder(tweet) {

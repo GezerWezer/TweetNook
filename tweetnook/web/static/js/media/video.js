@@ -297,7 +297,7 @@ function feedVideoMethods() {
                 }
                 if (warmedVideoSources.get(decoder) === decoder.src || preparingVideoPosters.has(decoder)) return;
                 warmedVideoSources.set(decoder, decoder.src);
-                this.prepareVideoPoster(decoder, true);
+                this.prepareVideoPoster(decoder);
             });
         },
 
@@ -335,7 +335,7 @@ function feedVideoMethods() {
             if (video.hasAttribute?.('autoplay') && feedVideoVisibility(video).ratio >= 0.1) video.play()?.catch?.(() => {});
         },
 
-        prepareVideoPoster(video, bufferPlayback = false) {
+        prepareVideoPoster(video) {
             if (preparingVideoPosters.has(video) || document.hidden) return;
             const position = video.currentTime || 0;
             const capturePoster = !video.getAttribute?.('poster');
@@ -350,7 +350,7 @@ function feedVideoMethods() {
                 video.removeEventListener('loadeddata', ready);
                 video.removeEventListener('progress', ready);
                 video.removeEventListener('error', failed);
-                if (bufferPlayback) video.preload = 'metadata';
+                video.preload = 'metadata';
                 if (capture && capturePoster && video.videoWidth && video.videoHeight) {
                     try {
                         const canvas = document.createElement('canvas');
@@ -384,7 +384,7 @@ function feedVideoMethods() {
                     && !this.showStatsModal && !this.showSetupModal;
                 if (!selected) this.pauseAutoplayVideo(video);
                 // Silent preparation must not consume the beginning of a clip.
-                if (bufferPlayback && video.currentTime !== position) video.currentTime = position;
+                if (video.currentTime !== position) video.currentTime = position;
                 this.applyVideoAudio(video);
                 if (selected && !video.paused) this.handleVideoPlay(video);
                 if (!cancelled) this.autoplayNextVideo();
@@ -394,17 +394,15 @@ function feedVideoMethods() {
                 // presentation callback can wait forever here. loadeddata is
                 // enough to copy their decoded picture into a canvas.
                 if (preparingVideoPosters.get(video) !== cancel || video.readyState < 2) return;
-                if (bufferPlayback) {
-                    // Once the first picture decodes, keep filling while paused.
-                    // This works on iOS where preload=auto alone is only a hint.
-                    this.pauseAutoplayVideo(video);
-                    const end = Math.min(position + VIDEO_WARMUP_SECONDS, video.duration || Infinity);
-                    let buffered = false;
-                    for (let i = 0; i < (video.buffered?.length || 0); i++) {
-                        if (video.buffered.start(i) <= position && video.buffered.end(i) >= end) buffered = true;
-                    }
-                    if (!buffered) return;
+                // Once the first picture decodes, keep filling while paused.
+                // This works on iOS where preload=auto alone is only a hint.
+                this.pauseAutoplayVideo(video);
+                const end = Math.min(position + VIDEO_WARMUP_SECONDS, video.duration || Infinity);
+                let buffered = false;
+                for (let i = 0; i < (video.buffered?.length || 0); i++) {
+                    if (video.buffered.start(i) <= position && video.buffered.end(i) >= end) buffered = true;
                 }
+                if (!buffered) return;
                 finish(true);
             };
             const failed = () => finish();
@@ -413,7 +411,7 @@ function feedVideoMethods() {
             // Silent, bounded first-frame decoding is necessary on iOS: metadata
             // alone does not paint a preview for a file without an archived poster.
             video.muted = true;
-            if (bufferPlayback) video.preload = 'auto';
+            video.preload = 'auto';
             video.addEventListener('loadeddata', ready);
             video.addEventListener('progress', ready);
             video.addEventListener('error', failed);
@@ -421,7 +419,7 @@ function feedVideoMethods() {
             video.play()?.then?.(ready, error => {
                 // Pausing on loadeddata can abort the still-pending play promise.
                 // Keep its paused buffer request alive until progress/timeout.
-                if (bufferPlayback && error?.name === 'AbortError' && video.readyState >= 2) return;
+                if (error?.name === 'AbortError' && video.readyState >= 2) return;
                 finish();
             });
         },
@@ -511,7 +509,7 @@ function feedVideoMethods() {
                         // their decoders the same playback activation as the owner.
                         preparingVideoPosters.get(node)?.();
                         warmedVideoSources.set(node, node.src);
-                        this.prepareVideoPoster(node, true);
+                        this.prepareVideoPoster(node);
                     }
                 }
             }

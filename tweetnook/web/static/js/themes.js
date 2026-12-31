@@ -157,8 +157,6 @@ function _generateTheme(seed) {
         '--accent-hover':          _adjustL(accent, -8),
         '--accent-text':           _luminance(accent) > 150 ? '#000000' : '#ffffff',
         '--danger-color':          danger,
-        '--danger-hover':          _adjustL(danger, -8),
-        '--danger-text':           _luminance(danger) > 150 ? '#000000' : '#ffffff',
         '--destructive-color':     destructive,
         '--destructive-hover':     _adjustL(destructive, -8),
         '--destructive-text':      _luminance(destructive) > 150 ? '#000000' : '#ffffff',

@@ -14,10 +14,8 @@ function setupDialog() {
         setupPassword: '',
         setupPasswordConfirm: '',
         setupNoPassword: false,
-        setupAuthSaved: false,
         setupSavingAuth: false,
         setupAuthSuccessPending: false,
-        setupTestingAuth: false,
         setupAuthResult: null,
         setupUploading: false,
         setupUpload: null,
@@ -546,7 +544,6 @@ function setupDialog() {
                 const auth = await saveResponse.json();
                 this.setupData.auth = auth;
                 this.setupAuth = JSON.parse(JSON.stringify(auth.values));
-                this.setupAuthSaved = !!auth.verified;
                 this.setupAuthEdited = false;
                 this.setupSkipAuth = false;
                 await this.fetchSetup();
@@ -581,7 +578,6 @@ function setupDialog() {
         },
 
         editSetupAuth() {
-            this.setupAuthSaved = false;
             this.setupAuthEdited = true;
             this.setupAuthResult = null;
         },
