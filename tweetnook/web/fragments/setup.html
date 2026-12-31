@@ -379,7 +379,7 @@
                                         <div class="setup-extras-list">
                                             <template x-for="extra in [
                                                 {key: 'ocr', title: 'Read text in images', detail: 'Search the words in your images and videos.'},
-                                                {key: 'agent-search', title: 'Search with an AI agent via MCP', detail: 'Let Claude Code, Codex or another agent search your archive.'},
+                                                {key: 'agent-search', title: 'Search with an AI agent via MCP', detail: 'Let Claude, ChatGPT or another agent search your archive.'},
                                                 {key: 'agent-tagging', title: 'Tag with an AI agent via MCP', detail: 'Let your own agent tag your posts, so you can find them by topic.'},
                                             ]" :key="extra.key">
                                                 <button type="button" class="setup-option-row setup-extra-row" x-show="extra.key !== 'agent-tagging' || !setupTaggingRetired()" :data-setup-extra="extra.key" @click="openSetupExtra(extra.key)">
@@ -461,7 +461,7 @@
                                         <div class="setup-step-header">
                                             <div class="flex-1 min-w-0">
                                                 <h2 id="setup-extra-title-agent-search" class="setup-modal-title" tabindex="-1">Search with an AI agent via MCP</h2>
-                                                <p class="setup-modal-description">Let Claude Code, Codex or another AI agent search your archive, signing in with a read-only app password.</p>
+                                                <p class="setup-modal-description">Let Claude, ChatGPT or another AI agent search your archive, signing in with a read-only app password.</p>
                                             </div>
                                         </div>
                                         <p class="setup-field-error setup-step-error" x-show="accessError" x-text="accessError" role="alert"></p>
