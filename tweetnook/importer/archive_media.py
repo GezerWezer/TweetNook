@@ -36,7 +36,9 @@ def exported_media_names(tweets: Iterable[Any]) -> dict[tuple[str, str], tuple[s
         if not isinstance(tweet, dict):
             continue
         tweet_id = str(tweet.get("id_str") or tweet.get("id") or "")
-        for block in (tweet.get("extended_entities"), tweet.get("entities")):
+        # Extended media describes the actual video; regular entities may only describe
+        # its preview as a photo. Prefer the extended mapping when both name the same file.
+        for block in (tweet.get("entities"), tweet.get("extended_entities")):
             media_items = block.get("media") if isinstance(block, dict) else None
             for media in media_items if isinstance(media_items, list) else ():
                 if not isinstance(media, dict):

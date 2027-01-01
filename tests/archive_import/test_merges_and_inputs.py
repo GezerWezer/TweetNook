@@ -72,6 +72,48 @@ def test_export_files_reach_a_video_saved_under_another_source_and_name(
     assert (paths.data_dir / rows[0]["thumbnail_local_path"]).read_bytes() == b"archive-photo"
 
 
+@pytest.mark.parametrize("include_video", [False, True])
+def test_archive_video_poster_keeps_extended_media_type(
+    paths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, include_video: bool
+) -> None:
+    store = open_archive_store(paths, create=True)
+    _video_saved_by_fxtwitter(store, file_name="fx-name")
+    store.close()
+    archive_dir = _write_archive_dir(
+        tmp_path, media_kind="video", include_video_main_asset=include_video
+    )
+    # X's regular entities may describe just the preview photo, while extended_entities
+    # carries the actual video and its variants.
+    tweets_file = archive_dir / "data" / "tweets.js"
+    tweets = archive_input.parse_ytd_js(tweets_file.read_text(encoding="utf-8"))
+    tweet = tweets[0]["tweet"]
+    preview = tweet["entities"]["media"][0]
+    preview.pop("video_info")
+    preview["type"] = "photo"
+    tweets_file.write_text(f"window.YTD.tweets.part0 = {json.dumps(tweets)}", encoding="utf-8")
+    _disable_live_reconciliation(monkeypatch)
+
+    result = asyncio.run(
+        import_x_archive(archive_dir, config=AppConfig(), paths=paths, console=_console())
+    )
+
+    assert result.counts["media_files_copied"] == (2 if include_video else 1)
+    store = open_archive_store(paths, create=False)
+    rows = store.list_media_rows()
+    store.close()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["thumbnail_local_path"] == "media/100/13_500-poster.jpg"
+    assert (paths.data_dir / row["thumbnail_local_path"]).read_bytes() == b"archive-photo"
+    if include_video:
+        assert row["local_path"] == "media/100/13_500.mp4"
+        assert (paths.data_dir / row["local_path"]).read_bytes() == b"archive-video"
+        assert row["download_state"] == "done"
+    else:
+        assert row["local_path"] is None
+        assert row["download_state"] == "pending"
+
+
 def test_archive_live_reconciliation_skips_resuming_saved_backfills(
     paths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
